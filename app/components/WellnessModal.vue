@@ -541,14 +541,15 @@
                   :key="idx"
                   class="flex-1 bg-success/10 rounded-lg hover:bg-data-green transition-all duration-300 relative group"
                   :style="{
-                    height: day.recoveryScore ? `${Math.max(day.recoveryScore, 10)}%` : '4px'
+                    height:
+                      day.recoveryScore != null ? `${Math.max(day.recoveryScore, 10)}%` : '4px'
                   }"
                 >
                   <div
                     class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                   >
                     {{ formatShortDate(day.date) }}:
-                    {{ day.recoveryScore ? day.recoveryScore + '%' : '–' }}
+                    {{ day.recoveryScore != null ? day.recoveryScore + '%' : '–' }}
                   </div>
                 </div>
               </div>
@@ -1188,7 +1189,7 @@
     }
 
     // Low recovery indicators
-    if ((recovery && recovery < 34) || (hrv && hrv < 40) || (sleep && sleep < 6.5)) {
+    if ((recovery != null && recovery < 34) || (hrv && hrv < 40) || (sleep && sleep < 6.5)) {
       return t.value('wellness_modal_rec_low')
     }
 

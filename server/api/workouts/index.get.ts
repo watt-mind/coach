@@ -1,3 +1,4 @@
+import { storedSportTypes } from '../../../app/utils/activity-types'
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -161,7 +162,7 @@ export default defineEventHandler(async (event) => {
     limit,
     offset,
     includeDuplicates,
-    where: sportType ? { type: sportType } : undefined,
+    where: sportType ? { type: { in: storedSportTypes([sportType]) } } : undefined,
     // Use select to optimize payload size (COACH-WATTS-7)
     // We explicitly exclude rawJson, aiAnalysis, and other large text fields
     select: compact
@@ -195,6 +196,7 @@ export default defineEventHandler(async (event) => {
           averageHr: true,
           maxHr: true,
           averageCadence: true,
+          maxCadence: true,
           ...WORKOUT_LOAD_SELECT,
           intensity: true,
           overallScore: true,
@@ -227,7 +229,8 @@ export default defineEventHandler(async (event) => {
           prisma.llmUsage.findMany({
             where: {
               entityId: { in: workoutIds },
-              entityType: 'Workout'
+              entityType: 'Workout',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },

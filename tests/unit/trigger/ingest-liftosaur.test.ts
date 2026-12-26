@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   updateMetrics: vi.fn()
 }))
 
+vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
+}))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (definition: any) => definition,
@@ -89,6 +92,22 @@ describe('Liftosaur measurement day bucketing', () => {
 
 describe('Liftosaur first workout import', () => {
   const payload = { userId: 'user-1', startDate: '2026-03-01', endDate: '2026-03-03' }
+  it('estimates session load on initial and repeat imports', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+    vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+    vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+      { id: 1, text: '2026-03-01T10:00:00Z / duration: 45m / exercises: {\nSquat / 3x5 100kg\n}' }
+    ] as any)
+    const upsert = vi.fn().mockRejectedValue(new Error('stop after upsert'))
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
+      fn({ workout: { upsert } })
+    )
+    await expect((ingestLiftosaurTask as any).run(payload)).rejects.toThrow('stop after upsert')
+    expect(upsert.mock.calls[0]![0]).toMatchObject({ create: { tss: 30 }, update: { tss: 30 } })
+  })
   it.each(['lookup', 'transaction', 'malformed'])('handles a %s failure', async (failure) => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../server/utils/db')
@@ -124,5 +143,52 @@ describe('Liftosaur first workout import', () => {
         expect(args.data).not.toHaveProperty('lastSyncAt')
       }
     }
+  })
+})
+
+describe('Liftosaur resync with a set that can not be read', () => {
+  const partial = '2026-03-01T10:00:00Z / exercises: {\nSquat / 3x5 90kg, not-a-set\n}'
+  it.each([
+    ['3x5 100kg', true, null],
+    ['not-a-set', false, null],
+    // The stored sets were incomplete before, so a corrected record still replaces them
+    ['3x5 100kg, not-a-set', true, { text: partial }],
+    // The stored text is one that an earlier sync could not read, next to the sets it kept
+    ['3x5 100kg, not-a-set', false, { text: partial, keptSets: true }]
+  ])('replaces the stored sets for %s: %s (%j)', async (notation, replaces, liftosaur) => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+    vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+    vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+      { id: 1, text: `2026-03-01T10:00:00Z / exercises: {\nSquat / ${notation}\n}` }
+    ] as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'w',
+      rawJson: liftosaur && { liftosaur }
+    } as any)
+    ;(prisma as any).workoutExercise = {
+      findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }])
+    }
+    const tx = {
+      workout: { upsert: vi.fn(async (_args: any) => ({ id: 'w' })) },
+      workoutExercise: { deleteMany: vi.fn(), create: vi.fn(async () => ({ id: 'we' })) },
+      exercise: { upsert: vi.fn(async () => ({ id: 'squat' })) },
+      workoutSet: { createMany: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementationOnce((run: any) => run(tx))
+
+    await (ingestLiftosaurTask as any).run({
+      userId: 'user-1',
+      startDate: '2026-03-01',
+      endDate: '2026-03-03'
+    })
+
+    expect(tx.workoutExercise.deleteMany).toHaveBeenCalledTimes(replaces ? 1 : 0)
+    const { rawJson } = tx.workout.upsert.mock.calls[0]![0].update
+    expect(rawJson.liftosaur.warnings).toHaveLength(notation.includes('not-a-set') ? 1 : 0)
+    expect(rawJson.liftosaur.keptSets).toBe(replaces ? undefined : true)
   })
 })

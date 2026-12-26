@@ -119,3 +119,22 @@ describe('GET /api/activity/highlights', () => {
     expect(result.load.chronicLoad).toBeCloseTo(200 / 42, 5)
   })
 })
+
+describe('GET /api/activity/highlights all time (CW-1431)', () => {
+  it('totals every activity, however old', async () => {
+    vi.clearAllMocks()
+    queryRef.current = { days: '3650' }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { date: new Date('2010-01-01T10:00:00.000Z'), durationSec: 3600, tss: 50 },
+      { date: new Date(), durationSec: 3600, tss: 30 }
+    ] as any)
+    vi.mocked(workoutRepository.count).mockResolvedValue(1)
+    const { default: handler } = await import('../../../../../server/api/activity/highlights.get')
+
+    const result = (await handler({} as any)) as any
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate).toBeUndefined()
+    expect(result.period.totalTSS).toBe(80)
+    expect(result.period.days).toBeGreaterThan(3650)
+  })
+})

@@ -296,6 +296,7 @@
   "macro_pro": "P",
   "target_exceeds": "目標が上限を超えています:",
   "target_capped": "この食事は{carbs} gが上限です。残りの{debt} gはワークアウト後のウィンドウに移されます。",
+  "food_nutrients_unscaled": "この分量に合わせて栄養成分の値は調整されていません。保存前に確認してください。",
   "food_edit_title": "食品の記録を編集",
   "food_add_title": "食品の記録を追加",
   "food_modal_desc": "この項目の栄養情報を修正・更新します。",

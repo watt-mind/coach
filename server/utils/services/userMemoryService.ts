@@ -59,12 +59,15 @@ function clampConfidence(value: number) {
 
 const MEMORY_KEY_LENGTH = 120
 
-function normalizeMemoryText(input: string) {
-  const text = input
+const wordsOf = (input: string) =>
+  input
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+
+function normalizeMemoryText(input: string) {
+  const text = wordsOf(input)
   // Punctuation or emoji only: keep the content, so unrelated memories never
   // share an empty key.
   return text || input.trim()
@@ -77,9 +80,17 @@ export function normalizeMemoryKey(input: string) {
 
 type KeyedMemory = { normalizedKey: string; content: string }
 
+// The key has no operators, but "< 200 W" and "> 200 W" say the opposite, and so does the same
+// operator before another number.
+const operatorsOf = (content: string) =>
+  [...content.matchAll(/[<>=≤≥≠+]/g)]
+    .map((match) => `${wordsOf(content.slice(0, match.index)).length}${match[0]}`)
+    .join('')
+
 /** The key holds only the start of a long memory, so equal keys are not enough for those. */
 export function isSameMemory(left: KeyedMemory, right: KeyedMemory) {
   if (left.normalizedKey !== right.normalizedKey) return false
+  if (operatorsOf(left.content) !== operatorsOf(right.content)) return false
   if (Array.from(left.normalizedKey).length < MEMORY_KEY_LENGTH) return true
   return normalizeMemoryText(left.content) === normalizeMemoryText(right.content)
 }
@@ -341,10 +352,10 @@ class UserMemoryService {
       }
     }
 
-    // Wording the athlete saved themselves is not replaced by an automatic extraction.
-    if (restated && candidate.source === 'AUTO' && restated.source !== 'AUTO') {
+    // What the athlete saved themselves is only confirmed by an automatic extraction, not replaced.
+    if (candidate.source === 'AUTO' && existing.source !== 'AUTO') {
       const memory = await db.userMemory.update({
-        where: { id: restated.id },
+        where: { id: existing.id },
         data: { lastConfirmedAt: now }
       })
       return { memory, created: false, updated: true }
@@ -355,7 +366,11 @@ class UserMemoryService {
       data: {
         ...(restated ? { normalizedKey: candidate.normalizedKey, lastConfirmedAt: now } : {}),
         content: candidate.content,
-        category: candidate.category,
+        // An extraction must not make a lasting memory expire
+        category:
+          candidate.source === 'AUTO' && candidate.category === 'TEMPORARY'
+            ? existing.category
+            : candidate.category,
         confidence: Math.max(existing.confidence, candidate.confidence),
         source: candidate.source,
         status: 'ACTIVE',

@@ -101,6 +101,17 @@ function getSleepHours(record: { sleepHours: number | null; sleepSecs: number | 
   return record.sleepHours ?? (record.sleepSecs != null ? record.sleepSecs / 3600 : null)
 }
 
+/** A missing measurement must not read as a value, such as `null%` or an average of 0. */
+function withUnit(value: number | null | undefined, unit = '') {
+  return value == null ? 'N/A' : `${value}${unit}`
+}
+
+function average(values: (number | null)[], decimals: number, unit: string) {
+  const known = values.filter((value): value is number => value != null)
+  if (known.length === 0) return 'N/A'
+  return `${(known.reduce((sum, value) => sum + value, 0) / known.length).toFixed(decimals)}${unit}`
+}
+
 /**
  * Stores the outcome of a run that started from `snapshot`, unless the record's inputs
  * changed or another run published in the meantime. Returns whether it was stored.
@@ -222,7 +233,8 @@ export async function analyzeWellness(
     // Fetch 30-day history for context
     const endDate = wellness.date
     const startDate = new Date(wellness.date)
-    startDate.setDate(startDate.getDate() - 30)
+    // The day itself is one of the 30
+    startDate.setUTCDate(startDate.getUTCDate() - 29)
 
     const eventContextStartDate = new Date(wellness.date)
     eventContextStartDate.setUTCDate(eventContextStartDate.getUTCDate() - 14)
@@ -295,8 +307,10 @@ export async function analyzeWellness(
     const readinessScale = await getReadinessScale(userId)
 
     // Format recent history (last 5 days) for trend context
+    const firstRecentDay = new Date(wellness.date)
+    firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 4)
     const recentHistory = history
-      .slice(-5)
+      .filter((h) => h.date >= firstRecentDay)
       .map((h) => {
         const date = h.date.toISOString().split('T')[0]
         const parts = [`- ${date}:`]
@@ -380,15 +394,15 @@ ${formatAthleteIdentity(aiSettings)}
 
         CURRENT DAY (${wellness.date.toISOString().split('T')[0]}):
 
-        - Recovery Score: ${wellness.recoveryScore}%
+        - Recovery Score: ${withUnit(wellness.recoveryScore, '%')}
 
-        - Resting HR: ${wellness.restingHr} bpm
+        - Resting HR: ${withUnit(wellness.restingHr, ' bpm')}
 
         - HRV (rMSSD): ${wellness.hrv ? wellness.hrv + ' ms' : 'N/A'}
 
         - HRV (SDNN): ${wellness.hrvSdnn ? wellness.hrvSdnn + ' ms' : 'N/A'}
 
-        - Sleep: ${sleepHours} hours (Score: ${wellness.sleepScore})
+        - Sleep: ${withUnit(sleepHours, ' hours')} (Score: ${withUnit(wellness.sleepScore)})
 
         - Readiness: ${readinessLabel}
 
@@ -408,7 +422,7 @@ ${formatAthleteIdentity(aiSettings)}
 
                 * Injury: ${wellness.injury || 'None'} (${getInjuryLabel(wellness.injury)})
 
-              - Vitals: SpO2 ${wellness.spO2}%, Weight ${formatPromptWeight(measured!.weight, user?.weightUnits)}
+              - Vitals: SpO2 ${withUnit(wellness.spO2, '%')}, Weight ${formatPromptWeight(measured!.weight, user?.weightUnits)}
 
         ${sleepDetails}
 
@@ -424,9 +438,17 @@ ${formatAthleteIdentity(aiSettings)}
     ${recentHistory}
 
     30-DAY AVERAGES:
-    - Average HRV (rMSSD): ${Math.round(history.reduce((acc, curr) => acc + (curr.hrv || 0), 0) / (history.filter((h) => h.hrv).length || 1))} ms
-    - Average RHR: ${Math.round(history.reduce((acc, curr) => acc + (curr.restingHr || 0), 0) / (history.filter((h) => h.restingHr).length || 1))} bpm
-    - Average Sleep: ${(historySleepHours.reduce((acc, hours) => acc + hours, 0) / (historySleepHours.length || 1)).toFixed(1)} hours
+    - Average HRV (rMSSD): ${average(
+      history.map((h) => h.hrv || null),
+      0,
+      ' ms'
+    )}
+    - Average RHR: ${average(
+      history.map((h) => h.restingHr || null),
+      0,
+      ' bpm'
+    )}
+    - Average Sleep: ${average(historySleepHours, 1, ' hours')}
 
     TASK:
     Provide a comprehensive analysis of the athlete's recovery status and readiness to train.

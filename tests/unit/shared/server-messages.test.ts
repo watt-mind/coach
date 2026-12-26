@@ -23,7 +23,10 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) 
 describe('server messages (CW-1176)', () => {
   it('matches only texts the server still writes, so a reworded one cannot lose its code', () => {
     const source = serverSource('server').join('\n')
-    const gone = Object.entries(SERVER_MESSAGES).filter(([, english]) => {
+    const gone = Object.entries(SERVER_MESSAGES).filter(([code, english]) => {
+      // Chat answers are written in the athlete's language, by their code.
+      if (source.includes(`answerText(locale, '${code}'`)) return false
+      if (source.includes(`answerText(answerLocale, '${code}'`)) return false
       const parts = english
         .split(/\{\w+\}/)
         .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))

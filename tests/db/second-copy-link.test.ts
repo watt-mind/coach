@@ -77,4 +77,53 @@ describe('imports of one activity from two sources (CW-1392)', () => {
     })
     expect(await userRepository.findFtpForDate(userId, date, 'TrailRun')).toBe(340)
   })
+
+  it('completes a planned triathlon once, with its three recorded legs', async () => {
+    await prisma.plannedWorkout.create({
+      data: {
+        id: 'race',
+        userId,
+        externalId: 'race',
+        date: new Date('2026-11-22T00:00:00Z'),
+        title: 'City race',
+        type: 'Triathlon',
+        tss: 180
+      }
+    })
+    const leg = (type: string, time: string, minutes: number) => ({
+      type,
+      date: new Date(`2026-11-22T${time}:00Z`),
+      durationSec: minutes * 60
+    })
+    expect(await importWorkout('leg-3', leg('Running', '10:07', 50))).toBeNull()
+    expect(await importWorkout('leg-2', leg('Cycling', '08:34', 90))).toBeNull()
+    expect(await importWorkout('leg-1', leg('Swimming', '08:00', 30))).toBe('race')
+    const linked = await prisma.workout.count({ where: { userId, plannedWorkoutId: 'race' } })
+    expect(linked).toBe(3)
+    const race = await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: 'race' } })
+    expect(race).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
+  })
+
+  it.each([
+    ['Duathlon', ['Walking', 'Rowing'], ['Running', 'Cycling']],
+    ['Aquathlon', ['Cycling', 'Running'], ['Swimming', 'Running']],
+    ['Brick', ['Walking', 'Cycling'], ['Cycling', 'Running']]
+  ])('completes a %s only with the legs of its sports', async (type, others, own) => {
+    const planOn = async (id: string, date: string, types: string[]) => {
+      await prisma.plannedWorkout.create({
+        data: { id, userId, externalId: id, date: new Date(date), title: id, type }
+      })
+      let planId = null
+      for (const [i, sport] of types.entries()) {
+        planId = await importWorkout(`${id}-${i}`, {
+          type: sport,
+          date: new Date(new Date(date).getTime() + (8 + i) * 3_600_000),
+          durationSec: 3000
+        })
+      }
+      return planId
+    }
+    expect(await planOn('wrong', '2026-11-24T00:00:00Z', others)).toBeNull()
+    expect(await planOn('right', '2026-11-26T00:00:00Z', own)).toBe('right')
+  })
 })

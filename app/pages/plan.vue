@@ -126,7 +126,7 @@
           v-model:open="showWizard"
           :ui="{ content: 'w-full sm:max-w-4xl' }"
           :title="t('page_create_training_plan')"
-          :description="t('page_wizard_description')"
+          :description="t(activePlan ? 'page_wizard_keeps_plan' : 'page_wizard_description')"
         >
           <template #body>
             <div>
@@ -181,9 +181,8 @@
               <UButton
                 color="primary"
                 @click="
-                  async () => {
+                  () => {
                     isArchiveModalOpen = false
-                    await abandonActivePlan()
                     openWizard()
                   }
                 "
@@ -200,6 +199,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useLocalStorage } from '@vueuse/core'
   import PlanWizard from '~/components/plans/PlanWizard.vue'
   import { firstOpenWeek } from '~/utils/first-open-week'
   import { trackStartedRun } from '~/composables/useUserRuns'
@@ -292,25 +292,6 @@
     showWizard.value = true
   }
 
-  async function abandonActivePlan() {
-    if (!activePlan.value?.id) return
-
-    try {
-      await $fetch<any, string & {}>(`/api/plans/${activePlan.value.id}/abandon`, {
-        method: 'POST'
-      })
-      // Clear local state
-      loaded.value.plan = null
-    } catch (error) {
-      console.error('Failed to abandon plan:', error)
-      toast.add({
-        title: t.value('page_error'),
-        description: t.value('page_archive_failed'),
-        color: 'error'
-      })
-    }
-  }
-
   function startNewPlan() {
     isArchiveModalOpen.value = true
   }
@@ -322,7 +303,11 @@
   const isRetrying = ref(false)
   /** The block of each job this page knows of: a run just started has no tags yet. */
   const jobBlocks = ref<Record<string, string>>({})
-  let chosenWorkoutIds: string[] = []
+  // Kept over a reload: a block that failed to queue is retried with the same choice.
+  const chosenWorkouts = useLocalStorage('plan-chosen-workouts', {
+    planId: '',
+    ids: [] as string[]
+  })
 
   onMounted(loadRuns)
 
@@ -377,13 +362,15 @@
   async function retryBlocks() {
     if (isRetrying.value) return
     isRetrying.value = true
+    const { planId, ids } = chosenWorkouts.value
+    const anchorWorkoutIds = planId === activePlan.value?.id ? ids : []
     let failure: unknown
     try {
       for (const { id: blockId } of [...blocksToRetry.value]) {
         try {
           const { jobId } = await $fetch<any, string & {}>('/api/plans/generate-block', {
             method: 'POST',
-            body: { blockId, anchorWorkoutIds: chosenWorkoutIds }
+            body: { blockId, anchorWorkoutIds }
           })
           followBlockJob(blockId, jobId)
         } catch (error) {
@@ -416,7 +403,7 @@
       anchorWorkoutIds?: string[]
     } = {}
   ) {
-    chosenWorkoutIds = started.anchorWorkoutIds ?? []
+    chosenWorkouts.value = { planId: plan.id, ids: started.anchorWorkoutIds ?? [] }
     for (const { blockId, jobId } of started.blockJobs ?? []) followBlockJob(blockId, jobId)
     hasLoadedRuns.value = false
     void loadRuns()

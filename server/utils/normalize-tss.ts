@@ -19,21 +19,18 @@ import {
   type NormalizedStream
 } from './repositories/workoutStreamRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { userRepository } from './repositories/userRepository'
 import { readIntervalsLoad } from './intervals-loads'
 import { isPlausibleHeartRate } from './stream-plausibility'
 import { averageOverTime } from './time-weighting'
 import {
   calculateNormalizedPower,
-  coversWorkoutWithPower,
   isImplausibleEffortScore,
   isImplausibleLoad,
   MAX_LOAD_HOURS,
-  missingPowerValues,
   powerPerSecond
 } from './power-metrics'
+import { calculatePowerLoad } from './power-load'
 import { hasEditedTss, isEstimatedTSS } from './workout-edits'
-import { findWorkoutFtp, usesGeneralFtp } from './workout-ftp'
 
 export interface TSSNormalizationResult {
   tss: number | null
@@ -249,6 +246,15 @@ export async function isDerivedTSS(workoutRecord: Workout): Promise<boolean> {
   }
   const np = workout.normalizedPower || calculateNormalizedPower(streamPower(workout.streams)!)
   const ownValues = [result.tss!]
+  if (workout.normalizedPower) {
+    // Calculated before the normalized power of the device was used
+    const fromStream = await calculatePowerLoad(
+      workout.userId,
+      { ...workout, normalizedPower: null },
+      withParsedPower(workout.streams)
+    )
+    if (fromStream) ownValues.push(fromStream.tss)
+  }
   if (workout.ftp) {
     ownValues.push(((workout.durationSec * (np / workout.ftp) ** 2) / 3600) * 100)
   }
@@ -322,6 +328,16 @@ export async function recalculateDerivedTSS(
   throw new Error(`Workout ${workoutId} kept changing while its load was calculated`)
 }
 
+function withParsedPower(streams: NormalizedStream | null) {
+  return (
+    streams && {
+      ...streams,
+      watts: parseStreamData(streams.watts),
+      time: parseStreamData(streams.time)
+    }
+  )
+}
+
 function streamPower(streams: NormalizedStream | null): number[] | null {
   const watts = parseStreamData(streams?.watts)
   return watts && powerPerSecond(watts, parseStreamData(streams?.time))
@@ -369,7 +385,8 @@ async function deriveTSS(
   ])
   const maxHr: number | null = profile?.maxHr || user?.maxHr || null
   const lthr: number | undefined = profile?.lthr || user?.lthr || undefined
-  const restingHr: number | null = user?.restingHr || profile?.restingHr || null
+  const ownRestingHr = profile?.isDefault ? null : profile?.restingHr
+  const restingHr: number | null = ownRestingHr || user?.restingHr || profile?.restingHr || null
   const hrData = parseStreamData(workout.streams?.heartrate)
   const hrss =
     hrData?.length && maxHr && restingHr
@@ -398,69 +415,17 @@ async function deriveTSS(
   }
 
   // 3. Try to calculate from power stream
-  // The FTP of the workout's own day and sport, so that the result does not depend on when it is imported.
-  const watts = streamPower(workout.streams)
-  if (
-    watts &&
-    coversWorkoutWithPower(
+  const power = await calculatePowerLoad(userId, workout, withParsedPower(workout.streams))
+  if (power) {
+    return derived(
       {
-        ...workout.streams,
-        watts: parseStreamData(workout.streams!.watts),
-        time: parseStreamData(workout.streams!.time)
+        tss: power.tss,
+        source: 'calculated_power',
+        confidence: 'high',
+        method: `Calculated from power stream (NP/IF) using FTP ${power.effectiveFtp}W`
       },
-      workout.durationSec
+      power.values
     )
-  ) {
-    const ftp = await findWorkoutFtp(userId, workout)
-
-    if (ftp) {
-      // Calculate Normalized Power with Altitude Adjustment
-      // Altitude adjustment: Above 1500m, power output drops.
-      // FTP effectively drops, so we should calculate Stress against a LOWER FTP for the same watts.
-      // Rule of thumb: FTP drops ~1% per 100m above 1500m (simplified Bassett/Bassett model)
-
-      let effectiveFtp = ftp
-
-      // Get home altitude from user profile
-      // TODO: Get altitude for workout location if available, otherwise use home altitude
-      const altitude = await userRepository.getAltitudeForDate(userId, workout.date)
-
-      if (altitude > 1500) {
-        // Adjust FTP down for high altitude to reflect higher physiological stress
-        const altitudeFactor = 1 - (altitude - 1500) / 10000 // 1% per 100m is 10% per 1000m -> 0.1/1000 = 0.0001 per m?
-        // Bassett et al (1999):
-        // 0m: 100%
-        // 1000m: 98%
-        // 2000m: 92%
-        // 3000m: 85%
-        // Linear approx for >1500m: 1% drop per 100m elevation gain
-        const dropPercent = Math.max(0, (altitude - 1500) / 100)
-        effectiveFtp = Math.round(ftp * (1 - dropPercent / 100))
-
-        console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP for altitude`)
-      }
-
-      const normalizedPower = calculateNormalizedPower(watts)
-      const intensity = normalizedPower / effectiveFtp
-      const tss = Math.round((workout.durationSec / 3600) * intensity ** 2 * 100)
-      // Only zeros mean that the sensor sent nothing.
-      if (tss > 0 && !isImplausibleLoad(tss, workout.durationSec)) {
-        return derived(
-          {
-            tss,
-            source: 'calculated_power',
-            confidence: 'high',
-            method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
-          },
-          missingPowerValues(workout, {
-            normalizedPower,
-            intensity,
-            // Later rides take it over, so only one for cycling is stored.
-            ftp: usesGeneralFtp(workout.type) ? ftp : null
-          })
-        )
-      }
-    }
   }
 
   // 4. Try to calculate from heart rate stream

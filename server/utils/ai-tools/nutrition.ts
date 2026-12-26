@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -29,6 +30,7 @@ import {
 import { hasNoDuration } from '../planned-workout-kind'
 import type { AiSettings } from '../ai-user-settings'
 import {
+  holdsNutrients,
   normalizeFluidFields,
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
@@ -36,7 +38,11 @@ import {
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { knownIntake } from '../../../shared/nutrition-intake'
-import { pickMealScheduledTime, pickSlotScheduledTime } from '../nutrition/meal-pattern'
+import {
+  mealTypeForSlotName,
+  pickMealScheduledTime,
+  pickSlotScheduledTime
+} from '../nutrition/meal-pattern'
 import {
   nutritionDatabaseService,
   calculatePortionNutrients
@@ -46,7 +52,7 @@ import { bodyMetricResolver } from '../services/bodyMetricResolver'
 const parseToolDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
   if (!parsed) {
-    return { error: buildInvalidCalendarDateResult(field, value, input) }
+    return { error: refuseWrite(buildInvalidCalendarDateResult(field, value, input)) }
   }
   return { date: parsed }
 }
@@ -95,7 +101,7 @@ async function changeNutritionDay(
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
     const result = change(day)
-    if (!('data' in result)) return { rejected: refused(result.message) }
+    if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
 
     if (day) {
       const saved = await nutritionRepository.updateWithVersionCheck(
@@ -115,12 +121,8 @@ async function changeNutritionDay(
     }
   }
 
-  return { rejected: SAVE_CONFLICT }
+  return { rejected: refuseWrite(SAVE_CONFLICT) }
 }
-
-/** A sports drink or a shake is food as well as fluid. */
-const holdsNutrients = (item: any) =>
-  ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
 
 /** The average over the days on which this value is known, zeros included. */
 const averageIntake = (days: any[], field: 'calories' | 'protein' | 'carbs') => {
@@ -157,12 +159,42 @@ const passedTime = (value: string | undefined, day: Date, timezone: string) =>
     ? value
     : undefined
 
+const CURRENT_TITLE = z
+  .string()
+  .optional()
+  .describe(
+    'The exact title of that planned meal as last read. Always send it: when another meal has taken its place, nothing is changed.'
+  )
+
 const EMPTY_PORTION_MESSAGE =
   'An amount must be greater than zero. Nothing was saved. Ask the user for the amount, or use delete_nutrition_item to remove the food.'
 
 const isEmptyPortion = (item: { amount?: number; quantity?: string }) =>
   (item.amount !== undefined && !(item.amount > 0)) ||
   /^-\s*\d|^0+([.,]0+)?(?![\d.,%])/.test(item.quantity?.trim() ?? '')
+
+const NEGATIVE_VALUE_MESSAGE =
+  'Calories, macros and fluid cannot be negative. Nothing was saved. To take food off the log, use delete_nutrition_item; to correct a logged item, use patch_nutrition_items with its right values.'
+
+const NUTRIENT_FIELDS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'fiber',
+  'sugar',
+  'water_ml'
+] as const
+
+const hasNegativeValue = (item: Partial<Record<(typeof NUTRIENT_FIELDS)[number], number>>) =>
+  NUTRIENT_FIELDS.some((field) => (item[field] ?? 0) < 0)
+
+/** Water and meals of the athlete's own slots are stored under snacks, but are no snacks. */
+const isOrdinarySnack = (item: any) => {
+  if (item?.entryType === 'HYDRATION') return false
+  const slot = /^\[(.+?)\]/.exec(String(item?.name || ''))?.[1]
+  return !slot || mealTypeForSlotName(slot) === 'snacks'
+}
 
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
@@ -299,7 +331,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, items })
       if ('error' in parsedDate) return parsedDate.error
 
-      if (items.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
+      if (items.some(isEmptyPortion)) return refuseWrite({ error: EMPTY_PORTION_MESSAGE })
+      if (items.some(hasNegativeValue)) return refuseWrite({ error: NEGATIVE_VALUE_MESSAGE })
 
       const dateUtc = parsedDate.date
       const settings = await getUserNutritionSettings(userId)
@@ -428,11 +461,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const volume = Math.round(volume_ml)
       // A day's total can be zero, a drink can't.
       if (!(volume >= (mode === 'SET' ? 0 : 1))) {
-        return {
+        return refuseWrite({
           success: false,
           error:
             'The amount must be greater than zero. Nothing was saved. To take a drink back, use delete_hydration, or mode="SET" with the right total of the day.'
-        }
+        })
       }
 
       const normalizedLoggedAt = toLoggedInstant(
@@ -540,9 +573,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     execute: async ({ date, item_id, volume_ml }) => {
       const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
+      if (item_id !== undefined && !item_id.trim() && volume_ml === undefined) {
+        return refuseWrite(
+          refused(
+            'item_id is empty. Nothing was deleted. Pass the ID of the entry to remove, or leave item_id out to clear all hydration of the day.'
+          )
+        )
+      }
       if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
-        return refused(
-          'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
+        return refuseWrite(
+          refused(
+            'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
+          )
         )
       }
 
@@ -635,7 +677,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   delete_nutrition_item: tool({
     description:
-      'Delete a specific food item from a meal or clear an entire meal. Use when user says "Remove the apple", "Delete item ID xyz", or "Clear breakfast".',
+      'Delete a specific food item from a meal or clear an entire meal. Use when user says "Remove the apple", "Delete item ID xyz", or "Clear breakfast". Clearing snacks keeps water and the meals of custom slots such as "[Sport] ...", which are stored under snacks too: delete those by item_id.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).describe('The meal category'),
@@ -659,6 +701,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         item_id
       })
       if ('error' in parsedDate) return parsedDate.error
+
+      const selectors = [item_id, item_name].filter((value) => value !== undefined)
+      if (selectors.length > 0 && !selectors.some((value) => value?.trim())) {
+        return refused(
+          'The given item_id or item_name is empty. Nothing was deleted. Pass the ID or name of the item to remove, or leave both out to clear the whole meal.'
+        )
+      }
 
       const dateUtc = parsedDate.date
       let updatedItems: any[] = []
@@ -720,8 +769,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           message = `Removed "${item_name}" from ${meal_type}.`
         } else {
           // Clear entire meal
-          updatedItems = []
-          message = `Cleared all items from ${meal_type}.`
+          updatedItems =
+            meal_type === 'snacks' ? currentItems.filter((item) => !isOrdinarySnack(item)) : []
+          const kept = updatedItems.map((item) => `${itemLabel(item)} (${item?.id})`).join(', ')
+          if (kept && updatedItems.length === currentItems.length) {
+            return {
+              message: `There are no snacks to clear. Nothing was deleted. Also stored here, but not snacks: ${kept}. To remove one of these, pass its item_id.`
+            }
+          }
+          message = kept
+            ? `Cleared the snacks. Kept, because they are not snacks: ${kept}. To remove one of these, pass its item_id.`
+            : `Cleared all items from ${meal_type}.`
         }
 
         const meals = { [meal_type]: updatedItems }
@@ -813,11 +871,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         ({ logged_at }) => logged_at && !passedTime(logged_at, dateUtc, timezone)
       )
       if (unreadable) {
-        return {
+        return refuseWrite({
           error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
-        }
+        })
       }
-      if (updates.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
+      if (updates.some(isEmptyPortion)) return refuseWrite({ error: EMPTY_PORTION_MESSAGE })
+      if (updates.some(hasNegativeValue)) return refuseWrite({ error: NEGATIVE_VALUE_MESSAGE })
 
       let updatedCount = 0
       let separatedMessage = ''
@@ -1097,6 +1156,16 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const energyTimeline = timelineResult.points
       const nutrition = timelineResult.dayNutrition
 
+      // Most days ahead have no stored targets; the plan of the day has them.
+      let totals: any
+      if (nutrition?.caloriesGoal == null || nutrition?.carbsGoal == null) {
+        const plan: any =
+          nutrition?.fuelingPlan || (await nutritionPlanService.getLivePlan(userId, dateUtc))
+        totals = plan?.dailyTotals
+      }
+      const target = (value: number | null | undefined) =>
+        value == null ? null : Math.round(value)
+
       // 4. Summarize
       const minLevel =
         energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : 0
@@ -1145,11 +1214,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         nutrition_summary: {
           calories: {
             logged: Math.round(nutrition?.calories || 0),
-            target: Math.round(nutrition?.caloriesGoal || 0)
+            target: target(nutrition?.caloriesGoal ?? totals?.calories)
           },
           carbs: {
             logged: Math.round(nutrition?.carbs || 0),
-            target: Math.round(nutrition?.carbsGoal || 0)
+            target: target(nutrition?.carbsGoal ?? totals?.carbs)
           }
         },
         workouts_on_day: workoutsOnDay
@@ -1165,17 +1234,25 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       window_type: z
         .enum(['PRE_WORKOUT', 'INTRA_WORKOUT', 'POST_WORKOUT', 'DAILY_BASE'])
         .optional()
-        .describe('Specific window type to get recommendations for')
+        .describe(
+          'Specific window type to get recommendations for. When the day has several of this type, the current or next one is used.'
+        ),
+      window_key: z
+        .string()
+        .optional()
+        .describe(
+          'One exact window, for a day with several of a type, such as PRE_WORKOUT#2 for the second workout or DAILY_BASE:lunch.'
+        )
     }),
-    execute: async ({ date, window_type }) => {
-      const parsedDate = parseToolDateInput('date', date, { date, window_type })
+    execute: async ({ date, window_type, window_key }) => {
+      const parsedDate = parseToolDateInput('date', date, { date, window_type, window_key })
       if ('error' in parsedDate) return parsedDate.error
 
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
       const result = (await mealRecommendationService.getRecommendations(userId, targetDate, {
         scope: 'MEAL',
-        windowType: window_type
+        windowType: window_key || window_type
       })) as any
       if (result && typeof result === 'object') {
         const { recommendations: _duplicate, options, ...rest } = result
@@ -1197,7 +1274,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       window_type: z
         .string()
         .describe(
-          'The window type (e.g. PRE_WORKOUT). For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
+          'The windowKey from get_meal_recommendations (e.g. PRE_WORKOUT#2), or the window type. For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
         ),
       meal: z.any().describe('The meal object to lock (from get_meal_recommendations)')
     }),
@@ -1208,8 +1285,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
 
-      const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
-      return { success: true, planMeal: result }
+      try {
+        const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
+        return { success: true, planMeal: result }
+      } catch (error: any) {
+        // A thrown error would end an approved turn without the reason.
+        if (error?.statusCode !== 400 && error?.statusCode !== 409) throw error
+        return refuseWrite({ error: error.message })
+      }
     }
   }),
 
@@ -1262,11 +1345,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       'Replace an existing planned meal with a new meal object while keeping the same window.',
     inputSchema: z.object({
       meal_id: z.string().describe('The NutritionPlanMeal id to replace'),
-      meal: z.any().describe('The replacement meal object')
+      meal: z.any().describe('The replacement meal object'),
+      current_title: CURRENT_TITLE,
+      current_status: z
+        .string()
+        .optional()
+        .describe('The status of that planned meal as last read, such as PLANNED or DONE.')
     }),
-    execute: async ({ meal_id, meal }) => {
+    execute: async ({ meal_id, meal, current_title, current_status }) => {
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, 'replace', {
-        meal
+        meal,
+        mealTitle: current_title,
+        mealStatus: current_status
       })
       return { success: true, result }
     }
@@ -1277,10 +1367,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       'Mark a planned meal as done, skipped, or unlocked when the plan needs explicit execution state updates.',
     inputSchema: z.object({
       meal_id: z.string().describe('The NutritionPlanMeal id to update'),
-      action: z.enum(['complete', 'skip', 'unlock']).describe('The state transition to apply')
+      action: z.enum(['complete', 'skip', 'unlock']).describe('The state transition to apply'),
+      current_title: CURRENT_TITLE
     }),
-    execute: async ({ meal_id, action }) => {
-      const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, action)
+    execute: async ({ meal_id, action, current_title }) => {
+      const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, action, {
+        mealTitle: current_title
+      })
       return { success: true, result }
     }
   }),

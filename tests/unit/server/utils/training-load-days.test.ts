@@ -119,6 +119,17 @@ describe('training load of the current day', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('carries fitness entered on a past day into the workouts after it', async () => {
+    workout('2026-12-22T12:00:00.000Z', 42, { ctl: 1, atl: 6 })
+    wellness('2026-12-21', 42, 42, [
+      { source: 'manual_edit', changedFields: ['ctl', 'atl'], changes: {} }
+    ])
+
+    await recalculateStressAfterDate('user-1', new Date('2026-12-21'))
+
+    expect(db.workouts[0]).toMatchObject({ ctl: 42, atl: 42 })
+  })
+
   it("corrects a workout by the athlete's day, not the UTC day", async () => {
     db.timezone = 'America/Los_Angeles'
     // The evening of December 20 and of December 22 in Los Angeles.

@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { publishPlannedWorkoutToIntervals } from '../../../../server/utils/planned-workout-intervals-publish'
 import { formatSettingsStalenessPublishWarning } from '../../../../server/utils/planned-workout-publish-guards'
@@ -67,9 +68,9 @@ vi.mock('../../../../server/utils/structure-generation-run', () => ({
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
   removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
-  intervalsPublishTarget: vi.fn((_id: string, externalId: string) => ({
-    upsert: { externalId, createdByCoachWatts: true }
-  }))
+  linkCreatedEvent: vi.fn((where: any, externalId: string) =>
+    prisma.plannedWorkout.update({ where, data: { externalId } })
+  )
 }))
 
 vi.mock('../../../../server/utils/planned-workout-manual-structure-edit', () => ({
@@ -137,6 +138,7 @@ describe('planned-workout-intervals-publish', () => {
         code: 'sync_conflict'
       })
     )
+    expect(isWriteRefusal(result)).toBe(true)
     expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
   })
 
@@ -221,13 +223,9 @@ describe('planned-workout-intervals-publish', () => {
       expect(result.action).toBe('recreated')
     }
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
-    // The ID and who created the event are saved in one write.
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: workoutId, userId },
-      data: {
-        externalId: '54321',
-        publishTargets: { upsert: { externalId: '54321', createdByCoachWatts: true } }
-      }
+      data: { externalId: '54321' }
     })
   })
 
@@ -307,6 +305,7 @@ describe('planned-workout-intervals-publish', () => {
 
       const result = await publishPlannedWorkoutToIntervals(userId, workoutId)
 
+      expect(isWriteRefusal(result)).toBe(false)
       expect(result).toMatchObject({ success: false, code: 'publish_failed' })
       expect(saved).toMatchObject({ externalId: '12345', syncStatus: 'PENDING' })
       expect(requeuePendingPublication).toHaveBeenCalledWith(

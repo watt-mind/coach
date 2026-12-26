@@ -452,6 +452,7 @@
   "editor_no_more_title": "No hay más métricas",
   "editor_no_more_desc": "Este ejercicio ya tiene todas las métricas adicionales.",
   "editor_notes_placeholder": "Instrucciones, claves técnicas, sustituciones...",
+  "editor_block_name_required": "Un ejercicio del bloque {number} ({block}) no tiene nombre. Ponle un nombre o elimínalo.",
   "editor_name_required": "Se necesita un nombre de ejercicio antes de guardarlo en la biblioteca",
   "editor_pick_or_create": "Elige un ejercicio existente o crea uno nuevo.",
   "editor_parameters": "Parámetros",

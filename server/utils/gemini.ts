@@ -1,4 +1,5 @@
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,12 +26,9 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
-import {
-  formatCadenceWithUnit,
-  isRunningCadenceFamily,
-  toCanonicalCadence
-} from '../../shared/cadence'
+import { formatCadenceWithUnit, workoutCadence } from '../../shared/cadence'
 import { formatReadiness } from '../../shared/readiness'
+import { isPlanLeg } from '../../shared/multisport'
 
 const google = createGeminiProvider()
 
@@ -1092,8 +1090,7 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      const cadence = (value: number) =>
-        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+      const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
       if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
       if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
@@ -1256,7 +1253,17 @@ export function buildWorkoutSummary(
       if (w.plannedWorkout) {
         lines.push(`\n**Plan Adherence**:`)
         lines.push(`- **Planned Title**: ${w.plannedWorkout.title}`)
-        if (w.plannedWorkout.durationSec) {
+        // The legs of a triathlon share one plan, whose totals say nothing about a single leg.
+        const sharesPlan = workouts.some(
+          (other) =>
+            other !== w &&
+            other.plannedWorkout?.id &&
+            other.plannedWorkout.id === w.plannedWorkout.id
+        )
+        const isLeg = sharesPlan || isPlanLeg(w.plannedWorkout, w.type)
+        if (sharesPlan) lines.push('- One of several activities that completed this plan together')
+        else if (isLeg) lines.push('- Only one leg of this plan')
+        if (!isLeg && w.plannedWorkout.durationSec) {
           const plannedDur = Math.round(w.plannedWorkout.durationSec / 60)
           const actualDur = Math.round(w.durationSec / 60)
           const diff = actualDur - plannedDur
@@ -1264,7 +1271,7 @@ export function buildWorkoutSummary(
             `- **Duration**: ${plannedDur}m (Actual: ${actualDur}m, ${diff > 0 ? '+' : ''}${diff}m)`
           )
         }
-        if (w.plannedWorkout.tss) {
+        if (!isLeg && w.plannedWorkout.tss) {
           const plannedTSS = Math.round(w.plannedWorkout.tss)
           const actualTSS = Math.round(getStressScore(w))
           const diff = actualTSS - plannedTSS
@@ -1277,7 +1284,7 @@ export function buildWorkoutSummary(
       }
 
       // AI Analysis Summary (if available)
-      if (w.aiAnalysisJson) {
+      if (w.aiAnalysisJson && !isAnalysisOutdated(w)) {
         const analysis = w.aiAnalysisJson as any
         lines.push(`\n**AI Analysis Insights**:`)
 

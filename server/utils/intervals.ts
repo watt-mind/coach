@@ -1,6 +1,6 @@
 import { parseIntervalsActivityDate } from './intervals-dates'
 import type { Integration } from '@prisma/client'
-import { formatUserDate } from './date'
+import { calculateAge, formatUserDate } from './date'
 import { roundToTwoDecimals, roundOptionalInt } from './number'
 import { mergeWorkoutTags } from './workout-tags'
 
@@ -13,6 +13,9 @@ import {
   createZoneProfileSnapshot,
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
+import { getTargetMidpoint } from '../../shared/planned-step-distance'
+import { paceToMps } from '../../shared/pace-units'
+import { zoneTargetBounds } from '../../shared/step-zone-targets'
 import {
   getSwimStructureStats,
   normalizeSwimStructure,
@@ -955,19 +958,6 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
     }
   }
 
-  // Calculate age from date of birth
-  const calculateAge = (dob: string): number | null => {
-    if (!dob) return null
-    const birthDate = new Date(dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const monthDiff = today.getMonth() - birthDate.getMonth()
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
-    return age
-  }
-
   // Calculate recent HRV average
   const recentHrvValues = wellnessData.map((d) => d.hrv).filter((v) => v != null)
   const avgRecentHRV =
@@ -986,7 +976,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
           ? 'Female'
           : 'Other',
     dateOfBirth: athlete.icu_date_of_birth || null,
-    age: athlete.icu_date_of_birth ? calculateAge(athlete.icu_date_of_birth) : null,
+    age: calculateAge(athlete.icu_date_of_birth, athlete.timezone),
     location: {
       city: athlete.city || null,
       state: athlete.state || null,
@@ -1317,6 +1307,12 @@ export function buildIntervalsWorkoutUpdate(
   }
 }
 
+/** The heading and the notes of a block come right before its exercises; other quotes are the athlete's. */
+function isExerciseBlock(lines: string[], heading: number): boolean {
+  const next = lines.slice(heading).find((line) => line.trim() && !line.trim().startsWith('>'))
+  return /^-\s+\*\*(.+)\*\*$/.test(next?.trim() ?? '')
+}
+
 export function cleanIntervalsDescription(description: string): string {
   if (!description) return ''
 
@@ -1339,7 +1335,8 @@ export function cleanIntervalsDescription(description: string): string {
     if (
       /^(Warmup|Cooldown|Main Set)$/i.test(line) || // Section headers
       /^(\d+x|(- )?\d+(m|s|h)\s+\d+)/.test(line) || // Steps (Nx, 10m 50%, - Step 10m...)
-      /^-\s+\*\*(.+)\*\*$/.test(line) // Gym Exercises (- **Name**)
+      /^-\s+\*\*(.+)\*\*$/.test(line) || // Gym Exercises (- **Name**)
+      (/^> (Superset|Circuit|Block)(:|$)/.test(line) && isExerciseBlock(lines, i))
     ) {
       splitIndex = i
       break
@@ -1353,7 +1350,27 @@ export function cleanIntervalsDescription(description: string): string {
   return cleanDesc
 }
 
-function normalizeWorkoutSteps(steps: any[]): any[] {
+/** A pace target as a share of the threshold pace; null when that is not known. */
+function paceShareOfThreshold(pace: any, profile?: ZoneProfileSnapshot['pace']): number | null {
+  const units = String(pace?.units || '')
+    .trim()
+    .toLowerCase()
+  const value = getTargetMidpoint(pace)
+  if (value === null) return null
+  if (units === 'pace' || units.includes('%')) return value > 3 ? value / 100 : value
+  const bounds = units.includes('zone') ? zoneTargetBounds(pace, profile?.ranges) : null
+  const speed = bounds ? (bounds.low + bounds.high) / 2 : paceToMps(value, units)
+  return speed && profile?.thresholdMps ? speed / profile.thresholdMps : null
+}
+
+/** Whether a step with only a pace target is a rest: its text says so, or the pace is very slow. */
+function isPacedRest(step: any, profile?: ZoneProfileSnapshot['pace']): boolean {
+  if (/\b(rest|recover(y|ies)?)\b/i.test(`${step.name || ''} ${step.intensity || ''}`)) return true
+  const share = paceShareOfThreshold(step.pace, profile)
+  return share !== null && share < 0.6
+}
+
+function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['pace']): any[] {
   if (!Array.isArray(steps)) return []
 
   return steps.map((step: any) => {
@@ -1445,7 +1462,7 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
 
     // 1. Recurse for nested steps (repeats)
     if (step.steps && Array.isArray(step.steps)) {
-      step.steps = normalizeWorkoutSteps(step.steps)
+      step.steps = normalizeWorkoutSteps(step.steps, paceProfile)
     }
 
     // Map legacy/short field names
@@ -1571,7 +1588,7 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         step.type = 'Cooldown'
       } else {
         // Heuristic: Low intensity (< 60%) is likely Rest/Recovery
-        // Check power first, then HR
+        // Check power first, then HR, then pace
         let intensity = 0
 
         if (step.power?.value) intensity = step.power.value
@@ -1583,6 +1600,8 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         // If we have nested steps, assume it's Active (container) unless explicitly Rest
         if (step.steps && step.steps.length > 0) {
           step.type = 'Active'
+        } else if (!intensity && Number(getTargetMidpoint(step.pace)) > 0) {
+          step.type = isPacedRest(step, paceProfile) ? 'Rest' : 'Active'
         } else {
           step.type = intensity < 0.6 ? 'Rest' : 'Active'
         }
@@ -1618,7 +1637,10 @@ export function normalizeIntervalsPlannedWorkout(
 
   // Normalize steps recursively
   if (structuredWorkout && Array.isArray(structuredWorkout.steps)) {
-    structuredWorkout.steps = normalizeWorkoutSteps(structuredWorkout.steps)
+    structuredWorkout.steps = normalizeWorkoutSteps(
+      structuredWorkout.steps,
+      zoneProfileSnapshot?.pace
+    )
   }
   if (event.type === 'Swim' && structuredWorkout) {
     normalizeSwimStructure(structuredWorkout)
@@ -1724,7 +1746,8 @@ export function normalizeIntervalsPlannedWorkout(
     })(),
     durationSec: durationSec ? Math.round(durationSec) : null,
     distanceMeters: distance ? Math.round(distance) : null,
-    tss: tss ? Math.round(tss * 10) / 10 : null,
+    // A 0 is a planned load too; without one, forecasts estimate it.
+    tss: tss !== null ? Math.round(tss * 10) / 10 : null,
     workIntensity: workIntensity ? Math.round(workIntensity * 100) / 100 : null,
     structuredWorkout: canonicalStructure,
     completed: false,

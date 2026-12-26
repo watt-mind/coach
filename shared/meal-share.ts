@@ -1,3 +1,5 @@
+import { parseAmount } from './food-portion'
+
 /**
  * The part of a recipe that belongs to one planned meal. A recipe split over several meals keeps
  * its full ingredient list on each of them.
@@ -7,26 +9,15 @@ export function mealShare(meal: { allocation?: { ratio?: unknown } | null } | nu
   return typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0 && ratio <= 1 ? ratio : 1
 }
 
-const VULGAR_FRACTIONS: Record<string, string> = {
-  '¼': '1/4',
-  '½': '1/2',
-  '¾': '3/4',
-  '⅓': '1/3',
-  '⅔': '2/3',
-  '⅛': '1/8'
-}
-
-/** Reads an amount such as `80`, `"1/2"`, `"1 1/2"` or `"1½"`. Null when it is no number. */
-export function parseQuantity(value: unknown): number | null {
+/** Reads an amount such as `80`, `"1,5"`, `"1/2"` or `"1½"`. Null when it is no number. */
+export function parseQuantity(value: unknown, unit?: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (typeof value !== 'string' || !value.trim()) return null
 
-  const text = value
-    .replace(/[¼½¾⅓⅔⅛]/g, (sign) => ` ${VULGAR_FRACTIONS[sign]}`)
-    .replace('⁄', '/')
-    .trim()
-  const [, whole, top, bottom] = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(text) ?? []
-  const parsed = top ? Number(whole ?? 0) + Number(top) / Number(bottom) : Number(text)
+  // The unit decides what "1.000" means, so `Number` only reads what is left, such as "-1"
+  const amount = parseAmount(value, String(unit ?? ''))
+  if (amount !== null) return amount
+  const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
 }
 
@@ -38,10 +29,10 @@ export function roundIngredientQuantity(quantity: number) {
 /** The amount of an ingredient this meal needs. Amounts written as words stay as they are. */
 export function mealIngredientQuantity(
   meal: Parameters<typeof mealShare>[0],
-  ingredient: { quantity?: unknown }
+  ingredient: { quantity?: unknown; unit?: unknown }
 ) {
   const share = mealShare(meal)
-  const quantity = parseQuantity(ingredient.quantity)
+  const quantity = parseQuantity(ingredient.quantity, ingredient.unit)
   if (share === 1 || !quantity) return ingredient.quantity
   return roundIngredientQuantity(quantity * share)
 }

@@ -1,23 +1,41 @@
 import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
-import { createError } from 'h3'
+import { createError, isError } from 'h3'
+import { isIllnessEvent } from '../../shared/journey-events'
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
-import { formatDateUTC, getStartOfDaysAgoUTC, getTimestampDateKey, getUserLocalDate } from './date'
+import {
+  formatDateUTC,
+  formatUserTime,
+  getStartOfDaysAgoUTC,
+  getTimestampDateKey,
+  getUserLocalDate
+} from './date'
 import { prisma } from './db'
 import { loadEventDays } from './event-schedule'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import {
   buildPlanProposal,
+  isUnwell,
   NEXT_DAYS,
   PAST_DAYS,
+  shortenedTss,
   type PlanChange,
-  type PlanProposalKind
+  type PlanProposalKind,
+  type PlanSession
 } from './plan-proposal-rules'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { buildStructureEditFields } from './planned-workout-structure-sync'
 import { movePlannedWorkoutForUser, updatePlannedWorkoutForUser } from './planned-workout-service'
-import { isKeySession, isUnwellDay, KEY_TSS, missedKeySessionDays } from './proactive-alerts'
+import {
+  isKeySession,
+  isUnwellDay,
+  KEY_TSS,
+  missedKeySessions,
+  sessionsDoneUnlinked
+} from './proactive-alerts'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import { availabilityRepository } from './repositories/availabilityRepository'
+import { findStartTime } from './start-time-slots'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const UNDO_MS = DAY_MS
@@ -43,7 +61,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const from = plusDays(today, -PAST_DAYS)
   const until = plusDays(today, NEXT_DAYS)
-  const [planned, workouts, wellness, notes, eventDays, availability] = await Promise.all([
+  const [planned, workouts, wellness, notes, eventDays, availability, logged] = await Promise.all([
     prisma.plannedWorkout.findMany({
       where: { userId, date: { gte: from, lte: until }, ...OPEN_PLANNED_WORKOUT_WHERE },
       select: {
@@ -55,6 +73,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         durationSec: true,
         tss: true,
         workIntensity: true,
+        startTime: true,
         trainingWeek: {
           select: {
             endDate: true,
@@ -71,7 +90,9 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       },
       select: {
         date: true,
-        tss: true,
+        type: true,
+        durationSec: true,
+        ...WORKOUT_LOAD_SELECT,
         plannedWorkoutId: true,
         plannedWorkout: {
           select: { type: true, durationSec: true, tss: true, workIntensity: true }
@@ -86,33 +107,44 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       where: {
         userId,
         category: { in: ['SICK', 'INJURED', 'HOLIDAY'] },
-        startDate: { lte: plusDays(today, 1) },
+        startDate: { lte: until },
         OR: [{ startDate: { gte: from } }, { endDate: { gte: from } }]
       },
       select: { category: true, startDate: true, endDate: true, source: true, rawJson: true }
     }),
     loadEventDays(prisma, userId, from, plusDays(until, 1)),
-    availabilityRepository.getFullSchedule(userId)
+    availabilityRepository.getFullSchedule(userId),
+    prisma.athleteJourneyEvent.findMany({
+      where: {
+        userId,
+        timestamp: { gte: getStartOfDaysAgoUTC(timezone, PAST_DAYS, now), lte: now }
+      },
+      select: { timestamp: true, category: true, eventType: true }
+    })
   ])
 
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
   const weekStart = formatDateUTC(from)
   const thisWeek = workouts.filter((workout) => localDay(workout) >= weekStart)
   const trainedDays = new Set(workouts.map(localDay))
-  const missedDays = missedKeySessionDays({
-    openSessions: planned.filter(({ date }) => date < today),
-    trainedDays,
-    unplannedDays: new Set(workouts.filter((w) => !w.plannedWorkoutId).map(localDay))
-  })
-  const noteDays = (sickness: boolean) =>
-    notes
-      .filter(({ category }) => (category === 'HOLIDAY') !== sickness)
-      .flatMap((note) => {
-        const endDate = getCalendarNoteDisplayEndDate(note)
-        const first = new Date(formatDateUTC(note.startDate))
-        const last = endDate ? new Date(formatDateUTC(endDate)) : first
-        return daysBetween(first < from ? from : first, last > until ? until : last)
-      })
+  const unplanned = workouts
+    .filter((w) => !w.plannedWorkoutId)
+    .map((w) => ({ ...w, day: localDay(w) }))
+  const idsOf = (sessions: typeof planned) => new Set(sessions.map(({ id }) => id))
+  const [hour, minute] = formatUserTime(now, timezone, 'HH:mm').split(':').map(Number)
+  const periodOf = (note: (typeof notes)[number]) => {
+    const endDate = getCalendarNoteDisplayEndDate(note)
+    const first = new Date(formatDateUTC(note.startDate))
+    return { first, last: endDate ? new Date(formatDateUTC(endDate)) : first }
+  }
+  const daysOf = (some: typeof notes) =>
+    some.flatMap((note) => {
+      const { first, last } = periodOf(note)
+      return daysBetween(first < from ? from : first, last > until ? until : last)
+    })
+  // A later note does not make anyone ill or away yet.
+  const begun = notes.filter(({ startDate }) => startDate <= plusDays(today, 1))
+  const notedUnwell = notes.filter(({ category }) => category !== 'HOLIDAY')
 
   return {
     today,
@@ -125,7 +157,13 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     plannedDays: new Set(
       planned.filter(({ type }) => type !== 'Rest').map(({ date }) => formatDateUTC(date))
     ),
-    missedDays,
+    missedIds: idsOf(
+      missedKeySessions(
+        planned.filter(({ date }) => date < today),
+        unplanned
+      )
+    ),
+    doneIds: idsOf(sessionsDoneUnlinked(planned, unplanned)),
     trainedDays,
     hardDays: new Set([
       ...planned
@@ -133,33 +171,58 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         .map((s) => formatDateUTC(s.date)),
       ...workouts
         .filter(
-          ({ tss, plannedWorkout }) =>
-            (tss ?? 0) >= KEY_TSS || (plannedWorkout && isKeySession(plannedWorkout))
+          (workout) =>
+            getStressScore(workout) >= KEY_TSS ||
+            (workout.plannedWorkout && isKeySession(workout.plannedWorkout))
         )
         .map(localDay)
     ]),
     unwellDays: new Set([
       ...wellness.filter(isUnwellDay).map(({ date }) => formatDateUTC(date)),
-      ...noteDays(true)
+      ...logged
+        .filter(isIllnessEvent)
+        .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone)),
+      ...daysOf(begun.filter(({ category }) => category !== 'HOLIDAY'))
     ]),
-    isAway: noteDays(false).length > 0,
+    notedUnwellDays: new Set(daysOf(notedUnwell)),
+    // A note for a single day says when it began, not how long it lasts.
+    unwellEnds: new Set(
+      notedUnwell
+        .map(periodOf)
+        .filter(({ first, last }) => last > first)
+        .map(({ last }) => formatDateUTC(last))
+    ),
+    isAway: daysOf(begun.filter(({ category }) => category === 'HOLIDAY')).length > 0,
+    blockedDays: new Set(daysOf(notes)),
     eventDays,
-    availableWeekdays: availability.length
-      ? new Set(
-          availability
-            .filter((day) => day.morning || day.afternoon || day.evening)
-            .map(({ dayOfWeek }) => dayOfWeek)
-        )
-      : null,
-    weekTss: thisWeek.reduce((total, { tss }) => total + (tss ?? 0), 0),
-    monthTss: workouts.reduce((total, { tss }) => total + (tss ?? 0), 0)
+    findStart: (session: PlanSession, date: Date) =>
+      findStartTime(
+        availability,
+        date,
+        session,
+        date.getTime() === today.getTime() ? hour! * 60 + minute! : 0
+      ),
+    weekTss: thisWeek.reduce((total, workout) => total + getStressScore(workout), 0),
+    monthTss: workouts.reduce((total, workout) => total + getStressScore(workout), 0)
   }
+}
+
+/** The proposal with the load of every session, so that accepting it notices a later edit. */
+function proposalFor(inputs: Awaited<ReturnType<typeof loadProposalInputs>>) {
+  const proposal = buildPlanProposal(inputs)
+  if (!proposal) return null
+  const changes = proposal.changes.map((change) => {
+    const session = inputs.planSessions.find(({ id }) => id === change.workoutId)!
+    return { ...change, fromSec: session.durationSec, fromTss: session.tss } as PlanChange
+  })
+  return { ...proposal, changes }
 }
 
 type CurrentWorkout = Pick<
   PlannedWorkout,
   | 'id'
   | 'date'
+  | 'startTime'
   | 'durationSec'
   | 'tss'
   | 'structureHash'
@@ -168,6 +231,13 @@ type CurrentWorkout = Pick<
   | 'completionStatus'
 > & { completedWorkouts: { id: string }[] }
 
+function matchesLoad(change: PlanChange, workout: Pick<PlannedWorkout, 'durationSec' | 'tss'>) {
+  return (
+    (change.fromSec === undefined || workout.durationSec === change.fromSec) &&
+    (change.fromTss === undefined || workout.tss === change.fromTss)
+  )
+}
+
 /** Whether nothing the proposal builds on has changed since. */
 function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: string) {
   return changes.every((change) => {
@@ -175,10 +245,26 @@ function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: str
     if (!workout || workout.completed || workout.completedWorkouts.length > 0) return false
     if (workout.completionStatus === 'SKIPPED') return false
     if (formatDateUTC(workout.date) !== change.date) return false
-    if (change.action === 'SHORTEN' && workout.durationSec !== change.fromSec) return false
+    // A session to shorten gets its suggestion from the load it has now.
+    if (
+      !matchesLoad(
+        change,
+        change.action === 'SHORTEN' ? { ...workout, tss: change.fromTss } : workout
+      )
+    )
+      return false
     return (change.action === 'MOVE' ? change.to : change.date) >= today
   })
 }
+
+/** The changes with the load that the sessions have now: it may have been edited since. */
+const withCurrentLoad = (changes: PlanChange[], workouts: CurrentWorkout[]) =>
+  changes.map((change) => {
+    const workout = workouts.find(({ id }) => id === change.workoutId)
+    if (change.action !== 'SHORTEN' || !workout || workout.tss === change.fromTss) return change
+    const toTss = shortenedTss(workout.tss, change.fromSec, change.toSec)
+    return { ...change, fromTss: workout.tss, toTss }
+  })
 
 const findWorkouts = (userId: string, changes: PlanChange[]) =>
   prisma.plannedWorkout.findMany({
@@ -186,6 +272,7 @@ const findWorkouts = (userId: string, changes: PlanChange[]) =>
     select: {
       id: true,
       date: true,
+      startTime: true,
       durationSec: true,
       tss: true,
       structureHash: true,
@@ -203,7 +290,11 @@ const findWorkouts = (userId: string, changes: PlanChange[]) =>
 type ShortenedSession = Pick<
   PlannedWorkout,
   'id' | 'managedBy' | 'distanceMeters' | 'structuredWorkout'
-> & { after?: Pick<PlannedWorkout, 'tss' | 'structureHash'> }
+> & {
+  durationSec?: number | null
+  tss?: number | null
+  after?: Pick<PlannedWorkout, 'tss' | 'structureHash'>
+}
 
 const shortenedIds = (changes: PlanChange[]) =>
   changes.filter(({ action }) => action === 'SHORTEN').map(({ workoutId }) => workoutId)
@@ -221,8 +312,10 @@ function undoableChanges(
     const workout = workouts.find(({ id }) => id === change.workoutId)
     if (!workout || workout.completed || workout.completedWorkouts.length > 0) return false
     const date = formatDateUTC(workout.date)
-    if (change.action === 'MOVE')
+    if (change.action === 'MOVE') {
+      if (change.startTime !== undefined && workout.startTime !== change.startTime) return false
       return date === change.to && workout.completionStatus !== 'SKIPPED'
+    }
     if (date !== change.date) return false
     if (change.action === 'SKIP') return workout.completionStatus === 'SKIPPED'
     const session = shortened.find(({ id }) => id === change.workoutId)
@@ -244,25 +337,66 @@ async function isOnEventDay(userId: string, changes: PlanChange[]) {
   return days.some((day) => eventDays.has(day))
 }
 
-/** Whether the missed session may still move to that day: no other training, race or illness. */
-async function stillHasRoom(userId: string, timezone: string, changes: PlanChange[]) {
-  const proposal = buildPlanProposal(await loadProposalInputs(userId, timezone, new Date()))
-  const [offered] = changes
-  const [current] = proposal?.changes ?? []
-  return (
-    offered?.action === 'MOVE' &&
-    current?.action === 'MOVE' &&
-    current.workoutId === offered.workoutId &&
-    current.to === offered.to
-  )
+/** Whether both change the same sessions in the same way, whatever their load is now. */
+function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
+  const key = (change: PlanChange) =>
+    [
+      change.workoutId,
+      change.action,
+      change.date,
+      ...(change.action === 'MOVE' ? [change.to] : []),
+      ...(change.action === 'SHORTEN' ? [change.fromSec, change.toSec] : [])
+    ].join()
+  const keys = new Set(current.map(key))
+  return offered.length === current.length && offered.every((change) => keys.has(key(change)))
 }
 
-async function canAccept(userId: string, timezone: string, { kind, changes }: PlanProposal) {
-  const planChanges = changes as unknown as PlanChange[]
-  const today = getTimestampDateKey(new Date(), timezone)
-  if (!stillFits(planChanges, await findWorkouts(userId, planChanges), today)) return false
-  if (await isOnEventDay(userId, planChanges)) return false
-  return kind !== 'MISSED' || stillHasRoom(userId, timezone, planChanges)
+/**
+ * The changes that the proposal comes to now, or null when it no longer fits. Those of an illness
+ * follow how long it lasts, so they can differ from the ones that were offered.
+ */
+async function acceptableChanges(userId: string, timezone: string, proposal: PlanProposal) {
+  const changes = changesOf(proposal)
+  const now = new Date()
+  if (proposal.kind === 'UNWELL') {
+    // An older one was about another illness.
+    if (proposal.createdAt < plusDays(now, -COOLDOWN_DAYS)) return null
+    const current = proposalFor(await loadProposalInputs(userId, timezone, now))
+    return current?.kind === 'UNWELL' ? current.changes : null
+  }
+  const workouts = await findWorkouts(userId, changes)
+  // First, since an old suggestion that nobody answered is checked each time Today opens.
+  if (!stillFits(changes, workouts, getTimestampDateKey(now, timezone))) return null
+  const inputs = await loadProposalInputs(userId, timezone, now)
+  if (isUnwell(inputs)) return null
+  if (await isOnEventDay(userId, changes)) return null
+  if (proposal.kind === 'MISSED') {
+    // The day may have other training, a race or an illness by now, or too little time left.
+    const current = proposalFor(inputs)?.changes
+    return current && isSameOffer(changes, current) ? current : null
+  }
+  // The missing workouts may have arrived since.
+  if (buildPlanProposal(inputs)?.kind !== 'LOW_WEEK') return null
+  return withCurrentLoad(changes, workouts)
+}
+
+/**
+ * Takes an open proposal back and offers `changes` instead, if there are any. They get an id of
+ * their own, so that accepting never makes changes that the athlete has not seen.
+ */
+async function replaceProposal({ id, userId, kind }: PlanProposal, changes: PlanChange[] | null) {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.planProposal.updateMany({
+      where: { id, status: 'OPEN' },
+      data: { status: 'EXPIRED' }
+    })
+    // Answered or replaced in the meantime.
+    if (count > 0 && changes) {
+      await tx.planProposal.create({
+        data: { userId, kind, changes: changes as unknown as Prisma.InputJsonValue }
+      })
+    }
+  })
 }
 
 /**
@@ -276,8 +410,18 @@ function canUndo({ status, answeredAt, updatedAt }: PlanProposal) {
   return (answeredAt ?? updatedAt).getTime() > Date.now() - UNDO_MS
 }
 
+interface CurrentPlanProposal {
+  id: string
+  kind: PlanProposalKind
+  status: 'OPEN' | 'ACCEPTED'
+  changes: PlanChange[]
+}
+
 /** What Today shows: the open proposal, or the accepted one while it can be undone. */
-export async function getCurrentPlanProposal(userId: string, timezone: string) {
+export async function getCurrentPlanProposal(
+  userId: string,
+  timezone: string
+): Promise<CurrentPlanProposal | null> {
   const proposal = await prisma.planProposal.findFirst({
     where: { userId },
     orderBy: { createdAt: 'desc' }
@@ -285,7 +429,13 @@ export async function getCurrentPlanProposal(userId: string, timezone: string) {
   if (!proposal) return null
   let changes = changesOf(proposal)
   if (proposal.status === 'OPEN') {
-    if (!(await canAccept(userId, timezone, proposal))) return null
+    const acceptable = await acceptableChanges(userId, timezone, proposal)
+    if (!acceptable) return null
+    if (!isSameOffer(changes, acceptable)) {
+      await replaceProposal(proposal, acceptable)
+      return getCurrentPlanProposal(userId, timezone)
+    }
+    changes = acceptable
   } else {
     if (!canUndo(proposal)) return null
     const workouts = await findWorkouts(userId, changes)
@@ -323,7 +473,7 @@ export async function preparePlanProposal(
   // A new proposal would take the place of the one that can still be undone.
   if (recent.some(canUndo)) return none
 
-  const proposal = buildPlanProposal(await loadProposalInputs(userId, timezone, now))
+  const proposal = proposalFor(await loadProposalInputs(userId, timezone, now))
   if (!proposal) return none
   const restedUntil = plusDays(now, -COOLDOWN_DAYS_AFTER_REST)
   const sameKind = recent.filter(
@@ -349,22 +499,49 @@ export async function preparePlanProposal(
   return { created: proposal.kind, announce: sameKind.length === 0 }
 }
 
-async function setSkipped(userId: string, { workoutId, date }: PlanChange, skipped: boolean) {
+async function setSkipped(
+  userId: string,
+  { workoutId, date, fromSec, fromTss }: PlanChange,
+  skipped: boolean
+) {
   const { count } = await prisma.plannedWorkout.updateMany({
-    where: { id: workoutId, userId, completed: { not: true } },
+    where: {
+      id: workoutId,
+      userId,
+      date: new Date(date),
+      completed: { not: true },
+      ...(skipped && { durationSec: fromSec, tss: fromTss })
+    },
     data: { completionStatus: skipped ? 'SKIPPED' : 'PENDING' }
   })
-  if (count === 0) throw createError({ statusCode: 409, message: 'Workout not found' })
-  await refreshStoredFuelingPlans(userId, [new Date(date)], 'PlanProposal')
+  if (count === 0) throw new OutdatedProposal()
 }
 
 /** A workout that was never published stays in Coach Watts only. */
 const KEEP_LOCAL = { publishLocal: false }
 
+class OutdatedProposal extends Error {
+  constructor() {
+    super(STALE.message)
+  }
+}
+
 async function applyChange(userId: string, change: PlanChange) {
+  const assertCurrent = (current: Pick<PlannedWorkout, 'date' | 'durationSec' | 'tss'>) => {
+    if (formatDateUTC(current.date) !== change.date || !matchesLoad(change, current))
+      throw new OutdatedProposal()
+  }
   if (change.action === 'SKIP') return setSkipped(userId, change, true)
   if (change.action === 'MOVE') {
-    return movePlannedWorkoutForUser(userId, change.workoutId, change.to, undefined, change.date)
+    return movePlannedWorkoutForUser(
+      userId,
+      change.workoutId,
+      change.to,
+      undefined,
+      change.date,
+      change.startTime,
+      assertCurrent
+    )
   }
   return updatePlannedWorkoutForUser(
     userId,
@@ -373,17 +550,26 @@ async function applyChange(userId: string, change: PlanChange) {
       durationSec: change.toSec,
       ...(change.toTss !== null && { tss: change.toTss })
     },
-    KEEP_LOCAL
+    { ...KEEP_LOCAL, assertCurrent }
   )
 }
 
 async function undoChange(userId: string, change: PlanChange, shortened: ShortenedSession[]) {
   if (change.action === 'SKIP') return setSkipped(userId, change, false)
   if (change.action === 'MOVE') {
-    return movePlannedWorkoutForUser(userId, change.workoutId, change.date, undefined, change.to)
+    return movePlannedWorkoutForUser(
+      userId,
+      change.workoutId,
+      change.date,
+      undefined,
+      change.to,
+      change.fromTime
+    )
   }
-  const { workoutId, fromSec, fromTss } = change
+  const { workoutId } = change
   const before = shortened.find(({ id }) => id === workoutId)
+  const fromSec = before?.durationSec ?? change.fromSec
+  const fromTss = before?.tss === undefined ? change.fromTss : before.tss
   if (before?.structuredWorkout) {
     // A generation that still runs would write over the steps.
     await supersedeActiveStructureGenerationRuns(workoutId)
@@ -406,7 +592,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
   await updatePlannedWorkoutForUser(
     userId,
     workoutId,
-    { durationSec: fromSec, ...(fromTss !== null && { tss: fromTss }) },
+    { durationSec: fromSec, tss: fromTss },
     KEEP_LOCAL
   )
   // The edit made the session the athlete's own, which the plan then no longer touches.
@@ -434,9 +620,11 @@ async function claim(proposal: PlanProposal, status: string, answeredAt: Date | 
 
 /**
  * Makes the changes one after the other. When one fails, it and those already made are taken back,
- * so that the plan is never left half changed.
+ * so that the plan is never left half changed. A refused change saved nothing, so there is nothing
+ * of it to take back.
  */
 async function runChanges(
+  userId: string,
   changes: PlanChange[],
   run: (change: PlanChange) => Promise<unknown>,
   revert: (change: PlanChange) => Promise<unknown>
@@ -448,44 +636,82 @@ async function runChanges(
       await run(change)
     }
   } catch (error) {
-    // The one that failed too: it may have been saved before the failure.
+    // Else the one that failed too: it may have been saved before the failure.
+    if (error instanceof OutdatedProposal || (isError(error) && error.statusCode < 500))
+      started.pop()
     for (const change of started.reverse()) {
       await revert(change).catch((revertError) =>
         console.error('[PlanProposal] Could not take back a change:', revertError)
       )
     }
     throw error
+  } finally {
+    const skippedDates = started.flatMap((change) =>
+      change.action === 'SKIP' ? [new Date(change.date)] : []
+    )
+    if (skippedDates.length) await refreshStoredFuelingPlans(userId, skippedDates, 'PlanProposal')
   }
 }
 
 async function acceptProposal(userId: string, timezone: string, proposal: PlanProposal) {
-  if (!(await canAccept(userId, timezone, proposal))) {
+  const changes = await acceptableChanges(userId, timezone, proposal)
+  if (!changes || !isSameOffer(changesOf(proposal), changes)) {
+    await replaceProposal(proposal, changes)
+    throw createError(STALE)
+  }
+  const where = { userId, id: { in: shortenedIds(changes) } }
+  const before = await prisma.plannedWorkout.findMany({
+    where,
+    select: {
+      id: true,
+      managedBy: true,
+      distanceMeters: true,
+      structuredWorkout: true,
+      durationSec: true,
+      tss: true
+    }
+  })
+  if (
+    before.some((session) => {
+      const change = changes.find((c) => c.workoutId === session.id)!
+      return !matchesLoad(change, session)
+    })
+  ) {
     await claim(proposal, 'EXPIRED', null)
     throw createError(STALE)
   }
-  const changes = changesOf(proposal)
-  const where = { userId, id: { in: shortenedIds(changes) } }
-  const before: ShortenedSession[] = await prisma.plannedWorkout.findMany({
-    where,
-    select: { id: true, managedBy: true, distanceMeters: true, structuredWorkout: true }
-  })
   const save = (sessions: ShortenedSession[], answeredAt: Date | null = null) =>
     prisma.planProposal.update({
       where: { id: proposal.id },
-      data: { before: sessions as unknown as Prisma.InputJsonValue, answeredAt }
+      data: {
+        changes: changes as unknown as Prisma.InputJsonValue,
+        before: sessions as unknown as Prisma.InputJsonValue,
+        answeredAt
+      }
     })
 
   await claim(proposal, 'ACCEPTED', null)
   try {
     await save(before)
     await runChanges(
+      userId,
       changes,
       (change) => applyChange(userId, change),
-      (change) => undoChange(userId, change, before)
+      // Not over what the athlete has changed in the meantime.
+      async (change) => {
+        const workouts = await findWorkouts(userId, [change])
+        if (undoableChanges([change], workouts, before).length) {
+          await undoChange(userId, change, before)
+        }
+      }
     )
   } catch (error) {
-    await claim({ ...proposal, status: 'ACCEPTED' }, 'OPEN', null)
-    throw error
+    await claim(
+      { ...proposal, status: 'ACCEPTED' },
+      error instanceof OutdatedProposal ? 'EXPIRED' : 'OPEN',
+      null
+    )
+    throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
   const after = await prisma.plannedWorkout.findMany({
     where,
@@ -505,13 +731,18 @@ async function undoProposal(userId: string, proposal: PlanProposal) {
   await claim(proposal, 'UNDONE')
   try {
     await runChanges(
+      userId,
       changes,
       (change) => undoChange(userId, change, shortened),
-      (change) => applyChange(userId, change)
+      async (change) => {
+        const workouts = await findWorkouts(userId, [change])
+        // Any day: a session can go back onto one that is over.
+        if (stillFits([change], workouts, '')) await applyChange(userId, change)
+      }
     )
   } catch (error) {
     await claim({ ...proposal, status: 'UNDONE' }, 'ACCEPTED', proposal.answeredAt)
-    throw error
+    throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
 }
 

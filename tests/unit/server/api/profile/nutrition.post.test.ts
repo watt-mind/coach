@@ -97,6 +97,15 @@ describe('POST /api/profile/nutrition relational validation', () => {
     })
   })
 
+  it('recalculates again without writing any setting', async () => {
+    const stored = { currentCarbMax: 80, ultimateCarbGoal: 100 }
+    vi.mocked(nutritionSettingsRepository.getByUserId).mockResolvedValue(stored as any)
+
+    expect(await post({ recalculateOnly: true, ...VALID })).toEqual({ settings: stored })
+    expect(isNutritionTrackingEnabled).toHaveBeenCalled()
+    expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
+  })
+
   it('rejects duplicate meal-slot names', async () => {
     const err = await postExpectingError({
       ...VALID,

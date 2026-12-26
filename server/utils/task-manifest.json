@@ -1,4 +1,5 @@
 [
+  { "id": "telegram-reply", "queue": { "name": "telegram-reply", "concurrencyLimit": 1 } },
   {
     "id": "adjust-fueling-post-workout"
   },
@@ -76,7 +77,14 @@
   },
   {
     "id": "recalculate-training-load",
-    "maxDuration": 300
+    "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 4,
+      "factor": 5,
+      "minTimeoutInMs": 60000,
+      "maxTimeoutInMs": 1800000,
+      "randomize": true
+    }
   },
   {
     "id": "recommend-nutrition-meal",
@@ -504,21 +512,6 @@
   {
     "id": "ingest-fit-file",
     "maxDuration": 600,
-    "queue": {
-      "name": "user-ingestion",
-      "concurrencyLimit": 5
-    }
-  },
-  {
-    "id": "ingest-fitbit",
-    "maxDuration": 900,
-    "retry": {
-      "maxAttempts": 1,
-      "factor": 2,
-      "minTimeoutInMs": 1000,
-      "maxTimeoutInMs": 60000,
-      "randomize": true
-    },
     "queue": {
       "name": "user-ingestion",
       "concurrencyLimit": 5

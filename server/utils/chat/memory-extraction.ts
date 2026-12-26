@@ -28,7 +28,7 @@ const memoryCandidateSchema = z.object({
 })
 
 const memoryExtractionSchema = z.object({
-  shouldExtract: z.boolean().default(false),
+  shouldExtract: z.boolean().optional(),
   candidates: z.array(memoryCandidateSchema).default([])
 })
 
@@ -80,6 +80,7 @@ export async function extractMemoryCandidatesFromConversation(input: {
   const prompt = `You extract durable conversation memory from multilingual athlete coaching chats.
 
 Return candidate memories only when the user has revealed stable, user-specific information worth remembering.
+Set shouldExtract to true when you return any, and to false when nothing should be saved.
 
 Good memory examples:
 - long-term goals
@@ -119,7 +120,8 @@ ${formatConversation(normalizedMessages)}`
       maxRetries: 1
     })
 
-    const candidates = (object.candidates || [])
+    // Only an explicit no counts: the model can leave the field out
+    const candidates = (object.shouldExtract === false ? [] : object.candidates || [])
       .filter((candidate) => candidate.confidence >= 0.75)
       .slice(0, 6)
       .map((candidate) =>
@@ -192,7 +194,7 @@ ${formatConversation(normalizedMessages)}`
       .catch(() => null)
 
     return {
-      shouldExtract: !!object.shouldExtract && candidates.length > 0,
+      shouldExtract: candidates.length > 0,
       candidates
     }
   } catch (error: any) {

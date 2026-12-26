@@ -39,6 +39,18 @@ export function isLeafWorkStep(step: any): boolean {
   return !NON_WORK_TYPES.has(String(step.type || '').toLowerCase())
 }
 
+/** Everything besides its length that can set one effort apart from the next. */
+const EFFORT_TARGETS = ['power', 'heartRate', 'pace', 'rpe', 'cadence'] as const
+
+function targetKey(target: any): string {
+  if (target == null) return 'none'
+  if (typeof target !== 'object') return `v:${target}`
+  const value = target.range
+    ? `r:${target.range.start}-${target.range.end}`
+    : `v:${target.value ?? ''}`
+  return `${value}${target.units ?? target.unit ?? ''}`
+}
+
 /**
  * Canonical description of a work step's prescription. Two steps sharing this
  * key are the same effort repeated, not a progression or an over-under.
@@ -46,14 +58,8 @@ export function isLeafWorkStep(step: any): boolean {
 export function workStepSignature(step: any): string {
   const duration = Number(step.durationSeconds) || Number(step.duration) || 0
   const distance = Number(step.distanceMeters) || Number(step.distance) || 0
-  const power = step.power
-  let powerKey = 'none'
-  if (power && typeof power === 'object') {
-    powerKey = power.range ? `r:${power.range.start}-${power.range.end}` : `v:${power.value ?? ''}`
-  } else if (power != null) {
-    powerKey = `v:${power}`
-  }
-  return `${duration}|${distance}|${powerKey}`
+  const targets = EFFORT_TARGETS.map((field) => targetKey(step[field]))
+  return [duration, distance, ...targets].join('|')
 }
 
 /**
@@ -65,7 +71,7 @@ export function workStepSignature(step: any): string {
  * flattened set has no step it examines and passes untouched. The athlete then
  * receives what is effectively one continuous 24-minute threshold block.
  *
- * Only *identical* consecutive efforts are rejected: differing power or
+ * Only *identical* consecutive efforts are rejected: a differing target or
  * duration means a progression, ramp, or over-under, which is legitimately
  * continuous.
  */

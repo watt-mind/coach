@@ -124,6 +124,21 @@ describe('PlanWizard existing workouts and instructions (CW-1413)', () => {
     expect(vm.anchorWorkoutIds).toEqual(['w3', 'new'])
   })
 
+  it('does not keep what the running plan generated (CW-1430)', async () => {
+    const ofPlan = { trainingWeekId: 'week-1', managedBy: 'COACH_WATTS' }
+    answerWorkouts = async () => [
+      { id: 'generated', ...ofPlan },
+      { id: 'done', ...ofPlan, completed: true },
+      { id: 'own', ...ofPlan, managedBy: 'USER' },
+      { id: 'independent', ...ofPlan, trainingWeekId: null }
+    ]
+    const vm = await mountWithPlan()
+    vm.step = 4
+
+    await vi.waitFor(() => expect(vm.anchorWorkoutIds).toEqual(['done', 'own', 'independent']))
+    expect(vm.independentWorkouts).toHaveLength(3)
+  })
+
   it('says that the lookup failed and keeps the choice for the next try', async () => {
     const vm = await mountWithPlan()
     vm.step = 4

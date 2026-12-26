@@ -115,7 +115,7 @@ export default defineEventHandler(async (event) => {
   const user = await prisma.user.findUnique({
     where: { id: userId }
   })
-  const age = calculateAge(user?.dob)
+  const age = calculateAge(user?.dob, timezone)
 
   const locale = dailyRecommendationLocale(user)
 

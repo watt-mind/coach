@@ -3,6 +3,7 @@ import {
   findPeakEfforts,
   calculateHeartRateRecovery,
   calculateAerobicDecoupling,
+  decouplingWarmupMinutes,
   calculateCoastingStats,
   detectSurgesAndFades,
   hasReadings,
@@ -19,12 +20,12 @@ import {
   DEFAULT_W_PRIME,
   MOVING_SPEED
 } from './performance-metrics'
-import { POWER_SMOOTHING_SAMPLES, getPlannedPowerSteps } from './workout-analysis-facts'
 import {
-  resolveIntervalRefs,
-  resolveWorkoutIntervals,
-  withStreamAverages
-} from './workout-intervals'
+  POWER_SMOOTHING_SAMPLES,
+  getPlannedPowerSteps,
+  resolveIntervalRefs
+} from './workout-analysis-facts'
+import { resolveWorkoutIntervals, withStreamAverages } from './workout-intervals'
 import { averageSamples } from './stream-sampling'
 import { measuredPower } from '../../shared/power-gaps'
 
@@ -88,6 +89,12 @@ export function analyzeWorkoutIntervals(
   const cadenceStream = getStreamData(streams.cadence)
   const velocityStream = getStreamData(streams.velocity)
 
+  // Null where the power meter was off
+  const measuredWatts = measuredPower({
+    watts: wattsStream,
+    time,
+    extrasMeta: streams.extrasMeta
+  })
   const hasWatts = hasReadings(wattsStream)
   const hasHr = !!(hrStream && hrStream.length > 0)
   const hasCadence = !!(cadenceStream && cadenceStream.length > 0)
@@ -111,20 +118,22 @@ export function analyzeWorkoutIntervals(
   // 3. ADVANCED METRICS
   const drift =
     workout.decoupling == null && hasWatts && hasHr
-      ? calculateAerobicDecoupling(time, wattsStream!, hrStream!)
+      ? calculateAerobicDecoupling(time, wattsStream!, hrStream!, {
+          skipSeconds: decouplingWarmupMinutes(sportSettings) * 60
+        })
       : null
   const decoupling = workout.decoupling ?? (drift === null ? null : drift * 100)
   const coasting = hasWatts
-    ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
+    ? calculateCoastingStats(time, measuredWatts, cadenceStream || [], velocityStream || [])
     : null
-  const surges = hasWatts && shownFtp ? detectSurgesAndFades(time, wattsStream!, shownFtp) : []
+  const surges = hasWatts && shownFtp ? detectSurgesAndFades(time, measuredWatts, shownFtp) : []
 
   let wPrime = null
   if (hasWatts && shownFtp) {
     try {
       // The capacity from the profile stays private. The depletion is the same with any capacity
       const capacity = isShared ? null : workout.wPrime || sportSettings?.wPrime
-      wPrime = calculateWPrimeBalance(wattsStream!, time, shownFtp, capacity || DEFAULT_W_PRIME)
+      wPrime = calculateWPrimeBalance(measuredWatts, time, shownFtp, capacity || DEFAULT_W_PRIME)
     } catch {
       // Calculation optional
     }
@@ -143,7 +152,7 @@ export function analyzeWorkoutIntervals(
   if (hasWatts && hasCadence && shownFtp) {
     try {
       quadrants = calculateQuadrantAnalysis(
-        measuredPower({ watts: wattsStream, time, extrasMeta: streams.extrasMeta }),
+        measuredWatts,
         cadenceStream!,
         shownFtp,
         undefined,
@@ -194,7 +203,7 @@ export function analyzeWorkoutIntervals(
     smoothedPower: number[]
     heartrate: (number | null)[]
     pace: (number | null)[]
-    wPrime: number[]
+    wPrime: (number | null)[]
     ef: number[]
     plannedPower?: (number | null)[]
   } = {
@@ -202,10 +211,11 @@ export function analyzeWorkoutIntervals(
     power: hasWatts ? average(wattsStream!) : [],
     // The same line the interval detection works on
     smoothedPower: hasWatts ? sample(smoothData(wattsStream!, POWER_SMOOTHING_SAMPLES)) : [],
-    heartrate: hasHr
+    // Without a reading a channel stays empty, so that the page draws another one
+    heartrate: hasReadings(hrStream)
       ? toStreamReadings(average(hrStream!, { isReading: hasPulse }), 'heartrate')
       : [],
-    pace: velocityStream ? average(velocityStream, { decimals: 3 }) : [],
+    pace: hasReadings(velocityStream) ? average(velocityStream!, { decimals: 3 }) : [],
     wPrime: wPrime ? sample(wPrime.wPrimeBalance) : [],
     ef: efDecay ? sample(efDecay.efStream) : []
   }

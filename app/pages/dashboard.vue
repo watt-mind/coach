@@ -411,6 +411,7 @@
     if (data) {
       render.value = stamp
       onboardingStatus.value = data.status
+      recommendationStore.startDay(dayKey.value)
       recommendationStore.setTodayWorkouts(data.workouts)
       recommendationStore.todayRecommendation = data.recommendation
     }
@@ -513,6 +514,7 @@
       recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
+      fetchDashboardEvents(),
       fetchDashboardPmc(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
@@ -531,7 +533,6 @@
     'ingest-polar',
     'ingest-oura',
     'ingest-whoop',
-    'ingest-fitbit',
     'ingest-withings',
     'ingest-ultrahuman',
     'generate-ad-hoc-workout'
@@ -624,13 +625,16 @@
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
 
+  let eventsRequest = 0
   async function fetchDashboardEvents() {
+    const request = ++eventsRequest
     try {
       const events = await ($fetch as any)('/api/events')
-      dashboardEvents.value = Array.isArray(events) ? events : []
+      if (request === eventsRequest) dashboardEvents.value = Array.isArray(events) ? events : []
     } catch (error) {
+      if (request !== eventsRequest) return
       console.error('Failed to fetch dashboard events:', error)
-      dashboardEvents.value = []
+      dashboardEvents.value ??= []
     }
   }
 
@@ -682,10 +686,7 @@
   watch(localDay, () => {
     if (!hasLoadedDashboardWidgets.value && !hasInitialToday.value) return
     hasInitialToday.value = false
-    recommendationStore.todayWorkouts = []
-    recommendationStore.workoutsLoaded = false
-    recommendationStore.workoutsFailed = false
-    recommendationStore.todayRecommendation = null
+    recommendationStore.startDay(dayKey.value)
     checkinStore.currentCheckin = null
     upcomingWorkouts.value = []
     dashboardPmcData.value = null
@@ -739,6 +740,7 @@
   }
 
   function onPlanChanged() {
+    if (nutritionEnabled.value) void fetchTodayNutrition()
     void recommendationStore.fetchTodayWorkout()
     void fetchUpcomingWorkouts()
   }
@@ -819,6 +821,8 @@
   // Initial data fetch
   onMounted(async () => {
     try {
+      // The store outlives the page: it may still hold the day of an earlier visit.
+      if (recommendationStore.startDay(dayKey.value)) hasInitialToday.value = false
       // Hydrate the original placeholder exactly, then validate it before showing the live cards.
       const account = session.value?.user
       const current = dashboardRender(

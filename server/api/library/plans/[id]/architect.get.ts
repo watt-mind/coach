@@ -5,6 +5,8 @@ import {
   getReadableLibraryOwnerIds
 } from '../../../../utils/library-access'
 import { sanitizeSharedPlanWorkout } from '../../../../utils/share-response'
+import { planRevision } from '../../../../utils/plans/plan-revision'
+import { planWeekday } from '../../../../utils/plans/template-dates'
 import { isPlanFullyPublic } from '../../../../../shared/public-plans'
 
 export default defineEventHandler(async (event) => {
@@ -69,6 +71,9 @@ export default defineEventHandler(async (event) => {
   const isTeamShared =
     plan.visibility === 'TEAM' && Boolean(plan.teamId && teamIds.includes(plan.teamId))
 
+  // Before the changes below, which are not stored.
+  const revision = isOwned ? planRevision(plan) : undefined
+
   if (!isOwned && !isTeamShared) {
     plan.coachNotes = null
     plan.athleteNotes = null
@@ -84,6 +89,14 @@ export default defineEventHandler(async (event) => {
           weeks: (block.weeks || []).filter((week: any) => sampleWeekIds.has(week.id))
         }))
         .filter((block: any) => block.weeks.length > 0)
+    }
+  }
+
+  if (!plan.isTemplate) {
+    for (const block of plan.blocks) {
+      for (const week of block.weeks) {
+        for (const workout of week.workouts) workout.dayIndex = planWeekday(plan, workout)
+      }
     }
   }
 
@@ -106,5 +119,5 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return { ...plan, isEditable: isOwned }
+  return { ...plan, isEditable: isOwned, revision }
 })

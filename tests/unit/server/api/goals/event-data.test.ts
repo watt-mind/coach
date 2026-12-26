@@ -8,8 +8,16 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 const { prisma, updateEventForUser } = vi.hoisted(() => ({
   prisma: {
     goal: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), create: vi.fn() },
-    event: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), upsert: vi.fn() },
+    event: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      findFirst: vi.fn(),
+      upsert: vi.fn()
+    },
     user: { findUnique: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   } as any,
   updateEventForUser: vi.fn()
@@ -57,4 +65,54 @@ it('saves an imported race of a new goal through the event service', async () =>
 
   expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', 'race', saved)
   expect(prisma.event.upsert).not.toHaveBeenCalled()
+})
+
+const patchGoal = async (body: object, events = [{ id: 'race' }]) => {
+  prisma.goal.findUnique.mockResolvedValue({ id: 'goal-1', userId: 'user-1', events })
+  prisma.event.findMany.mockImplementation(async ({ where }: any) =>
+    (where.id?.in ?? []).map((id: string) => ({ id }))
+  )
+  const { default: handler } = (await import('../../../../../server/api/goals/[id].patch')) as any
+  return handler({ context: { params: { id: 'goal-1' } }, body })
+}
+
+it.each([
+  ['a newly linked race', { eventId: 'other' }, undefined],
+  ['the only race of the new links', { eventIds: ['other'] }, undefined],
+  ['the named one of several races', { eventId: 'other', eventIds: ['race', 'other'] }, undefined]
+])('changes %s and no other', async (_name, links, events) => {
+  await patchGoal({ ...links, eventData: details }, events)
+
+  expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', 'other', saved)
+})
+
+it('changes no race when eventId is not one of eventIds (CW-1462)', async () => {
+  await expect(
+    patchGoal({ eventIds: ['race'], eventId: 'other', eventData: details })
+  ).rejects.toMatchObject({ statusCode: 400 })
+  expect(updateEventForUser).not.toHaveBeenCalled()
+  expect(prisma.goal.update).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['keeps a later edit of', '2026-04-02', 0],
+  ['still corrects', '2026-03-31', 1]
+])('%s an imported race when its goal is sent again', async (_name, updatedAt, updates) => {
+  const at = new Date('2026-04-01')
+  const id = '3f1c7f0e-6a63-4b0e-9d0c-2f8a5b1f7c11'
+  const goal = { id, userId: 'user-1', title: 'Goal', createdAt: at, updatedAt: at }
+  prisma.goal.findUnique.mockResolvedValue(goal)
+  prisma.goal.update.mockResolvedValue(goal)
+  prisma.event.findUnique.mockResolvedValue({ id: 'race', updatedAt: new Date(updatedAt) })
+  const { default: handler } = (await import('../../../../../server/api/goals/index.post')) as any
+  await handler({ body: { id, type: 'EVENT', title: 'Goal', eventData: imported } })
+
+  expect(updateEventForUser).toHaveBeenCalledTimes(updates)
+})
+
+it('refuses details that could belong to several races', async () => {
+  await expect(
+    patchGoal({ eventData: details }, [{ id: 'race' }, { id: 'other' }])
+  ).rejects.toMatchObject({ statusCode: 400 })
+  expect(updateEventForUser).not.toHaveBeenCalled()
 })

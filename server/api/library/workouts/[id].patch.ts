@@ -21,6 +21,7 @@ import {
 } from '../../../utils/library-access'
 import { normalizeStructuredStrengthWorkout } from '../../../utils/strength-exercise-library'
 import { adaptStructuredWorkout } from '../../../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../../../shared/workout-support-matrix'
 
 // The editor sends the whole template back, and these columns can be empty.
 const workoutTemplateUpdateSchema = z.object({
@@ -83,6 +84,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Where the type has intervals, its steps count, and exercises left from another sport do not.
+  const sport = normalizeWorkoutSport(data.type ?? existing.type)
+  if (['ride', 'run', 'swim'].includes(sport) && data.structuredWorkout?.steps?.length) {
+    const { blocks: _blocks, exercises: _exercises, ...intervals } = data.structuredWorkout
+    data.structuredWorkout = intervals
+  }
+
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     try {
       data.structuredWorkout = normalizeStructuredStrengthWorkout(data.structuredWorkout)
@@ -135,7 +143,9 @@ export default defineEventHandler(async (event) => {
 
   // The editors send the whole template back, so only a changed load is one set in this request.
   const setsLoad = data.tss !== undefined && data.tss !== existing.tss
-  const isSentLoadHandSet = setsLoad && Boolean(data.tss)
+  const isSentLoadHandSet = setsLoad && data.tss !== null
+  // A zero is a load too; only an empty field asks for the calculated one.
+  const isSentZero = data.tss === 0
   const setsIntensity =
     data.workIntensity !== undefined && data.workIntensity !== existing.workIntensity
 
@@ -152,7 +162,7 @@ export default defineEventHandler(async (event) => {
       isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
     // An emptied load is calculated again; one that was not sent stays.
-    const needsLoad = data.tss === undefined ? !existing.tss : !data.tss
+    const needsLoad = data.tss === undefined ? existing.tss == null : data.tss === null
     if (needsLoad && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
@@ -177,13 +187,13 @@ export default defineEventHandler(async (event) => {
       [ownerUserId, context.effectiveUserId]
     )
     if (load) {
-      if (!setsLoad) data.tss = load.tss
+      if (!setsLoad && !isSentZero) data.tss = load.tss
       if (!setsIntensity) data.workIntensity = load.workIntensity
     }
     if (data.structuredWorkout || setsLoad)
       data.structuredWorkout = markHandSetLoad(
         loadStructure,
-        setsLoad ? isSentLoadHandSet : isHandSet
+        setsLoad ? isSentLoadHandSet : isSentZero || isHandSet
       )
   } else if (setsLoad && data.structuredWorkout === undefined && existing.structuredWorkout) {
     data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)

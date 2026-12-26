@@ -35,6 +35,10 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
   sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
 }))
 
+vi.mock('../../../../../server/utils/workout-ftp', () => ({
+  findWorkoutFtp: vi.fn(async () => null)
+}))
+
 const summarize = (extra: Record<string, unknown>) => {
   body.value = { analysis: { type: 'single_workout', mode: 'summary', workoutId: 'w1' }, ...extra }
   return (handler as any)({})

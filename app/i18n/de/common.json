@@ -549,6 +549,8 @@
   "sport_rest": "Ruhetag",
   "sport_activerecovery": "Aktive Erholung",
   "sport_recovery": "Erholung",
+  "sport_wheelchair": "Rollstuhl",
+  "sport_handcycle": "Handbike",
   "sport_note": "Notiz",
   "sport_other": "Sonstiges",
   "enum_note": "Notiz",

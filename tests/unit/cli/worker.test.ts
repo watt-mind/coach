@@ -14,7 +14,6 @@ import {
   formatMemoryUsage,
   handleMainTaskFailure,
   MAX_WEBHOOK_RECOVERIES,
-  processFitbitWebhookJob,
   processIntervalsBulkJob,
   processIntervalsWebhookJob,
   processMainTaskJob,
@@ -646,14 +645,14 @@ describe('Webhook poller batch drain', () => {
     ])
   })
 
-  it('retries Strava jobs after 5 minutes and Fitbit jobs after 30 seconds', async () => {
+  it('retries Strava jobs after 5 minutes and Garmin jobs after 30 seconds', async () => {
     const { client } = makeReleaseClient()
     const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
-    const [strava, other, fitbit] = makeLogs(3)
+    const [strava, other, garmin] = makeLogs(3)
     other!.provider = 'resend'
-    fitbit!.provider = 'fitbit'
+    garmin!.provider = 'garmin'
 
-    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!, fitbit!])
+    await drainClaimedWebhookLogs(client as any, queue, [strava!, other!, garmin!])
 
     expect(queue.add.mock.calls[0]![2]).toEqual({
       attempts: 5,
@@ -946,50 +945,6 @@ describe('Log row of a webhook job', () => {
   })
 })
 
-describe('Fitbit webhook job', () => {
-  const payload = [
-    { collectionType: 'sleep', date: '2026-03-01', ownerId: 'a' },
-    { collectionType: 'foods', date: '2026-03-01', ownerId: 'b' },
-    { collectionType: 'userRevokedAccess', ownerId: 'c' }
-  ]
-  const run = () => processFitbitWebhookJob({ id: 'job', data: { payload, logId: 'log' } })
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    updateWebhookStatus.mockReset()
-    findIntegration.mockReset()
-    findIntegrations.mockReset().mockImplementation(async ({ where }: any) =>
-      (where.externalUserId?.in || []).map((id: string) => ({
-        externalUserId: id,
-        userId: `user-${id}`
-      }))
-    )
-  })
-  afterEach(() => {
-    dispatchTask.mockReset()
-    vi.restoreAllMocks()
-  })
-
-  it('fails after the other syncs were started, and a retry does not double those', async () => {
-    dispatchTask.mockReset().mockRejectedValueOnce(new Error('redis down')).mockResolvedValue({})
-
-    await expect(run()).rejects.toThrow('redis down')
-    expect(findIntegrations).toHaveBeenCalledExactlyOnceWith({
-      where: { provider: 'fitbit', externalUserId: { in: ['a', 'b'] } },
-      select: { externalUserId: true, userId: true }
-    })
-    expect(findIntegration).not.toHaveBeenCalled()
-    expect(dispatchTask).toHaveBeenCalledTimes(2)
-    expect(updateWebhookStatus.mock.calls).toEqual([['log', 'FAILED', 'redis down']])
-
-    await expect(run()).resolves.toEqual({ triggeredCount: 2 })
-    expect(updateWebhookStatus).toHaveBeenLastCalledWith('log', 'PROCESSED', 'Triggered 2 syncs')
-    const keys = dispatchTask.mock.calls.map(([, , options]) => options.idempotencyKey)
-    expect(keys.slice(2)).toEqual(keys.slice(0, 2))
-    expect(new Set(keys).size).toBe(2)
-  })
-})
-
 describe('Polar webhook job', () => {
   const run = (type: string, payload: unknown) => {
     const { jobData } = buildWebhookJob({
@@ -1165,6 +1120,18 @@ describe('Main task worker deadline', () => {
 
     expect(publishedStatuses()).toEqual(['EXECUTING', status])
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('tells the task when a stalled job runs again with the same attempt number', async () => {
+    handler.mockResolvedValue('done')
+
+    await processMainTaskJob(Object.assign(makeJob(), { stalledCounter: 0 }), runNow)
+    await processMainTaskJob(Object.assign(makeJob(), { stalledCounter: 1 }), runNow)
+
+    expect(handler.mock.calls.map(([, context]) => context)).toMatchObject([
+      { attemptNumber: 1, isRestart: false },
+      { attemptNumber: 1, isRestart: true }
+    ])
   })
 
   it('completes a task that ends in time and clears its timer', async () => {

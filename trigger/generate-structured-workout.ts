@@ -18,6 +18,7 @@ import {
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../server/utils/workout-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
@@ -31,6 +32,7 @@ import {
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
   settleStepLength,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics
 } from '../server/utils/structured-workout-persistence'
 import {
@@ -707,7 +709,8 @@ function validateStructuredCoverage(params: {
     }
   }
 
-  if (looksLikeIntervalWorkout(workout)) {
+  // Strength sessions have no interval steps, whatever their title says.
+  if (!isStrengthWorkoutType(workout.type) && looksLikeIntervalWorkout(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -957,7 +960,8 @@ export async function runGenerateStructuredWorkout(
 
     // Resolve Metrics
     // 0 means unknown: never invent an FTP.
-    const ftp: number = sportSettings?.ftp || workout.user.ftp || 0
+    const ftp: number =
+      (await findShownFtp(workout.userId, workout, sportSettings?.ftp || workout.user.ftp)) || 0
     const targetFormatPolicy = ftp
       ? configuredFormatPolicy
       : {
@@ -1317,11 +1321,9 @@ OUTPUT JSON matching the schema.`
       })
 
       totals = calculateTotals(structure.steps || [])
-      const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
-        ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
-        : structure.exercises
+      const strengthExercisesForMetrics = collectStrengthExercises(structure)
       strengthMetrics =
-        Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
+        strengthExercisesForMetrics.length > 0
           ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + strengthMetrics.durationSec

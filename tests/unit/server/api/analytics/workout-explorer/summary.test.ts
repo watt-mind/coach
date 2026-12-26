@@ -78,6 +78,13 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
   sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 
+vi.mock('../../../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: {
+    // No history here, so the day's FTP is the one in the owner's settings.
+    findFtpForDate: vi.fn(async (userId: string) => state.settings[userId]?.ftp ?? null)
+  }
+}))
+
 const settings = (ftp: number, boundary: number) => ({
   ftp,
   hrZones: [
@@ -249,5 +256,86 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(coachingRepository.checkRelationship).toHaveBeenCalledWith('stranger', 'athlete')
     expect(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
     expect(sportSettingsRepository.getDefault).not.toHaveBeenCalled()
+  })
+})
+
+describe('workout explorer summaries without some readings (CW-1431)', () => {
+  const advanced = (advancedMode: string) =>
+    run('athlete', { summaryType: 'advanced', advancedMode })
+  const time = Array.from({ length: 601 }, (_, i) => i)
+  const moving = time.map(() => 6)
+
+  beforeEach(() => {
+    state.type = 'Ride'
+  })
+
+  it('tells coasting from the cadence of a ride without power', async () => {
+    state.streams = { time, velocity: moving, cadence: time.map((s) => (s <= 300 ? 90 : 0)) }
+
+    const chart = await advanced('coasting_breakdown')
+
+    expect(chart.datasets[0].data[0]).toBeCloseTo(50, 0)
+    expect(chart.datasets[0].data[1]).toBeCloseTo(50, 0)
+  })
+
+  it('says it needs more data instead of showing only pedaling', async () => {
+    state.streams = { time, velocity: moving }
+
+    const chart = await advanced('coasting_breakdown')
+    const radar = await advanced('session_signature_radar')
+
+    expect(chart.datasets).toEqual([])
+    expect(chart.unsupportedReason).toBe('Coasting needs power data, or cadence and speed data.')
+    expect(radar.datasets[0].data[radar.labels.indexOf('Pedaling')]).toBeNull()
+  })
+
+  it('leaves heart rate dropouts out of the halves', async () => {
+    const seconds = Array.from({ length: 60 }, (_, i) => i)
+    state.streams = {
+      time: seconds,
+      watts: seconds.map(() => 200),
+      heartrate: seconds.map((s) => (s < 15 ? 0 : 150))
+    }
+
+    const split = await advanced('half_split_power_hr')
+
+    expect(split.datasets[1].data).toEqual([150, 150])
+  })
+})
+
+describe('workout explorer coasting segments', () => {
+  const time = Array.from({ length: 180 }, (_, i) => i)
+  const moving = time.map(() => 10)
+  // Pedaling for a minute, then a minute of descent, then pedaling again
+  const descent = (value: number) => time.map((s) => (s >= 60 && s < 120 ? 0 : value))
+  const coasting = () =>
+    run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'coasting_breakdown',
+      range: { start: 60, end: 119 }
+    })
+
+  beforeEach(() => {
+    state.type = 'Ride'
+  })
+
+  it.each([
+    ['power and cadence', { watts: descent(200), cadence: descent(90) }],
+    ['power only', { watts: descent(200) }],
+    ['cadence only', { cadence: descent(90) }]
+  ])('counts a segment of zeros as coasting with %s', async (_sensors, streams) => {
+    state.streams = { time, velocity: moving, ...streams }
+
+    expect((await coasting()).datasets[0].data).toEqual([0, 100])
+  })
+
+  it('takes empty samples for missing readings, not for coasting', async () => {
+    state.streams = {
+      time,
+      velocity: moving,
+      watts: time.map((s) => (s >= 60 && s < 120 ? null : 200))
+    }
+
+    expect((await coasting()).datasets).toEqual([])
   })
 })

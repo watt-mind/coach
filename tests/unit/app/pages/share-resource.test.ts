@@ -2,9 +2,12 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { expect, it, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
+import Profile from '../../../../app/pages/share/profile/[token].vue'
+import PublicRichText from '../../../../app/components/public/PublicRichText.vue'
 import Nutrition from '../../../../app/pages/share/nutrition/[token].vue'
 import Wellness from '../../../../app/pages/share/wellness/[token].vue'
 import Planned from '../../../../app/pages/share/planned-workout/[token].vue'
+import SharedWorkout from '../../../../app/pages/share/workouts/[token].vue'
 import WorkoutShare from '../../../../app/pages/workouts/[id]/share.vue'
 
 const calls = vi.hoisted(() => ({
@@ -63,6 +66,16 @@ it.each([
   expect(views.filter((name) => html.includes(`<${name}-stub`))).toEqual([view])
   expect(html).toContain('45s')
 })
+it('never shows a lower maximum than average cadence for a Garmin run', async () => {
+  const data = { type: 'Run', source: 'garmin', averageCadence: 85, maxCadence: 110 }
+  const workout = { id: 'w', title: 'Run', date: '2026-03-10T00:00:00Z', durationSec: 600, ...data }
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(workout))
+  const { vm } = await mountSuspended(SharedWorkout, { shallow: true })
+  const valueOf = (key: string) =>
+    (vm as any).availableMetrics.find((metric: any) => metric.key === key).value
+  expect(valueOf('avgCad')).toBe('170 spm')
+  expect(valueOf('maxCad')).toBe('220 spm')
+})
 it('loads the signed-in workout through the request fetcher and watches its id', async () => {
   calls.request.mockResolvedValue({ id: 'ride', title: 'Morning' })
   await mountSuspended(WorkoutShare, { shallow: true })
@@ -77,3 +90,42 @@ vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: ref((key: string) => key) }),
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
+
+it('renders report markdown with the safe public renderer even without profile JSON', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue({
+      resourceType: 'REPORT',
+      data: { createdAt: '2026-03-12', markdown: '## Recovery\n\n**Easy** <em>today</em>' }
+    })
+  )
+  const wrapper = await mountSuspended(Profile, {
+    shallow: true,
+    global: { stubs: { PublicRichText: false } }
+  })
+  expect(wrapper.html()).toContain('title="default_title"')
+  expect(wrapper.html()).not.toContain('profile_owner')
+  const report = wrapper.getComponent(PublicRichText)
+  expect(report.get('h2').text()).toBe('Recovery')
+  expect(report.get('strong').text()).toBe('Easy')
+  expect(report.find('em').exists()).toBe(false)
+})
+
+it('recognizes an athlete profile carried by a report link', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue({
+      resourceType: 'REPORT',
+      data: {
+        type: 'ATHLETE_PROFILE',
+        createdAt: '2026-03-12',
+        analysisJson: { executive_summary: 'Ready' },
+        markdown: 'fallback'
+      }
+    })
+  )
+  const wrapper = await mountSuspended(Profile, { shallow: true })
+  expect(wrapper.html()).toContain('title="profile_title"')
+  expect(wrapper.html()).toContain('profile_owner')
+  expect(wrapper.text()).toContain('Ready')
+})

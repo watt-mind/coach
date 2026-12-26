@@ -38,7 +38,7 @@
     <div v-else :class="executionMetric ? 'space-y-4' : 'space-y-10'">
       <ExecutionChart
         v-if="executionMetric"
-        :streams="streamData"
+        :streams="(!publicToken && recording) || streamData"
         :metric="executionMetric"
         :planned-blocks="plannedBlocks"
         :format-value="formatValue"

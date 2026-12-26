@@ -61,7 +61,7 @@
             <td
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
             >
-              {{ formatDuration(interval.moving_duration ?? interval.duration) }}
+              {{ formatDuration(getIntervalSeconds(interval)) }}
             </td>
             <td
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
@@ -97,6 +97,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { formatActivityPace, formatVelocity } from '~/utils/metrics'
+  import { getIntervalSeconds } from '~/utils/workout-execution'
 
   const { t } = useTranslate('workout')
   const { enumLabel } = useEnumLabel()

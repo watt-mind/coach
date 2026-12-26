@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  storedActivityTypes,
   getCanonicalActivityType,
   getWorkoutBadgeIcon,
   getWorkoutIcon,
@@ -63,4 +64,10 @@ describe('sport icons', () => {
   it('falls back to one icon for an unknown or missing type', () => {
     expect(getWorkoutIcon('Kite Buggy')).toBe(getWorkoutIcon(undefined))
   })
+})
+
+it('looks for e-bike rides under the FIT sport name too', () => {
+  expect(storedActivityTypes('EBikeRide')).toEqual(
+    expect.arrayContaining(['EBikeRide', 'E_biking'])
+  )
 })

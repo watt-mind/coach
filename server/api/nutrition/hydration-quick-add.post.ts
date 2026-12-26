@@ -116,7 +116,11 @@ export default defineEventHandler(async (event) => {
     // silently dropped by a lost-update race.
     const expectedUpdatedAt = nutrition.updatedAt
     const currentSnacks = Array.isArray(nutrition.snacks) ? (nutrition.snacks as any[]) : []
-    if (body.id && currentSnacks.some((item) => item?.id === body.id)) {
+    // The entry may have been moved to another meal since the first request
+    const isSaved = [currentSnacks, nutrition.breakfast, nutrition.lunch, nutrition.dinner].some(
+      (meal) => Array.isArray(meal) && (meal as any[]).some((item) => item?.id === body.id)
+    )
+    if (body.id && isSaved) {
       return {
         success: true,
         date: body.date,

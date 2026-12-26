@@ -1,11 +1,16 @@
+import { isDeepStrictEqual } from 'node:util'
 import { isHydrationLikeItem } from '../nutrition/totals'
-import { mealTypeForSlotName } from '../nutrition/meal-pattern'
 import { createError } from 'h3'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
-import { getTimestampDateKey, getUserTimezone, parseDateTimeInTimezone } from '../date'
+import {
+  getTimestampDateKey,
+  getUserTimezone,
+  parseDateTimeInTimezone,
+  getUserLocalDate
+} from '../date'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow } from '../nutrition/logged-window'
+import { creditedWindowOfItem, slotOfLoggedItem } from '../nutrition/logged-window'
 import { mealShare, parseQuantity } from '../../../shared/meal-share'
 import {
   dailyBaseWindowKey,
@@ -74,52 +79,6 @@ function toDateKey(value: unknown) {
   const parsed = new Date(value as any)
   if (Number.isNaN(parsed.getTime())) return ''
   return parsed.toISOString().slice(0, 10)
-}
-
-/** How well a slot fits a logged item by its name; 0 when it is the slot of another meal. */
-function slotFit(window: any, item: any) {
-  const key = String(window.windowKey || dailyBaseWindowKey(window.slotName || window.label))
-  const slug = key.split(':')[1] || ''
-  const name = String(window.slotName || slug.replace(/-/g, ' ')).toLowerCase()
-  const itemName = String(item.name || '')
-    .trim()
-    .toLowerCase()
-  if (name && [name, slug.replace(/-/g, ' ')].some((slot) => itemName.startsWith(`[${slot}]`))) {
-    return 3
-  }
-
-  // The logged meal is one of the plural Nutrition arrays ('snacks'), slots are singular ('snack').
-  const mealType = String(item.mealType || '').toLowerCase()
-  const slotMealType = mealTypeForSlotName(name)
-  // "After dinner snack" is a snack: a dinner does not fit it because its name mentions one.
-  if (slotMealType) return slotMealType === mealType ? 2 : 0
-  if (mealType && slug.includes(mealType.replace(/s$/, ''))) return 2
-  // Athletes name slots in their own words. A name that tells no meal leaves it to the time.
-  return 1
-}
-
-/**
- * The one daily slot that a logged item belongs to. A slot of the meal the athlete chose wins over
- * the time of the item. Else it is, of those open at its time, the one whose name fits best, and of
- * equal ones the one that started last.
- */
-function slotOfLoggedItem(windows: any[], item: any) {
-  const startOf = (window: any) => new Date(window.startTime).getTime()
-  const distance = (window: any) =>
-    Math.max(startOf(window) - item.at, item.at - new Date(window.endTime).getTime(), 0)
-  const daily = windows.filter((window) => window?.type === 'DAILY_BASE')
-  const ofChosenMeal =
-    item.mealType === 'snacks' ? [] : daily.filter((window) => slotFit(window, item) >= 2)
-
-  return (ofChosenMeal.length ? ofChosenMeal : daily.filter((window) => distance(window) === 0))
-    .map((window) => ({ window, fit: slotFit(window, item) }))
-    .filter(({ fit }) => fit > 0)
-    .sort(
-      (a, b) =>
-        b.fit - a.fit ||
-        distance(a.window) - distance(b.window) ||
-        startOf(b.window) - startOf(a.window)
-    )[0]?.window
 }
 
 function normalizeIngredientName(value: unknown) {
@@ -195,6 +154,27 @@ const daySummaryOf = (date: string, fuelingPlan: any) => ({
     calories: fuelingPlan?.dailyTotals?.calories || 0
   }
 })
+
+const WINDOW_TARGETS = {
+  carbs: 'targetCarbs',
+  protein: 'targetProtein',
+  fat: 'targetFat',
+  calories: 'targetKcal'
+} as const
+
+/** The totals of a day after windows moved to it from the day before or after, or away from it. */
+function shiftTotals(totals: any, arrived: any[], left: any[]) {
+  if (!totals || (!arrived.length && !left.length)) return totals
+  const shifted = { ...totals }
+  for (const [key, field] of Object.entries(WINDOW_TARGETS)) {
+    // Zero stands for "no target known".
+    if (!(Number(totals[key]) > 0)) continue
+    const sum = (windows: any[]) =>
+      windows.reduce((total, window) => total + toFiniteNumber(window[field]), 0)
+    shifted[key] = Math.max(0, Number(totals[key]) + sum(arrived) - sum(left))
+  }
+  return shifted
+}
 
 const summaryDaysOf = (summaryJson: any): any[] =>
   Array.isArray(summaryJson?.days) ? summaryJson.days : []
@@ -321,13 +301,15 @@ export const nutritionPlanService = {
   },
 
   normalizeMealPayload(meal: any) {
+    const total = (value: unknown, unit: string) => parseQuantity(value, unit) ?? 0
     const normalizedTotals = {
-      carbs: toFiniteNumber(meal?.totals?.carbs ?? meal?.carbs),
-      protein: toFiniteNumber(meal?.totals?.protein ?? meal?.protein),
-      kcal: toFiniteNumber(
-        meal?.totals?.kcal ?? meal?.totals?.calories ?? meal?.kcal ?? meal?.calories
+      carbs: total(meal?.totals?.carbs ?? meal?.carbs, 'g'),
+      protein: total(meal?.totals?.protein ?? meal?.protein, 'g'),
+      kcal: total(
+        meal?.totals?.kcal ?? meal?.totals?.calories ?? meal?.kcal ?? meal?.calories,
+        'kcal'
       ),
-      fat: toFiniteNumber(meal?.totals?.fat ?? meal?.fat)
+      fat: total(meal?.totals?.fat ?? meal?.fat, 'g')
     }
 
     // These say that the draft picked the meal; one that is saved here was chosen.
@@ -454,19 +436,35 @@ export const nutritionPlanService = {
     }
   },
 
-  /** Writes days into the summary of a weekly plan; the other days stay as they are stored. */
-  async saveDaySummaries(planId: string, entries: any[], draft?: { endDate: Date }) {
+  /**
+   * Writes days into the summary of a weekly plan; the other days stay as they are stored. Returns
+   * false, with nothing written, when the plan is no longer the one the draft was made from.
+   */
+  async saveDaySummaries(
+    planId: string,
+    entries: any[],
+    draft?: { endDate: Date; madeFrom: Date }
+  ): Promise<boolean> {
     for (let attempt = 1; ; attempt++) {
       const stored = await prisma.nutritionPlan.findFirst({
         where: { id: planId },
         select: { summaryJson: true, updatedAt: true }
       })
-      if (!stored) return
+      if (!stored) return true
+      if (draft && new Date(stored.updatedAt).getTime() !== new Date(draft.madeFrom).getTime()) {
+        return false
+      }
+
+      // Nothing new: a new version of the plan would only make a draft start again.
+      const storedDays = summaryDaysOf(stored.summaryJson)
+      const isStored = (entry: any) => {
+        const day = storedDays.find(({ date }) => date === entry.date)
+        return day && isDeepStrictEqual(day, JSON.parse(JSON.stringify(entry)))
+      }
+      if (!draft && entries.every(isStored)) return true
 
       const days = [
-        ...summaryDaysOf(stored.summaryJson).filter(
-          (day) => !entries.some((entry) => entry.date === day.date)
-        ),
+        ...storedDays.filter((day) => !entries.some((entry) => entry.date === day.date)),
         ...entries
       ].sort((a, b) => String(a.date).localeCompare(String(b.date)))
       const generatedAt = draft
@@ -479,11 +477,13 @@ export const nutritionPlanService = {
           data: {
             ...(draft && { status: 'DRAFT', endDate: draft.endDate }),
             summaryJson: { days, ...(generatedAt && { generatedAt }) } as any,
-            updatedAt: new Date()
+            // Later than before also within one millisecond, so that a draft notices the change.
+            updatedAt: new Date(Math.max(Date.now(), new Date(stored.updatedAt).getTime() + 1))
           }
         })
-        return
+        return true
       } catch (error) {
+        if (draft && isWriteConflict(error)) return false
         if (!isWriteConflict(error) || attempt === WRITE_ATTEMPTS) throw error
       }
     }
@@ -602,13 +602,10 @@ export const nutritionPlanService = {
       if (!nutrition || !plan || !(nutrition.fuelingPlan as any)?.windows) return
 
       const stored = nutrition.fuelingPlan as any
-      const fuelingPlan = {
-        ...stored,
-        windows: this.markSavedMeals(
-          Array.isArray(stored.windows) ? stored.windows : [],
-          plan.meals || []
-        )
-      }
+      const storedWindows = Array.isArray(stored.windows) ? stored.windows : []
+      const windows = this.markSavedMeals(storedWindows, plan.meals || [])
+      if (isDeepStrictEqual(windows, storedWindows)) return
+      const fuelingPlan = { ...stored, windows }
 
       try {
         // A recalculation in the meantime has newer windows, which must not be written over.
@@ -679,8 +676,18 @@ export const nutritionPlanService = {
         (plan) =>
           !plan.startDate ||
           (toDateKey(plan.startDate) <= endKey && toDateKey(plan.endDate) >= startKey)
-      ) ?? (mergedMealsMap.size > 0 ? readPlans[0] : undefined)
-    if (!primary) return null
+      ) ?? readPlans[0]!
+    const summaryJson = this.mergeSummaries(readPlans, primary, startKey, endKey, timezone)
+    // A plan of the week before or after counts only with what is eaten in this range.
+    const overlaps =
+      toDateKey(primary.startDate) <= endKey && toDateKey(primary.endDate) >= startKey
+    if (
+      primary.startDate &&
+      !overlaps &&
+      !mergedMealsMap.size &&
+      !summaryDaysOf(summaryJson).length
+    )
+      return null
 
     const meals = Array.from(mergedMealsMap.values()).sort(
       (a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
@@ -689,7 +696,7 @@ export const nutritionPlanService = {
 
     return {
       ...primary,
-      summaryJson: this.mergeSummaries(readPlans, primary, startKey, endKey, timezone),
+      summaryJson,
       meals: markMeal
         ? meals.map((meal: any) => ({ ...meal, mealJson: markMeal(meal.mealJson) }))
         : meals
@@ -713,12 +720,14 @@ export const nutritionPlanService = {
     if (stored.size === 0) return primary.summaryJson ?? null
 
     const windowsByDay = new Map<string, any[]>()
+    const leftByDay = new Map<string, any[]>()
     for (const [date, day] of stored) {
       for (const window of day.fuelingPlan?.windows ?? []) {
         const eatingDate = eatingDateKey(window.type, window.startTime, date, timezone)
         const windows = windowsByDay.get(eatingDate) ?? []
         windows.push(eatingDate === date ? window : { ...window, planDate: date })
         windowsByDay.set(eatingDate, windows)
+        if (eatingDate !== date) leftByDay.set(date, [...(leftByDay.get(date) ?? []), window])
       }
     }
 
@@ -728,9 +737,20 @@ export const nutritionPlanService = {
       .map((date) => {
         const day = stored.get(date) ?? { date }
         if (!day.fuelingPlan && !windowsByDay.has(date)) return day
+        const windows = windowsByDay.get(date) ?? []
+        // The targets that the athlete set by hand are those of the whole day.
+        const arrived = day.isManualLock ? [] : windows.filter((window) => window.planDate)
+        const left = day.isManualLock ? [] : (leftByDay.get(date) ?? [])
         return {
           ...day,
-          fuelingPlan: { ...day.fuelingPlan, windows: windowsByDay.get(date) ?? [] }
+          ...(day.targets && { targets: shiftTotals(day.targets, arrived, left) }),
+          fuelingPlan: {
+            ...day.fuelingPlan,
+            ...(day.fuelingPlan?.dailyTotals && {
+              dailyTotals: shiftTotals(day.fuelingPlan.dailyTotals, arrived, left)
+            }),
+            windows
+          }
         }
       })
     return { ...primary.summaryJson, days }
@@ -812,6 +832,14 @@ export const nutritionPlanService = {
           message: `Name the meal slot, for example DAILY_BASE:lunch.${
             slots.length ? ` This day has ${slots.join(', ')}.` : ''
           }`
+        })
+      }
+
+      // The sessions changed since the window was offered. A past day is only recorded.
+      if (!window && dayWindows.length > 0 && dayStartUtc >= getUserLocalDate(timezone)) {
+        throw createError({
+          statusCode: 409,
+          message: `This day has no ${key} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: ${dayWindows.map((other) => resolveWindowKey(other)).join(', ')}.`
         })
       }
 
@@ -954,7 +982,14 @@ export const nutritionPlanService = {
     }
   },
 
-  async generateDraftPlan(userId: string, startDate: Date, endDate: Date) {
+  async generateDraftPlan(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+    attempt = 1,
+    /** Days that got meals, also in an earlier attempt, which has saved them already. */
+    createdDays = new Set<string>()
+  ): Promise<any> {
     // Days are enumerated at UTC midnights: eachDayOfInterval steps host-local midnights,
     // which drifts against the UTC date keys the meals are stored under whenever the server
     // does not run in UTC.
@@ -989,6 +1024,10 @@ export const nutritionPlanService = {
     const rangeEndInclusive = new Date(
       (days[days.length - 1] ?? lastDay).getTime() + 86_400_000 - 1
     )
+
+    // Read before the targets are calculated: when a plan changes from here on, its days may have
+    // newer targets, and the draft is made again.
+    for (const day of days) await planForDay(day)
 
     const [pick, fuelingPlansByDay, rangeNutritionRows] = await Promise.all([
       this.loadMealPicker(userId),
@@ -1029,14 +1068,14 @@ export const nutritionPlanService = {
         0
       )
       const goal = Number(dayNutrition?.carbsGoal || 0)
-      const dayTargetCarbs =
-        (dayNutrition?.isManualLock && goal) ||
-        Number(fuelingPlan?.dailyTotals?.carbs || 0) ||
-        windowCarbs ||
-        goal
+      // A target of zero that was set by hand means no carbohydrate, not "no target".
+      const hasLockedGoal = Boolean(dayNutrition?.isManualLock) && dayNutrition.carbsGoal != null
+      const dayTargetCarbs = hasLockedGoal
+        ? goal
+        : Number(fuelingPlan?.dailyTotals?.carbs || 0) || windowCarbs || goal
       // What the day has left for new meals, or undefined when it has no target to share out.
       let remainingCarbs =
-        dayTargetCarbs > 0
+        hasLockedGoal || dayTargetCarbs > 0
           ? dayTargetCarbs - dayActualCarbs - this.assignedCarbs(dayMeals, windows)
           : undefined
       let fullTargetContext: any | null = null
@@ -1114,7 +1153,10 @@ export const nutritionPlanService = {
         pendingCreates.push(created)
       }
 
-      daySummaries.push(daySummaryOf(dateKey, fuelingPlan))
+      daySummaries.push({
+        ...daySummaryOf(dateKey, fuelingPlan),
+        ...(dayNutrition?.isManualLock && { isManualLock: true })
+      })
     }
 
     // Insert only: a meal locked into this window while the catalog was being read stays.
@@ -1123,6 +1165,13 @@ export const nutritionPlanService = {
         data: pendingCreates,
         skipDuplicates: true
       })
+      for (const meal of pendingCreates) createdDays.add(toDateKey(meal.date))
+    }
+    // Food can already be logged for a window that is still open, also on the day before it.
+    const reconcileCreatedDays = async () => {
+      for (const dateKey of createdDays) {
+        await this.reconcileAfterChange(userId, toDayStartUtc(dateKey))
+      }
     }
 
     // A sub-range regeneration must not wipe the summary of the untouched days. Each plan
@@ -1133,15 +1182,26 @@ export const nutritionPlanService = {
       const weekSummaries = daySummaries.filter(
         (entry) => entry.date >= weekStartKey && entry.date <= weekEndKey
       )
-      await this.saveDaySummaries(weekPlan.id, weekSummaries, {
-        endDate: this.getWeekEndUtc(weekPlan.startDate)
+      const saved = await this.saveDaySummaries(weekPlan.id, weekSummaries, {
+        endDate: this.getWeekEndUtc(weekPlan.startDate),
+        madeFrom: weekPlan.updatedAt
       })
+      if (!saved) {
+        if (attempt === WRITE_ATTEMPTS) {
+          await reconcileCreatedDays()
+          throw mealChangedError()
+        }
+        return this.generateDraftPlan(userId, startDate, endDate, attempt + 1, createdDays)
+      }
     }
 
-    // Food of today can already be logged for a window that is still open.
-    for (const dateKey of new Set(pendingCreates.map((meal) => toDateKey(meal.date)))) {
-      if (nutritionByDate.has(dateKey)) {
-        await this.reconcileAfterChange(userId, toDayStartUtc(dateKey))
+    await reconcileCreatedDays()
+    for (const dateKey of nutritionByDate.keys()) {
+      const day = toDayStartUtc(dateKey)
+      try {
+        await this.syncNutritionLocksForDate(userId, day)
+      } catch (error) {
+        console.error('[nutritionPlanService] could not mark the drafted meals', error)
       }
     }
 
@@ -1179,7 +1239,9 @@ export const nutritionPlanService = {
     planMeal: any,
     windows: any[],
     loggedItems: any[],
-    usedIds: Set<string>
+    usedIds: Set<string>,
+    /** Also those of the days before and after, for a window around midnight. */
+    nearbyWindows: any[] = windows
   ) {
     const relevantWindow = windows.find((window) =>
       this.matchPlanMealToWindow(planMeal, window, windows)
@@ -1200,14 +1262,20 @@ export const nutritionPlanService = {
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        if (relevantWindow.type === 'DAILY_BASE') {
-          return slotOfLoggedItem(windows, item) === relevantWindow
-        }
-        return creditedWindow(windows, item.at) === relevantWindow
+        if (creditedWindowOfItem(windows, item, nearbyWindows) !== relevantWindow) return false
+        // The progress also counts food for the open slot of another meal. It does not complete it.
+        return (
+          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
+        )
       }) || null
     )
   },
 
+  /**
+   * Matches the planned meals with the food of a day. A window around midnight also takes food of
+   * the day before or after, so the meals of those days whose window reaches into this one are
+   * matched with it.
+   */
   async reconcileLoggedMealsForDate(
     userId: string,
     date: Date | string,
@@ -1216,18 +1284,20 @@ export const nutritionPlanService = {
   ): Promise<any[]> {
     const dayStartUtc = toDayStartUtc(date)
     const resolvedTimezone = timezone || (await getUserTimezone(userId))
+    const previous = addUtcDays(dayStartUtc, -1)
+    const next = addUtcDays(dayStartUtc, 1)
 
     const [nutrition, plans] = await Promise.all([
       nutritionRepository.getByDate(userId, dayStartUtc),
       prisma.nutritionPlan.findMany({
         where: {
           userId,
-          startDate: { lte: dayStartUtc },
-          endDate: { gte: dayStartUtc }
+          startDate: { lte: next },
+          endDate: { gte: previous }
         },
         include: {
           meals: {
-            where: { date: dayStartUtc },
+            where: { date: { gte: previous, lte: next } },
             orderBy: { scheduledAt: 'asc' }
           }
         },
@@ -1235,31 +1305,75 @@ export const nutritionPlanService = {
       })
     ])
 
-    const primaryPlan = plans[0]
-    if (!nutrition || !primaryPlan) return []
+    const readDay = (day: Date, dayNutrition: any) => {
+      const dateKey = toDateKey(day)
+      const plan = plans.find((entry) => entry.startDate <= day && entry.endDate >= day)
+      const meals = (plan?.meals || []).filter((meal) => toDateKey(meal.date) === dateKey)
+      const stored = dayNutrition?.fuelingPlan?.windows
+      const summary = summaryDaysOf(plan?.summaryJson).find((entry) => entry.date === dateKey)
+      const windows: any[] =
+        Array.isArray(stored) && stored.length > 0
+          ? stored
+          : Array.isArray(summary?.fuelingPlan?.windows)
+            ? summary.fuelingPlan.windows
+            : []
+      const loggedItems = this.buildLoggedItems(dayNutrition, resolvedTimezone, day)
+      return { date: day, dateKey, nutrition: dayNutrition, meals, windows, loggedItems }
+    }
+    type Day = ReturnType<typeof readDay>
 
-    const daySummary =
-      primaryPlan?.summaryJson && Array.isArray((primaryPlan.summaryJson as any)?.days)
-        ? (primaryPlan.summaryJson as any).days.find(
-            (entry: any) => entry.date === toDateKey(dayStartUtc)
-          )
-        : null
-    const liveWindows = Array.isArray((nutrition.fuelingPlan as any)?.windows)
-      ? (nutrition.fuelingPlan as any).windows
-      : []
-    const windows =
-      liveWindows.length > 0
-        ? liveWindows
-        : Array.isArray(daySummary?.fuelingPlan?.windows)
-          ? daySummary.fuelingPlan.windows
-          : []
-    const loggedItems = this.buildLoggedItems(nutrition, resolvedTimezone, dayStartUtc)
-    const usedIds = new Set<string>()
-    const updates: Array<Promise<{ meal: any; saved: boolean }>> = []
-    const update = (meal: any, data: any) =>
-      updates.push(updateMealIfUnchanged(meal, data).then((saved) => ({ meal, saved })))
+    const isWorkoutMeal = (meal: any) => !String(meal.windowType).startsWith('DAILY_BASE')
+    /** Whether the window of a workout meal is open on this local day. */
+    const reachesInto = (meal: any, from: Day, dateKey: string) => {
+      if (!isWorkoutMeal(meal)) return false
+      const window = from.windows.find((entry) => mealBelongsToWindow(meal, entry, from.windows))
+      const start = new Date(window?.startTime)
+      const end = new Date(window?.endTime)
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false
+      return (
+        getTimestampDateKey(start, resolvedTimezone) <= dateKey &&
+        getTimestampDateKey(new Date(end.getTime() - 1), resolvedTimezone) >= dateKey
+      )
+    }
 
-    for (const meal of primaryPlan.meals || []) {
+    const own = readDay(dayStartUtc, nutrition)
+    const nearby: Day[] = []
+    for (const day of [previous, next]) {
+      const isNeeded =
+        own.meals.some((meal) => reachesInto(meal, own, toDateKey(day))) ||
+        readDay(day, null).meals.some(isWorkoutMeal)
+      if (isNeeded) nearby.push(readDay(day, await nutritionRepository.getByDate(userId, day)))
+    }
+
+    const candidates = [
+      ...own.meals.map((meal) => ({ meal, day: own })),
+      ...nearby.flatMap((day) =>
+        day.meals
+          .filter((meal) => reachesInto(meal, day, own.dateKey))
+          .map((meal) => ({ meal, day }))
+      )
+    ].filter(({ meal, day }) =>
+      // Without a record of the food there is nothing to compare the meal with.
+      [own, ...nearby].some(
+        (other) => other.nutrition && (other === day || reachesInto(meal, day, other.dateKey))
+      )
+    )
+
+    const nearbyItems = [own, ...nearby].flatMap((day) => day.loggedItems)
+    const nearbyWindows = [own, ...nearby].flatMap((day) => day.windows)
+    // Food that already counts for another meal of the days around.
+    const usedIds = new Set<string>(
+      nearby
+        .flatMap((day) => day.meals)
+        .filter((meal) => !candidates.some((candidate) => candidate.meal === meal))
+        .flatMap((meal) => meal.actualNutritionItemId || [])
+    )
+    const updates: Array<Promise<{ meal: any; day: Day; saved: boolean }>> = []
+
+    for (const { meal, day } of candidates) {
+      const { windows } = day
+      const update = (data: any) =>
+        updates.push(updateMealIfUnchanged(meal, data).then((saved) => ({ meal, day, saved })))
       if (String(meal.status || '').toUpperCase() === 'SKIPPED') continue
 
       const mealJson = (meal.mealJson as any) || {}
@@ -1267,7 +1381,13 @@ export const nutritionPlanService = {
       // Explicit completion without intake linkage must not become automatic.
       if (String(meal.status || '').toUpperCase() === 'DONE' && !automaticallyLogged) continue
 
-      const matched = this.matchLoggedItemToPlanMeal(meal, windows, loggedItems, usedIds)
+      const matched = this.matchLoggedItemToPlanMeal(
+        meal,
+        windows,
+        isWorkoutMeal(meal) ? nearbyItems : day.loggedItems,
+        usedIds,
+        nearbyWindows
+      )
       if (!matched) {
         // A meal saved for another session than the one now under its key keeps its state.
         const type = String(meal.windowType).split(/[#:]/)[0]
@@ -1278,7 +1398,7 @@ export const nutritionPlanService = {
               window.type === type && !mealMatchesWindowSession(meal, window, windows)
           )
         if (!automaticallyLogged || savedForAnotherSession) continue
-        update(meal, {
+        update({
           status: mealJson.completedAt ? 'DONE' : 'PLANNED',
           actualNutritionItemId: null,
           mealJson: { ...mealJson, isLogged: false, loggedAt: null },
@@ -1296,7 +1416,7 @@ export const nutritionPlanService = {
         mealJson.loggedAt === loggedAt
       )
         continue
-      update(meal, {
+      update({
         status: 'DONE',
         actualNutritionItemId: matched.id,
         mealJson: { ...mealJson, isLogged: true, loggedAt },
@@ -1311,7 +1431,9 @@ export const nutritionPlanService = {
     if (results.some(({ saved }) => !saved) && attempt < WRITE_ATTEMPTS) {
       await this.reconcileLoggedMealsForDate(userId, dayStartUtc, resolvedTimezone, attempt + 1)
     }
-    await this.syncNutritionLocksForDate(userId, dayStartUtc)
+    for (const day of new Set(results.map((result) => result.day))) {
+      await this.syncNutritionLocksForDate(userId, day.date)
+    }
     return results.filter(({ saved }) => saved).map(({ meal }) => meal)
   },
 
@@ -1327,17 +1449,19 @@ export const nutritionPlanService = {
   /**
    * Applies what the athlete did to the meal they saw: `payload.mealTitle`, or the one read first.
    * A write that comes in between is retried while it is still that meal, else it is a conflict.
+   * A new meal starts as planned, so for a replacement the status must be the one they saw, too.
    */
   async updatePlanMealStatus(
     userId: string,
     mealId: string,
     action: PlanMealAction,
-    payload?: { meal?: any; mealTitle?: string }
+    payload?: { meal?: any; mealTitle?: string; mealStatus?: string }
   ) {
     if (action === 'replace' && !payload?.meal) {
       throw new Error('Meal is required for replace action')
     }
     let expectedTitle = payload?.mealTitle
+    let expectedStatus = payload?.mealStatus?.toUpperCase()
 
     for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt++) {
       const existing = await prisma.nutritionPlanMeal.findUnique({
@@ -1354,6 +1478,11 @@ export const nutritionPlanService = {
       const title = String(mealJson.title || '')
       expectedTitle ??= title
       if (title !== expectedTitle) throw mealChangedError()
+      if (action === 'replace') {
+        const status = String(existing.status || 'PLANNED').toUpperCase()
+        expectedStatus ??= status
+        if (status !== expectedStatus) throw mealChangedError()
+      }
 
       if (action === 'unlock') {
         if (!(await deleteMealIfUnchanged(existing))) continue
@@ -1467,7 +1596,7 @@ export const nutritionPlanService = {
         // Ingredients come from AI-generated mealJson, so a quantity of 'two' is possible.
         // `Number(x || 0)` guards null but not that, and a single NaN propagates through every
         // later `+=` for the ingredient - the whole aggregated row renders as NaN.
-        const quantity = (parseQuantity(ingredient?.quantity) ?? 0) * allocationRatio
+        const quantity = (parseQuantity(ingredient?.quantity, unit) ?? 0) * allocationRatio
         const existing = grouped.get(key)
 
         if (!existing) {

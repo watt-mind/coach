@@ -3,7 +3,7 @@ import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
 import type { Prisma } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
-import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured } from '../outdated-adherence'
@@ -234,20 +234,27 @@ export const workoutRepository = {
 
   /**
    * Create a new workout. `completePlanned` also marks its planned workout as done, so that
-   * neither is saved without the other.
+   * neither is saved without the other. Nothing is saved when `checkPlan`, by default the check for
+   * the same day, throws for the plan as it is stored at that moment.
    */
   async create(
     data: Prisma.WorkoutUncheckedCreateInput,
-    { completePlanned = false }: { completePlanned?: boolean } = {}
+    {
+      completePlanned = false,
+      checkPlan
+    }: { completePlanned?: boolean; checkPlan?: (plan: { date: Date }) => void } = {}
   ) {
     const plannedWorkoutId = completePlanned ? data.plannedWorkoutId : null
     const created = plannedWorkoutId
       ? await prisma.$transaction(async (tx) => {
           const workout = await tx.workout.create({ data })
-          await tx.plannedWorkout.update({
+          const plan = await tx.plannedWorkout.update({
             where: { id: plannedWorkoutId, userId: data.userId },
-            data: { completed: true, completionStatus: 'COMPLETED' }
+            data: { completed: true, completionStatus: 'COMPLETED' },
+            select: { date: true, user: { select: { timezone: true } } }
           })
+          if (checkPlan) checkPlan(plan)
+          else assertSameDayAsPlan(workout, plan, plan.user.timezone || 'UTC')
           return workout
         })
       : await prisma.workout.create({ data })
@@ -281,7 +288,7 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields'>
+    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>
   ) {
     const updated = await prisma.workout.update({
       where: { ...condition, id },
@@ -447,17 +454,36 @@ export const workoutRepository = {
    * recalculates the training load from `recalculateFrom`.
    */
   async delete(id: string, userId: string) {
-    const { deleted, pbTypes, recalculateFrom } = await prisma.$transaction(async (tx) => {
-      const workout = await tx.workout.findFirst({ where: { id, userId } })
-      const recalculateFrom = workout && (await promoteBestDuplicate(tx, workout))
-      const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
-      const deleted = await tx.workout.delete({
-        where: { id, userId }
-      })
-      await resetPlanWithoutActivities(tx, deleted.plannedWorkoutId)
-      return { deleted, pbTypes, recalculateFrom }
-    })
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
+    let promotedId: string | undefined
+    const { deleted, pbTypes, recalculateFrom, clearedMarker } = await prisma.$transaction(
+      async (tx) => {
+        const workout = await tx.workout.findFirst({ where: { id, userId } })
+        const recalculateFrom =
+          workout &&
+          (await promoteBestDuplicate(tx, workout, (promoted) => {
+            promotedId = promoted
+          }))
+        const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
+        const deleted = await tx.workout.delete({
+          where: { id, userId }
+        })
+        await resetPlanWithoutActivities(tx, deleted.plannedWorkoutId)
+        const clearedMarker =
+          pbTypes.length > 0 || promotedId
+            ? await pbDetectionService.clearBackfillMarker(userId, tx)
+            : undefined
+        return { deleted, pbTypes, recalculateFrom, clearedMarker }
+      }
+    )
+    const isRebuilt = await pbDetectionService.rebuildPBs(userId, pbTypes)
+    try {
+      if (promotedId) await pbDetectionService.detectPBs(promotedId)
+      if (isRebuilt && clearedMarker) {
+        await pbDetectionService.restoreBackfillMarker(userId, clearedMarker)
+      }
+    } catch (error) {
+      console.error('[WorkoutDelete] Failed to check personal bests:', error)
+    }
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

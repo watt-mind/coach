@@ -29,7 +29,7 @@ vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     updateStatus: vi.fn(),
-    updateAnalysis: vi.fn()
+    updateAnalysis: vi.fn(async () => true)
   }
 }))
 

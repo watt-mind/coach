@@ -149,7 +149,9 @@
               added: response.createdCount,
               removed: response.deletedCount
             })
-          : t.value('overview_applied_added', { added: response.createdCount }),
+          : response.createdCount
+            ? t.value('overview_applied_added', { added: response.createdCount })
+            : undefined, // The plan has only notes
         color: 'success'
       })
 

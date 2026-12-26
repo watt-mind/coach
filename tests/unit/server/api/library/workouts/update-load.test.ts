@@ -82,6 +82,19 @@ describe('the load of a library session after an edit', () => {
     })
   })
 
+  it('keeps the intervals of a ride that still carries exercises of a gym session', async () => {
+    const written = await save(64, {
+      structuredWorkout: {
+        ...ride(1800),
+        blocks: [{ title: 'Main', steps: [{ name: 'Squat', setRows: [{ value: '5' }] }] }],
+        exercises: [{ name: 'Squat' }]
+      }
+    })
+    expect(written.structuredWorkout.steps).toHaveLength(1)
+    expect(written.structuredWorkout.blocks).toBeUndefined()
+    expect(written.structuredWorkout.exercises).toBeUndefined()
+  })
+
   it('stays when it was entered by hand', async () => {
     const written = await save(90, { structuredWorkout: ride(1800), tss: 90 })
     expect(written.tss).toBe(90)
@@ -205,5 +218,26 @@ describe('the load of a library session after an edit', () => {
   it('is left alone when the steps come to the same load', async () => {
     const written = await save(64, { title: 'Renamed', structuredWorkout: ride(3600) })
     expect(written.tss).toBeUndefined()
+  })
+})
+
+describe('a load of zero', () => {
+  const blocks = [
+    { type: 'single_exercise', steps: [{ name: 'Squat', setRows: [{ value: '5' }] }] }
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.update.mockResolvedValue({ id: 'template-1', userId: 'user-1' })
+  })
+
+  it.each([40, 0])('stays zero when it was entered (stored %i)', async (stored) => {
+    const written = await save(stored, {
+      structuredWorkout: { blocks, exercises: [] },
+      durationSec: 3600,
+      tss: 0
+    })
+    expect(written.tss).toBe(0)
+    expect(written.structuredWorkout.isLoadHandSet).toBe(true)
   })
 })

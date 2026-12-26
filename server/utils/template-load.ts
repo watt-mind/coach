@@ -3,6 +3,13 @@ import {
   computeStructuredWorkoutMetrics,
   hasRenderableStructure
 } from './structured-workout-persistence'
+import {
+  getTargetMidpoint,
+  markImportedLengths,
+  splitPaceTarget,
+  targetDistanceStepSeconds
+} from '../../shared/planned-step-distance'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 
@@ -46,6 +53,55 @@ function withoutZones(targeting: Targeting): Targeting {
 }
 
 /**
+ * The metrics as calculated before CW-1435: a target across zones counted as the zone in its middle,
+ * the last power zone up to its placeholder limit, a swim without a pace of its own had no intensity,
+ * and the send-off of a set of several swims was not read.
+ */
+function computeFormerMetrics(structure: unknown, targeting: Targeting) {
+  const steps = (structure as any)?.steps
+  if (!Array.isArray(steps)) return null
+  const isSwim = normalizeWorkoutSport(targeting.workoutType) === 'swim'
+
+  const formerTarget = (target: any) => {
+    const isZone = String(target?.units || '')
+      .toLowerCase()
+      .includes('zone')
+    const middle = isZone && target.range ? getTargetMidpoint(target) : null
+    return middle === null ? target : { ...target, range: undefined, value: middle }
+  }
+  const formerStep = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    const { cssPercent: _css, ...former } = step
+    for (const metric of ['power', 'heartRate', 'pace']) {
+      if (former[metric]) former[metric] = formerTarget(former[metric])
+    }
+    if (step.steps?.length) {
+      if (step.steps.length > 1) delete former.sendoffSeconds
+      return { ...former, steps: step.steps.map(formerStep) }
+    }
+    if (isSwim && splitPaceTarget(former)) {
+      // The split gave the time of the swim, but no intensity.
+      const seconds = targetDistanceStepSeconds(former, targeting)
+      delete former.targetSplit
+      if (seconds) {
+        delete former.distance
+        former.durationSeconds = seconds
+      }
+    }
+    return former
+  }
+
+  const { powerZones } = targeting.refs as { powerZones?: unknown[] }
+  // An empty zone at the end leaves the one before it without a cap.
+  const refs = { ...targeting.refs, ...(powerZones?.length && { powerZones: [...powerZones, {}] }) }
+  const marked = markImportedLengths(structure as any)
+  return computeStructuredWorkoutMetrics(
+    { ...marked, steps: marked.steps.map(formerStep) },
+    { ...targeting, refs }
+  )
+}
+
+/**
  * The thresholds a stored load may have been calculated with: those of the given users, in that
  * order, with and without their zones, and none.
  */
@@ -74,10 +130,13 @@ function isCalculated(
 ) {
   if ((structure as any)?.isLoadHandSet) return false
   // The load of a strength session used to be that of its sets, whatever its length.
-  const metrics = targetings.flatMap((targeting) => [
-    computeStructuredWorkoutMetrics(structure, { ...targeting, sessionDurationSec }),
-    computeStructuredWorkoutMetrics(structure, targeting)
-  ])
+  const metrics = targetings.flatMap((targeting) =>
+    [
+      computeStructuredWorkoutMetrics(structure, { ...targeting, sessionDurationSec }),
+      computeStructuredWorkoutMetrics(structure, targeting),
+      computeFormerMetrics(structure, targeting) ?? []
+    ].flat()
+  )
   if (metrics.some(({ tss }) => Math.abs(tss - load) <= 1)) return true
   // Steps without targets have no intensity that could contradict the stored one.
   const known = metrics.flatMap(({ workIntensity }) => workIntensity ?? [])
@@ -88,6 +147,10 @@ function isCalculated(
   )
 }
 
+/** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
+const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
+  load === 0 && Boolean((structure as any)?.isLoadHandSet)
+
 /** Whether a load is one somebody chose, which scheduling and editing must not replace. */
 export async function isHandSetLoad(
   load: number | null | undefined,
@@ -97,7 +160,7 @@ export async function isHandSetLoad(
   userIds: string[],
   sessionDurationSec?: number | null
 ) {
-  if (!load || load <= 0) return false
+  if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
   const targetings = await targetingsFor(userIds, workoutType)
   return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
@@ -138,11 +201,12 @@ export async function findHandSetLoad(
   template: LoadedSession & { type: string },
   userIds: string[]
 ) {
-  if (!template.tss) return null
+  if (!template.tss) return isZeroLoadHandSet(template.tss, template.structuredWorkout) ? 0 : null
   return handSetLoadOf(template, await targetingsFor(userIds, template.type))
 }
 
 function scaleLoad(load: number, before: unknown, after: unknown, targeting: Targeting) {
+  if (load === 0) return 0
   const old = computeStructuredWorkoutMetrics(before, targeting).tss
   const now = computeStructuredWorkoutMetrics(after, targeting).tss
   return old > 0 && now > 0 ? Math.max(1, Math.round((load * now) / old)) : load
@@ -216,15 +280,16 @@ export async function recalculateTemplateLoad(
       sessionDurationSec: next.durationSec
     })
   const metrics = rateNext(after[0]!)
-  const isHandSet =
-    Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before, durationSec)
+  const isHandSet = tss
+    ? !isCalculated(tss, workIntensity, structuredWorkout, before, durationSec)
+    : isZeroLoadHandSet(tss, structuredWorkout)
   const unchanged = before.every((targeting, index) => {
     const old = ratePrevious(targeting)
     const now = rateNext(after[index]!)
     return old.tss === now.tss && old.workIntensity === now.workIntensity
   })
   // A template can be without a load that its steps come to.
-  if (unchanged && (tss || !metrics.tss)) return { isHandSet, load: null }
+  if (unchanged && (tss || isHandSet || !metrics.tss)) return { isHandSet, load: null }
   // The intensity follows the steps, also next to a load entered by hand.
   const load = { tss: isHandSet ? tss! : metrics.tss || null, workIntensity: metrics.workIntensity }
   return { isHandSet, load }

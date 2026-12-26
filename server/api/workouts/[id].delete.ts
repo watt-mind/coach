@@ -1,11 +1,15 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { publishActivityEvent } from '../../utils/activity-realtime'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { promoteBestDuplicate } from '../../utils/duplicate-promotion'
-import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import {
+  pbDetectionService,
+  type ClearedBackfillMarker
+} from '../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../utils/task-dispatcher'
 
 defineRouteMeta({
@@ -74,6 +78,8 @@ export default defineEventHandler(async (event) => {
     // IMPLICATION: If the activity exists on the external provider (Strava, etc.),
     // it WILL be re-ingested during the next full sync or webhook event.
     let pbTypes: string[] = []
+    let promotedId: string | undefined
+    let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
       // Delete associated FitFile if it exists to allow re-upload
@@ -82,26 +88,34 @@ export default defineEventHandler(async (event) => {
         where: { workoutId: id }
       })
 
-      recalculateFrom = await promoteBestDuplicate(tx, workout)
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        promotedId = promoted
+      })
       pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
 
       const { plannedWorkoutId } = await tx.workout.delete({
         where: { id }
       })
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
+      if (pbTypes.length > 0 || promotedId) {
+        clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
     })
 
-    if (pbTypes.length > 0) {
+    if (pbTypes.length > 0 || promotedId) {
       await dispatchTask(
         'rebuild-personal-bests',
-        { userId, mode: 'rebuild', types: pbTypes },
+        {
+          userId,
+          mode: 'rebuild',
+          types: pbTypes,
+          ...(promotedId && { detectWorkoutId: promotedId }),
+          ...(clearedMarker && { clearedMarker })
+        },
         { concurrencyKey: userId, tags: [`user:${userId}`] }
-      ).catch(async (err) => {
+      ).catch((err) => {
+        // The marker stays cleared, so the next visit of the records rebuilds them all.
         console.error('[WorkoutDelete] Failed to enqueue personal best rebuild:', err)
-        // The next visit of the records then rebuilds them all.
-        await prisma.user
-          .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
-          .catch(() => {})
       })
     }
 
@@ -121,6 +135,13 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       console.error('[WorkoutDelete] Failed to trigger regeneration:', err)
     }
+
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'deleted'
+    })
 
     return { success: true }
   } catch (error) {

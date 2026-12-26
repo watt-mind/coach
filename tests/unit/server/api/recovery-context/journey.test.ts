@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { journeyService } from '../../../../../server/utils/services/journeyService'
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -52,6 +53,13 @@ describe('journey event changes and the stored fueling plans', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.findUnique.mockResolvedValue(severe)
+    // The new explanation of a moved event is not what these tests are about
+    vi.spyOn(journeyService, 'explainEvent').mockResolvedValue({
+      metabolicSnapshot: {},
+      suspectedTriggerId: undefined,
+      analysis: '',
+      remediation: ''
+    })
   })
 
   it('refreshes the day and the next day of a deleted severe symptom', async () => {
@@ -110,5 +118,26 @@ describe('journey event changes and the stored fueling plans', () => {
     mocks.findUnique.mockResolvedValue({ ...severe, severity: 3 })
     await call('delete')
     expect(mocks.refresh).not.toHaveBeenCalled()
+  })
+
+  it('explains the event again when its time changed while it was being saved', async () => {
+    const moved = { ...severe, timestamp: new Date('2026-07-21T14:00:00Z') }
+    mocks.findUnique.mockResolvedValueOnce(severe).mockResolvedValue(moved)
+    mocks.update
+      .mockRejectedValueOnce(Object.assign(new Error('No record'), { code: 'P2025' }))
+      .mockResolvedValue(severe)
+    mocks.body.mockResolvedValue({
+      timestamp: severe.timestamp.toISOString(),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await call('patch')
+
+    expect(mocks.update.mock.lastCall![0]).toMatchObject({
+      where: { id: 'e1', timestamp: moved.timestamp },
+      data: { timestamp: severe.timestamp, metabolicSnapshot: {} }
+    })
   })
 })

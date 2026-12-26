@@ -1,0 +1,166 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadRaceSessions } from '../../../../../server/utils/nutrition/race-sessions'
+
+const { prisma } = vi.hoisted(() => ({
+  prisma: {
+    event: { findMany: vi.fn() },
+    plannedWorkout: { findMany: vi.fn() },
+    workout: { findMany: vi.fn() }
+  }
+}))
+vi.mock('../../../../../server/utils/db', () => ({ prisma }))
+
+const DAY = new Date('2026-07-21T00:00:00Z')
+const HOUR = 3600
+
+const race = (extra: object = {}) => ({
+  id: 'race',
+  title: 'City Marathon',
+  type: 'Run',
+  subType: 'Marathon',
+  source: null,
+  externalId: null,
+  date: DAY,
+  endDate: null,
+  startTime: '08:00',
+  distance: 42.2,
+  expectedDuration: 4,
+  ...extra
+})
+const imported = { source: 'intervals', externalId: '77' }
+
+async function sessions(options: { events?: any[]; planned?: any[]; recorded?: any[] }) {
+  prisma.event.findMany.mockResolvedValue(options.events ?? [race()])
+  prisma.plannedWorkout.findMany.mockResolvedValue(
+    (options.planned ?? []).map((plan) => ({
+      externalId: null,
+      date: DAY,
+      completionStatus: 'PENDING',
+      ...plan
+    }))
+  )
+  prisma.workout.findMany.mockResolvedValue(
+    (options.recorded ?? []).map((workout) => ({
+      date: new Date('2026-07-21T08:00:00Z'),
+      ...workout
+    }))
+  )
+  return loadRaceSessions('user-1', DAY, DAY, 'UTC')
+}
+
+describe('loadRaceSessions', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('gives a race without a workout the shape of a planned session', async () => {
+    expect(await sessions({})).toEqual([
+      expect.objectContaining({
+        id: 'race',
+        title: 'City Marathon',
+        date: DAY,
+        startTime: '08:00',
+        durationSec: 4 * HOUR,
+        completed: false
+      })
+    ])
+  })
+
+  it.each([
+    ['its imported workout', { externalId: '77', type: 'Ride', durationSec: 60 }],
+    ['its imported workout that was skipped', { externalId: '77', completionStatus: 'SKIPPED' }],
+    [
+      'its imported workout on another day',
+      { externalId: '77', date: new Date('2026-07-22T00:00:00Z') }
+    ],
+    ['a planned session of about that length', { type: 'Run', durationSec: 3 * HOUR }],
+    ['a planned session without a length', { type: 'Run', durationSec: null }]
+  ])('leaves out a race with %s', async (_name, plan) => {
+    expect(await sessions({ events: [race(imported)], planned: [plan] })).toEqual([])
+  })
+
+  it.each([
+    ['a warm-up', { type: 'Run', durationSec: 1200 }],
+    ['another sport', { type: 'Ride', durationSec: 4 * HOUR }],
+    ['a rest day', { type: 'Rest', durationSec: null }],
+    ['a skipped session', { type: 'Run', durationSec: 4 * HOUR, completionStatus: 'SKIPPED' }]
+  ])('keeps a race next to %s', async (_name, plan) => {
+    expect(await sessions({ planned: [plan] })).toHaveLength(1)
+  })
+
+  it.each([
+    ['recorded', [{ type: 'Run', durationSec: 3.8 * HOUR }]],
+    ['given up early', [{ type: 'Run', durationSec: HOUR }]],
+    ['recorded without a time', [{ type: 'Run', durationSec: 4 * HOUR, date: DAY }]]
+  ])('leaves out a race that was %s', async (_name, recorded) => {
+    expect(await sessions({ recorded })).toEqual([])
+  })
+
+  it('leaves out a triathlon whose legs were recorded or planned, but not one after a warm-up', async () => {
+    const events = [race({ type: 'Triathlon', subType: null, startTime: null })]
+    const legs = [
+      { type: 'Swim', durationSec: 0.5 * HOUR },
+      { type: 'Ride', durationSec: 2 * HOUR },
+      { type: 'Run', durationSec: HOUR }
+    ]
+    expect(await sessions({ events, recorded: legs })).toEqual([])
+    expect(await sessions({ events, recorded: legs.slice(0, 1) })).toHaveLength(1)
+    const planned = legs.map((leg) => ({ ...leg, durationSec: 1.2 * HOUR }))
+    expect(await sessions({ events, planned })).toEqual([])
+    expect(await sessions({ events, planned: planned.slice(0, 1) })).toHaveLength(1)
+
+    const warmUp = { type: 'Run', durationSec: 900, date: new Date('2026-07-21T07:20:00Z') }
+    expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
+  })
+
+  it('leaves out events over several days and those that are no endurance race', async () => {
+    const endDate = new Date('2026-07-23T00:00:00Z')
+    const events = [race({ endDate }), race({ type: 'Other', subType: null })]
+    expect(await sessions({ events })).toEqual([])
+  })
+
+  it('counts a race once that is saved twice', async () => {
+    const events = [race(), race({ id: 'catalog', date: new Date('2026-07-21T12:00:00Z') })]
+    expect(await sessions({ events })).toHaveLength(1)
+  })
+
+  it('keeps two races of one day that are run at different times', async () => {
+    const short = { expectedDuration: 1 }
+    const ride = race({ id: 'ride', type: 'Ride', subType: null, startTime: '17:00' })
+    const events = [race(short), { ...ride, expectedDuration: 2 }]
+    expect((await sessions({ events })).map(({ id }) => id)).toEqual(['race', 'ride'])
+    expect(await sessions({ events: [race(short), { ...ride, startTime: null }] })).toHaveLength(2)
+    expect(await sessions({ events: [race(), { ...ride, startTime: '09:00' }] })).toHaveLength(1)
+  })
+
+  it('keeps the evening race once the morning race of its sport is planned or recorded', async () => {
+    const morning = race({ expectedDuration: 1 })
+    const evening = race({ id: 'evening', startTime: '17:00', expectedDuration: 1 })
+    const recorded = [{ type: 'Run', durationSec: HOUR }]
+    const ids = async (options: Parameters<typeof sessions>[0]) =>
+      (await sessions(options)).map(({ id }) => id)
+    expect(await ids({ events: [morning, evening], recorded })).toEqual(['evening'])
+    const planned = [{ externalId: '77', type: 'Run', durationSec: HOUR }]
+    const events = [{ ...morning, ...imported }, evening]
+    expect(await ids({ events, planned })).toEqual(['evening'])
+  })
+
+  it('keeps a race after a warm-up that ended before its start', async () => {
+    const warmUp = { type: 'Run', durationSec: 240, date: new Date('2026-07-21T07:55:00Z') }
+    expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
+  })
+
+  it('knows a handcycle race by its recording, and no other sport for it', async () => {
+    const events = [race({ type: 'Handcycle', subType: null })]
+    expect(await sessions({ events })).toHaveLength(1)
+    const recording = (type: string) => [{ type, durationSec: 4 * HOUR }]
+    expect(await sessions({ events, recorded: recording('Handcycle') })).toEqual([])
+    expect(await sessions({ events, recorded: recording('Wheelchair') })).toHaveLength(1)
+    const ride = [race({ type: 'Ride', subType: null })]
+    expect(await sessions({ events: ride, recorded: recording('Handcycle') })).toHaveLength(1)
+  })
+
+  it('plans the day without the race when it cannot be read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    prisma.event.findMany.mockRejectedValue(new Error('down'))
+    expect(await loadRaceSessions('user-1', DAY, DAY, 'UTC')).toEqual([])
+  })
+})

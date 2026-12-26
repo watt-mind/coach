@@ -57,6 +57,50 @@ it('counts sampled coverage over five minutes for power and heart rate', async (
   expect(modal.text()).toContain('20m')
 })
 
+it('shows a sport with other zones in the zones of the rows', async () => {
+  const modal = await openWeek()
+  const userZones = {
+    powerZones: [],
+    hrZones: [
+      { name: 'Easy', min: 0, max: 150 },
+      { name: 'Hard', min: 151, max: 200 }
+    ]
+  }
+  const run = { workoutId: 'a', hrZoneTimes: [0, 0, 1200], powerZoneTimes: null }
+  const bar = (name: string) =>
+    modal.find(`[aria-label^="${name}:"]`).element.previousElementSibling
+
+  await modal.setProps({
+    streamsLoading: false,
+    userZones,
+    streams: [{ ...run, displayHrZoneTimes: [1200, 0] }]
+  })
+  expect(bar('Easy')?.textContent).toContain('20m')
+
+  // Without exact times it goes by the samples
+  const samples = { time: [0, 600], sampleSeconds: [600, 600], heartrate: [140, 140] }
+  await modal.setProps({ streams: [{ ...run, ...samples }] })
+  expect(bar('Easy')?.textContent).toContain('20m')
+
+  // and without those a zone above the rows stays in the last one
+  await modal.setProps({ streams: [run] })
+  expect(bar('Hard')?.textContent).toContain('20m')
+})
+
+it('shows power when the heart rate channel only holds zeros', async () => {
+  const modal = await openWeek()
+  await modal.setProps({
+    streamsLoading: false,
+    userZones: {
+      hrZones: [{ name: 'Aerobic', min: 90, max: 150 }],
+      powerZones: [{ name: 'Easy', min: 0, max: 300 }]
+    },
+    streams: [{ workoutId: 'a', time: [0, 600], heartrate: [0, 0], watts: [200, 200] }]
+  })
+  expect(modal.text()).toContain('Easy')
+  expect(modal.text()).not.toContain('Aerobic')
+})
+
 it('offers a retry instead of empty zone bars after a failed request', async () => {
   const modal = await openWeek()
   await modal.setProps({ streamsLoading: false, streamsError: true })
@@ -64,4 +108,12 @@ it('offers a retry instead of empty zone bars after a failed request', async () 
   expect(modal.get('[role="alert"]').text()).toContain('errors_recordings_failed')
   await modal.get('[role="alert"] button').trigger('click')
   expect(modal.emitted('retry-streams')).toHaveLength(1)
+})
+
+it('says how many sessions were marked done without a recording', async () => {
+  const modal = await openWeek()
+  expect(modal.text()).not.toContain('week_zones_marked_done')
+  const week = modal.props('weekData')!
+  await modal.setProps({ weekData: { ...week, markedDone: [{ duration: 3600 }] } })
+  expect(modal.text()).toContain('week_zones_marked_done')
 })

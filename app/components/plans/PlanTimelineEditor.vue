@@ -156,6 +156,10 @@
   const localBlocks = ref<any[]>(
     JSON.parse(JSON.stringify(props.blocks)).sort((a: any, b: any) => a.order - b.order)
   )
+  // What the edit starts from, so that the server can refuse one of an older timeline.
+  const baseBlocks = props.blocks.every((block) => block.updatedAt)
+    ? props.blocks.map(({ id, updatedAt }) => ({ id, updatedAt }))
+    : undefined
   const saving = ref(false)
 
   const typeOptions = computed(() =>
@@ -238,7 +242,8 @@
           blocks: localBlocks.value.map((b: any, idx: number) => ({
             ...b,
             order: idx + 1
-          }))
+          })),
+          baseBlocks
         }
       })
 

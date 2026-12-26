@@ -112,7 +112,7 @@
             >
               <UInput v-model="state.sleepQuality" type="number" class="w-full">
                 <template #trailing>
-                  <span class="text-xs text-muted pr-2">/10</span>
+                  <span class="text-xs text-muted pr-2">{{ sleepQualityUnit }}</span>
                 </template>
               </UInput>
             </UFormField>
@@ -439,6 +439,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { readinessPercent } from '#shared/readiness'
+  import { isSleepEfficiency } from '#shared/sleep-quality'
   import {
     bodyValue,
     bodyValueToStored,
@@ -597,6 +598,13 @@
   function measurementOrEmpty(value: number | null | undefined, unit: BodyUnit) {
     return numberOrEmpty(value == null ? value : bodyValue(value, unit))
   }
+
+  /** Fitbit's efficiency is a percentage; what the athlete enters is out of 10. */
+  const sleepQualityUnit = computed(() => {
+    const stored = props.wellness?.sleepQuality
+    const isStored = stored != null && parseIntOrNull(state.sleepQuality) === stored
+    return isStored && isSleepEfficiency(stored) ? '%' : '/10'
+  })
 
   function stringOrEmpty(value: string | null | undefined) {
     return value ?? ''

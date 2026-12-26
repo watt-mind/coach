@@ -3,20 +3,25 @@
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
-  import { resolveChartOverlays, type AnalyticsOverlayType } from '~/utils/analytics-presets'
+  import {
+    resolveChartMetrics,
+    resolveChartOverlays,
+    type AnalyticsOverlayType
+  } from '~/utils/analytics-presets'
   import {
     alignPreviousPeriod,
     resolveAnalyticsTimeRange,
     resolvePreviousTimeRange
   } from '~/utils/analytics-time-range'
-  import type { WellnessOverlayEvent } from '~/utils/wellness-events'
+  import { withEventDays, type WellnessOverlayEvent } from '~/utils/wellness-events'
   import ChartRenderer from './ChartRenderer.vue'
   import HeatmapGrid from './HeatmapGrid.vue'
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
 
   const { errorText, serverText } = useServerMessage()
-  const { localDay } = useAthleteDay()
+  const { localDay, timezone } = useAthleteDay()
+  const withRecoveryLabels = useRecoveryContextLabels()
 
   interface WidgetDataset {
     label: string
@@ -164,6 +169,7 @@
     sleepHours: 'h',
     sleepScore: '%',
     recoveryScore: '%',
+    readiness: '%',
     weight: 'kg',
     ctl: 'load',
     atl: 'load',
@@ -259,12 +265,16 @@
     if (!resolveOverlayTypeIds('wellnessEvents').length) return []
     if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') return []
 
-    const { startDate, endDate } = timeRange
-
     try {
-      return await ($fetch as any)('/api/wellness/events', {
-        query: startDate && endDate ? { startDate, endDate } : { days: 30 }
+      const { startDate, endDate } = timeRange
+      const items: WellnessOverlayEvent[] = await ($fetch as any)('/api/recovery-context', {
+        query: { startDate, endDate }
       })
+      return withEventDays(
+        // A check-in every day would cover the whole chart.
+        withRecoveryLabels(items.filter(({ kind }) => kind !== 'daily_checkin')),
+        (item) => recoveryItemDay(item, timezone.value)
+      )
     } catch {
       return []
     }
@@ -667,7 +677,9 @@
 
     const timeRange = resolveTimeRange()
     const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined, timeRange })
-    if (!loading.value && !error.value && lastFetchedConfig.value === currentConfigStr) return
+    // While another request runs, or after it failed, the chart is not the one of the last config.
+    const isShown = !loading.value && !error.value
+    if (isShown && lastFetchedConfig.value === currentConfigStr) return
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
@@ -711,12 +723,13 @@
 
     try {
       const endpoint = props.config.endpoint || '/api/analytics/query'
-      const { _meta, instanceId, ...requestConfig } = props.config
+      const { _meta, instanceId, ...savedConfig } = props.config
+      const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
       const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
       if (requestId !== activeRequestId.value) return
 
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
-        ? resolvePreviousTimeRange(timeRange)
+        ? resolvePreviousTimeRange(timeRange, props.config.grouping)
         : null
       const previousResponse =
         previousRange && !isHeatmap.value
@@ -724,9 +737,9 @@
           : null
       if (requestId !== activeRequestId.value) return
 
-      const events = await fetchWellnessEventOverlays(timeRange)
+      const overlayEvents = await fetchWellnessEventOverlays(timeRange)
       if (requestId !== activeRequestId.value) return
-      wellnessEvents.value = events
+      wellnessEvents.value = overlayEvents
 
       if ((!response?.datasets || response.datasets.length === 0) && response?.unsupportedReason) {
         if (import.meta.dev) {

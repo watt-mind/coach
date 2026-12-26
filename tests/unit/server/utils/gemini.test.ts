@@ -48,6 +48,35 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **Average Cadence**: 88 rpm')
   })
 
+  it('does not double the steps of a walk-heavy Garmin run', () => {
+    const run = { date: new Date('2026-03-10T10:00:00Z'), durationSec: 3600, type: 'Run' }
+    const summary = buildWorkoutSummary(
+      [
+        { ...run, source: 'garmin', averageCadence: 110 },
+        { ...run, source: 'garmin', averageCadence: 85, maxCadence: 110 }
+      ],
+      'UTC'
+    )
+    expect(summary).toContain('- **Average Cadence**: 110 spm')
+    // Made from the file alone, which counts one foot
+    expect(summary).toContain('- **Average Cadence**: 170 spm\n- **Max Cadence**: 220 spm')
+  })
+
+  it('leaves out what an outdated analysis says about a workout', () => {
+    const workout = {
+      date: new Date('2026-03-10T10:00:00Z'),
+      durationSec: 3600,
+      type: 'Ride',
+      aiAnalysisJson: { strengths: ['Steady two hour ride'], scores: { overall: 8 } }
+    }
+    const summary = (state: object) => buildWorkoutSummary([{ ...workout, ...state }], 'UTC')
+
+    expect(summary({ aiAnalysisStatus: 'COMPLETED', overallScore: 8 })).toContain('two hour ride')
+    expect(summary({ aiAnalysisStatus: 'OUTDATED' })).not.toContain('two hour ride')
+    // A new attempt failed after the edit
+    expect(summary({ aiAnalysisStatus: 'FAILED' })).not.toContain('two hour ride')
+  })
+
   it('formats workout summaries correctly in buildWorkoutSummary', () => {
     const mockWorkouts = [
       {
@@ -73,6 +102,25 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **TSS**: 65')
     expect(summary).toContain('- **Average HR**: 145 bpm')
     expect(summary).toContain('- **Distance**: 40.00 km')
+  })
+
+  it('compares one leg of a triathlon with no totals of the whole race', () => {
+    const plannedWorkout = {
+      id: 'p1',
+      type: 'Triathlon',
+      title: 'Race',
+      durationSec: 9000,
+      tss: 200
+    }
+    const summaryOf = (type: string, plan: object = plannedWorkout) =>
+      buildWorkoutSummary(
+        [{ type, date: new Date('2026-03-10'), durationSec: 3600, tss: 60, plannedWorkout: plan }],
+        'UTC'
+      )
+    expect(summaryOf('Ride')).toContain('- Only one leg of this plan')
+    expect(summaryOf('Ride')).not.toContain('150m (Actual')
+    expect(summaryOf('Ride')).not.toContain('200 (Actual')
+    expect(summaryOf('Ride', { ...plannedWorkout, type: 'Ride' })).toContain('150m (Actual')
   })
 
   it('lists calories burned apart from mechanical work', () => {

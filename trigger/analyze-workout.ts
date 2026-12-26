@@ -1,4 +1,5 @@
 import './init'
+import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
@@ -30,10 +31,12 @@ import { saveWorkoutAnalysis } from '../server/utils/workout-analysis-result'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
+  getClaimableAnalysisStatuses,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
-  SUPERSEDED_RUN_RESULT
+  SUPERSEDED_RUN_RESULT,
+  workoutExists
 } from '../server/utils/analysis-run'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
@@ -72,10 +75,17 @@ export const analyzeWorkoutTask = task({
       // OUTDATED, and no later write of this run replaces that.
       const claimed = await workoutRepository.updateAnalysis(
         workoutId,
-        isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+        isRetryAttempt(context)
+          ? getStartableAnalysisStatuses(context)
+          : getClaimableAnalysisStatuses(source),
         { aiAnalysisStatus: 'PROCESSING' }
       )
-      if (!claimed && isRetryAttempt(context)) {
+      // Only a later attempt of the same job may continue what is PROCESSING. Another queued job
+      // finds the workout claimed or done, and stops before it costs a call to the model.
+      if (!claimed) {
+        if (!isRetryAttempt(context) && !(await workoutExists(workoutId))) {
+          throw new AbortTaskRunError('Workout not found')
+        }
         logger.log('Workout analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
@@ -105,7 +115,8 @@ export const analyzeWorkoutTask = task({
         throw new AbortTaskRunError('Workout not found')
       }
 
-      const workout = await attachStreamToWorkout(workoutRecord)
+      const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+      const workout = await attachStreamToWorkout(withPlan)
 
       const timezone = await getUserTimezone(workout.userId)
       const today = getUserLocalDate(timezone)
@@ -118,6 +129,9 @@ export const analyzeWorkoutTask = task({
           where: { id: workout.userId },
           select: {
             dob: true,
+            ftp: true,
+            lthr: true,
+            maxHr: true,
             sex: true,
             weight: true,
             weightUnits: true,
@@ -181,7 +195,7 @@ export const analyzeWorkoutTask = task({
         await prisma.workout.updateMany({
           where: {
             id: workoutId,
-            aiAnalysisStatus: claimed ? 'PROCESSING' : 'PENDING'
+            aiAnalysisStatus: 'PROCESSING'
           },
           data: { aiAnalysisStatus: 'NOT_STARTED' }
         })
@@ -237,12 +251,8 @@ export const analyzeWorkoutTask = task({
         plannedWorkoutId: workout.plannedWorkoutId
       })
 
-      if (!claimed) {
-        await workoutRepository.updateStatus(workoutId, 'PROCESSING')
-      }
-
       const aiSettings = await getUserAiSettings(workout.userId)
-      const userAge = calculateAge(user?.dob)
+      const userAge = calculateAge(user?.dob, timezone)
 
       // Fetch Sport Specific Settings
       const sportSettings = await sportSettingsRepository.getForActivityType(
@@ -264,13 +274,17 @@ export const analyzeWorkoutTask = task({
       // the facts block (CW-391, CW-384).
       const workoutData = buildWorkoutAnalysisData(workout, {
         plannedWorkout: workout.plannedWorkout,
-        sportSettings
+        sportSettings,
+        athlete: user
       })
       const analysisFactsV2 = buildWorkoutAnalysisFactsV2({
         workout,
         sportSettings,
         plannedWorkout: workout.plannedWorkout,
         userProfile: {
+          ftp: user?.ftp,
+          lthr: user?.lthr,
+          maxHr: user?.maxHr,
           weight: user?.weight || null,
           weightUnits: user?.weightUnits || null,
           language: user?.language || null

@@ -76,6 +76,30 @@ describe('load from power (CW-1396)', () => {
     expect((await normalizeTSS(await addWorkout('Run'), userId)).tss).toBe(tss)
   })
 
+  it.each([
+    ['a threshold below the general one that was entered', {}, 277.8],
+    ['the general FTP from before a change', { oldValue: 180 }, 43],
+    ['a general FTP that is only known since later', { date: new Date('2100-01-01') }, 43]
+  ])('measures a run by %s', async (_name, change, tss) => {
+    await prisma.metricHistory.create({
+      data: {
+        userId,
+        type: 'FTP',
+        value: 200,
+        source: 'MANUAL',
+        date: new Date('2026-01-01'),
+        ...change
+      }
+    })
+    await addRunProfile(180)
+    const run = await addWorkout('Run')
+    expect((await normalizeTSS(run, userId)).tss).toBe(tss)
+    // A ride that was measured with it shows that it was the general one
+    await addWorkout('Ride', { ftp: 180 })
+    await prisma.workout.update({ where: { id: run }, data: { tss: null } })
+    expect((await normalizeTSS(run, userId)).tss).toBe(43)
+  })
+
   it('trusts any threshold of a profile from Intervals.icu', async () => {
     const profile = await addRunProfile(200)
     await prisma.sportSettings.update({ where: { id: profile.id }, data: { source: 'intervals' } })

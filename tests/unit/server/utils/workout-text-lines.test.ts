@@ -22,7 +22,7 @@ describe('lines of the text editor that cannot be read', () => {
     '20:00 200w',
     "5' Z4",
     '- 20 minutes 90%',
-    '- 4x5m 90%'
+    '- 4x5min 90%'
   ])('refuses "%s"', (line) => {
     expect(unread(`- 10m 60%\n${line}`)).toEqual([2])
   })
@@ -40,7 +40,8 @@ describe('lines of the text editor that cannot be read', () => {
     '- Relax',
     '- Easy 5:00/km',
     '- 1h15m Z2',
-    '- 1.5km 90%'
+    '- 1.5km 90%',
+    '- 4x5m 90%'
   ])('allows "%s"', (line) => {
     expect(unread(`${line}\n- 10m 60%`)).toEqual([])
   })

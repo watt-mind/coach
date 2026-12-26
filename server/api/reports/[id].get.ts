@@ -118,7 +118,8 @@ export default defineEventHandler(async (event) => {
   const llmUsage = await prisma.llmUsage.findFirst({
     where: {
       entityId: report.id,
-      entityType: 'Report'
+      entityType: 'Report',
+      success: true
     },
     orderBy: { createdAt: 'desc' },
     select: {

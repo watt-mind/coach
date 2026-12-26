@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildWatchWorkout } from '../../../../server/utils/watch-workout'
+import { mapSportToGarmin } from '../../../../server/utils/garmin-push'
+import { normalizeGarminActivityType } from '../../../../server/utils/activity-mapping'
 
 const settings = {
   liveUserFtp: 200,
@@ -171,4 +173,15 @@ describe('planned workouts for the watch', () => {
       first.revision
     )
   })
+})
+
+describe('virtual skiing on the watch (CW-1435)', () => {
+  it('is not sent as a ride', () => {
+    expect(planned('VirtualSki', null)).toMatchObject({ activity: 'other', indoor: true })
+  })
+})
+
+it('sends a Gym session to the watch as strength, and reads Pilates from Garmin', () => {
+  expect(mapSportToGarmin('Gym')).toBe('STRENGTH_TRAINING')
+  expect(normalizeGarminActivityType('PILATES')).toBe('Pilates')
 })

@@ -24,21 +24,25 @@ const stored = [
   // all-false rest day
   { dayOfWeek: 3, morning: false, afternoon: false, evening: false, slots: [] }
 ]
+const wholeWeek = [...stored, ...[4, 5, 6, 0].map((dayOfWeek) => ({ dayOfWeek, slots: [] }))]
 
-async function mount() {
+async function mount(initialAvailability: any[] = stored) {
   const wrapper = await mountSuspended(AvailabilitySettings, {
-    props: { initialAvailability: structuredClone(stored) },
+    props: { initialAvailability: structuredClone(initialAvailability) },
     global: { stubs: { UTooltip: true, UDropdownMenu: true, USelectMenu: true } }
   })
   const vm = wrapper.vm as any
   const day = (dayOfWeek: number) =>
     vm.$.setupState.availability.find((d: any) => d.dayOfWeek === dayOfWeek)
   const save = () => {
-    vm.$.setupState.save()
-    const [saved] = wrapper.emitted('save')!.at(-1) as any[]
+    const saved = vm.$.setupState.getAvailability()
     return (dayOfWeek: number) => saved.find((d: any) => d.dayOfWeek === dayOfWeek)
   }
-  return { setup: vm.$.setupState, day, save }
+  const emitted = () => {
+    vm.$.setupState.save()
+    return wrapper.emitted('save')?.at(-1)?.[0]
+  }
+  return { setup: vm.$.setupState, day, save, emitted }
 }
 
 describe('AvailabilitySettings save', () => {
@@ -75,6 +79,35 @@ describe('AvailabilitySettings save', () => {
       })
     }
   })
+
+  it('saves only the days that were edited', async () => {
+    const { day, emitted } = await mount(wholeWeek)
+    expect(emitted()).toEqual([])
+    day(2).slots[0].startTime = '08:00'
+    expect(emitted()).toEqual([expect.objectContaining({ dayOfWeek: 2, morning: true })])
+  })
+
+  it('stores the rest days shown to a new athlete with the first edited day', async () => {
+    const { setup, day, emitted } = await mount([])
+    expect(emitted()).toEqual([])
+    setup.addSlot(day(1))
+
+    const saved = emitted() as any[]
+    expect(saved.map((entry) => entry.dayOfWeek)).toEqual([1, 2, 3, 4, 5, 6, 0])
+    expect(saved[0].isNew).toBeUndefined()
+    for (const restDay of saved.slice(1)) {
+      expect(restDay).toMatchObject({ slots: [], morning: false, isNew: true })
+    }
+  })
+
+  it.each([{ duration: 0 }, { duration: '' }, { startTime: '' }])(
+    'does not save a session with %j',
+    async (change) => {
+      const { day, emitted } = await mount()
+      Object.assign(day(2).slots[0], change)
+      expect(emitted()).toBeUndefined()
+    }
+  )
 
   it('copies the flags of a day without slots to the weekdays', async () => {
     const { setup, day, save } = await mount()

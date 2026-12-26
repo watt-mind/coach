@@ -537,7 +537,7 @@ export function normalizeOuraWellness(
     weight: extraData.personalInfo?.weight || null,
     spO2: spO2,
     respiration: mainSleep?.average_breath || null,
-    skinTemp: dailyReadiness?.temperature_deviation || null,
+    skinTemp: dailyReadiness?.temperature_deviation ?? null,
     vo2max: vo2max,
     ctl: null,
     atl: null,

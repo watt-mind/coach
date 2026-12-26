@@ -41,8 +41,9 @@ export async function refreshStoredFuelingPlans(
   action: string,
   {
     includePast = false,
-    createMissing = false
-  }: { includePast?: boolean; createMissing?: boolean } = {}
+    createMissing = false,
+    alreadyCalculated
+  }: { includePast?: boolean; createMissing?: boolean; alreadyCalculated?: Date } = {}
 ) {
   try {
     if (dates.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
@@ -60,6 +61,7 @@ export async function refreshStoredFuelingPlans(
       ...changedDays.map((day) => formatDateUTC(day)).filter((day) => day >= firstDay),
       ...loadingDays.map((day) => formatDateUTC(day)).filter((day) => day >= today)
     ])
+    if (alreadyCalculated) days.delete(formatDateUTC(alreadyCalculated))
     if (days.size === 0) return
 
     const sorted = [...days].sort()
@@ -137,6 +139,11 @@ export async function refreshFuelingAfterImport<T>(
   action: string,
   runImport: () => Promise<T>
 ): Promise<T> {
+  const enabled = await isNutritionTrackingEnabled(userId).catch((error) => {
+    console.error(`[${action}] Failed to check nutrition tracking:`, error)
+    return true
+  })
+  if (!enabled) return runImport()
   const before = await readCompletedWorkouts(userId, action)
   try {
     return await runImport()

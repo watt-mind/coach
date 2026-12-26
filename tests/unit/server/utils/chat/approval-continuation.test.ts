@@ -146,7 +146,12 @@ describe('drafts cancelled by a text reply', () => {
   const storeMessages = (rows: any[]) => {
     prismaMock.chatMessage.findMany.mockImplementation(async ({ where }: any) =>
       rows
-        .filter((row) => row.roomId === where.roomId && row.senderId === where.senderId)
+        .filter(
+          (row) =>
+            row.roomId === where.roomId &&
+            row.senderId === where.senderId &&
+            (!where.turnId || where.turnId.in.includes(row.turnId))
+        )
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
     )
     prismaMock.chatMessage.findFirst.mockImplementation(
@@ -198,6 +203,25 @@ describe('drafts cancelled by a text reply', () => {
     storeMessages([draft(1, ['approval-1']), text(3)])
 
     await expect(respond('approval-1')).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('rejects a refused approval once a corrected draft is waiting', async () => {
+    const refusal = {
+      ...toolRow(10),
+      turnId: 'turn-2',
+      metadata: {
+        toolResponse: [
+          { type: 'tool-result', toolCallId: 'approval-1', result: { error: 'Date is taken' } }
+        ]
+      }
+    }
+    const first = draft(1, ['approval-1'], 5)
+    storeMessages([first, refusal, { ...draft(11, [], 12), turnId: 'turn-2' }])
+    await expect(respond('approval-1')).resolves.toMatchObject({ approved: true })
+
+    storeMessages([first, refusal, { ...draft(11, ['approval-2'], 12), turnId: 'turn-2' }])
+    await expect(respond('approval-1')).rejects.toMatchObject({ statusCode: 409 })
+    await expect(respond('approval-2')).resolves.toMatchObject({ approved: true })
   })
 
   describe('denyCancelledApproval', () => {

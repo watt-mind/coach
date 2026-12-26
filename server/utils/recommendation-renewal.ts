@@ -11,12 +11,14 @@ const MAX_SYNC_RENEWALS = 3
 
 /**
  * Starts today's recommendation after a sync, unless the last one was made from the same data.
- * Without new wellness data it only renews one that was started today.
+ * Without new wellness data it only renews one that was started today. With `emailForDay`
+ * (yyyy-MM-dd), the new one is emailed also when it finishes after the athlete's email time.
  */
 export async function renewRecommendationAfterSync(
   userId: string,
   timezone: string,
-  hasNewWellness: boolean
+  hasNewWellness: boolean,
+  emailForDay?: string
 ): Promise<RecommendationRenewal> {
   const now = new Date()
   const today = getUserLocalDate(timezone, now)
@@ -37,7 +39,13 @@ export async function renewRecommendationAfterSync(
   const job = `recommend-today-activity:${userId}:${day}:${lastRunId ?? 'first'}`
   await dispatchTask(
     'recommend-today-activity',
-    { userId, date: now, source: 'AUTOMATIC', isRenewal: !!lastRunId },
+    {
+      userId,
+      date: now,
+      source: 'AUTOMATIC',
+      isRenewal: !!lastRunId,
+      ...(emailForDay && { emailForDay })
+    },
     {
       id: job,
       concurrencyKey: userId,

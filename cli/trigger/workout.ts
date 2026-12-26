@@ -1,5 +1,8 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
+import { PrismaClient } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+import pg from 'pg'
 
 export const triggerWorkoutCommand = new Command('workout').description(
   'Trigger workout-related tasks'
@@ -27,7 +30,20 @@ triggerWorkoutCommand
       console.log(chalk.yellow('⚠️  Targeting PRODUCTION environment.'))
     }
 
+    const connectionString = options.prod ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
+    if (!connectionString) {
+      console.error(chalk.red('Error: Database connection string is not defined.'))
+      process.exit(1)
+    }
+    const pool = new pg.Pool({ connectionString })
+    const prisma = new PrismaClient({ adapter: new PrismaPg(pool) })
+
     try {
+      // A run only starts on a workout that is waiting for it.
+      await prisma.workout.update({
+        where: { id: workoutId },
+        data: { aiAnalysisStatus: 'PENDING' }
+      })
       const { dispatchTask } = await import('../../server/utils/task-dispatcher')
       const handle = await dispatchTask('analyze-workout', { workoutId })
 
@@ -36,6 +52,9 @@ triggerWorkoutCommand
       console.log(chalk.gray('Use "cw:cli trigger get <runId> --prod" to monitor progress.'))
     } catch (error) {
       console.error(chalk.red('Error triggering analysis:'), error)
-      process.exit(1)
+      process.exitCode = 1
+    } finally {
+      await prisma.$disconnect()
+      await pool.end()
     }
   })

@@ -4,7 +4,11 @@ import { PrismaClient, Prisma } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import { updateIntervalsActivityDescription } from '../../server/utils/intervals'
-import { upsertWorkoutSummaryBlock } from '../../server/utils/services/workout-summary-publish'
+import { ANALYSIS_STATE_SELECT } from '../../shared/analysis-status'
+import {
+  getWorkoutSummary,
+  upsertWorkoutSummaryBlock
+} from '../../server/utils/services/workout-summary-publish'
 
 const backfillWorkoutSummaryNotesCommand = new Command('workout-summary-notes')
 
@@ -157,6 +161,7 @@ backfillWorkoutSummaryNotesCommand
             date: true,
             externalId: true,
             description: true,
+            ...ANALYSIS_STATE_SELECT,
             aiAnalysisJson: true
           }
         })
@@ -167,14 +172,11 @@ backfillWorkoutSummaryNotesCommand
         for (const workout of workouts) {
           workoutsScanned++
 
-          const summary =
-            typeof (workout.aiAnalysisJson as any)?.executive_summary === 'string'
-              ? ((workout.aiAnalysisJson as any).executive_summary as string).trim()
-              : ''
+          const summary = getWorkoutSummary(workout)
 
           if (!summary) {
             workoutsSkipped++
-            console.log(chalk.gray(`  - Skip "${workout.title}" (no executive_summary)`))
+            console.log(chalk.gray(`  - Skip "${workout.title}" (no current executive_summary)`))
             continue
           }
 

@@ -27,6 +27,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    calendarNote: { findMany: vi.fn(async () => []) },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
     trainingAvailability: { findFirst: vi.fn() },
@@ -41,7 +42,7 @@ vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { getByDate: vi.fn() }
 }))
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
@@ -68,6 +69,22 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     vi.clearAllMocks()
     h.create.mockResolvedValue({ id: 'pw-1' })
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+  })
+
+  it('creates an easier workout on a day that a note marks as injured', async () => {
+    const rule = 'The calendar marks the athlete as sick or injured today'
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValueOnce([
+      { category: 'INJURED', title: 'Knee', startDate: new Date('2027-01-04') }
+    ] as never)
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(h.create).toHaveBeenCalledOnce()
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+    expect(prompt).toContain('- INJURED, 2027-01-04: Knee')
+    expect(prompt).toContain(rule)
+
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).not.toContain(rule)
   })
 
   it("saves the workout at the athlete's default start time", async () => {
@@ -144,7 +161,11 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
 describe('ad-hoc workout retries (CW-849)', () => {
   const rows = new Map<string, any>()
   const payload = { userId: 'user-1', date: '2027-01-04T08:00:00Z' }
-  const attempt = (runId: string) => runGenerateAdHocWorkout(payload, { runId })
+  const attempt = async (runId: string) => {
+    const result = await runGenerateAdHocWorkout(payload, { runId })
+    if (!('plannedWorkoutId' in result)) throw new Error('No workout was saved')
+    return result
+  }
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -194,5 +215,70 @@ describe('ad-hoc workout retries (CW-849)', () => {
 
     await attempt('run-b')
     expect(rows.size).toBe(2)
+  })
+})
+
+describe('the sport of an ad-hoc workout', () => {
+  const request = (type: string) =>
+    runGenerateAdHocWorkout({ userId: 'user-1', date: new Date(), preferences: { type } })
+  const answer = (type: string) => ({ type, durationMinutes: 45 }) as any
+  const prompt = () => vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.create.mockResolvedValue({ id: 'pw-1' })
+    h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+    vi.mocked(generateStructuredAnalysis).mockReset()
+    vi.mocked(sportSettingsRepository.getForActivityType).mockReset()
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ftp: 250 } as any)
+  })
+
+  it.each(['Swim', 'WeightTraining'])('asks for and saves %s', async (type) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(answer(type))
+
+    await request(type)
+
+    const schema = vi.mocked(generateStructuredAnalysis).mock.calls[0]![1] as any
+    expect(schema.properties.type.enum).toEqual([type])
+    expect(h.create.mock.calls[0]![0].data.type).toBe(type)
+  })
+
+  it('asks again when the answer is for another sport', async () => {
+    vi.mocked(generateStructuredAnalysis)
+      .mockResolvedValueOnce(answer('Ride'))
+      .mockResolvedValueOnce(answer('Swim'))
+
+    await request('Swim')
+
+    expect(h.create.mock.calls[0]![0].data.type).toBe('Swim')
+  })
+
+  it('saves nothing when the sport stays wrong', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(answer('Ride'))
+
+    await expect(request('Swim')).rejects.toThrow('Swim')
+
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(2)
+    expect(h.create).not.toHaveBeenCalled()
+  })
+
+  it('plans a run by its own thresholds, not by the cycling FTP', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue(answer('Run'))
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      isDefault: false,
+      types: ['Run'],
+      lthr: 168,
+      thresholdPace: 4,
+      paceZones: [{ name: 'Z2', min: 2.5, max: 3.125 }],
+      powerZones: [{ name: 'Z2', min: 140, max: 190 }]
+    } as any)
+
+    await request('Run')
+
+    expect(prompt()).toContain('no threshold power for Run')
+    expect(prompt()).not.toMatch(/250\s*W|140-190/)
+    expect(prompt()).toContain('**Reference Threshold Pace:** 4:10/km')
+    expect(prompt()).toContain('- Z2: 6:40/km to 5:20/km')
+    expect(prompt()).toContain('**Reference LTHR:** 168 bpm')
   })
 })

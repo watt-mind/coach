@@ -13,7 +13,14 @@ const state = vi.hoisted(() => ({
   datedFtp: null as number | null,
   altitude: 0,
   time: null as number[] | null,
-  profile: null as { lthr?: number; maxHr?: number; ftp?: number; types?: string[] } | null,
+  profile: null as {
+    lthr?: number
+    maxHr?: number
+    restingHr?: number
+    ftp?: number
+    types?: string[]
+    isDefault?: boolean
+  } | null,
   extrasMeta: null as object | null,
   loads: {} as {
     type?: string
@@ -229,7 +236,7 @@ describe('normalizeTSS power load', () => {
     state.datedFtp = 130
     expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({
       source: 'calculated_power',
-      tss: 237
+      tss: 236.7
     })
     Object.assign(state, { datedFtp: 100, loads: { durationSec: 600 } })
     state.watts = Array(600).fill(200)
@@ -330,6 +337,15 @@ describe('normalizeTSS power load', () => {
     expect(saved()).not.toHaveProperty('normalizedPower')
   })
 
+  it('uses the normalized power of the device, and still knows its earlier results', async () => {
+    Object.assign(state, { datedFtp: 200, loads: { normalizedPower: 220 } })
+    // (220 / 200)^2 = 1.21
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(121)
+
+    state.loads = { normalizedPower: 220, tss: 100, ftp: 200 } as any
+    expect(await isDerivedTSS(await stored())).toBe(true)
+  })
+
   it('is not moved by one impossible sample', async () => {
     state.datedFtp = 200
     state.watts![1800] = 30_000
@@ -348,6 +364,10 @@ describe('normalizeTSS power load', () => {
     state.profile = { lthr: 150 }
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(67)
     state.profile = { lthr: 150, maxHr: 180 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
+    state.profile = { lthr: 150, maxHr: 180, restingHr: 70 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(73)
+    state.profile = { lthr: 150, maxHr: 180, restingHr: 70, isDefault: true }
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
   })
 

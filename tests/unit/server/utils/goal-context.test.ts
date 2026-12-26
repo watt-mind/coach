@@ -28,6 +28,16 @@ describe('filterGoalsForContext', () => {
   })
 })
 
+it('keeps a goal until the last day of its last race', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`)
+  const stageRace = { date: day('2026-07-04'), endDate: day('2026-07-06') }
+  const goal = { eventDate: day('2026-07-04'), targetDate: day('2026-07-04'), events: [stageRace] }
+  const isKept = (today: string) => filterGoalsForContext([goal], 'UTC', day(today)).length === 1
+
+  expect(isKept('2026-07-06')).toBe(true)
+  expect(isKept('2026-07-07')).toBe(false)
+})
+
 describe('stored goal days', () => {
   const tz = 'America/New_York'
 

@@ -555,6 +555,7 @@
                           :labels="zoomedStreams.time"
                           :color="getStreamMetadata(streamObject.value).color"
                           :y-axis-label="getStreamMetadata(streamObject.value).unit"
+                          :format-value="getStreamMetadata(streamObject.value).format"
                           :height-class="'h-40'"
                           :highlight-index="zoomedHoverIndex"
                           :highlight-range="zoomedActiveHighlightRange"
@@ -590,8 +591,12 @@
   import {
     formatDistance as formatDist,
     formatElevation as formatElev,
+    convertVelocity,
     formatActivityPace,
     formatVelocity,
+    getPaceUnitLabel,
+    getVelocityUnitLabel,
+    isPaceSport,
     isRideWorkoutType
   } from '~/utils/metrics'
   import { localizeStream } from '~/utils/display-units'
@@ -661,7 +666,8 @@
         label: meta.label,
         data: displayStreams.value[key],
         color: meta.color,
-        unit: meta.unit
+        unit: meta.unit,
+        format: meta.format
       }
     })
   )
@@ -710,13 +716,7 @@
         key,
         key === 'cadence' && cadenceScale.value !== 1
           ? (data as number[]).map((value) => value * cadenceScale.value)
-          : localizeStream(
-              key,
-              data,
-              '',
-              userStore.profile?.distanceUnits,
-              userStore.profile?.temperatureUnits
-            ).data
+          : localizeMapStream(key, data).data
       ])
     )
   )
@@ -727,7 +727,7 @@
     const summary = selectedSegmentSummary.value
     const sourceLabel = selectedSegmentSource.value?.label || t.value('map_custom_selection')
     if (!summary) return sourceLabel
-    return `${sourceLabel} | ${formatTime(summary.startTime || 0)}-${formatTime(summary.endTime || 0)}`
+    return `${sourceLabel} | ${formatTime(Math.max(0, summary.startTime || 0))}-${formatTime(summary.endTime || 0)}`
   })
 
   const selectedSegmentMetricItems = computed(() => {
@@ -879,7 +879,19 @@
       heartrate: { label: t.value('detail_heart_rate'), color: chartColors.red, unit: ' bpm' },
       altitude: { label: t.value('detail_altitude'), color: chartColors.green, unit: 'm' },
       watts: { label: t.value('detail_power'), color: chartColors.purple, unit: 'W' },
-      velocity: { label: t.value('map_pace'), color: chartColors.blue, unit: '' }, // Pace is complex to add as suffix
+      velocity: isPaceSport(workout.value?.type)
+        ? {
+            label: t.value('map_pace'),
+            color: chartColors.blue,
+            // Plotted as speed, so that faster is higher, and read as pace
+            unit: getPaceUnitLabel(userStore.profile?.distanceUnits, workout.value?.type),
+            format: formatPaceOfSpeed
+          }
+        : {
+            label: t.value('detail_speed'),
+            color: chartColors.blue,
+            unit: ` ${getVelocityUnitLabel(userStore.profile?.distanceUnits)}`
+          },
       cadence: {
         label: t.value('detail_cadence'),
         color: chartLineColor('amber'),
@@ -888,7 +900,10 @@
       temp: { label: t.value('map_temperature'), color: chartColors.cyan, unit: '°C' },
       grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
       distance: { label: t.value('metrics_distance'), color: chartColors.indigo, unit: 'm' }
-    } as Record<string, { label: string; color: string; unit: string }>
+    } as Record<
+      string,
+      { label: string; color: string; unit: string; format?: (value: number) => string }
+    >
   }
 
   function getStreamMetadata(key: string) {
@@ -897,14 +912,23 @@
       color: chartColors.gray,
       unit: ''
     }
-    const { unit } = localizeStream(
-      key,
-      null,
-      metadata.unit,
-      userStore.profile?.distanceUnits,
-      userStore.profile?.temperatureUnits
-    )
+    const { unit } = localizeMapStream(key, null, metadata.unit)
     return { ...metadata, unit }
+  }
+
+  function formatPaceOfSpeed(speed: number) {
+    const units = userStore.profile?.distanceUnits
+    return speed > 0 ? formatActivityPace(1000 / speed, units, workout.value?.type) : '–'
+  }
+
+  function localizeMapStream(key: string, data: any, unit = '') {
+    const units = userStore.profile?.distanceUnits
+    if (key === 'velocity' && !isPaceSport(workout.value?.type)) {
+      const speed = (value: unknown) =>
+        typeof value === 'number' ? Number(convertVelocity(value, units).toFixed(1)) : value
+      return { data: Array.isArray(data) ? data.map(speed) : data, unit }
+    }
+    return localizeStream(key, data, unit, units, userStore.profile?.temperatureUnits)
   }
 
   /** Whether the workout has a recording under this name: a missing sensor leaves an empty one. */
@@ -1121,7 +1145,11 @@
 
   let latestSegmentRequest = 0
 
-  async function loadSelectedSegmentSummary(startTime: number, endTime: number) {
+  async function loadSelectedSegmentSummary(
+    startTime: number,
+    endTime: number,
+    pausesAsZero = false
+  ) {
     const request = ++latestSegmentRequest
     selectedSegmentSummary.value = null
     selectedSegmentLoading.value = true
@@ -1130,7 +1158,7 @@
     try {
       const summary = await ($fetch as any)(`/api/workouts/${workoutId.value}/segment-summary`, {
         method: 'POST',
-        body: { startTime, endTime }
+        body: { startTime, endTime, pausesAsZero }
       })
       if (request === latestSegmentRequest) selectedSegmentSummary.value = summary
     } catch (e: any) {
@@ -1142,11 +1170,15 @@
     }
   }
 
-  function selectTimeRange(startTime: number, endTime: number) {
+  function selectTimeRange(startTime: number, endTime: number, pausesAsZero = false) {
     const startIndex = findDisplayIndexAtOrAfter(Math.min(startTime, endTime))
     const endIndex = findDisplayIndexAtOrBefore(Math.max(startTime, endTime))
     selectedSegmentRange.value = [Math.min(startIndex, endIndex), Math.max(startIndex, endIndex)]
-    loadSelectedSegmentSummary(Math.min(startTime, endTime), Math.max(startTime, endTime))
+    loadSelectedSegmentSummary(
+      Math.min(startTime, endTime),
+      Math.max(startTime, endTime),
+      pausesAsZero
+    )
   }
 
   function selectPeakWindow(peak: any) {
@@ -1155,7 +1187,8 @@
       duration: peak.duration,
       label: t.value('map_peak_label', { duration: peak.durationLabel, power: peak.power })
     }
-    selectTimeRange(peak.startTime, peak.endTime)
+    // Not `startTime`, which the list cuts off at the first sample
+    selectTimeRange(peak.endTime - peak.duration, peak.endTime, true)
   }
 
   function onChartSelect(range: [number, number]) {

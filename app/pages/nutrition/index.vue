@@ -354,6 +354,8 @@
           :window-key="recommendationContext.windowKey"
           :slot-name="recommendationContext.slotName"
           :plan-meal-id="recommendationContext.planMealId"
+          :plan-meal-title="recommendationContext.planMealTitle"
+          :plan-meal-status="recommendationContext.planMealStatus"
           :window-assignments="recommendationContext.windowAssignments"
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
@@ -556,6 +558,8 @@
     windowKey: '',
     slotName: '',
     planMealId: null as string | null,
+    planMealTitle: '',
+    planMealStatus: '',
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
     dayPlannedCarbs: 0 as number | undefined,
@@ -819,6 +823,8 @@
           context.type,
         slotName: context.slotName || context.label || '',
         planMealId: context.planMealId || null,
+        planMealTitle: context.mealTitle || context.lockedMeal?.title || '',
+        planMealStatus: context.planMealStatus || '',
         windowAssignments: Array.isArray(context.windowAssignments)
           ? context.windowAssignments
           : [],
@@ -856,6 +862,8 @@
       windowKey: window.windowKey || window.type,
       slotName: window.slotName || window.label || '',
       planMealId: window.planMealId || null,
+      planMealTitle: window.mealTitle || window.lockedMeal?.title || '',
+      planMealStatus: window.planMealStatus || '',
       windowAssignments: Array.isArray(window.windowAssignments) ? window.windowAssignments : [],
       dayTargetCarbs: window.dayTargetCarbs || 0,
       dayPlannedCarbs: window.dayPlannedCarbs || 0,

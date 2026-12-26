@@ -2,16 +2,20 @@ import { prisma as globalPrisma } from '../db'
 import { findPeakEfforts } from '../interval-detection'
 import { logger } from '@trigger.dev/sdk/v3'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
+import { sportFamily } from '../../../shared/sport-family'
 import {
+  RUN_DISTANCE_TYPE,
   isMisfiledRecord,
   parseSportRecordType,
   sportRecordType,
-  withSportRecordTypes
+  withSportRecordTypes,
+  type RecordSport
 } from '../../../shared/personal-best-types'
+import { adaptiveSport } from '../../../shared/adaptive-sports'
 
 export interface PersonalBestCandidate {
   type: string
-  category: 'RUN' | 'CYCLE' | 'SWIM' | 'OTHER'
+  category: RecordSport | 'SWIM'
   value: number
   unit: string
   label: string
@@ -29,11 +33,19 @@ function isBetter(candidate: { value: number; unit: string }, value: number) {
   return candidate.unit === 's' ? candidate.value < value : candidate.value > value
 }
 
-export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'OTHER' {
-  const type = (workoutType || '').toLowerCase()
-  if (/motor|horse/.test(type)) return 'OTHER'
-  if (/ride|bike|cycl/.test(type)) return 'CYCLE'
-  return type.includes('run') ? 'RUN' : 'OTHER'
+export function sportCategory(workoutType?: string | null): RecordSport {
+  const adaptive = adaptiveSport(workoutType)
+  if (adaptive) return adaptive === 'wheelchair' ? 'WHEELCHAIR' : 'HANDCYCLE'
+  if (/horse/i.test(workoutType || '')) return 'OTHER'
+  const family = sportFamily(workoutType)
+  if (family === 'Ride') return 'CYCLE'
+  return family === 'Run' ? 'RUN' : 'OTHER'
+}
+
+/** Lets `restoreBackfillMarker` recognize that nothing cleared the marker again. Dates of a job are text. */
+export interface ClearedBackfillMarker {
+  backfilledAt: Date | string
+  clearedAt: Date | string
 }
 
 const RUN_DISTANCES = [
@@ -45,8 +57,6 @@ const RUN_DISTANCES = [
   { dist: 21097, label: 'Half Marathon', type: 'RUN_HM' },
   { dist: 42195, label: 'Marathon', type: 'RUN_MARATHON' }
 ]
-
-const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/
 
 function recordSport(type: string) {
   return parseSportRecordType(type)?.sport ?? (RUN_DISTANCE_TYPE.test(type) ? 'RUN' : null)
@@ -111,7 +121,8 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
   const at: number[] = []
   const meters: number[] = []
   let reference = 0
-  let hasJumped = false
+  // Meters that jumps put the position off, and when they started: a smaller one within a larger one
+  const jumps: { off: number; since: number }[] = []
   for (let i = 0; i < distances.length; i++) {
     const time = Number(times[i] ?? NaN)
     const distance = Number(distances[i] ?? NaN)
@@ -132,10 +143,28 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
         meters.pop()
       }
     }
-    const isJump = gain / (time - at.at(-1)!) > MAX_RUN_SPEED
-    hasJumped ||= isJump
-    // After a single wrong value the distance goes back to where it was
-    if (hasJumped || distance > reference) reference = distance
+    const elapsed = time - at.at(-1)!
+    const isJump = gain / elapsed > MAX_RUN_SPEED
+    // After a wrong value the distance goes back to where it was. A smaller step back is noise.
+    let drop = reference - distance
+    let isRecovery = false
+    if (isJump) {
+      // The athlete ran on during the jump
+      const off = gain - MAX_START_SPEED * elapsed
+      while (jumps.length > 0 && jumps.at(-1)!.off <= off) jumps.pop()
+      jumps.push({ off, since: at.at(-1)! })
+    }
+    while (jumps.length > 0 && drop >= jumps.at(-1)!.off / 2) {
+      const { off, since } = jumps.pop()!
+      isRecovery = true
+      const left = off - drop
+      if (left > MAX_RUN_SPEED * (time - since)) {
+        jumps.push({ off: left, since })
+        break
+      }
+      drop -= off
+    }
+    if (isRecovery || distance > reference) reference = distance
     at.push(time)
     meters.push(isJump ? total : total + gain)
   }
@@ -201,9 +230,10 @@ async function remeasureRecord(
   workoutId: string
 ): Promise<number | null> {
   const { type, value } = candidate
-  if (!record?.workoutId || record.value === value || !RUN_DISTANCE_TYPE.test(type)) return null
+  if (!record?.workoutId || !RUN_DISTANCE_TYPE.test(type)) return null
   const isImprovement = isBetter(candidate, record.value)
-  if (record.workoutId === workoutId ? !isImprovement : isImprovement) return null
+  if (record.workoutId === workoutId && !isImprovement) return null
+  // The earlier way could also count up to one sample too much, so an improvement is checked too
   if (!isImprovement && !isCloseRun(type, record.value, value)) return null
 
   const streams = await workoutStreamRepository.findByWorkoutId(record.workoutId)
@@ -250,7 +280,8 @@ export const pbDetectionService = {
     }
 
     const userId = workout.userId || workout.user?.id
-    if (!userId) return null
+    // The visible copy counts, whoever asked for the check.
+    if (!userId || workout.isDuplicate) return null
 
     const candidates = this.collectCandidates(workout)
     await this.separateSports(userId, candidates, prisma)
@@ -304,6 +335,12 @@ export const pbDetectionService = {
         }
       })
       if (!workout || workout.isDuplicate) return
+
+      // A corrected recording can come without the series that a record was measured on. The stored
+      // streams decide, because a partial update leaves out series that stay.
+      if (streams?.time?.length && !(streams.watts?.length && streams.distance?.length)) {
+        await this.rebuildUnsupported(workout.userId, workoutId)
+      }
 
       const candidates = this.collectCandidates({ ...workout, streams })
       if (candidates.length === 0) {
@@ -392,6 +429,8 @@ export const pbDetectionService = {
       )
 
       for (const peak of powerPeaks) {
+        // No power at all is no effort, as in the power curve
+        if (!(peak.value > 0)) continue
         candidates.push({
           type: sportRecordType(`POWER_${peak.duration_label.toUpperCase()}`, category),
           category,
@@ -538,6 +577,9 @@ export const pbDetectionService = {
    * then pass the result to rebuildPBs.
    */
   async removeForWorkout(userId: string, workoutId: string, prisma: any): Promise<string[]> {
+    // The workout before its records, as in processCandidate: the other order can deadlock with it, or
+    // miss a record that it stores meanwhile.
+    await prisma.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
     const where = { userId, workoutId }
     const records = await prisma.personalBest.findMany({
       where,
@@ -550,6 +592,42 @@ export const pbDetectionService = {
         ? [record.type, sportRecordType(record.type, record.category)]
         : [record.type]
     )
+  },
+
+  /**
+   * Clears the backfill marker in the transaction that removes records, so that the next profile
+   * read works them out again if the process stops before the rebuild. Pass the result to
+   * `restoreBackfillMarker` after the rebuild; it is undefined when a backfill is due anyway.
+   */
+  async clearBackfillMarker(userId: string, tx: any): Promise<ClearedBackfillMarker | undefined> {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { personalBestsBackfilledAt: true }
+    })
+    // Also when it is empty already: the new `updatedAt` keeps an earlier removal from restoring it.
+    const { updatedAt } = await tx.user.update({
+      where: { id: userId },
+      data: { personalBestsBackfilledAt: null },
+      select: { updatedAt: true }
+    })
+    const backfilledAt = user?.personalBestsBackfilledAt
+    return backfilledAt ? { backfilledAt, clearedAt: updatedAt } : undefined
+  },
+
+  /**
+   * Any change of the user since then leaves the marker empty, because it could be another removal
+   * whose rebuild is still due. The next profile read then only repeats the work.
+   */
+  async restoreBackfillMarker(userId: string, cleared: ClearedBackfillMarker): Promise<void> {
+    await globalPrisma.user.updateMany({
+      where: {
+        id: userId,
+        personalBestsBackfilledAt: null,
+        updatedAt: new Date(cleared.clearedAt)
+      },
+      data: { personalBestsBackfilledAt: new Date(cleared.backfilledAt) }
+    })
   },
 
   /**
@@ -583,28 +661,33 @@ export const pbDetectionService = {
 
   /**
    * Remove the records that a merge moved to a workout that has nothing to show for them: no
-   * power or distance stream, or no climbing. The copy that held the effort no longer counts.
+   * power or distance stream, or less climbing. The copy that held the effort no longer counts.
    * Returns the types to work out again. Never throws: the merge already happened.
    */
   async removeUnsupported(userId: string, workoutId: string): Promise<string[]> {
     try {
       const where = { userId, workoutId }
-      const records = await globalPrisma.personalBest.findMany({ where, select: { type: true } })
+      const records = await globalPrisma.personalBest.findMany({
+        where,
+        select: { type: true, value: true }
+      })
       if (records.length === 0) return []
 
       const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
       const workout = await globalPrisma.workout.findUnique({
         where: { id: workoutId },
-        select: { elevationGain: true }
+        select: { type: true, elevationGain: true }
       })
       const types = records
-        .map((record) => record.type)
-        .filter((type) => {
+        .filter(({ type, value }) => {
           const baseType = parseSportRecordType(type)?.baseType
-          if (baseType === 'ELEVATION_GAIN') return !workout?.elevationGain
+          if (baseType === 'ELEVATION_GAIN') {
+            return value > (workout?.elevationGain ?? 0) || changedSport(type, workout?.type)
+          }
           const isStreamType = baseType?.startsWith('POWER_') || RUN_DISTANCE_TYPE.test(type)
           return isStreamType && !canSupport(type, streams)
         })
+        .map((record) => record.type)
       if (types.length > 0) {
         await globalPrisma.personalBest.deleteMany({ where: { ...where, type: { in: types } } })
       }
@@ -713,9 +796,15 @@ export const pbDetectionService = {
           }
         }
       }
+      const refused: string[] = []
       for (const { candidate, workoutId, date } of best.values()) {
         // Restoring an older effort is not a new achievement: no history entry.
-        await this.processCandidate(userId, workoutId, date, candidate, undefined, false)
+        await this.processCandidate(userId, workoutId, date, candidate, undefined, false, () =>
+          refused.push(candidate.type)
+        )
+      }
+      if (refused.length > 0) {
+        throw new Error(`Workouts changed during the rebuild of ${refused.join(', ')}`)
       }
       return true
     } catch (error) {
@@ -837,6 +926,7 @@ export const pbDetectionService = {
     }
 
     const restoredTypes = new Set([...outdatedByWorkout.values()].flat())
+    const refused: string[] = []
     for (const { candidate, workoutId, date } of best.values()) {
       await this.processCandidate(
         userId,
@@ -844,16 +934,25 @@ export const pbDetectionService = {
         date,
         candidate,
         prisma,
-        !restoredTypes.has(candidate.type)
+        !restoredTypes.has(candidate.type),
+        () => refused.push(candidate.type)
       )
     }
+    // The second best workout may hold those now. A failure leaves the backfill due.
+    if (!(await this.rebuildPBs(userId, refused))) return workouts.length
 
+    const completedAt = new Date()
     await prisma.user.update({
       where: { id: userId },
-      data: { personalBestsBackfilledAt: new Date() }
+      data: { personalBestsBackfilledAt: completedAt, runningRecordsV1At: completedAt }
     })
 
     return workouts.length
+  },
+
+  /** The meters that a recording really covered, without jumps of the position. */
+  recordedDistance(times: number[], distances: number[]): number {
+    return cleanTrack(times, distances)[1].at(-1) ?? 0
   },
 
   /**
@@ -871,7 +970,8 @@ export const pbDetectionService = {
   },
 
   /**
-   * Check if a candidate beats the current record and save it
+   * Check if a candidate beats the current record and save it. `onRefused` is called when the
+   * workout was deleted, hidden or edited since it was read and no longer has this effort.
    */
   async processCandidate(
     userId: string,
@@ -879,7 +979,8 @@ export const pbDetectionService = {
     date: Date,
     candidate: PersonalBestCandidate,
     prismaOverride?: any,
-    recordHistory = true
+    recordHistory = true,
+    onRefused?: () => void
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
     const read = (db: any) =>
@@ -894,14 +995,43 @@ export const pbDetectionService = {
       return { existing, ...this.compareWithRecord(candidate, workoutId, date, existing) }
     }
 
-    // Most candidates change nothing, so only the others wait for the lock.
-    if (!compare(stored).changesRecord) return false
+    // Most candidates change nothing, so only the others wait for the lock. An old record that
+    // measures differently today is written even then.
+    const isCorrection = remeasured !== null && remeasured !== stored?.value
+    if (!compare(stored).changesRecord && !isCorrection) return false
 
     return await prisma.$transaction(async (tx: any) => {
       // Imports run side by side: without the lock, a slower one could replace a better record.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
-      const { existing, isValueImprovement, changesRecord } = compare(await read(tx))
-      if (!changesRecord) return false
+      // It can have been hidden behind another copy or deleted since it was read. The row lock makes
+      // a merge wait, which then moves this record to the visible copy.
+      const [workout] = await tx.$queryRaw`
+        SELECT "isDuplicate", "type", "date", "elevationGain" FROM "Workout"
+        WHERE "id" = ${workoutId} FOR SHARE`
+      const isClimb = parseSportRecordType(candidate.type)?.baseType === 'ELEVATION_GAIN'
+      if (
+        !workout ||
+        workout.isDuplicate ||
+        changedSport(candidate.type, workout.type) ||
+        (isClimb && workout.elevationGain < candidate.value)
+      ) {
+        onRefused?.()
+        return false
+      }
+      date = workout.date ?? date
+
+      const record = await read(tx)
+      const { existing, isValueImprovement, changesRecord } = compare(record)
+      if (!changesRecord) {
+        // No achievement: only the value of the old effort is put right.
+        if (existing && existing.value !== record.value) {
+          await tx.personalBest.update({
+            where: { userId_type: { userId, type: candidate.type } },
+            data: { value: existing.value }
+          })
+        }
+        return false
+      }
 
       await tx.personalBest.upsert({
         where: {

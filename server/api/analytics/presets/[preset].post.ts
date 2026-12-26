@@ -1,3 +1,4 @@
+import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
@@ -25,6 +26,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { storedSportTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   LOAD_HISTORY_DAYS,
@@ -56,7 +58,7 @@ const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
 
-const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun']
+const RUNNING_TYPES = storedSportTypes(['Run'])
 
 const CHART_COLORS = [
   'blue',
@@ -586,17 +588,19 @@ async function buildComplianceChart(
       addToBucket(currentTotals, toWeekKey(workout.date), getStressScore(workout))
     }
 
-    const previousRange = workoutBucketRange(zones, previousStartDate, previousEndDate)
-    const previousBuckets = buildWeeklyBuckets(previousRange.first, previousRange.last)
-    previousBuckets.forEach((bucket, index) => {
-      previousTotals.set(buckets[index] || bucket, 0)
-    })
-
+    // By days into the block, not by calendar week: the two blocks start on different weekdays,
+    // so the prior one can touch a week more than this one.
+    const blockDays = new Map(
+      Array.from(new Set(zones.values()), (zone) => [
+        zone,
+        rangeDays(startDate, endDate, zone).first.getTime() -
+          rangeDays(previousStartDate, previousEndDate, zone).first.getTime()
+      ])
+    )
     for (const workout of previousWorkouts) {
-      const previousIndex = previousBuckets.indexOf(toWeekKey(workout.date))
-      const alignedBucket = buckets[previousIndex]
-      if (!alignedBucket) continue
-      addToBucket(previousTotals, alignedBucket, getStressScore(workout))
+      const shift = blockDays.get(zones.get(workout.userId) || 'UTC') || 0
+      const aligned = new Date(workout.date.getTime() + shift)
+      addToBucket(previousTotals, toWeekKey(aligned), getStressScore(workout))
     }
 
     return {
@@ -946,11 +950,9 @@ async function buildCorrelationChart(
                 ? (wellnessForDay?.readiness ?? wellnessForDay?.recoveryScore ?? null)
                 : (wellnessForDay?.recoveryScore ?? wellnessForDay?.readiness ?? null)
             const y =
-              mode === 'readiness-performance'
-                ? Number(workout.overallScore ?? getStressScore(workout))
-                : getStressScore(workout)
+              mode === 'readiness-performance' ? workout.overallScore : getStressScore(workout)
 
-            if (x === null || y <= 0) return null
+            if (x === null || y === null || y <= 0) return null
             return { x, y, date: workout.date }
           })
           .filter(Boolean),
@@ -1024,6 +1026,7 @@ async function buildPowerDurationChart(
       : mode === 'weekly-pace-zones'
         ? ['time', 'velocity']
         : ['time', 'watts']
+  if (mode === 'weekly-power-zones') requiredSeries.push('extrasMeta')
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
     series: requiredSeries
   })
@@ -1096,7 +1099,7 @@ async function buildPowerDurationChart(
       const time = (workout.streams?.time as number[] | undefined) || []
       const values =
         type === 'power'
-          ? (workout.streams?.watts as number[] | undefined) || []
+          ? measuredPower(workout.streams ?? {})
           : type === 'hr'
             ? (workout.streams?.heartrate as number[] | undefined) || []
             : (workout.streams?.velocity as number[] | undefined) || []

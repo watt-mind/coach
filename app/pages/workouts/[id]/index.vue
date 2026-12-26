@@ -441,6 +441,7 @@
               :workout="workout"
               :estimate="nutritionEstimate"
               :planned-kilojoules="plannedKilojoules"
+              @rated="workout.customMetrics = { ...workout.customMetrics, stomachFeel: $event }"
             />
           </UiFold>
 
@@ -449,7 +450,10 @@
             v-bind="foldProps('power-curve')"
             :summary="powerCurveSummary"
           >
-            <LazyPowerCurveChart :workout-id="workout.id" />
+            <LazyPowerCurveChart
+              :workout-id="workout.id"
+              :recording-version="workout.streams?.updatedAt"
+            />
           </UiFold>
 
           <UiFold
@@ -866,12 +870,7 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    formatCadenceWithUnit,
-    isRunningCadenceFamily,
-    resolveCadenceUnit,
-    toCanonicalCadence
-  } from '#shared/cadence'
+  import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
@@ -881,7 +880,11 @@
   import { useIntervalFn, useNow } from '@vueuse/core'
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { isAnalysisInProgress, STALE_PROCESSING_MS } from '#shared/analysis-status'
+  import {
+    isAnalysisInProgress,
+    isAnalysisOutdated,
+    STALE_PROCESSING_MS
+  } from '#shared/analysis-status'
   import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import type { TriggerRun } from '~/utils/user-runs-client'
@@ -904,6 +907,7 @@
     getExecutionMetric,
     getPlannedBlocks,
     getPlannedKilojoules,
+    getPlannedSeconds,
     getWorkIntervalRows,
     summarizeIntervalSet
   } from '~/utils/workout-execution'
@@ -916,6 +920,7 @@
     formatVelocity,
     getElevationUnitLabel,
     getVelocityUnitLabel,
+    isPaceSport as isPaceSportType,
     isRideWorkoutType
   } from '~/utils/metrics'
 
@@ -1165,7 +1170,11 @@
   )
 
   const canPublishSummaryToIntervals = computed(() => {
-    return workout.value?.source === 'intervals' && isAnalyzed.value
+    return (
+      workout.value?.source === 'intervals' &&
+      isAnalyzed.value &&
+      !isAnalysisOutdated(workout.value)
+    )
   })
 
   // Metric modal state
@@ -1356,10 +1365,7 @@
         label: t.value('metrics_avg_cadence'),
         metricKey: 'Avg Cadence',
         value: formatCadenceWithUnit(
-          toCanonicalCadence(
-            workout.value.averageCadence,
-            isRunningCadenceFamily(workout.value.type)
-          ),
+          workoutCadence(workout.value, workout.value.averageCadence),
           workout.value.type
         )
       })
@@ -1728,7 +1734,10 @@
       intervals: hasIntervalSection(currentWorkout),
       advanced: shouldShowDetailedPacing(currentWorkout),
       map: shouldShowMap(currentWorkout),
-      pacing: shouldShowDetailedPacing(currentWorkout),
+      // Without a recording, the splits of the provider are all there is to analyze
+      pacing:
+        shouldShowDetailedPacing(currentWorkout) ||
+        (!currentWorkout?.streams && hasProviderSplits(currentWorkout)),
       timeline: executionMetric.value !== null,
       zones: hasZoneSection(currentWorkout),
       efficiency: hasEfficiencyMetrics(currentWorkout),
@@ -1843,9 +1852,7 @@
   const getBlocks = (metric: ChartMetric) =>
     getPlannedBlocks(workout.value?.plannedWorkout, metric, sportSettings.value)
 
-  const isPaceSport = computed(() =>
-    /run|treadmill|walk|hike|swim/i.test(workout.value?.type ?? '')
-  )
+  const isPaceSport = computed(() => isPaceSportType(workout.value?.type))
   const executionMetric = computed(() =>
     getExecutionMetric(
       workout.value?.streams?.time?.length ? workout.value.streams : null,
@@ -2085,7 +2092,8 @@
     unlinkingPlannedWorkout.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}/unlink`, {
-        method: 'POST'
+        method: 'POST',
+        body: { plannedWorkoutId: workout.value.plannedWorkoutId }
       })
 
       toast.add({
@@ -2104,6 +2112,8 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
+      // It is linked to another plan by now
+      if (e?.statusCode === 409) await fetchWorkout()
     } finally {
       unlinkingPlannedWorkout.value = false
     }
@@ -2460,6 +2470,14 @@
     return workout.streams.heartrate || workout.streams.watts || workout.streams.velocity
   }
 
+  function hasProviderSplits(workout: any) {
+    const splits = workout?.rawJson?.splits_metric || workout?.rawJson?.splits_standard
+    return (
+      Array.isArray(splits) &&
+      splits.some((split) => split?.distance > 0 && (split.moving_time || split.elapsed_time) > 0)
+    )
+  }
+
   function hasEfficiencyMetrics(workout: any) {
     if (!workout) return false
     return (
@@ -2550,7 +2568,7 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type)),
+        value: workoutCadence(w, w.averageCadence),
         unit: resolveCadenceUnit(w.type)
       },
       energy.kilojoules && {
@@ -2831,8 +2849,11 @@
   )
 
   const plannedKilojoules = computed(() => {
-    const work = getPlannedKilojoules(getBlocks('power'))
-    if (work > 0) return work
+    const work = getPlannedKilojoules(
+      getBlocks('power'),
+      getPlannedSeconds(workout.value?.plannedWorkout)
+    )
+    if (work) return work
     const tss = workout.value?.plannedWorkout?.tss
     return tss ? Math.round(tss * 8.5) : null
   })

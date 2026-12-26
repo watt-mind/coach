@@ -41,6 +41,7 @@ vi.mock('../../../server/utils/db', () => ({
       updateMany: mocks.releaseUsage,
       count: mocks.countReleased
     },
+    calendarNote: { findMany: async () => [] },
     workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     strengthExerciseLibraryItem: { findMany: async () => [] },
     workoutSet: { findMany: async () => [] },
@@ -923,7 +924,9 @@ describe('generate structured workout corrective retry', () => {
 
 describe('ad-hoc workout FTP handling', () => {
   beforeEach(() => {
-    mocks.generateStructuredAnalysis.mockReset().mockResolvedValue({ durationMinutes: 30 })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockResolvedValue({ type: 'Ride', durationMinutes: 30 })
     mocks.sportSettings.mockReset().mockResolvedValue({ ftp: null, powerZones })
   })
 

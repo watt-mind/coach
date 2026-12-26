@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { formatStressScore } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -8,15 +9,20 @@ import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
 import { userReportsQueue } from './queues'
 import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
-import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
-import { resolveIntervalArbitrationRefs } from '../server/utils/services/workout-analysis-prompt'
+import {
+  formatCompletedExercisesForPrompt,
+  formatStructuredPlanForPrompt,
+  isStrengthStructure
+} from './utils/planned-workout-targets'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { findWorkoutFtp } from '../server/utils/workout-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import {
   buildWorkoutAnalysisFactsV2,
   formatActualIntervalsForPrompt,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  resolveIntervalRefs
 } from '../server/utils/workout-analysis-facts'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
@@ -26,19 +32,15 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
-import {
-  formatCadenceWithUnit,
-  isRunningCadenceFamily,
-  resolveCadenceUnit,
-  toCanonicalCadence
-} from '../shared/cadence'
+import { isAnalysisProcessing } from '../shared/analysis-status'
+import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '../shared/cadence'
 
 interface AdherenceAnalysis {
   overallScore: number
-  intensityScore: number
-  durationScore: number
-  executionScore: number
-  cadenceScore: number
+  intensityScore?: number
+  durationScore?: number
+  executionScore?: number
+  cadenceScore?: number
   summary: string
   deviations: Array<{
     metric: string
@@ -47,7 +49,7 @@ interface AdherenceAnalysis {
     deviation: string
     impact: string
   }>
-  recommendations: string[]
+  recommendations?: string[]
 }
 
 // Gemini is sent `description` but not `maxLength`, so the descriptions are what keeps the model
@@ -55,11 +57,36 @@ interface AdherenceAnalysis {
 export const adherenceSchema = {
   type: 'object',
   properties: {
-    overallScore: { type: 'integer', description: '0-100 score of overall adherence' },
-    intensityScore: { type: 'integer', description: '0-100 score for intensity adherence' },
-    durationScore: { type: 'integer', description: '0-100 score for duration adherence' },
-    executionScore: { type: 'integer', description: '0-100 score for structured execution' },
-    cadenceScore: { type: 'integer', description: '0-100 score for cadence adherence' },
+    overallScore: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 100,
+      description: '0-100 score of overall adherence'
+    },
+    intensityScore: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 100,
+      description: '0-100 score for intensity adherence'
+    },
+    durationScore: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 100,
+      description: '0-100 score for duration adherence'
+    },
+    executionScore: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 100,
+      description: '0-100 score for structured execution'
+    },
+    cadenceScore: {
+      type: 'integer',
+      minimum: 0,
+      maximum: 100,
+      description: '0-100 score for cadence adherence'
+    },
     summary: { type: 'string', description: 'Executive summary of adherence' },
     deviations: {
       type: 'array',
@@ -111,12 +138,103 @@ function prescriptionOf(plan: PlannedWorkout) {
   return { title, type, durationSec, tss, workIntensity, description, structuredWorkout }
 }
 
+/**
+ * Takes the comparison record for a new run. The lock on the activity makes a relink or a second
+ * run wait, so a result of the plan it belongs to now is never removed.
+ */
+function claimComparison(payload: {
+  workoutId: string
+  plannedWorkoutId: string
+  requestedAt?: string
+}) {
+  const { workoutId, plannedWorkoutId, requestedAt } = payload
+  return prisma.$transaction(async (tx) => {
+    const [link] = await tx.$queryRaw<Array<{ plannedWorkoutId: string | null }>>`
+      SELECT "plannedWorkoutId" FROM "Workout" WHERE "id" = ${workoutId} FOR NO KEY UPDATE`
+    if (link?.plannedWorkoutId !== plannedWorkoutId) return { done: SUPERSEDED_RUN_RESULT }
+
+    const current = await tx.planAdherence.findUnique({
+      where: { workoutId },
+      select: { plannedWorkoutId: true, analysisStatus: true, analyzedAt: true, updatedAt: true }
+    })
+    if (current?.plannedWorkoutId === plannedWorkoutId) {
+      // Asked for twice: the other run has answered this request, or is about to
+      if (
+        current.analysisStatus === 'COMPLETED' &&
+        requestedAt &&
+        current.analyzedAt &&
+        current.analyzedAt > new Date(requestedAt)
+      ) {
+        return { done: { success: true, workoutId } }
+      }
+      if (isAnalysisProcessing(current.analysisStatus, current.updatedAt)) {
+        return { done: SUPERSEDED_RUN_RESULT }
+      }
+    }
+
+    // Results for an earlier plan must not show up as this one's
+    await tx.planAdherence.deleteMany({
+      where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+    })
+
+    // Create/Update initial adherence record
+    const record = await tx.planAdherence.upsert({
+      where: { workoutId },
+      create: {
+        workoutId,
+        plannedWorkoutId,
+        analysisStatus: 'PROCESSING'
+      },
+      update: {
+        analysisStatus: 'PROCESSING'
+      },
+      select: { id: true }
+    })
+    return { record }
+  })
+}
+
+function assertValidScores(analysis: AdherenceAnalysis) {
+  const { overallScore, intensityScore, durationScore, executionScore, cadenceScore } = analysis
+  for (const score of [overallScore, intensityScore, durationScore, executionScore, cadenceScore]) {
+    if (score != null && !(score >= 0 && score <= 100)) {
+      throw new Error(`The AI returned an adherence score outside 0-100: ${score}`)
+    }
+  }
+}
+
+/**
+ * The sport settings with the threshold power the workout is measured against. The power zones move
+ * with it, because they are stored in watts for the threshold of today.
+ */
+export function withWorkoutFtp<T extends { ftp?: number | null; powerZones?: unknown }>(
+  sportSettings: T | null | undefined,
+  ftp: number | null
+) {
+  if (!sportSettings || sportSettings.ftp === ftp) return sportSettings
+  const share = ftp && sportSettings.ftp ? ftp / sportSettings.ftp : null
+  const scale = (watts: unknown) =>
+    typeof watts === 'number' && share ? Math.round(watts * share) : watts
+  const zones = Array.isArray(sportSettings.powerZones) ? sportSettings.powerZones : []
+  return {
+    ...sportSettings,
+    ftp,
+    powerZones: ftp
+      ? zones.map((zone: any) => ({ ...zone, min: scale(zone.min), max: scale(zone.max) }))
+      : []
+  }
+}
+
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
+  const ftp = sportSettings?.ftp || workout.ftp || null
+  const isStrengthPlan = isStrengthStructure(plan.structuredWorkout)
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {
-    ftp: workout.ftp || sportSettings?.ftp || workout.user?.ftp || null,
+    ftp,
     workoutType: plan.type || workout.type
   })
-  const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+  // Without the general FTP, which `findWorkoutFtp` refused where none is set
+  const athlete = { lthr: workout.user?.lthr, maxHr: workout.user?.maxHr }
+  const refs = resolveIntervalRefs(workout, sportSettings, athlete)
   const actualIntervals = formatActualIntervalsForPrompt(workout, plan, refs)
   const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan, refs)
   const adherenceFacts = buildWorkoutAnalysisFactsV2({
@@ -124,6 +242,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     sportSettings,
     plannedWorkout: plan,
     userProfile: {
+      ...athlete,
       language: workout.user?.language || null
     }
   }).adherence
@@ -172,7 +291,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Training load: ${formatStressScore(workout) || 'N/A'}
       - Avg Power: ${workout.averageWatts || 'N/A'}W
       - Avg Cadence: ${formatCadenceWithUnit(
-        toCanonicalCadence(workout.averageCadence || null, isRunningCadenceFamily(workout.type)),
+        workoutCadence(workout, workout.averageCadence || null),
         workout.type,
         ''
       )}
@@ -183,7 +302,14 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       ACTUAL INTERVALS:
       - Source: ${actualIntervalsSourceLabel}
       ${actualIntervals}
-
+${
+  isStrengthPlan || workout.exercises?.length
+    ? `
+      COMPLETED EXERCISES:
+${formatCompletedExercisesForPrompt(workout.exercises)}
+`
+    : ''
+}
       DETECTED ADHERENCE FACTS:
       - Completion vs Plan: ${adherenceFacts.completionPct ?? 'N/A'}%
       - Duration vs Plan: ${adherenceFacts.durationVsPlanPct ?? 'N/A'}%
@@ -193,11 +319,11 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Cadence Assessable: ${adherenceFacts.cadenceAssessable ? 'Yes' : 'No'}
       - Structure Matched: ${adherenceFacts.structureMatched ? 'Yes' : 'No'}
       - Execution Classification: ${adherenceFacts.executionClassification}
-      - Note: ${adherenceFacts.adherenceReason ?? 'None'}
+      - Note: ${isStrengthPlan ? 'Strength plan: judge it by its exercises and sets, not by intervals.' : (adherenceFacts.adherenceReason ?? 'None')}
       ${zoneDefinitions}
       USER CONTEXT:
 ${formatAthleteIdentity(workout.user)}
-      - FTP: ${sportSettings?.ftp || workout.ftp || workout.user.ftp || 'N/A'}W
+      - FTP: ${ftp || 'N/A'}W
       - Preferred Language: ${workout.user.language || 'English'} (CRITICAL: ALL analysis, reasoning, summaries, and feedback MUST be written in this language)
       
       INSTRUCTIONS:
@@ -211,7 +337,12 @@ ${formatAthleteIdentity(workout.user)}
       8. For steady cadence targets, treat +/- 5 ${resolveCadenceUnit(workout.type)} as on-target. For warmup/cooldown ramps, use a looser judgement based on average cadence and trend consistency.
       9. Weight the final adherence score approximately as: duration 25%, intensity 30%, execution 25%, cadence 20% when cadence is prescribed and Cadence Assessable is Yes. Otherwise leave cadence out of the score and weight the other three proportionally; if it was prescribed, say it could not be assessed rather than that it was missed.
       10. "impact" should describe how the deviation affects the training stimulus (e.g. "Reduced aerobic benefit", "Excessive fatigue risk").
-      
+${
+  isStrengthPlan
+    ? `      11. Compare the "Structured Plan" with "COMPLETED EXERCISES" exercise by exercise: which exercises were done (names can be written differently), number of sets, repetitions, weight in kilograms, duration or distance, and the order within supersets. Warm-up sets are not planned sets unless the plan has them. Missing sets lower the execution score, and other weights or repetitions the intensity score. If no exercises were recorded, say that the sets cannot be judged instead of calling them missed.
+`
+    : ''
+}
       OUTPUT JSON matching the schema.`
 }
 
@@ -248,33 +379,27 @@ export const analyzePlanAdherenceTask = task({
         })
       : []
     if (!record) {
-      // Without a record, the earlier attempt failed before it created one.
-      if (
+      // Without a record, or with one from before the request, the earlier attempt failed before it
+      // claimed one.
+      const existing =
         isRetryAttempt(context) &&
-        (await prisma.planAdherence.findUnique({ where: { workoutId }, select: { id: true } }))
-      ) {
+        (await prisma.planAdherence.findUnique({
+          where: { workoutId },
+          select: { updatedAt: true }
+        }))
+      const isOlder =
+        existing && payload.requestedAt && existing.updatedAt < new Date(payload.requestedAt)
+      if (existing && !isOlder) {
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
 
-      // Results for an earlier plan must not show up as this one's
-      await prisma.planAdherence.deleteMany({
-        where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
-      })
-
-      // Create/Update initial adherence record
-      record = await prisma.planAdherence.upsert({
-        where: { workoutId },
-        create: {
-          workoutId,
-          plannedWorkoutId,
-          analysisStatus: 'PROCESSING'
-        },
-        update: {
-          analysisStatus: 'PROCESSING'
-        },
-        select: { id: true }
-      })
+      const claim = await claimComparison(payload)
+      if (!claim.record) {
+        logger.log('Plan adherence analysis is not needed anymore', { workoutId, plannedWorkoutId })
+        return claim.done
+      }
+      record = claim.record
     }
     // A correction of the activity or the plan deletes the record, and a later run creates another one. This run
     // only writes to its own, so it cannot bring back a result for the old values.
@@ -286,20 +411,44 @@ export const analyzePlanAdherenceTask = task({
         prisma.workout.findUnique({
           where: { id: workoutId },
           include: {
+            exercises: {
+              include: { exercise: true, sets: { orderBy: { order: 'asc' } } },
+              orderBy: { order: 'asc' }
+            },
             user: {
-              select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+              select: {
+                ftp: true,
+                lthr: true,
+                maxHr: true,
+                aiPersona: true,
+                language: true,
+                name: true,
+                nickname: true
+              }
             }
           }
         }),
         prisma.plannedWorkout.findUnique({ where: { id: plannedWorkoutId } })
       ])
       if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
-      const workout = await attachStreamToWorkout(workoutRecord)
+      const leg = await withPlanOfLeg(
+        { ...workoutRecord, plannedWorkout: plan },
+        { explained: true }
+      )
+      if (!leg.isPlanComparable) {
+        logger.log('The plan names no part for this leg', { workoutId, plannedWorkoutId })
+        await prisma.planAdherence.deleteMany({ where: { id: recordId } })
+        return { success: false, reason: 'NOT_COMPARABLE' }
+      }
+      const workout = await attachStreamToWorkout(leg.workout)
 
-      // Fetch Sport Specific Settings
-      const sportSettings = await sportSettingsRepository.getForActivityType(
-        workout.userId,
-        workout.type || ''
+      // One threshold for the whole comparison: that of the sport on the day of the workout
+      const ftp = await findWorkoutFtp(workout.userId, workout)
+      // Outside cycling the stored one can be the general FTP instead of that of the sport
+      if (ftp) workout.ftp = ftp
+      const sportSettings = withWorkoutFtp(
+        await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+        ftp
       )
 
       // A run takes one unit, also when it is retried after the model has answered.
@@ -327,7 +476,11 @@ export const analyzePlanAdherenceTask = task({
         throw quotaError
       }
 
-      const prompt = buildPlanAdherencePrompt(workout, plan, sportSettings)
+      const prompt = buildPlanAdherencePrompt(
+        { ...workout, ftp },
+        workout.plannedWorkout,
+        sportSettings
+      )
 
       const analysis = await generateStructuredAnalysis<AdherenceAnalysis>(
         prompt,
@@ -342,6 +495,8 @@ export const analyzePlanAdherenceTask = task({
           timeoutMs: PLAN_ADHERENCE_AI_TIMEOUT_MS
         }
       )
+
+      assertValidScores(analysis)
 
       const currentPlan = await prisma.plannedWorkout.findUnique({
         where: { id: plannedWorkoutId }
@@ -362,14 +517,15 @@ export const analyzePlanAdherenceTask = task({
           analysisStatus: { in: ANALYSIS_RESULT_STATUSES }
         },
         data: {
-          overallScore: analysis.overallScore,
-          intensityScore: analysis.intensityScore,
-          durationScore: analysis.durationScore,
-          executionScore: analysis.executionScore,
-          cadenceScore: analysis.cadenceScore,
+          overallScore: analysis.overallScore ?? null,
+          intensityScore: analysis.intensityScore ?? null,
+          durationScore: analysis.durationScore ?? null,
+          executionScore: analysis.executionScore ?? null,
+          cadenceScore: analysis.cadenceScore ?? null,
           summary: analysis.summary,
-          deviations: analysis.deviations,
-          recommendations: analysis.recommendations,
+          // Optional in the answer. Without a value the previous answer's would stay.
+          deviations: analysis.deviations ?? [],
+          recommendations: analysis.recommendations ?? [],
           analysisStatus: 'COMPLETED',
           analyzedAt: new Date(),
           modelVersion: 'gemini-2.0-flash'

@@ -46,6 +46,33 @@ export const SERVER_MESSAGES = {
     'Turn interrupted because a mutating tool may have completed during worker restart.',
   chat_interrupted_after_changes: 'Turn interrupted after some of its changes were saved.',
   chat_interrupted_retries: 'Turn interrupted after recovery attempts were exhausted.',
+  chat_draft_replaced: 'This draft was replaced by a newer one. Use the newer draft.',
+  chat_change_declined: 'Cancelled. Nothing was changed.',
+  chat_tool_done: 'Done: {tool}.',
+  chat_tool_done_named: 'Done: {tool} ({name}).',
+  chat_tool_started: 'Started: {tool}. The result will follow shortly.',
+  chat_tool_failed: "I couldn't complete {tool}: {reason}",
+  chat_zones_not_moved:
+    'Some zones are custom, so they did not follow the new threshold and still have their old bounds. You can recalculate them in Settings under Sports.',
+  chat_day_totals:
+    'New totals of the day: {calories} kcal, {carbs} g carbs, {protein} g protein, {fat} g fat, {water} ml fluid.',
+  chat_part_failed:
+    'One part reported an error: {steps}. Please check the result, or ask me to try that part again.',
+  chat_stopped_early: 'The answer stopped early, so check that everything you asked for was saved.',
+  chat_not_finished:
+    "I couldn't finish this response after reconnecting. No completed changes were retried; please try the request again.",
+  chat_empty_answer:
+    'I hit a response issue while processing that. Please retry your last message.',
+  chat_analysis_running:
+    'Deep analysis for {title} is still generating.\n\nI have the session loaded. Ask again shortly for the full breakdown.',
+  chat_analysis_missing:
+    'Deep analysis for {title} is not available yet.\n\nI can still cover the raw session metrics now, and the full analysis can be queued from this workout.',
+  chat_analysis_failed:
+    'Deep analysis for {title} is not available yet (the previous attempt failed).\n\nI can still cover the raw session metrics now, and the full analysis can be queued from this workout.',
+  chat_analysis_outdated:
+    'The workout was edited after this analysis, so it describes the old values.',
+  chat_no_workouts: 'No matching workouts found.',
+  chat_no_wellness: 'No wellness metrics were found for that period.',
   memory_updated: 'Updated memory.',
   memory_saved: 'Saved to memory.',
   memory_removed: 'Memory removed.',
@@ -207,12 +234,19 @@ export const SERVER_MESSAGES = {
     'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
   planned_future_done: 'A workout on a future day cannot be marked as done.',
+  completed_not_movable: 'A completed workout cannot be moved to another day.',
+  unlink_other_plan:
+    'This activity is now linked to another planned workout. Nothing was unlinked.',
   planned_reopen_refused:
     'Only a workout that you marked as done without an activity can be reopened.',
   workout_rescheduled:
     'This workout was rescheduled in the meantime. Check its new time and try again.',
   event_changed:
     'This event was changed in the meantime. Reload the page and make your change again.',
+  plan_timeline_changed:
+    'The timeline of this plan was changed in the meantime. Reload the page and make your change again.',
+  plan_changed:
+    'This plan was changed in the meantime. Your entries are still here, but not saved. Note down what you need, reload the page and make your change again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',
   no_gps: 'No GPS coordinates found for this workout',
@@ -230,6 +264,7 @@ export const SERVER_MESSAGES = {
     'Only drafts or templates can be permanently deleted. Active plans should be abandoned or archived.',
   plan_already_active: 'Plan is already active or archived',
   plan_ended_settings: 'This plan has ended, so its settings can no longer be changed.',
+  plan_draft_generate: 'Activate this plan before you generate its workouts.',
   plan_ended_generate: 'This plan has ended, so no workouts can be generated for it.',
   plan_adapt_unavailable: 'This plan adjustment is not available yet. Your plan was not changed.',
   plan_move_past: 'This change would move upcoming workouts into the past.',
@@ -274,6 +309,7 @@ export const SERVER_MESSAGES = {
     'One food cannot have more than 5,000 g of protein, carbs, fat, fiber or sugar.',
   day_kcal_limit: 'One day cannot have more than 50,000 kcal.',
   day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.',
+  coasting_data_missing: 'Coasting needs power data, or cadence and speed data.',
   measurement_impossible: 'This value cannot be right for this measurement. Check the number.',
   birth_date_invalid: 'This date of birth cannot be right. Check the year.',
   ftp_out_of_range: 'FTP must be between 20 and 700 W.',
@@ -295,7 +331,9 @@ export const SERVER_MESSAGES = {
   threshold_pace_impossible:
     'This threshold pace cannot be right for this sport. Check the pace and its unit.',
   goal_weekly_workouts_too_high: 'A week can have at most 50 workouts.',
-  weekly_load_range: 'The weekly training load must be between 0 and 10,000.'
+  weekly_load_range: 'The weekly training load must be between 0 and 10,000.',
+  meal_window_gone:
+    'This day has no {window} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: {windows}.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({
   plans: [] as any[],
   meals: [] as any[],
   nutrition: null as any,
+  /** The row of the day before or after `nutrition`. */
+  nearbyNutrition: null as any,
   timezone: 'UTC',
   clock: 0,
   /** Runs once, right before the next write of a saved meal or of the day. */
@@ -25,6 +27,8 @@ vi.mock('../../../../../server/utils/db', () => {
     }
     return row
   }
+  const rowOf = (day: Date) =>
+    [state.nutrition, state.nearbyNutrition].find((row) => +(row?.date ?? 0) === +day) ?? null
   const withMeals = (plan: any, include: any) => {
     if (!plan) return null
     const date = include?.meals?.where?.date
@@ -112,10 +116,11 @@ vi.mock('../../../../../server/utils/db', () => {
       createMany: async ({ data }: any) => data.forEach(addMeal)
     },
     nutrition: {
-      findUnique: async () => structuredClone(state.nutrition),
+      findUnique: async ({ where }: any) => structuredClone(rowOf(where.userId_date.date)),
       update: async ({ where, data }: any) => {
         interfere()
-        return Object.assign(guarded(state.nutrition, where), structuredClone(data), {
+        const row = [state.nutrition, state.nearbyNutrition].find((day) => day?.id === where.id)
+        return Object.assign(guarded(row, where), structuredClone(data), {
           updatedAt: touch()
         })
       }
@@ -141,8 +146,18 @@ vi.mock('../../../../../server/utils/db', () => {
 })
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: {
-    getByDate: vi.fn(async () => structuredClone(state.nutrition)),
-    getForUser: vi.fn(async () => (state.nutrition ? [structuredClone(state.nutrition)] : []))
+    getByDate: vi.fn(async (_userId: string, day: Date) =>
+      structuredClone(
+        [state.nutrition, state.nearbyNutrition].find((row) => +(row?.date ?? 0) === +day) ?? null
+      )
+    ),
+    getForUser: vi.fn(async () => (state.nutrition ? [structuredClone(state.nutrition)] : [])),
+    upsert: vi.fn(async (_userId: string, _date: Date, create: any) => {
+      const run = state.interfere
+      state.interfere = null
+      run?.()
+      state.nutrition = { id: 'n', ...structuredClone(create), updatedAt: new Date(1) }
+    })
   }
 }))
 vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
@@ -229,6 +244,7 @@ beforeEach(() => {
     ],
     meals: [],
     nutrition: null,
+    nearbyNutrition: null,
     timezone: 'UTC',
     interfere: null
   })
@@ -385,6 +401,78 @@ describe('a new draft', () => {
     expect(titles()).toEqual([['DAILY_BASE:dinner', 'Rice BASE']])
   })
 
+  it('is made again when a newer schedule was planned in the meantime', async () => {
+    const lunch = slot('Lunch', 12)
+    const evening = session('PRE_WORKOUT', '1', 'evening', 17)
+    const result = (windows: any[]) =>
+      new Map([[DAY, { success: true, skipped: false, plan: planOf(windows) }]])
+    const spy = vi.spyOn(metabolicService, 'calculateFuelingPlansForRange')
+    spy.mockImplementationOnce(async () => {
+      // The newer draft starts and ends while this one still has the old schedule
+      spy.mockResolvedValue(result([lunch, evening]))
+      await nutritionPlanService.generateDraftPlan('user-1', date, date)
+      return result([lunch])
+    })
+
+    await nutritionPlanService.generateDraftPlan('user-1', date, date)
+
+    expect(state.meals.map((meal) => meal.windowType).sort()).toEqual([
+      'DAILY_BASE:lunch',
+      'PRE_WORKOUT#1'
+    ])
+    expect(state.plans[0].summaryJson.days[0].fuelingPlan.windows).toHaveLength(2)
+  })
+
+  it('gives up with a conflict when the plan keeps changing', async () => {
+    const spy = vi
+      .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+      .mockImplementation(async () => {
+        state.plans[0].updatedAt = new Date(+state.plans[0].updatedAt + 1)
+        return new Map()
+      })
+    await expect(
+      nutritionPlanService.generateDraftPlan('user-1', date, date)
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(spy).toHaveBeenCalledTimes(3)
+  })
+
+  it('is not made again when a recalculation brings the same targets', async () => {
+    const lunch = slot('Lunch', 12)
+    await recalculate([lunch])
+    const spy = vi
+      .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+      .mockImplementation(async () => {
+        await recalculate([lunch])
+        return new Map([[DAY, { success: true, skipped: false, plan: planOf([lunch]) }]])
+      })
+    await nutritionPlanService.generateDraftPlan('user-1', date, date)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks its meals in the stored plan of a day without food', async () => {
+    const lunch = slot('Lunch', 12)
+    state.nutrition = { id: 'n', date, updatedAt: new Date(1), fuelingPlan: planOf([lunch]) }
+    await draft([lunch])
+    expect(state.nutrition.fuelingPlan.windows[0]).toMatchObject({
+      isLocked: true,
+      lockedMeal: { title: 'Rice BASE' }
+    })
+  })
+
+  it('plans no carbohydrate on a day locked at zero', async () => {
+    const lunch = slot('Lunch', 12)
+    state.nutrition = {
+      id: 'n',
+      date,
+      updatedAt: new Date(1),
+      isManualLock: true,
+      carbsGoal: 0,
+      fuelingPlan: { ...planOf([lunch]), dailyTotals: { carbs: 0 } }
+    }
+    await draft([lunch])
+    expect(state.meals).toEqual([])
+  })
+
   it('refuses more than 31 days instead of leaving the rest out', async () => {
     const range = vi.spyOn(metabolicService, 'calculateFuelingPlansForRange')
     await expect(
@@ -537,6 +625,32 @@ describe('changing a saved meal', () => {
     ).rejects.toMatchObject({ statusCode: 409 })
   })
 
+  it.each([{ mealTitle: 'Oats' }, { mealTitle: 'Chosen', mealStatus: 'PLANNED' }])(
+    'does not replace a meal that was swapped or completed since it was seen: %o',
+    async (seen) => {
+      const { id } = savedMeal(slot('Lunch', 12), { status: 'DONE' })
+      await expect(
+        nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', {
+          meal: { title: 'Eggs' },
+          ...seen
+        })
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(state.meals[0]).toMatchObject({ status: 'DONE', mealJson: { title: 'Chosen' } })
+    }
+  )
+
+  it('does not replace a meal that is completed during the replacement', async () => {
+    const { id } = savedMeal(slot('Lunch', 12))
+    state.interfere = () =>
+      Object.assign(state.meals[0], { status: 'DONE', updatedAt: new Date(5) })
+    await expect(
+      nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', {
+        meal: { title: 'Eggs' }
+      })
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', mealJson: { title: 'Chosen' } })
+  })
+
   it('tries again when only the target of the meal changed', async () => {
     const { id } = savedMeal(slot('Lunch', 12))
     state.interfere = () => {
@@ -618,6 +732,134 @@ describe('meals around midnight', () => {
   })
 })
 
+describe('food and targets around midnight', () => {
+  const EVE = '2026-02-09'
+  const eve = new Date(`${EVE}T00:00:00.000Z`)
+  // A ride at 00:30, so its meal is eaten the evening before
+  const pre = {
+    ...session('PRE_WORKOUT', '1', 'night', 10),
+    startTime: `${EVE}T22:30:00.000Z`,
+    endTime: `${DAY}T00:30:00.000Z`
+  }
+  const snack = { id: 'bagel', carbs: 60, logged_at: `${EVE}T23:00:00.000Z` }
+  const row = (id: string, day: Date, windows: any[], snacks: any[] = []) => ({
+    id,
+    date: day,
+    updatedAt: new Date(1),
+    snacks,
+    fuelingPlan: planOf(windows)
+  })
+  const reconcile = (day: string) =>
+    nutritionPlanService.reconcileLoggedMealsForDate('user-1', day, 'UTC')
+
+  it.each([EVE, DAY])('credits the evening food to the meal when %s is matched', async (day) => {
+    savedMeal(pre)
+    state.nutrition = row('n', date, [pre])
+    state.nearbyNutrition = row('eve', eve, [], [snack])
+
+    await reconcile(day)
+
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'bagel' })
+    expect(state.nutrition.fuelingPlan.windows[0].lockedMeal.isLogged).toBe(true)
+
+    // Removing the food opens the meal again
+    state.nearbyNutrition.snacks = []
+    await reconcile(EVE)
+    expect(state.meals[0]).toMatchObject({ status: 'PLANNED', actualNutritionItemId: null })
+  })
+
+  it('credits it without a record of the day of the workout', async () => {
+    savedMeal(pre)
+    state.plans[0].summaryJson = { days: [{ date: DAY, fuelingPlan: planOf([pre]) }] }
+    state.nearbyNutrition = row('eve', eve, [], [snack])
+    await reconcile(EVE)
+    expect(state.meals[0].actualNutritionItemId).toBe('bagel')
+  })
+
+  it('counts food only once, also over two days', async () => {
+    const dinner = {
+      ...slot('Dinner', 22),
+      startTime: `${EVE}T22:00:00.000Z`,
+      endTime: `${EVE}T23:30:00.000Z`
+    }
+    savedMeal(pre)
+    savedMeal(dinner, { date: eve, status: 'DONE', actualNutritionItemId: 'bagel' })
+    state.nutrition = row('n', date, [pre])
+    state.nearbyNutrition = {
+      ...row('eve', eve, [dinner]),
+      dinner: [snack]
+    }
+    for (const day of [DAY, EVE, DAY]) await reconcile(day)
+    expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual(['bagel', null])
+  })
+
+  it('credits it to a meal that a draft makes for a day without a record', async () => {
+    vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
+    state.nearbyNutrition = row('eve', eve, [], [snack])
+    await draft([pre])
+    expect(state.meals).toMatchObject([{ status: 'DONE', actualNutritionItemId: 'bagel' }])
+  })
+
+  it('credits it to a meal of a draft that had to be made again', async () => {
+    vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
+    state.nutrition = row('n', date, [pre])
+    state.nearbyNutrition = row('eve', eve, [], [snack])
+    vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockImplementationOnce(async () => {
+      state.plans[0].updatedAt = new Date(+state.plans[0].updatedAt + 1)
+      return new Map([[DAY, { success: true, skipped: false, plan: planOf([pre]) }]])
+    })
+    await draft([pre])
+    expect(state.meals).toMatchObject([{ status: 'DONE', actualNutritionItemId: 'bagel' }])
+  })
+
+  it('moves the target of a window to the day it is eaten on', async () => {
+    const summary = (day: string, carbs: number, windows: any[]) => ({
+      date: day,
+      targets: { carbs, protein: 0 },
+      fuelingPlan: { windows, dailyTotals: { carbs, fuelState: 2 } }
+    })
+    state.plans[0].summaryJson = {
+      days: [summary(EVE, 200, []), summary(DAY, 300, [pre])]
+    }
+    const plan = await nutritionPlanService.getPlanForRange('user-1', eve, date)
+    expect(plan?.summaryJson.days).toMatchObject([
+      { targets: { carbs: 260, protein: 0 }, fuelingPlan: { dailyTotals: { carbs: 260 } } },
+      { targets: { carbs: 240 }, fuelingPlan: { dailyTotals: { carbs: 240, fuelState: 2 } } }
+    ])
+  })
+
+  it('keeps the targets that the athlete set by hand', async () => {
+    state.nutrition = { ...row('n', date, [pre]), isManualLock: true, carbsGoal: 300 }
+    const plan = { windows: [pre], dailyTotals: { carbs: 300 } }
+    vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockResolvedValue(
+      new Map([[DAY, { success: true, skipped: true, plan }]])
+    )
+    const drafted = await nutritionPlanService.generateDraftPlan('user-1', date, date)
+    expect(drafted.summaryJson.days).toMatchObject([
+      { date: DAY, targets: { carbs: 300 }, fuelingPlan: { dailyTotals: { carbs: 300 } } }
+    ])
+  })
+
+  it('shows a window without a meal in the week before the one it is planned in', async () => {
+    const sunday = new Date('2026-02-08T00:00:00.000Z')
+    const monday = {
+      ...pre,
+      startTime: '2026-02-08T22:30:00.000Z',
+      endTime: '2026-02-09T00:30:00.000Z'
+    }
+    state.plans[0].summaryJson = { days: [{ date: EVE, fuelingPlan: planOf([monday]) }] }
+    const from = new Date('2026-02-02T00:00:00.000Z')
+
+    const plan = await nutritionPlanService.getPlanForRange('user-1', from, sunday)
+    expect(plan?.summaryJson.days).toMatchObject([
+      { date: '2026-02-08', fuelingPlan: { windows: [{ planDate: EVE }] } }
+    ])
+
+    state.plans[0].summaryJson = { days: [{ date: EVE, fuelingPlan: planOf([slot('Lunch', 12)]) }] }
+    expect(await nutritionPlanService.getPlanForRange('user-1', from, sunday)).toBeNull()
+  })
+})
+
 describe('the grocery list', () => {
   it('for 24 hours covers the hours from now and leaves out completed meals', async () => {
     vi.setSystemTime(new Date('2026-02-09T23:00:00.000Z'))
@@ -634,12 +876,46 @@ describe('the grocery list', () => {
     expect(list.end).toEqual(new Date(`${DAY}T23:00:00.000Z`))
   })
 
+  it('of a day keeps a meal that is still planned, also when its time has passed', async () => {
+    vi.setSystemTime(new Date(`${DAY}T15:00:00.000Z`))
+    savedMeal(slot('Breakfast', 7), { status: 'DONE' })
+    savedMeal(slot('Lunch', 12), { mealJson: { title: 'Open' } })
+    const list = await nutritionPlanService.getGroceryList('user-1', date, date)
+    expect(list.items).toMatchObject([{ quantity: 50, sourceMeals: [{ title: 'Open' }] }])
+  })
+
+  it('adds up amounts with a decimal comma', async () => {
+    const milk = (quantity: unknown) => ({
+      mealJson: { ingredients: [{ item: 'Milk', quantity, unit: 'l' }] }
+    })
+    savedMeal(slot('Breakfast', 7), milk('1,5'))
+    savedMeal(slot('Lunch', 12), milk(1))
+    const list = await nutritionPlanService.getGroceryList('user-1', date, date)
+    expect(list.items[0].quantity).toBe(2.5)
+    expect(
+      nutritionPlanService.normalizeMealPayload({ totals: { carbs: '62,5' } }).totals.carbs
+    ).toBe(62.5)
+  })
+
   it('adds up amounts written as fractions', async () => {
     const half = { ingredients: [{ item: 'Oats', quantity: '1/2', unit: 'cup' }] }
     savedMeal(slot('Breakfast', 7), { mealJson: half })
     savedMeal(slot('Lunch', 12), { mealJson: half })
     const list = await nutritionPlanService.getGroceryList('user-1', date, date)
     expect(list.items[0].quantity).toBe(1)
+  })
+})
+
+describe('storing the targets of a day', () => {
+  it('does not bring back a meal that is unlocked while they are written', async () => {
+    const lunch = slot('Lunch', 12)
+    savedMeal(lunch)
+    state.interfere = () => state.meals.splice(0)
+    await metabolicService.saveFuelingPlan('user-1', date, planOf([lunch]))
+    expect(state.nutrition.fuelingPlan.windows[0]).toMatchObject({
+      isLocked: false,
+      lockedMeal: null
+    })
   })
 })
 

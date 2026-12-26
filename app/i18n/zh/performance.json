@@ -201,6 +201,8 @@
   "highlights_caution": "注意",
   "bests_summary_full_case": "全部",
   "bests_summary_running": "跑步",
+  "bests_summary_wheelchair": "轮椅",
+  "bests_summary_handcycle": "手摇车",
   "bests_summary_cycling": "骑行",
   "bests_summary_swimming": "游泳",
   "chart_load_failed": "无法加载功率曲线",

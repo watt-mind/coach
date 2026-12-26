@@ -91,3 +91,31 @@ describe('activity list filters', () => {
     expect(vm.allWorkouts).toEqual([])
   })
 })
+
+describe('AI analysis filter', () => {
+  it('keeps a workout without quota apart from one not started', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/workouts'
+          ? [
+              workout('new', 'Ride', '2026-07-20T10:00:00Z'),
+              {
+                ...workout('quota', 'Ride', '2026-07-19T10:00:00Z'),
+                aiAnalysisStatus: 'QUOTA_EXCEEDED'
+              }
+            ]
+          : []
+      )
+    )
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    await flushPromises()
+    const vm = wrapper.vm as any
+
+    vm.filterAnalysis = 'NOT_STARTED'
+    expect(vm.filteredWorkouts.map((row: any) => row.id)).toEqual(['new'])
+    vm.filterAnalysis = 'QUOTA_EXCEEDED'
+    expect(vm.filteredWorkouts.map((row: any) => row.id)).toEqual(['quota'])
+    expect(vm.analysisStatusOptions.map((option: any) => option.value)).toContain('QUOTA_EXCEEDED')
+  })
+})

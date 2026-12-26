@@ -90,14 +90,19 @@ describe('weekly zones local-day upper bound', () => {
         mocks.timezone.mockResolvedValue({ timezone })
         mocks.query = { weeks, sport: 'Ride', tags: 'tempo' }
         const records = [morning!, end!, new Date(new Date(end!).getTime() + 1).toISOString()].map(
-          (date, i) => ({ id: String(i), date: new Date(date), type: 'Ride', tags: ['tempo'] })
+          (date, i) => ({
+            id: String(i),
+            date: new Date(date),
+            type: i === 1 ? 'GravelRide' : 'Ride',
+            tags: ['tempo']
+          })
         )
         mocks.workouts.mockImplementation(async (_user, options) =>
           records.filter(
             (w) =>
               w.date >= options.startDate &&
               w.date <= options.endDate &&
-              w.type === options.where.type &&
+              options.where.type.in.includes(w.type) &&
               options.tags.every((tag: string) => w.tags.includes(tag))
           )
         )
@@ -106,7 +111,19 @@ describe('weekly zones local-day upper bound', () => {
           'athlete',
           expect.objectContaining({
             endDate: new Date(end!),
-            where: { type: 'Ride' },
+            where: {
+              type: {
+                in: [
+                  'Ride',
+                  'VirtualRide',
+                  'GravelRide',
+                  'MountainBikeRide',
+                  'EBikeRide',
+                  'EMountainBikeRide',
+                  'TrackRide'
+                ]
+              }
+            },
             tags: ['tempo'],
             select: { id: true, date: true, ftp: true, type: true }
           })
@@ -372,4 +389,76 @@ it('begins All Time at the first matching local week, retaining gaps', async () 
   expect(result.weeks.map((w) => w.weekStart)).toEqual(['2026-10-26', '2026-11-02', '2026-11-09'])
   mocks.workouts.mockResolvedValue([])
   expect((await handler(event)).weeks).toEqual([])
+})
+
+describe('weekly zones sport profile and all time (CW-1431)', () => {
+  const run = (heartrate: number) =>
+    mocks.findSeries.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            { time: [...Array(3601).keys()], heartrate: Array(3601).fill(heartrate) }
+          ])
+        )
+    )
+
+  it('uses the Run profile for a trail run, as the activity itself does', async () => {
+    const hr = (split: number) => [
+      { name: 'Z1', min: 0, max: split },
+      { name: 'Z2', min: split + 1, max: 250 }
+    ]
+    mocks.settings.mockResolvedValue([
+      { isDefault: true, hrZones: hr(140) },
+      { types: ['Run'], hrZones: hr(150) }
+    ])
+    mocks.query = { sport: 'TrailRun' }
+    mocks.workouts.mockResolvedValue([{ id: 'trail', date: new Date(), type: 'TrailRun' }])
+    run(145)
+
+    const response = await handler(event)
+
+    const hours = response.weeks.at(-1)!.hrZones
+    expect(hours[0]).toBeCloseTo(1)
+    expect(hours[1]).toBe(0)
+  })
+
+  it('does not fill years of empty weeks after a badly dated workout', async () => {
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue([
+      { id: 'bad', date: new Date('1970-01-01T00:00:00Z') },
+      { id: 'first', date: new Date('2026-10-05T10:00:00Z') },
+      { id: 'last', date: new Date('2026-10-26T10:00:00Z') }
+    ])
+    run(120)
+
+    const response = await handler(event)
+
+    expect(response.weeks.map((w: any) => w.weekStart)).toEqual([
+      '1969-12-29',
+      '2026-10-05',
+      '2026-10-12',
+      '2026-10-19',
+      '2026-10-26',
+      '2026-11-02',
+      '2026-11-09'
+    ])
+  })
+
+  it('never holds the samples of thousands of activities at once', async () => {
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue(
+      Array.from({ length: 1050 }, (_, i) => ({
+        id: String(i),
+        date: new Date('2026-11-09T10:00Z')
+      }))
+    )
+
+    const response = await handler(event)
+
+    const batches = mocks.findSeries.mock.calls.map(([ids]) => ids)
+    expect(Math.max(...batches.map((ids) => ids.length))).toBeLessThanOrEqual(100)
+    expect(new Set(batches.flat()).size).toBe(1050)
+    expect(response.weeks[0]!.powerZones[0]).toBeCloseTo((1050 * 361) / 3600)
+  })
 })

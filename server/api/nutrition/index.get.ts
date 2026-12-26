@@ -1,7 +1,10 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { prisma } from '../../utils/db'
-import { applyCanonicalNutritionTargets } from '../../utils/nutrition/canonical-targets'
+import {
+  applyCanonicalNutritionTargets,
+  withLockedTargets
+} from '../../utils/nutrition/canonical-targets'
 import { withEstimatedTargets } from '../../utils/nutrition/missing-targets'
 
 defineRouteMeta({
@@ -21,6 +24,12 @@ defineRouteMeta({
         name: 'limit',
         in: 'query',
         schema: { type: 'integer', default: 30 }
+      },
+      {
+        name: 'offset',
+        in: 'query',
+        schema: { type: 'integer', default: 0 },
+        description: 'Number of newest days to skip, to page through a long history.'
       },
       {
         name: 'startDate',
@@ -75,6 +84,8 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const limitRaw = Array.isArray(query.limit) ? query.limit[0] : query.limit
   const limit = limitRaw ? parseInt(limitRaw as string, 10) : 30
+  const offsetRaw = Array.isArray(query.offset) ? query.offset[0] : query.offset
+  const offset = offsetRaw ? parseInt(offsetRaw as string, 10) : 0
   const startDateRaw = Array.isArray(query.startDate) ? query.startDate[0] : query.startDate
   const endDateRaw = Array.isArray(query.endDate) ? query.endDate[0] : query.endDate
 
@@ -99,6 +110,7 @@ export default defineEventHandler(async (event) => {
       startDate,
       endDate,
       limit,
+      offset,
       orderBy: { date: 'desc' },
       select: compact
         ? {
@@ -114,6 +126,7 @@ export default defineEventHandler(async (event) => {
             carbsGoal: true,
             fatGoal: true,
             fuelingPlan: true,
+            isManualLock: true,
             overallScore: true,
             aiAnalysisStatus: true
           }
@@ -157,7 +170,10 @@ export default defineEventHandler(async (event) => {
 
     // Format dates to avoid timezone issues
     const formattedNutrition = (await withEstimatedTargets(userId, nutrition)).map((n) => ({
-      ...applyCanonicalNutritionTargets(n),
+      ...applyCanonicalNutritionTargets({
+        ...n,
+        fuelingPlan: withLockedTargets(n.fuelingPlan as any, n)
+      }),
       date: n.date.toISOString().split('T')[0] // YYYY-MM-DD format
     }))
 
@@ -165,7 +181,7 @@ export default defineEventHandler(async (event) => {
       return {
         success: true,
         count: formattedNutrition.length,
-        nutrition: formattedNutrition.map(({ fuelingPlan, ...day }) => day)
+        nutrition: formattedNutrition.map(({ fuelingPlan, isManualLock, ...day }) => day)
       }
 
     // Fetch LLM usage for these nutrition records
@@ -175,7 +191,8 @@ export default defineEventHandler(async (event) => {
         ? await prisma.llmUsage.findMany({
             where: {
               entityId: { in: nutritionIds },
-              entityType: 'Nutrition'
+              entityType: 'Nutrition',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },

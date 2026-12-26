@@ -452,6 +452,7 @@
   "editor_no_more_title": "Keine weiteren Metriken",
   "editor_no_more_desc": "Diese Übung hat bereits alle verfügbaren Zusatzmetriken.",
   "editor_notes_placeholder": "Anweisungen, Technikhinweise, Alternativen...",
+  "editor_block_name_required": "Eine Übung in Block {number} ({block}) hat keinen Namen. Gib ihr einen Namen oder entferne sie.",
   "editor_name_required": "Vor dem Speichern in der Bibliothek ist ein Übungsname erforderlich",
   "editor_pick_or_create": "Wähle eine vorhandene Übung oder erstelle eine neue.",
   "editor_parameters": "Parameter",

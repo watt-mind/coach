@@ -20,7 +20,11 @@ import {
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 import { assertPlausibleFood } from '../../../utils/nutrition/limits'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
-import { buildZonedDateTimeFromUtcDate, getUserTimezone } from '../../../utils/date'
+import {
+  buildZonedDateTimeFromUtcDate,
+  getUserTimezone,
+  parseCalendarDate
+} from '../../../utils/date'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -118,7 +122,10 @@ export default defineEventHandler(async (event) => {
 
   let nutrition: any
   if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
-    const dateObj = new Date(`${id}T00:00:00Z`)
+    const dateObj = parseCalendarDate(id!)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+    }
     nutrition = await nutritionRepository.getByDate(userId, dateObj)
   } else {
     nutrition = await nutritionRepository.getById(id!, userId)
@@ -302,7 +309,7 @@ export default defineEventHandler(async (event) => {
         replaced
       }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
-      ...(movedFromMeal ? keepAtNextSync(updatedItems[index], 'Meal') : {})
+      ...(movedFromMeal ? { ...keepAtNextSync(updatedItems[index], 'Meal'), mealChosen: true } : {})
     }
     assertPlausibleFood(updatedItems[index], stored)
   } else if (action === 'delete') {

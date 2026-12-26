@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../plan-leg'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from '../db'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
@@ -24,10 +25,12 @@ import { registerTaskHandler } from '../task-registry'
 import { allowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
+  getClaimableAnalysisStatuses,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
-  SUPERSEDED_RUN_RESULT
+  SUPERSEDED_RUN_RESULT,
+  workoutExists
 } from '../analysis-run'
 import { bodyMetricResolver } from './bodyMetricResolver'
 
@@ -96,10 +99,17 @@ export async function runWorkoutAnalysis(
     // OUTDATED, and no later write of this run replaces that.
     const claimed = await workoutRepository.updateAnalysis(
       workoutId,
-      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+      isRetryAttempt(context)
+        ? getStartableAnalysisStatuses(context)
+        : getClaimableAnalysisStatuses(source),
       { aiAnalysisStatus: 'PROCESSING' }
     )
-    if (!claimed && isRetryAttempt(context)) {
+    // Only a later attempt of the same job may continue what is PROCESSING. Another queued job
+    // finds the workout claimed or done, and stops before it costs a call to the model.
+    if (!claimed) {
+      if (!isRetryAttempt(context) && !(await workoutExists(workoutId))) {
+        throw new AbortTaskRunError('Workout not found')
+      }
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -125,7 +135,8 @@ export async function runWorkoutAnalysis(
       throw new AbortTaskRunError('Workout not found')
     }
 
-    const workout = await attachStreamToWorkout(workoutRecord)
+    const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+    const workout = await attachStreamToWorkout(withPlan)
     const timezone = await getUserTimezone(workout.userId)
     const today = getUserLocalDate(timezone)
     const todayLocalDate = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
@@ -136,6 +147,9 @@ export async function runWorkoutAnalysis(
         where: { id: workout.userId },
         select: {
           dob: true,
+          ftp: true,
+          lthr: true,
+          maxHr: true,
           sex: true,
           weight: true,
           weightUnits: true,
@@ -221,12 +235,8 @@ export async function runWorkoutAnalysis(
       throw quotaError
     }
 
-    if (!claimed) {
-      await workoutRepository.updateStatus(workoutId, 'PROCESSING')
-    }
-
     const aiSettings = await getUserAiSettings(workout.userId)
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, timezone)
 
     const sportSettings = await sportSettingsRepository.getForActivityType(
       workout.userId,
@@ -237,13 +247,17 @@ export async function runWorkoutAnalysis(
     // against the same athlete references as the v2 facts below (CW-391).
     const workoutData = buildWorkoutAnalysisData(workout, {
       plannedWorkout: workout.plannedWorkout,
-      sportSettings
+      sportSettings,
+      athlete: user
     })
     const analysisFactsV2 = buildWorkoutAnalysisFactsV2({
       workout,
       sportSettings,
       plannedWorkout: workout.plannedWorkout,
       userProfile: {
+        ftp: user?.ftp,
+        lthr: user?.lthr,
+        maxHr: user?.maxHr,
         weight: user?.weight || null,
         weightUnits: user?.weightUnits || null,
         language: user?.language || null

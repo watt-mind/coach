@@ -138,6 +138,14 @@ export function resolveChartOverlays(config: AnalyticsPresetConfig): AnalyticsOv
     .map((overlay) => (isWeekly && WEEKLY_OVERLAYS[overlay.id]) || overlay)
 }
 
+/** The readiness chart used to be saved with the recovery score, also on dashboards. */
+export function resolveChartMetrics(config: AnalyticsPresetConfig) {
+  if (config.id !== 'system-readiness-estimate') return config.metrics
+  return config.metrics?.map((metric) =>
+    metric.field === 'recoveryScore' ? { ...metric, field: 'readiness' } : metric
+  )
+}
+
 const baselineBand: AnalyticsOverlayOption = {
   id: 'baseline-band',
   label: 'Baseline band',
@@ -638,7 +646,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     source: 'wellness',
     timeRange: { type: 'rolling', value: '30d' },
     grouping: 'daily',
-    metrics: [{ field: 'recoveryScore', aggregation: 'avg' }],
+    metrics: [{ field: 'readiness', aggregation: 'avg' }],
     units: { y: '%' },
     insightCopy:
       'Readiness should answer a different question than recovery: how prepared is the athlete to express quality work right now?',
@@ -1001,7 +1009,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     id: 'system-readiness-performance',
     name: 'Readiness vs performance',
     description:
-      'Compare readiness on the day with the performance or load the athlete was able to express.',
+      'Compare readiness on the day with the performance the athlete was able to express.',
     category: 'correlation',
     audience: 'both',
     recommendedScope: 'self',

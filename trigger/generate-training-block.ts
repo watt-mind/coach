@@ -12,7 +12,17 @@ import {
 } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
+import {
+  createStartTimePicker,
+  hasTimeSlots,
+  isMarkedUnavailable
+} from '../server/utils/start-time-slots'
+import {
+  describeInterruptions,
+  isIllOrInjured,
+  loadInterruptions,
+  namesDay
+} from '../server/utils/plans/interruptions'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -37,12 +47,21 @@ import {
   processSyncQueueItem
 } from '../server/utils/intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
+import { lockUser } from '../server/utils/user-lock'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { findRaceIds, RACE_CATEGORIES } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
+import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
+import {
+  DEFAULT_PLAN_SPORTS,
+  PLAN_SPORTS,
+  planSportsOf,
+  textSessionRule
+} from '../shared/plan-sports'
 import {
   validateGeneratedBlockWeeks,
   resolveGeneratedWeeks,
@@ -91,7 +110,7 @@ const trainingBlockSchema = {
                   type: 'string',
                   description:
                     'Type of workout. DO NOT use generic terms like "Active Recovery" - map recovery sessions to a light "Ride"/"Run" or "Rest". "Gym" means strength training.',
-                  enum: ['Ride', 'Run', 'Swim', 'Gym', 'Rest']
+                  enum: [...DEFAULT_PLAN_SPORTS, 'Rest']
                 },
                 durationMinutes: { type: 'integer' },
                 tssEstimate: { type: 'integer' },
@@ -110,6 +129,13 @@ const trainingBlockSchema = {
     }
   },
   required: ['weeks']
+}
+
+/** The schema of an answer that can only hold the given sports. */
+function blockSchemaFor(sports: string[]) {
+  const schema = structuredClone(trainingBlockSchema)
+  schema.properties.weeks.items.properties.workouts.items.properties.type.enum = [...sports, 'Rest']
+  return schema
 }
 
 export async function runGenerateTrainingBlock(
@@ -142,6 +168,7 @@ export async function runGenerateTrainingBlock(
   const userLocalToday = getUserLocalDate(timezone)
 
   // 1. Fetch Context
+  const readAt = new Date()
   const block = await prisma.trainingBlock.findUnique({
     where: { id: blockId },
     include: {
@@ -170,7 +197,8 @@ export async function runGenerateTrainingBlock(
           tssTarget: true,
           isRecovery: true,
           focusKey: true,
-          focusLabel: true
+          focusLabel: true,
+          workouts: { select: { id: true, date: true } }
         },
         orderBy: { weekNumber: 'asc' }
       }
@@ -183,6 +211,10 @@ export async function runGenerateTrainingBlock(
   }
   if (hasPlanEnded(block.plan.status)) {
     logger.log('[GenerateBlock] The plan has ended, skipping generation', { blockId })
+    return { success: true, blockId, skipped: true }
+  }
+  if (isPreviewOnlyPlan(block.plan)) {
+    logger.log('[GenerateBlock] The plan is not active, skipping generation', { blockId })
     return { success: true, blockId, skipped: true }
   }
   // Plans from the library have no goal.
@@ -214,7 +246,7 @@ export async function runGenerateTrainingBlock(
   const availability = await availabilityRepository.getFullSchedule(userId)
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
-  const userAge = calculateAge(user?.dob)
+  const userAge = calculateAge(user?.dob, timezone)
   logger.log('[GenerateBlock] Block fetched', {
     blockId,
     durationWeeks: block.durationWeeks,
@@ -237,10 +269,14 @@ export async function runGenerateTrainingBlock(
           type: true,
           durationSec: true,
           startTime: true,
-          tss: true
+          tss: true,
+          completed: true,
+          completionStatus: true
         }
       })
     : []
+
+  const anchoredIds = anchoredWorkouts.map((w) => w.id)
 
   // Fetch latest athlete profile
   const athleteProfileReport = await prisma.report.findFirst({
@@ -332,8 +368,16 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const anchoredDays = new Set(anchoredWorkouts.map((w) => formatDateUTC(w.date)))
   const blockEnd = new Date(currentCursor.getTime() + (block.durationWeeks * 7 - 1) * 86400000)
   const eventDays = await loadEventDays(prisma, userId, currentCursor, blockEnd)
-  const isFree = (day: Date) =>
+  const isRaceFree = (day: Date) =>
     !eventDays.has(formatDateUTC(day)) || anchoredDays.has(formatDateUTC(day))
+  // Nor on a day of illness or injury, or one without training time that the athlete did not name.
+  const interruptions = await loadInterruptions(prisma, userId, currentCursor, blockEnd)
+  const namingInstructions = (block.plan as any).customInstructions
+  const isUnavailable = (day: Date, schedule = availability) =>
+    isMarkedUnavailable(schedule.find((a: any) => a.dayOfWeek === day.getUTCDay())) &&
+    !namesDay(namingInstructions, formatDateUTC(day))
+  const isFree = (day: Date) =>
+    isRaceFree(day) && !isIllOrInjured(formatDateUTC(day), interruptions) && !isUnavailable(day)
 
   for (let i = 0; i < block.durationWeeks; i++) {
     const weekStart = new Date(currentCursor)
@@ -377,8 +421,9 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
 
     let noDaysText = 'The week is off.'
     if (validDays.length === 0) noDaysText = 'All days in this week are in the past.'
-    else if (!validDays.some(isFree)) noDaysText = 'The athlete races on every day left.'
-    const raceDays = validDays.filter((d) => !isFree(d)).map((d) => formatDateUTC(d))
+    else if (!validDays.some(isRaceFree)) noDaysText = 'The athlete races on every day left.'
+    else if (!validDays.some(isFree)) noDaysText = 'The athlete cannot train on any day left.'
+    const raceDays = validDays.filter((d) => !isRaceFree(d)).map((d) => formatDateUTC(d))
     const raceText = raceDays.length ? ` (race days, NO workouts: ${raceDays.join(', ')})` : ''
     calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || `${noDaysText} Provide focus/explanation but NO workouts.`}${raceText}\n`
 
@@ -428,8 +473,17 @@ ${multiDayEventGuidance(events)}`
   const daysToSchedule = new Set(
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const bRaceTapers = events.flatMap((e: any) => {
-    if (e.priority !== 'B') return []
+  const dayAfterTapers = new Date(blockEnd.getTime() + 3 * 86400000)
+  const bRaces = await prisma.event.findMany({
+    where: {
+      userId,
+      priority: 'B',
+      date: { gte: weekSchedules[0]?.startDate, lt: dayAfterTapers }
+    },
+    orderBy: { date: 'asc' },
+    select: { title: true, date: true }
+  })
+  const bRaceTapers = bRaces.flatMap((e) => {
     const taperDays = [2, 1]
       .map((back) =>
         formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
@@ -443,8 +497,10 @@ ${multiDayEventGuidance(events)}`
     ? `- **B-RACE HANDLING**: Implement a "Mini-Taper" before these B-priority races while maintaining the overall block goal. ${bRaceTapers.join('; ')}.\n`
     : ''
 
-  const allowedTypes = (block.plan as any).activityTypes || ['Ride']
-  const allowedTypesString = Array.isArray(allowedTypes) ? allowedTypes.join(', ') : 'Ride'
+  const planSports = planSportsOf((block.plan as any).activityTypes)
+  const sports = planSports ?? ['Ride']
+  const allowedTypesString = sports.join(', ')
+  const recoveryTypes = sports.filter((sport) => sport !== 'Gym')
 
   const allowedBlockTypes = TRAINING_BLOCK_TYPES.map((t) => `- ${t.value}: ${t.description}`).join(
     '\n'
@@ -518,7 +574,15 @@ ${volumeTargets}
 WEEKLY SCHEDULE CONSTRAINTS (Explicit Dates):
 ${calendarContext}
 *Strictly follow this schedule. Only generate workouts for the days listed above for each week. If a week has "No valid training days", generate an empty week or rest.*
-
+${
+  interruptions.length
+    ? `
+CALENDAR NOTES FOR THIS PERIOD (entered by the athlete):
+${describeInterruptions(interruptions)}
+SICK and INJURED days get no workout and their load is not moved to other days. A HOLIDAY blocks no day, but take it into account.
+`
+    : ''
+}
 TRAINING AVAILABILITY (when athlete can train):
 ${availabilitySummary || 'No availability set - assume flexible schedule'}
 *Availability slots are windows when the athlete CAN train — they are NOT sessions to fill. Schedule only as many sessions as the weekly volume budget allows; most days should use at most one slot.*
@@ -551,7 +615,7 @@ ${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS t
 - Ensure the recovery week (if applicable) has clearly reduced volume and intensity versus prior loading weeks.
 - Quantify recovery intent in your rationale (what was reduced and why).
 - For "Ride" workouts, provide realistic TSS estimates based on duration and intensity.
-- Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to a light Ride/Run or Rest.
+- Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to ${recoveryTypes.length ? `a light ${recoveryTypes.join('/')} or ` : ''}Rest.${textSessionRule(sports)}
 - Start each week on a Monday.
 - Provide a summary for each week explaining the focus and volume.
 - Explicitly connect each week focus to ${goal ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
@@ -591,7 +655,12 @@ Return valid JSON matching the schema provided.`
   const generateWeeks = async (promptText: string) => {
     const weeks = await generateStructuredAnalysis<any>(
       promptText,
-      trainingBlockSchema,
+      // Instructions can ask for a sport that the plan does not have.
+      blockSchemaFor(
+        customInstructions.trim()
+          ? [...new Set([...(planSports ?? []), ...PLAN_SPORTS])]
+          : (planSports ?? DEFAULT_PLAN_SPORTS)
+      ),
       aiSettings.aiModelPreference,
       {
         userId,
@@ -623,20 +692,38 @@ Return valid JSON matching the schema provided.`
   // so a week can never persist at a multiple of the athlete's chosen volume. (CW-316)
   const weekTargets: WeekVolumeTarget[] = weekSchedules.map((schedule) => {
     const original = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+    const freeDays = schedule.validDays.filter(
+      (d) => isFree(d) && !anchoredDays.has(formatDateUTC(d))
+    )
+    const firstDay = formatDateUTC(schedule.startDate)
+    const lastDay = formatDateUTC(schedule.endDate)
+    const locked = anchoredWorkouts.filter((w) => {
+      const day = formatDateUTC(w.date)
+      if (w.type === 'Rest' || day < firstDay || day > lastDay) return false
+      // One that was missed on a past day adds nothing to the week.
+      return w.date >= userLocalToday || w.completed || w.completionStatus === 'COMPLETED'
+    })
     return {
       weekNumber: schedule.weekNumber,
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
-      allowedDaysOfWeek:
-        original && isRestWeek(original)
-          ? []
-          : schedule.validDays.filter(isFree).map((d) => d.getUTCDay())
+      allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
+      lockedMinutes: Math.round(locked.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 60),
+      lockedTss: locked.reduce((sum, w) => sum + (w.tss || 0), 0),
+      allowsRest:
+        schedule.validDays.filter(
+          (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
+        ).length < 7 ||
+        Boolean(customInstructions.trim()) ||
+        freeDays.every((d) =>
+          isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === d.getUTCDay()))
+        )
     }
   })
 
-  // A week without an entry would lose its workouts and get no new ones, so no answer with a
-  // missing week is saved.
+  // A week without sessions would lose its workouts and get no new ones, so no answer with a
+  // missing or empty week is saved.
   const resolveWeeks = (answer: { weeks?: GeneratedBlockWeek[] }) =>
     resolveGeneratedWeeks(answer.weeks || [], weekTargets, globalWeekStart)
   let generated = resolveWeeks(await generateWeeks(prompt))
@@ -649,8 +736,15 @@ Return valid JSON matching the schema provided.`
     const feedback = formatMissingWeeksFeedback(generated.missing, weekSchedules.length)
     generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
     isRetried = true
-    if (generated.missing.length > 0) {
-      throw new Error(`AI returned no clear entry for week ${generated.missing.join(', ')}`)
+    // A week that may be one of rest can also stay empty: one such week, as the last days before a
+    // Monday, must not cost the athlete the whole block.
+    const unusable = generated.missing.filter(
+      (number) =>
+        !weekTargets.find((target) => target.weekNumber === number)?.allowsRest ||
+        !generated.weeks.some((week) => week.weekNumber === number)
+    )
+    if (unusable.length > 0) {
+      throw new Error(`AI returned no usable entry for week ${unusable.join(', ')}`)
     }
   }
   let generatedWeeks = generated.weeks
@@ -708,6 +802,7 @@ Return valid JSON matching the schema provided.`
     const changedDates: Date[] = []
     const isSaved = await prisma.$transaction(
       async (tx) => {
+        await lockUser(tx, userId)
         // Verify block still exists (it might have been deleted while Gemini was thinking)
         const currentBlock = await tx.trainingBlock.findUnique({
           where: { id: blockId },
@@ -723,13 +818,16 @@ Return valid JSON matching the schema provided.`
 
         // Ending a plan clears its future workouts, so nothing may be added to it afterwards.
         // The lock makes a plan that is being ended right now wait for this save, or the reverse.
-        const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
-          SELECT "status" FROM "TrainingPlan"
+        const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
+          SELECT "status", "isTemplate" FROM "TrainingPlan"
           WHERE "id" = ${currentBlock.trainingPlanId} FOR SHARE`
-        if (!plan || hasPlanEnded(plan.status)) {
-          logger.warn('[GenerateBlock] The plan ended during generation, skipping persistence', {
-            blockId
-          })
+        if (!plan || hasPlanEnded(plan.status) || isPreviewOnlyPlan(plan)) {
+          logger.warn(
+            '[GenerateBlock] The plan is no longer active after generation, skipping persistence',
+            {
+              blockId
+            }
+          )
           return false
         }
 
@@ -779,13 +877,51 @@ Return valid JSON matching the schema provided.`
         const weeksToSave = clampGeneratedBlockWeeks(generatedWeeks, changedTargets).weeks
 
         const weekIds = existingWeeks.map((w) => w.id)
+        // The day can have changed while the model answered. What is past by now stays.
+        const currentDay = getUserLocalDate(timezone)
+        const keptIds = [...anchoredIds]
 
         if (weekIds.length > 0) {
           // What the athlete completes or takes over from here on waits for this save, so the
           // events queued for removal are those of the workouts that are deleted.
-          await tx.$queryRaw`
-            SELECT "id" FROM "PlannedWorkout"
-            WHERE "trainingWeekId" = ANY(${weekIds}) ORDER BY "id" FOR UPDATE`
+          const lockedWorkouts = await tx.$queryRaw<Array<{ id: string; createdAt: Date }>>`
+            SELECT "id", "createdAt" FROM "PlannedWorkout"
+            WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
+            ORDER BY "id" FOR UPDATE`
+
+          // Races stay, and so does what the athlete moved to another day in the meantime.
+          const seenDates = new Map(
+            block.weeks.flatMap((week) =>
+              (week.workouts ?? []).map((w) => [w.id, w.date.getTime()] as const)
+            )
+          )
+          // One that was there before and is new to these weeks was moved into them.
+          const movedInIds = lockedWorkouts
+            .filter((w) => !seenDates.has(w.id) && w.createdAt < readAt)
+            .map((w) => w.id)
+          const existingIds = [...seenDates.keys(), ...movedInIds]
+          const seenWorkouts =
+            existingIds.length > 0
+              ? await tx.plannedWorkout.findMany({
+                  where: { id: { in: existingIds }, userId, managedBy: { not: 'USER' } },
+                  select: { id: true, date: true, externalId: true, category: true }
+                })
+              : []
+          const raceIds = await findRaceIds(
+            tx,
+            userId,
+            seenWorkouts.map((w) => w.externalId)
+          )
+          keptIds.push(
+            ...seenWorkouts
+              .filter(
+                (w) =>
+                  w.date.getTime() !== seenDates.get(w.id) ||
+                  raceIds.has(w.externalId) ||
+                  RACE_CATEGORIES.includes(w.category ?? '')
+              )
+              .map((w) => w.id)
+          )
 
           keptWorkouts = await tx.plannedWorkout.findMany({
             where: {
@@ -794,7 +930,7 @@ Return valid JSON matching the schema provided.`
                 { completed: true },
                 { completionStatus: { in: ['COMPLETED', 'SKIPPED'] } },
                 { completedWorkouts: { some: { isDuplicate: false } } },
-                { date: { lt: userLocalToday } }
+                { date: { lt: currentDay } }
               ]
             },
             select: {
@@ -809,14 +945,14 @@ Return valid JSON matching the schema provided.`
 
           const replacementWhere = {
             trainingWeekId: { in: weekIds },
-            id: { notIn: anchorWorkoutIds || [] },
+            id: { notIn: [...(anchorWorkoutIds || []), ...keptIds] },
             managedBy: { not: 'USER' },
             // The opposite of the kept rows above, checked again by the delete itself.
             AND: [
               { OR: [{ completed: false }, { completed: null }] },
               { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
               { completedWorkouts: { none: { isDuplicate: false } } },
-              { date: { gte: userLocalToday } }
+              { date: { gte: currentDay } }
             ]
           }
           const replacedWorkouts = await tx.plannedWorkout.findMany({
@@ -854,7 +990,9 @@ Return valid JSON matching the schema provided.`
 
           await tx.plannedWorkout.updateMany({
             where: {
-              id: { in: [...(anchorWorkoutIds || []), ...keptWorkouts.map((w) => w.id)] },
+              id: {
+                in: [...(anchorWorkoutIds || []), ...keptIds, ...keptWorkouts.map((w) => w.id)]
+              },
               trainingWeekId: { in: weekIds }
             },
             data: { trainingWeekId: null }
@@ -873,23 +1011,41 @@ Return valid JSON matching the schema provided.`
           await tx.trainingWeek.deleteMany({ where: { blockId } })
         }
 
+        // The athlete can move a kept workout to another day while the model answers.
+        const currentAnchors = keptIds.length
+          ? await tx.plannedWorkout.findMany({
+              where: { id: { in: keptIds }, userId },
+              select: { id: true, date: true }
+            })
+          : []
+
         // What stays on these days keeps its time; new workouts go around it.
         const firstDay = weekSchedules[0]?.startDate
         const lastDay = weekSchedules.at(-1)?.endDate
-        const booked = hasTimeSlots(availability)
+        // They can also change when they can train.
+        const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
+        const booked = hasTimeSlots(currentAvailability)
           ? await tx.plannedWorkout.findMany({
               where: { userId, date: { gte: firstDay, lte: lastDay } },
               select: { date: true, startTime: true, durationSec: true }
             })
           : []
         const pickStartTime = createStartTimePicker({
-          availability,
+          availability: currentAvailability,
           defaultStartTime: user?.defaultWorkoutStartTime,
           booked
         })
 
         // The athlete can move a race into the block while the model answers.
         const currentEventDays = await loadEventDays(
+          tx,
+          userId,
+          weekSchedules[0]!.startDate,
+          blockEnd
+        )
+
+        // Or enter an illness
+        const currentNotes = await loadInterruptions(
           tx,
           userId,
           weekSchedules[0]!.startDate,
@@ -959,8 +1115,8 @@ Return valid JSON matching the schema provided.`
             })
           }
 
-          if (anchorWorkoutIds?.length && anchoredWorkouts.length > 0) {
-            const weekAnchors = anchoredWorkouts.filter((anchor) => {
+          if (currentAnchors.length > 0) {
+            const weekAnchors = currentAnchors.filter((anchor) => {
               const anchorDateStr = formatDateUTC(anchor.date)
               return schedule.validDays.some((d) => formatDateUTC(d) === anchorDateStr)
             })
@@ -989,16 +1145,16 @@ Return valid JSON matching the schema provided.`
                 const targetDate = schedule.validDays.find(
                   (d) => d.getUTCDay() === workout.dayOfWeek
                 )
-                if (!targetDate) return null
+                if (!targetDate || targetDate < currentDay) return null
                 if (currentEventDays.has(formatDateUTC(targetDate))) return null
+                if (isIllOrInjured(formatDateUTC(targetDate), currentNotes)) return null
+                if (isUnavailable(targetDate, currentAvailability)) return null
 
-                if (anchorWorkoutIds?.length) {
-                  const targetDateStr = formatDateUTC(targetDate)
-                  const hasAnchor = anchoredWorkouts.some(
-                    (anchor) => formatDateUTC(anchor.date) === targetDateStr
-                  )
-                  if (hasAnchor) return null
-                }
+                const targetDateStr = formatDateUTC(targetDate)
+                const hasAnchor = currentAnchors.some(
+                  (anchor) => formatDateUTC(anchor.date) === targetDateStr
+                )
+                if (hasAnchor) return null
 
                 const type = normalizeGeneratedWorkoutType(workout.type)
                 // Don't prescribe again what the athlete already did or skipped that day.
@@ -1037,9 +1193,8 @@ Return valid JSON matching the schema provided.`
               if (structureWeekNumber === schedule.weekNumber) {
                 const justCreated = await tx.plannedWorkout.findMany({
                   where: {
-                    trainingWeekId: createdWeek.id,
-                    id: { notIn: keptWorkouts.map((w) => w.id) },
-                    managedBy: 'COACH_WATTS',
+                    userId,
+                    externalId: { in: workoutsToCreate.map((workout: any) => workout.externalId) },
                     type: { notIn: ['Rest', 'Active Recovery'] }
                   },
                   select: { id: true }

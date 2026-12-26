@@ -11,8 +11,9 @@ import {
   type DestinationValidationIssue,
   type WorkoutDestination
 } from '../../shared/workout-support-matrix'
-import { splitPaceTarget } from '../../shared/planned-step-distance'
+import { cssPaceTarget, splitPaceTarget } from '../../shared/planned-step-distance'
 import { expandWallRests } from '../../shared/planned-wall-rests'
+import { swimStepCues } from '../../shared/swim-step-cues'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 import { WorkoutConverter } from './workout-converter'
 import { buildGarminTrainingPayload, type GarminTargetThresholds } from './garmin-push'
@@ -36,10 +37,16 @@ function mapExportDestination(destination: WorkoutExportDestination): WorkoutDes
   return 'intervals'
 }
 
-function converterStep(step: any, isSwim: boolean): any {
+type SwimContext = { thresholdPace?: number; exactTargets?: boolean }
+
+function converterStep(step: any, swim: SwimContext | null): any {
   if (!step || typeof step !== 'object') return step
   const result: any = { ...step }
-  const pace = (isSwim && splitPaceTarget(step)) || result.pace
+  const writtenPace = swim && (splitPaceTarget(step) || cssPaceTarget(step, swim.thresholdPace))
+  const pace = writtenPace || result.pace
+  // No format has a field for them. Our own editor would save them into the name.
+  const cues = swim && !swim.exactTargets ? swimStepCues(step, step.name) : ''
+  if (cues) result.name = [step.name, cues].filter(Boolean).join(', ')
   if (pace?.metric === 'pace' && pace?.rangeMps) {
     result.pace = {
       range: { start: pace.rangeMps.min, end: pace.rangeMps.max },
@@ -49,7 +56,7 @@ function converterStep(step: any, isSwim: boolean): any {
     }
   }
   if (Array.isArray(result.steps)) {
-    result.steps = result.steps.map((child: any) => converterStep(child, isSwim))
+    result.steps = result.steps.map((child: any) => converterStep(child, swim))
   }
   return result
 }
@@ -135,19 +142,23 @@ function buildConverterWorkout(
   exportContext: ReturnType<typeof resolveWorkoutExportContext>
 ): ConverterWorkout {
   const type = options.type || options.workout?.type || undefined
-  const isSwim = normalizeWorkoutSport(type) === 'swim'
+  const thresholdPace =
+    Number(
+      exportContext.sportSettings?.thresholdPace ||
+        options.liveSportSettings?.thresholdPace ||
+        canonical.zoneProfileSnapshot.pace?.thresholdMps
+    ) || undefined
+  const swim =
+    normalizeWorkoutSport(type) === 'swim'
+      ? { thresholdPace, exactTargets: options.exactTargets }
+      : null
   return {
     title: options.title,
     description: options.description,
     type,
     ftp: exportContext.ftp ?? undefined,
-    thresholdPace:
-      Number(
-        exportContext.sportSettings?.thresholdPace ||
-          options.liveSportSettings?.thresholdPace ||
-          canonical.zoneProfileSnapshot.pace?.thresholdMps
-      ) || undefined,
-    steps: canonical.steps.map((step) => converterStep(step, isSwim)),
+    thresholdPace,
+    steps: canonical.steps.map((step) => converterStep(step, swim)),
     exercises: canonical.exercises,
     messages: canonical.messages,
     sportSettings: exportContext.sportSettings as ConverterWorkout['sportSettings'],
@@ -162,6 +173,7 @@ function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destinatio
     zoneProfileSnapshot: options.zoneProfileSnapshot
   })
   const exportContext = resolveWorkoutExportContext({
+    type: options.type,
     workout: options.workout,
     liveSportSettings: options.liveSportSettings,
     liveUserFtp: options.liveUserFtp,

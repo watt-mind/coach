@@ -68,9 +68,14 @@
   import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
   import { flattenWorkoutSteps } from '~/utils/workout-analytics'
-  import { normalizeStrengthBlocks, type StrengthBlockType } from '~/utils/strengthWorkout'
+  import {
+    normalizeStrengthBlocks,
+    summarizeStrengthBlocks,
+    type StrengthBlockType
+  } from '~/utils/strengthWorkout'
   import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+  import { paceToMps } from '#shared/pace-units'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import {
     formatCadenceWithUnit,
@@ -133,7 +138,9 @@
   const strengthSegments = computed(() => {
     if (!strengthBlocks.value.length) return []
 
-    const blockDurations = strengthBlocks.value.map((block) => estimateStrengthBlockDuration(block))
+    const blockDurations = strengthBlocks.value.map((block) =>
+      Math.max(summarizeStrengthBlocks([block]).durationSec, 1)
+    )
     const totalDuration = blockDurations.reduce((sum, duration) => sum + duration, 0)
 
     return strengthBlocks.value.map((block, index) => {
@@ -387,51 +394,6 @@
     }
   }
 
-  function parseStrengthRestToSeconds(rest: string | undefined) {
-    const normalized = String(rest || '')
-      .trim()
-      .toLowerCase()
-      .replace(',', '.')
-    if (!normalized) return 90
-    if (normalized.includes('m') && !normalized.includes('ms')) {
-      return Math.round((parseFloat(normalized) || 0) * 60)
-    }
-    return Math.round(parseFloat(normalized) || 90)
-  }
-
-  function estimateStrengthSetDurationSec(step: any, row: any) {
-    const value = String(row?.value || '').trim()
-    const restSeconds = parseStrengthRestToSeconds(row?.restOverride || step?.defaultRest)
-
-    if (step?.prescriptionMode === 'duration') {
-      const work = Number(value)
-      return (Number.isFinite(work) && work > 0 ? Math.round(work) : 30) + restSeconds
-    }
-
-    const repsMatch = value.match(/\d+/)
-    const reps = repsMatch ? Number(repsMatch[0]) : 10
-    return reps * 5 + restSeconds
-  }
-
-  function estimateStrengthBlockDuration(block: any) {
-    const blockDuration =
-      Number.isFinite(Number(block?.durationSec)) && Number(block.durationSec) > 0
-        ? Math.round(Number(block.durationSec))
-        : 0
-    const stepDuration = (block?.steps || []).reduce((sum: number, step: any) => {
-      const rows = Array.isArray(step?.setRows) && step.setRows.length > 0 ? step.setRows : [{}]
-      return (
-        sum +
-        rows.reduce(
-          (rowSum: number, row: any) => rowSum + estimateStrengthSetDurationSec(step, row),
-          0
-        )
-      )
-    }, 0)
-
-    return Math.max(blockDuration + stepDuration, 1)
-  }
-
   function getStrengthBlockStyle(block: { widthPct: number }) {
     const width =
       block.widthPct > 0 ? block.widthPct : 100 / Math.max(strengthSegments.value.length, 1)
@@ -648,12 +610,8 @@
       .toLowerCase()
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
 
-    if (normalizedUnits.includes('/km')) {
-      const secondsPerKm = value * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-
-    if (normalizedUnits === 'm/s') return value
+    const absolute = paceToMps(value, normalizedUnits)
+    if (absolute !== null) return absolute
     if ((normalizedUnits === 'pace' || normalizedUnits === 'relative') && thresholdPace > 0)
       return value * thresholdPace
     if ((normalizedUnits === '%pace' || normalizedUnits === 'percentpace') && thresholdPace > 0)

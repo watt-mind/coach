@@ -1,4 +1,5 @@
 import { knownIntake } from '../shared/nutrition-intake'
+import { reportActivityTypes } from '../app/utils/activity-types'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
@@ -15,6 +16,7 @@ import { wellnessRepository } from '../server/utils/repositories/wellnessReposit
 import { userReportsQueue } from './queues'
 import {
   formatDateUTC,
+  getEndOfLocalDateUTC,
   getStartOfLocalDateUTC,
   getUserLocalDate,
   getUserTimezone
@@ -34,6 +36,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { checkQuota, isQuotaExceededError } from '../server/utils/quotas/engine'
 import { reportDayRange } from '../server/utils/report-data'
 import { getReadinessScale } from '../server/utils/readiness-scale'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -192,6 +195,16 @@ export const generateCustomReportTask = task({
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
+      // The request reserved a unit, but a job that waited very long has lost it.
+      try {
+        await checkQuota(userId, 'custom_report_generation')
+      } catch (error) {
+        if (!isQuotaExceededError(error)) throw error
+        logger.warn('Custom report quota exceeded', { userId, reportId })
+        await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+        return { success: false, reportId, userId, reason: 'QUOTA_EXCEEDED' }
+      }
+
       // Fetch user profile
       const user = await prisma.user.findUnique({
         where: { id: userId },
@@ -238,34 +251,43 @@ export const generateCustomReportTask = task({
       let nutrition: any[] = []
       let metrics: any[] = []
 
-      if (config.dataType === 'workouts' || config.dataType === 'both') {
-        // TODO: Repository doesn't support complex filtering by 'type' or dynamic 'take' based on config nicely in one call yet
-        // We will stick to using the repository's standard getForUser and filter in memory if volume is low,
-        // OR extend repository. Given report generation is a heavy task, fetching a bit more data is acceptable,
-        // but for 'take' we can use limit.
-        // However, filtering by type is not supported.
-        // Let's use the repository for standard constraints and filter manually, or if we want to be strict,
-        // we should add filtering capabilities to the repository.
-        // For now, I'll use getForUser and filter by type in memory if needed, assuming dataset isn't massive.
-
-        const filterByType = config.workoutTypes?.length > 0
-        workouts = await workoutRepository.getForUser(userId, {
-          startDate: isCount ? undefined : startDate,
-          endDate,
-          orderBy: { date: 'desc' },
-          where: filterByType ? { type: { in: config.workoutTypes } } : undefined,
-          limit: isCount ? config.count : undefined
+      if (config.dataType === 'nutrition' || config.dataType === 'both') {
+        nutrition = await nutritionRepository.getForUser(userId, {
+          ...dayRange,
+          ...(isCount ? { startDate: undefined, limit: config.count } : {}),
+          // Days that only hold planned targets are no record of what was eaten.
+          where: { calories: { gt: 0 } },
+          orderBy: { date: 'desc' }
         })
       }
 
-      if (config.dataType === 'nutrition' || config.dataType === 'both') {
-        const options: any = {
-          ...dayRange,
-          ...(isCount ? { startDate: undefined, limit: config.count } : {}),
-          orderBy: { date: 'desc' }
+      if (config.dataType === 'workouts' || config.dataType === 'both') {
+        const where = config.workoutTypes?.length
+          ? { type: { in: config.workoutTypes.flatMap(reportActivityTypes) } }
+          : undefined
+        if (isCount && config.dataType === 'both') {
+          // "Last N" counts nutrition days here, and the workouts are the ones of those days.
+          const days = nutrition.map((day) => formatDateUTC(day.date))
+          if (days.length > 0) {
+            const found = await workoutRepository.getForUser(userId, {
+              startDate: getStartOfLocalDateUTC(timezone, days.at(-1)!),
+              endDate: getEndOfLocalDateUTC(timezone, days[0]!),
+              orderBy: { date: 'desc' },
+              where
+            })
+            workouts = found.filter((workout) =>
+              days.includes(formatDateUTC(getUserLocalDate(timezone, new Date(workout.date))))
+            )
+          }
+        } else {
+          workouts = await workoutRepository.getForUser(userId, {
+            startDate: isCount ? undefined : startDate,
+            endDate,
+            orderBy: { date: 'desc' },
+            where,
+            limit: isCount ? config.count : undefined
+          })
         }
-
-        nutrition = await nutritionRepository.getForUser(userId, options)
       }
 
       if (isCount) {

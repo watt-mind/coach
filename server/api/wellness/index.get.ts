@@ -1,3 +1,4 @@
+import { getUserLocalDate } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
@@ -32,12 +33,20 @@ function parseOptionalDate(value: unknown, field: 'startDate' | 'endDate'): Date
   return date
 }
 
-function resolveWellnessDateRange(query: Record<string, unknown>): {
+function resolveWellnessDateRange(
+  query: Record<string, unknown>,
+  timezone: string
+): {
   startDate: Date
   endDate: Date
 } {
   const startDate = parseOptionalDate(query.startDate, 'startDate')
   const endDate = parseOptionalDate(query.endDate, 'endDate')
+
+  // The whole history, however long: the range limit is for dates the client picks
+  if (query.allTime === 'true') {
+    return { startDate: new Date(0), endDate: endDate ?? getUserLocalDate(timezone) }
+  }
 
   if ((startDate && !endDate) || (!startDate && endDate)) {
     throw createError({
@@ -47,7 +56,7 @@ function resolveWellnessDateRange(query: Record<string, unknown>): {
   }
 
   if (!startDate && !endDate) {
-    const defaultEnd = new Date()
+    const defaultEnd = getUserLocalDate(timezone)
     const defaultStart = new Date(defaultEnd)
     defaultStart.setUTCDate(defaultStart.getUTCDate() - DEFAULT_RANGE_DAYS)
     return { startDate: defaultStart, endDate: defaultEnd }
@@ -88,6 +97,13 @@ defineRouteMeta({
         in: 'query',
         schema: { type: 'boolean', default: false },
         description: 'Return the reduced fields used by the web view.'
+      },
+      {
+        name: 'allTime',
+        in: 'query',
+        required: false,
+        schema: { type: 'boolean', default: false },
+        description: 'Return the whole history up to endDate (default today). Ignores startDate.'
       },
       {
         name: 'startDate',
@@ -140,7 +156,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:read'])
   const query = getQuery(event) as Record<string, unknown>
-  const { startDate, endDate } = resolveWellnessDateRange(query)
+  const { startDate, endDate } = resolveWellnessDateRange(query, user.timezone || 'UTC')
 
   try {
     const userId = user.id
@@ -156,6 +172,7 @@ export default defineEventHandler(async (event) => {
             date: true,
             hrv: true,
             restingHr: true,
+            sleepSecs: true,
             sleepHours: true,
             sleepScore: true,
             readiness: true,
@@ -235,7 +252,8 @@ export default defineEventHandler(async (event) => {
         ? prisma.llmUsage.findMany({
             where: {
               entityId: { in: wellnessIds },
-              entityType: 'Wellness'
+              entityType: 'Wellness',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },
@@ -260,6 +278,10 @@ export default defineEventHandler(async (event) => {
       const isSmallReadiness = w.readiness != null && w.readiness <= 10
       return {
         ...w,
+        // Some providers send the seconds only
+        ...(w.sleepHours == null && w.sleepSecs != null
+          ? { sleepHours: Math.round(w.sleepSecs / 360) / 10 }
+          : {}),
         readinessScale,
         ...(isSmallReadiness
           ? {

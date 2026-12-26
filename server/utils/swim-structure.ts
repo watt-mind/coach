@@ -13,20 +13,24 @@ type SwimStepLike = {
 
 /** The "100m" of a pace such as "1:40/100m" is not a distance. */
 const SWIM_DISTANCE_TOKEN_RE =
-  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b(\d+(?:\.\d+)?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
+  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b([1-9],\d{3}(?=\s*(?:m(?!i)|y))|\d+(?:\.\d+|,\d{1,2})?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
 
 const METERS_PER_YARD = 0.9144
 
+/** Whole centimetres, as in a FIT file. A yard pool has no whole metres. */
+const toCentimeters = (meters: number) => Math.round(meters * 100) / 100
+
 function toDistanceMeters(rawValue: string, rawUnit: string) {
-  const value = Number.parseFloat(rawValue)
+  // "1,500" metres are a thousand and more, any other comma is a decimal one.
+  const value = Number.parseFloat(rawValue.replace(',', /,\d{3}$/.test(rawValue) ? '' : '.'))
   if (!Number.isFinite(value) || value <= 0) return null
   const normalizedUnit = rawUnit.toLowerCase()
-  if (normalizedUnit.startsWith('y')) return Math.round(value * METERS_PER_YARD)
+  if (normalizedUnit.startsWith('y')) return toCentimeters(value * METERS_PER_YARD)
   if (normalizedUnit === 'km') return Math.round(value * 1000)
-  if (normalizedUnit === 'mtr' || normalizedUnit === 'mtrs') return Math.round(value)
+  if (normalizedUnit === 'mtr' || normalizedUnit === 'mtrs') return toCentimeters(value)
   if (normalizedUnit === 'm') {
     // In swim text, bare "m" is ambiguous. Treat it as distance only for realistic pool lengths.
-    if (value >= 25) return Math.round(value)
+    if (value >= 25 || value === 12.5) return toCentimeters(value)
     return null
   }
   return null

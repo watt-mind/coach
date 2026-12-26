@@ -47,6 +47,65 @@ describe('personal bests and thresholds in the calendar', () => {
     await prisma.$disconnect()
   })
 
+  it('tells which activities complete a plan together (CW-1430)', async () => {
+    const day = new Date('2026-01-07T00:00:00Z')
+    const plans = await Promise.all(
+      ['one', 'two'].map((externalId) =>
+        prisma.plannedWorkout.create({
+          data: {
+            userId,
+            externalId,
+            date: day,
+            title: externalId,
+            durationSec: 3600,
+            structuredWorkout: { steps: [{ durationSeconds: 3600 }] }
+          }
+        })
+      )
+    )
+    await prisma.workout.createMany({
+      data: [plans[0]!, plans[0]!, plans[1]!].map(({ id }, index) => ({
+        userId,
+        externalId: `part-${index}`,
+        source: 'manual',
+        title: `part-${index}`,
+        date: new Date('2026-01-07T20:00:00Z'),
+        durationSec: 1800,
+        plannedWorkoutId: id
+      }))
+    })
+    const result = (await getCalendarDataForUser(userId, day, day)) as any
+    const list: any[] = Array.isArray(result) ? result : result.activities
+    const parts = list.filter(({ title }) => title.startsWith('part-'))
+    expect(Object.fromEntries(parts.map((part) => [part.title, part.sharesPlan]))).toEqual({
+      'part-0': true,
+      'part-1': true,
+      'part-2': false
+    })
+    // The weekly zones compare against the steps of a linked plan (CW-1441)
+    expect(parts[0].linkedPlannedWorkout.structuredWorkout).toEqual({
+      steps: [{ durationSeconds: 3600 }]
+    })
+    await prisma.workout.deleteMany({ where: { userId, externalId: { startsWith: 'part-' } } })
+  })
+
+  it('shows each day of a race whose goal has no deadline (CW-1451)', async () => {
+    const [start, end] = [new Date('2026-12-31'), new Date('2027-01-02')]
+    const events = { create: { userId, title: 'Stage race', date: start, endDate: end } }
+    await prisma.goal.create({ data: { userId, type: 'PERFORMANCE', title: 'FTP', events } })
+    const result = (await getCalendarDataForUser(userId, start, end)) as any
+    const list: any[] = Array.isArray(result) ? result : result.activities
+    expect(
+      list
+        .filter(({ source }) => source === 'goal')
+        .map(({ title, date }) => [title, date.slice(0, 10)])
+    ).toEqual([
+      ['Stage race', '2026-12-31'],
+      ['Stage race', '2027-01-01'],
+      ['Stage race', '2027-01-02']
+    ])
+  })
+
   it('are on the day of the workout they come from', async () => {
     const activities = (await getCalendarDataForUser(
       userId,

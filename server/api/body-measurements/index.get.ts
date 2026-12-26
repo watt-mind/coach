@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
+import { isRecordedByNow } from '../../utils/recorded-measurements'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 
 const querySchema = z.object({
@@ -56,6 +57,8 @@ export default defineEventHandler(async (event) => {
   const latestByMetricSource = new Map<string, Map<string, (typeof items)[number]>>()
 
   for (const item of latestCandidates) {
+    if (!isRecordedByNow(item)) continue
+
     if (!latestByMetric.has(item.metricKey)) {
       latestByMetric.set(item.metricKey, item)
     }

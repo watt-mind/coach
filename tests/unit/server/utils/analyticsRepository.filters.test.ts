@@ -12,6 +12,7 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: queryRaw,
     customFieldDefinition: { findMany: findCustomFields },
+    bodyMeasurementEntry: { findMany: async () => [] },
     user: { findMany: async () => [{ id: 'user-1', timezone: 'UTC' }] }
   }
 }))

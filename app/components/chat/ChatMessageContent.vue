@@ -7,7 +7,13 @@
   import ChatDomainToolCard from '~/components/chat/ChatDomainToolCard.vue'
   import ChatPlannedWorkoutCard from '~/components/chat/ChatPlannedWorkoutCard.vue'
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
-  import { getToolPartStatus, isApprovalRequestPart } from '~/utils/chat-message-state'
+  import {
+    findApprovalAnswer,
+    getApprovalFailure,
+    getToolPartStatus,
+    isApprovalReplaced,
+    isApprovalRequestPart
+  } from '~/utils/chat-message-state'
   import { splitTextLinks } from '~/utils/text-links'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
@@ -48,22 +54,17 @@
 
   // Check if an approval request has been answered in subsequent messages
   const getApprovalResult = (approvalId: string) => {
-    if (!props.allMessages) return null
-    for (const msg of props.allMessages) {
-      if (msg.role === 'tool') {
-        const parts = msg.parts || (Array.isArray(msg.content) ? msg.content : [])
-        const part = parts.find(
-          (p: any) =>
-            (p.type === 'tool-result' || p.type === 'tool-approval-response') &&
-            (p.toolCallId === approvalId || p.approvalId === approvalId)
-        )
-        if (part) {
-          return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
-        }
-      }
+    const part = findApprovalAnswer(props.allMessages || [], approvalId)
+    if (!part) return null
+    if (part.type === 'tool-result' && part.result && typeof part.result === 'object') {
+      // A refused action can be approved again, so it keeps its buttons.
+      return getApprovalError(approvalId) === null ? 'Approved' : null
     }
-    return null
+    return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
   }
+
+  const getApprovalError = (approvalId: string) =>
+    getApprovalFailure(props.allMessages || [], approvalId)
 
   // A later user message cancels a pending draft, as in server/utils/chat/approval-continuation.ts.
   // One sent while the draft was still being generated does not.
@@ -83,7 +84,11 @@
 
   const getApprovalCardResult = (approvalId: string) =>
     getApprovalResult(approvalId) ??
-    (isDraftCancelled.value ? t.value('message_cancelled_later') : null)
+    (isApprovalReplaced(props.allMessages, approvalId)
+      ? t.value('approval_replaced')
+      : isDraftCancelled.value
+        ? t.value('message_cancelled_later')
+        : null)
 
   // Extract charts from both metadata (persisted) and tool parts (immediate)
   const charts = computed(() => {
@@ -349,6 +354,11 @@
         }"
         :result="
           getApprovalCardResult(
+            (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
+          )
+        "
+        :failure="
+          getApprovalError(
             (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
           )
         "

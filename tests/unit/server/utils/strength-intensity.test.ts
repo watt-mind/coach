@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   applyStrengthIntensityTargets,
   buildStrengthIntensityReferences,
+  convertWeightToKg,
+  weightToKg,
   loadStrengthIntensityReferences,
   estimateE1rmRange,
   formatStrengthIntensityReferences
@@ -47,6 +49,22 @@ describe('strength intensity references', () => {
         progressionAdjustment: 0.025
       })
     ])
+  })
+
+  it('takes the latest set of an exercise that comes twice in a workout', () => {
+    const set = {
+      exerciseName: 'Back Squat',
+      reps: 5,
+      weight: 100,
+      weightUnit: 'kg',
+      performedAt: new Date('2026-08-20')
+    }
+    const references = buildStrengthIntensityReferences([
+      { ...set, rpe: 10, exerciseOrder: 2, setOrder: 0 },
+      { ...set, rpe: 7, exerciseOrder: 0, setOrder: 2 }
+    ])
+
+    expect(references[0]).toMatchObject({ latestRpe: 10, progressionAdjustment: -0.025 })
   })
 
   it('uses the last ordered set RPE deterministically within the latest workout', () => {
@@ -283,3 +301,21 @@ it.each(['distance_meters', 'duration', 'distance_miles'])(
     expect(step.setRows).toEqual([{ value: '10' }])
   }
 )
+
+describe('warm-up and assisted sets (CW-1435)', () => {
+  const set = { exerciseName: 'Squat', reps: 5, weightUnit: 'kg', performedAt: '2026-12-01' }
+
+  it('takes the progression from the working set, not the warm-up logged after it', () => {
+    const [reference] = buildStrengthIntensityReferences([
+      { ...set, weight: 100, rpe: 10, setOrder: 0, type: 'NORMAL' },
+      { ...set, weight: 50, rpe: 6, setOrder: 1, type: 'WARMUP' }
+    ])
+
+    expect(reference).toMatchObject({ latestRpe: 10, progressionAdjustment: -0.025 })
+  })
+
+  it('converts the negative weight of an assisted set', () => {
+    expect(convertWeightToKg(-25, 'lb')).toBeCloseTo(-11.34)
+    expect(weightToKg(-25, 'lb')).toBeNull()
+  })
+})

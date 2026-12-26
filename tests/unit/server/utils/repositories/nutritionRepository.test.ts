@@ -91,6 +91,13 @@ describe('nutritionRepository', () => {
     })
     expect(written()).not.toHaveProperty('aiAnalysisStatus')
 
+    // Imports write a name now that earlier ones kept as the product name only
+    Object.assign(stored, { lunch: [{ id: 'a', product_name: 'Rice' }] })
+    await save({ lunch: [{ id: 'a', name: 'Rice', product_name: 'Rice' }] })
+    expect(written()).not.toHaveProperty('aiAnalysisStatus')
+    await save({ lunch: [{ id: 'a', name: 'Stew', product_name: 'Stew' }] })
+    expect(written()).toMatchObject({ aiAnalysisStatus: 'NOT_STARTED' })
+
     await save({ lunch: [{ id: 'a', calories: 300 }] })
     expect(written()).toMatchObject({ aiAnalysisStatus: 'NOT_STARTED' })
   })

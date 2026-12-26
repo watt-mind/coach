@@ -17,7 +17,9 @@ import {
   formatDateUTC,
   daysUntilStoredDay,
   getEndOfDayUTC,
-  getStartOfDaysAgoUTC
+  getEndOfLocalDateUTC,
+  getStartOfDaysAgoUTC,
+  calculateAge
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -25,8 +27,11 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
 import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
+import { raceTypesOfGoal } from '../../../shared/race-types'
+import { resolveGoalCurrentValue } from '../../../shared/goal-current-value'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
+import { getLastBegunDay } from '../planned-workout-completion'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { formatReadiness } from '../../../shared/readiness'
@@ -72,6 +77,7 @@ export async function buildAthleteContext(
         country: true,
         timezone: true,
         language: true,
+        uiLanguage: true,
         weightUnits: true,
         height: true,
         heightUnits: true,
@@ -145,6 +151,7 @@ export async function buildAthleteContext(
   const userTimezone = userProfile?.timezone || 'UTC'
   const nutritionTrackingEnabled = userProfile?.nutritionTrackingEnabled !== false
   const todayDate = getUserLocalDate(userTimezone)
+  const lastBegunDay = getLastBegunDay(userTimezone)
   const currentGoals = filterGoalsForContext(
     sortGoalsByPriority(activeGoals),
     userTimezone,
@@ -185,6 +192,7 @@ export async function buildAthleteContext(
       : Promise.resolve(null),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(userTimezone, 6),
+      endDate: getEndOfLocalDateUTC(userTimezone, formatDateUTC(lastBegunDay)),
       orderBy: { date: 'desc' },
       select: {
         id: true,
@@ -209,10 +217,12 @@ export async function buildAthleteContext(
     nutritionTrackingEnabled
       ? nutritionRepository.getForUser(userId, {
           startDate: firstRecentDay,
+          endDate: lastBegunDay,
           orderBy: { date: 'desc' },
           select: {
             id: true,
             date: true,
+            waterMl: true,
             calories: true,
             protein: true,
             carbs: true,
@@ -367,10 +377,7 @@ export async function buildAthleteContext(
       metrics.push(`Height: ${formatPromptHeight(userProfile.height, userProfile.heightUnits)}`)
     }
     if (userProfile.dob) {
-      const age = Math.floor(
-        (Date.now() - new Date(userProfile.dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-      )
-      metrics.push(`Age: ${age}`)
+      metrics.push(`Age: ${calculateAge(userProfile.dob, userTimezone)}`)
     }
     if (userProfile.sex) metrics.push(`Sex: ${userProfile.sex}`)
     if (metrics.length > 0) {
@@ -483,8 +490,9 @@ export async function buildAthleteContext(
 
       if (goal.metric && goal.targetValue) {
         athleteContext += `- **Target**: ${goal.metric} = ${goal.targetValue}`
-        if (goal.currentValue)
-          athleteContext += ` (Current: ${goal.currentValue}, Start: ${goal.startValue || 'N/A'})`
+        const currentValue = resolveGoalCurrentValue(goal, userProfile ?? {})
+        if (currentValue)
+          athleteContext += ` (Current: ${currentValue}, Start: ${goal.startValue || 'N/A'})`
         athleteContext += '\n'
       }
 
@@ -496,7 +504,7 @@ export async function buildAthleteContext(
       }
 
       if (goal.eventDate) {
-        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
+        athleteContext += `- **Event**: ${raceTypesOfGoal(goal).join(', ') || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
       const races = describeGoalRaces(goal, '\n- ', userTimezone).trim()
@@ -546,11 +554,17 @@ export async function buildAthleteContext(
 
   // Recent Nutrition Summary
   if (nutritionTrackingEnabled) {
-    if (recentNutrition.length > 0) {
-      athleteContext += `\n### Nutrition (${recentNutrition.length} days logged)\n`
-      for (const nutrition of recentNutrition) {
+    // A day also has a row when only its targets were calculated.
+    const hasFood = (day: (typeof recentNutrition)[number]) =>
+      [day.calories, day.protein, day.carbs, day.fat].some((value) => value && value > 0)
+    const loggedDays = recentNutrition.filter((day) => hasFood(day) || (day.waterMl ?? 0) > 0)
+    if (loggedDays.length > 0) {
+      athleteContext += `\n### Nutrition (${loggedDays.length} days logged)\n`
+      for (const nutrition of loggedDays) {
         athleteContext += `- **${formatDateUTC(nutrition.date)}**: `
-        athleteContext += `${nutrition.calories || 0} kcal`
+        athleteContext += hasFood(nutrition)
+          ? `${nutrition.calories || 0} kcal`
+          : `No food logged, only drinks: ${nutrition.waterMl} ml`
         if (nutrition.protein) athleteContext += ` | Protein: ${Math.round(nutrition.protein)}g`
         if (nutrition.carbs) athleteContext += ` | Carbs: ${Math.round(nutrition.carbs)}g`
         if (nutrition.fat) athleteContext += ` | Fat: ${Math.round(nutrition.fat)}g`

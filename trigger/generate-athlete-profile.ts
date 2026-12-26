@@ -1,3 +1,4 @@
+import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
@@ -35,6 +36,8 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { recommendTodayActivityTask } from './recommend-today-activity'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { raceTypesOfGoal } from '../shared/race-types'
+import { resolveGoalCurrentValue } from '../shared/goal-current-value'
 import { LBS_TO_KG } from '../server/utils/number'
 import {
   formatPromptWeight,
@@ -495,6 +498,10 @@ export async function runGenerateAthleteProfile(
     return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
   }
 
+  // Before the quota: a restarted job may have finished its report already, or has to give back what
+  // the attempt that died took.
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+
   // Check Quota
   try {
     await checkQuota(userId, 'athlete_profile_generation')
@@ -509,9 +516,6 @@ export async function runGenerateAthleteProfile(
     }
     throw quotaError
   }
-
-  // Update report status
-  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
   try {
     const aiSettings = await getUserAiSettings(userId)
@@ -572,6 +576,7 @@ export async function runGenerateAthleteProfile(
             ...WORKOUT_LOAD_SELECT,
             calories: true,
             averageWatts: true,
+            ...ANALYSIS_STATE_SELECT,
             aiAnalysisJson: true
           }
         })
@@ -645,14 +650,11 @@ export async function runGenerateAthleteProfile(
         where: {
           userId,
           status: 'ACTIVE',
-          weekStartDate: {
-            lte: todayEnd
-          },
-          weekEndDate: {
-            gte: thirtyDaysAgo // Ensure overlap
-          }
+          // Week bounds are calendar dates: only the week that holds today is current.
+          weekStartDate: { lte: today },
+          weekEndDate: { gte: today }
         },
-        orderBy: { weekStartDate: 'desc' },
+        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
         select: {
           totalTSS: true,
           planJson: true
@@ -663,7 +665,7 @@ export async function runGenerateAthleteProfile(
     ])
     const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, todayEnd)
 
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, timezone)
 
     logger.log('Data fetched', {
       workoutsWithAI: recentWorkouts.length,
@@ -695,7 +697,7 @@ export async function runGenerateAthleteProfile(
 
     // Build workout insights from AI analysis
     const workoutInsights = recentWorkouts
-      .filter((w) => w.aiAnalysisJson)
+      .filter((w) => w.aiAnalysisJson && !isAnalysisOutdated(w))
       .map((w) => {
         const analysis = w.aiAnalysisJson as any
         return `${formatUserDate(w.date, timezone)}: ${w.title} - ${analysis.quick_take || analysis.executive_summary || 'Analysis available'}`
@@ -720,7 +722,10 @@ Average HRV (rMSSD): ${avgHRV ? avgHRV.toFixed(0) + ' ms' : 'N/A'}
 Average HRV (SDNN): ${avgHRVSdnn ? avgHRVSdnn.toFixed(0) + ' ms' : 'N/A'}
 Recent sleep: ${recentWellness
       .slice(0, 7)
-      .map((w) => `${w.sleepHours?.toFixed(1) || 'N/A'}h`)
+      .map((w) => {
+        const hours = w.sleepHours ?? (w.sleepSecs != null ? w.sleepSecs / 3600 : null)
+        return `${hours?.toFixed(1) || 'N/A'}h`
+      })
       .join(', ')}`
 
     // Planned days have a row with goals but no intake.
@@ -773,6 +778,12 @@ Recent sleep: ${recentWellness
       })
       .join('\n\n')
 
+    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+      weight: user?.weight,
+      weightSourceMode: user?.weightSourceMode,
+      weightUnits: user?.weightUnits
+    })
+
     // Build goals summary
     const goalsSummary =
       activeGoals.length > 0
@@ -789,12 +800,16 @@ Recent sleep: ${recentWellness
               if (g.description) goalInfo += `\n  Description: ${g.description}`
               if (g.metric && g.targetValue) {
                 goalInfo += `\n  Target: ${g.metric} = ${g.targetValue}`
-                if (g.currentValue)
-                  goalInfo += ` (Current: ${g.currentValue}, Start: ${g.startValue || 'N/A'})`
+                const currentValue = resolveGoalCurrentValue(g, {
+                  weight: effectiveWeight.value,
+                  ftp: user?.ftp
+                })
+                if (currentValue)
+                  goalInfo += ` (Current: ${currentValue}, Start: ${g.startValue || 'N/A'})`
               }
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
-                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
+                goalInfo += `\n  Event: ${raceTypesOfGoal(g).join(', ') || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
               goalInfo += describeGoalRaces(g, '\n  ', timezone)
               const goalContext = goalContextText(g)
               if (goalContext) goalInfo += `\n  Context: ${goalContext}`
@@ -854,11 +869,6 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       currentTSB: trainingContext.loadTrend.currentTSB,
       hasZoneData: !!trainingContext.hrZoneDistribution,
       hasCurrentPlan: !!currentPlan
-    })
-    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
-      weight: user?.weight,
-      weightSourceMode: user?.weightSourceMode,
-      weightUnits: user?.weightUnits
     })
 
     // Build comprehensive prompt

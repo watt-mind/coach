@@ -1,4 +1,4 @@
-name: Build and Deploy to Dokploy
+name: Build and Deploy
 
 on:
   push:
@@ -115,12 +115,15 @@ jobs:
           # failed cache upload must not fail an otherwise good image push.
           cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache,mode=max,compression=zstd,ignore-error=true
 
+  # Releases through Dokploy. `develop` has moved to the Compose host (release-vm below);
+  # `master` follows once the repository variable AZURE_VM_PROD_DEPLOY_ENABLED is `true`.
   release:
     name: Build and Deploy
     needs: [ci, build]
     # The other actions use images that exist already, so they skip CI and the build.
     if: >-
-      !cancelled() && (
+      !cancelled() &&
+      github.ref == 'refs/heads/master' && vars.AZURE_VM_PROD_DEPLOY_ENABLED != 'true' && (
         (needs.ci.result == 'success' && needs.build.result == 'success') ||
         (github.event_name == 'workflow_dispatch' && inputs.action != 'release')
       )
@@ -303,12 +306,142 @@ jobs:
               ;;
           esac
 
+  # Releases to a Docker Compose host over SSH (docs/04-guides/deployment.md). The runner is
+  # GitHub-hosted, so it joins the private network first. The key may only run deploy.sh there.
+  release-vm:
+    name: Deploy to the Compose host
+    needs: [ci, build]
+    if: >-
+      !cancelled() &&
+      (github.ref != 'refs/heads/master' || vars.AZURE_VM_PROD_DEPLOY_ENABLED == 'true') && (
+        (needs.ci.result == 'success' && needs.build.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.action != 'release')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: release-${{ github.ref }}${{ inputs.action == 'status' && format('-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    environment: ${{ github.ref == 'refs/heads/master' && 'production' || 'staging' }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'release' }}
+      # Set for the environment to run the public smoke test after a release. Only for a
+      # site the runner can open.
+      VM_SITE_URL: ${{ vars.VM_SITE_URL }}
+
+    steps:
+      - name: Check the settings
+        env:
+          TS_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          SSH_KEY: ${{ secrets.VM_DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.VM_DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.VM_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          case "${ACTION}" in
+            release | rollback | status) ;;
+            *) echo "::error::The action ${ACTION} only exists for Dokploy." && exit 1 ;;
+          esac
+          for name in TS_CLIENT_ID TS_SECRET SSH_KEY SSH_HOST KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::A secret is missing (${name}). See docs/04-guides/deployment.md."
+              exit 1
+            fi
+          done
+
+      - name: Join the private network
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: ${{ inputs.action || 'release' }} on the host
+        id: vm
+        env:
+          SSH_KEY: ${{ secrets.VM_DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.VM_DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.VM_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          DIR="${RUNNER_TEMP}/ssh"
+          install -m 700 -d "${DIR}"
+          (umask 077 && printf '%s\n' "${SSH_KEY}" > "${DIR}/key")
+          printf '%s\n' "${KNOWN_HOSTS}" > "${DIR}/known_hosts"
+          COMMAND="${ACTION}"
+          if [ "${ACTION}" = "release" ]; then
+            COMMAND="release sha-${GITHUB_SHA}"
+          fi
+          status=0
+          ssh -i "${DIR}/key" -p 2222 \
+            -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="${DIR}/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "hdkiller@${SSH_HOST}" "${COMMAND}" | tee "${DIR}/out" || status=$?
+          rm -f "${DIR}/key"
+          grep -E '^(commit|previous)=[0-9a-f]{40}$' "${DIR}/out" >> "${GITHUB_OUTPUT}" || true
+          exit "${status}"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.vm.outputs.commit != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Named tags survive the weekly image clean-up.
+      - name: Tag the active and the previous image
+        if: steps.vm.outputs.commit != ''
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          BRANCH_TAG: ${{ github.ref_name }}
+          IS_MASTER: ${{ github.ref == 'refs/heads/master' }}
+          COMMIT: ${{ steps.vm.outputs.commit }}
+          PREVIOUS: ${{ steps.vm.outputs.previous }}
+        run: |
+          set -euo pipefail
+          TAGS=(-t "${IMAGE}:${BRANCH_TAG}-active" -t "${IMAGE}:${BRANCH_TAG}")
+          if [ "${IS_MASTER}" = "true" ]; then
+            TAGS+=(-t "${IMAGE}:latest")
+          fi
+          docker buildx imagetools create "${TAGS[@]}" "${IMAGE}:sha-${COMMIT}"
+          if [ -n "${PREVIOUS}" ]; then
+            docker buildx imagetools create -t "${IMAGE}:${BRANCH_TAG}-previous" "${IMAGE}:sha-${PREVIOUS}" ||
+              echo "::warning::The previous image is gone, so a rollback needs a new build."
+          fi
+
+      - name: Checkout code
+        if: env.VM_SITE_URL != '' && env.ACTION == 'release'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        if: env.VM_SITE_URL != '' && env.ACTION == 'release'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Smoke test
+        if: env.VM_SITE_URL != '' && env.ACTION == 'release'
+        run: |
+          if ! node scripts/deploy/smoke.ts "${VM_SITE_URL}"; then
+            echo "::error::Visitors already get this version. To go back, run this workflow with the action rollback."
+            exit 1
+          fi
+
   github-release:
     name: GitHub release
-    needs: [release]
-    # `needs` must succeed, so only a version that serves visitors gets one. A failure
-    # here says nothing about the deployment, so it does not turn the run red.
-    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.action == 'release')
+    needs: [release, release-vm]
+    # One of the two release jobs must succeed, so only a version that serves visitors gets
+    # one. A failure here says nothing about the deployment, so it does not turn the run red.
+    if: >-
+      !cancelled() && (needs.release.result == 'success' || needs.release-vm.result == 'success') &&
+      github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.action == 'release')
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -333,10 +466,10 @@ jobs:
 
   notify:
     name: Notify
-    needs: [ci, build, release]
+    needs: [ci, build, release, release-vm]
     # Reports build and release outcomes. A CI-only failure skips the release
     # and was never notified before either, so it stays quiet here too.
-    if: always() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (needs.build.result == 'failure' || needs.release.result != 'skipped')
+    if: always() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (needs.build.result == 'failure' || needs.release.result != 'skipped' || needs.release-vm.result != 'skipped')
     # GitHub-hosted like the rest (CW-1035). Hosted runners start in seconds, so
     # this 5 s job no longer risks holding the `cancel-in-progress: false`
     # concurrency group and delaying the branch's next deploy (CW-918).
@@ -345,7 +478,7 @@ jobs:
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-      DEPLOY_STATUS: ${{ (needs.build.result == 'success' && needs.release.result == 'success') && 'success' || 'failure' }}
+      DEPLOY_STATUS: ${{ (needs.build.result == 'success' && (needs.release.result == 'success' || needs.release-vm.result == 'success')) && 'success' || 'failure' }}
     steps:
       - name: Discord Notification
         uses: sarisia/actions-status-discord@eb045afee445dc055c18d3d90bd0f244fd062708 # v1

@@ -14,7 +14,9 @@ const replanSchema = z.object({
       recoveryWeekIndex: z.number().int().nullable().optional(),
       progressionLogic: z.string().nullable().optional()
     })
-  )
+  ),
+  // The blocks as they were when the editor was opened. Older clients leave it out.
+  baseBlocks: z.array(z.object({ id: z.string(), updatedAt: z.string().datetime() })).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -28,10 +30,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const { blocks: newBlockConfigs } = validation.data
+  const { blocks: newBlockConfigs, baseBlocks } = validation.data
 
   try {
-    return await planService.replanStructure(user.id, planId!, newBlockConfigs)
+    return await planService.replanStructure(user.id, planId!, newBlockConfigs, baseBlocks)
   } catch (error: any) {
     throw createError({ statusCode: error.statusCode || 400, message: error.message })
   }

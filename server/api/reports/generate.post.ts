@@ -10,8 +10,10 @@ import {
   getUserTimezone,
   isValidCalendarDate
 } from '../../utils/date'
-import { hasReportData } from '../../utils/report-data'
+import { hasReportData, hasTemplateData } from '../../utils/report-data'
+import { withCurrentDefinition } from '../../utils/report-template'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { createReportWithinAllowance } from '../../utils/quotas/report-allowance'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
 defineRouteMeta({
@@ -110,13 +112,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  let template = null
   if (resolvedTemplateId) {
-    const template = await prisma.reportTemplate.findFirst({
+    template = await prisma.reportTemplate.findFirst({
       where: {
         id: resolvedTemplateId,
         OR: [{ isSystem: true }, { userId }]
       },
-      select: { id: true }
+      select: { id: true, isSystem: true, inputConfig: true, outputConfig: true }
     })
     if (!template) {
       throw createError({
@@ -128,12 +131,9 @@ export default defineEventHandler(async (event) => {
 
   // A custom report without a template logs its usage under its own operation.
   const isCustomReport = !resolvedTemplateId && reportType === 'CUSTOM'
-  await assertQuotaAllowed(
-    userId,
-    isCustomReport ? 'custom_report_generation' : 'unified_report_generation',
-    'Report quota exceeded. Please wait or upgrade your plan.',
-    event
-  )
+  const quotaOperation = isCustomReport ? 'custom_report_generation' : 'unified_report_generation'
+  const quotaMessage = 'Report quota exceeded. Please wait or upgrade your plan.'
+  await assertQuotaAllowed(userId, quotaOperation, quotaMessage, event)
 
   // If it's a CUSTOM report without a templateId, we still use the legacy custom flow for now
   // OR we can create a system template for CUSTOM if it doesn't exist.
@@ -176,22 +176,27 @@ export default defineEventHandler(async (event) => {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   }
 
-  // Reports without a template read one or two kinds of records. Without any there is nothing to
-  // write about, so the athlete is told now instead of finding a failed report later.
-  if (!resolvedTemplateId) {
-    const hasData = await hasReportData(userId, timezone, {
-      ...(isCustomReport
-        ? reportConfig
-        : { dataType: reportType.endsWith('_NUTRITION') ? 'nutrition' : 'workouts' }),
-      dateRangeStart,
-      dateRangeEnd
-    })
-    if (!hasData) {
-      throw createError({
-        statusCode: 400,
-        message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+  // Without any records there is nothing to write about, so the athlete is told now instead of
+  // finding a failed report later.
+  const hasData = template
+    ? await hasTemplateData(
+        userId,
+        timezone,
+        withCurrentDefinition(template).inputConfig,
+        dateRangeEnd
+      )
+    : await hasReportData(userId, timezone, {
+        ...(isCustomReport
+          ? reportConfig
+          : { dataType: reportType.endsWith('_NUTRITION') ? 'nutrition' : 'workouts' }),
+        dateRangeStart,
+        dateRangeEnd
       })
-    }
+  if (!hasData) {
+    throw createError({
+      statusCode: 400,
+      message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+    })
   }
 
   // Create report record
@@ -208,9 +213,9 @@ export default defineEventHandler(async (event) => {
     reportData.analysisJson = { _customConfig: reportConfig }
   }
 
-  const report = await prisma.report.create({
-    data: reportData
-  })
+  const report = await createReportWithinAllowance(reportData, quotaOperation, (options) =>
+    assertQuotaAllowed(userId, quotaOperation, quotaMessage, event, options)
+  )
 
   try {
     // Trigger background job

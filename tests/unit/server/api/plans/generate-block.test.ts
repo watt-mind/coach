@@ -82,7 +82,23 @@ describe('POST /api/plans/generate-block (CW-1170)', () => {
     )
   })
 
-  it.each(['DRAFT', 'ACTIVE', 'COMPLETED'])('generates for a plan that is %s', async (status) => {
+  it.each([{ status: 'DRAFT' }, { status: 'ACTIVE', isTemplate: true }])(
+    'refuses a plan that is not on the calendar: %o',
+    async (plan) => {
+      getById.mockResolvedValue({
+        id: 'block-1',
+        weeks: [],
+        plan: { userId: 'user-1', blocks: [], ...plan }
+      })
+      await expect(generate({ body: { blockId: 'block-1' } })).rejects.toMatchObject({
+        statusCode: 409
+      })
+      expect(checkQuota).not.toHaveBeenCalled()
+      expect(dispatchTask).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['ACTIVE', 'COMPLETED'])('generates for a plan that is %s', async (status) => {
     getById.mockResolvedValue({
       id: 'block-1',
       createdAt: created,

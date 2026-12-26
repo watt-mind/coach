@@ -8,7 +8,12 @@ import {
   type WorkoutStreamSeriesField
 } from '../../../utils/repositories/workoutStreamRepository'
 import { lttb } from '../../../utils/analytics/lttb'
-import { calculateVirtualStream, type VirtualField } from '../../../utils/analytics/virtual-streams'
+import {
+  calculateVirtualStream,
+  hasCrankTorque,
+  type VirtualField
+} from '../../../utils/analytics/virtual-streams'
+import { DEFAULT_W_PRIME } from '../../../utils/performance-metrics'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { lapSplitsForAthlete } from '../../../utils/pacing'
@@ -16,7 +21,8 @@ import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { formatUserDate } from '../../../utils/date'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
-import { findShownFtp } from '../../../utils/workout-ftp'
+import { findWorkoutFtp } from '../../../utils/workout-ftp'
+import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 const schema = z.object({
@@ -193,6 +199,7 @@ export default defineEventHandler(async (event) => {
       requiredSeries.add('heartrate')
     } else if (field === 'w_balance') {
       requiredSeries.add('watts')
+      requiredSeries.add('extrasMeta')
     }
   }
 
@@ -216,6 +223,7 @@ export default defineEventHandler(async (event) => {
         type: true,
         source: true,
         ftp: true,
+        wPrime: true,
         user: { select: { name: true, timezone: true } }
       }
     }
@@ -243,7 +251,7 @@ export default defineEventHandler(async (event) => {
   const rawStreams = {
     time: toNumberArray(workout.streams.time),
     distance: toNumberArray(workout.streams.distance),
-    watts: toNumberArray(workout.streams.watts),
+    watts: measuredPower(workout.streams),
     heartrate: toNumberArray(workout.streams.heartrate),
     cadence: toNumberArray(workout.streams.cadence),
     velocity: toNumberArray(workout.streams.velocity),
@@ -251,11 +259,10 @@ export default defineEventHandler(async (event) => {
     grade: toNumberArray(workout.streams.grade)
   }
 
-  const ftp = sportSettings
-    ? await findShownFtp(workoutRecord.userId, workoutRecord, sportSettings.ftp)
-    : null
+  // The one of the workout's day, not today's
+  const ftp = sportSettings ? await findWorkoutFtp(workoutRecord.userId, workoutRecord) : null
   const lthr = sportSettings?.lthr || null
-  const wPrime = sportSettings?.wPrime || 20000
+  const wPrime = workoutRecord.wPrime || sportSettings?.wPrime || DEFAULT_W_PRIME
 
   function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
@@ -269,6 +276,8 @@ export default defineEventHandler(async (event) => {
       }
       return values
     }
+
+    if (field === 'torque' && !hasCrankTorque(workout!.type)) return []
 
     return calculateVirtualStream(field as VirtualField, rawStreams, {
       ftp: ftp || undefined,
@@ -288,7 +297,7 @@ export default defineEventHandler(async (event) => {
       labels: [],
       datasets: [],
       unsupportedReason:
-        primarySeries?.field === 'w_balance' && !ftp && rawStreams.watts.some((w) => w > 0)
+        primarySeries?.field === 'w_balance' && !ftp && rawStreams.watts.some((w) => w! > 0)
           ? "Set an FTP to see the W' balance of this workout."
           : `No ${analysis.field} data was available for this workout.`
     }

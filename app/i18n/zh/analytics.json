@@ -478,7 +478,7 @@
   "preset_regression-line_name": "趋势线",
   "preset_regression-line_desc": "添加最佳拟合线以显示整体关系。",
   "preset_system-readiness-performance_name": "准备度与表现",
-  "preset_system-readiness-performance_desc": "对比当天准备度与实际表现或负荷。",
+  "preset_system-readiness-performance_desc": "对比当天准备度与实际表现。",
   "preset_system-sleep-recovery_name": "睡眠与恢复",
   "preset_system-sleep-recovery_desc": "看多睡是否真的带来更好的恢复。",
   "preset_system-wellness-load-correlation_name": "健康与负荷",
@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "功率/心率",
   "series_sleep_duration": "睡眠时长",
   "series_sleep_score": "睡眠评分",
+  "series_readiness": "准备度",
   "series_recovery_score": "恢复评分",
   "series_weight": "体重",
   "series_fitness_ctl": "体能 (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "训练区间",
   "preset_source_intervals": "训练间歇",
   "comparison_choose_workouts": "选择训练",
-  "builder_toast_field_required": "请为每个指标选择一个字段。"
+  "builder_toast_field_required": "请为每个指标选择一个字段。",
+  "browser_more_workouts": "显示 {total} 次训练中最新的 {shown} 次。缩小搜索或筛选范围可查找更早的训练。"
 }

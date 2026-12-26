@@ -8,6 +8,7 @@ import { prisma } from '../../utils/db'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 import { getUserAiSettings } from '../../utils/ai-user-settings'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
+import { LOGGED_INTAKE_WHERE } from '../../../shared/nutrition-intake'
 
 defineRouteMeta({
   openAPI: {
@@ -100,7 +101,8 @@ export default defineEventHandler(async (event) => {
 
   await assertQuotaAllowed(user.id, 'trend_explanation', AI_FEATURE_QUOTA_MESSAGE, event)
 
-  const startDate = getUserLocalDate(await getUserTimezone(user.id))
+  const today = getUserLocalDate(await getUserTimezone(user.id))
+  const startDate = new Date(today)
   startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
 
   const aiSettings = await getUserAiSettings(user.id)
@@ -108,6 +110,8 @@ export default defineEventHandler(async (event) => {
   // Get recent nutrition entries
   const nutrition = await nutritionRepository.getForUser(user.id, {
     startDate,
+    endDate: today,
+    where: LOGGED_INTAKE_WHERE,
     select: {
       date: true,
       calories: true,

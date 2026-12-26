@@ -397,6 +397,7 @@
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { isPlannedNote } from '~~/shared/planned-note'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
@@ -500,7 +501,8 @@
         (sum: number, block: any) =>
           sum +
           (block.weeks?.reduce(
-            (weekSum: number, week: any) => weekSum + (week.workouts?.length || 0),
+            (weekSum: number, week: any) =>
+              weekSum + (week.workouts || []).filter((w: any) => !isPlannedNote(w)).length,
             0
           ) || 0),
         0

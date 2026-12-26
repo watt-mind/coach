@@ -1,13 +1,16 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { publishActivityEvent } from '../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { transferredPlanEdits } from '../../utils/workout-edits'
+import { discardResultsOfOldLoad } from '../../utils/workout-analysis-result'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { findCorrectedLoad } from '../../utils/services/deduplicationService'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import { thresholdDetectionService } from '../../utils/services/thresholdDetectionService'
 
 defineRouteMeta({
   openAPI: {
@@ -97,7 +100,7 @@ export default defineEventHandler(async (event) => {
   // 3. Ensure primary is not marked as duplicate
 
   try {
-    const mergedDates = await prisma.$transaction(async (tx) => {
+    const { mergedDates, correctedLoad } = await prisma.$transaction(async (tx) => {
       // Read before the links change below, so that no side of an earlier merge is lost
       const copies = await findDuplicateGroup(tx, primaryWorkout.userId, [
         primaryWorkoutId,
@@ -168,20 +171,32 @@ export default defineEventHandler(async (event) => {
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
       // is now hidden.
       await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
-      return copies.map((w) => w.date)
+      return { mergedDates: copies.map((w) => w.date), correctedLoad }
     })
 
+    await discardResultsOfOldLoad(primaryWorkout, correctedLoad)
     await refreshCompletedDays(primaryWorkout.userId, mergedDates, 'WorkoutMerge')
 
     await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
     await queueUnsupportedRecords(primaryWorkout.userId, primaryWorkoutId)
+    await thresholdDetectionService.replaceHiddenRecommendations(
+      primaryWorkout.userId,
+      primaryWorkoutId
+    )
 
     // Recalculate stress scores for the user after the earliest workout date in the merge
     const earliestDate =
       primaryWorkout.date < secondaryWorkout.date ? primaryWorkout.date : secondaryWorkout.date
     await recalculateStressAfterDate((session.user as any).id, earliestDate)
+
+    await publishActivityEvent(primaryWorkout.userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: primaryWorkoutId,
+      reason: 'updated'
+    })
 
     return { success: true }
   } catch (error) {

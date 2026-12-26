@@ -31,8 +31,13 @@ async function requireOwnedGoalIds(
 }
 
 /** An event with an edit that Intervals.icu does not have yet. An import must leave it alone. */
-export function isUnpublishedEvent(event: { syncStatus?: string | null }) {
-  return event.syncStatus === 'PENDING' || event.syncStatus === 'FAILED'
+export function isUnpublishedEvent(event: { syncStatus?: string | null; source?: string | null }) {
+  return (
+    event.syncStatus === 'PENDING' ||
+    event.syncStatus === 'FAILED' ||
+    // Imported races edited without a connection used to be stored like this.
+    (event.syncStatus === 'LOCAL_ONLY' && event.source === 'intervals')
+  )
 }
 
 function isSameValue(stored: unknown, incoming: unknown) {
@@ -160,6 +165,18 @@ export const eventRepository = {
   },
 
   /**
+   * Gives events a new version when their goals change, so that a form with the old goals is
+   * refused. Call it before the goal is written: saving an event locks the two in this order.
+   */
+  async markGoalsChanged(ids: string[], userId: string, tx: Prisma.TransactionClient = prisma) {
+    if (ids.length === 0) return
+    await tx.event.updateMany({
+      where: { id: { in: ids }, userId },
+      data: { updatedAt: new Date() }
+    })
+  },
+
+  /**
    * Delete an event
    */
   async delete(id: string, userId: string, tx: Prisma.TransactionClient = prisma) {
@@ -191,16 +208,20 @@ export const eventRepository = {
   /**
    * Upsert an external event (from Intervals/Strava). An unpublished edit of the athlete stays, and
    * an import without news leaves the event untouched, so that `updatedAt` only tells of changes.
+   * With `seen`, the version from before the import's data was read, nothing is written to an event
+   * that was saved, created or deleted here since.
    */
   async upsertExternal(
     userId: string,
     source: string,
     externalId: string,
     data: any,
-    tx: Prisma.TransactionClient = prisma
+    tx: Prisma.TransactionClient = prisma,
+    seen?: { updatedAt: number | undefined }
   ) {
     const where = { userId_source_externalId: { userId, source, externalId } }
     const existing = await tx.event.findUnique({ where })
+    if (seen && existing?.updatedAt.getTime() !== seen.updatedAt) return existing
     if (!existing) {
       return tx.event.upsert({
         where,

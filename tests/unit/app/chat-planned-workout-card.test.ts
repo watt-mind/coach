@@ -163,4 +163,72 @@ describe('ChatPlannedWorkoutCard', () => {
     expect(live.size).toBe(0)
     wrapper.unmount()
   })
+
+  it('does not wait for steps after a rename (CW-1437)', async () => {
+    const live = trackIntervals()
+    const wrapper = mount(ChatPlannedWorkoutCard, {
+      props: {
+        toolName: 'update_planned_workout',
+        response: { success: true, workout_id: 'workout-1' },
+        args: { workout_id: 'workout-1', title: 'Easy ride' }
+      },
+      global: { stubs }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(live.size).toBe(0)
+    expect(wrapper.text()).not.toContain('Waiting')
+    wrapper.unmount()
+  })
+
+  it.each(['queued', 'pending'])(
+    'waits for steps that an update asked for: %s (CW-1437)',
+    async (structure_generation) => {
+      const live = trackIntervals()
+      const wrapper = mount(ChatPlannedWorkoutCard, {
+        props: {
+          toolName: 'update_planned_workout',
+          response: { success: true, workout_id: 'workout-1', structure_generation }
+        },
+        global: { stubs }
+      })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(live.size).toBe(1)
+      wrapper.unmount()
+    }
+  )
+
+  it('stops and says so when the run that makes the steps fails (CW-1437)', async () => {
+    const live = trackIntervals()
+    let status = 'EXECUTING'
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith('/api/runs/') ? { status } : { workout: { id: 'workout-1' } }
+    )
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(live.size).toBe(2)
+
+    status = 'FAILED'
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(live.size).toBe(0)
+    expect(wrapper.text()).toContain('failed')
+    expect(wrapper.text()).not.toContain('Waiting')
+    wrapper.unmount()
+  })
+
+  it('gives up two minutes after a run that ended without steps (CW-1437)', async () => {
+    const live = trackIntervals()
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith('/api/runs/') ? { status: 'COMPLETED' } : { workout: { id: 'workout-1' } }
+    )
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(live.size).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect(live.size).toBe(0)
+    wrapper.unmount()
+  })
 })

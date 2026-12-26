@@ -26,6 +26,8 @@ describe('parseQuantity', () => {
     ['1 1/2', 1.5],
     ['1½', 1.5],
     ['80', 80],
+    ['1,5', 1.5],
+    ['1.000', 1],
     [0.04, 0.04],
     ['1/0', null],
     ['two', null],
@@ -33,6 +35,17 @@ describe('parseQuantity', () => {
     [null, null]
   ])('reads %s', (value, expected) => {
     expect(parseQuantity(value)).toBe(expected)
+  })
+
+  it('reads a comma between thousands of a small unit', () => {
+    expect(parseQuantity('1,000', 'g')).toBe(1000)
+    expect(parseQuantity('1,250', 'l')).toBe(1.25)
+  })
+
+  it('reads a dot between thousands of a small unit (CW-1460)', () => {
+    expect(parseQuantity('1.000', 'g')).toBe(1000)
+    const half = { allocation: { ratio: 0.5 } }
+    expect(mealIngredientQuantity(half, { quantity: '1.000', unit: 'g' })).toBe(500)
   })
 
   it('takes a share of a fraction without losing small amounts', () => {

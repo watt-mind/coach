@@ -8,6 +8,8 @@ export type StrengthHistorySet = {
   rpe?: number | null
   performedAt?: Date | string | null
   setOrder?: number | null
+  exerciseOrder?: number | null
+  type?: string | null
 }
 
 export type StrengthIntensityReference = {
@@ -32,9 +34,10 @@ function normalizeExerciseName(value: unknown) {
     .trim()
 }
 
-export function weightToKg(weight: unknown, unit: unknown): number | null {
+/** Keeps the sign: the weight of an assisted exercise is negative. */
+export function convertWeightToKg(weight: unknown, unit: unknown): number | null {
   const value = Number(weight)
-  if (!Number.isFinite(value) || value <= 0) return null
+  if (!Number.isFinite(value)) return null
 
   const normalizedUnit = String(unit || '')
     .trim()
@@ -42,6 +45,12 @@ export function weightToKg(weight: unknown, unit: unknown): number | null {
   if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(normalizedUnit)) return value
   if (['lb', 'lbs', 'pound', 'pounds'].includes(normalizedUnit)) return value * KG_PER_LB
   return null
+}
+
+/** A load that counts for strength estimates, in kg. */
+export function weightToKg(weight: unknown, unit: unknown): number | null {
+  const value = convertWeightToKg(weight, unit)
+  return value !== null && value > 0 ? value : null
 }
 
 /**
@@ -97,11 +106,14 @@ export function buildStrengthIntensityReferences(
       sampleCount: number
       latestRpe: number | null
       latestTimestamp: number
+      latestExerciseOrder: number
       latestSetOrder: number
     }
   >()
 
   history.forEach((set, index) => {
+    // A warm-up says nothing about how hard the working sets were
+    if (String(set.type || '').toUpperCase() === 'WARMUP') return
     const key = normalizeExerciseName(set.exerciseName)
     const weightKg = weightToKg(set.weight, set.weightUnit)
     const reps = Number(set.reps)
@@ -117,6 +129,7 @@ export function buildStrengthIntensityReferences(
     const validRpe = Number.isFinite(rpe) && rpe >= 1 && rpe <= 10 ? rpe : null
     const parsedSetOrder = Number(set.setOrder)
     const setOrder = Number.isFinite(parsedSetOrder) ? parsedSetOrder : -1
+    const exerciseOrder = Number(set.exerciseOrder ?? -1)
     const current = grouped.get(key)
 
     if (!current) {
@@ -127,6 +140,7 @@ export function buildStrengthIntensityReferences(
         sampleCount: 1,
         latestRpe: validRpe,
         latestTimestamp: timestamp,
+        latestExerciseOrder: exerciseOrder,
         latestSetOrder: setOrder
       })
       return
@@ -137,11 +151,16 @@ export function buildStrengthIntensityReferences(
       current.bestRange = range
       current.bestMidpoint = midpoint
     }
+    // The same exercise can come twice in a workout, and each time counts its sets from 0
+    const laterInWorkout =
+      exerciseOrder > current.latestExerciseOrder ||
+      (exerciseOrder === current.latestExerciseOrder && setOrder > current.latestSetOrder)
     if (
       timestamp > current.latestTimestamp ||
-      (timestamp === current.latestTimestamp && setOrder > current.latestSetOrder)
+      (timestamp === current.latestTimestamp && laterInWorkout)
     ) {
       current.latestTimestamp = timestamp
+      current.latestExerciseOrder = exerciseOrder
       current.latestSetOrder = setOrder
       current.latestRpe = validRpe
     }
@@ -174,14 +193,21 @@ export async function loadStrengthIntensityReferences(
       weightUnit: true,
       rpe: true,
       order: true,
+      type: true,
       workoutExercise: {
         select: {
+          order: true,
           exercise: { select: { title: true } },
           workout: { select: { date: true } }
         }
       }
     },
-    orderBy: [{ workoutExercise: { workout: { date: 'desc' } } }, { order: 'desc' }, { id: 'asc' }],
+    orderBy: [
+      { workoutExercise: { workout: { date: 'desc' } } },
+      { workoutExercise: { order: 'desc' } },
+      { order: 'desc' },
+      { id: 'asc' }
+    ],
     take: 1000
   })
 
@@ -193,7 +219,9 @@ export async function loadStrengthIntensityReferences(
       weightUnit: set.weightUnit,
       rpe: set.rpe,
       performedAt: set.workoutExercise?.workout?.date,
-      setOrder: set.order
+      setOrder: set.order,
+      exerciseOrder: set.workoutExercise?.order,
+      type: set.type
     }))
   )
 }
@@ -250,6 +278,8 @@ export function applyStrengthIntensityTargets(
   const usePounds = String(preferredWeightUnits || '').toLowerCase() === 'pounds'
 
   for (const block of structuredWorkout.blocks) {
+    // The references are working weights, which are no load for a warm-up.
+    if (block?.type === 'warmup') continue
     for (const step of Array.isArray(block?.steps) ? block.steps : []) {
       const reference = referenceByName.get(normalizeExerciseName(step?.name))
       if (!reference || !Array.isArray(step?.setRows)) continue
@@ -262,6 +292,8 @@ export function applyStrengthIntensityTargets(
       )
       const hasConcreteUnit = existingLoadMode === 'weight_kg' || existingLoadMode === 'weight_lb'
       if (hasExplicitLoads && !hasConcreteUnit) continue
+      // A weight per side cannot be derived from a total weight.
+      if (existingLoadMode.startsWith('weight_per_side')) continue
       const stepUsesPounds = hasConcreteUnit ? existingLoadMode === 'weight_lb' : usePounds
 
       let filledAnyLoad = false

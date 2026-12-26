@@ -50,6 +50,8 @@ import { userReportsQueue } from './queues'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
+import { PLAN_SPORTS } from '../shared/plan-sports'
+import { raceTypesOfGoal } from '../shared/race-types'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -71,6 +73,7 @@ import {
   getHydrationLabel,
   getInjuryLabel,
   evaluateFitbitRecoveryAlert,
+  hasFitbitHrv,
   getCanonicalWellnessStress
 } from '../server/utils/wellness'
 import {
@@ -96,7 +99,9 @@ import {
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
-import { sportProfileTypes } from '../shared/ski-types'
+import { findSportProfile } from '../shared/sport-family'
+import { findShownFtp } from '../server/utils/workout-ftp'
+import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -156,7 +161,12 @@ const recommendationSchema = {
       properties: {
         action: { type: 'string' },
         new_title: { type: 'string' },
-        new_type: { type: 'string', enum: ['Ride', 'Run', 'Gym', 'Swim', 'Rest'] },
+        new_type: {
+          type: 'string',
+          description:
+            'The sport of the session. Keep that of the planned workout unless the change is about it.',
+          enum: [...PLAN_SPORTS, 'Rest']
+        },
         new_tss: { type: 'number' },
         new_duration_min: { type: 'number' },
         zone_adjustments: { type: 'string' },
@@ -315,7 +325,7 @@ export async function runRecommendTodayActivity(
 
     const userTimezone = user?.timezone || 'UTC'
     const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, userTimezone)
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
       weight: user?.weight,
       weightSourceMode: user?.weightSourceMode,
@@ -399,7 +409,8 @@ export async function runRecommendTodayActivity(
           date: today,
           ...OPEN_PLANNED_WORKOUT_WHERE
         },
-        orderBy: { tss: 'desc' } // Prioritize hardest workout
+        // Prioritize hardest workout; one without a load is not known to be hard.
+        orderBy: { tss: { sort: 'desc', nulls: 'last' } }
       }),
 
       // Today's recovery metrics from Wellness table (WHOOP, Intervals.icu, etc.)
@@ -443,7 +454,8 @@ export async function runRecommendTodayActivity(
           description: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: { where: { userId }, select: { subType: true, date: true, endDate: true } }
         }
       }),
 
@@ -517,12 +529,11 @@ export async function runRecommendTodayActivity(
       wellnessRepository.getForUser(userId, {
         startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
         endDate: today,
-        where: {
-          lastSource: 'fitbit'
-        },
         select: {
           date: true,
-          hrv: true
+          hrv: true,
+          lastSource: true,
+          history: true
         },
         orderBy: { date: 'desc' }
       }),
@@ -542,6 +553,7 @@ export async function runRecommendTodayActivity(
       userTimezone,
       today
     )
+    const goalRaceTypes = activeGoals.flatMap(raceTypesOfGoal)
 
     // Identify primary workout for linking (DB only allows 1:1) and logic fallback
     const primaryPlannedWorkout = plannedWorkouts[0] || null
@@ -774,40 +786,21 @@ ${projectedMetrics
 `
     }
 
-    // Build zone definitions based on today's activity type
+    // Build zone definitions for the sport of each of today's sessions
     let zoneDefinitions = ''
-    let activeProfile = sportSettings.find((s: any) => s.isDefault)
-    if (primaryPlannedWorkout?.type) {
-      const matchingTypes = sportProfileTypes(primaryPlannedWorkout.type)
-      const match = sportSettings.find(
-        (s: any) => !s.isDefault && s.types.some((type: string) => matchingTypes.includes(type))
-      )
-      if (match) activeProfile = match
-    }
-
-    if (activeProfile) {
-      zoneDefinitions += `**Applicable Zones for ${primaryPlannedWorkout?.type || 'Today'} (Profile: ${activeProfile.name}):**\n`
-
-      if (activeProfile.hrZones && Array.isArray(activeProfile.hrZones)) {
-        zoneDefinitions += '*Heart Rate Zones:*\n'
-        activeProfile.hrZones.forEach((z: any) => {
-          zoneDefinitions += `- ${z.name}: ${z.min}-${z.max} bpm\n`
-        })
-      }
-
-      if (activeProfile.powerZones && Array.isArray(activeProfile.powerZones)) {
-        zoneDefinitions += '*Power Zones:*\n'
-        activeProfile.powerZones.forEach((z: any) => {
-          zoneDefinitions += `- ${z.name}: ${z.min}-${z.max} Watts\n`
-        })
-      }
-
-      if (activeProfile.lthr) {
-        zoneDefinitions += `\n**Reference LTHR:** ${activeProfile.lthr} bpm\n`
-      }
-      if (activeProfile.ftp) {
-        zoneDefinitions += `**Reference FTP:** ${activeProfile.ftp} Watts\n`
-      }
+    const todayTypes = [...new Set(plannedWorkouts.map((w) => w.type).filter(Boolean))]
+    for (const type of todayTypes.length > 0 ? todayTypes : [null]) {
+      const profile: any = findSportProfile<any>(sportSettings, type)
+      if (!profile) continue
+      const general = profile.ftp || user?.ftp
+      const ftp = type ? await findShownFtp(userId, { date: today, type }, general) : profile.ftp
+      zoneDefinitions += `**Applicable Zones for ${type || 'Today'} (Profile: ${profile.name}):**\n`
+      zoneDefinitions += formatSportZones(profile, {
+        type,
+        ftp,
+        distanceUnits: user?.distanceUnits
+      })
+      zoneDefinitions += '\n'
     }
 
     // Build Wellness Analysis Context
@@ -818,16 +811,18 @@ ${projectedMetrics
 TODAY'S WELLNESS ANALYSIS (AI Generated):
 - Status: ${analysis.status ? analysis.status.toUpperCase() : 'Unknown'}
 - Summary: ${analysis.executive_summary || 'N/A'}
-${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description} (${r.priority})`).join('\n') : ''}
+${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description}${r.type ? ` (${r.type})` : ''}`).join('\n') : ''}
 `
     }
 
     const priorHrvValues = recentWellness
-      .filter((metric) => metric.date.getTime() < today.getTime())
+      .filter((metric) => metric.date.getTime() < today.getTime() && hasFitbitHrv(metric))
       .map((metric) => metric.hrv)
 
     const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
       lastSource: enrichedTodayMetric?.lastSource,
+      history: enrichedTodayMetric?.history,
+      rawJson: enrichedTodayMetric?.rawJson,
       hrv: enrichedTodayMetric?.hrv,
       sleepHours: enrichedTodayMetric?.sleepHours,
       sleepQuality: enrichedTodayMetric?.sleepQuality,
@@ -1100,7 +1095,7 @@ Absorption Profile Matrix for your guidance:
 Include this advice in your reasoning.${
       upcomingEvents.some((e) => e.subType === 'Social Ride') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('social ride')) ||
-      activeGoals.some((g) => g.eventType === 'Social Ride')
+      goalRaceTypes.includes('Social Ride')
         ? '\n\n**Social Ride**: Prioritize "Mental Freshness" and "Aerobic Base" over "Intensity". Recommend low-intensity, community-focused rides.'
         : ''
     }${
@@ -1110,31 +1105,31 @@ Include this advice in your reasoning.${
           w.title?.toLowerCase().includes('cyclotour') ||
           w.title?.toLowerCase().includes('toertocht')
       ) ||
-      activeGoals.some((g) => g.eventType === 'Cyclotour')
+      goalRaceTypes.includes('Cyclotour')
         ? '\n\n**Cyclotour (Toertocht)**: Treat these as "Priority B or C" events. They require a mini-taper (2-3 days leading up) and a focused fueling plan due to their long duration, even if they aren\'t competitive races.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Criterium') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('criterium')) ||
-      activeGoals.some((g) => g.eventType === 'Criterium')
+      goalRaceTypes.includes('Criterium')
         ? '\n\n**Criterium**: Prioritize anaerobic capacity, high-intensity intervals (VO2 Max), and repeated sprint efforts. Focus on repeatability.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Time Trial') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('time trial')) ||
-      activeGoals.some((g) => g.eventType === 'Time Trial')
+      goalRaceTypes.includes('Time Trial')
         ? '\n\n**Time Trial**: Focus on sustained threshold power (FTP), steady-state intervals, and pacing discipline.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Road Race') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('road race')) ||
-      activeGoals.some((g) => g.eventType === 'Road Race')
+      goalRaceTypes.includes('Road Race')
         ? '\n\n**Road Race**: Emphasize aerobic volume, sweet spot endurance, and the ability to handle repeatable surges.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Gran Fondo') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('gran fondo')) ||
-      activeGoals.some((g) => g.eventType === 'Gran Fondo')
+      goalRaceTypes.includes('Gran Fondo')
         ? '\n\n**Gran Fondo**: Prioritize muscular endurance (low cadence work), long climbs, and overall aerobic durability.'
         : ''
     }

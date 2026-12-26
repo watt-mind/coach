@@ -209,9 +209,8 @@ function formatStrength(structure: any): string[] {
     ]
       .filter(Boolean)
       .join(' '),
-    ...formatStrengthWorkoutText({ blocks: [block] })
-      .split('\n')
-      .filter(Boolean)
+    // The block is named above, so only its exercises are written here.
+    ...formatStrengthWorkoutText({ exercises: block.steps }).split('\n').filter(Boolean)
   ])
 }
 

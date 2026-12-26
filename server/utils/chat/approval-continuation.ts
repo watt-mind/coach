@@ -5,6 +5,8 @@ import { CHAT_TOOL_EXECUTION_STATUS, CHAT_TURN_STATUS, isMutatingChatTool } from
 const CANCELLED_DRAFT_MESSAGE =
   'This draft was cancelled by a later message. Ask for it again if you still need it.'
 
+const REPLACED_DRAFT_MESSAGE = 'This draft was replaced by a newer one. Use the newer draft.'
+
 function getMessageParts(message: any): any[] {
   if (Array.isArray(message?.parts)) return message.parts
   if (Array.isArray(message?.content)) return message.content
@@ -79,6 +81,23 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
   }
 
   return null
+}
+
+/**
+ * Whether a saved answer to an approval was never carried out: the request that saved it ended
+ * before it could create the turn.
+ */
+export function isUnansweredApprovalResponse(
+  message: { turnId?: string | null; metadata?: unknown },
+  approvalId: string
+) {
+  const parts = (message.metadata as any)?.toolResponse
+  return (
+    !message.turnId &&
+    Array.isArray(parts) &&
+    parts.some((part: any) => approvalResponseMatchesId(part, approvalId)) &&
+    !parts.some((part: any) => part?.type === 'tool-result')
+  )
 }
 
 export async function resolveApprovalOriginLineageId(
@@ -210,6 +229,41 @@ export async function denyCancelledApproval(roomId: string, messages: any[]) {
   ]
 }
 
+/**
+ * Whether the answer to a refused approval prepared an action again. Approving the refused one as
+ * well would make the change twice.
+ */
+async function wasDraftReplaced(roomId: string, approvalId: string) {
+  const answers = await prisma.chatMessage.findMany({
+    where: { roomId, senderId: 'system_tool' },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { turnId: true, metadata: true }
+  })
+  const turnIds = answers.flatMap(({ turnId, metadata }) => {
+    const parts = (metadata as Record<string, any> | null)?.toolResponse
+    const isRefused =
+      Array.isArray(parts) &&
+      parts.some(
+        (part: any) =>
+          part?.type === 'tool-result' &&
+          part.toolCallId === approvalId &&
+          getToolResultError(part.result)
+      )
+    return isRefused && turnId ? [turnId] : []
+  })
+  if (turnIds.length === 0) return false
+
+  const replies = await prisma.chatMessage.findMany({
+    where: { roomId, senderId: 'ai_agent', turnId: { in: turnIds } },
+    select: { metadata: true }
+  })
+  return replies.some(({ metadata }) => {
+    const pending = (metadata as Record<string, any> | null)?.pendingApprovals
+    return Array.isArray(pending) && pending.length > 0
+  })
+}
+
 export async function buildCanonicalApprovalResponse(input: {
   roomId: string
   approvalId: string
@@ -229,6 +283,13 @@ export async function buildCanonicalApprovalResponse(input: {
     throw createError({
       statusCode: 409,
       message: CANCELLED_DRAFT_MESSAGE
+    })
+  }
+
+  if (input.approved && (await wasDraftReplaced(input.roomId, input.approvalId))) {
+    throw createError({
+      statusCode: 409,
+      message: REPLACED_DRAFT_MESSAGE
     })
   }
 

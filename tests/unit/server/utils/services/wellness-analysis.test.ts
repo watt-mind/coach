@@ -568,3 +568,47 @@ describe('analyzeWellness publication of superseded runs', () => {
     expect(prismaWellnessUpdate).not.toHaveBeenCalled()
   })
 })
+
+describe('analyzeWellness missing measurements', () => {
+  it('calls them N/A instead of null or zero', async () => {
+    vi.clearAllMocks()
+    checkQuotaMock.mockResolvedValue(undefined)
+    prismaWellnessFindUnique.mockResolvedValue({
+      id: 'wellness-1',
+      date: new Date('2026-03-09T00:00:00.000Z'),
+      readiness: 8
+    })
+    historyMock.mockResolvedValueOnce([])
+    generateStructuredAnalysisMock.mockResolvedValue({})
+    const { analyzeWellness } =
+      await import('../../../../../server/utils/services/wellness-analysis')
+
+    await analyzeWellness('wellness-1', 'user-1')
+
+    const prompt = generateStructuredAnalysisMock.mock.calls[0]![0]
+    expect(prompt).not.toMatch(/null|undefined/)
+    expect(prompt).toContain('Recovery Score: N/A')
+    expect(prompt).toContain('Average HRV (rMSSD): N/A')
+    expect(prompt).toContain('Average Sleep: N/A')
+  })
+
+  it('averages 30 days with today among them, and lists the last five days alone', async () => {
+    const { analyzeWellness } =
+      await import('../../../../../server/utils/services/wellness-analysis')
+    historyMock.mockResolvedValue([
+      { date: new Date('2026-02-08T00:00:00.000Z'), hrv: 100 },
+      { date: new Date('2026-03-09T00:00:00.000Z'), hrv: 40 }
+    ])
+
+    await analyzeWellness('wellness-1', 'user-1')
+
+    expect(historyMock).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date('2026-02-08T00:00:00.000Z') })
+    )
+    const prompt = generateStructuredAnalysisMock.mock.lastCall![0]
+    const recent = prompt.split('RECENT DAILY HISTORY')[1].split('30-DAY AVERAGES')[0]
+    expect(recent).toContain('2026-03-09')
+    expect(recent).not.toContain('2026-02-08')
+  })
+})

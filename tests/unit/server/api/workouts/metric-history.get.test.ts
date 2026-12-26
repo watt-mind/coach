@@ -42,6 +42,16 @@ beforeAll(() => {
   })
 })
 
+it('says how the cadence of each value was counted', async () => {
+  metricKey = 'Avg Cadence'
+  findMany.mockResolvedValue([{ ...workout, id: 'w-0', source: 'garmin', averageCadence: 110 }])
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+  expect(points[0]).toMatchObject({ cadenceScale: 1, value: 110 })
+  expect(periodPoints[0]).toMatchObject({ cadenceScale: 1, value: 110 })
+})
+
 it.each([
   ['Avg Cadence', 83],
   ['Average Cadence', 83],
@@ -56,7 +66,8 @@ it.each([
   ['Duration', 3000],
   ['Distance', 10000],
   ['Elevation', 120],
-  ['Average Pace', 250],
+  ['Average Pace', 300],
+  ['Average Speed', 10000 / 3000],
   ['Avg Temp', 22],
   ['Calories', 700],
   ['Work (kJ)', 650]
@@ -85,7 +96,7 @@ it('returns every activity of the period for the averages, also those that are n
 
   expect(points).toHaveLength(12)
   expect(periodPoints).toHaveLength(60)
-  expect(periodPoints[0]).toEqual({ date: rides[0]!.date, value: 83 })
+  expect(periodPoints[0]).toEqual({ date: rides[0]!.date, value: 83, cadenceScale: 2 })
 })
 
 it.each([
@@ -107,4 +118,20 @@ it.each([
     await import('../../../../../server/api/workouts/[id]/metric-history.get')
   const { points } = await (handler as any)({})
   expect(points.map((point: any) => point.value)).toEqual(values)
+})
+
+it('leaves a load measured as TRIMP out of the TSS history', async () => {
+  metricKey = 'TSS (Load)'
+  const trimpOnly = { ...workout, id: 'w-0', tss: null, trainingLoad: null, trimp: 100 }
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => workout,
+      findMany: async () => [trimpOnly, { ...workout, id: 'w-2', tss: 50 }]
+    }
+  })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+  expect(points.map(({ value }: any) => value)).toEqual([50])
+  expect(periodPoints.map(({ value }: any) => value)).toEqual([50])
 })

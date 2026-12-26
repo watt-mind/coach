@@ -62,6 +62,7 @@ const {
   shouldRetryEmptyToolResponse,
   stripAssistantToolOutputsWhenCanonicalToolMessagesExist
 } = await import('./turn-executor')
+const { chatAnswerLocale } = await import('./answer-texts')
 const { chatTurnService } = await import('../services/chatTurnService')
 const { sendToUser } = await import('../ws-state')
 const { checkQuota } = await import('../quotas/engine')
@@ -482,6 +483,74 @@ describe('buildApprovedContinuationConfirmation', () => {
   })
 })
 
+describe('fixed answers in the language of the athlete', () => {
+  it.each([
+    [{ language: 'German', uiLanguage: 'en' }, 'de'],
+    [{ language: 'English', uiLanguage: 'hu' }, 'hu'],
+    [{ language: 'English', uiLanguage: 'en' }, 'en'],
+    [null, 'en']
+  ])('answers %j in %s', (user, locale) => {
+    expect(chatAnswerLocale(user)).toBe(locale)
+  })
+
+  it('confirms a change without the English text of the tool', () => {
+    expect(
+      buildApprovedContinuationConfirmation(
+        'update_wellness_event',
+        { message: 'Successfully updated wellness event.' },
+        'de'
+      )
+    ).toBe('Erledigt: Wellness-Ereignis aktualisieren.')
+  })
+
+  it('keeps names, values and the warning', () => {
+    const text = buildApprovedContinuationConfirmation(
+      'delete_nutrition_item',
+      { message: 'Removed.', totals: { calories: 1200, carbs: 150, protein: 60, fat: 40 } },
+      'de',
+      { item_name: 'Apfel' }
+    )
+    expect(text).toContain('(Apfel)')
+    expect(text).toContain('1200 kcal, 150 g Kohlenhydrate')
+    expect(
+      buildApprovedContinuationConfirmation(
+        'update_sport_settings',
+        { success: true, zones_not_moved: ['power'], warning: 'The power zones did NOT follow.' },
+        'de'
+      )
+    ).toContain('Einige Zonen')
+  })
+
+  it('says what is missing from an incomplete change', () => {
+    const confirm = (toolName: string, result: object, args?: object) =>
+      buildApprovedContinuationConfirmation(toolName, { success: true, ...result }, 'de', args)
+    const failed = 'Planned workout created, but structure generation failed to start.'
+    expect(
+      confirm('create_planned_workout', { structure_error: 'x', message: failed }, { title: 'Z2' })
+    ).toMatch(/^Erledigt: .+\(Z2\)\.\n\nPlanned workout created, but/)
+    const exists = { outcome: 'already_exists', message: 'Planned workout already exists.' }
+    expect(confirm('create_planned_workout', exists)).toBe('Planned workout already exists.')
+    const kept = { remaining_items: [{ id: 'w' }], message: 'Cleared the snacks. Kept: Water (w).' }
+    expect(confirm('delete_nutrition_item', kept, { meal_type: 'snacks' })).toContain('Water (w)')
+    expect(
+      confirm('delete_nutrition_item', kept, { meal_type: 'snacks', item_id: 'a' })
+    ).not.toContain('Kept')
+  })
+
+  it('never confirms a refused change or a job that only started', () => {
+    expect(
+      buildApprovedContinuationConfirmation(
+        'update_workout_notes',
+        { error: 'Workout not found' },
+        'de'
+      )
+    ).toMatch(/^Das hat nicht geklappt: .+ nicht gefunden\.?$/)
+    expect(
+      buildApprovedContinuationConfirmation('generate_report', { message: 'Started.' }, 'de')
+    ).toMatch(/^Gestartet: /)
+  })
+})
+
 describe('write repair prompt helpers', () => {
   it('hardcodes chat thinking settings for flash and pro tiers', () => {
     expect(getHardcodedChatProviderOptions('flash', 'gemini-2.5-flash')).toEqual({
@@ -599,6 +668,23 @@ describe('write repair prompt helpers', () => {
     expect(result).toContain('Duration: 60 min')
     expect(result).toContain('Échauffement progressif (10 min)')
     expect(result).toContain('Hold Z2 endurance.')
+  })
+
+  it('keeps the seconds of short steps in the planned-workout fallback', () => {
+    const steps = [
+      { name: 'Fast', durationSeconds: 90 },
+      { name: 'Rest', durationSeconds: 20 },
+      { name: 'Easy', durationSeconds: 600 }
+    ]
+    const result = buildEmptyResponseFallbackFromToolResults([
+      {
+        toolName: 'get_planned_workout_structure',
+        result: { success: true, title: 'Swim', structured_workout: { steps } }
+      }
+    ])
+    expect(result).toContain('- Fast (1:30)')
+    expect(result).toContain('- Rest (0:20)')
+    expect(result).toContain('- Easy (10 min)')
   })
 
   it('synthesizes a workout-analysis fallback from successful structured results', () => {
@@ -1021,6 +1107,44 @@ describe('executeChatTurn approval continuation', () => {
     expect(streamTextMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['approved again and refused again', true, 'The day is full.'],
+    ['declined', false, 'execution-denied']
+  ])(
+    'gives the model the new answer when a refused action is %s',
+    async (_name, approved, answer) => {
+      prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+      executeToolMock.mockResolvedValue({ error: 'The day is full.' })
+      const { messages } = (await prismaMock.chatTurn.findUnique()).metadata.request
+      messages.at(-1).parts[0].approved = approved
+      messages.splice(
+        2,
+        0,
+        {
+          id: 'tool-0',
+          role: 'tool',
+          parts: [
+            {
+              type: 'tool-result',
+              toolCallId: 'call_1',
+              toolName: 'delete_planned_workout',
+              result: { error: 'The time changed.' }
+            }
+          ]
+        },
+        { id: 'answer-0', role: 'assistant', parts: [{ type: 'text', text: 'It failed.' }] }
+      )
+
+      await executeChatTurn('turn-2', 'run-1').catch(() => null)
+
+      const prompt = streamTextMock.mock.calls[0]?.[0].messages
+      expect(prompt.at(-1).role).toBe('tool')
+      expect(JSON.stringify(prompt.at(-1))).toContain(answer)
+      expect(JSON.stringify(prompt)).not.toContain('The time changed.')
+      expect(JSON.stringify(prompt).match(/"type":"tool-call"/g)).toHaveLength(1)
+    }
+  )
+
   describe('without any chat allowance left', () => {
     const quotaError = Object.assign(new Error('Quota exceeded'), { statusCode: 429 })
 
@@ -1049,6 +1173,23 @@ describe('executeChatTurn approval continuation', () => {
 
       expect(executeToolMock).not.toHaveBeenCalled()
       expect(chatTurnService.tryStartExecution).not.toHaveBeenCalled()
+    })
+
+    it('completes a declined action without asking the model', async () => {
+      prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+      const turn = await prismaMock.chatTurn.findUnique()
+      turn.metadata.request.messages.at(-1).parts[0].approved = false
+
+      await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+
+      expect(executeToolMock).not.toHaveBeenCalled()
+      expect(streamTextMock).not.toHaveBeenCalled()
+      expect(chatTurnService.updateStatusIfOwned).toHaveBeenCalledWith(
+        'turn-2',
+        expect.anything(),
+        'COMPLETED',
+        expect.anything()
+      )
     })
 
     it('refuses a normal message', async () => {

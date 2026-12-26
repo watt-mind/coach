@@ -27,9 +27,9 @@ vi.mock('../../../../../server/utils/db', () => ({
       deleteMany: vi.fn(),
       upsert: vi.fn()
     },
-    syncQueue: { findMany: vi.fn(async () => []) },
+    syncQueue: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     calendarNote: { findMany: vi.fn() },
-    event: { findMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
+    event: { findMany: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
     goal: { findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn(), update: vi.fn() },
     workout: {
@@ -40,6 +40,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       delete: vi.fn()
     },
     workoutStream: { upsert: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -84,7 +85,8 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/repositories/calendarNoteRepository', () => ({
   calendarNoteRepository: {
     upsert: vi.fn(),
-    deleteExternal: vi.fn()
+    deleteExternal: vi.fn(),
+    findDeletedExternalIds: vi.fn(async () => new Set())
   }
 }))
 
@@ -252,6 +254,7 @@ describe('calendar reconciliation with skipExisting', () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
     vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
     vi.mocked(prisma.event.findMany)
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce(ids as any)
       .mockResolvedValue([])
     vi.mocked(prisma.syncQueue.findMany).mockResolvedValue([])
@@ -271,6 +274,8 @@ describe('calendar reconciliation with skipExisting', () => {
   ])(
     'preserves remote records and deletes only real orphans: %o',
     async ({ skipExisting, withNew }) => {
+      const raceVersion = new Date('2026-01-01')
+      vi.mocked(prisma.event.findUnique).mockResolvedValue({ updatedAt: raceVersion } as any)
       const remote = [
         { id: 101, type: 'Other' },
         { id: 102, type: 'Other' },
@@ -309,7 +314,7 @@ describe('calendar reconciliation with skipExisting', () => {
       vi.mocked(prisma.event.findMany).mockImplementation(
         (async (args: any) =>
           (args.where.externalId
-            ? [{ externalId: '104' }]
+            ? [{ externalId: '104', updatedAt: raceVersion }]
             : [
                 { externalId: '104' },
                 { externalId: '203' },

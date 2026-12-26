@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { IntervalsService } from '../../../../server/utils/services/intervalsService'
+import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
 import { processStravaWebhookEvent } from '../../../../server/utils/services/stravaService'
 import { WhoopService } from '../../../../server/utils/services/whoopService'
 
@@ -21,6 +22,10 @@ vi.mock('../../../../server/utils/db', () => {
   }
   const client: any = {
     $queryRaw: vi.fn(),
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     integration: { findFirst: vi.fn(async () => ({ id: 'integration' })) },
     personalBest: { findMany: vi.fn(async () => []) },
     workout: {
@@ -136,6 +141,22 @@ it.each(paths)(
       { id: 'copy', isDuplicate: false, duplicateOf: null, plannedWorkoutId: 'plan' }
     ])
     expect(db.plan.completed).toBe(true)
+  }
+)
+
+it.each(paths)(
+  'checks the copy shown in its place for records of its own (%s)',
+  async (source, remove) => {
+    const detect = vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    db.workouts = [
+      activity('w', { source, externalId: '123' }),
+      activity('copy', { isDuplicate: true, duplicateOf: 'w' })
+    ]
+
+    await remove()
+
+    expect(detect).toHaveBeenCalledExactlyOnceWith('copy')
+    detect.mockRestore()
   }
 )
 

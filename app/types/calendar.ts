@@ -44,6 +44,8 @@ export interface CalendarActivity {
   averageHr?: number | null // Average heart rate in BPM
   averageWatts?: number | null // Average power in Watts
   plannedWorkoutId?: string | null
+  /** Another activity completes the same planned workout. */
+  sharesPlan?: boolean
   trimp?: number
   trainingLoad?: number
   hrLoad?: number | null
@@ -60,6 +62,8 @@ export interface CalendarActivity {
   hasStreams?: boolean
 
   // Planned specific
+  /** An activity outside the loaded days completed it, and counts on its own day. */
+  isDoneElsewhere?: boolean
   plannedDuration?: number
   plannedDistance?: number
   plannedTss?: number
@@ -72,6 +76,7 @@ export interface CalendarActivity {
     distance?: number
     tss?: number
     type?: string
+    structuredWorkout?: any
   } | null
   structuredWorkout?: any | null
 

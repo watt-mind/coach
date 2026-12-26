@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getWeekSummary } from '../../../../app/composables/useWeekSummary'
+import { getWeekSummary, isWeekAhead } from '../../../../app/composables/useWeekSummary'
 
 describe('getWeekSummary', () => {
   it('counts the same load as the fitness chart for workouts without TSS', () => {
@@ -94,6 +94,39 @@ describe('getWeekSummary', () => {
       targetDistance: 0
     })
   })
+  it('names the sessions marked done without a recording', () => {
+    const session = { source: 'planned', status: 'completed_plan', plannedDuration: 3600 }
+    const activities = [
+      { ...session, id: 'gym', type: 'WeightTraining' },
+      { ...session, id: 'rest', type: 'Rest', plannedDuration: 0 },
+      { ...session, id: 'moved', type: 'Run', isDoneElsewhere: true }
+    ] as any
+    const summary = getWeekSummary([{ activities }])
+    expect(summary.duration).toBe(3600)
+    expect(summary.markedDone.map(({ id }) => id)).toEqual(['gym'])
+  })
+  it('counts only the target of a plan whose activity lies outside the loaded days', () => {
+    const activities = [
+      {
+        id: 'p',
+        source: 'planned',
+        status: 'completed_plan',
+        isDoneElsewhere: true,
+        plannedDuration: 3600,
+        plannedTss: 60,
+        plannedDistance: 25000
+      }
+    ] as any
+    expect(getWeekSummary([{ activities }])).toMatchObject({
+      targetDuration: 3600,
+      targetTss: 60,
+      targetDistance: 25000,
+      plannedDuration: 0,
+      duration: 0,
+      tss: 0,
+      distance: 0
+    })
+  })
   it('counts a plan that was marked done as planned and as done', () => {
     const activities = [
       {
@@ -139,5 +172,35 @@ describe('getWeekSummary', () => {
     const activities = [planned('planned'), planned('missed'), planned('skipped')] as any
 
     expect(getWeekSummary([{ activities }]).plannedTss).toBe(100)
+  })
+})
+
+it('does not add the recording to a week containing only its scheduled day', () => {
+  const plan = {
+    source: 'planned',
+    type: 'Ride',
+    status: 'completed_plan',
+    isDoneElsewhere: true,
+    plannedDuration: 3600,
+    plannedTss: 60
+  }
+  expect(getWeekSummary([{ activities: [plan] as any }])).toMatchObject({
+    tss: 0,
+    duration: 0,
+    targetTss: 60,
+    targetDuration: 3600
+  })
+})
+
+describe('isWeekAhead (CW-1455)', () => {
+  const activities = [
+    { source: 'planned', type: 'Run', plannedDuration: 3600, plannedTss: 60 }
+  ] as any[]
+
+  it('does not take a missed past week for one still to come', () => {
+    const summary = getWeekSummary([{ activities }])
+    expect(summary).toMatchObject({ hasCompleted: false, duration: 0, tss: 0, targetTss: 60 })
+    expect(isWeekAhead(summary, false)).toBe(true)
+    expect(isWeekAhead(summary, true)).toBe(false)
   })
 })

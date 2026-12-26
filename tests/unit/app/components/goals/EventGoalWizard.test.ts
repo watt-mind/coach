@@ -536,6 +536,46 @@ describe('EventGoalWizard', () => {
       expect(wrapper.text()).toContain('A race')
     })
 
+    const sentPatch = () =>
+      fetchMock.mock.calls.find((call) => call[1]?.method === 'PATCH')![1].body
+    async function edit(goal: object) {
+      fetchMock.mockResolvedValue([aRace, bRace])
+      const saved = { id: 'goal-1', type: 'EVENT', title: 'Race', ...goal }
+      const vm = mount(EventGoalWizard, { props: { goal: saved }, global: { stubs } }).vm as any
+      await flushPromises()
+      return vm
+    }
+
+    it('leaves an untouched deadline and race out, which may have changed since', async () => {
+      const vm = await edit({ targetDate: '2026-10-25T00:00:00.000Z', events: [aRace] })
+      vm.form.priority = 'LOW'
+      await vm.saveGoal()
+
+      expect(sentPatch().priority).toBe('LOW')
+      for (const field of ['targetDate', 'eventId', 'eventIds']) {
+        expect(sentPatch()).not.toHaveProperty(field)
+      }
+    })
+
+    it('sends a changed deadline and changed races', async () => {
+      const vm = await edit({ targetDate: '2026-10-25T00:00:00.000Z', events: [aRace] })
+      vm.toggleUserEvent(aRace)
+      vm.toggleUserEvent(bRace)
+      await vm.saveGoal()
+
+      expect(sentPatch()).toMatchObject({
+        eventIds: ['b'],
+        targetDate: '2026-09-20T00:00:00.000Z'
+      })
+    })
+
+    it('replaces the deadline that was kept from a deleted race', async () => {
+      const vm = await edit({ targetDate: '2026-08-30T00:00:00.000Z', events: [] })
+      vm.toggleUserEvent(aRace)
+
+      expect(vm.form.targetDate).toBe('2026-10-25')
+    })
+
     it('takes the deadline from the latest selected event, not the last selection', async () => {
       const vm = await create()
       vm.toggleUserEvent(aRace)

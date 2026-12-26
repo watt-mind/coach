@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../utils/plan-leg'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { sanitizeSharedWorkout } from '../../../utils/share-response'
 
@@ -107,7 +108,6 @@ export default defineEventHandler(async (event) => {
   const current =
     planAdherence && planAdherence.plannedWorkoutId === plannedWorkoutId ? planAdherence : null
 
-  return sanitizeSharedWorkout(
-    await attachStreamToWorkout({ ...workoutRecord, planAdherence: current })
-  )
+  const { workout } = await withPlanOfLeg({ ...workoutRecord, planAdherence: current })
+  return sanitizeSharedWorkout(await attachStreamToWorkout(workout, { fields: [] }))
 })

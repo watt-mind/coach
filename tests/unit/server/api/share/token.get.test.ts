@@ -72,7 +72,8 @@ describe('GET /api/share/:token', () => {
     expect((await call()).data).toEqual({
       id: 'workout',
       title: 'Ride',
-      streams: { watts: [100] }
+      hasStreams: true,
+      hasVelocity: false
     })
   })
 
@@ -104,5 +105,19 @@ describe('GET /api/share/:token', () => {
         OR: [{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }]
       }
     })
+  })
+
+  it('gives a moved workout of an active plan its new weekday (CW-1441)', async () => {
+    shareTokenFindUnique.mockResolvedValue(share('TRAINING_PLAN'))
+    planFindUnique.mockResolvedValue({
+      id: 'plan',
+      isTemplate: false,
+      blocks: [{ weeks: [{ workouts: [{ id: 'a', dayIndex: 0, date: new Date('2027-01-06') }] }] }]
+    })
+    shareTokenFindMany.mockResolvedValue([])
+
+    const { data } = await call()
+
+    expect(data.blocks[0].weeks[0].workouts[0].dayIndex).toBe(2)
   })
 })

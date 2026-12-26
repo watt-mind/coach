@@ -156,4 +156,23 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
     const [, , data] = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]!
     expect(data.waterMl).toBe(1500)
   })
+
+  it.each(['breakfast', 'lunch', 'dinner'])(
+    'adds nothing when the entry was moved to %s and is sent again',
+    async (meal) => {
+      const id = '7b0d0c5e-3f0f-4d0e-9a56-0f0a4a4f5a11'
+      vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+        id: 'n1',
+        waterMl: 250,
+        snacks: [],
+        [meal]: [{ id, name: 'Water', water_ml: 250 }]
+      } as any)
+      const handler = await getHandler()
+
+      await expect(
+        handler({ context: {}, body: { date: '2026-07-21', volumeMl: 250, id } } as any)
+      ).resolves.toMatchObject({ success: true, totalWaterMl: 250 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    }
+  )
 })

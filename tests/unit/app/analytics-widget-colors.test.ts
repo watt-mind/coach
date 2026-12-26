@@ -168,6 +168,107 @@ describe('custom chart', () => {
     const { datasets } = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
     expect(datasets.map((dataset: { yAxisID: string }) => dataset.yAxisID)).toEqual(axes)
   })
+
+  it('draws the recovery events of the days in the chart', async () => {
+    const event = (kind: string, startAt: string) => ({
+      kind,
+      label: kind,
+      startAt,
+      endAt: startAt
+    })
+    const fetch = vi.fn(async (url: string) =>
+      url === '/api/recovery-context'
+        ? [
+            event('wellness', '2026-01-05T00:00:00.000Z'),
+            event('daily_checkin', '2026-01-06T00:00:00.000Z')
+          ]
+        : { labels: ['2026-01-05'], datasets: [{ label: 'HRV', data: [50] }] }
+    )
+    vi.stubGlobal('$fetch', fetch)
+    const range = { startDate: '2026-01-01T00:00:00.000Z', endDate: '2026-01-31T23:59:59.999Z' }
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: {
+        config: {
+          type: 'line',
+          source: 'wellness',
+          scope: { target: 'self' },
+          timeRange: { type: 'fixed', ...range },
+          availableOverlays: [{ id: 'events', label: 'Context events', type: 'wellnessEvents' }],
+          defaultOverlays: ['events']
+        }
+      }
+    })
+    await flushPromises()
+
+    expect(fetch).toHaveBeenCalledWith('/api/recovery-context', { query: range })
+    const events = wrapper.findComponent({ name: 'ChartRenderer' }).props('wellnessEvents')
+    expect(events).toMatchObject([
+      { startAt: '2026-01-05T00:00:00.000Z', endAt: '2026-01-05T00:00:00.000Z' }
+    ])
+  })
+
+  it('keeps the recovery events of the period on screen when older ones arrive late', async () => {
+    const answers: Array<(items: unknown[]) => void> = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) =>
+        url === '/api/recovery-context'
+          ? new Promise((resolve) => answers.push(resolve))
+          : Promise.resolve({ labels: ['Mon'], datasets: [{ label: 'HRV', data: [50] }] })
+      )
+    )
+    const config = (month: string) => ({
+      type: 'line',
+      source: 'wellness',
+      scope: { target: 'self' },
+      timeRange: {
+        type: 'fixed',
+        startDate: `2026-${month}-01T00:00:00.000Z`,
+        endDate: `2026-${month}-28T23:59:59.999Z`
+      },
+      availableOverlays: [{ id: 'events', label: 'Context events', type: 'wellnessEvents' }],
+      defaultOverlays: ['events']
+    })
+    const event = (month: string) => ({ kind: 'wellness', startAt: `2026-${month}-05` })
+    const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('01') } })
+    await flushPromises()
+    await wrapper.setProps({ config: config('02') })
+    await flushPromises()
+    answers[1]!([event('02')])
+    await flushPromises()
+    answers[0]!([event('01')])
+    await flushPromises()
+
+    const events = wrapper.findComponent({ name: 'ChartRenderer' }).props('wellnessEvents')
+    expect(events).toHaveLength(1)
+    expect(events![0]!.startAt).toContain('2026-02-05')
+  })
+
+  it('returns to the first period while another one is loading', async () => {
+    const answers: Array<(points: number[]) => void> = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(
+        () =>
+          new Promise((resolve) =>
+            answers.push((data) => resolve({ labels: ['Mon'], datasets: [{ label: 'TSS', data }] }))
+          )
+      )
+    )
+    const config = (value: string) => ({ type: 'bar', timeRange: { type: 'rolling', value } })
+    const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('30d') } })
+    answers[0]!([30])
+    await flushPromises()
+    await wrapper.setProps({ config: config('90d') })
+    await wrapper.setProps({ config: config('30d') })
+    answers[1]!([90])
+    answers[2]?.([30])
+    await flushPromises()
+
+    const chart = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
+    expect(chart.datasets[0].data).toEqual([30])
+  })
 })
 
 it('discards the pending shorter range when returning to the displayed range', async () => {
@@ -222,13 +323,15 @@ it('requests event markers for the selected historical dates', async () => {
     }
   })
   await flushPromises()
-  expect(fetch).toHaveBeenCalledWith('/api/wellness/events', {
+  expect(fetch).toHaveBeenCalledWith('/api/recovery-context', {
     query: { startDate: timeRange.startDate, endDate: timeRange.endDate }
   })
   wrapper.unmount()
 })
 const localDay = ref(new Date('2026-06-15'))
-vi.mock('~/composables/useAthleteDay', () => ({ useAthleteDay: () => ({ localDay }) }))
+vi.mock('~/composables/useAthleteDay', () => ({
+  useAthleteDay: () => ({ localDay, timezone: ref('UTC') })
+}))
 it('refreshes rolling widgets when the athlete day advances', async () => {
   const fetch = vi.fn().mockResolvedValue({ labels: [], datasets: [] })
   vi.stubGlobal('$fetch', fetch)

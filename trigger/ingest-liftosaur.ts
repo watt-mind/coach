@@ -1,8 +1,15 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
+import {
+  discardAdherenceIfRemeasured,
+  discardAdherenceIfSetsChanged,
+  MEASURED_SELECT,
+  readRecordedSets
+} from '../server/utils/outdated-adherence'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
@@ -33,6 +40,18 @@ type LiftosaurMeasurementDay = {
 function exerciseExternalId(name: string, equipment: string | null) {
   const identity = `${name.trim().toLowerCase()}|${equipment?.trim().toLowerCase() || ''}`
   return `liftosaur:${createHash('sha256').update(identity).digest('hex').slice(0, 24)}`
+}
+
+/** Whether the stored sets come from a text that could not be read in full. */
+function hasIncompleteSets(rawJson: unknown) {
+  const stored = (rawJson as any)?.liftosaur
+  // `keptSets`: the text was replaced by one that can't be read, but not the sets.
+  if (!stored || stored.keptSets) return false
+  try {
+    return parseLiftosaurWorkout(String(stored.text)).hasUnreadSets
+  } catch {
+    return false
+  }
 }
 
 function inDateWindow(value: Date, startDate: Date, endDate: Date) {
@@ -135,6 +154,7 @@ export const ingestLiftosaurTask = task({
     let skipped = 0
     let wellnessCount = 0
 
+    const loads = strengthImportLoads(userId)
     try {
       if (ingestWorkouts) {
         const records = await fetchAllLiftosaurHistory(integration.accessToken, {
@@ -166,8 +186,28 @@ export const ingestLiftosaurTask = task({
             where: {
               userId_source_externalId: { userId, source: 'liftosaur', externalId }
             },
-            select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+            select: {
+              id: true,
+              date: true,
+              manuallyEditedFields: true,
+              rawJson: true,
+              ...MEASURED_SELECT,
+              ...EFFORT_SELECT,
+              tss: true,
+              tssEstimate: true,
+              trainingLoad: true,
+              hrLoad: true,
+              trimp: true
+            }
           })
+
+          const storedSets = existing ? await readRecordedSets(existing.id) : null
+          // A text that can't be read in full must not replace the sets of one that could. Sets that
+          // were incomplete already follow the new text, or later corrections would never arrive.
+          const keepStoredSets =
+            parsed.hasUnreadSets &&
+            !hasIncompleteSets(existing?.rawJson) &&
+            !!storedSets?.some((exercise) => exercise.sets.length > 0)
 
           const saved = await prisma.$transaction(async (tx) => {
             const workout = await tx.workout.upsert({
@@ -185,6 +225,7 @@ export const ingestLiftosaurTask = task({
                   : parsed.dayName,
                 type: 'WeightTraining',
                 durationSec: parsed.durationSec,
+                ...importedStrengthLoad(parsed.durationSec),
                 rawJson: {
                   liftosaur: {
                     id: record.id,
@@ -204,19 +245,23 @@ export const ingestLiftosaurTask = task({
                     : parsed.dayName,
                   type: 'WeightTraining',
                   durationSec: parsed.durationSec,
+                  ...importedStrengthLoad(parsed.durationSec, existing),
                   rawJson: {
                     liftosaur: {
                       id: record.id,
                       text: record.text,
                       metadata: parsed.metadata,
                       warnings: parsed.warnings,
-                      exercises: parsed.exercises
+                      exercises: parsed.exercises,
+                      ...(keepStoredSets && { keptSets: true })
                     }
                   }
                 },
                 existing
               )
             })
+
+            if (keepStoredSets) return workout
 
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
 
@@ -268,7 +313,9 @@ export const ingestLiftosaurTask = task({
             }
             return workout
           })
+          loads.record(existing, saved)
           await discardAdherenceIfRemeasured(existing, saved)
+          if (!keepStoredSets) await discardAdherenceIfSetsChanged(storedSets, saved)
 
           if (!existing) newWorkouts++
           if (parsed.warnings.length > 0) {
@@ -380,6 +427,8 @@ export const ingestLiftosaurTask = task({
         }
       })
       throw normalizedError
+    } finally {
+      await loads.refresh()
     }
   })
 })

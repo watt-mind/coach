@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calculateVirtualStream } from './virtual-streams'
 import { percentCompleteAxis } from './percent-complete'
+import { calculateWPrimeBalance } from '../performance-metrics'
 
 describe('calculateVirtualStream', () => {
   const time = [0, 1, 2]
@@ -24,6 +25,32 @@ describe('calculateVirtualStream', () => {
 
   it('gives no VAM without altitude', () => {
     expect(calculateVirtualStream('vam', { time, altitude: [] })).toEqual([])
+  })
+
+  it.each([1, 5])('gives the same VAM when recorded every %i s', (step) => {
+    // Level for 120 s, then 15 m up in 30 s
+    const at = Array.from({ length: 150 / step + 1 }, (_, i) => i * step)
+    const altitude = at.map((t) => 100 + Math.max(0, t - 120) / 2)
+    const vam = calculateVirtualStream('vam', { time: at, altitude })
+
+    expect(vam.at(-1)).toBe(1800)
+    expect(vam[at.indexOf(25)]).toBeNull()
+    expect(vam[at.indexOf(30)]).toBe(0)
+  })
+
+  it("gives the W' balance of the activity page", () => {
+    const settings = { ftp: 200, w_prime: 20000 }
+    const short = { time: [0, 1, 2, 3], watts: [400, 400, 400, 400] }
+    expect(calculateVirtualStream('w_balance', short, settings).at(-1)).toBe(19200)
+
+    // Efforts, rest and a pause
+    const at = [...Array(300).keys()].map((t) => (t < 200 ? t : t + 600))
+    const watts = at.map((t) => (t % 60 < 30 ? 450 : 90))
+    expect(calculateVirtualStream('w_balance', { time: at, watts }, settings)).toEqual(
+      calculateWPrimeBalance(watts, at, 200, 20000).wPrimeBalance.map((joules) =>
+        Math.round(joules!)
+      )
+    )
   })
 })
 

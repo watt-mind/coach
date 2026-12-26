@@ -22,7 +22,7 @@ import {
   NO_EXERCISE_DEBT_DECAY_ML_PER_HOUR
 } from '../nutrition/hydration'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
-import { getItemHydrationContributionMl } from '../nutrition/totals'
+import { assumedMealWater, getItemHydrationContributionMl } from '../nutrition/totals'
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
 import { hasNoDuration } from '../planned-workout-kind'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
@@ -969,7 +969,31 @@ export function simulateEnergyDay(
   // The day's water total can hold more than its items, after an import for example. Only drinks
   // that were logged count as part of it: a planned drink says nothing about what was drunk.
   const loggedFluid = actualMeals.reduce((acc, m) => acc + (m.totalFluid || 0), 0)
-  const otherWaterMl = (nutritionRecord.waterMl || 0) - loggedFluid
+  let otherWaterMl = (nutritionRecord.waterMl || 0) - loggedFluid
+
+  // The water that the total assumes with a meal was drunk with that meal
+  for (const [mealType, assumedMl] of Object.entries(assumedMealWater(nutritionRecord))) {
+    const eatenAt = actualMeals
+      .filter((m) => m.mealType === mealType && !m.isHydrationEntry && !m.isEmptyDrink)
+      .map((m) => m.time.getTime())
+      .filter((time) => time >= dayStart.getTime() && time < dayEnd.getTime())
+    const totalFluid = Math.min(assumedMl, otherWaterMl)
+    if (!eatenAt.length || totalFluid <= 0) continue
+
+    otherWaterMl -= totalFluid
+    finalMeals.push({
+      time: new Date(Math.min(...eatenAt)),
+      name: 'Assumed Hydration',
+      totalCarbs: 0,
+      totalKcal: 0,
+      totalFluid,
+      profile: ABSORPTION_PROFILES.RAPID,
+      isSynthetic: true,
+      isMealWater: true,
+      provenance: 'assumed' as MealProvenance
+    })
+  }
+
   if (otherWaterMl > 0) {
     finalMeals.push({
       time: dayStart,
@@ -1042,6 +1066,7 @@ export function simulateEnergyDay(
           icon: 'i-ph-fork-knife-bold',
           carbs: m.totalCarbs,
           fluid: m.totalFluid || 0,
+          isMealWater: m.isMealWater,
           provenance: (m.provenance || (m.isSynthetic ? 'assumed' : 'logged')) as MealProvenance
         })
       }
@@ -1075,7 +1100,7 @@ export function simulateEnergyDay(
         ? (intervalEvents.find((e) => e.type === 'meal')?.provenance ?? undefined)
         : undefined,
       eventIcon: hasEvents
-        ? intervalEvents.length > 1
+        ? intervalEvents.filter((e) => !e.isMealWater).length > 1
           ? 'i-ph-intersect-bold'
           : intervalEvents[0].icon
         : undefined

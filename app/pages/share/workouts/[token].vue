@@ -220,7 +220,7 @@
           <UiFold v-if="shouldShowPowerCurve(workout)" :title="t('workout_power_curve')" open>
             <PowerCurveChart :workout-id="workout.id" :public-token="token" />
           </UiFold>
-          <template v-if="workout.streams">
+          <template v-if="workout.hasStreams">
             <UiFold :title="t('workout_timeline')" open="desktop">
               <WorkoutTimeline
                 :owner-units="units"
@@ -231,7 +231,7 @@
                 class="border-0! p-0!"
               />
             </UiFold>
-            <UiFold v-if="workout.streams.time?.length" :title="t('workout_intervals')">
+            <UiFold :title="t('workout_intervals')">
               <IntervalsAnalysis
                 :owner-units="units"
                 :workout-id="workout.id"
@@ -315,11 +315,7 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    formatCadenceWithUnit,
-    isRunningCadenceFamily,
-    toCanonicalCadence
-  } from '#shared/cadence'
+  import { formatCadenceWithUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
@@ -468,7 +464,8 @@
 
   function shouldShowPowerCurve(w: any) {
     if (!w) return false
-    return hasPowerStream(w.streams?.watts)
+    // Show power curve if workout has stream data and power metrics
+    return w.hasStreams && (w.averageWatts || w.maxWatts)
   }
 
   function hasEfficiencyMetrics(w: any) {
@@ -501,7 +498,7 @@
   }
 
   const hasSpeed = computed(() =>
-    Boolean(workout.value?.averageSpeed || workout.value?.streams?.hasVelocity)
+    Boolean(workout.value?.averageSpeed || workout.value?.hasVelocity)
   )
 
   const scoreRows = computed(() => {
@@ -636,10 +633,13 @@
     if (w.maxHr) metrics.push({ key: 'maxHr', label: 'Max HR', value: `${w.maxHr} bpm` })
 
     // Cadence metrics
-    const cadence = (value: number) =>
-      formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+    const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
     if (w.averageCadence)
-      metrics.push({ key: 'avgCad', label: 'Average Cadence', value: cadence(w.averageCadence) })
+      metrics.push({
+        key: 'avgCad',
+        label: 'Average Cadence',
+        value: cadence(w.averageCadence)
+      })
     if (w.maxCadence)
       metrics.push({ key: 'maxCad', label: 'Max Cadence', value: cadence(w.maxCadence) })
 

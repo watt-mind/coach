@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { memoryTools } from '../../../../../server/utils/ai-tools/memory'
 import { userMemoryService } from '../../../../../server/utils/services/userMemoryService'
@@ -5,6 +6,7 @@ import { userMemoryService } from '../../../../../server/utils/services/userMemo
 vi.mock('../../../../../server/utils/services/userMemoryService', () => ({
   buildMemoryCandidate: (candidate: any) => candidate,
   userMemoryService: {
+    forgetByContent: vi.fn(),
     saveMemory: vi.fn(async (_userId: string, memory: any) => ({ created: true, memory })),
     listMemories: vi.fn(async () => []),
     updateMemory: vi.fn(async (_userId: string, id: string) => ({ id }))
@@ -51,3 +53,15 @@ describe('memories of one chat', () => {
     expect(userMemoryService.listMemories).toHaveBeenCalledWith({ userId: 'user-1', visibleInRoom })
   })
 })
+
+it.each(['not_found', 'ambiguous', 'archived'] as const)(
+  'only releases the key when nothing was archived (%s)',
+  async (status) => {
+    vi.mocked(userMemoryService.forgetByContent).mockResolvedValueOnce({
+      status,
+      matches: []
+    } as any)
+    const result = await memoryTools('user-1').forget_memory.execute!({ content: 'test' }, options)
+    expect(isWriteRefusal(result)).toBe(status !== 'archived')
+  }
+)

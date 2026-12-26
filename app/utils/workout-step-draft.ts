@@ -120,7 +120,10 @@ export function nestDraftStep(parent: Step, child: Step, uid: string): Step {
   }
 }
 
-/** A new step with one flat target, given as a share of the athlete's threshold. */
+/**
+ * A new step with one flat target, given as a share of the athlete's threshold. Without a threshold
+ * pace it has no target yet: an unknown pace could not be exported.
+ */
 export function createDraftStep(options: {
   uid: string
   name: string
@@ -148,20 +151,18 @@ export function createDraftStep(options: {
     return { ...step, heartRate: { value: share, units: 'LTHR' }, primaryTarget: 'heartRate' }
   }
   const thresholdPace = Number(options.thresholdPace || 0)
+  if (!(thresholdPace > 0)) return { ...step, _intensityStartPct: 0, _intensityEndPct: 0 }
   const speed = share * thresholdPace
   return {
     ...step,
-    pace:
-      thresholdPace > 0
-        ? {
-            metric: 'pace',
-            kind: 'relative',
-            relativeToThreshold: { min: share, max: share },
-            rangeMps: { min: speed, max: speed },
-            range: { start: speed, end: speed },
-            units: 'm/s'
-          }
-        : { metric: 'pace', kind: 'freeform', unresolved: true },
+    pace: {
+      metric: 'pace',
+      kind: 'relative',
+      relativeToThreshold: { min: share, max: share },
+      rangeMps: { min: speed, max: speed },
+      range: { start: speed, end: speed },
+      units: 'm/s'
+    },
     primaryTarget: 'pace'
   }
 }

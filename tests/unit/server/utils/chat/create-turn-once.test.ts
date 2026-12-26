@@ -4,7 +4,13 @@ const { tx } = vi.hoisted(() => ({
   tx: {
     $executeRaw: vi.fn(),
     chatTurn: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    chatMessage: { findUnique: vi.fn() }
+    chatMessage: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn()
+    },
+    $queryRaw: async () => []
   }
 }))
 
@@ -20,7 +26,7 @@ const create = (userMessageId: string, approvalId?: string) =>
     userId: 'user-1',
     userMessageId,
     approvalId,
-    request: { messages: [] }
+    request: {}
   })
 const storedResponse = (part: any) =>
   tx.chatMessage.findUnique.mockResolvedValue({ metadata: { toolResponse: [part] } })
@@ -28,7 +34,8 @@ const storedResponse = (part: any) =>
 describe('createTurnOnce', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    tx.chatTurn.create.mockResolvedValue({ id: 'new-turn' })
+    tx.chatTurn.create.mockResolvedValue({ id: 'new-turn', status: 'QUEUED' })
+    tx.chatMessage.findMany.mockResolvedValue([])
   })
 
   it('creates a turn under the lock of its message', async () => {
@@ -63,5 +70,39 @@ describe('createTurnOnce', () => {
     storedResponse({ type: 'tool-result', toolCallId: 'call-1', result: { error: 'Taken' } })
 
     await expect(create('approval-b', 'call-1')).resolves.toMatchObject({ created: true })
+  })
+
+  it('carries out the answer it saves when another tab replaced it just before', async () => {
+    const answer = (approved: boolean) => ({
+      toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-1', approved }]
+    })
+    const row: any = {
+      id: 'approval-a',
+      roomId: 'room-1',
+      senderId: 'system_tool',
+      content: '',
+      createdAt: new Date(),
+      metadata: answer(true)
+    }
+    tx.chatTurn.findFirst.mockResolvedValue(null)
+    tx.chatMessage.findMany.mockImplementation(async () => [{ ...row }])
+    tx.chatMessage.findFirst.mockImplementation(async () => ({ ...row }))
+    tx.chatMessage.updateMany.mockImplementation(async ({ data }) => Object.assign(row, data))
+
+    await chatTurnService.createTurnOnce({
+      roomId: 'room-1',
+      userId: 'user-1',
+      userMessageId: 'approval-a',
+      approvalId: 'call-1',
+      messageMetadata: answer(false),
+      request: {}
+    })
+
+    const { request } = tx.chatTurn.create.mock.calls[0]![0].data.metadata
+    expect(request.messages[0].parts[0]).toMatchObject({ approved: false })
+    expect(row).toMatchObject({
+      turnId: 'new-turn',
+      metadata: { ...answer(false), turnId: 'new-turn', turnStatus: 'QUEUED' }
+    })
   })
 })

@@ -1,4 +1,4 @@
-import type { PlannedWorkout, Workout } from '@prisma/client'
+import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { computeStructuredWorkoutHash } from './planned-workout-structure-sync'
 
@@ -17,12 +17,12 @@ export const MEASURED_SELECT = {
   normalizedPower: true
 } as const satisfies Record<(typeof MEASURED_FIELDS)[number], true>
 
-type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>>
+export type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>>
 
 /** The summary and the file of one activity differ a little, and each sync can write both. */
 export const SOURCE_TOLERANCE = 0.03
 
-function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWorkout) {
+export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWorkout) {
   return MEASURED_FIELDS.some((field) => {
     const value = after[field]
     // Many summaries have no power: an emptied value is no correction.
@@ -56,9 +56,38 @@ type PlannedSession = Partial<
 >
 
 /** The steps and exercises only: messages of the coach change nothing about the session. */
-function plannedStepsHash(structure: any) {
+export function plannedStepsHash(structure: any) {
   const { steps = null, exercises = null, blocks = null } = structure || {}
   return computeStructuredWorkoutHash({ steps, exercises, blocks })
+}
+
+/** Whether the written fields change what was planned. */
+export function isReplanned(before: PlannedSession, written: Record<string, any>) {
+  return (
+    PLANNED_FIELDS.some(
+      (field) => written[field] !== undefined && written[field] !== (before[field] ?? null)
+    ) ||
+    (written.structuredWorkout !== undefined &&
+      plannedStepsHash(written.structuredWorkout) !== plannedStepsHash(before.structuredWorkout))
+  )
+}
+
+/**
+ * Discards comparisons together with the update of their planned workouts, so that an interrupted
+ * request leaves none behind. Call it last in the transaction. It skips a comparison that another
+ * transaction holds, as waiting for it could end in a deadlock: call `discardAdherenceIfReplanned`
+ * after the commit as well.
+ */
+export async function discardReplannedAdherence(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutIds: string[]
+) {
+  if (plannedWorkoutIds.length === 0) return
+  await tx.$queryRaw`
+    DELETE FROM "PlanAdherence" WHERE "id" IN (
+      SELECT "id" FROM "PlanAdherence" WHERE "plannedWorkoutId" = ANY(${plannedWorkoutIds})
+      FOR UPDATE SKIP LOCKED
+    ) RETURNING "id"`
 }
 
 /**
@@ -71,14 +100,7 @@ export async function discardAdherenceIfReplanned(
   plannedWorkoutId: string,
   written: Record<string, any>
 ) {
-  if (!before) return
-  const isReplanned =
-    PLANNED_FIELDS.some(
-      (field) => written[field] !== undefined && written[field] !== (before[field] ?? null)
-    ) ||
-    (written.structuredWorkout !== undefined &&
-      plannedStepsHash(written.structuredWorkout) !== plannedStepsHash(before.structuredWorkout))
-  if (!isReplanned) return
+  if (!before || !isReplanned(before, written)) return
   try {
     await prisma.planAdherence.deleteMany({ where: { plannedWorkoutId } })
   } catch (error) {
@@ -87,6 +109,50 @@ export async function discardAdherenceIfReplanned(
       error
     })
   }
+}
+
+/** The recorded exercises and sets in their order, to see whether an import changed them. */
+export async function readRecordedSets(workoutId: string) {
+  const exercises = await prisma.workoutExercise.findMany({
+    where: { workoutId },
+    orderBy: { order: 'asc' },
+    select: {
+      exerciseId: true,
+      supersetId: true,
+      sets: {
+        orderBy: { order: 'asc' },
+        select: {
+          type: true,
+          reps: true,
+          weight: true,
+          weightUnit: true,
+          distanceMeters: true,
+          durationSec: true,
+          rpe: true
+        }
+      }
+    }
+  })
+  return exercises.map(({ exerciseId, supersetId, sets }) => ({
+    exerciseId,
+    supersetId,
+    // Earlier imports stored a weight of 0 as no weight
+    sets: sets.map((set) => ({
+      ...set,
+      weight: set.weight || null,
+      weightUnit: set.weight ? set.weightUnit : null
+    }))
+  }))
+}
+
+/** Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read. */
+export async function discardAdherenceIfSetsChanged(
+  before: Awaited<ReturnType<typeof readRecordedSets>> | null,
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId'>
+) {
+  if (!before || !workout.plannedWorkoutId) return
+  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id))) return
+  await discardPlanAdherence(workout.id)
 }
 
 /**

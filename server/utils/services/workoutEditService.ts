@@ -2,12 +2,15 @@ import type { Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
+import { getTimestampDateKey, getUserTimezone } from '../date'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
 import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
+import { unlinkMovedWorkout } from '../planned-workout-linking'
 import { changedWorkoutFields } from '../workout-edits'
 import { getWorkoutFamily } from '../../../shared/cadence'
+import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
 import { pbDetectionService, sportCategory } from './pbDetectionService'
@@ -63,6 +66,11 @@ async function saveEditedFields(
   }
 }
 
+async function isOtherDay(userId: string, before: Date, after: Date) {
+  const timezone = await getUserTimezone(userId)
+  return getTimestampDateKey(before, timezone) !== getTimestampDateKey(after, timezone)
+}
+
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
  * everything that depends on them up to date. `extra` holds other columns to save with them.
@@ -116,18 +124,40 @@ export async function editWorkout(
     )
   ]
 
+  if (
+    workout.averageSpeed &&
+    (editedFields.includes('distanceMeters') || editedFields.includes('durationSec'))
+  ) {
+    const meters = edit.distanceMeters === undefined ? workout.distanceMeters : edit.distanceMeters
+    updateData.averageSpeed = meters && durationSec > 0 ? meters / durationSec : null
+  }
+
+  const hasProviderFtp = Boolean((workout.rawJson as Record<string, unknown> | null)?.icu_ftp)
+  // An FTP that our calculation took from the history belongs to the date of the workout.
+  const isFtpDated =
+    editedFields.includes('date') &&
+    Boolean(workout.ftp) &&
+    !hasProviderFtp &&
+    usesGeneralFtp(updateData.type ?? workout.type) &&
+    (await isOtherDay(userId, workout.date, updateData.date))
+
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
   const isLoadOutdated =
     !isLoadCleared &&
     !editedFields.includes('tss') &&
-    (editedFields.includes('durationSec') || editedFields.includes('type')) &&
+    (editedFields.includes('durationSec') || editedFields.includes('type') || isFtpDated) &&
     (await isDerivedTSS(workout).catch((err) => {
       console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
       return false
     }))
+  if (isFtpDated && isLoadOutdated) {
+    // Cleared before the load is worked out again, so that it is looked up for the new date.
+    updateData.ftp = null
+    updateData.intensity = null
+  }
   if (
     workout.ftp &&
-    !(workout.rawJson as Record<string, unknown> | null)?.icu_ftp &&
+    !hasProviderFtp &&
     getWorkoutFamily(updateData.type ?? workout.type) !== getWorkoutFamily(workout.type)
   ) {
     // The FTP of another sport, stored by the last calculation. It must not reach other workouts
@@ -158,6 +188,15 @@ export async function editWorkout(
   }
 
   const isRedated = updatedWorkout.date.getTime() !== workout.date.getTime()
+  if (isRedated && workout.plannedWorkoutId && !workout.isDuplicate) {
+    try {
+      if (await unlinkMovedWorkout(userId, workout.id, workout.date)) {
+        updatedWorkout.plannedWorkoutId = null
+      }
+    } catch (err) {
+      console.error('[WorkoutUpdate] Failed to check the plan of a moved workout:', err)
+    }
+  }
   const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
   // A record carries the date of its workout.
   if (

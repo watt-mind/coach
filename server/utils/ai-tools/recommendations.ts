@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { recommendationRepository } from '../repositories/recommendationRepository'
@@ -14,19 +15,23 @@ function normalizeSportType(type: string | null | undefined): string | undefined
   return type === 'Gym' ? 'WeightTraining' : type
 }
 
+/** In a type, a title or a description: the workout is done inside. */
+const INDOOR = /virtual|indoor|treadmill|\btrainer\b|ski-?\s?erg/i
+
 const isType = (type: string | undefined, ...parts: string[]) =>
   parts.some((part) => type?.toLowerCase().includes(part))
 
 /** Why a workout can't be done with what the athlete has, or null when nothing speaks against it. */
 function getMismatch(
-  type: string | undefined,
+  { type, title, description }: { type?: string; title: string; description: string },
   args: { bike_access?: boolean; gym_access?: boolean; indoor_only?: boolean }
 ): string | null {
   if (args.bike_access === false && isType(type, 'ride', 'cycl', 'bike')) return 'it needs a bike'
   if (args.gym_access === false && isType(type, 'weight', 'strength')) return 'it needs a gym'
   if (
     args.indoor_only &&
-    isType(type, 'gravel', 'mountain', 'trail', 'hike', 'walk', 'ski', 'openwater')
+    isType(type, 'gravel', 'mountain', 'trail', 'hik', 'walk', 'ski', 'openwater') &&
+    !INDOOR.test([type, title, description].join(' '))
   ) {
     return 'it is an outdoor workout'
   }
@@ -159,10 +164,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       if (activityRec && activityRec.status === 'COMPLETED') {
         const recommendation = formatActivityRecommendation(activityRec)
         const hasModifications = !!(activityRec.analysisJson as any)?.suggested_modifications
-        const mismatch = getMismatch(
-          'type' in recommendation ? recommendation.type : undefined,
-          args
-        )
+        const mismatch = getMismatch(recommendation, args)
         if (mismatch) {
           return {
             created: false,
@@ -330,10 +332,10 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       // An approval can be given days later, and would then change a day that is over.
       const rec = await activityRecommendationRepository.findById(recommendation_id, userId)
       if (rec && rec.date < getUserLocalDate(timezone)) {
-        return {
+        return refuseWrite({
           success: false,
           error: `This recommendation was for ${formatDateUTC(rec.date)}, which is over. Nothing was changed.`
-        }
+        })
       }
       return acceptActivityRecommendation(userId, recommendation_id)
     }

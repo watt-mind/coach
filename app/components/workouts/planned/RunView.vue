@@ -158,18 +158,6 @@
     return null
   }
 
-  function parsePaceToMps(value: number, units?: string): number | null {
-    if (!Number.isFinite(value) || value <= 0) return null
-    const normalizedUnits = String(units || '')
-      .trim()
-      .toLowerCase()
-
-    const absolute = paceToMps(value, normalizedUnits)
-    if (absolute !== null) return absolute
-
-    return null
-  }
-
   function getPaceZoneBoundsByIndex(indexRaw: number): { start: number; end: number } | null {
     const index = Math.max(1, Math.round(indexRaw))
     const zones = Array.isArray(effectiveSportSettings.value?.paceZones)
@@ -245,12 +233,8 @@
       .toLowerCase()
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
 
-    if (normalizedUnits.includes('/km')) {
-      const secondsPerKm = value * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-
-    if (normalizedUnits === 'm/s') return value
+    const absolute = paceToMps(value, normalizedUnits)
+    if (absolute !== null) return absolute
 
     // `pace_zone` values are zone indexes, not speeds. They must be resolved
     // before reaching this function; never let a zone number become m/s.

@@ -1,11 +1,14 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
+import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
+import { RACE_CATEGORIES } from './planned-sessions'
 import { runSerializable } from './serializable-transaction'
 import { formatDateUTC, formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
+import { markAnalysesOutdatedByPlan } from './workout-analysis-result'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
   deduplicationService,
@@ -16,7 +19,7 @@ type WorkoutForPlannedLink = Pick<
   Workout,
   'id' | 'userId' | 'date' | 'type' | 'durationSec' | 'plannedWorkoutId' | 'autoLinkDisabledAt'
 > &
-  Partial<Pick<Workout, 'isDuplicate'>>
+  Partial<Pick<Workout, 'isDuplicate' | 'rawJson'>>
 
 type PlannedWorkoutMatch = Pick<
   PlannedWorkout,
@@ -25,6 +28,9 @@ type PlannedWorkoutMatch = Pick<
 
 export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (planType === workoutType) return true
+  if (MULTISPORT.test(planType) && MULTISPORT.test(workoutType)) return true
+  // One leg alone does not complete it: see `linkLegsToMultisportPlan`.
+  if (isWholeSession(planType) || isWholeSession(workoutType)) return false
   // A plan or an activity of the general type Ski matches every kind of skiing.
   const skiTypes = sportProfileTypes('Ski').map((type) => type.toLowerCase())
   if (planType === 'ski') return skiTypes.includes(workoutType)
@@ -149,6 +155,37 @@ export async function publishLinkEvents(
   ])
 }
 
+/**
+ * When the activity started by the clock of the place where it was, written as UTC. Null if its
+ * source does not say so.
+ */
+function startAtVenue(workout: { date: Date; rawJson?: unknown }): Date | null {
+  const raw = workout.rawJson as Record<string, unknown> | null | undefined
+  if (typeof raw?.start_date_local === 'string') {
+    const wallTime = raw.start_date_local.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?/)?.[0]
+    return wallTime ? new Date(`${wallTime}Z`) : null
+  }
+  const offsetSec = raw?.startTimeOffsetInSeconds
+  return typeof offsetSec === 'number' ? new Date(workout.date.getTime() + offsetSec * 1000) : null
+}
+
+const isRace = (plan: { category?: string | null }) => RACE_CATEGORIES.includes(plan.category ?? '')
+
+/**
+ * Whether the activity was done on the day of the plan. A race keeps the day of its venue, which can
+ * differ from the day in the athlete's own time zone.
+ */
+function isOnPlanDay(
+  workout: { date: Date; rawJson?: unknown },
+  plan: { date: Date; category?: string | null },
+  timezone: string
+) {
+  const planDay = formatDateUTC(plan.date, 'yyyy-MM-dd')
+  if (formatUserDate(workout.date, timezone, 'yyyy-MM-dd') === planDay) return true
+  const venueStart = isRace(plan) ? startAtVenue(workout) : null
+  return venueStart !== null && formatDateUTC(venueStart, 'yyyy-MM-dd') === planDay
+}
+
 export async function findMatchingPlannedWorkoutForWorkout(
   workout: WorkoutForPlannedLink
 ): Promise<PlannedWorkoutMatch | null> {
@@ -159,25 +196,41 @@ export async function findMatchingPlannedWorkoutForWorkout(
   const timezone = await getUserTimezone(workout.userId)
   const workoutDateKey = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
   const plannedDate = new Date(`${workoutDateKey}T00:00:00Z`)
+  const workoutType = (workout.type || '').toLowerCase()
 
-  const candidates = await prisma.plannedWorkout.findMany({
-    where: {
-      userId: workout.userId,
-      date: plannedDate,
-      OR: [{ completed: false }, COMPLETED_WITHOUT_RECORDING],
-      ...NOT_SKIPPED
-    },
-    select: {
-      id: true,
-      title: true,
-      type: true,
-      durationSec: true,
-      startTime: true,
-      date: true,
-      completed: true,
-      completionStatus: true
-    }
-  })
+  const findCandidates = (where: Prisma.PlannedWorkoutWhereInput) =>
+    prisma.plannedWorkout.findMany({
+      where: {
+        userId: workout.userId,
+        ...where,
+        OR: [{ completed: false }, COMPLETED_WITHOUT_RECORDING],
+        ...NOT_SKIPPED
+      },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        durationSec: true,
+        startTime: true,
+        date: true,
+        completed: true,
+        completionStatus: true
+      }
+    })
+
+  const venueStart = startAtVenue(workout)
+  const venueDateKey = venueStart && formatDateUTC(venueStart, 'yyyy-MM-dd')
+  const racesAtVenue =
+    venueDateKey && venueDateKey !== workoutDateKey
+      ? (
+          await findCandidates({
+            date: new Date(`${venueDateKey}T00:00:00Z`),
+            category: { in: RACE_CATEGORIES }
+          })
+        ).filter((plan) => workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase()))
+      : []
+  const isAtVenue = racesAtVenue.length > 0
+  const candidates = isAtVenue ? racesAtVenue : await findCandidates({ date: plannedDate })
 
   if (candidates.length === 0) {
     return null
@@ -195,8 +248,6 @@ export async function findMatchingPlannedWorkoutForWorkout(
     return null
   }
 
-  const workoutType = (workout.type || '').toLowerCase()
-
   const matches = candidates
     .filter(
       (plan) =>
@@ -205,11 +256,14 @@ export async function findMatchingPlannedWorkoutForWorkout(
     )
     .map((plan) => {
       const start = plan.startTime
-        ? parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
+        ? isAtVenue
+          ? parseDateTimeInTimezone(plan.startTime, 'UTC', plan.date)
+          : parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
         : null
+      const recordedStart = isAtVenue ? venueStart! : workout.date
       return {
         plan,
-        startDiff: start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : null,
+        startDiff: start ? Math.abs(start.getTime() - recordedStart.getTime()) / 1000 : null,
         durationDiff: Math.abs((plan.durationSec ?? 0) - (workout.durationSec ?? 0))
       }
     })
@@ -243,11 +297,160 @@ export async function findMatchingPlannedWorkoutForWorkout(
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {
   const result = await tryMatchingPlan(workout)
+  if (!result.linked && result.reason === 'no_match') {
+    return (await linkLegsToMultisportPlan(workout)) ?? result
+  }
   if (result.linked || result.reason !== 'stale_match') return result
 
   // Another import may have taken the first choice while another session is still free.
   const second = await tryMatchingPlan(workout)
   return !second.linked && second.reason === 'no_match' ? result : second
+}
+
+/** Between the end of one leg and the start of the next: transitions, and stops that a leg leaves out. */
+const MAX_LEG_GAP_MS = 60 * 60 * 1000
+
+const isRaceSport = (type?: string | null) =>
+  ['Swim', 'Ride', 'Run'].includes(sportFamily(type) ?? '')
+
+type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
+
+/** Whether the sports of the legs are those that the planned session is made of. */
+function hasSportsOf(sessionName: string, sports: Set<string | null>) {
+  const has = (...wanted: string[]) => wanted.every((sport) => sports.has(sport))
+  if (/aquabike/i.test(sessionName)) return has('Swim', 'Ride')
+  if (/aquathlon|swim-?run/i.test(sessionName)) return has('Swim', 'Run')
+  if (/duathlon/i.test(sessionName)) return has('Run', 'Ride')
+  if (/triathlon/i.test(sessionName) && !/relay/i.test(sessionName)) {
+    return has('Swim', 'Ride', 'Run')
+  }
+  return ['Swim', 'Ride', 'Run'].filter((sport) => sports.has(sport)).length >= 2
+}
+
+/** The activities of different sports done one after the other, of which this one is a part. */
+function findLegsAround(workoutId: string, nearby: NearbyWorkout[]) {
+  const self = nearby.find(({ id }) => id === workoutId)
+  if (!self) return []
+  const startOf = (w: NearbyWorkout) => w.date.getTime()
+  const endOf = (w: NearbyWorkout) => startOf(w) + w.durationSec * 1000
+  // Durations are rounded, and copies of a leg that are not merged yet overlap with it.
+  const isAfter = (w: NearbyWorkout, earlier: NearbyWorkout) =>
+    startOf(w) >= endOf(earlier) - 60 * 1000 && startOf(w) - endOf(earlier) <= MAX_LEG_GAP_MS
+  const others = nearby
+    .filter((w) => w !== self && !w.isDuplicate && legSport(w.type))
+    .sort((a, b) => startOf(a) - startOf(b))
+
+  const legs = [self]
+  for (const w of others) if (isAfter(w, legs.at(-1)!)) legs.push(w)
+  for (const w of others.reverse()) if (isAfter(legs[0]!, w)) legs.unshift(w)
+  return legs
+}
+
+/**
+ * Completes a planned triathlon, duathlon or brick session with its separately recorded legs, once
+ * the last of them is stored. All of them get the plan, so that it counts once and next to all legs.
+ */
+export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
+  if (!legSport(workout.type)) return null
+
+  const dayMs = 24 * 60 * 60 * 1000
+  const plans = (
+    await prisma.plannedWorkout.findMany({
+      where: {
+        userId: workout.userId,
+        date: {
+          gte: new Date(workout.date.getTime() - 2 * dayMs),
+          lte: new Date(workout.date.getTime() + dayMs)
+        },
+        ...NOT_SKIPPED
+      },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        category: true,
+        date: true,
+        completed: true,
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+      }
+    })
+  ).filter(isMultisportPlan)
+  if (plans.length === 0) return null
+
+  const nearby = await findNearbyWorkouts(prisma, workout.userId, workout.id)
+  const legs = findLegsAround(workout.id, nearby)
+  const isSettled = (w: { autoLinkDisabledAt: Date | null; plannedWorkoutId: string | null }) =>
+    Boolean(w.autoLinkDisabledAt || w.plannedWorkoutId)
+  // Two sports complete a duathlon or brick, so another leg can arrive after that and joins them.
+  const linkedPlanIds = new Set(legs.flatMap((leg) => leg.plannedWorkoutId ?? []))
+  const isLaterLeg = linkedPlanIds.size === 1 && isRaceSport(workout.type)
+  const newLegs = isLaterLeg ? legs.filter(({ id }) => id === workout.id) : legs
+  if (
+    legs.length < 2 ||
+    legs.some((leg) => leg.autoLinkDisabledAt) ||
+    newLegs.some((leg) => isSettled(leg) || deduplicationService.hasCopy(nearby, leg.id, isSettled))
+  ) {
+    return null
+  }
+
+  const timezone = await getUserTimezone(workout.userId)
+  const sports = new Set(legs.map((leg) => legSport(leg.type)))
+  const plan = plans.find((candidate) => {
+    if (isLaterLeg) return linkedPlanIds.has(candidate.id)
+    if (candidate.completed && candidate.completedWorkouts.length > 0) return false
+    if (!isOnPlanDay(legs[0]!, candidate, timezone)) return false
+    return hasSportsOf(`${candidate.type} ${candidate.title}`, sports)
+  })
+  if (!plan) return null
+
+  const legIds = newLegs.map(({ id }) => id)
+  const linked = await runSerializable(async (tx) => {
+    const free = {
+      id: { in: legIds },
+      userId: workout.userId,
+      plannedWorkoutId: null,
+      autoLinkDisabledAt: null,
+      isDuplicate: false
+    }
+    const stored = await tx.workout.findMany({
+      where: free,
+      select: { id: true, plannedWorkoutId: true, manuallyEditedFields: true }
+    })
+    if (stored.length !== legIds.length) return false
+
+    const { count } = await tx.plannedWorkout.updateMany({
+      where: {
+        id: plan.id,
+        userId: workout.userId,
+        date: plan.date,
+        ...(isLaterLeg
+          ? { completedWorkouts: { some: { isDuplicate: false } } }
+          : plan.completed
+            ? COMPLETED_WITHOUT_RECORDING
+            : { completed: false }),
+        ...NOT_SKIPPED
+      },
+      data: {
+        completed: true,
+        ...(plan.completed && !isLaterLeg && { completedManually: true }),
+        completionStatus: 'COMPLETED'
+      }
+    })
+    if (count !== 1) return false
+
+    for (const leg of stored) {
+      await tx.workout.update({
+        where: { id: leg.id },
+        data: { ...clearOrphanedLinkEdit(leg)?.data, plannedWorkoutId: plan.id }
+      })
+      await discardOtherAdherence(tx, leg.id, plan.id)
+    }
+    return true
+  })
+  if (!linked) return null
+
+  for (const id of legIds) await publishLinkEvents(workout.userId, id, plan.id)
+  return { linked: true as const, plannedWorkoutId: plan.id }
 }
 
 async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
@@ -358,7 +561,9 @@ export async function linkWorkoutToPairedPlannedWorkout(
   workoutId: string,
   plannedWorkoutId: string
 ) {
+  let replacesPlan = false
   const linkedId = await prisma.$transaction(async (tx) => {
+    replacesPlan = false
     if (await hasUnlinkedCopy(tx, userId, workoutId)) return null
 
     const plan = await tx.plannedWorkout.findUnique({
@@ -398,28 +603,68 @@ export async function linkWorkoutToPairedPlannedWorkout(
     await completeLinkedPlan(tx, plannedWorkoutId)
     if (!current?.isDuplicate && current?.plannedWorkoutId !== plannedWorkoutId) {
       await resetPlanWithoutActivities(tx, current?.plannedWorkoutId)
+      replacesPlan = Boolean(current?.plannedWorkoutId)
     }
     return targetId
   })
 
+  if (linkedId && replacesPlan) await markAnalysesOutdatedByPlan([linkedId])
   if (linkedId) await publishLinkEvents(userId, linkedId, plannedWorkoutId)
 }
 
-/** Throws unless the activity took place on the day of the plan, in the athlete's timezone. */
+/**
+ * Throws unless the activity took place on the day of the plan, in the athlete's timezone or, for a
+ * race, at its venue.
+ */
 export function assertSameDayAsPlan(
-  workout: { date: Date },
-  plannedWorkout: { date: Date },
+  workout: { date: Date; rawJson?: unknown },
+  plannedWorkout: { date: Date; category?: string | null },
   timezone: string
 ) {
-  if (
-    formatUserDate(workout.date, timezone, 'yyyy-MM-dd') !==
-    formatDateUTC(plannedWorkout.date, 'yyyy-MM-dd')
-  ) {
+  if (!isOnPlanDay(workout, plannedWorkout, timezone)) {
     throw createError({
       statusCode: 400,
       message: 'Workout and planned workout must be on the same day to link.'
     })
   }
+}
+
+/** The same check for an entry logged by hand, given the date as it was entered. */
+export function assertLoggedOnPlanDay(
+  entry: { date: Date; entered: string },
+  plannedWorkout: { date: Date },
+  timezone: string | null
+) {
+  // Without a time zone, a time can be on the day before or after that of the athlete.
+  const isZoneUnknown = !timezone && entry.entered.includes('T')
+  const zones = isZoneUnknown ? ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12'] : [timezone || 'UTC']
+  const zone = zones.find((candidate) => isOnPlanDay(entry, plannedWorkout, candidate))
+  assertSameDayAsPlan(entry, plannedWorkout, zone ?? zones[0]!)
+}
+
+/** The athlete's time zone, or null when they have none and `timezone` is only the default. */
+export async function getKnownTimezone(userId: string, timezone: string): Promise<string | null> {
+  if (timezone !== 'UTC') return timezone
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+  return user?.timezone || null
+}
+
+/**
+ * The visible workout that stands for an activity: itself, unless it was merged into another one,
+ * for example after the page with the link button was opened.
+ */
+export async function findVisibleWorkout(tx: Prisma.TransactionClient, workout: Workout) {
+  if (!workout.isDuplicate) return workout
+  const visibleId = await findStoredPrimary(tx, workout.id)
+  const visible =
+    visibleId && (await tx.workout.findFirst({ where: { id: visibleId, userId: workout.userId } }))
+  if (!visible) {
+    throw createError({
+      statusCode: 409,
+      message: 'This activity was merged into another one. Reload the page and try again.'
+    })
+  }
+  return visible
 }
 
 /**
@@ -447,6 +692,18 @@ export async function linkWorkoutToPlannedWorkout(
   })
   await allowAutoLinkForCopies(tx, workout.userId, workout)
   await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
+  // A hidden copy that takes the place of this one later must not bring its older plan back. One
+  // without a plan stays so: separated again, it must not complete a plan it was never linked to.
+  const hiddenCopies = {
+    userId: workout.userId,
+    isDuplicate: true,
+    plannedWorkoutId: { not: null },
+    OR: mergedCopies(workout)
+  }
+  await tx.workout.updateMany({ where: hiddenCopies, data: { plannedWorkoutId } })
+  await tx.planAdherence.deleteMany({
+    where: { workout: hiddenCopies, plannedWorkoutId: { not: plannedWorkoutId } }
+  })
   const plannedWorkout = await tx.plannedWorkout.update({
     where: { id: plannedWorkoutId },
     data: { completed: true, completionStatus: 'COMPLETED' }
@@ -455,6 +712,85 @@ export async function linkWorkoutToPlannedWorkout(
     await resetPlanWithoutActivities(tx, workout.plannedWorkoutId)
   }
   return { workout: updatedWorkout, plannedWorkout }
+}
+
+/**
+ * Takes an activity off its plan, keeps automatic matching from linking it again, and plans the
+ * session again when no other activity completes it. Call it in a transaction that locked the
+ * activity. Returns the activities that lost the link.
+ */
+export async function unlinkFromPlan(
+  tx: Prisma.TransactionClient,
+  workout: Pick<Workout, 'id' | 'userId' | 'duplicateOf'>,
+  plannedWorkoutId: string
+) {
+  const { id: workoutId, userId } = workout
+  const autoLinkDisabledAt = new Date()
+  await tx.workout.update({
+    where: { id: workoutId },
+    data: { plannedWorkoutId: null, autoLinkDisabledAt }
+  })
+
+  // Merged copies are the same activity: they must not bring the link back
+  const copies = { userId, OR: mergedCopies(workout), id: { not: workoutId } }
+  const linkedCopies = await tx.workout.findMany({
+    where: { ...copies, plannedWorkoutId },
+    select: { id: true }
+  })
+  await tx.workout.updateMany({
+    where: { ...copies, plannedWorkoutId },
+    data: { plannedWorkoutId: null }
+  })
+  await tx.workout.updateMany({ where: copies, data: { autoLinkDisabledAt } })
+
+  // The comparison with the plan goes with the link
+  await tx.planAdherence.deleteMany({ where: { workoutId, plannedWorkoutId } })
+
+  await resetPlanWithoutActivities(tx, plannedWorkoutId)
+  return [workoutId, ...linkedCopies.map(({ id }) => id)]
+}
+
+/**
+ * After the athlete moved an activity from `from` to another day: it no longer completes the plan
+ * of its old day. A link that was across days before stays, and so does the leg of a race that went
+ * on after midnight.
+ */
+export async function unlinkMovedWorkout(userId: string, workoutId: string, from: Date) {
+  const timezone = await getUserTimezone(userId)
+  const plannedWorkoutId = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
+    const workout = await tx.workout.findFirst({
+      where: { id: workoutId, userId, isDuplicate: false },
+      include: { plannedWorkout: { select: { id: true, date: true, category: true } } }
+    })
+    const plan = workout?.plannedWorkout
+    if (!plan) return null
+
+    const venueStart = startAtVenue({ date: from, rawJson: workout.rawJson })
+    const isOnDay = (date: Date) =>
+      isOnPlanDay(
+        {
+          date,
+          rawJson: venueStart && {
+            startTimeOffsetInSeconds: (venueStart.getTime() - from.getTime()) / 1000
+          }
+        },
+        plan,
+        timezone
+      )
+    if (!isOnDay(from) || isOnDay(workout.date)) return null
+    if (isOnDay(new Date(workout.date.getTime() - 24 * 60 * 60 * 1000))) {
+      const otherLegs = await tx.workout.count({
+        where: { plannedWorkoutId: plan.id, isDuplicate: false, id: { not: workoutId } }
+      })
+      if (otherLegs > 0) return null
+    }
+
+    await unlinkFromPlan(tx, workout, plan.id)
+    return plan.id
+  })
+  if (plannedWorkoutId) await publishLinkEvents(userId, workoutId, plannedWorkoutId)
+  return plannedWorkoutId !== null
 }
 
 /** Completes the plan of an activity that duplicate handling linked or made visible again. */

@@ -85,7 +85,7 @@
               <td
                 class="px-6 py-3.5 text-right font-semibold text-highlighted tabular-nums text-xs"
               >
-                <span v-if="set.weight"
+                <span v-if="set.weight != null"
                   >{{ set.weight
                   }}<span class="text-xs ml-0.5 text-muted font-medium">{{
                     set.weightUnit || 'kg'
@@ -96,7 +96,7 @@
               <td
                 class="px-6 py-3.5 text-right font-semibold text-highlighted tabular-nums text-xs"
               >
-                <span v-if="set.reps"
+                <span v-if="set.reps != null"
                   >{{ set.reps
                   }}<span class="text-xs ml-0.5 text-muted font-medium">{{
                     t('exercise_reps')

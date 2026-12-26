@@ -6,6 +6,7 @@ import { impossibleFields } from '../../shared/body-ranges'
 import { impossibleWellnessError } from './body-range-errors'
 import { requireAuth } from './auth-guard'
 import { athleteMetricsService } from './athleteMetricsService'
+import { recalculateStressAfterDate } from './calculate-workout-stress'
 import { prisma } from './db'
 import {
   applyMeasurementCorrections,
@@ -290,6 +291,15 @@ export async function handleWellnessPatch(
     const updated = changesWeight
       ? await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
       : await save()
+
+    // The workouts from there on store loads that build on the ones of this day.
+    const hasLoads = [wellness.ctl, wellness.atl].some((load) => load != null)
+    if ('ctl' in updateData || 'atl' in updateData || (updateData.date && hasLoads)) {
+      const from = updated.date < wellness.date ? updated.date : wellness.date
+      await recalculateStressAfterDate(user.id, from).catch((error) => {
+        console.error('[WellnessPatch] Failed to recalculate training load:', error)
+      })
+    }
 
     return {
       success: true,

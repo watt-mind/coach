@@ -1,7 +1,6 @@
 import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
 import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
-import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
-import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
+import { resolveStepTargetValue, type ChartMetric } from '#shared/workout-render-model'
 
 export interface PlannedBlock {
   /** Seconds from the start of the plan. */
@@ -46,7 +45,6 @@ export function getPlannedBlocks(
       thresholdMps: settings.thresholdPace
     }
   }
-  const references = { power: settings.ftp, hr: settings.lthr, pace: settings.thresholdPace }
 
   const blocks: PlannedBlock[] = []
   let start = 0
@@ -59,14 +57,7 @@ export function getPlannedBlocks(
       pace: asTarget(step.pace)
     }
     const target = { power: targets.power, hr: targets.heartRate, pace: targets.pace }[metric]
-    // With both heart rates known, a share of the maximum was converted to one of the threshold.
-    const isShareOfMaxHr =
-      metric === 'hr' &&
-      isMaxHeartRateUnit(target?.units) &&
-      !(settings.lthr > 0 && settings.maxHr > 0)
-    const middle =
-      resolveStepChartIntensity(targets, metric, settings, zones) *
-      (isShareOfMaxHr ? settings.maxHr : references[metric])
+    const middle = resolveStepTargetValue(targets, metric, settings, zones)
 
     if (middle > 0) {
       const { start: low, end: high } = target?.range ?? {}
@@ -93,8 +84,24 @@ export function getPlannedValueAt(blocks: PlannedBlock[], seconds: number): numb
   )
 }
 
-/** Mechanical work of a power plan. */
-export function getPlannedKilojoules(blocks: PlannedBlock[]): number {
+/** Seconds of all steps of a plan, with or without a target. */
+export function getPlannedSeconds(plannedWorkout: any): number {
+  return flattenWorkoutSteps(plannedWorkout?.structuredWorkout?.steps ?? []).reduce(
+    (sum, step) => sum + getStepDuration(step),
+    0
+  )
+}
+
+/**
+ * Mechanical work of a power plan. Null when a part of the plan has no power target, because the
+ * work of the rest can't be compared with that of a whole workout.
+ */
+export function getPlannedKilojoules(
+  blocks: PlannedBlock[],
+  planSeconds = blocks.at(-1)?.end ?? 0
+): number | null {
+  const covered = blocks.reduce((sum, { start, end }) => sum + (end - start), 0)
+  if (covered < planSeconds) return null
   return Math.round(
     blocks.reduce((sum, { start, end, from, to }) => sum + ((from + to) / 2) * (end - start), 0) /
       1000
@@ -112,6 +119,14 @@ export function matchIntervalTargets(blocks: PlannedBlock[], intervalCount: numb
   const hardest = Math.max(...targets)
   const mainSet = targets.filter((target) => target >= hardest * SAME_SET_RATIO)
   return mainSet.length === intervalCount ? mainSet : []
+}
+
+/** How long an interval took without its pauses. Its averages cover this time. */
+export function getIntervalSeconds(interval: {
+  duration: number
+  moving_duration?: number | null
+}): number {
+  return Number(interval.moving_duration ?? interval.duration)
 }
 
 export interface WorkIntervalRow {
@@ -143,7 +158,7 @@ export function getWorkIntervalRows(
   return work
     .map((interval, index) => ({
       number: index + 1,
-      duration: Number(interval.duration),
+      duration: getIntervalSeconds(interval),
       average: Number(interval[AVERAGE_FIELD[metric]]) || 0,
       heartRate: Number(interval.avg_heartrate) || 0,
       target: targets[index]

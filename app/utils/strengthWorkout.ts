@@ -1,3 +1,6 @@
+import { estimateStrengthBlockDurationSec } from '../../shared/strength-duration'
+import { plannedStepReps } from '../../shared/planned-step-traversal'
+
 export type StrengthPrescriptionMode =
   | 'reps'
   | 'reps_per_side'
@@ -124,6 +127,12 @@ function inferLoadMode(weight: unknown): StrengthLoadMode {
 }
 
 function inferPrescriptionMode(exercise: StrengthExercise): StrengthPrescriptionMode {
+  // What the exercise says itself counts before anything read from its summary fields.
+  const stated = String((exercise as any)?.prescriptionMode || '').trim()
+  if (/^(reps|reps_per_side|duration|distance_(meters|km|ft|yd|miles))$/.test(stated)) {
+    return stated as StrengthPrescriptionMode
+  }
+
   const duration = Number(exercise?.duration)
   if (Number.isFinite(duration) && duration > 0) return 'duration'
 
@@ -191,6 +200,8 @@ function normalizeLegacyStructuredStepToStrengthBlock(
             ? 'Circuit'
             : 'Single Exercise')
   const children = Array.isArray(step?.steps) && step.steps.length > 0 ? step.steps : [step]
+  // A repeated parent repeats the sets of each child.
+  const rounds = children[0] === step ? 1 : plannedStepReps(step)
 
   return createStrengthBlock(blockType, {
     id:
@@ -228,7 +239,7 @@ function normalizeLegacyStructuredStepToStrengthBlock(
               value: durationSeconds ? String(durationSeconds) : ''
             }
           ],
-          1,
+          rounds * plannedStepReps(child),
           {
             value: durationSeconds ? String(durationSeconds) : ''
           }
@@ -338,7 +349,7 @@ function normalizeLegacyExerciseToStep(exercise: StrengthExercise): StrengthBloc
       : 1
   const value = inferStarterValue(exercise, prescriptionMode)
   const loadValue = String(exercise?.weight || '').trim()
-  const defaultRest = String(exercise?.rest || '').trim()
+  const defaultRest = String((exercise as any)?.defaultRest || exercise?.rest || '').trim()
 
   return createStrengthBlockStep({
     id: exercise.id || exercise._id || createStrengthId('step'),
@@ -350,7 +361,8 @@ function normalizeLegacyExerciseToStep(exercise: StrengthExercise): StrengthBloc
     movementPattern: String(exercise?.movementPattern || '').trim(),
     intent: String(exercise?.intent || '').trim(),
     prescriptionMode,
-    loadMode: inferLoadMode(exercise?.weight),
+    loadMode: (String((exercise as any)?.loadMode || '').trim() ||
+      inferLoadMode(exercise?.weight)) as StrengthLoadMode,
     defaultRest,
     showRestColumn: Array.isArray(exercise?.setRows)
       ? exercise.setRows.some((row: any) => String(row?.restOverride || '').trim())
@@ -624,36 +636,6 @@ export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Tran
   return load
 }
 
-function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow) {
-  const value = String(row?.value || '').trim()
-  if (step.prescriptionMode === 'duration') {
-    const duration = Number(value)
-    return Number.isFinite(duration) && duration > 0 ? Math.trunc(duration) : 0
-  }
-
-  let reps = 10
-  const match = value.match(/\d+/)
-  if (match) reps = Number(match[0])
-  if (step.prescriptionMode === 'reps_per_side') reps *= 2
-  const repDurationSec = 5
-  const workDurationSec = reps * repDurationSec
-
-  const restText = String(row?.restOverride || step?.defaultRest || '')
-    .trim()
-    .toLowerCase()
-    .replace(',', '.')
-  let restDurationSec = 90
-  if (restText) {
-    if (restText.includes('m') && !restText.includes('ms')) {
-      restDurationSec = (parseFloat(restText) || 0) * 60
-    } else {
-      restDurationSec = parseFloat(restText) || 90
-    }
-  }
-
-  return Math.round(workDurationSec + restDurationSec)
-}
-
 export function summarizeStrengthBlocks(
   blocks: StrengthBlock[] | undefined | null
 ): StrengthWorkoutSummary {
@@ -663,17 +645,11 @@ export function summarizeStrengthBlocks(
   let durationSec = 0
 
   for (const block of normalizedBlocks) {
-    durationSec +=
-      Number.isFinite(Number(block?.durationSec)) && Number(block.durationSec) > 0
-        ? Math.trunc(Number(block.durationSec))
-        : 0
+    durationSec += estimateStrengthBlockDurationSec(block)
 
     for (const step of block?.steps || []) {
       exerciseCount += 1
       totalSets += (step.setRows || []).length
-      for (const row of step.setRows || []) {
-        durationSec += estimateSetRowDurationSec(step, row)
-      }
     }
   }
 

@@ -3,6 +3,7 @@ import { keepGoalDeadlines } from '../../../../server/utils/goal-deadlines'
 
 const { db } = vi.hoisted(() => ({
   db: {
+    $queryRaw: vi.fn(),
     user: { findUnique: vi.fn() },
     goal: { findMany: vi.fn(), update: vi.fn() },
     trainingPlan: { findMany: vi.fn(), update: vi.fn() }
@@ -26,7 +27,7 @@ async function change(
   db.goal.findMany
     .mockResolvedValueOnce([{ ...stored, events: before }])
     .mockResolvedValueOnce([{ ...stored, events: after }])
-  await keepGoalDeadlines('user-1', { id: 'race' }, async () => undefined, undefined, linkedGoalIds)
+  await keepGoalDeadlines('user-1', { id: 'race' }, async () => undefined, db as any, linkedGoalIds)
 }
 
 const movedTo = (value: string) => ({ ...race, date: day(value) })
@@ -90,6 +91,15 @@ describe('keepGoalDeadlines', () => {
     expect(db.trainingPlan.update).not.toHaveBeenCalled()
   })
 
+  it('lets changes of the same athlete take turns before it reads the goals', async () => {
+    await change({ targetDate: day('2026-10-10') }, [race], [movedTo('2026-10-24')])
+
+    expect(db.$queryRaw.mock.calls[0]![0].join('')).toContain('FROM "User"')
+    expect(db.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      db.goal.findMany.mock.invocationCallOrder[0]!
+    )
+  })
+
   it('keeps a deadline the athlete set to another day', async () => {
     await change({ targetDate: day('2026-10-31') }, [race, tuneUp], [movedTo('2026-10-24'), tuneUp])
 
@@ -126,5 +136,48 @@ describe('keepGoalDeadlines', () => {
     await change({ targetDate: day('2026-10-10') }, [race], [])
 
     expect(db.goal.update).not.toHaveBeenCalled()
+  })
+
+  describe('when a goal without events gets a race', () => {
+    it('keeps a deadline that the athlete can have entered, and its plan (CW-1462)', async () => {
+      const targetDate = day('2026-09-05')
+      db.trainingPlan.findMany.mockResolvedValue([{ id: 'plan', targetDate }])
+
+      await change({ type: 'EVENT', targetDate }, [], [race], ['goal'])
+
+      expect(db.goal.update).not.toHaveBeenCalled()
+      expect(db.trainingPlan.update).not.toHaveBeenCalled()
+    })
+
+    it('moves the deadline and plan on the stored day of a deleted race', async () => {
+      const targetDate = day('2026-09-05')
+      db.trainingPlan.findMany.mockResolvedValue([{ id: 'plan', targetDate }])
+
+      await change({ type: 'EVENT', targetDate, eventDate: targetDate }, [], [race], ['goal'])
+
+      expect(db.goal.update).toHaveBeenCalledWith({
+        where: { id: 'goal' },
+        data: { targetDate: day('2026-10-10'), eventDate: day('2026-10-10') }
+      })
+      expect(db.trainingPlan.update.mock.calls).toEqual([
+        [{ where: { id: 'plan' }, data: { targetDate: day('2026-10-10') } }]
+      ])
+    })
+
+    it('keeps a deadline next to the day of the old race, and moves that day', async () => {
+      const dates = { eventDate: day('2026-09-05'), targetDate: day('2026-12-31') }
+      await change({ type: 'EVENT', ...dates }, [], [race], ['goal'])
+
+      expect(db.goal.update).toHaveBeenCalledExactlyOnceWith({
+        where: { id: 'goal' },
+        data: { eventDate: day('2026-10-10') }
+      })
+    })
+
+    it('keeps the deadline of another goal', async () => {
+      await change({ type: 'PERFORMANCE', targetDate: day('2026-09-05') }, [], [race], ['goal'])
+
+      expect(db.goal.update).not.toHaveBeenCalled()
+    })
   })
 })

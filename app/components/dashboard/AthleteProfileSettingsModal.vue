@@ -463,7 +463,7 @@
       return userStore.profile.recentBodyFat != null
         ? formatNumber(userStore.profile.recentBodyFat, 1) + '%'
         : '?'
-    if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
+    if (key === 'recovery') return (userStore.profile.recentRecoveryScore ?? '?') + '%'
     if (key === 'readiness') {
       const readiness = userStore.profile.recentReadiness
       return readiness != null
@@ -481,7 +481,7 @@
         ? `${userStore.profile.recentSystolic}/${userStore.profile.recentDiastolic}`
         : '?'
     if (key === 'respiration') return (userStore.profile.recentRespiration || '?') + ' brpm'
-    if (key === 'skinTemp') return (userStore.profile.recentSkinTemp || '?') + '°C'
+    if (key === 'skinTemp') return (userStore.profile.recentSkinTemp ?? '?') + '°C'
     if (key === 'vo2max') return userStore.profile.recentVo2max || '?'
 
     return '?'
@@ -548,10 +548,7 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       athleteProfile: settings.value
     })
   }, 500)

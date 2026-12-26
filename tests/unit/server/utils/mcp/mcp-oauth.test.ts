@@ -91,9 +91,10 @@ describe('mcp/tool-manifest', () => {
     expect(MCP_TOOL_POLICY_BY_NAME.get('sync_data')?.mutates).toBe(true)
   })
 
-  it('allows chat-disabled async tools when async phase is enabled', () => {
+  it('keeps chat-disabled tools unavailable in every phase (CW-1437)', () => {
     expect(isMcpToolAvailable('sync_data', new Set(['read']))).toBe(false)
-    expect(isMcpToolAvailable('sync_data', new Set(['async']))).toBe(true)
+    expect(isMcpToolAvailable('sync_data', new Set(['async']))).toBe(false)
+    expect(isMcpToolAvailable('adjust_planned_workout', new Set(['async']))).toBe(true)
     expect(isMcpToolAvailable('get_recent_workouts', new Set(['read']))).toBe(true)
   })
 })

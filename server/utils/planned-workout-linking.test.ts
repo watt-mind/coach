@@ -4,7 +4,9 @@ import {
   completeLinkedPlan,
   linkWorkoutToMatchingPlannedWorkout,
   linkWorkoutToPlannedWorkout,
-  linkWorkoutToPairedPlannedWorkout
+  linkWorkoutToPairedPlannedWorkout,
+  assertSameDayAsPlan,
+  unlinkMovedWorkout
 } from './planned-workout-linking'
 import { prisma } from './db'
 import { publishActivityEvent } from './activity-realtime'
@@ -17,7 +19,7 @@ vi.mock('./db', () => ({
     plannedWorkout: {
       findMany: vi.fn()
     },
-    workout: { findFirst: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn() },
     $transaction: vi.fn()
   }
 }))
@@ -39,6 +41,69 @@ describe('planned workout linking', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
+  })
+
+  describe('after an edit of the date', () => {
+    const from = new Date('2026-04-17T05:41:08Z')
+    const day = (date: string, category = 'WORKOUT') => ({
+      id: 'plan-1',
+      date: new Date(`${date}T00:00:00Z`),
+      category
+    })
+
+    async function move(to: string, plan: object, { rawJson = null as object | null, legs = 0 }) {
+      const tx = {
+        $queryRaw: vi.fn(async () => []),
+        workout: {
+          findFirst: vi.fn(async () => ({
+            ...workout,
+            date: new Date(to),
+            duplicateOf: null,
+            rawJson,
+            plannedWorkout: plan
+          })),
+          findMany: vi.fn(async () => []),
+          count: vi.fn(async () => legs),
+          update: vi.fn(),
+          updateMany: vi.fn()
+        },
+        plannedWorkout: { update: vi.fn() },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation((async (run: any) => run(tx)) as any)
+      return { tx, unlinked: await unlinkMovedWorkout('user-1', 'workout-1', from) }
+    }
+
+    it('plans the session again that the recording was moved away from', async () => {
+      const { tx, unlinked } = await move('2026-04-19T05:41:08Z', day('2026-04-17'), {})
+      expect(unlinked).toBe(true)
+      expect(tx.workout.update).toHaveBeenCalledWith({
+        where: { id: 'workout-1' },
+        data: { plannedWorkoutId: null, autoLinkDisabledAt: expect.any(Date) }
+      })
+      expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
+        where: { id: 'plan-1' },
+        data: { completed: false, completionStatus: 'PENDING' }
+      })
+      expect(tx.planAdherence.deleteMany).toHaveBeenCalled()
+    })
+
+    it.each([
+      // 23:41 and 00:06 in Budapest
+      ['stays on the local day', '2026-04-17T21:41:00Z', day('2026-04-17'), {}],
+      ['was linked across days before', '2026-04-19T05:41:08Z', day('2026-04-16'), {}],
+      ['is a leg after midnight', '2026-04-17T22:06:00Z', day('2026-04-17'), { legs: 1 }],
+      [
+        'is a race on the day of its venue',
+        '2026-04-17T05:50:00Z',
+        day('2026-04-16', 'RACE_A'),
+        { rawJson: { start_date_local: '2026-04-16T19:41:08' } }
+      ]
+    ])('keeps the link when it %s', async (_name, to, plan, options) => {
+      const { tx, unlinked } = await move(to, plan, options)
+      expect(unlinked).toBe(false)
+      expect(tx.workout.update).not.toHaveBeenCalled()
+    })
   })
 
   it.each([
@@ -879,6 +944,179 @@ describe('planned workout linking', () => {
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
       where: { id: 'planned-1', completionStatus: { not: 'SKIPPED' } },
       data: { completed: true, completionStatus: 'COMPLETED' }
+    })
+  })
+
+  describe('a race with several recordings', () => {
+    const start = Date.parse('2026-04-17T06:00:00Z')
+    const leg = (id: string, type: string, startMin: number, minutes: number, extra = {}) => ({
+      id,
+      userId: 'user-1',
+      source: 'fit_file',
+      externalId: `race_session_${id}`,
+      type,
+      title: type,
+      date: new Date(start + startMin * 60_000),
+      durationSec: minutes * 60,
+      plannedWorkoutId: null as string | null,
+      autoLinkDisabledAt: null as Date | null,
+      isDuplicate: false,
+      duplicateOf: null,
+      manuallyEditedFields: [],
+      ...extra
+    })
+    const swim = () => leg('1', 'Swimming', 0, 30)
+    const bike = () => leg('2', 'Cycling', 34, 90)
+    const run = () => leg('3', 'Running', 127, 50)
+    const race = (extra = {}) => ({
+      id: 'race',
+      title: 'City race',
+      type: 'Triathlon',
+      category: 'RACE_A',
+      date: new Date('2026-04-17T00:00:00Z'),
+      completed: false,
+      ...extra
+    })
+
+    /** Stores the activities one by one and links each, as an import does. */
+    async function importAll(plan: ReturnType<typeof race>, activities: ReturnType<typeof leg>[]) {
+      const stored: typeof activities = []
+      const linked = () => stored.filter(({ plannedWorkoutId }) => plannedWorkoutId === plan.id)
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        plan.completed && where.OR ? [] : [{ ...plan, completedWorkouts: linked() }]) as any)
+      vi.mocked(prisma.workout.findFirst).mockImplementation(
+        (async ({ where }: any) => stored.find(({ id }) => id === where.id) ?? null) as any
+      )
+      vi.mocked(prisma.workout.findMany).mockImplementation((async () => [...stored]) as any)
+      const tx = {
+        workout: {
+          findMany: vi.fn(async ({ where }: any) =>
+            stored.filter((w) => where.id.in.includes(w.id) && !w.plannedWorkoutId)
+          ),
+          update: vi.fn(async ({ where, data }: any) =>
+            Object.assign(
+              stored.find(({ id }) => id === where.id)!,
+              data
+            )
+          )
+        },
+        plannedWorkout: {
+          updateMany: vi.fn(async ({ data }: any) => {
+            Object.assign(plan, data)
+            return { count: 1 }
+          })
+        },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+      for (const activity of activities) {
+        stored.push(activity)
+        await linkWorkoutToMatchingPlannedWorkout(activity as any)
+      }
+      return stored.filter((w) => w.plannedWorkoutId === 'race').map(({ id }) => id)
+    }
+
+    it.each([
+      ['in order', () => [swim(), bike(), run()]],
+      ['last session first, as FIT files are stored', () => [run(), bike(), swim()]]
+    ])('completes the triathlon with all three legs (%s)', async (_, legs) => {
+      const plan = race()
+      expect((await importAll(plan, legs())).sort()).toEqual(['1', '2', '3'])
+      expect(plan).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
+    })
+
+    it('leaves the triathlon open without one of its sports', async () => {
+      const plan = race()
+      expect(await importAll(plan, [swim(), bike()])).toEqual([])
+      expect(plan.completed).toBe(false)
+    })
+
+    it('leaves it open for sessions hours apart, or after an unlink of a leg', async () => {
+      const lateRun = leg('3', 'Run', 300, 50)
+      expect(await importAll(race(), [swim(), bike(), lateRun])).toEqual([])
+      const unlinked = { ...bike(), autoLinkDisabledAt: new Date() }
+      expect(await importAll(race(), [swim(), unlinked, run()])).toEqual([])
+    })
+
+    it('completes a brick session with two sports', async () => {
+      const plan = race({ title: 'Brick: bike and run', type: 'Other', category: 'WORKOUT' })
+      expect((await importAll(plan, [bike(), run()])).sort()).toEqual(['2', '3'])
+    })
+
+    it.each([
+      ['Aquabike', [swim(), bike()]],
+      ['Swimrun', [swim(), leg('3', 'Running', 31, 50)]]
+    ])('completes an %s with both legs, not with one of them', async (type, legs) => {
+      expect(await importAll(race({ type }), [{ ...legs[1]! }])).toEqual([])
+      expect((await importAll(race({ type }), legs)).sort()).toEqual(legs.map(({ id }) => id))
+    })
+
+    it('takes no strength session for a leg', async () => {
+      const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
+      expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])
+    })
+
+    it('adds the last run of a duathlon that two legs completed before', async () => {
+      const legs = [leg('1', 'Running', 0, 20), leg('2', 'Cycling', 22, 60)]
+      const plan = race({ title: 'Duathlon', type: 'Duathlon' })
+      const activities = [...legs, leg('3', 'Running', 84, 20), leg('4', 'Walking', 105, 10)]
+      expect(await importAll(plan, activities)).toEqual(['1', '2', '3'])
+    })
+
+    it('matches one recording of the whole with the triathlon', async () => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([race()] as any)
+      const whole = { ...workout, type: 'Multisport', autoLinkDisabledAt: null }
+      expect(await findMatchingPlannedWorkoutForWorkout(whole)).toMatchObject({ id: 'race' })
+    })
+  })
+
+  describe('a race in another time zone', () => {
+    const race = {
+      id: 'tokyo',
+      type: 'Run',
+      category: 'RACE_A',
+      startTime: '08:00',
+      durationSec: null,
+      date: new Date('2027-01-02T00:00:00Z'),
+      completed: false
+    }
+    const jog = { ...race, id: 'jog', category: 'WORKOUT', date: new Date('2027-01-01T00:00:00Z') }
+    const recording = (rawJson: any) => ({
+      ...workout,
+      date: new Date('2027-01-01T23:00:00Z'),
+      autoLinkDisabledAt: null,
+      rawJson
+    })
+    const strava = { start_date_local: '2027-01-02T08:00:00Z' }
+
+    beforeEach(() => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        timezone: 'America/Los_Angeles'
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        [race, jog].filter(
+          (plan) =>
+            plan.date.getTime() === where.date.getTime() &&
+            (!where.category || where.category.in.includes(plan.category))
+        )) as any)
+    })
+
+    it.each([
+      ['local start', strava, 'tokyo'],
+      ['Garmin offset', { startTimeOffsetInSeconds: 9 * 3600 }, 'tokyo'],
+      ['no local time', {}, 'jog'],
+      ['the same day', { start_date_local: '2027-01-01T15:00:00Z' }, 'jog']
+    ])('uses the day at the venue (%s)', async (_, rawJson, expected) => {
+      const match = await findMatchingPlannedWorkoutForWorkout(recording(rawJson))
+      expect(match?.id).toBe(expected)
+    })
+
+    it('can be linked by hand, unlike a workout of another day', () => {
+      const activity = recording(strava)
+      const zone = 'America/Los_Angeles'
+      expect(() => assertSameDayAsPlan(activity, race, zone)).not.toThrow()
+      expect(() => assertSameDayAsPlan(activity, { ...race, category: 'WORKOUT' }, zone)).toThrow()
+      expect(() => assertSameDayAsPlan(recording({}), race, zone)).toThrow()
     })
   })
 })

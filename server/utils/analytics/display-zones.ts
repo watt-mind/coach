@@ -5,6 +5,7 @@ import {
   identifyZone,
   type Zone
 } from '../zones'
+import { WHOLE_NUMBER_OFFSET } from '../stream-plausibility'
 
 interface ZoneProfile {
   ftp?: number | null
@@ -46,7 +47,11 @@ export function sampleZoneIndex(
   zones: Zone[],
   type: 'power' | 'hr' | 'pace'
 ) {
-  if (value === null || value === undefined || !(type === 'power' ? value >= 0 : value > 0)) {
+  if (
+    value === null ||
+    value === undefined ||
+    !(type === 'power' ? value >= 0 : value > WHOLE_NUMBER_OFFSET)
+  ) {
     return -1
   }
   const zone = identifyZone(value, zones)

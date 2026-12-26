@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
       modifiedLocally: true,
       completedWorkouts: {
         where: { isDuplicate: false },
-        select: { id: true, durationSec: true, ...WORKOUT_LOAD_SELECT },
+        select: { id: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT },
         orderBy: { date: 'desc' }
       }
     }

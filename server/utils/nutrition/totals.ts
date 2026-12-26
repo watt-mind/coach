@@ -1,5 +1,5 @@
-import { findVolumes, volumeOfUnit } from '../../../shared/food-portion'
-import { MEAL_LINKED_WATER_ML, namesDrink, wordPattern } from './hydration'
+import { findVolumes, parseQuantity, volumeOfUnit } from '../../../shared/food-portion'
+import { inferContainerMl, MEAL_LINKED_WATER_ML, namesDrink, wordPattern } from './hydration'
 
 type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
 
@@ -9,6 +9,10 @@ function toNumber(value: unknown): number {
   const n = Number(value)
   return Number.isFinite(n) ? n : 0
 }
+
+/** A sports drink or a shake is food as well as fluid. */
+export const holdsNutrients = (item: any) =>
+  ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
 
 /**
  * A plain "oz" is a weight unless the item is a drink. The names are English only: athletes using
@@ -21,14 +25,18 @@ function isBeverage(item: Record<string, any>): boolean {
 
 function parseFluidMlFromQuantity(quantity: string, beverage: boolean): number {
   const [volume] = findVolumes(quantity)
-  return !volume || (volume.onlyForDrinks && !beverage) ? 0 : volume.ml
+  if (volume) return volume.onlyForDrinks && !beverage ? 0 : volume.ml
+  const portion = beverage ? parseQuantity(quantity) : null
+  return portion ? portion.amount * inferContainerMl(portion.unit) : 0
 }
 
 function parseFluidMlFromAmountAndUnit(item: Record<string, any>): number {
   const amount = toNumber(item.amount)
-  const volume = volumeOfUnit(String(item.unit || ''))
+  const unit = String(item.unit || '')
+  const volume = volumeOfUnit(unit)
 
-  if (!amount || !volume) return 0
+  if (!amount) return 0
+  if (!volume) return isBeverage(item) ? amount * inferContainerMl(unit) : 0
   return volume.onlyForDrinks && !isBeverage(item) ? 0 : amount * volume.ml
 }
 
@@ -42,6 +50,7 @@ function inferFluidMl(item: Record<string, any>): number {
   const fromAmountUnit = parseFluidMlFromAmountAndUnit(item)
   if (fromAmountUnit > 0) return fromAmountUnit
 
+  if (item.quantityIsAmbiguous) return 0
   const quantity = String(item.quantity || '')
   const fromQuantity = quantity ? parseFluidMlFromQuantity(quantity, isBeverage(item)) : 0
   return fromQuantity
@@ -113,6 +122,53 @@ export function isHydrationLikeItem(item: Record<string, any>): boolean {
   return item.entryType === 'HYDRATION' || getItemHydrationContributionMl(item) > 0
 }
 
+/** Food from an app that logs water itself. */
+const isImported = (item: any) => item?.source === 'yazio' || item?.source === 'fitbit'
+
+/** Whether some water is assumed with this item: food logged here that holds no fluid itself. */
+export const hasAssumedWater = (item: any) =>
+  item?.entryType !== 'HYDRATION' && !isImported(item) && !isHydrationLikeItem(item || {})
+
+/**
+ * A SET hydration total already includes what was logged before it. The marks only count while the
+ * SET entry still exists, so deleting it restores normal totals.
+ */
+function coveredBySetTotal(nutrition: Record<string, any>) {
+  const hasSetTotal = MEAL_KEYS.some((meal) =>
+    ((nutrition[meal] as any[]) || []).some((item) => item?.setsHydrationTotal)
+  )
+  return (item: any) => hasSetTotal && item?.coveredByHydrationTotal === true
+}
+
+/**
+ * Some water is assumed with every meal that has food logged here. The drinks of that meal take its place as
+ * far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
+ * on its own always comes on top.
+ */
+export function assumedMealWater(nutrition: Record<string, any>): Partial<Record<MealKey, number>> {
+  const isCoveredBySetTotal = coveredBySetTotal(nutrition)
+  const assumed: Partial<Record<MealKey, number>> = {}
+  const drinksWithMeals = MEAL_KEYS.flatMap((meal) => (nutrition[meal] as any[]) || []).filter(
+    (item) => item?.entryType === 'HYDRATION' && item.withMeal
+  )
+  for (const meal of MEAL_KEYS) {
+    const items = ((nutrition[meal] as any[]) || []).filter(
+      (item) => item?.entryType !== 'HYDRATION'
+    )
+    if (!items.some(hasAssumedWater)) continue
+
+    const ofMeal = [...items, ...drinksWithMeals.filter((item) => item.withMeal === meal)]
+    if (ofMeal.some(isCoveredBySetTotal)) continue
+
+    const drunkMl = ofMeal.reduce(
+      (sum, item) => sum + getItemHydrationContributionMl(item || {}),
+      0
+    )
+    assumed[meal] = Math.max(0, MEAL_LINKED_WATER_ML - drunkMl)
+  }
+  return assumed
+}
+
 export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   calories: number
   protein: number
@@ -130,12 +186,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   let sugar = 0
   let waterMl = 0
 
-  // A SET hydration total already includes what was logged before it. The marks only
-  // count while the SET entry still exists, so deleting it restores normal totals.
-  const hasSetTotal = MEAL_KEYS.some((meal) =>
-    ((nutrition[meal] as any[]) || []).some((item) => item?.setsHydrationTotal)
-  )
-  const isCoveredBySetTotal = (item: any) => hasSetTotal && item?.coveredByHydrationTotal === true
+  const isCoveredBySetTotal = coveredBySetTotal(nutrition)
 
   for (const meal of MEAL_KEYS) {
     const items = (nutrition[meal] as any[]) || []
@@ -151,27 +202,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
     }
   }
 
-  // Some water is assumed with every meal that has food. The drinks of that meal take its place as
-  // far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
-  // on its own always comes on top.
-  const drinksWithMeals = MEAL_KEYS.flatMap((meal) => (nutrition[meal] as any[]) || []).filter(
-    (item) => item?.entryType === 'HYDRATION' && item.withMeal
-  )
-  for (const meal of MEAL_KEYS) {
-    const items = ((nutrition[meal] as any[]) || []).filter(
-      (item) => item?.entryType !== 'HYDRATION'
-    )
-    if (items.every((item) => isHydrationLikeItem(item || {}))) continue
-
-    const ofMeal = [...items, ...drinksWithMeals.filter((item) => item.withMeal === meal)]
-    if (ofMeal.some(isCoveredBySetTotal)) continue
-
-    const drunkMl = ofMeal.reduce(
-      (sum, item) => sum + getItemHydrationContributionMl(item || {}),
-      0
-    )
-    waterMl += Math.max(0, MEAL_LINKED_WATER_ML - drunkMl)
-  }
+  for (const ml of Object.values(assumedMealWater(nutrition))) waterMl += ml
 
   return { calories, protein, carbs, fat, fiber, sugar, waterMl }
 }
@@ -196,6 +227,11 @@ export function mergeSyncedWaterMl(
   return Math.round(Math.max(waterMl, toNumber(syncedWaterMl) + added))
 }
 
+/** The water total of the last food sync, as its provider reported it. */
+function lastSyncedWaterMl(rawJson: any): number {
+  return toNumber(rawJson?.summary?.water_intake ?? rawJson?.waterLog?.summary?.water)
+}
+
 /**
  * Day totals after logged items were added, edited or deleted. A stored total can hold more than
  * its items (a sync or an API upload without items); that surplus is kept, per field.
@@ -206,13 +242,24 @@ export function recalculateTotalsAfterItemChange(
 ): ReturnType<typeof recalculateNutritionTotals> {
   const before = recalculateNutritionTotals(stored)
   const totals = recalculateNutritionTotals({ ...stored, ...mealChanges })
+  // Int columns: stored rounded, so their rounding is no surplus
+  before.calories = Math.round(before.calories)
+  before.waterMl = Math.round(before.waterMl)
 
   for (const key of Object.keys(totals) as Array<keyof typeof totals>) {
     totals[key] += Math.max(0, toNumber(stored[key]) - before[key])
   }
-  // Int columns
   totals.calories = Math.round(totals.calories)
   totals.waterMl = Math.round(totals.waterMl)
+
+  // The fluid of a removed item may have been within the synced total, which then stays as it is
+  const syncedMl = lastSyncedWaterMl(stored.rawJson)
+  if (syncedMl > 0 && toNumber(stored.waterMl) >= mergeSyncedWaterMl(syncedMl, stored)) {
+    totals.waterMl = Math.max(
+      totals.waterMl,
+      mergeSyncedWaterMl(syncedMl, { ...stored, ...mealChanges })
+    )
+  }
 
   return totals
 }

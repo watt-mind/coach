@@ -1,5 +1,8 @@
 import { knownIntake } from '../../shared/nutrition-intake'
+import { reportActivityTypes } from '../../app/utils/activity-types'
 import { prisma } from './db'
+import { filterGoalsForContext } from './goal-context'
+import { resolveGoalCurrentValue } from '../../shared/goal-current-value'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { wellnessRepository } from './repositories/wellnessRepository'
@@ -22,6 +25,17 @@ import { formatPromptDistance } from './ai-prompt-format'
 import { lapSplitsForAthlete } from './pacing'
 import { getReadinessScale } from './readiness-scale'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
+
+function describeZones(settings: any): string {
+  let text = ''
+  if (Array.isArray(settings?.hrZones) && settings.hrZones.length) {
+    text += `Heart Rate Zones:\n${settings.hrZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} bpm`).join('\n')}\n`
+  }
+  if (Array.isArray(settings?.powerZones) && settings.powerZones.length) {
+    text += `Power Zones:\n${settings.powerZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} W`).join('\n')}\n`
+  }
+  return text
+}
 
 /**
  * Fetches data for a report based on the template input configuration. Its periods end on the day
@@ -64,7 +78,7 @@ export async function fetchReportContext(
     } else {
       context.user.wKg = 'Unknown'
     }
-    context.user.age = calculateAge(context.user.dob)
+    context.user.age = calculateAge(context.user.dob, timezone)
     context.persona = context.user.aiPersona || 'Supportive'
   }
 
@@ -73,6 +87,7 @@ export async function fetchReportContext(
 
   // What the report covers, as far as the sources say: fixed ranges and the records found
   const covered: Date[] = []
+  const workoutTypes = new Set<string>()
   const today = getUserLocalDate(timezone, requestedAt)
 
   // Iterate through sources and fetch data
@@ -103,7 +118,7 @@ export async function fetchReportContext(
           data = await workoutRepository.getForUser(userId, {
             startDate,
             endDate,
-            where: types.length ? { type: { in: types } } : undefined,
+            where: types.length ? { type: { in: types.flatMap(reportActivityTypes) } } : undefined,
             limit: source.limit,
             orderBy: source.orderBy || { date: 'desc' },
             includeDuplicates: false
@@ -136,6 +151,7 @@ export async function fetchReportContext(
           )
 
           if (!startDate) covered.push(...data.map((w: any) => w.date))
+          for (const { type } of data) if (type) workoutTypes.add(type)
           context[key] = data
           context[`${key}_summary`] = buildWorkoutSummary(
             await correctWorkoutLoads(userId, data),
@@ -165,12 +181,12 @@ export async function fetchReportContext(
             data = await nutritionRepository.getForUser(userId, {
               startDate: startDay,
               endDate: today,
+              // Before the limit, or days that only hold planned targets would use it up
+              where: { calories: { gt: 0 } },
               limit: source.limit,
               orderBy: source.orderBy || { date: 'desc' }
             })
 
-            // Filter days with data
-            data = data.filter((n: any) => n.calories != null)
             if (!startDay) {
               covered.push(
                 ...data.map((n: any) =>
@@ -190,34 +206,52 @@ export async function fetchReportContext(
           break
 
         case 'sport_settings': {
-          data = await sportSettingsRepository.getForActivityType(
-            userId,
-            source.activityType || 'Ride'
-          )
-          context[key] = data
-
-          // Build settings context string for prompt
-          let settingsStr = ''
-          if (data) {
-            if (data.hrZones && Array.isArray(data.hrZones)) {
-              settingsStr += `Heart Rate Zones:\n${data.hrZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} bpm`).join('\n')}\n`
-            }
-            if (data.powerZones && Array.isArray(data.powerZones)) {
-              settingsStr += `Power Zones:\n${data.powerZones.map((z: any) => `- ${z.name}: ${z.min}-${z.max} W`).join('\n')}\n`
-            }
+          // Without a sport of its own, the source follows the workouts of the report
+          const types: string[] = source.activityType
+            ? [source.activityType]
+            : workoutTypes.size
+              ? [...workoutTypes]
+              : ['Ride']
+          const profiles = new Map<string, { settings: any; types: string[] }>()
+          for (const type of types) {
+            const settings = await sportSettingsRepository.getForActivityType(userId, type)
+            if (!settings) continue
+            const profile = profiles.get(settings.id)
+            if (profile) profile.types.push(type)
+            else profiles.set(settings.id, { settings, types: [type] })
           }
-          context[`${key}_context`] = settingsStr
+          const found = [...profiles.values()]
+          context[key] = found[0]?.settings ?? null
+          context[`${key}_context`] = found
+            .map(({ settings, types }) => {
+              const zones = describeZones(settings)
+              return zones && found.length > 1 ? `${types.join(', ')}:\n${zones}` : zones
+            })
+            .filter(Boolean)
+            .join('\n')
+          // The name that stored templates use, whatever the key of the source
+          context.sport_settings_context ??= context[`${key}_context`]
           break
         }
 
-        case 'goal':
-          data = await prisma.goal.findMany({
+        case 'goal': {
+          const goals = await prisma.goal.findMany({
             where: {
               userId,
               ...(source.filter || {})
             },
             include: { events: goalRaces(userId) }
           })
+          // An active goal whose day has passed is not a current one, and weight and FTP goals
+          // follow the profile.
+          data = (
+            source.filter?.status === 'ACTIVE'
+              ? filterGoalsForContext(goals, timezone, requestedAt)
+              : goals
+          ).map((goal) => ({
+            ...goal,
+            currentValue: resolveGoalCurrentValue(goal, context.user ?? {})
+          }))
           context[key] = data
 
           // Build goals context string
@@ -226,6 +260,7 @@ export async function fetchReportContext(
               ? `CURRENT GOALS (for context):\n${data.map((g: any) => `- [${g.priority}] ${g.title} (${g.type})${describeGoalRaces(g, ' | ', timezone)}`).join('\n')}`
               : ''
           break
+        }
       }
     }
   }

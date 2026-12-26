@@ -6,6 +6,7 @@
   import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+  import { toLibraryWidget, withSavedDefinition } from '~/utils/saved-charts'
 
   const { serverError } = useServerMessage()
 
@@ -61,14 +62,8 @@
   const filteredCustomWidgets = computed(() => {
     const search = widgetSearch.value.trim().toLowerCase()
     const base = ((customWidgets.value as any[]) || []).map((widget) => ({
-      ...widget.config,
-      id: widget.id,
-      name: widget.name,
-      description: widget.description || 'Custom visualization',
-      isCustom: true,
-      category: 'custom' as const,
-      audience: 'both',
-      visualType: widget.config.visualType || widget.config.type || 'line'
+      ...toLibraryWidget(widget),
+      config: widget.config || {}
     }))
 
     return base.filter((widget) => {
@@ -1141,7 +1136,7 @@
                   <div class="h-[300px]">
                     <AnalyticsBaseWidget
                       :config="{
-                        ...element,
+                        ...withSavedDefinition(element, customWidgets as any[]),
                         scope: resolveWidgetScope(element),
                         timeRange: resolveWidgetTimeRange(element)
                       }"
@@ -1565,7 +1560,7 @@
       <div v-if="expandedWidget" class="h-[70vh] min-h-[520px]">
         <AnalyticsBaseWidget
           :config="{
-            ...expandedWidget,
+            ...withSavedDefinition(expandedWidget, customWidgets as any[]),
             scope: resolveWidgetScope(expandedWidget),
             timeRange: resolveWidgetTimeRange(expandedWidget)
           }"

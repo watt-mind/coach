@@ -1,3 +1,5 @@
+import { adaptiveSport } from '../../shared/adaptive-sports'
+
 // Standardized Activity Types used across the platform
 // These should match the keys in app/utils/activity-types.ts where possible
 // or be standard types recognizable by other platforms (Intervals.icu, Strava)
@@ -79,7 +81,7 @@ export const WHOOP_SPORT_MAP: Record<number, string> = {
   102: 'InlineSkate',
   103: 'Box Fitness', // Box Fitness
   104: 'Other', // Spikeball
-  105: 'Walk', // Wheelchair Pushing
+  105: 'Wheelchair', // Wheelchair Pushing
   106: 'Tennis', // Paddle Tennis
   107: 'Barre',
   108: 'Other', // Stage Performance
@@ -180,7 +182,7 @@ const WAHOO_SPORT_MAP: Record<number, string> = {
   66: 'Yoga',
   67: 'Run', // Race
   68: 'VirtualRide',
-  70: 'Ride', // Handcycling
+  70: 'Handcycle',
   71: 'Run' // Indoor virtual
 }
 
@@ -207,7 +209,16 @@ export function normalizeSnowSport(name: string): string | null {
   return 'AlpineSki'
 }
 
+const adaptiveType = (name: string) => {
+  const adaptive = adaptiveSport(name)
+  if (!adaptive) return null
+  return adaptive === 'wheelchair' ? 'Wheelchair' : 'Handcycle'
+}
+
 export function normalizePolarSport(sport: string, detailed?: string): string {
+  const adaptive = adaptiveType(`${detailed || ''} ${sport}`)
+  if (adaptive) return adaptive
+
   const snowSport = normalizeSnowSport(detailed || sport)
   if (snowSport) return snowSport
 
@@ -259,7 +270,8 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
 
   const exactMap: Record<string, string> = {
     RUNNING: 'Run',
-    TRAIL_RUNNING: 'Run',
+    TRAIL_RUNNING: 'TrailRun',
+    VIRTUAL_RUN: 'VirtualRun',
     TREADMILL_RUNNING: 'Run',
     WALKING: 'Walk',
     HIKING: 'Hike',
@@ -274,10 +286,17 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
     OPEN_WATER_SWIMMING: 'Swim',
     STRENGTH_TRAINING: 'WeightTraining',
     ELLIPTICAL: 'Elliptical',
-    YOGA: 'Yoga'
+    YOGA: 'Yoga',
+    PILATES: 'Pilates',
+    TENNIS: 'Tennis',
+    SOCCER: 'Soccer',
+    AMERICAN_FOOTBALL: 'Football'
   }
 
   if (exactMap[type]) return exactMap[type]
+
+  const adaptive = adaptiveType(type)
+  if (adaptive) return adaptive
 
   const snowSport = normalizeSnowSport(type)
   if (snowSport) return snowSport
@@ -335,8 +354,6 @@ const FIT_SPORT_MAP: Record<string, string> = {
   kitesurfing: 'Kitesurf',
   wakeboarding: 'Wakeboard',
   water_skiing: 'WaterSki',
-  wheelchair_push_walk: 'Walk',
-  wheelchair_push_run: 'Run',
   multisport: 'Multisport',
   jump_rope: 'Workout',
   training: 'Workout',
@@ -398,6 +415,10 @@ const fitName = (value: unknown) =>
 export function normalizeFitSport(sport: unknown, subSport?: unknown): string {
   const name = fitName(sport)
   const detail = fitName(subSport)
+
+  // A sport or a sub sport, such as `wheelchair_push_run` or the `hand_cycling` of `cycling`
+  const adaptive = adaptiveType(`${detail} ${name}`)
+  if (adaptive) return adaptive
 
   const snowSport = normalizeSnowSport(`${detail}_${name}`)
   if (snowSport) return snowSport

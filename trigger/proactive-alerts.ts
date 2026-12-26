@@ -1,5 +1,8 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { isIllnessEvent } from '../shared/journey-events'
+import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { getCalendarNoteDisplayEndDate } from '../server/utils/calendar-notes'
 import { coachNotice } from '../server/utils/coach-notices'
 import {
   formatDateUTC,
@@ -45,7 +48,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const firstLoadDay = daysBefore(today, LOAD_DAYS)
   const weekStart = daysBefore(today, SESSION_DAYS)
-  const [initial, wellness, openSessions, workouts, notes] = await Promise.all([
+  const [initial, wellness, openSessions, workouts, notes, journeyEvents] = await Promise.all([
     getInitialPMCValues(userId, firstLoadDay, undefined, { timezone }),
     prisma.wellness.findMany({
       where: { userId, date: { gte: daysBefore(today, WELLNESS_DAYS), lte: today } },
@@ -69,16 +72,30 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
         isDuplicate: false,
         date: { gte: getStartOfDaysAgoUTC(timezone, SESSION_DAYS + 1, now) }
       },
-      select: { date: true, plannedWorkoutId: true }
+      select: {
+        date: true,
+        type: true,
+        durationSec: true,
+        plannedWorkoutId: true,
+        ...WORKOUT_LOAD_SELECT
+      }
     }),
     prisma.calendarNote.findMany({
       where: {
         userId,
         category: { in: DAY_OFF_CATEGORIES },
-        startDate: { lte: now },
+        // Notes hold calendar days at UTC midnight, like `today`.
+        startDate: { lte: today },
         OR: [{ endDate: null, startDate: { gte: weekStart } }, { endDate: { gte: weekStart } }]
       },
-      select: { startDate: true }
+      select: { startDate: true, endDate: true, source: true, rawJson: true }
+    }),
+    prisma.athleteJourneyEvent.findMany({
+      where: {
+        userId,
+        timestamp: { gte: getStartOfDaysAgoUTC(timezone, SESSION_DAYS, now), lte: now }
+      },
+      select: { timestamp: true, category: true, eventType: true }
     })
   ])
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
@@ -97,8 +114,18 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
     wellness,
     openSessions,
     trainedDays: new Set(workouts.map(localDay)),
-    unplannedDays: new Set(workouts.filter((w) => !w.plannedWorkoutId).map(localDay)),
-    daysOff: new Set(notes.map(({ startDate }) => formatDateUTC(startDate)))
+    unplannedWorkouts: workouts
+      .filter((w) => !w.plannedWorkoutId)
+      .map((w) => ({ ...w, day: localDay(w) })),
+    daysOff: new Set([
+      ...notes
+        // An imported all-day note ends at the midnight after its last day.
+        .filter((note) => (getCalendarNoteDisplayEndDate(note) ?? note.startDate) >= weekStart)
+        .map(({ startDate }) => formatDateUTC(startDate)),
+      ...journeyEvents
+        .filter(isIllnessEvent)
+        .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone))
+    ])
   }
 }
 

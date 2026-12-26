@@ -4,14 +4,16 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
   assertSameDayAsPlan,
+  findVisibleWorkout,
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
+import { assertNotOnFutureDay } from '../../../utils/planned-workout-completion'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
-import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
@@ -101,16 +103,17 @@ export default defineEventHandler(async (event) => {
     if (body.workoutId) {
       const timezone = await getUserTimezone(userId)
       const linked = await runSerializable(async (tx) => {
-        const [workout, currentPlan] = await Promise.all([
+        const [selected, currentPlan] = await Promise.all([
           tx.workout.findFirst({ where: { id: body.workoutId, userId } }),
           tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
         ])
-        if (!workout || !currentPlan) {
+        if (!selected || !currentPlan) {
           throw createError({
             statusCode: 404,
-            message: workout ? 'Planned workout not found' : 'Workout not found'
+            message: selected ? 'Planned workout not found' : 'Workout not found'
           })
         }
+        const workout = await findVisibleWorkout(tx, selected)
         assertSameDayAsPlan(workout, currentPlan, timezone)
         return {
           previousPlannedWorkoutId: workout.plannedWorkoutId,
@@ -133,21 +136,13 @@ export default defineEventHandler(async (event) => {
         })
       }
     } else {
-      // UTC is also what athletes without a time zone get, such as those who only use the mobile app.
-      // Their today can already be the next day, so only a day that has begun nowhere is refused.
       const timezone = await getUserTimezone(userId)
-      const today = getUserLocalDate(timezone === 'UTC' ? 'Pacific/Kiritimati' : timezone)
-      if (plannedWorkout.date > today) {
-        throw createError({
-          statusCode: 400,
-          message: 'A workout on a future day cannot be marked as done.'
-        })
-      }
-      updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
-        completed: true,
-        completedManually: true,
-        completionStatus: 'COMPLETED'
-      })
+      updatedPlannedWorkout = await plannedWorkoutRepository.update(
+        plannedWorkoutId,
+        userId,
+        { completed: true, completedManually: true, completionStatus: 'COMPLETED' },
+        (current) => assertNotOnFutureDay(current, timezone)
+      )
     }
 
     try {
@@ -155,7 +150,7 @@ export default defineEventHandler(async (event) => {
         if (updatedWorkout) {
           await metabolicService.refreshFuelingPlanForWorkout(userId, updatedWorkout.date)
         } else {
-          await metabolicService.calculateFuelingPlanForDate(userId, plannedWorkout.date, {
+          await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true
           })
         }

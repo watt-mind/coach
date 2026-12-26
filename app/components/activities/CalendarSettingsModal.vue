@@ -181,12 +181,8 @@
   async function persist() {
     if (!unsaved) return
     unsaved = false
-    // Merge with existing dashboard settings to avoid overwriting other widgets
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
     await userStore
       .updateDashboardSettings({
-        ...currentDashboardSettings,
         activityCalendar: settings.value
       })
       // The store tells the athlete and puts the old settings back

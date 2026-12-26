@@ -24,7 +24,9 @@ const {
   updateGoalMock,
   findManyRecommendationMock,
   upsertWellnessMock,
-  updateManyMock
+  updateManyMock,
+  createHistoryMock,
+  createHistoriesMock
 } = vi.hoisted(() => ({
   findUniqueUserMock: vi.fn(),
   updateUserMock: vi.fn(),
@@ -35,7 +37,9 @@ const {
   updateGoalMock: vi.fn(),
   findManyRecommendationMock: vi.fn(),
   upsertWellnessMock: vi.fn(),
-  updateManyMock: vi.fn()
+  updateManyMock: vi.fn(),
+  createHistoryMock: vi.fn(),
+  createHistoriesMock: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -59,7 +63,8 @@ vi.mock('../../../../server/utils/db', () => ({
       upsert: upsertWellnessMock
     },
     metricHistory: {
-      createMany: vi.fn()
+      create: createHistoryMock,
+      createMany: createHistoriesMock
     },
     recommendation: {
       findMany: findManyRecommendationMock,
@@ -350,14 +355,66 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
   it.each([
     ['its profile id', { sportProfileId: 'run', sportName: 'Renamed' }],
     ['only its profile name', { sportName: 'Run' }]
-  ])('keeps to the run profile by %s when the workout is deleted', async (_case, target) => {
-    await apply('LTHR', { oldValue: 170, newValue: 178, workoutId: 'deleted', ...target })
+  ])('keeps to the run profile by %s, whatever the workout is now', async (_case, target) => {
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'Ride' })
+    await apply('LTHR', { oldValue: 170, newValue: 178, workoutId: 'edited', ...target })
 
     expect(updateUserMock).not.toHaveBeenCalled()
     expect(updatedProfiles()).toEqual(['run'])
   })
 
-  it('still sets the general values for a ride whose workout is deleted', async () => {
+  it.each(['FTP', 'LTHR', 'MAX_HR', 'THRESHOLD_PACE'])(
+    'refuses a %s whose workout was deleted',
+    async (metric) => {
+      const history = { newValue: metric === 'THRESHOLD_PACE' ? 250 : 260, workoutId: 'deleted' }
+      await expectRefused(apply(metric, { ...history, sportProfileId: 'run' }))
+      expect(createHistoryMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['FTP', 200, 250],
+    ['LTHR', 160, 165],
+    ['MAX_HR', 185, 190]
+  ])(
+    'logs an accepted general %s with the value from before',
+    async (metric, oldValue, newValue) => {
+      await apply(metric, { oldValue, newValue, sportProfileId: 'ride' })
+
+      // `findFtpForDate` reads the changes that are logged as MANUAL.
+      expect(createHistoryMock).toHaveBeenCalledExactlyOnceWith({
+        data: {
+          userId: 'user-1',
+          type: metric,
+          value: newValue,
+          oldValue,
+          source: 'MANUAL',
+          date: expect.any(Date)
+        }
+      })
+    }
+  )
+
+  it('logs the FTP that rides had, when their profile differs from the general one', async () => {
+    setUp(
+      [
+        { ...profile.default, ftp: 240 },
+        { ...profile.ride, ftp: 250 }
+      ],
+      { ftp: 240 }
+    )
+    await apply('FTP', { oldValue: 250, newValue: 262, sportProfileId: 'ride' })
+
+    expect(createHistoryMock.mock.calls[0]![0].data).toMatchObject({ value: 262, oldValue: 250 })
+  })
+
+  it('logs no change of the general values for a value of one sport', async () => {
+    await apply('LTHR', { oldValue: 170, newValue: 178, sportProfileId: 'run' })
+
+    expect(createHistoryMock).not.toHaveBeenCalled()
+  })
+
+  it('still sets the general values for a ride whose workout is not recorded', async () => {
     await apply('LTHR', { oldValue: 160, newValue: 165, sportProfileId: 'ride' })
 
     expect(updateUserMock).toHaveBeenCalledTimes(1)
@@ -376,6 +433,16 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     ['THRESHOLD_PACE', { oldValue: 350, newValue: 340 }]
   ])('refuses a %s whose old value is no longer the current one', async (metric, values) => {
     await expectRefused(apply(metric, { ...values, sportProfileId: 'run' }))
+  })
+
+  it.each([
+    ['merged behind another copy', { type: 'Ride', isDuplicate: true }],
+    ['deleted', null]
+  ])('changes nothing when the activity was %s', async (_case, workout) => {
+    findUniqueWorkoutMock.mockResolvedValue(workout)
+    await expectRefused(
+      apply('LTHR', { oldValue: 160, newValue: 172, workoutId: 'w', sportProfileId: 'ride' })
+    )
   })
 
   it('without an old value, accepts only an improvement', async () => {
@@ -720,6 +787,26 @@ describe('athleteMetricsService.applySportThresholdChanges', () => {
     ])
 
     expect(updateManyMock.mock.calls[0]![0].where.id).toEqual({ in: ['rec-default'] })
+  })
+
+  it('logs changes of the Default profile, so that earlier activities keep their FTP', async () => {
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { ...stored[0], ftp: 250 },
+      { ...stored[1], lthr: 172 }
+    ])
+
+    expect(createHistoriesMock).toHaveBeenCalledExactlyOnceWith({
+      data: [
+        {
+          userId: 'user-1',
+          type: 'FTP',
+          value: 250,
+          oldValue: 220,
+          source: 'MANUAL',
+          date: expect.any(Date)
+        }
+      ]
+    })
   })
 
   it('moves goal progress with the FTP of the Default profile', async () => {

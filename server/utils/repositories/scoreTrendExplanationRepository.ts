@@ -51,6 +51,14 @@ export const scoreTrendExplanationRepository = {
     })
   },
 
+  /** Makes the next generation write them again. */
+  async expireAll(userId: string) {
+    return prisma.scoreTrendExplanation.updateMany({
+      where: { userId, expiresAt: { gt: new Date() } },
+      data: { expiresAt: new Date() }
+    })
+  },
+
   async deleteMany(userId: string) {
     return prisma.scoreTrendExplanation.deleteMany({
       where: { userId }

@@ -13,6 +13,7 @@ import {
   sanitizeSharedWorkout
 } from '../../utils/share-response'
 import { weekFocus } from '../../../app/utils/week-focus'
+import { planWeekday } from '../../utils/plans/template-dates'
 
 defineRouteMeta({
   openAPI: {
@@ -113,7 +114,9 @@ export default defineEventHandler(async (event) => {
     data = report ? sanitizeSharedReport(report) : null
   } else if (shareToken.resourceType === 'WORKOUT') {
     const workoutRecord = await workoutRepository.getById(shareToken.resourceId, shareToken.userId)
-    data = workoutRecord ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord)) : null
+    data = workoutRecord
+      ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord, { fields: [] }))
+      : null
   } else if (shareToken.resourceType === 'NUTRITION') {
     const nutrition = await nutritionRepository.getByIdInternal(shareToken.resourceId)
     data = nutrition ? sanitizeSharedNutrition(nutrition) : null
@@ -198,6 +201,7 @@ export default defineEventHandler(async (event) => {
           week.workouts.forEach((workout: any) => {
             const token = tokenMap.get(workout.id)
             workout.shareToken = token ? { token } : null
+            if (plan.isTemplate === false) workout.dayIndex = planWeekday(plan, workout)
           })
         })
       })

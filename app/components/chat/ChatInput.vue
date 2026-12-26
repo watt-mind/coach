@@ -55,6 +55,7 @@
       attachmentsByRoom.value[props.roomId] = value
     }
   })
+  const MAX_ATTACHMENTS = 4
   const uploadsByRoom = ref<Record<string, number>>({})
   const uploadingCount = computed(() => uploadsByRoom.value[props.roomId] ?? 0)
   let recordingRoomId = ''
@@ -83,16 +84,29 @@
   let webcamRecordingInterval: ReturnType<typeof setInterval> | null = null
   let webcamRecordingStopTimeout: ReturnType<typeof setTimeout> | null = null
 
+  /** The first files that still fit into the message, with a notice about the rest. */
+  const limitAttachments = <T,>(files: T[], taken = 0) => {
+    const free = Math.max(0, MAX_ATTACHMENTS - taken)
+    if (files.length > free) {
+      toast.add({
+        title: t.value('input_error_too_many_files'),
+        description: t.value('input_error_too_many_files_desc', { max: MAX_ATTACHMENTS }),
+        color: 'warning'
+      })
+    }
+    return files.slice(0, free)
+  }
+
   let firstRoomId = ''
   // What was added before the first room was open belongs to that room.
   watch(
     () => props.roomId,
     (next, previous) => {
       if (previous || !next) return
-      attachmentsByRoom.value[next] = [
+      attachmentsByRoom.value[next] = limitAttachments([
         ...(attachmentsByRoom.value[next] ?? []),
         ...(attachmentsByRoom.value[''] ?? [])
-      ]
+      ])
       uploadsByRoom.value[next] = (uploadsByRoom.value[next] ?? 0) + (uploadsByRoom.value[''] ?? 0)
       attachmentsByRoom.value[''] = []
       uploadsByRoom.value[''] = 0
@@ -329,8 +343,14 @@
       uploadsByRoom.value[room] = Math.max(0, (uploadsByRoom.value[room] ?? 0) + change)
     }
 
-    for (const file of supportedFiles.slice(0, 4)) {
-      countUpload(1)
+    const room = roomOf(startedIn)
+    const accepted = limitAttachments(
+      supportedFiles,
+      (attachmentsByRoom.value[room]?.length ?? 0) + (uploadsByRoom.value[room] ?? 0)
+    )
+    // All at once, so that files added meanwhile see the places as taken.
+    countUpload(accepted.length)
+    for (const file of accepted) {
       try {
         const normalizedFile = file.type.startsWith('image/')
           ? await normalizeImageForUpload(file)
@@ -799,10 +819,10 @@
 
   defineExpose({
     restoreAttachments: (restored: Array<Omit<ChatAttachment, 'id'>>) => {
-      attachments.value = [
+      attachments.value = limitAttachments([
         ...restored.map((attachment) => ({ ...attachment, id: crypto.randomUUID() })),
         ...attachments.value
-      ]
+      ])
     },
     clearAttachments: () => {
       attachmentsByRoom.value = {}

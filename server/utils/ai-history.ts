@@ -95,6 +95,15 @@ function buildCoreToolCallPart(
   }
 }
 
+// A tool result can have a `type` of its own, such as the sport of a workout or a chart type.
+function isToolResultOutput(value: any) {
+  if (!value || typeof value !== 'object') return false
+  if (value.type === 'execution-denied') return true
+  return (
+    ['text', 'json', 'error-text', 'error-json', 'content'].includes(value.type) && 'value' in value
+  )
+}
+
 function normalizeToolResultPart(part: any) {
   const rawOutput =
     part?.result !== undefined
@@ -106,7 +115,7 @@ function normalizeToolResultPart(part: any) {
           : undefined
 
   const output =
-    rawOutput && typeof rawOutput === 'object' && typeof rawOutput.type === 'string'
+    part?.result === undefined && isToolResultOutput(rawOutput)
       ? rawOutput
       : typeof rawOutput === 'string'
         ? { type: 'text', value: rawOutput }

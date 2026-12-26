@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       update: vi.fn()
     },
+    event: { findUnique: vi.fn() },
     syncQueue: { updateMany: vi.fn() },
     workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
@@ -279,6 +280,30 @@ describe('normalizePlannedWorkoutDate', () => {
 })
 
 describe('updatePlannedWorkoutForUser publishing', () => {
+  it('reports pending publication if the sync throws after a local save', async () => {
+    const workout = {
+      id: 'w1',
+      date: new Date('2026-03-12'),
+      externalId: '123',
+      syncStatus: 'SYNCED'
+    }
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(workout as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValueOnce({
+      ...workout,
+      title: 'New'
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockRejectedValueOnce(new Error('offline'))
+    await expect(
+      updatePlannedWorkoutForUser(
+        'user-1',
+        'w1',
+        { title: 'New' },
+        { returnPendingOnSyncError: true }
+      )
+    ).resolves.toMatchObject({ success: true, workout: { title: 'New' }, syncStatus: 'pending' })
+  })
+
   it('takes the event back when the workout is deleted before the save', async () => {
     const { plannedWorkoutRepository } =
       await import('../../../../server/utils/repositories/plannedWorkoutRepository')
@@ -314,7 +339,9 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     externalId: 'x',
     syncStatus: 'LOCAL_ONLY',
     date: new Date('2026-12-30T00:00:00.000Z'),
-    startTime: '07:00'
+    startTime: '07:00',
+    durationSec: 3600,
+    tss: 60
   }
   const edit = async (body: object, atSave: object = {}) => {
     vi.clearAllMocks()
@@ -322,7 +349,11 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
     vi.mocked(plannedWorkoutRepository.update).mockImplementation(
       async (_id, _user, data, beforeUpdate) => {
-        await beforeUpdate?.({ ...stored, ...atSave }, prisma as any)
+        const plannedWorkout = {
+          ...prisma.plannedWorkout,
+          findUniqueOrThrow: async () => ({ completedWorkouts: [], ...stored, ...atSave })
+        }
+        await beforeUpdate?.({ ...stored, ...atSave }, { ...prisma, plannedWorkout } as any)
         return { ...stored, ...data } as any
       }
     )
@@ -335,6 +366,17 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
   ])('refuses %j before it writes anything', async (body) => {
     await expect(edit(body)).rejects.toMatchObject({ statusCode: 409 })
     expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
+
+  it('refuses another day for a completed workout, but not another time (CW-1430)', async () => {
+    const done = { completedWorkouts: [{ id: 'a1' }] }
+    await expect(edit({ date: '2026-12-29' }, done)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'A completed workout cannot be moved to another day.'
+    })
+    await expect(edit({ date: '2026-12-30', startTime: '09:00' }, done)).resolves.toMatchObject({
+      success: true
+    })
   })
 
   it('refuses a change that another one overtakes before the save', async () => {
@@ -990,6 +1032,12 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     it('keeps a TSS marked as entered by hand, whatever the steps come to', async () => {
       const steps = { ...hour({ value: 200, units: 'W' }), isLoadHandSet: true }
       expect((await schedule(64, steps, 0.8)).tss).toBe(64)
+    })
+
+    it('keeps a TSS of 0 only when it is marked as entered by hand', async () => {
+      const steps = hour({ value: 200, units: 'W' })
+      expect((await schedule(0, { ...steps, isLoadHandSet: true })).tss).toBe(0)
+      expect((await schedule(0, steps)).tss).toBe(100)
     })
 
     it('calculates a TSS again that came from thresholds nobody has any more', async () => {

@@ -31,3 +31,12 @@ describe('countPlannedSessions', () => {
     })
   })
 })
+
+it('counts a plan once when its workout was done on another day', () => {
+  const linked = { ...ride, linkedPlannedWorkout: { id: 'p', type: 'Ride', tss: 60 } }
+  expect(countPlannedSessions([linked, planned('completed_plan', { id: 'p', tss: 60 })])).toEqual({
+    plannedCount: 1,
+    completedCount: 1,
+    plannedTss: 60
+  })
+})

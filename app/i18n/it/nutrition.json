@@ -296,6 +296,7 @@
   "macro_pro": "Prot.",
   "target_exceeds": "Il target supera il limite:",
   "target_capped": "Questo pasto è limitato a {carbs} g. I restanti {debt} g passeranno alla finestra post-allenamento.",
+  "food_nutrients_unscaled": "I valori nutrizionali non sono stati adattati a questa porzione. Controllali prima di salvare.",
   "food_edit_title": "Modifica alimento",
   "food_add_title": "Aggiungi alimento",
   "food_modal_desc": "Correggi o aggiorna i valori nutrizionali di questa voce.",

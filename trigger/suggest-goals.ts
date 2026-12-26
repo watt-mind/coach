@@ -11,12 +11,15 @@ import { nutritionRepository } from '../server/utils/repositories/nutritionRepos
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getUserLocalDate,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { describeBySport } from '../server/utils/training-by-sport'
+import { describeInterruptions, loadInterruptions } from '../server/utils/plans/interruptions'
 import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
@@ -228,7 +231,6 @@ export const suggestGoalsTask = task({
         workoutRepository.getForUser(userId, {
           startDate: thirtyDaysAgo,
           endDate: todayEnd,
-          limit: 20,
           orderBy: { date: 'desc' },
           includeDuplicates: false,
           select: {
@@ -292,6 +294,7 @@ export const suggestGoalsTask = task({
             currentValue: true,
             targetValue: true,
             targetDate: true,
+            eventDate: true,
             priority: true,
             events: goalRaces(userId)
           }
@@ -323,13 +326,20 @@ export const suggestGoalsTask = task({
         hasProfile: !!athleteProfile
       })
 
+      const today = getUserLocalDate(timezone, now)
+      const interruptions = await loadInterruptions(
+        prisma,
+        userId,
+        new Date(today.getTime() - 29 * 86400000),
+        today
+      )
+
       // Build context from data
       const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
           : 0
-      const workoutTypes = [...new Set(recentWorkouts.map((w) => w.type))]
 
       const existingGoalsSummary =
         existingGoals.length > 0
@@ -385,8 +395,9 @@ RECENT TRAINING (Last 30 days):
 - Total workouts: ${recentWorkouts.length}
 - Total TSS: ${totalTSS.toFixed(0)}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
-- Workout types: ${workoutTypes.join(', ')}
-
+- By sport:
+${describeBySport(recentWorkouts) || '  - none'}
+${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (last 30 days, from the athlete's calendar):\n${describeInterruptions(interruptions)}\n` : ''}
 RECOVERY TRENDS:
 - Average Recovery Score: ${formatAverageRecovery(recentWellness)}
 - Recent HRV (rMSSD) trend: ${recentWellness

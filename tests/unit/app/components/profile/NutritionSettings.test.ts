@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import NutritionSettings from '../../../../../app/components/profile/NutritionSettings.vue'
 
 // Templates call t(key); the script calls t.value(key).
@@ -74,6 +75,21 @@ describe('NutritionSettings save', () => {
     expect(vm.localSettings.sodiumTarget).toBe(900)
   })
 
+  it('leaves the settings of the page alone while a meal is edited', async () => {
+    const settings = { bmr: 1600, mealPattern: [{ name: 'Breakfast', time: '07:00' }] }
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.bmr = 1800
+    vm.localSettings.mealPattern[0].time = '08:00'
+    await nextTick()
+
+    expect(settings.mealPattern[0]!.time).toBe('07:00')
+    expect(vm.localSettings.bmr).toBe(1800)
+  })
+
   it('asks for at least one meal', async () => {
     const vm = await mount()
     vm.localSettings.mealPattern = []
@@ -126,14 +142,13 @@ describe('NutritionSettings save', () => {
 
     expect(toast.mock.calls.at(-1)![0].color).toBe('warning')
 
-    fetchMock.mockResolvedValueOnce({})
+    // Another tab saved newer settings in the meantime
+    fetchMock.mockResolvedValueOnce({ settings: { currentCarbMax: 80, ultimateCarbGoal: 100 } })
     await vm.retryRecalculation()
 
-    expect(fetchMock.mock.calls.at(-1)![1].body).toEqual({
-      currentCarbMax: 60,
-      ultimateCarbGoal: 90
-    })
-    expect(vm.retryPayload).toBeNull()
+    expect(fetchMock.mock.calls.at(-1)![1].body).toEqual({ recalculateOnly: true })
+    expect(vm.localSettings.currentCarbMax).toBe(80)
+    expect(vm.recalculationFailed).toBe(false)
   })
 
   it('names the setting the server refused', async () => {

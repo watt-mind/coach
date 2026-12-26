@@ -5,6 +5,9 @@ import {
   resolveCadenceUnit,
   toCanonicalCadence
 } from '../../server/utils/workout-analysis-facts'
+import { formatStrengthWorkoutText } from '../../server/utils/strength-exercise-library'
+import { weightToKg } from '../../server/utils/strength-intensity'
+import { prescribedStepLength } from '../../shared/planned-step-distance'
 import {
   plannedStepDurationSeconds,
   traversePlannedSteps
@@ -32,6 +35,14 @@ function formatDuration(secondsRaw: unknown): string {
   if (mins <= 0) return `${secs}s`
   if (secs === 0) return `${mins}m`
   return `${mins}m ${secs}s`
+}
+
+/** A distance is spelled out, because "100m" would read as minutes next to the durations. */
+function formatStepLength(step: AnyRecord, seconds: number, workoutType?: string | null): string {
+  const length = prescribedStepLength(step, workoutType)
+  if (length.type !== 'distance') return formatDuration(seconds)
+  const meters = `${Math.round(length.value)} meters`
+  return seconds > 0 ? `${meters} (~${formatDuration(seconds)})` : meters
 }
 
 function isPowerUnits(units: string): boolean {
@@ -189,10 +200,90 @@ function extractTopLevelSteps(structuredWorkout: unknown): AnyRecord[] {
   return []
 }
 
+/** Strength plans keep their exercises in blocks and have no steps of their own. */
+/** A block with exercises, or a timed or annotated one without, such as a warm-up. */
+const hasBlockContent = (block: any) =>
+  Boolean(block?.steps?.length || block?.durationSec > 0 || block?.notes)
+
+export function isStrengthStructure(structuredWorkout: any): boolean {
+  return Boolean(
+    structuredWorkout?.blocks?.some(hasBlockContent) || structuredWorkout?.exercises?.length
+  )
+}
+
+/** Adds kilograms to weights in pounds, so that plan and execution compare in one unit. */
+function withKilograms(text: string): string {
+  return text.replace(
+    /(-?\d+(?:[.,]\d+)?)(\s*-\s*(\d+(?:[.,]\d+)?))?\s*(?:lbs?|pounds?)(\/side)?(?![a-z])/gi,
+    (weight, from, _rest, to, perSide = '') => {
+      const kilograms = [from, to]
+        .filter((value) => value !== undefined)
+        .map((value) => signedKilograms(Number(value.replace(',', '.')), 'lb'))
+      return `${weight} (${kilograms.join('-')} kg${perSide})`
+    }
+  )
+}
+
+/** The weight of an assisted exercise is negative: it is taken off the body weight. */
+function signedKilograms(weight: number, unit: string): number | null {
+  const kilograms = weightToKg(Math.abs(weight), unit)
+  return kilograms === null ? null : Math.round(Math.sign(weight) * kilograms * 10) / 10
+}
+
+function formatStrengthPlan(structuredWorkout: any): string {
+  const blocks = (structuredWorkout.blocks || []).filter(hasBlockContent)
+  const hasBlockExercises = blocks.some((block: any) => block.steps?.length)
+  if (!blocks.length || (!hasBlockExercises && structuredWorkout.exercises?.length)) {
+    return withKilograms(formatStrengthWorkoutText(structuredWorkout))
+  }
+  return blocks
+    .map((block: any) => {
+      const isGrouped = block.type === 'superset' || block.type === 'circuit'
+      const title = [
+        block.title || 'Block',
+        isGrouped && `${block.type}: one set of each exercise in turn`,
+        block.type === 'warmup' && 'warm-up',
+        block.durationSec > 0 && formatDuration(block.durationSec)
+      ].filter(Boolean)
+      const exercises = formatStrengthWorkoutText({ exercises: block.steps })
+      const note = block.notes ? `Note: ${block.notes}\n` : ''
+      return `${title.join(' | ')}\n${note}${withKilograms(exercises)}`.trimEnd()
+    })
+    .join('\n\n')
+}
+
+/** The exercises an athlete recorded, set by set. */
+export function formatCompletedExercisesForPrompt(exercises: any[] | null | undefined): string {
+  if (!exercises?.length) return 'N/A'
+  const supersets = [...new Set(exercises.map(({ supersetId }) => supersetId).filter(Boolean))]
+
+  return exercises
+    .map(({ exercise, supersetId, notes, sets }) => {
+      const superset = supersetId ? ` (superset ${supersets.indexOf(supersetId) + 1})` : ''
+      const lines = [`- **${exercise?.title || 'Exercise'}**${superset}`]
+      if (notes) lines.push(`  - Note: ${notes.replace(/\s*\n\s*/g, ' ')}`)
+      for (const [index, set] of (sets || []).entries()) {
+        const type = set.type && set.type !== 'NORMAL' ? ` [${set.type}]` : ''
+        const details = [
+          set.reps != null && `${set.reps} reps`,
+          set.weight != null && withKilograms(`@ ${set.weight} ${set.weightUnit || 'kg'}`),
+          set.distanceMeters && `${set.distanceMeters} meters`,
+          set.durationSec && formatDuration(set.durationSec),
+          set.rpe != null && `RPE ${set.rpe}`
+        ].filter(Boolean)
+        lines.push(`  - Set ${index + 1}${type}: ${details.join(', ') || 'no values recorded'}`)
+      }
+      return lines.join('\n')
+    })
+    .join('\n')
+}
+
 export function formatStructuredPlanForPrompt(
   structuredWorkout: unknown,
   options: { ftp?: number | null; workoutType?: string | null } = {}
 ): string {
+  if (isStrengthStructure(structuredWorkout)) return formatStrengthPlan(structuredWorkout)
+
   const steps = extractTopLevelSteps(structuredWorkout)
   if (!steps.length) return 'N/A'
 
@@ -207,12 +298,12 @@ export function formatStructuredPlanForPrompt(
 
       const { step } = row
       const seconds = plannedStepDurationSeconds(step)
-      // Adherence facts skip untimed steps, so they do not take a number.
-      const label = seconds > 0 ? `Step ${++stepNumber}` : '-'
+      // Adherence facts skip steps without a time or a distance, so they do not take a number.
+      const label = seconds > 0 || Number(step.distance) > 0 ? `Step ${++stepNumber}` : '-'
       const type = step.type || 'Interval'
       const target = extractTarget(step, options.ftp)
       const cadence = extractCadence(step, options.workoutType)
-      return `${indent}${label} [${type}]: ${formatDuration(seconds)} @ ${target}${cadence ? ` | cadence ${cadence}` : ''}`
+      return `${indent}${label} [${type}]: ${formatStepLength(step, seconds, options.workoutType)} @ ${target}${cadence ? ` | cadence ${cadence}` : ''}`
     })
     .join('\n')
 }

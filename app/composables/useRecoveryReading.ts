@@ -54,8 +54,9 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
     return values.length >= MIN_BASELINE_READINGS ? Math.round(usualRange(values).mean) : null
   })
 
+  // A reading of an earlier day says nothing about today, so it is shown but not judged.
   const status = computed(() =>
-    usual.value ? recoveryStatus(latest.value.hrv, usual.value) : null
+    isFromToday.value && usual.value ? recoveryStatus(latest.value.hrv, usual.value) : null
   )
   const statusColor = computed(() => {
     if (status.value === 'Optimal') return 'success'

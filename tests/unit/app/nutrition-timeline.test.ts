@@ -75,6 +75,7 @@ describe('Nutrition Timeline Utility', () => {
     const workouts = [
       {
         id: 'w2',
+        externalId: 'manual-1770768000000',
         title: 'No Time Workout',
         date: '2026-02-11T00:00:00Z',
         durationSec: 3600

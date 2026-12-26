@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
@@ -161,6 +162,10 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
       }
     ],
     [
+      'a new race',
+      () => prisma.event.create({ data: { userId, title: 'Race', date: new Date('2026-11-15') } })
+    ],
+    [
       'a meal before the workout',
       () => prisma.nutrition.create({ data: { userId, date: today, carbs: 90 } })
     ]
@@ -168,6 +173,28 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     await sync()
     await change()
     expect(await sync()).toBe('started')
+  })
+
+  it('renews it when a race of the next two weeks is moved or deleted (CW-1451)', async () => {
+    const race = { userId, title: 'Race', date: new Date('2026-11-15'), priority: 'A' }
+    const { id } = await prisma.event.create({ data: race })
+    await prisma.event.create({ data: { ...race, date: new Date('2026-12-20') } })
+    await sync()
+    expect(await sync()).toBe('current')
+    await prisma.event.update({ where: { id }, data: { date: new Date('2026-11-20') } })
+    expect(await sync(false)).toBe('started')
+    await prisma.event.deleteMany({ where: { userId } })
+    expect(await sync(false)).toBe('started')
+    expect(await sync()).toBe('current')
+  })
+
+  it('does not renew the runs that did not note their races yet (CW-1451)', async () => {
+    await sync()
+    const { id, metadata } = await prisma.auditLog.findFirstOrThrow({ where: { userId } })
+    const { races: _races, ...older } = metadata as any
+    await prisma.auditLog.update({ where: { id }, data: { metadata: older } })
+    await prisma.event.create({ data: { userId, title: 'Race', date: new Date('2026-11-15') } })
+    expect(await sync()).toBe('current')
   })
 
   it('does not pay for what does not change the advice', async () => {
@@ -178,6 +205,31 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     })
     await prisma.workout.updateMany({ where: { userId }, data: { tss: 30.4, ctl: 51 } })
     await prisma.nutrition.create({ data: { userId, date: today, carbs: 25 } })
+    expect(await sync()).toBe('current')
+  })
+
+  it('renews it for a logged illness and for another availability today (CW-1455)', async () => {
+    await sync()
+    await prisma.wellness.update({ ...day, data: { tags: 'Sick' } })
+    expect(await sync()).toBe('started')
+    expect(await sync()).toBe('current')
+
+    // 2026-11-09 is a Monday
+    const availability = () =>
+      prisma.trainingAvailability.create({
+        data: {
+          userId,
+          dayOfWeek: 1,
+          evening: true,
+          slots: [{ id: randomUUID(), startTime: '18:00', duration: 60 }]
+        }
+      })
+    await availability()
+    expect(await sync()).toBe('started')
+
+    // Entering the same schedule again writes a new row, with a new id for the slot
+    await prisma.trainingAvailability.deleteMany({ where: { userId } })
+    await availability()
     expect(await sync()).toBe('current')
   })
 

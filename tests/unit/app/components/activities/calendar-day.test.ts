@@ -140,7 +140,8 @@ describe('a week in the calendar', () => {
     plannedTss: 0,
     ctl: null,
     atl: null,
-    tsb: null
+    tsb: null,
+    hasCompleted: false
   }
   const mountWeek = (summary: Record<string, unknown>, isPast = false) =>
     mountSuspended(CalendarWeekSummary, {
@@ -149,6 +150,7 @@ describe('a week in the calendar', () => {
 
   it('compares completed time and load with the original weekly target', async () => {
     const card = await mountWeek({
+      hasCompleted: true,
       duration: 2700,
       tss: 40,
       plannedDuration: 3600,

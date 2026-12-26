@@ -21,7 +21,10 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => ({ ftp: 300 })) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => ({ ftp: 300 })),
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -111,6 +114,28 @@ describe('adjust structured workout duration coverage', () => {
       primaryTarget: 'pace',
       pace: { rangeMps: { min: 1, max: 1 } }
     })
+  })
+
+  it('asks no intervals of a gym session titled after a tempo', async () => {
+    template({ type: 'WeightTraining', title: 'Tempo Squats', durationSec: 600 })
+    returns({
+      coachInstructions: 'Lift well.',
+      blocks: [
+        {
+          type: 'single_exercise',
+          title: 'Squat',
+          steps: [
+            {
+              name: 'Back Squat',
+              defaultRest: '90s',
+              setRows: Array.from({ length: 5 }, () => ({ value: '6' }))
+            }
+          ]
+        }
+      ]
+    })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
   })
 
   it('measures strength time from the block steps, not the flat exercise list', async () => {

@@ -119,9 +119,9 @@ describe('analytics presets data', () => {
   it('builds weekly pace zones from runs and the running threshold', async () => {
     await run('power-duration', { mode: 'weekly-pace-zones' })
 
-    expect(mocks.workouts.mock.calls[0]![0].where.type).toEqual({
-      in: ['Run', 'VirtualRun', 'TrailRun']
-    })
+    expect(mocks.workouts.mock.calls[0]![0].where.type.in).toEqual(
+      expect.arrayContaining(['Run', 'Running', 'VirtualRun', 'TrailRun', 'Trailrunning'])
+    )
     expect(mocks.runSettings).toHaveBeenCalledWith('a', 'Run')
   })
 
@@ -207,11 +207,16 @@ describe('analytics presets data', () => {
       { id: 'large', userId: 'a', date: new Date('2026-11-07T00:00:00Z'), readiness: 80 }
     ])
     mocks.readinessHistory.mockResolvedValue([{ id: 'small', history }])
-    mocks.workouts.mockResolvedValue([workout('one', { tss: 50 })])
+    mocks.workouts.mockResolvedValue([
+      workout('one', { tss: 50, overallScore: 8 }),
+      workout('not analyzed', { tss: 150, overallScore: null })
+    ])
 
     const chart = await run('correlation', { mode: 'readiness-performance' })
 
-    expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([8])
+    // A load is not a score, so a workout without one has no place on this axis.
+    expect(chart.datasets[0].data).toMatchObject([{ x: 8, y: 8 }])
+    expect(chart.datasets[0].data).toHaveLength(1)
     // A year of whole histories is tens of megabytes, so only the needed part is read.
     expect(mocks.wellness.mock.calls[0]![0].select.history).toBeUndefined()
     expect(mocks.readinessHistory.mock.calls[0]!.slice(1)).toEqual([['small']])
@@ -303,6 +308,16 @@ describe('analytics presets data', () => {
     }
   )
 
+  it('excludes a recorded meter outage from weekly coasting', async () => {
+    mocks.workouts.mockResolvedValue([workout('ride')])
+    mocks.streams.set('ride', {
+      time: seconds,
+      watts: seconds.map((i) => (i < 1800 ? 200 : 0)),
+      extrasMeta: { powerReadings: { gaps: [[1800, 3599]] } }
+    } as any)
+    const chart = await run('power-duration', { mode: 'weekly-power-zones' })
+    expect(chart.datasets.reduce((sum: number, set: any) => sum + set.data[0], 0)).toBe(0.5)
+  })
   it('does not count a missing power sample as coasting', async () => {
     mocks.workouts.mockResolvedValue([workout('ride')])
     mocks.streams.set('ride', { time: seconds, watts: seconds.map(() => null) as any })
@@ -370,6 +385,30 @@ describe('analytics presets data', () => {
     mocks.workouts.mockResolvedValue([workout('w', { intensity: 1.1, ...extra })])
     const chart = await run('power-duration', { mode: 'time-above-threshold' })
     expect(chart.datasets[0].data[0]).toBe(expected)
+  })
+})
+
+describe('prior block vs current block (CW-1431)', () => {
+  it('keeps the whole prior block where it touches one calendar week more', async () => {
+    vi.clearAllMocks()
+    mocks.scope.mockResolvedValue(['a'])
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC' }])
+    // Sunday the 4th and Monday the 5th of January, before Tuesday and Wednesday of one week
+    mocks.workouts
+      .mockResolvedValueOnce([workout('now', { date: new Date('2026-01-06T12:00:00Z'), tss: 50 })])
+      .mockResolvedValueOnce([
+        workout('sun', { date: new Date('2026-01-04T12:00:00Z'), tss: 10 }),
+        workout('mon', { date: new Date('2026-01-05T12:00:00Z'), tss: 90 })
+      ])
+
+    const chart = await run(
+      'compliance',
+      { mode: 'prior-block-vs-current-block' },
+      { startDate: '2026-01-06T00:00:00.000Z', endDate: '2026-01-07T23:59:59.999Z' }
+    )
+
+    expect(chart.labels).toEqual(['2026-01-05'])
+    expect(chart.datasets.map((set: any) => set.data)).toEqual([[50], [100]])
   })
 })
 

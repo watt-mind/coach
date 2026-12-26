@@ -39,7 +39,7 @@
               {{ row.step.name || row.step.type }}
             </div>
             <div v-if="!row.isGroup" class="text-sm text-muted">
-              <span v-if="row.step.distance">{{ row.step.distance }} m</span>
+              <span v-if="row.step.distance">{{ Math.round(row.step.distance) }} m</span>
               <span v-else-if="row.step.durationSeconds || row.step.duration">{{
                 formatCompactDuration(row.step.durationSeconds || row.step.duration)
               }}</span>
@@ -47,7 +47,11 @@
                 <span class="mx-2">•</span>
                 <span class="tabular-nums">{{ row.pace }}</span>
               </template>
-              <template v-if="row.step.description || !row.pace">
+              <template v-if="row.cues">
+                <span class="mx-2">•</span>
+                <span>{{ row.cues }}</span>
+              </template>
+              <template v-if="row.step.description || !(row.pace || row.cues)">
                 <span class="mx-2">•</span>
                 <span>{{ row.step.description || t('view_steady') }}</span>
               </template>
@@ -78,8 +82,13 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { plannedStepReps } from '#shared/planned-step-traversal'
-  import { inferStepSpeedMps, isIntervalsImport } from '#shared/planned-step-distance'
+  import {
+    cssPaceTarget,
+    inferStepSpeedMps,
+    isIntervalsImport
+  } from '#shared/planned-step-distance'
   import { expandWallRests } from '#shared/planned-wall-rests'
+  import { swimStepCues } from '#shared/swim-step-cues'
   import { enteredTargetText } from '~/utils/step-pace'
   import { formatCompactDuration } from '~/utils/duration'
   import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
@@ -117,7 +126,8 @@
     // The description often names the split already.
     if (split) return String(step.description || '').includes(split) ? null : split
 
-    const speeds = step.pace?.rangeMps
+    const css = cssPaceTarget(step, props.sportSettings?.thresholdPace)
+    const speeds = css?.rangeMps || step.pace?.rangeMps
     if (speeds?.min > 0 && speeds?.max > 0) {
       const [fast, slow] = [formatSplit(speeds.max), formatSplit(speeds.min)]
       return `${fast === slow ? fast : `${fast}-${slow}`}/100m`
@@ -125,6 +135,8 @@
     const refs = { thresholdPace: Number(props.sportSettings?.thresholdPace || 0) }
     const speed = inferStepSpeedMps(step, refs, ['pace'])
     if (speed && speed > 0) return `${formatSplit(speed)}/100m`
+    const cssPercent = Number(step.cssPercent)
+    if (cssPercent > 0) return `${Math.round(cssPercent > 3 ? cssPercent : cssPercent * 100)}% CSS`
     // Without a threshold pace: the target as it was entered
     return enteredTargetText(step, {
       workoutType: props.workout.type,
@@ -142,7 +154,8 @@
         depth,
         reps: plannedStepReps(step),
         isGroup: children.length > 0,
-        pace: stepPace(step)
+        pace: stepPace(step),
+        cues: swimStepCues(step, `${step.name || ''} ${step.description || ''}`)
       }
       return [row, ...listRows(children, depth + 1)]
     })

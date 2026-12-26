@@ -13,6 +13,9 @@ vi.mock('@tolgee/vue', () => ({
 
 mockNuxtImport('navigateTo', () => vi.fn())
 
+const toastAdd = vi.hoisted(() => vi.fn())
+mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
+
 const fetchMock = vi.fn(async (request: unknown) => {
   const url = String(request)
   if (url === '/api/plans') return []
@@ -58,5 +61,18 @@ describe(`plan start date requests (TZ=${process.env.TZ})`, () => {
       athleteId: 'athlete-1',
       replaceFutureWorkouts: false
     })
+  })
+
+  it('names no number of workouts for a plan that has only notes (CW-1441)', async () => {
+    const state = await mountModal()
+    state.selectedTargetUserId = 'athlete-1'
+    const description = async (createdCount: number) => {
+      fetchMock.mockResolvedValueOnce({ createdCount, deletedCount: 0 })
+      await state.confirmUsePlan()
+      return toastAdd.mock.lastCall![0].description
+    }
+
+    expect(await description(0)).toBeUndefined()
+    expect(await description(1)).toBe('overview_applied_added')
   })
 })

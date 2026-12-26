@@ -397,6 +397,30 @@ describe('Dashboard left open', () => {
     vi.unstubAllGlobals()
   })
 
+  it('does not show an earlier visit’s workouts as today’s when loading fails (CW-1441)', async () => {
+    // The page's own store, which outlives it
+    const store = useRecommendationStore(useNuxtApp().$pinia as any)
+    store.startDay('2026-07-30')
+    store.setTodayWorkouts([{ id: 'yesterday', date: '2026-07-30' }])
+    store.todayRecommendation = { id: 'yesterday' }
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/user/onboarding-status') return { activationComplete: true }
+      if (url === '/api/integrations/status') return { integrations: [] }
+      if (url === '/api/workouts/planned/today') throw new Error('offline')
+      if (url === '/api/recommendations/today') throw new Error('offline')
+      return null
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const wrapper = await mountPage()
+
+    expect(store.workoutsFailed).toBe(true)
+    expect(store.todayWorkouts).toEqual([])
+    expect(store.todayRecommendation).toBeNull()
+    vi.mocked(console.error).mockRestore()
+    wrapper.unmount()
+  })
+
   it('loads the new day when the tab comes back after midnight', async () => {
     const wrapper = await mountPage()
     const store = useRecommendationStore()
@@ -463,6 +487,24 @@ describe('Dashboard left open', () => {
     await vi.advanceTimersByTimeAsync(2500)
 
     expect(urls()).toContain('/api/profile/dashboard')
+    wrapper.unmount()
+  })
+
+  it('keeps the newer races when an older answer arrives last', async () => {
+    const wrapper = await mountPage()
+    const vm = wrapper.vm as any
+    const older = Promise.withResolvers<unknown>()
+    const answers = [older.promise, Promise.resolve([])]
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/events' ? answers.shift() : null
+    )
+
+    const first = vm.fetchDashboardEvents()
+    await vm.fetchDashboardEvents()
+    older.resolve([{ id: 'deleted' }])
+    await first
+
+    expect(vm.dashboardEvents).toEqual([])
     wrapper.unmount()
   })
 
@@ -580,6 +622,15 @@ describe('Dashboard nutrition refresh', () => {
     vi.useRealTimers()
   })
 
+  it('refreshes nutrition after a plan change', async () => {
+    const proposal = defineComponent({ emits: ['changed'], template: '<div />' })
+    const wrapper = await mountPage({ DashboardPlanProposalCard: proposal })
+    wrapper.getComponent(proposal).vm.$emit('changed')
+    await flushPromises()
+    expect(reads).toHaveLength(2)
+    for (const read of reads) read.resolve({ waterMl: 250 })
+    wrapper.unmount()
+  })
   it('keeps only the latest nutrition, feed and settings when refreshes overlap', async () => {
     const wrapper = await mountPage()
     try {
@@ -685,6 +736,7 @@ describe('Dashboard server data on hydration', () => {
     user.profile = { id: 'a', timezone: 'UTC' }
     user.profileHydratedFromSsr = true
     useState('onboarding-status').value = { activationComplete: true }
+    useRecommendationStore().startDay(new Date().toISOString().slice(0, 10))
     useRecommendationStore().setTodayWorkouts([{ title: 'Ride' }])
     useRecommendationStore().todayRecommendation = { id: 'advice' }
   })
@@ -884,6 +936,36 @@ describe('Dashboard when setup status is unavailable', () => {
     expect(wrapper.text()).toContain('Weekend ride')
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([setupUrl])
   })
+
+  it('counts down to a race that moved, and keeps the races when they cannot be read', async () => {
+    let race: { id: string; title: string; date: string } | null = {
+      id: 'race',
+      title: 'City run',
+      date: '2099-08-02'
+    }
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url === setupUrl) return { activationComplete: true }
+      if (url !== '/api/events') return []
+      if (!race) throw new Error('offline')
+      return [race]
+    })
+    const NextUp = defineComponent({ props: ['events'], render: () => null })
+    const wrapper = await mountPage({ DashboardNextUpCard: NextUp })
+    const refresh = async () => {
+      void completedHandlers['ingest-garmin']!.at(-1)!({})
+      await new Promise((resolve) => setTimeout(resolve, 2100))
+      await flushPromises()
+    }
+
+    race = { ...race, date: '2099-10-02' }
+    await refresh()
+    expect(wrapper.getComponent(NextUp).props('events')).toEqual([race])
+
+    const moved = race
+    race = null
+    await refresh()
+    expect(wrapper.getComponent(NextUp).props('events')).toEqual([moved])
+  }, 15_000)
 
   it('still holds back the grid for an athlete who needs the full setup view', async () => {
     const fetch = vi.fn(async (url: string) => {

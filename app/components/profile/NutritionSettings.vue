@@ -905,7 +905,7 @@
     </UCard>
 
     <UAlert
-      v-if="retryPayload"
+      v-if="recalculationFailed"
       icon="i-ph-warning-bold"
       color="warning"
       variant="soft"
@@ -941,8 +941,10 @@
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { ftInToCm, cmToFtIn, LBS_TO_KG } from '~/utils/metrics'
+  import { ageOn } from '~~/shared/age'
 
   const { errorText } = useServerMessage()
+  const { getUserLocalDate } = useFormat()
   const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('profile')
@@ -995,7 +997,8 @@
     foodAllergies: [],
     foodIntolerances: [],
     lifestyleExclusions: [],
-    ...props.settings
+    // A copy, because the lists in it are edited in place
+    ...JSON.parse(JSON.stringify(props.settings ?? {}))
   })
 
   const loading = ref(false)
@@ -1370,14 +1373,7 @@
     // Height is already in cm in the profile (as per heightUnits="cm" default)
     const heightCm = p.height
 
-    // Calculate age
-    const birthDate = new Date(p.dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const m = today.getMonth() - birthDate.getMonth()
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
+    const age = ageOn(p.dob, getUserLocalDate())!
 
     // Mifflin-St Jeor
     let bmr = 10 * weightKg + 6.25 * heightCm - 5 * age
@@ -1466,23 +1462,28 @@
   }
 
   /** Set while the settings are saved but the plans could not be recalculated. */
-  const retryPayload = ref<{ currentCarbMax: number; ultimateCarbGoal: number } | null>(null)
+  const recalculationFailed = ref(false)
   const retrying = ref(false)
 
   async function retryRecalculation() {
-    if (!retryPayload.value) return
     retrying.value = true
     try {
       const response = (await ($fetch as any)('/api/profile/nutrition', {
         method: 'POST',
-        body: retryPayload.value
-      })) as { recalculationFailed?: boolean }
+        // Sends no settings: another tab may have saved newer ones since.
+        body: { recalculateOnly: true }
+      })) as { settings?: Record<string, any> | null; recalculationFailed?: boolean }
+
+      if (response?.settings) {
+        applyServerSettings(response.settings)
+        emit('update:settings', response.settings)
+      }
 
       if (response?.recalculationFailed) {
         toast.add({ title: t.value('nutrition_recalc_failed'), color: 'warning' })
         return
       }
-      retryPayload.value = null
+      recalculationFailed.value = false
       toast.add({ title: t.value('nutrition_recalc_done'), color: 'success' })
     } catch (err: any) {
       toast.add({
@@ -1535,22 +1536,18 @@
       for (const key in sent) serverValues[key] = JSON.stringify(sent[key])
       applyServerSettings(response?.settings ?? { quickAddVolumes: payload.quickAddVolumes })
 
-      // What a retry sends: the stored values the endpoint requires, so that it changes nothing
-      const saved = response?.settings ?? payload
-      retryPayload.value = response?.recalculationFailed
-        ? { currentCarbMax: saved.currentCarbMax, ultimateCarbGoal: saved.ultimateCarbGoal }
-        : null
+      recalculationFailed.value = Boolean(response?.recalculationFailed)
 
       toast.add({
         title: t.value('nutrition_toast_saved_title'),
         description: t.value(
-          retryPayload.value ? 'nutrition_recalc_failed' : 'nutrition_toast_saved_desc'
+          recalculationFailed.value ? 'nutrition_recalc_failed' : 'nutrition_toast_saved_desc'
         ),
-        color: retryPayload.value ? 'warning' : 'success'
+        color: recalculationFailed.value ? 'warning' : 'success'
       })
 
-      emit('update:settings', response?.settings || localSettings.value)
-      emit('saved')
+      emit('update:settings', response?.settings || sent)
+      emit('saved', sent.nutritionTrackingEnabled)
     } catch (err: any) {
       const label = fieldLabels[err?.data?.data?.[0]?.path?.[0]]
       const reason = errorText(err) || tCommon.value('please_try_again')

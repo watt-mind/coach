@@ -18,7 +18,13 @@
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
   import { createLatestRequest } from '~/utils/latest-request'
-  import { areMessageListsEquivalent, buildSystemNotice } from '~/utils/chat-message-state'
+  import {
+    areMessageListsEquivalent,
+    buildSystemNotice,
+    findApprovalAnswer,
+    findUnprocessedAnswerId,
+    getApprovalFailure
+  } from '~/utils/chat-message-state'
   import {
     applyChatTextDelta,
     applyChatTurnStatus,
@@ -863,11 +869,18 @@
     result?: string
   }) => {
     const approvalRoomId = currentRoomId.value
-    if (!approvalRoomId || pendingApprovalSubmissions.has(approval.approvalId)) return
+    const shownMessages = chat.messages as any[]
+    const canAnswerAgain =
+      getApprovalFailure(shownMessages, approval.approvalId) !== null ||
+      !findApprovalAnswer(shownMessages, approval.approvalId)
+    // The server continues with the saved message of an answer that it never carried out.
+    const unprocessedId = findUnprocessedAnswerId(shownMessages, approval.approvalId)
+    if (!approvalRoomId) return
+    if (pendingApprovalSubmissions.has(approval.approvalId) && !canAnswerAgain) return
     pendingApprovalSubmissions.add(approval.approvalId)
 
     const approvalToolMsg = {
-      id: crypto.randomUUID(),
+      id: unprocessedId || crypto.randomUUID(),
       role: 'tool',
       content: '',
       parts: [
@@ -886,7 +899,10 @@
     try {
       unsavedMessageRooms.set(approvalToolMsg.id, approvalRoomId)
       await outgoingSendAttempts.send(approvalRoomId, () => {
-        chat.messages = [...(chat.messages as any[]), approvalToolMsg] as any
+        chat.messages = [
+          ...(chat.messages as any[]).filter((message) => message.id !== approvalToolMsg.id),
+          approvalToolMsg
+        ] as any
         return (chat as any).sendMessage(undefined, { body: { roomId: approvalRoomId } })
       })
       if (approvalRoomId !== currentRoomId.value) return
@@ -2514,13 +2530,6 @@
               </div>
             </div>
 
-            <div
-              v-else-if="isCurrentMemoryTabEmpty"
-              class="m-4 rounded-xl border border-dashed border-accented p-6 text-sm text-muted"
-            >
-              {{ t('memory_empty') }}
-            </div>
-
             <div v-else class="min-h-0 flex-1 overflow-y-auto p-4">
               <div
                 v-if="memoryTab === 'room' && roomHistorySummary"
@@ -2535,6 +2544,13 @@
                 <p class="text-sm leading-6 text-default">
                   {{ roomHistorySummary }}
                 </p>
+              </div>
+
+              <div
+                v-if="isCurrentMemoryTabEmpty"
+                class="rounded-xl border border-dashed border-accented p-6 text-sm text-muted"
+              >
+                {{ t('memory_empty') }}
               </div>
 
               <div class="space-y-3">

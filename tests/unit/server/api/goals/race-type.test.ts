@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
-import { syncEventToIntervals } from '../../../../../server/utils/intervals-sync'
+import { updateEventForUser } from '../../../../../server/utils/event-service'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -11,12 +11,13 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
-vi.mock('../../../../../server/utils/intervals-sync', () => ({ syncEventToIntervals: vi.fn() }))
+vi.mock('../../../../../server/utils/event-service', () => ({ updateEventForUser: vi.fn() }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
     goal: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
-    event: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() }
+    event: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
 
@@ -25,6 +26,11 @@ const patch = async (body: any) =>
     context: { params: { id: 'goal-1' } },
     body
   } as any)
+
+const saved = (id: string, data: object, publish = false) =>
+  expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', id, data, undefined, {
+    publish
+  })
 
 describe('goal race type on the linked event', () => {
   beforeEach(() => {
@@ -37,7 +43,6 @@ describe('goal race type on the linked event', () => {
     } as any)
     vi.mocked(prisma.goal.update).mockResolvedValue({ id: 'goal-1', type: 'EVENT' } as any)
     vi.mocked(prisma.event.findFirst).mockResolvedValue({ id: 'event-1', type: 'Ride' } as any)
-    vi.mocked(prisma.event.update).mockResolvedValue({ id: 'event-1', type: 'Run' } as any)
   })
 
   it('sets the race type and its sport on the only linked event', async () => {
@@ -46,20 +51,21 @@ describe('goal race type on the linked event', () => {
     expect(prisma.event.findFirst).toHaveBeenCalledWith({
       where: { id: 'event-1', userId: 'user-1' }
     })
-    expect(prisma.event.update).toHaveBeenCalledWith({
-      where: { id: 'event-1' },
-      data: { type: 'Run', subType: 'Half Marathon' }
-    })
-    expect(syncEventToIntervals).not.toHaveBeenCalled()
+    // The event service also changes the workout of an imported race.
+    saved('event-1', { type: 'Run', subType: 'Half Marathon' })
   })
 
-  it('sends a changed sport of an Intervals.icu race there', async () => {
-    const updated = { id: 'event-1', type: 'Run', source: 'intervals', priority: 'A' }
-    vi.mocked(prisma.event.update).mockResolvedValue(updated as any)
+  it.each([
+    ['sends a changed sport of an Intervals.icu race there', { priority: 'A' }, true],
+    ['keeps an event without a priority from becoming a workout there', { priority: null }, false],
+    ['does not send a race type that Intervals.icu does not know', { type: 'Run' }, false]
+  ])('%s', async (_, fields, publish) => {
+    const race = { id: 'event-1', type: 'Ride', source: 'intervals', priority: 'A', ...fields }
+    vi.mocked(prisma.event.findFirst).mockResolvedValue(race as any)
 
     await patch({ eventType: 'Half Marathon', raceTypeChosen: true })
 
-    expect(syncEventToIntervals).toHaveBeenCalledWith('UPDATE', updated, 'user-1')
+    saved('event-1', { type: 'Run', subType: 'Half Marathon' }, publish)
   })
 
   it.each([
@@ -68,7 +74,7 @@ describe('goal race type on the linked event', () => {
   ])('leaves the event alone when %s', async (_, body) => {
     await patch(body)
 
-    expect(prisma.event.update).not.toHaveBeenCalled()
+    expect(updateEventForUser).not.toHaveBeenCalled()
   })
 
   // The mobile app sends a race type with every event goal, "Road Race" unless it knows another
@@ -89,9 +95,9 @@ describe('goal race type on the linked event', () => {
     await patch({ eventType })
 
     if (data) {
-      expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: 'event-1' }, data })
+      saved('event-1', data)
     } else {
-      expect(prisma.event.update).not.toHaveBeenCalled()
+      expect(updateEventForUser).not.toHaveBeenCalled()
     }
   })
 
@@ -113,9 +119,6 @@ describe('goal race type on the linked event', () => {
       }
     } as any)
 
-    expect(prisma.event.update).toHaveBeenCalledWith({
-      where: { id: 'event-2' },
-      data: { type: 'Ride', subType: 'Gravel' }
-    })
+    saved('event-2', { type: 'Ride', subType: 'Gravel' })
   })
 })

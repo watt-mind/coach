@@ -342,10 +342,7 @@
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
     const currentGroupSettings = userStore.user?.dashboardSettings?.[props.groupKey] || {}
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       [props.groupKey]: {
         ...currentGroupSettings,
         [props.metricKey]: {

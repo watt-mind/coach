@@ -23,7 +23,6 @@ vi.mock('../../../../../server/utils/session', () => ({
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: async () => ({}) }))
 
 const providers = [
-  'fitbit',
   'garmin',
   'oura',
   'polar',

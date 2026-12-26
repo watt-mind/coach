@@ -17,6 +17,7 @@ import { calendarNoteRepository } from './repositories/calendarNoteRepository'
 import { workoutRepository } from './repositories/workoutRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { applyCanonicalNutritionTargets } from './nutrition/canonical-targets'
+import { loadRaceSessions } from './nutrition/race-sessions'
 import { getUserNutritionSettings } from './nutrition/settings'
 import { metabolicService } from './services/metabolicService'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
@@ -36,7 +37,12 @@ export function countPlannedSessions(dayActivities: any[]) {
   }
   const unlinked = dayActivities.filter(
     (a) =>
-      a.source === 'planned' && a.status !== 'skipped' && a.status !== 'note' && a.type !== 'Rest'
+      a.source === 'planned' &&
+      // Shown on its own day too when its workout was done on another one
+      !linked.has(a.id) &&
+      a.status !== 'skipped' &&
+      a.status !== 'note' &&
+      a.type !== 'Rest'
   )
   const sessions = [...linked.values(), ...unlinked]
   return {
@@ -88,10 +94,12 @@ export async function getCalendarDataForUser(
   const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(calendarStart, 'yyyy-MM-dd'))
   const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(calendarEnd, 'yyyy-MM-dd'))
 
-  // Goal dates are stored as UTC midnight or as a local time, so fetch both kinds of day.
+  // Days of goals, races and notes are stored in UTC at any hour, or as a local time, so fetch both
+  // kinds of day.
+  const lastUtcMoment = new Date(calendarEnd.getTime() + 24 * 60 * 60 * 1000 - 1)
   const goalWindow = {
     gte: rangeStart < calendarStart ? rangeStart : calendarStart,
-    lte: rangeEnd > calendarEnd ? rangeEnd : calendarEnd
+    lte: rangeEnd > lastUtcMoment ? rangeEnd : lastUtcMoment
   }
   const firstDay = formatDateUTC(calendarStart)
   const lastDay = formatDateUTC(calendarEnd)
@@ -108,7 +116,8 @@ export async function getCalendarDataForUser(
     metricHistory,
     personalBests,
     nutritionSettings,
-    effectiveWeight
+    effectiveWeight,
+    raceSessions
   ] = await Promise.all([
     nutritionEnabled
       ? nutritionRepository.getForUser(userId, {
@@ -179,6 +188,7 @@ export async function getCalendarDataForUser(
       orderBy: { date: 'asc' },
       select: {
         id: true,
+        externalId: true,
         title: true,
         date: true,
         type: true,
@@ -218,7 +228,8 @@ export async function getCalendarDataForUser(
             tss: true,
             type: true,
             fuelingStrategy: true,
-            startTime: true
+            startTime: true,
+            structuredWorkout: true
           }
         }
       }
@@ -340,7 +351,10 @@ export async function getCalendarDataForUser(
           weightSourceMode: user?.weightSourceMode,
           dashboardSettings: user?.dashboardSettings
         })
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+    nutritionEnabled
+      ? loadRaceSessions(userId, calendarStart, calendarEnd, timezone)
+      : Promise.resolve([])
   ])
 
   // Determine which planned-workout dates need an estimated fueling plan before running
@@ -355,7 +369,7 @@ export async function getCalendarDataForUser(
   const missingPlanDateKeys: string[] = []
   if (nutritionEnabled) {
     const seenPlannedDates = new Set<string>()
-    for (const p of plannedWorkouts) {
+    for (const p of [...plannedWorkouts, ...raceSessions]) {
       const dateKey = p.date.toISOString().split('T')[0] ?? ''
       if (!dateKey || seenPlannedDates.has(dateKey)) continue
       seenPlannedDates.add(dateKey)
@@ -440,6 +454,7 @@ export async function getCalendarDataForUser(
       if (!estimate) continue
 
       nutritionByDate.set(dateKey, {
+        ...existing,
         calories: existing?.calories ?? 0,
         protein: existing?.protein ?? 0,
         carbs: existing?.carbs ?? 0,
@@ -481,14 +496,20 @@ export async function getCalendarDataForUser(
     })
   }
 
-  const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
+  const sameDayLinks = new Set<string>()
+  const recordings = workouts.map((w) => {
+    const linkedPlan = (w as any).plannedWorkout
+    const dateKey = getTimestampDateKey(w.date, timezone)
+    if (linkedPlan && formatDateUTC(linkedPlan.date) === dateKey) sameDayLinks.add(linkedPlan.id)
+    return { w, dateKey, linkedPlan }
+  })
   const activitiesByDate = new Map<string, any[]>()
 
   // Intervals.icu imports a race as both a plan and an event. Once it is done, the plan is hidden
   // behind the workout, and the event stays.
   const plannedEntries = new Set(
     plannedWorkouts
-      .filter((p) => p.externalId && !completedPlannedIds.has(p.id))
+      .filter((p) => p.externalId && !sameDayLinks.has(p.id))
       .map((p) => p.date.toISOString().slice(0, 10) + '/' + p.externalId)
   )
   for (const event of standaloneEvents) {
@@ -510,13 +531,12 @@ export async function getCalendarDataForUser(
   }
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
-    if (!goalDate) continue
-    const goalDay = formatStoredDay(goalDate, timezone)
+    const goalDay = goalDate ? formatStoredDay(goalDate, timezone) : null
     // A goal stands on each day of its events; other events than the main one have their own title
-    const titles = new Map([[goalDay, g.title]])
+    const titles = new Map<string, string>(goalDay ? [[goalDay, g.title]] : [])
     for (const event of g.events ?? []) {
       const days = eventDays(event)
-      const title = days.includes(goalDay) ? g.title : event.title
+      const title = goalDay && days.includes(goalDay) ? g.title : event.title
       for (const day of days) if (!titles.has(day)) titles.set(day, title)
     }
     for (const [dateKey, title] of titles) {
@@ -653,12 +673,11 @@ export async function getCalendarDataForUser(
     })
   }
 
-  for (const w of workouts) {
-    const linkedPlan = (w as any).plannedWorkout
-    const dateKey = getTimestampDateKey(w.date, timezone)
+  for (const { w, dateKey, linkedPlan } of recordings) {
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     activitiesByDate.get(dateKey)!.push({
       id: w.id,
+      externalId: w.externalId,
       title: w.title,
       date: w.date.toISOString(),
       type: w.type || 'Activity',
@@ -690,6 +709,10 @@ export async function getCalendarDataForUser(
       gearId: w.gearId,
       hasStreams: workoutsWithStreams.has(w.id),
       plannedWorkoutId: w.plannedWorkoutId,
+      sharesPlan: workouts.some(
+        (other) =>
+          w.plannedWorkoutId && other !== w && other.plannedWorkoutId === w.plannedWorkoutId
+      ),
       linkedPlannedWorkout: linkedPlan
         ? {
             id: linkedPlan.id,
@@ -699,7 +722,8 @@ export async function getCalendarDataForUser(
             distance: linkedPlan.distanceMeters,
             durationSec: linkedPlan.durationSec,
             tss: linkedPlan.tss,
-            type: linkedPlan.type
+            type: linkedPlan.type,
+            structuredWorkout: linkedPlan.structuredWorkout
           }
         : null,
       originalId: w.id
@@ -707,10 +731,11 @@ export async function getCalendarDataForUser(
   }
 
   for (const p of plannedWorkouts) {
-    if (completedPlannedIds.has(p.id)) continue
+    if (sameDayLinks.has(p.id)) continue
     let status = 'planned'
     // The workout that completed it can lie outside the days shown.
-    const isCompleted = p.completed || Boolean(p.completedWorkouts?.length)
+    const isDoneElsewhere = Boolean(p.completedWorkouts?.length)
+    const isCompleted = p.completed || isDoneElsewhere
     if (isCompleted) status = 'completed_plan'
     const workoutDate = new Date(p.date)
     workoutDate.setUTCHours(0, 0, 0, 0)
@@ -734,6 +759,7 @@ export async function getCalendarDataForUser(
       type: p.type || 'Workout',
       source: 'planned',
       status,
+      isDoneElsewhere,
       completionStatus: p.completionStatus,
       duration: p.durationSec || 0,
       durationSec: p.durationSec || 0,
@@ -785,9 +811,20 @@ export async function getCalendarDataForUser(
 
   const activities: any[] = []
   const daySummaries: Record<string, any> = {}
+  // A linked plan counts on its own day, also when its activity was moved to another one.
+  const linkedByPlanDay = new Map<string, any[]>()
+  for (const activity of [...activitiesByDate.values()].flat()) {
+    const planDay = activity.linkedPlannedWorkout?.date.slice(0, 10)
+    if (!planDay || planDay < firstDay || planDay > lastDay) continue
+    linkedByPlanDay.set(planDay, [...(linkedByPlanDay.get(planDay) ?? []), activity])
+    if (!activitiesByDate.has(planDay)) activitiesByDate.set(planDay, [])
+  }
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
     activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
-    const sessions = countPlannedSessions(dateActivities)
+    const sessions = countPlannedSessions([
+      ...dateActivities.filter((a) => a.source !== 'completed'),
+      ...(linkedByPlanDay.get(dateKey) ?? [])
+    ])
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,

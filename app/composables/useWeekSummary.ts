@@ -1,14 +1,11 @@
 import { getStressScore } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 
-export function getWeekSummary(
+/** The plans of the week's days that a loaded activity is linked to, each one once. */
+export function getLinkedPlans(
   weekDays: { date?: Date; activities: CalendarActivity[] }[],
-  loaded: CalendarActivity[] = weekDays.flatMap((day) => day.activities)
+  loaded: CalendarActivity[]
 ) {
-  let lastCTL: number | null = null
-  let lastATL: number | null = null
-  let lastTSB: number | null = null
-
   const linked = new Map<string, NonNullable<CalendarActivity['linkedPlannedWorkout']>>()
   const days = new Set(
     weekDays.flatMap((day) => (day.date ? [day.date.toISOString().slice(0, 10)] : []))
@@ -22,6 +19,18 @@ export function getWeekSummary(
         : weekDays.some((day) => day.activities.includes(activity))
     if (inWeek) linked.set(plan.id, plan)
   }
+  return linked
+}
+
+export function getWeekSummary(
+  weekDays: { date?: Date; activities: CalendarActivity[] }[],
+  loaded: CalendarActivity[] = weekDays.flatMap((day) => day.activities)
+) {
+  let lastCTL: number | null = null
+  let lastATL: number | null = null
+  let lastTSB: number | null = null
+
+  const linked = getLinkedPlans(weekDays, loaded)
 
   const summary = weekDays.reduce(
     (acc, day) => {
@@ -37,9 +46,13 @@ export function getWeekSummary(
           acc.targetDuration += act.plannedDuration || 0
           acc.targetDistance += act.plannedDistance || 0
           acc.targetTss += act.plannedTss || 0
+          if (act.isDoneElsewhere) return
           if (act.status === 'completed_plan') {
             // Marked done without an activity: it was done as planned. A past rest day has the status too.
-            if (act.type !== 'Rest') acc.hasCompleted = true
+            if (act.type !== 'Rest') {
+              acc.hasCompleted = true
+              acc.markedDone.push(act)
+            }
             acc.duration += act.plannedDuration || 0
             acc.distance += act.plannedDistance || 0
             acc.tss += act.plannedTss || 0
@@ -64,6 +77,7 @@ export function getWeekSummary(
     },
     {
       hasCompleted: false,
+      markedDone: [] as CalendarActivity[],
       duration: 0,
       targetDuration: 0,
       targetDistance: 0,
@@ -84,4 +98,9 @@ export function getWeekSummary(
     summary.targetTss += plan.tss ?? 0
   }
   return summary
+}
+
+/** Nothing done in a week that is not over: its plan is what there is to show, not a zero. */
+export function isWeekAhead(summary: ReturnType<typeof getWeekSummary>, isPast: boolean) {
+  return !isPast && !summary.hasCompleted && (summary.targetDuration > 0 || summary.targetTss > 0)
 }

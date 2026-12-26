@@ -253,7 +253,9 @@ export const athleteMetricsService = {
       const today = getUserLocalDate(timezone)
       await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
       if (includeDaysAhead) {
-        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
+        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService', {
+          alreadyCalculated: today
+        })
       }
     } catch (err) {
       console.error('[MetricsService] Failed to update metabolic plan:', err)
@@ -291,6 +293,24 @@ export const athleteMetricsService = {
         previous ?? { name: setting.name }
       )
       if (previous?.isDefault && changed.ftp) defaultFtp = changed.ftp
+      if (previous?.isDefault) {
+        // The general values follow this profile, so the change is logged as in updateMetrics.
+        const logs = (['FTP', 'LTHR', 'MAX_HR'] as const).flatMap((type) => {
+          const key = THRESHOLD_FIELDS[type]!
+          if (changed[key] === undefined) return []
+          return [
+            {
+              userId,
+              type,
+              value: changed[key] || 0,
+              oldValue: previous[key],
+              source: 'MANUAL',
+              date: new Date()
+            }
+          ]
+        })
+        if (logs.length > 0) await prisma.metricHistory.createMany({ data: logs })
+      }
     }
 
     if (defaultFtp) {
@@ -445,18 +465,23 @@ export const athleteMetricsService = {
       )
     }
 
-    // Detections made such recommendations until CW-1406, and they can still be waiting.
-    if (
-      metric === 'FTP' &&
-      !isOwnThreshold &&
-      recommendation.status !== 'COMPLETED' &&
-      typeof history?.workoutId === 'string'
-    ) {
+    if (recommendation.status !== 'COMPLETED' && typeof history?.workoutId === 'string') {
       const workout = await client.workout.findUnique({
         where: { id: history.workoutId },
-        select: { type: true }
+        select: { type: true, isDuplicate: true }
       })
-      if (workout && !usesGeneralFtp(workout.type)) {
+      if (!workout) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation was deleted, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+      if (workout.isDuplicate) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation was merged into another one, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+      // Detections made such recommendations until CW-1406, and they can still be waiting.
+      if (metric === 'FTP' && !isOwnThreshold && !usesGeneralFtp(workout.type)) {
         throw new ThresholdConflictError(
           "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation."
         )
@@ -508,6 +533,18 @@ export const athleteMetricsService = {
       await client.user.update({
         where: { id: recommendation.userId },
         data: userUpdateData
+      })
+      // Logged like a value typed by hand, so that earlier activities keep the one from before.
+      await client.metricHistory.create({
+        data: {
+          userId: recommendation.userId,
+          type: metric,
+          value: Math.round(newValue),
+          // Rides went by the FTP of their profile, which can differ from the general one.
+          oldValue: metric === 'FTP' && !isApplied ? current : general,
+          source: 'MANUAL',
+          date: new Date()
+        }
       })
     }
 

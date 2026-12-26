@@ -293,7 +293,7 @@
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
                 :label="t('detail_quality_score')"
-                :value="`${wellness.sleepQuality}/10`"
+                :value="formatSleepQuality(wellness.sleepQuality)"
               />
               <SleepAnalysis v-if="sleepData" :sleep="sleepData" class="mt-5" />
             </div>
@@ -409,10 +409,10 @@
               :value="formatNumber(wellness.vo2max, 1)"
             />
             <WellnessMetricRow
-              v-if="wellness.skinTemp"
+              v-if="wellness.skinTemp != null"
               :label="t('detail_skin_temp')"
               :value="
-                formatTemperature(
+                formatSkinTemperature(
                   wellness.skinTemp,
                   userStore.profile?.temperatureUnits || 'Celsius'
                 )
@@ -506,10 +506,11 @@
 
 <script setup lang="ts">
   import { formatReadiness } from '#shared/readiness'
+  import { formatSleepQuality } from '#shared/sleep-quality'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
-  import { formatHeight, formatTemperature } from '~/utils/metrics'
+  import { formatHeight, formatSkinTemperature } from '~/utils/metrics'
   import { isRunForOtherWellness, normalizeStressScore, withSleepHours } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 

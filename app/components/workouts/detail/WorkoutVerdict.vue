@@ -62,7 +62,10 @@
   /** The coach's comparison once there is one, until then what the numbers say. */
   const result = computed(() => {
     if (score.value !== null) return t.value(planMatchKey(score.value))
-    const fromNumbers = planResult(plan.value, props.workout)
+    const fromNumbers = planResult(plan.value, {
+      ...props.workout,
+      sharesPlan: plan.value?.completedWorkouts?.length > 1
+    })
     return fromNumbers ? t.value(`result_${fromNumbers}`) : ''
   })
 
@@ -123,7 +126,8 @@
     }
     const planActions: DropdownMenuItem[] = plan.value
       ? [
-          {
+          // One leg of a race can't be measured by the plan of all of it.
+          props.workout.isPlanComparable !== false && {
             label: t.value(score.value === null ? 'verdict_compare' : 'verdict_compare_again'),
             icon: 'i-ph-arrows-left-right-bold',
             disabled: props.comparing,
@@ -140,7 +144,7 @@
             disabled: props.unlinking,
             onSelect: () => emit('unlink')
           }
-        ]
+        ].filter((item) => item !== false)
       : []
     return [analysisActions, planActions].filter((group) => group.length)
   })
