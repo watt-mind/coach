@@ -309,7 +309,7 @@ export function raceFueling(options: {
   sodiumMgPerLiter: number
 }): RaceFueling {
   const { seconds, weightKg } = options
-  const carbs = roundTo(carbsPerHour(seconds, options.carbLimitPerHour), 5)
+  const carbs = carbsPerHour(seconds, options.carbLimitPerHour)
 
   // Drinking more than is sweated out is the bigger danger, most of all for light and slow athletes.
   const isAtRisk = seconds > 4 * HOUR || (weightKg !== null && weightKg < 60)
@@ -328,7 +328,10 @@ export function raceFueling(options: {
   return {
     isShort: seconds < 0.75 * HOUR,
     carbsPerHour: carbs,
-    carbsTotal: roundTo((carbs * seconds) / HOUR, 5),
+    carbsTotal: Math.min(
+      roundTo((carbs * seconds) / HOUR, 5),
+      Math.floor((options.carbLimitPerHour * seconds) / HOUR)
+    ),
     fluidPerHourMl: seconds >= 0.75 * HOUR ? fluid : null,
     sodiumPerHourMg: seconds >= 2 * HOUR ? roundTo(sodium, 50) : null,
     mealCarbs: seconds >= 1.25 * HOUR ? perKg(2, 3) : perKg(1, 2),
