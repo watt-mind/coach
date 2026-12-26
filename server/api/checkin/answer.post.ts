@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
     // Update the JSON questions with answers
     const questions = checkin.questions as any[]
     const updatedQuestions = questions.map((q) => {
-      if (answers[q.id]) {
+      if (answers[q.id] && answers[q.id] !== q.answer) {
         return { ...q, answer: answers[q.id] }
       }
       return q
@@ -36,6 +36,8 @@ export default defineEventHandler(async (event) => {
       return await dailyCheckinRepository.update(
         checkinId,
         {
+          // A changed answer also ends regeneration so retries cannot reclaim this row.
+          ...(updatedQuestions.some((q, i) => q !== questions[i]) ? { status: 'COMPLETED' } : {}),
           questions: updatedQuestions,
           // An omitted note is left alone, an empty one clears the saved note
           userNotes: userNotes === undefined ? undefined : userNotes || null

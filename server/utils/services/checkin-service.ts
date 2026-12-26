@@ -85,6 +85,7 @@ export type GenerateDailyCheckinPayload = {
   userId: string
   date?: Date | string
   checkinId?: string
+  expectedUpdatedAt?: string
   source?: DailyCheckinSource
   force?: boolean
 }
@@ -243,7 +244,18 @@ export async function runGenerateDailyCheckin(
       }
       const claimed = isRetryAttempt(context)
         ? await dailyCheckinRepository.findById(checkinId)
-        : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+        : payload.expectedUpdatedAt
+          ? await dailyCheckinRepository.claimRegeneration(
+              checkinId,
+              new Date(payload.expectedUpdatedAt)
+            )
+          : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+      if (
+        (isRetryAttempt(context) || payload.expectedUpdatedAt) &&
+        claimed?.status !== 'PROCESSING'
+      ) {
+        return SUPERSEDED_RUN_RESULT
+      }
       previousQuestions = claimed?.questions ?? []
     } else {
       const newCheckin = await dailyCheckinRepository.create({
@@ -261,9 +273,14 @@ export async function runGenerateDailyCheckin(
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           if (checkinId) {
-            await dailyCheckinRepository.update(checkinId, {
-              status: 'FAILED'
-            })
+            await dailyCheckinRepository.updateIfStatus(
+              checkinId,
+              ANALYSIS_RESULT_STATUSES,
+              {
+                status: 'FAILED'
+              },
+              previousQuestions
+            )
           }
           return { success: false, reason: 'QUOTA_EXCEEDED' }
         }

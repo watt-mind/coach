@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/repositories/dailyCheckinRepository', () =>
     findById: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    claimRegeneration: vi.fn(),
     updateIfStatus: vi.fn().mockResolvedValue(true)
   }
 }))
@@ -181,6 +182,25 @@ describe('check-in stream context', () => {
 })
 
 describe('a second generation request for the same day', () => {
+  it('skips a regeneration when an athlete saved after it was queued', async () => {
+    vi.clearAllMocks()
+    vi.mocked(dailyCheckinRepository.claimRegeneration).mockResolvedValueOnce(null)
+    const expectedUpdatedAt = '2026-03-15T10:00:00.000Z'
+    const result = runGenerateDailyCheckin({
+      userId: 'u123',
+      date: '2026-03-15',
+      checkinId: 'c1',
+      force: true,
+      expectedUpdatedAt
+    })
+    await expect(result).resolves.toMatchObject({ skipped: true, reason: 'SUPERSEDED' })
+    expect(dailyCheckinRepository.claimRegeneration).toHaveBeenCalledWith(
+      'c1',
+      new Date(expectedUpdatedAt)
+    )
+    expect(dailyCheckinRepository.updateIfStatus).not.toHaveBeenCalled()
+  })
+
   it('leaves a completed check-in and its answers alone', async () => {
     vi.clearAllMocks()
     vi.mocked(dailyCheckinRepository.getByDate).mockResolvedValue({

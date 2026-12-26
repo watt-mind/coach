@@ -59,3 +59,20 @@ it('reapplies the changed answer after another question was saved', async () => 
   ])
   expect(update.mock.calls[0]![2]).toEqual(current('YES').questions)
 })
+
+it('completes a check-in when an answer is saved during regeneration', async () => {
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  vi.mocked(repo.findById).mockResolvedValueOnce({
+    id: 'c1',
+    userId: 'user-1',
+    status: 'PROCESSING',
+    questions: [{ id: 'q' }]
+  } as any)
+  update.mockReset().mockImplementationOnce((_, data) => data)
+  const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+  expect(await handler({ body: { checkinId: 'c1', answers: { q: 'YES' } } } as any)).toMatchObject({
+    status: 'COMPLETED',
+    questions: [{ id: 'q', answer: 'YES' }]
+  })
+})

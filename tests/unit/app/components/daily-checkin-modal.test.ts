@@ -143,3 +143,51 @@ describe('DailyCheckinModal notes', () => {
     expect(await sentBody()).toMatchObject({ checkinId: 'c1', answers: {} })
   })
 })
+
+it('keeps replaced questions hidden while the job is queued and running', async () => {
+  const old = {
+    id: 'c1',
+    updatedAt: '2026-03-15T10:00Z',
+    status: 'COMPLETED',
+    questions: [{ id: 'q', text: 'Old?', answer: 'YES' }]
+  }
+  let today = old
+  const { vm, fetchMock } = await openWith(old, () => today)
+  fetchMock.mockResolvedValueOnce({ ...old, status: 'PENDING' })
+  await vm.generate(true)
+  await vm.fetchToday(true)
+  expect(vm.localQuestions).toEqual([])
+  expect(vm.isPending).toBe(true)
+  today = { ...old, status: 'PROCESSING' }
+  await vm.fetchToday(true)
+  expect(vm.localQuestions).toEqual([])
+  // After a minute the read endpoint recovers a slow run to its previous questions.
+  today = { ...old, updatedAt: '2026-03-15T10:01Z' }
+  await vm.fetchToday(true)
+  expect(vm.localQuestions).toEqual([])
+  today = {
+    ...old,
+    updatedAt: '2026-03-15T10:02Z',
+    questions: [{ id: 'q', text: 'New?', answer: '' }]
+  }
+  await vm.fetchToday(true)
+  expect(vm.localQuestions[0].text).toBe('New?')
+  expect(vm.answers.q).toBeUndefined()
+})
+
+it('accepts repeated questions after the job confirms completion', async () => {
+  const old = {
+    id: 'c1',
+    status: 'COMPLETED',
+    updatedAt: '2026-03-15T10:00Z',
+    questions: [{ id: 'q', text: 'Rested?' }]
+  }
+  let today = old
+  const { vm, fetchMock } = await openWith(old, () => today)
+  fetchMock.mockResolvedValueOnce({ ...old, status: 'PENDING' })
+  await vm.generate(true)
+  today = { ...old, updatedAt: '2026-03-15T10:01Z' }
+  await taskHandlers.completed!({})
+  expect(vm.isPending).toBe(false)
+  expect(vm.localQuestions).toEqual(today.questions)
+})

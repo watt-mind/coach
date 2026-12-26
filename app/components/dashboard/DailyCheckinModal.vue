@@ -416,6 +416,7 @@
   const showManualRefresh = ref(false)
   const error = ref<string | null>(null)
   const checkin = ref<any>(null)
+  const regenerating = ref<{ id: string; updatedAt: string; questions: string } | null>(null)
   const answers = ref<Record<string, string>>({})
   const userNotes = ref('')
   // The note as last loaded, to tell an edited note from one that was never shown
@@ -548,7 +549,7 @@
   // Listeners
   onTaskCompleted('generate-daily-checkin', async (run) => {
     // Silent, so it keeps an unsaved note and an entry opened from the history
-    const data = await fetchToday(true)
+    const data = await fetchToday(true, true)
     if (data?.status === 'COMPLETED') {
       useCheckinStore().currentCheckin = data
     } else if (data?.status === 'FAILED' && data.id === checkin.value?.id) {
@@ -557,6 +558,8 @@
   })
 
   onTaskFailed('generate-daily-checkin', async (run) => {
+    if (viewingHistory.value) return
+    regenerating.value = null
     loading.value = false
     error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
     if (checkin.value) {
@@ -579,15 +582,36 @@
     checkin.value = entry
   }
 
-  async function fetchToday(silent = false) {
+  async function fetchToday(silent = false, taskCompleted = false) {
     if (import.meta.server) return
     try {
+      const requestedEntry = checkin.value
       if (!silent) loading.value = true
       error.value = null
       const data = (await ($fetch as any)('/api/checkin/today')) as any
       // A background refresh must not replace another entry the athlete has opened
+      if (silent && requestedEntry !== checkin.value) return
       if (silent && checkin.value?.id && data?.id !== checkin.value.id) return data
       if (data) {
+        // The queue returns PENDING before the worker touches the previous completed row.
+        if (regenerating.value && data.id === regenerating.value.id) {
+          // A timeout can restore the old questions with a fresh timestamp. Allow
+          // an identical result once the job finishes or the athlete refreshes.
+          const stale =
+            data.status === 'COMPLETED' &&
+            (data.updatedAt === regenerating.value.updatedAt ||
+              (silent &&
+                !taskCompleted &&
+                JSON.stringify(data.questions) === regenerating.value.questions))
+          if (stale || data.status === 'PROCESSING' || data.status === 'PENDING') {
+            if (!silent) {
+              showCheckin({ ...data, status: 'PENDING', questions: [] })
+              resumePoll()
+            }
+            return
+          }
+          regenerating.value = null
+        }
         showCheckin(data)
 
         // Populate questions if available (stale-while-revalidate)
@@ -637,17 +661,18 @@
         method: 'POST',
         body: { force }
       })) as any
-      showCheckin(data)
-
-      if (data.status === 'COMPLETED') {
-        localQuestions.value = data.questions || []
-      } else {
-        // If pending/processing, clear questions ONLY if force was true
-        // Otherwise keep old ones if they exist
-        if (force) {
-          localQuestions.value = []
-          answers.value = {}
+      if (force && data.id && data.status === 'PENDING') {
+        regenerating.value = {
+          id: data.id,
+          updatedAt: data.updatedAt,
+          questions: JSON.stringify(data.questions)
         }
+        showCheckin({ ...data, questions: [] })
+        localQuestions.value = []
+        answers.value = {}
+      } else {
+        showCheckin(data)
+        if (data.status === 'COMPLETED') localQuestions.value = data.questions || []
       }
       loadNotes(data.userNotes)
 

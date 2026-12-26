@@ -90,11 +90,20 @@ export const dailyCheckinRepository = {
     })
   },
 
+  async claimRegeneration(id: string, updatedAt: Date) {
+    const claimed = await prisma.dailyCheckin.updateManyAndReturn({
+      where: { id, updatedAt },
+      data: { status: 'PROCESSING' },
+      select: { questions: true, status: true }
+    })
+    return claimed.at(0) ?? null
+  },
+
   /**
    * Update a check-in whose status is still one of `statuses`. Returns whether it was updated.
    *
    * Reading today's check-in turns a slow regeneration back to COMPLETED with its old questions.
-   * Pass those as `unchangedQuestions` to also accept that state.
+   * Check the original questions in every state, including that recovery case.
    */
   async updateIfStatus(
     id: string,
@@ -105,17 +114,10 @@ export const dailyCheckinRepository = {
     const { count } = await prisma.dailyCheckin.updateMany({
       where: {
         id,
-        OR: [
-          { status: { in: statuses } },
-          ...(unchangedQuestions
-            ? [
-                {
-                  status: 'COMPLETED',
-                  questions: { equals: unchangedQuestions as Prisma.InputJsonValue }
-                }
-              ]
-            : [])
-        ]
+        status: { in: unchangedQuestions ? [...statuses, 'COMPLETED'] : statuses },
+        ...(unchangedQuestions
+          ? { questions: { equals: unchangedQuestions as Prisma.InputJsonValue } }
+          : {})
       },
       data
     })
