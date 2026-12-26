@@ -113,3 +113,17 @@ describe('formatStructuredPlanForPrompt', () => {
     expect(output).toContain(`cadence ${expected}`)
   })
 })
+
+it.each([
+  [{ power: { value: 2, units: 'power_zone' } }, 'Power zone 2'],
+  [{ heartRate: { value: 2, units: 'hr_zone' } }, 'HR zone 2'],
+  [{ pace: { value: 1, units: 'pace_zone' } }, 'Pace zone 1'],
+  [{ pace: { value: 1, units: 'm/s' } }, '1 m/s'],
+  [
+    { primaryTarget: 'heartRate', power: { value: 230 }, heartRate: { value: 85, units: 'HR' } },
+    '85% max HR'
+  ],
+  [{ primaryTarget: 'rpe', rpe: 7, power: { value: 230 } }, 'RPE 7']
+] as const)('formats the prescribed metric for %j', (step, label) => {
+  expect(formatStructuredPlanForPrompt([{ durationSeconds: 60, ...step }])).toContain('@ ' + label)
+})

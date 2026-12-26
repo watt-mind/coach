@@ -4411,3 +4411,42 @@ describe('comparing the felt and the measured load (CW-1249)', () => {
     expect(facts.subjective.subjectiveObjectiveGap).toBe(expected)
   })
 })
+
+describe('target comparisons in recorded units', () => {
+  function score(target: object, actual: object, sportSettings = {}) {
+    const step = { type: 'Active', durationSeconds: 240, ...target }
+    const lap = { type: 'WORK', moving_time: 240, ...actual }
+    return buildWorkoutAnalysisFactsV2({
+      workout: makeWorkout({ durationSec: 480, rawJson: { icu_intervals: [lap, lap] } }),
+      plannedWorkout: { durationSec: 480, structuredWorkout: { steps: [step, step] } },
+      sportSettings
+    }).adherence
+  }
+  it.each([
+    [{ power: { value: 600, units: 'W' } }, { average_watts: 600 }, { ftp: 250 }],
+    [{ pace: { value: 5, units: 'min/km' } }, { average_speed: 1000 / 300 }, {}],
+    [
+      { power: { range: { start: 55, end: 75 }, units: '%' } },
+      { average_watts: 148 },
+      { ftp: 200 }
+    ],
+    [
+      { heartRate: { range: { start: 125, end: 150 }, units: 'bpm' } },
+      { average_heartrate: 149 },
+      { lthr: 160 }
+    ]
+  ])('accepts a measured value within %j', (target, actual, refs) => {
+    const result = score(target, actual, refs)
+    expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
+    expect(result.targetOvershootPct).toBeNull()
+  })
+  it.each([
+    { power: { value: 85, units: '%' } },
+    { heartRate: { value: 85, units: 'HR' } },
+    { pace: { value: 2, units: 'pace_zone' } }
+  ])('does not score %j without a reference', (target) => {
+    expect(
+      score(target, { average_watts: 200, average_heartrate: 150, average_speed: 4 })
+    ).toMatchObject({ workIntervalHitRate: null, recoveryHitRate: null, targetOvershootPct: null })
+  })
+})

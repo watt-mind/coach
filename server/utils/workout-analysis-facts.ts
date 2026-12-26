@@ -1,3 +1,4 @@
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
   calculateStabilityMetrics,
@@ -1399,6 +1400,7 @@ type FlattenedPlannedStep = {
   metric: 'power' | 'pace' | 'heartRate' | 'rpe' | null
   targetValue: number | null
   targetUnits: string | null
+  targetRange?: { start: number; end: number }
   intensityFactor: number | null
   cadence: number | null
   ramp: boolean
@@ -1751,16 +1753,8 @@ function flattenPlannedSteps(
     const stepType = String(step.type || 'Interval')
     const normalizedType = stepType.toLowerCase()
     const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
-    const targetValue =
-      metric === 'power'
-        ? getTargetValue(step.power)
-        : metric === 'pace'
-          ? getTargetValue(step.pace)
-          : metric === 'heartRate'
-            ? getTargetValue(step.heartRate || step.hr)
-            : metric === 'rpe'
-              ? Number(step.rpe)
-              : null
+    const target = metric === 'heartRate' ? step.heartRate || step.hr : metric ? step[metric] : null
+    const targetValue = metric === 'rpe' ? Number(step.rpe) : getTargetValue(target)
     const intensityFactor = getPlannedStepIntensity(step, metric, refs)
 
     flattened.push({
@@ -1770,19 +1764,10 @@ function flattenPlannedSteps(
       metric,
       targetValue,
       targetUnits:
-        metric === 'power'
-          ? String(step.power?.units || '')
-              .trim()
-              .toLowerCase() || null
-          : metric === 'pace'
-            ? String(step.pace?.units || '')
-                .trim()
-                .toLowerCase() || null
-            : metric === 'heartRate'
-              ? String((step.heartRate || step.hr)?.units || '')
-                  .trim()
-                  .toLowerCase() || null
-              : null,
+        String(target?.units || '')
+          .trim()
+          .toLowerCase() || null,
+      targetRange: step.ramp ? undefined : target?.range,
       intensityFactor,
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
@@ -2019,80 +2004,50 @@ function resolveComparableTargetBounds(
   planned: FlattenedPlannedStep,
   refs: AnalysisRefs
 ): { start: number; end: number } | null {
-  const zoneValue =
-    planned.targetValue !== null && Number.isFinite(planned.targetValue)
-      ? Math.max(1, Math.round(planned.targetValue))
-      : null
-  if (zoneValue === null) return null
-
-  if (planned.metric === 'power' && planned.targetUnits?.includes('zone')) {
-    const zone = refs.powerZones?.[zoneValue - 1]
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && Number.isFinite(max)) return { start: min, end: max }
+  const { targetRange, targetUnits, targetValue, metric } = planned
+  if (targetUnits?.includes('zone') && targetValue !== null) {
+    const zones =
+      metric === 'power' ? refs.powerZones : metric === 'heartRate' ? refs.hrZones : refs.paceZones
+    const zone = zones?.[Math.round(targetValue) - 1]
+    if (
+      zone?.min != null &&
+      zone.max != null &&
+      Number.isFinite(+zone.min) &&
+      Number.isFinite(+zone.max)
+    )
+      return { start: +zone.min, end: +zone.max }
   }
-
-  if (planned.metric === 'heartRate' && planned.targetUnits?.includes('zone')) {
-    const zone = refs.hrZones?.[zoneValue - 1]
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && Number.isFinite(max)) return { start: min, end: max }
-  }
-
-  if (planned.metric === 'pace' && planned.targetUnits?.includes('zone')) {
-    const zone = refs.paceZones?.[zoneValue - 1]
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && Number.isFinite(max)) return { start: min, end: max }
-  }
-
-  return null
+  if (!targetRange) return null
+  const a = resolveComparableTargetValue(planned, refs, targetRange.start)
+  const b = resolveComparableTargetValue(planned, refs, targetRange.end)
+  return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
 }
 
 function resolveComparableTargetValue(
   planned: FlattenedPlannedStep,
-  refs: AnalysisRefs
+  refs: AnalysisRefs,
+  value = planned.targetValue
 ): number | null {
-  if (planned.metric === 'power') {
-    if (
-      planned.intensityFactor !== null &&
-      Number.isFinite(planned.intensityFactor) &&
-      refs.ftp > 0
-    ) {
-      return planned.intensityFactor * refs.ftp
-    }
-    if (planned.targetValue !== null && Number.isFinite(planned.targetValue)) {
-      if (planned.targetValue <= 2 && refs.ftp > 0) return planned.targetValue * refs.ftp
-      return planned.targetValue
-    }
-    return null
+  const { metric, targetUnits: units } = planned
+  if (metric === 'rpe') return planned.intensityFactor
+  if (value === null || !Number.isFinite(value) || units?.includes('zone')) return null
+  // Intensity factors are capped for load estimation. Adherence needs the actual prescription.
+  const share = value > 2 ? value / 100 : value
+  if (metric === 'power') {
+    if ((units && /^(w|watts?|power)$/.test(units)) || (!units && value > 2)) return value
+    return refs.ftp > 0 ? share * refs.ftp : null
   }
-
-  if (planned.metric === 'heartRate') {
-    if (
-      planned.intensityFactor !== null &&
-      Number.isFinite(planned.intensityFactor) &&
-      (refs.lthr > 0 || refs.maxHr > 0)
-    ) {
-      const denom = refs.lthr > 0 ? refs.lthr : refs.maxHr
-      return planned.intensityFactor * denom
-    }
-    return planned.targetValue
+  if (metric === 'heartRate') {
+    if (units === 'bpm' || (!units && value > 2)) return value
+    const reference = isMaxHeartRateUnit(units) ? refs.maxHr : refs.lthr
+    return reference > 0 ? share * reference : null
   }
-
-  if (planned.metric === 'pace') {
-    if (
-      planned.intensityFactor !== null &&
-      Number.isFinite(planned.intensityFactor) &&
-      refs.thresholdPace > 0
-    ) {
-      return planned.intensityFactor * refs.thresholdPace
-    }
-    return planned.targetValue
+  if (metric === 'pace') {
+    if (units === 'm/s' || (!units && value > 2)) return value
+    if (units === 'min/km') return value > 0 ? 1000 / (value * 60) : null
+    return refs.thresholdPace > 0 ? share * refs.thresholdPace : null
   }
-
-  if (planned.metric === 'rpe') return planned.intensityFactor
-  return planned.targetValue
+  return null
 }
 
 /**
@@ -4343,19 +4298,18 @@ function deriveAdherence(params: {
     return { deltaPct, hit: Math.abs(deltaPct) <= threshold, comparable: true }
   }
 
-  /**
-   * An RPE-planned step can only be scored when the actual side carries an
-   * intensity signal — engine-detected intervals never do, and not every
-   * provider lap does either. A missing measurement is not evidence of poor
-   * execution, so those steps drop out of the hit-rate denominator instead of
-   * being counted as misses. Other metrics keep their existing behaviour: an
-   * unmeasured power/pace/HR step still counts against the athlete.
-   */
-  const isUnmeasurableRpeStep = (
+  // Unresolved references and absent RPE evidence cannot establish a miss.
+  const isUnmeasurableStep = (
     planned: FlattenedPlannedStep,
     actual: ActualInterval | null,
     result: { comparable: boolean }
-  ) => actual !== null && planned.metric === 'rpe' && !result.comparable
+  ) =>
+    actual !== null &&
+    !result.comparable &&
+    (planned.metric === 'rpe' ||
+      (planned.metric !== null &&
+        resolveComparableTargetValue(planned, refs) === null &&
+        !resolveComparableTargetBounds(planned, refs)))
 
   /**
    * The same rule for cadence targets (CW-419). A cadence-prescribed step can
@@ -4394,7 +4348,7 @@ function deriveAdherence(params: {
   let recoveryHits = 0
   let cadenceHits = 0
   // Denominators start at every planned step and shrink only when the step
-  // turns out to be unmeasurable (see `isUnmeasurableRpeStep` /
+  // turns out to be unmeasurable (see `isUnmeasurableStep` /
   // `isUnmeasurableCadenceStep`).
   let scorableWorkSteps = plannedWork.length
   // Counted as misses above, although they show missing or doubtful data, not a missed interval
@@ -4417,7 +4371,7 @@ function deriveAdherence(params: {
   for (const { planned, actual } of alignment.pairs) {
     if (planned.classification !== 'work') continue
     const result = pairMetric(planned, actual)
-    if (isUnmeasurableRpeStep(planned, actual, result)) {
+    if (isUnmeasurableStep(planned, actual, result)) {
       scorableWorkSteps--
       continue
     }
@@ -4433,7 +4387,7 @@ function deriveAdherence(params: {
   for (const { planned, actual } of alignment.pairs) {
     if (!isPlannedRecovery(planned)) continue
     const result = pairMetric(planned, actual)
-    if (isUnmeasurableRpeStep(planned, actual, result)) {
+    if (isUnmeasurableStep(planned, actual, result)) {
       scorableRecoverySteps--
       continue
     }
