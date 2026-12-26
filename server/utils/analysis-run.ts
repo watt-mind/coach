@@ -24,6 +24,11 @@ export function getStartableAnalysisStatuses(context?: TaskAttemptContext): stri
   return [...new Set([...getOwnedAnalysisStatuses(context), 'PENDING'])]
 }
 
+/** A run that finds no workout to claim uses it to tell a deleted workout from one that is taken. */
+export async function workoutExists(id: string): Promise<boolean> {
+  return Boolean(await prisma.workout.findUnique({ where: { id }, select: { id: true } }))
+}
+
 /** A result is dropped when another run has completed the row or is queued to do so. */
 export const ANALYSIS_RESULT_STATUSES = ['NOT_STARTED', 'PROCESSING', 'FAILED']
 

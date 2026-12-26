@@ -33,7 +33,8 @@ import {
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
-  SUPERSEDED_RUN_RESULT
+  SUPERSEDED_RUN_RESULT,
+  workoutExists
 } from '../server/utils/analysis-run'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
@@ -75,7 +76,12 @@ export const analyzeWorkoutTask = task({
         isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
         { aiAnalysisStatus: 'PROCESSING' }
       )
-      if (!claimed && isRetryAttempt(context)) {
+      // Only a later attempt of the same job may continue what is PROCESSING. Another queued job
+      // finds the workout claimed or done, and stops before it costs a call to the model.
+      if (!claimed) {
+        if (!isRetryAttempt(context) && !(await workoutExists(workoutId))) {
+          throw new AbortTaskRunError('Workout not found')
+        }
         logger.log('Workout analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
@@ -181,7 +187,7 @@ export const analyzeWorkoutTask = task({
         await prisma.workout.updateMany({
           where: {
             id: workoutId,
-            aiAnalysisStatus: claimed ? 'PROCESSING' : 'PENDING'
+            aiAnalysisStatus: 'PROCESSING'
           },
           data: { aiAnalysisStatus: 'NOT_STARTED' }
         })
@@ -236,10 +242,6 @@ export const analyzeWorkoutTask = task({
         date: workout.date,
         plannedWorkoutId: workout.plannedWorkoutId
       })
-
-      if (!claimed) {
-        await workoutRepository.updateStatus(workoutId, 'PROCESSING')
-      }
 
       const aiSettings = await getUserAiSettings(workout.userId)
       const userAge = calculateAge(user?.dob)

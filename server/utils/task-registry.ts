@@ -5,6 +5,7 @@ export interface TaskExecutionContext {
   signal?: AbortSignal
   attemptNumber?: number
   maxAttempts?: number
+  isRestart?: boolean
 }
 
 export type TaskHandler<T = any> = (payload: T, context?: TaskExecutionContext) => Promise<any>
