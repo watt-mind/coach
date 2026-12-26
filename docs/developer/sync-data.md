@@ -15,6 +15,10 @@ To write data, your application must request the following scopes during the aut
 
 ---
 
+## Manual activities
+
+Send `title`, `date` and `durationSec` to `POST /api/workouts/manual` with the `workout:write` scope. You can include a `clientId` UUID. Reuse it for retries of one request. Coach Watts returns the saved workout for this athlete, even when requests arrive together. Use a new UUID for each new activity. Without a UUID each request creates an activity as before.
+
 ## 1. Activities (FIT Files)
 
 Coach Watts is built to process high-resolution training data. We recommend uploading original `.fit` files whenever possible.
