@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { generateGPX } from '../../../../server/utils/gpx-export'
+import { generateGPX, getGpxStartTime } from '../../../../server/utils/gpx-export'
 
 describe('generateGPX', () => {
   const start = new Date('2026-07-01T08:00:00.000Z')
+
+  it('uses the first recording time unless the athlete corrected the start', () => {
+    const late = '2026-07-01T09:05:00Z'
+    expect(getGpxStartTime(start, late, ['title'])).toEqual(new Date(late))
+    expect(getGpxStartTime(start, '2026-07-01T08:03:00Z', ['date'])).toBe(start)
+    expect(getGpxStartTime(start, 'invalid', [])).toBe(start)
+  })
 
   it('omits extensions and undefined/null elements when sensor streams are empty or sparse', () => {
     const gpx = generateGPX(
