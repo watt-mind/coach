@@ -1231,14 +1231,12 @@ export async function processMainTaskJob(
         chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
       )
       await publishRunning()
-      // BullMQ replays a stalled run without incrementing attemptsMade. Preserve its retry budget.
-      const replays = taskId === 'analyze-workout' ? Number(job.stalledCounter || 0) : 0
       return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
         executeLocalTask('redis', taskId, payload, {
           runId,
           signal,
-          attemptNumber: job.attemptsMade + 1 + replays,
-          maxAttempts: (typeof job.opts.attempts === 'number' ? job.opts.attempts : 1) + replays
+          attemptNumber: job.attemptsMade + 1,
+          maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
         })
       )
     }

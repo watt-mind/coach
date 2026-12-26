@@ -21,12 +21,12 @@ import {
 import { generateWorkoutAnalysis } from './workout-analysis-generation'
 import { registerTaskHandler } from '../task-registry'
 import { allowsAutomaticAi } from '../ai-consent'
-import type { TaskAttemptContext } from '../task-retry'
+import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
   ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
-  workoutStartStatuses,
+  getStartableAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../analysis-run'
 import { bodyMetricResolver } from './bodyMetricResolver'
@@ -84,7 +84,6 @@ export async function runWorkoutAnalysis(
   payload: {
     workoutId: string
     source?: 'AUTOMATIC' | 'MANUAL'
-    direct?: boolean
   },
   context?: TaskAttemptContext
 ) {
@@ -97,12 +96,10 @@ export async function runWorkoutAnalysis(
     // OUTDATED, and no later write of this run replaces that.
     const claimed = await workoutRepository.updateAnalysis(
       workoutId,
-      workoutStartStatuses(context, payload.direct),
+      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
       { aiAnalysisStatus: 'PROCESSING' }
     )
-    if (!claimed) {
-      if (!(await prisma.workout.findUnique({ where: { id: workoutId }, select: { id: true } })))
-        throw new AbortTaskRunError('Workout not found')
+    if (!claimed && isRetryAttempt(context)) {
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -221,6 +218,10 @@ export async function runWorkoutAnalysis(
         return { success: false, reason: 'QUOTA_EXCEEDED' }
       }
       throw quotaError
+    }
+
+    if (!claimed) {
+      await workoutRepository.updateStatus(workoutId, 'PROCESSING')
     }
 
     const aiSettings = await getUserAiSettings(workout.userId)

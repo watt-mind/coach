@@ -72,24 +72,6 @@ vi.mock('../../../server/utils/services/workout-analysis-prompt', () => ({
 
 describe('analysis status when automatic analysis is disabled after enqueue', () => {
   let status: string
-  it('resumes processing after a crash', async () => {
-    status = 'PROCESSING'
-    expect(
-      await (analyzeWorkoutTask as any).run(
-        { workoutId: 'workout-1' },
-        { ctx: { attempt: { number: 2 } } }
-      )
-    ).toMatchObject({ reason: 'EMPTY_SESSION' })
-  })
-  it('stops a second queued first attempt after completion', async () => {
-    status = 'COMPLETED'
-    const result = await (analyzeWorkoutTask as any).run(
-      { workoutId: 'workout-1' },
-      { attemptNumber: 1 }
-    )
-    expect(result.reason).toBe('SUPERSEDED')
-    expect(updateStatus).not.toHaveBeenCalled()
-  })
 
   beforeEach(() => {
     vi.clearAllMocks()

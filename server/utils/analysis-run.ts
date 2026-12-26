@@ -72,19 +72,3 @@ export async function failReportAttempt(
     if (!isRecordNotFoundError(updateError)) throw updateError
   }
 }
-
-// App requests claim PENDING at enqueue. Only the standalone CLI dispatches directly.
-export function workoutStartStatuses(context?: TaskAttemptContext, direct = false) {
-  if (isRetryAttempt(context)) return getStartableAnalysisStatuses(context)
-  return direct
-    ? [
-        'NOT_STARTED',
-        'OUTDATED',
-        'COMPLETED',
-        'FAILED',
-        'QUOTA_EXCEEDED',
-        'SKIPPED_EMPTY',
-        'SKIPPED_UNSUPPORTED_TYPE'
-      ]
-    : ['PENDING']
-}
