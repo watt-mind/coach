@@ -11,7 +11,7 @@ import {
 } from './registry'
 import type { QuotaStatus } from '~~/app/types/quotas'
 import { getUserTimezone, getStartOfDayUTC, getEndOfDayUTC } from '../date'
-import { resolveEffectiveTier } from '../../../shared/effective-tier'
+import { resolveConfiguredEffectiveTier } from '../entitlements'
 import { getActivePromotionalGrant } from '../partner-campaigns'
 
 /** The tier that counts for limits: paid plan, trial and promotional grant, highest wins. */
@@ -31,7 +31,7 @@ export async function resolveEffectiveTierForUser(
 
   const activeGrant = await getActivePromotionalGrant(userId)
 
-  return resolveEffectiveTier({
+  return resolveConfiguredEffectiveTier({
     subscriptionTier: user.subscriptionTier,
     subscriptionStatus: user.subscriptionStatus,
     subscriptionPeriodEnd: user.subscriptionPeriodEnd,
@@ -64,7 +64,7 @@ export async function recordQuotaDenial(
     if (!user) return
 
     const activeGrant = await getActivePromotionalGrant(userId)
-    const tier = resolveEffectiveTier({
+    const tier = resolveConfiguredEffectiveTier({
       subscriptionTier: user.subscriptionTier,
       subscriptionStatus: user.subscriptionStatus,
       subscriptionPeriodEnd: user.subscriptionPeriodEnd,
@@ -119,7 +119,7 @@ export async function getQuotaStatus(
     if (!user) return null
 
     const activeGrant = await getActivePromotionalGrant(userId, undefined, client)
-    const effectiveTier = resolveEffectiveTier({
+    const effectiveTier = resolveConfiguredEffectiveTier({
       subscriptionTier: user.subscriptionTier,
       subscriptionStatus: user.subscriptionStatus,
       subscriptionPeriodEnd: user.subscriptionPeriodEnd,

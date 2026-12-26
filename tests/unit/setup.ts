@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 
 process.env.TASK_QUEUE_DRIVER = 'inline'
+process.env.STRIPE_SECRET_KEY ||= 'sk_test'
 
 class MockPool {
   query = vi.fn().mockResolvedValue({ rows: [] })
@@ -44,6 +45,7 @@ appConfig.app = appConfig
 
 const mockConfig: any = {
   app: appConfig,
+  stripeSecretKey: 'sk_test',
   public: { siteUrl: 'http://localhost:3099' }
 }
 

@@ -280,4 +280,27 @@ describe('unified recurring report quota (CW-846)', () => {
       expect(vi.mocked(prisma.$queryRaw).mock.calls[0]![2]).toContain(operation)
     }
   )
+
+  it('grants PRO quotas and entitlements together when STRIPE_SECRET_KEY is absent', async () => {
+    const prevConfig = (globalThis as any).useRuntimeConfig
+    vi.stubGlobal('useRuntimeConfig', () => ({ stripeSecretKey: '' }))
+    vi.stubEnv('STRIPE_SECRET_KEY', '')
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ count: 5 }] as any)
+
+    try {
+      const { resolveEffectiveTierForUser, checkQuota } =
+        await import('../../../../server/utils/quotas/engine')
+      const { getUserEntitlements } = await import('../../../../server/utils/entitlements')
+
+      expect(getUserEntitlements(freeUser).tier).toBe('PRO')
+      await expect(resolveEffectiveTierForUser('user-1')).resolves.toBe('PRO')
+      await expect(checkQuota('user-1', 'chat')).resolves.toMatchObject({
+        allowed: true,
+        used: 5
+      })
+    } finally {
+      vi.stubGlobal('useRuntimeConfig', prevConfig)
+      vi.unstubAllEnvs()
+    }
+  })
 })
