@@ -58,3 +58,25 @@ it('keeps private sample weeks when refreshing public plan summaries after savin
   expect(vm.availablePlans[0].sampleWeeks).toEqual([{ id: 'week-2', weekNumber: 2 }])
   expect(data.value.plans).toEqual([{ id: 'p1' }])
 })
+
+it('submits only one patch while the first save is pending', async () => {
+  const { vm, profile, patch, save, refresh } = await openProfile()
+  const first = vm.saveProfile()
+  const second = vm.saveProfile()
+  patch.resolve({ profile })
+  await Promise.all([first, second])
+  expect(save).toHaveBeenCalledOnce()
+  expect(refresh).toHaveBeenCalledOnce()
+})
+
+it('does not reload an older private draft during the public refresh', async () => {
+  const { vm, profile, patch, get, refresh } = await openProfile()
+  patch.resolve({
+    profile: { ...profile, settings: { ...profile.settings, bio: 'Saved biography' } }
+  })
+  await vm.saveProfile()
+  await flushPromises()
+  expect(refresh).toHaveBeenCalledOnce()
+  expect(get).toHaveBeenCalledOnce()
+  expect(vm.editableProfile.settings.bio).toBe('Saved biography')
+})
