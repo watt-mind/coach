@@ -25,6 +25,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { storedActivityTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   LOAD_HISTORY_DAYS,
