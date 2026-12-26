@@ -20,6 +20,8 @@ import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonic
 import { hasActiveStructureGenerationRun } from '../../../../utils/structure-generation-run'
 import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
+import { isIntervalsEventId } from '../../../../utils/intervals'
+import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import {
   resolvePreservedPlannedDurationSec,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
@@ -252,6 +254,7 @@ export default defineEventHandler(async (event) => {
   })
   if (persisted.stale) throw structureChangedError()
   const updatedWorkout = persisted.workout!
+  await refreshStoredFuelingPlans(userId, [updatedWorkout.date], 'PlannedWorkoutStructure')
 
   const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
     userId,
@@ -263,8 +266,15 @@ export default defineEventHandler(async (event) => {
     liveUserFtp: (workout.user as any)?.ftp
   })
 
+  // Without a published event or a connection there is nothing to wait for.
+  const isPending =
+    sync.sync_status === 'PENDING' &&
+    isIntervalsEventId(updatedWorkout.externalId) &&
+    (await prisma.integration.count({ where: { userId, provider: 'intervals' } })) > 0
+
   return {
     success: true,
+    syncStatus: sync.synced ? 'synced' : isPending ? 'pending' : 'local',
     workout: sync.synced
       ? await prisma.plannedWorkout.findUnique({ where: { id } })
       : updatedWorkout,

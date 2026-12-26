@@ -701,5 +701,7 @@
   "fueling_suggestion_light_generic": "Un petit apport suffit : une petite collation glucidique.",
   "prep_carbs": "{grams} g de glucides",
   "prep_protein": "{grams} g de protéines",
-  "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours."
+  "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours.",
+  "rule_volume": "{hours} h d’entraînement d’endurance\n→ État énergétique {state}",
+  "selected_rule_volume_desc": "Une longue journée demande plus de glucides, même si elle n’est pas intense."
 }

@@ -12,8 +12,11 @@ export function usePlannedWorkoutNeighbors(workoutIdSource: any) {
   const nextWorkout = ref<NeighborWorkout>(null)
   const neighborsPending = ref(false)
 
+  let latestRequest = 0
+
   async function refreshNeighbors() {
     if (import.meta.server) return
+    const request = ++latestRequest
     const workoutId = toValue(workoutIdSource)
 
     if (!workoutId) {
@@ -28,13 +31,15 @@ export function usePlannedWorkoutNeighbors(workoutIdSource: any) {
         previous: NeighborWorkout
         next: NeighborWorkout
       }
+      if (request !== latestRequest) return
       previousWorkout.value = response?.previous || null
       nextWorkout.value = response?.next || null
     } catch {
+      if (request !== latestRequest) return
       previousWorkout.value = null
       nextWorkout.value = null
     } finally {
-      neighborsPending.value = false
+      if (request === latestRequest) neighborsPending.value = false
     }
   }
 

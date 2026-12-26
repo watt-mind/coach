@@ -153,6 +153,8 @@
   "step_pace_unresolved": "Die Pace von Schritt {step} lässt sich nicht berechnen. Lege sie neu fest oder trage deine Schwellenpace in den Sporteinstellungen ein.",
   "step_out_of_range": "Schritt {step} hat eine Länge oder Pace außerhalb des möglichen Bereichs. Korrigiere sie und speichere dann.",
   "link_same_day": "Zum Verknüpfen müssen Workout und geplantes Workout am selben Tag liegen.",
+  "planned_future_done": "Ein Workout an einem künftigen Tag kann nicht als erledigt markiert werden.",
+  "planned_reopen_refused": "Nur ein Workout, das du ohne Aktivität als erledigt markiert hast, kann wieder geöffnet werden.",
   "workout_rescheduled": "Dieses Workout wurde inzwischen verschoben. Prüfe den neuen Termin und versuche es erneut.",
   "not_a_duplicate": "Dieses Workout ist kein Duplikat und kann nicht hochgestuft werden.",
   "segment_too_short": "Der gewählte Abschnitt ist zu kurz.",

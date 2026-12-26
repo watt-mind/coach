@@ -10,6 +10,7 @@ import {
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
@@ -671,6 +672,7 @@ export async function updatePlannedWorkoutForUser(
         assertScheduleSeen(body, current)
       )
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
+  await discardAdherenceIfReplanned(existing, workoutId, changes)
 
   try {
     const newDate = forcedDate || updated.date

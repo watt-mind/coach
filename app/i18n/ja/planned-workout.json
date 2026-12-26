@@ -538,5 +538,12 @@
   "steps_default_new": "新しいステップ",
   "steps_default_interval": "インターバル",
   "modal_note_title": "メモ",
-  "modal_note_subtitle": "トレーニングカレンダーのメモ"
+  "modal_note_subtitle": "トレーニングカレンダーのメモ",
+  "detail_skipped": "スキップ",
+  "detail_conflict_changed": "開いた後にワークアウトが変更されました。現在の内容を確認して、もう一度選択してください。",
+  "detail_job_replaced": "その間にワークアウトが変更されました",
+  "detail_job_replaced_desc": "結果はワークアウトの古い内容に基づいていたため、保存されませんでした。",
+  "detail_garmin_no_exercises": "エクササイズのリストで構成されたワークアウトは Garmin に送信できません。",
+  "modal_undo_done": "未完了に戻す",
+  "modal_undo_done_failed": "ワークアウトを未完了に戻せませんでした"
 }

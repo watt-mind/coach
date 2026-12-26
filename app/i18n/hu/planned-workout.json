@@ -538,5 +538,12 @@
   "steps_default_new": "Új lépés",
   "steps_default_interval": "Intervallum",
   "modal_note_title": "Jegyzet",
-  "modal_note_subtitle": "Jegyzet az edzésnaptárban"
+  "modal_note_subtitle": "Jegyzet az edzésnaptárban",
+  "detail_skipped": "Kihagyva",
+  "detail_conflict_changed": "Az edzés megváltozott, mióta megnyitottad. Nézd meg a jelenlegi változatot, és válassz újra.",
+  "detail_job_replaced": "Az edzés időközben megváltozott",
+  "detail_job_replaced_desc": "Az eredményt nem mentettük, mert az edzés egy régebbi változatán alapult.",
+  "detail_garmin_no_exercises": "A gyakorlatlistát tartalmazó edzések nem küldhetők el a Garminra.",
+  "modal_undo_done": "Megjelölés nem teljesítettként",
+  "modal_undo_done_failed": "Nem sikerült nem teljesítettként megjelölni az edzést"
 }

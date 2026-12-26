@@ -60,6 +60,7 @@ import {
   computeStructuredWorkoutHash,
   CONFLICT_CLOSED
 } from '../server/utils/planned-workout-structure-sync'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import {
   failStructureGenerationTaskFromPayload,
@@ -1726,6 +1727,11 @@ OUTPUT JSON matching the schema.`
       const updatedWorkout = await (prisma as any).plannedWorkout.findUnique({
         where: { id: entityId }
       })
+      await refreshStoredFuelingPlans(
+        updatedWorkout.userId,
+        [updatedWorkout.date],
+        'GenerateStructure'
+      )
       await publishActivityEvent(updatedWorkout.userId, {
         scope: 'calendar',
         entityType: 'planned_workout',

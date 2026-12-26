@@ -701,5 +701,7 @@
   "fueling_suggestion_light_generic": "Een beetje is genoeg: een kleine koolhydraatsnack.",
   "prep_carbs": "{grams} g koolhydraten",
   "prep_protein": "{grams} g eiwit",
-  "explanation_period_unavailable": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen."
+  "explanation_period_unavailable": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen.",
+  "rule_volume": "{hours} u duurtraining\n→ Brandstofstatus {state}",
+  "selected_rule_volume_desc": "Een lange dag vraagt meer koolhydraten, ook als hij niet intensief is."
 }

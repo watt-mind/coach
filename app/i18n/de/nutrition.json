@@ -701,5 +701,7 @@
   "fueling_suggestion_light_generic": "Wenig reicht: ein kleiner Kohlenhydrat-Snack.",
   "prep_carbs": "{grams} g Kohlenhydrate",
   "prep_protein": "{grams} g Protein",
-  "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage."
+  "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage.",
+  "rule_volume": "{hours} h Ausdauertraining\n→ Energiestatus {state}",
+  "selected_rule_volume_desc": "Ein langer Tag braucht mehr Kohlenhydrate, auch wenn er nicht intensiv ist."
 }
