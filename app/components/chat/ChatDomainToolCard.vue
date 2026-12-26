@@ -441,7 +441,7 @@
     }
 
     if (props.toolName === 'search_workouts') {
-      return asArray(response).map((workout: any) => ({
+      return asArray(response.workouts ?? response).map((workout: any) => ({
         id: workout.id,
         title: workout.title || t.value('card_title_workout'),
         subtitle: [workout.date, workout.sport].filter(Boolean).join(' • '),
@@ -526,7 +526,7 @@
     }
 
     if (props.toolName === 'search_planned_workouts') {
-      return asArray(response).map((workout: any) => ({
+      return asArray(response.workouts ?? response).map((workout: any) => ({
         id: workout.id,
         title: workout.title || t.value('card_title_planned_workout'),
         subtitle: [workout.date, workout.time, workout.type].filter(Boolean).join(' • '),

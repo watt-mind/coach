@@ -1,7 +1,6 @@
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
-import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 
 function pickFields<T extends Record<string, unknown>>(
   source: T,
@@ -88,12 +87,8 @@ const SHARED_WORKOUT_RELATION_FIELDS = {
   user: ['name', 'image', 'distanceUnits', 'temperatureUnits'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
-  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],
-  streams: ['time', 'heartrate', 'watts', 'hrZoneTimes', 'powerZoneTimes']
+  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt']
 } as const
-
-const hasReadings = (stream: unknown) =>
-  Array.isArray(stream) && stream.some((value) => Number(value) > WHOLE_NUMBER_OFFSET)
 
 /** Allowlisted WORKOUT payload for public share links. */
 export function sanitizeSharedWorkout(record: Record<string, unknown>) {
@@ -104,13 +99,14 @@ export function sanitizeSharedWorkout(record: Record<string, unknown>) {
       : {})
   }
   const shared: Record<string, any> = pickFields(workout, SHARED_WORKOUT_FIELDS)
+  shared.hasStreams = Boolean(workout.streams)
+  // The page offers the pacing chart by this; the readings come from the streams endpoint
+  shared.hasVelocity = workout.streams?.hasVelocity === true
   for (const [relation, fields] of Object.entries(SHARED_WORKOUT_RELATION_FIELDS)) {
     if (!(relation in workout)) continue
     const value = workout[relation] as Record<string, unknown> | null
     shared[relation] = value ? pickFields(value, fields) : null
   }
-  // The page offers the pacing chart by this; the readings come from the streams endpoint
-  if (shared.streams && hasReadings(workout.streams.velocity)) shared.streams.hasVelocity = true
   // The page says that the assessment describes an earlier version of the workout
   if (isAnalysisOutdated(record)) shared.analysisOutdated = true
   return shared

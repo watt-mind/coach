@@ -6,6 +6,8 @@ import { replaceImplausiblePower, WHOLE_NUMBER_OFFSET } from '../stream-plausibi
 type GpsSamples = Array<[number, number] | null>
 
 export type NormalizedStream = {
+  hasVelocity?: boolean
+  hasMapOrHeartRate?: boolean
   id: string
   workoutId: string
   time: number[] | null
@@ -661,6 +663,8 @@ type StreamPresenceRow = {
   workoutId: string
   createdAt: Date
   updatedAt: Date
+  hasVelocity: boolean
+  hasMapOrHeartRate: boolean
   hasData: boolean | null
 }
 
@@ -716,6 +720,8 @@ function toPresenceStream(row: StreamPresenceRow): NormalizedStream {
     workoutId: row.workoutId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    hasVelocity: row.hasVelocity,
+    hasMapOrHeartRate: row.hasMapOrHeartRate,
     time: null,
     distance: null,
     velocity: null,
@@ -770,7 +776,11 @@ async function findStreamPresenceByWorkoutIds(
       prisma
         .$queryRaw<StreamPresenceRow[]>(
           Prisma.sql`
-            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V2_HAS_DATA_SQL} AS "hasData"
+            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V2_HAS_DATA_SQL} AS "hasData",
+              COALESCE(pg_column_size("velocity"), 0) > 16 AS "hasVelocity",
+              (COALESCE(pg_column_size("heartrate"), 0) > 16 OR
+                (COALESCE(pg_column_size("lat"), 0) > 16 AND COALESCE(pg_column_size("lng"), 0) > 16)
+              ) AS "hasMapOrHeartRate"
             FROM "WorkoutStreamV2"
             WHERE "workoutId" IN (${Prisma.join(chunk)})
           `
@@ -803,7 +813,13 @@ async function findStreamPresenceByWorkoutIds(
       prisma
         .$queryRaw<StreamPresenceRow[]>(
           Prisma.sql`
-            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V1_HAS_DATA_SQL} AS "hasData"
+            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V1_HAS_DATA_SQL} AS "hasData",
+              COALESCE(jsonb_typeof("velocity") = 'array' AND "velocity" <> '[]'::jsonb,false) AS "hasVelocity",
+              COALESCE(
+                (jsonb_typeof("heartrate") = 'array' AND "heartrate" <> '[]'::jsonb) OR
+                (jsonb_typeof("latlng") = 'array' AND "latlng" <> '[]'::jsonb),
+                false
+              ) AS "hasMapOrHeartRate"
             FROM "WorkoutStream"
             WHERE "workoutId" IN (${Prisma.join(chunk)})
           `

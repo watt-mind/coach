@@ -25,11 +25,11 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    workout: { findUnique: vi.fn() },
     plannedWorkout: {
       findFirst: vi.fn(),
       update: vi.fn()
-    },
-    workout: { findFirst: vi.fn() }
+    }
   }
 }))
 
@@ -69,6 +69,23 @@ describe('POST /api/workouts/manual', () => {
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
   })
 
+  it('replays the winner of a simultaneous client ID collision without triggering follow-up work', async () => {
+    const clientId = crypto.randomUUID()
+    const winner = { id: 'first' }
+    vi.mocked(prisma.workout.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(winner as any)
+    workoutRepositoryMock.create.mockRejectedValueOnce({ code: 'P2002' })
+    const handler = await getHandler()
+    const request = { context: {}, body: { ...body, plannedWorkoutId: null, clientId } } as any
+    for (let i = 0; i < 2; i++)
+      expect(await handler(request)).toEqual({ success: true, workout: winner })
+    expect(workoutRepositoryMock.create).toHaveBeenCalledOnce()
+    expect(workoutRepositoryMock.create.mock.calls[0]![0].externalId).toBe(
+      'manual-client-' + clientId
+    )
+    expect(calculateWorkoutStress).not.toHaveBeenCalled()
+  })
   it('rejects a foreign planned workout before creating or updating anything', async () => {
     const handler = await getHandler()
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
@@ -136,7 +153,9 @@ describe('POST /api/workouts/manual', () => {
     const handler = await getHandler()
     const saved = { id: 'workout-1', date: new Date(body.date) }
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
-    vi.mocked(prisma.workout.findFirst).mockResolvedValue(saved as any)
+    vi.mocked(prisma.workout.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(saved as any)
     workoutRepositoryMock.create.mockRejectedValue(
       Object.assign(new Error('Unique constraint'), { code: 'P2002' })
     )
@@ -144,8 +163,14 @@ describe('POST /api/workouts/manual', () => {
     await expect(
       handler({ context: {}, body: { ...body, entryId: 'entry-1' } } as any)
     ).resolves.toMatchObject({ success: true, workout: { id: 'workout-1' } })
-    expect(prisma.workout.findFirst).toHaveBeenCalledWith({
-      where: { userId: 'user-1', source: 'manual', externalId: 'manual-entry-1' }
+    expect(prisma.workout.findUnique).toHaveBeenLastCalledWith({
+      where: {
+        userId_source_externalId: {
+          userId: 'user-1',
+          source: 'manual',
+          externalId: 'manual-entry-1'
+        }
+      }
     })
   })
 

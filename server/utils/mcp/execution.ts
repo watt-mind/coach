@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../ai-tools/write-refusal'
 import { prisma } from '../db'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getToolsWithContext } from '../ai-tools'
@@ -113,10 +114,13 @@ async function reserveIdempotencyKey(params: {
       throw new McpClientError('Idempotency conflict', 'idempotency_conflict')
     }
     const now = new Date()
-    if (existing.expiresAt <= now) {
+    if (existing.expiresAt <= now || existing.status === 'refused') {
       // One statement, so that only one of several simultaneous requests takes the key over.
       const takenOver = await prisma.mcpIdempotencyKey.updateMany({
-        where: { id: existing.id, expiresAt: { lte: now } },
+        where: {
+          id: existing.id,
+          ...(existing.status === 'refused' ? { status: 'refused' } : { expiresAt: { lte: now } })
+        },
         data: { status: 'in_progress', responseHash, expiresAt }
       })
       if (takenOver.count > 0) return null
@@ -145,7 +149,7 @@ async function finalizeIdempotencyKey(params: {
   tokenId: string
   toolName: string
   idempotencyKey: string
-  status: 'completed' | 'failed'
+  status: 'completed' | 'failed' | 'refused'
   responseHash?: string
 }) {
   await prisma.mcpIdempotencyKey.update({
@@ -281,7 +285,8 @@ export async function executeMcpTool(
         tokenId: ctx.tokenId,
         toolName,
         idempotencyKey,
-        status,
+        // A refused write changed nothing, so its key may be used again.
+        status: failed && isWriteRefusal(result) ? 'refused' : status,
         ...(failed ? {} : { responseHash: storeRequest({ argsHash, response }) })
       })
     }

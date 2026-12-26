@@ -64,22 +64,37 @@ describe('public completed workout response (CW-822)', () => {
     }))
   })
 
-  it('allowlists the linked plan while preserving adherence, streams and top-level stripping', async () => {
+  it('advertises speed samples without an average or any sample arrays', async () => {
+    mocks.attach.mockResolvedValueOnce({ ...record, streams: { hasVelocity: true } })
+    const result = await (await getHandler())({} as any)
+    expect(result.hasVelocity).toBe(true)
+    expect(result).not.toHaveProperty('streams')
+  })
+  it('only reads recording presence on the initial request', async () => {
+    const result = await (await getHandler())({} as any)
+    expect(result).toHaveProperty('hasStreams', true)
+    expect(result).not.toHaveProperty('streams')
+    expect(mocks.attach).toHaveBeenCalledWith(record, { fields: [] })
+  })
+  it('allowlists the linked plan while preserving adherence, recording presence and top-level stripping', async () => {
     const result = await (await getHandler())({} as any)
     expect(result.plannedWorkout).toEqual(publicPlan)
     expect(Object.keys(result).sort()).toEqual([
+      'hasStreams',
+      'hasVelocity',
       'id',
       'planAdherence',
       'plannedWorkout',
-      'streams',
+
       'title',
       'user'
     ])
     expect(result.planAdherence).toEqual({ overallScore: 95, summary: 'As planned' })
-    expect(result.streams).toEqual({ watts: [100] })
+    expect(result.hasStreams).toBe(true)
+    expect(result).not.toHaveProperty('streams')
     expect(result.user).toEqual(record.user)
     expect(mocks.token).toHaveBeenCalledWith({ where: { token: 'valid-token' } })
-    expect(mocks.attach).toHaveBeenCalledWith(record)
+    expect(mocks.attach).toHaveBeenCalledWith(record, { fields: [] })
   })
 
   it('preserves a null linked plan', async () => {

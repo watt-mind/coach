@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
@@ -350,9 +351,16 @@ export const workoutTools = (
       title_search: z.string().optional().describe('Partial title match'),
       type: z.string().optional(),
       date: z.string().optional().describe('Specific date (YYYY-MM-DD)'),
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('Number of matches to skip for the next page'),
       relative_position: z.enum(['last', 'prev', 'next']).optional()
     }),
-    execute: async ({ workout_id, title_search, type, date }) => {
+    execute: async ({ workout_id, title_search, type, date, limit = 5, offset = 0 }) => {
       const where: any = {}
 
       if (workout_id) where.id = workout_id
@@ -370,32 +378,40 @@ export const workoutTools = (
         }
       }
 
-      const workouts = await workoutRepository.getForUser(userId, {
-        limit: 5,
-        orderBy: { date: 'desc' },
-        where,
-        select: {
-          id: true,
-          date: true,
-          title: true,
-          type: true,
-          tags: true,
-          durationSec: true,
-          ...WORKOUT_LOAD_SELECT,
-          calories: true
-        }
-      })
+      const [workouts, total] = await Promise.all([
+        workoutRepository.getForUser(userId, {
+          limit,
+          offset,
+          where,
+          select: {
+            id: true,
+            date: true,
+            title: true,
+            type: true,
+            tags: true,
+            durationSec: true,
+            ...WORKOUT_LOAD_SELECT,
+            calories: true
+          }
+        }),
+        workoutRepository.count(userId, { where })
+      ])
 
-      return workouts.map((w) => ({
-        id: w.id,
-        date: formatUserDate(w.date, timezone),
-        title: w.title,
-        sport: w.type,
-        tags: w.tags,
-        duration: w.durationSec,
-        ...getStressScoreFields(w),
-        calories: w.calories
-      }))
+      return {
+        count: workouts.length,
+        total,
+        has_more: offset + workouts.length < total,
+        workouts: workouts.map((w) => ({
+          id: w.id,
+          date: formatUserDate(w.date, timezone),
+          title: w.title,
+          sport: w.type,
+          tags: w.tags,
+          duration: w.durationSec,
+          ...getStressScoreFields(w),
+          calories: w.calories
+        }))
+      }
     }
   }),
 
@@ -683,7 +699,7 @@ export const workoutTools = (
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id }) => {
       const workout = await workoutRepository.getById(workout_id, userId)
-      if (!workout) return { error: 'Workout not found' }
+      if (!workout) return refuseWrite({ error: 'Workout not found' })
 
       try {
         const result = await enqueueWorkoutAnalysis({
@@ -723,69 +739,54 @@ export const workoutTools = (
     }),
     needsApproval: async () => true,
     execute: async ({ workout_id, notes, mode = 'APPEND' }) => {
-      try {
-        const incomingNotes = notes.trim()
-        const workout = await workoutRepository.getById(workout_id, userId)
-
-        if (workout) {
-          const existingNotes = (workout.notes || '').trim()
-          const nextNotes =
-            mode === 'REPLACE'
-              ? incomingNotes
-              : existingNotes
-                ? `${existingNotes}\n\n${incomingNotes}`
-                : incomingNotes
-
-          await workoutRepository.update(workout_id, {
-            notes: nextNotes,
-            ...(noteText(nextNotes) === noteText(workout.notes)
-              ? {}
-              : { notesUpdatedAt: new Date() })
-          })
-          if (replacesAnalyzedNote(workout, nextNotes)) {
-            await workoutRepository
-              .markAnalysisOutdated(workout_id, ['COMPLETED'])
-              .catch((err) => console.error('Failed to mark the analysis outdated:', err))
+      const merge = (previous?: string | null) =>
+        mode === 'APPEND' && previous?.trim()
+          ? `${previous.trim()}\n\n${notes.trim()}`
+          : notes.trim()
+      // Compare the exact text we read. A concurrent edit makes Prisma reject the update.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const workout = await workoutRepository.getById(workout_id, userId)
+          if (workout) {
+            const nextNotes = merge(workout.notes)
+            await workoutRepository.update(
+              workout_id,
+              {
+                notes: nextNotes,
+                ...(noteText(nextNotes) === noteText(workout.notes)
+                  ? {}
+                  : { notesUpdatedAt: new Date() })
+              },
+              { notes: workout.notes }
+            )
+            if (replacesAnalyzedNote(workout, nextNotes)) {
+              await workoutRepository
+                .markAnalysisOutdated(workout_id, ['COMPLETED'])
+                .catch((err) => console.error('Failed to mark the analysis outdated:', err))
+            }
+          } else {
+            const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
+            const plan = canWritePlanned
+              ? await plannedWorkoutRepository.getById(workout_id, userId)
+              : null
+            if (!plan) return refuseWrite({ error: 'Workout not found' })
+            await plannedWorkoutRepository.update(
+              workout_id,
+              userId,
+              {
+                description: merge(plan.description),
+                modifiedLocally: true,
+                syncStatus: getPendingSyncStatus(plan.syncStatus)
+              },
+              undefined,
+              { description: plan.description, syncStatus: plan.syncStatus }
+            )
           }
-          return {
-            success: true,
-            message:
-              mode === 'REPLACE'
-                ? 'Workout notes update prepared (REPLACE).'
-                : 'Workout notes update prepared (APPEND).'
-          }
+          return { success: true, message: `Workout notes update prepared (${mode}).` }
+        } catch (e: any) {
+          if (e.code === 'P2025' && attempt < 2) continue
+          return { error: `Failed to update notes: ${e.message}` }
         }
-
-        const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
-        const plannedWorkout = canWritePlanned
-          ? await plannedWorkoutRepository.getById(workout_id, userId)
-          : null
-        if (plannedWorkout) {
-          const existingNotes = (plannedWorkout.description || '').trim()
-          const nextNotes =
-            mode === 'REPLACE'
-              ? incomingNotes
-              : existingNotes
-                ? `${existingNotes}\n\n${incomingNotes}`
-                : incomingNotes
-
-          await plannedWorkoutRepository.update(workout_id, userId, {
-            description: nextNotes,
-            modifiedLocally: true,
-            syncStatus: getPendingSyncStatus(plannedWorkout.syncStatus)
-          })
-          return {
-            success: true,
-            message:
-              mode === 'REPLACE'
-                ? 'Workout notes update prepared (REPLACE).'
-                : 'Workout notes update prepared (APPEND).'
-          }
-        }
-
-        return { error: 'Workout not found' }
-      } catch (e: any) {
-        return { error: `Failed to update notes: ${e.message}` }
       }
     }
   }),
@@ -832,10 +833,10 @@ export const workoutTools = (
     }) => {
       const workout = await workoutRepository.getById(workout_id, userId)
       if (!workout) {
-        return {
+        return refuseWrite({
           error:
             'Completed workout not found. Planned workouts must be changed with the planned-workout tools.'
-        }
+        })
       }
 
       try {
@@ -846,7 +847,7 @@ export const workoutTools = (
 
         const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
         if (parsedDate && Number.isNaN(parsedDate.getTime())) {
-          return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
+          return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
         }
 
         const edit = {
@@ -861,7 +862,7 @@ export const workoutTools = (
           tss: tss === undefined ? training_load : tss
         }
         if (Object.values({ ...edit, ...extra }).every((value) => value === undefined)) {
-          return { error: 'No fields provided to update.' }
+          return refuseWrite({ error: 'No fields provided to update.' })
         }
 
         const valueError = workoutValueError(edit, workout)
@@ -917,14 +918,16 @@ export const workoutTools = (
     needsApproval: async () => true,
     execute: async ({ workout_id, add_tags, remove_tags, set_local_tags, clear_local }) => {
       const workout = await workoutRepository.getById(workout_id, userId)
-      if (!workout) return { error: 'Workout not found' }
+      if (!workout) return refuseWrite({ error: 'Workout not found' })
 
       if (
         hasProtectedIntervalsTags(add_tags) ||
         hasProtectedIntervalsTags(remove_tags) ||
         hasProtectedIntervalsTags(set_local_tags)
       ) {
-        return { error: 'Intervals tags are read-only. Only local tags can be edited.' }
+        return refuseWrite({
+          error: 'Intervals tags are read-only. Only local tags can be edited.'
+        })
       }
 
       const nextTags = mergeWorkoutTags((workout.tags as string[]) || [], {
@@ -979,7 +982,7 @@ export const workoutTools = (
     }) => {
       const parsedDate = parseWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
-        return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
+        return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
       }
 
       const valueError = workoutValueError({
@@ -1001,7 +1004,7 @@ export const workoutTools = (
             select: { id: true, date: true }
           })
           if (!planned) {
-            return { error: 'Planned workout not found.' }
+            return refuseWrite({ error: 'Planned workout not found.' })
           }
           assertNotOnFutureDay(planned, timezone)
         }
@@ -1051,6 +1054,7 @@ export const workoutTools = (
           }
         }
       } catch (e: any) {
+        if (e?.statusCode === 400) return { error: e.message }
         return { error: `Failed to create manual workout: ${e.message}` }
       }
     }
