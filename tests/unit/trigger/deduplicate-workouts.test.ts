@@ -170,3 +170,9 @@ it('reads the recordings only of workouts that have to be merged (CW-1373, CW-13
   ])
   expect(mocks.merge).toHaveBeenCalledExactlyOnceWith(byRecording)
 })
+it('compares visible workouts once more only when they are recent (CW-1389)', async () => {
+  await run()
+  const { compareAgainSince } = mocks.groups.mock.calls[0]![1]
+  const days = (Date.now() - compareAgainSince.getTime()) / (24 * 60 * 60 * 1000)
+  expect(days).toBeCloseTo(30, 1)
+})

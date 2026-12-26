@@ -508,9 +508,13 @@ function separationCheck(workouts: any[], workoutsById: Map<string, any>): Separ
 
 export const deduplicationService = {
   /**
-   * Identifies duplicate groups from a list of workouts.
+   * Identifies duplicate groups from a list of workouts. Visible workouts that nothing brought
+   * together are compared once more, but only from `compareAgainSince` on.
    */
-  findDuplicateGroups(workouts: any[]): DuplicateGroup[] {
+  findDuplicateGroups(
+    workouts: any[],
+    { compareAgainSince }: { compareAgainSince?: Date } = {}
+  ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
@@ -662,7 +666,12 @@ export const deduplicationService = {
       ])
     )
     const left = workouts.filter(
-      (w) => !w.isDuplicate && !grouped.has(w.id) && !wholeCopyIds.has(w.id) && !legs.has(w.id)
+      (w) =>
+        !w.isDuplicate &&
+        !grouped.has(w.id) &&
+        !wholeCopyIds.has(w.id) &&
+        !legs.has(w.id) &&
+        (!compareAgainSince || new Date(w.date) >= compareAgainSince)
     )
     for (const { id } of left) processed.delete(id)
     collect(left, (members, other) =>

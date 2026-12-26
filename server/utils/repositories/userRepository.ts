@@ -1,7 +1,7 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
-import { getWorkoutFamily } from '../../../shared/cadence'
+import { namedWorkoutSport } from '../../../shared/workout-support-matrix'
 import { findSportProfile } from '../../../shared/sport-family'
 import { sportSettingsRepository } from './sportSettingsRepository'
 
@@ -12,20 +12,18 @@ const RECENT_WORKOUT_MS = 7 * 24 * 60 * 60 * 1000
 async function findTypesOfSport(
   userId: string,
   activityType: string | null | undefined,
-  sharesFtp: (type: string) => boolean
+  sharesFtp: (type: string | null) => boolean
 ) {
-  const family = getWorkoutFamily(activityType)
-  // The other families hold different sports, such as swimming and rowing.
-  if (family !== 'ride' && family !== 'run') return [activityType ?? null]
+  // An activity that names no sport may be a ride.
+  const sportOf = (type?: string | null) => namedWorkoutSport(type) ?? 'ride'
+  const sport = sportOf(activityType)
   const stored = await prisma.workout.groupBy({
     by: ['type'],
     where: { userId, isDuplicate: false, ftp: { gt: 0 } }
   })
   return [
-    activityType!,
-    ...stored.flatMap(({ type }) =>
-      type && getWorkoutFamily(type) === family && sharesFtp(type) ? [type] : []
-    )
+    activityType ?? null,
+    ...stored.flatMap(({ type }) => (sportOf(type) === sport && sharesFtp(type) ? [type] : []))
   ]
 }
 
