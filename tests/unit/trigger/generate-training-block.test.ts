@@ -596,6 +596,97 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(createdWorkouts().map((w) => w.title)).not.toContain('Tuesday')
   })
 
+  describe('volume next to what was moved into a week meanwhile (CW-1479)', () => {
+    const generateWith = async (movedIn: object) => {
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      block.weeks[0].volumeTargetMinutes = 120
+      mocks.tx.trainingWeek.findMany.mockResolvedValue([
+        { id: 'old-week-1', weekNumber: 1, volumeTargetMinutes: 120 }
+      ])
+      replacedRows = [
+        oldWorkout('moved-in', '100', {
+          date: new Date('2026-10-14'),
+          durationSec: 120 * 60,
+          ...movedIn
+        })
+      ]
+      mocks.tx.$queryRaw.mockImplementation(async ([sql]: any) =>
+        sql.includes('"PlannedWorkout"')
+          ? [{ id: 'moved-in', createdAt: new Date('2026-10-01') }]
+          : [{ status: 'ACTIVE' }]
+      )
+      const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+      mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+        query.where.id?.in
+          ? replacedRows.filter(({ id }) => query.where.id.in.includes(id))
+          : read(query)
+      )
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+      return createdWorkouts()
+        .filter((w) => w.date < new Date('2026-10-19'))
+        .reduce((sum, w) => sum + (w.durationSec ?? 0) / 60, 0)
+    }
+
+    it('fits the sessions into what a moved session leaves of the target', async () => {
+      expect(await generateWith({})).toBeLessThanOrEqual(120 * 1.2 - 120)
+    })
+
+    it('leaves them as they are next to a race', async () => {
+      expect(await generateWith({ category: 'RACE_A' })).toBe(120)
+    })
+  })
+
+  describe('another attempt of a run (CW-1479)', () => {
+    const run = () =>
+      runGenerateTrainingBlock({
+        userId: 'user-1',
+        blockId: 'block-1',
+        triggerStructureForWeekNumber: 1,
+        requestedAt: '2026-10-12T07:59:00.000Z'
+      })
+    const savedWeeks = () =>
+      mocks.tx.trainingWeek.create.mock.calls.map(([{ data }]) => ({
+        id: data.id,
+        weekNumber: data.weekNumber,
+        volumeTargetMinutes: 300
+      }))
+
+    it('only finishes what an earlier attempt has saved', async () => {
+      await run()
+      const weeks = savedWeeks()
+      expect(new Set(weeks.map(({ id }) => id)).size).toBe(2)
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      mocks.prisma.trainingBlock.findUnique.mockResolvedValue({ ...block, weeks })
+      for (const mock of [mocks.generate, mocks.prisma.$transaction, mocks.structure]) {
+        mock.mockClear()
+      }
+      mocks.upload.mockReset()
+      mocks.prisma.plannedWorkout.findMany.mockImplementation(async ({ where }) => {
+        if (where.OR) return [{ externalId: 'ai-gen-local' }]
+        if (where.trainingWeekId) return [{ id: `open-of-${where.trainingWeekId}` }]
+        return where.externalId.in.map((externalId: string) => ({ id: 'local', externalId }))
+      })
+
+      await expect(run()).resolves.toMatchObject({ success: true, blockId: 'block-1' })
+
+      expect(mocks.generate).not.toHaveBeenCalled()
+      expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+      expect(mocks.upload.mock.calls).toEqual([[{ id: 'local', externalId: 'ai-gen-local' }]])
+      expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ plannedWorkoutId: `open-of-${weeks[0]!.id}` })
+      )
+    })
+
+    it('saves nothing when another attempt saved the block during its generation', async () => {
+      await run()
+      mocks.tx.trainingWeek.findMany.mockResolvedValue(savedWeeks())
+      mocks.tx.plannedWorkout.deleteMany.mockClear()
+
+      await expect(run()).resolves.toMatchObject({ skipped: true })
+      expect(mocks.tx.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+    })
+  })
+
   it('saves no session on a sick or injured day', async () => {
     const note = {
       category: 'SICK',

@@ -101,6 +101,16 @@ describe('deleting draft plans', () => {
     expectRemoval()
   })
 
+  it('keeps a draft that was activated since it was read (CW-1479)', async () => {
+    // The lock of the user, and then no row that is still a draft
+    h.findDrafts.mockResolvedValueOnce([{ id: 'user-1' }]).mockResolvedValueOnce([])
+    const handler = (await import('../../../../../server/api/plans/[id].delete')).default as any
+
+    await expect(handler({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(h.rows).toEqual([published])
+    expect(h.deletePlan).not.toHaveBeenCalled()
+  })
+
   it('removes the published events of replaced drafts', async () => {
     const handler = (await import('../../../../../server/api/plans/initialize.post')).default as any
     await handler({
