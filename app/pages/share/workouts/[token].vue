@@ -315,6 +315,7 @@
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
+  import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
@@ -627,7 +628,8 @@
     // Training status
     if (w.ctl) metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: formatNumber(w.ctl, 1) })
     if (w.atl) metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: formatNumber(w.atl, 1) })
-    if (w.ftp) metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
+    if (w.ftp && hasFtpOfItsSport(w))
+      metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
 
     // Subjective metrics
     if (w.rpe) metrics.push({ key: 'rpe', label: 'RPE', value: `${w.rpe}/10` })

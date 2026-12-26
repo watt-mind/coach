@@ -179,6 +179,7 @@
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
+              if (!data.advanced.quadrants) return
               void emit('open-metric', {
                 key: 'Force / Velocity Profile',
                 label: t('advanced_quadrant_title'),
@@ -271,7 +272,7 @@
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
-            {{ t('advanced_quadrant_empty') }}
+            {{ data.advanced.ftpUsed ? t('advanced_quadrant_empty') : t('advanced_wprime_empty') }}
           </div>
         </div>
 

@@ -170,7 +170,7 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 vi.mock('../../../../server/utils/workout-email-stream-insights', () => ({
   buildWorkoutStreamInsights: vi.fn(() => {
@@ -231,6 +231,43 @@ describe('email chart stream projection', () => {
         })
       })
     )
+  })
+})
+
+describe('threshold in the activity email (CW-1406)', () => {
+  it.each([
+    ['Ride', 250],
+    ['Run', undefined]
+  ])('measures a %s against %s', async (type, ftp) => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    const { buildWorkoutStreamInsights } =
+      await import('../../../../server/utils/workout-email-stream-insights')
+    const general = { ftp: 250, isDefault: true }
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(general as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(general as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'w',
+      userId: 'user',
+      type,
+      source: 'garmin',
+      date: new Date(),
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await expect(
+      queueWorkoutInsightEmail({ workoutId: 'w', triggerType: 'on-analysis-ready' })
+    ).rejects.toThrow('chart projection reached')
+    expect(vi.mocked(buildWorkoutStreamInsights).mock.lastCall![0].ftp).toBe(ftp)
+    expect(prisma.workout.findUnique).toHaveBeenLastCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ ftp: true, source: true }) })
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockReset()
   })
 })
 

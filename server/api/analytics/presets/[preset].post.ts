@@ -25,6 +25,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   LOAD_HISTORY_DAYS,
   calculateTSB,
@@ -32,7 +33,6 @@ import {
   loadRowsForUsers
 } from '../../../utils/training-stress'
 import { sampleCoverageSeconds } from '../../../utils/interval-detection'
-import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 
 type PresetRoute =
   | 'compliance'
@@ -1011,9 +1011,9 @@ async function buildPowerDurationChart(
       userId: true,
       date: true,
       type: true,
+      source: true,
       durationSec: true,
       ftp: true,
-      source: true,
       averageWatts: true,
       averageHr: true,
       intensity: true
@@ -1151,7 +1151,6 @@ async function buildPowerDurationChart(
   if (mode === 'time-above-threshold') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
     const totals = new Map<string, number>()
-
     for (const workout of workouts) {
       let seconds = 0
       const ftp = Number(
@@ -1171,8 +1170,10 @@ async function buildPowerDurationChart(
         }
       } else if (
         Number(workout.intensity || 0) >= 1 &&
-        // With an FTP beside it, that of another sport can come from the cycling FTP
-        (usesGeneralFtp(workout.type) || workout.source === 'intervals' || !workout.ftp)
+        // With power or an FTP beside it, that of another sport can come from the cycling FTP
+        (usesGeneralFtp(workout.type) ||
+          workout.source === 'intervals' ||
+          (!workout.ftp && watts.length <= 1))
       ) {
         seconds += Number(workout.durationSec || 0)
       }
