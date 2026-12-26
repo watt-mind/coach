@@ -1044,9 +1044,37 @@ export async function processIntervalsWebhookJob(job: Pick<Job, 'id' | 'data'>) 
   }
 }
 
+async function failStalledAnalysis(job: Job) {
+  const payload = job.data?.payload
+  const tag = job.data?.options?.tags?.find((value: string) => value.startsWith('user:'))
+  const userId = payload?.userId || tag?.slice(5)
+  const unfinished = { in: ['PENDING', 'PROCESSING'] }
+  if (typeof payload?.reportId === 'string') {
+    await prisma.report.updateMany({
+      where: { id: payload.reportId, userId, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+      data: { status: 'FAILED' }
+    })
+  } else if (job.name === 'analyze-workout' && typeof payload?.workoutId === 'string') {
+    await prisma.workout.updateMany({
+      where: { id: payload.workoutId, userId, aiAnalysisStatus: unfinished },
+      data: { aiAnalysisStatus: 'FAILED' }
+    })
+  } else if (job.name === 'analyze-wellness' && typeof payload?.wellnessId === 'string') {
+    await prisma.wellness.updateMany({
+      where: { id: payload.wellnessId, userId, aiAnalysisStatus: unfinished },
+      data: { aiAnalysisStatus: 'FAILED' }
+    })
+  }
+}
+
 export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   const message = err?.message || 'Unknown error'
-  if (message === 'job stalled more than allowable limit') return
+  if (message === 'job stalled more than allowable limit') {
+    if (!job) return
+    return failStalledAnalysis(job).catch((error) => {
+      console.error('[TaskJob] Failed to reconcile stalled job', job.id, error)
+    })
+  }
   console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
   // In the `failed` event `attemptsMade` already includes the attempt that just failed.
   if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return

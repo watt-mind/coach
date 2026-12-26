@@ -92,6 +92,9 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     $executeRaw: executeRaw,
+    report: { updateMany: vi.fn() },
+    workout: { updateMany: vi.fn() },
+    wellness: { updateMany: vi.fn() },
     integration: { findFirst: findIntegration, findMany: findIntegrations },
     webhookLog: { findMany: findLogs }
   }
@@ -1482,3 +1485,31 @@ describe('Scheduled job timestamp resolution', () => {
     ).toEqual(new Date(scheduledFor + 50))
   })
 })
+
+it.each([
+  ['generate-report', 'report', 'reportId', 'status'],
+  ['generate-custom-report', 'report', 'reportId', 'status'],
+  ['analyze-workout', 'workout', 'workoutId', 'aiAnalysisStatus'],
+  ['analyze-wellness', 'wellness', 'wellnessId', 'aiAnalysisStatus']
+] as const)(
+  'ends a terminally stalled %s without overwriting a completed result',
+  async (name, model, key, field) => {
+    const { prisma } = await import('../../../server/utils/db')
+    const job = {
+      name,
+      id: 'stalled',
+      data: { payload: { [key]: 'row' }, options: { tags: ['user:a'] } }
+    } as Job
+    await handleMainTaskFailure(job, new Error('job stalled more than allowable limit'))
+    expect(prisma[model].updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'row',
+        userId: 'a',
+        [field]: {
+          in: model === 'report' ? ['PENDING', 'QUEUED', 'PROCESSING'] : ['PENDING', 'PROCESSING']
+        }
+      },
+      data: { [field]: 'FAILED' }
+    })
+  }
+)
