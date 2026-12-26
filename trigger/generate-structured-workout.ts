@@ -32,6 +32,7 @@ import {
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
   settleStepLength,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics
 } from '../server/utils/structured-workout-persistence'
 import {
@@ -708,7 +709,8 @@ function validateStructuredCoverage(params: {
     }
   }
 
-  if (looksLikeIntervalWorkout(workout)) {
+  // Strength sessions have no interval steps, whatever their title says.
+  if (!isStrengthWorkoutType(workout.type) && looksLikeIntervalWorkout(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -1319,11 +1321,9 @@ OUTPUT JSON matching the schema.`
       })
 
       totals = calculateTotals(structure.steps || [])
-      const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
-        ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
-        : structure.exercises
+      const strengthExercisesForMetrics = collectStrengthExercises(structure)
       strengthMetrics =
-        Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
+        strengthExercisesForMetrics.length > 0
           ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + strengthMetrics.durationSec

@@ -498,6 +498,15 @@ describe('planningTools', () => {
       ])
     })
 
+    it('accepts a strength structure of blocks alone', () => {
+      const schema = tools.set_planned_workout_structure.inputSchema as any
+      const blocks = [{ type: 'single_exercise', steps: [{ name: 'Plank' }] }]
+
+      const parsed = schema.parse({ workout_id: 'pw-1', structured_workout: { blocks } })
+
+      expect(parsed.structured_workout.blocks).toEqual(blocks)
+    })
+
     it('tells the model to name the unit of a target, and reads other spellings', async () => {
       const schema = tools.set_planned_workout_structure.inputSchema as any
       const { properties } = (await asSchema(schema).jsonSchema) as any

@@ -262,6 +262,8 @@ export function applyStrengthIntensityTargets(
   const usePounds = String(preferredWeightUnits || '').toLowerCase() === 'pounds'
 
   for (const block of structuredWorkout.blocks) {
+    // The references are working weights, which are no load for a warm-up.
+    if (block?.type === 'warmup') continue
     for (const step of Array.isArray(block?.steps) ? block.steps : []) {
       const reference = referenceByName.get(normalizeExerciseName(step?.name))
       if (!reference || !Array.isArray(step?.setRows)) continue
@@ -274,6 +276,8 @@ export function applyStrengthIntensityTargets(
       )
       const hasConcreteUnit = existingLoadMode === 'weight_kg' || existingLoadMode === 'weight_lb'
       if (hasExplicitLoads && !hasConcreteUnit) continue
+      // A weight per side cannot be derived from a total weight.
+      if (existingLoadMode.startsWith('weight_per_side')) continue
       const stepUsesPounds = hasConcreteUnit ? existingLoadMode === 'weight_lb' : usePounds
 
       let filledAnyLoad = false

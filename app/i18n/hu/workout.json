@@ -1104,6 +1104,7 @@
   "template_title_required": "A cím megadása kötelező",
   "template_type": "Típus",
   "template_category": "Kategória",
+  "template_confirm_drop_structure": "A sportág módosítása törli az edzés jelenlegi felépítését. Folytatod?",
   "template_category_placeholder": "pl. Küszöb, VO2 max",
   "template_cancel": "Mégse",
   "template_created": "Sablon létrehozva",

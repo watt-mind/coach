@@ -1104,6 +1104,7 @@
   "template_title_required": "Título obligatorio",
   "template_type": "Tipo",
   "template_category": "Categoría",
+  "template_confirm_drop_structure": "Al cambiar de deporte se elimina la estructura actual del entrenamiento. ¿Continuar?",
   "template_category_placeholder": "p. ej. Umbral, VO2máx",
   "template_cancel": "Cancelar",
   "template_created": "Plantilla creada",

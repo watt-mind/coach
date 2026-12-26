@@ -116,6 +116,28 @@ describe('adjust structured workout duration coverage', () => {
     })
   })
 
+  it('asks no intervals of a gym session titled after a tempo', async () => {
+    template({ type: 'WeightTraining', title: 'Tempo Squats', durationSec: 600 })
+    returns({
+      coachInstructions: 'Lift well.',
+      blocks: [
+        {
+          type: 'single_exercise',
+          title: 'Squat',
+          steps: [
+            {
+              name: 'Back Squat',
+              defaultRest: '90s',
+              setRows: Array.from({ length: 5 }, () => ({ value: '6' }))
+            }
+          ]
+        }
+      ]
+    })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+  })
+
   it('measures strength time from the block steps, not the flat exercise list', async () => {
     template({ type: 'WeightTraining', title: 'Strength', durationSec: 1800 })
     returns({

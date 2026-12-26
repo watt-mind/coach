@@ -50,3 +50,20 @@ it('sends only the changed title with the original version', async () => {
     vi.unstubAllGlobals()
   }
 })
+it('drops the exercises for another sport only once that is confirmed', async () => {
+  const blocks = [{ steps: [{ name: 'Squat' }] }]
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', confirm)
+  try {
+    const vm = (await mountEditor({ structuredWorkout: { blocks } })).vm as any
+    vm.changeType('Ride')
+    expect(vm.localTemplate.type).toBe('Gym')
+    expect(vm.localTemplate.structuredWorkout.blocks).toHaveLength(1)
+
+    vm.changeType('Ride')
+    expect(vm.localTemplate.type).toBe('Ride')
+    expect(vm.localTemplate.structuredWorkout).toEqual({ steps: [] })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
