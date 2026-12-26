@@ -16,6 +16,7 @@ const workouts = new Map<string, any>()
 const schedules = new Map<string, any>()
 let requests: string[] = []
 let failWith = 0
+let failOn = ''
 let nextId = 100
 
 async function garmin(input: any, init: any = {}) {
@@ -23,7 +24,8 @@ async function garmin(input: any, init: any = {}) {
   const store = kind === 'schedule' ? schedules : workouts
   const method = init.method || 'GET'
   requests.push(`${method} ${kind}`)
-  if (failWith) return new Response('try later', { status: failWith })
+  if (failWith && `${method} ${kind}`.startsWith(failOn))
+    return new Response('try later', { status: failWith })
   if (method === 'POST') {
     const newId = String(nextId++)
     const saved = { ...JSON.parse(init.body), workoutId: Number(newId), ownerId: 7 }
@@ -60,6 +62,7 @@ beforeEach(async () => {
   workouts.clear()
   schedules.clear()
   failWith = 0
+  failOn = ''
   await prisma.user.deleteMany({ where: { id: userId } })
   await prisma.user.create({
     data: {
@@ -70,6 +73,7 @@ beforeEach(async () => {
         create: {
           provider: 'garmin',
           accessToken: 'token',
+          externalUserId: 'garmin-account-a',
           refreshToken: 'refresh',
           expiresAt: new Date(Date.now() + 86_400_000),
           scope: 'WORKOUT_IMPORT'
@@ -138,6 +142,52 @@ describe('workouts sent to Garmin', () => {
     await change({ type: 'WeightTraining', structuredWorkout: { exercises: [{ name: 'Squat' }] } })
     await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 1 })
     expect(workouts.size).toBe(0)
+  })
+
+  it('does not send a second workout when Garmin cannot be asked about the first', async () => {
+    await change({ structuredWorkout: steps(250) })
+    failWith = 503
+    failOn = 'GET'
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ failed: 1 })
+    expect(requests).toEqual(['GET workout/v2'])
+    expect(workouts.size).toBe(1)
+  })
+
+  it('takes a workout off the watch that was moved to a day that is over', async () => {
+    await change({ date: day('2026-12-15') })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 1 })
+    expect(workouts.size + schedules.size).toBe(0)
+  })
+
+  it('finishes a send that failed halfway, without a double', async () => {
+    await prisma.garminSentWorkout.deleteMany({ where: { userId } })
+    await prisma.plannedWorkoutPublishTarget.deleteMany({ where: { plannedWorkoutId: workoutId } })
+    workouts.clear()
+    schedules.clear()
+    failWith = 503
+    failOn = 'POST schedule'
+    await expect(send()).rejects.toThrow('503')
+    failWith = 0
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(workouts.size).toBe(1)
+    expect(schedules.size).toBe(1)
+  })
+
+  it('follows workouts that an older version sent', async () => {
+    await prisma.garminSentWorkout.deleteMany({ where: { userId } })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(workouts.size).toBe(1)
+    expect(schedules.size).toBe(1)
+  })
+
+  it('leaves another Garmin account of the athlete alone', async () => {
+    await prisma.integration.updateMany({
+      where: { userId },
+      data: { externalUserId: 'garmin-account-b' }
+    })
+    await change({ structuredWorkout: steps(250) })
+    await syncSentGarminWorkouts(now)
+    expect(requests).toEqual([])
   })
 
   it('retries after an outage, and creates the workout again when it is gone', async () => {

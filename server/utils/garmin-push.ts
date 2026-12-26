@@ -78,7 +78,7 @@ export class GarminRequestError extends Error {
 async function requestGarmin(
   integration: Integration,
   action: string,
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   body?: unknown
 ): Promise<Response> {
@@ -540,14 +540,13 @@ async function fetchGarminWorkout(
   integration: Integration,
   workoutId: string
 ): Promise<Record<string, unknown> | null> {
-  const response = await fetch(`${GARMIN_TRAINING_WORKOUT_V2}/${workoutId}`, {
-    method: 'GET',
-    headers: getGarminHeaders(integration.accessToken),
-    signal: AbortSignal.timeout(GARMIN_REQUEST_TIMEOUT_MS)
-  })
-  if (!response.ok) return null
-  const workout = (await response.json().catch(() => null)) as Record<string, unknown> | null
-  return workout
+  const response = await requestGarmin(
+    integration,
+    'read workout',
+    'GET',
+    `${GARMIN_TRAINING_WORKOUT_V2}/${workoutId}`
+  )
+  return response.json().catch(() => null)
 }
 
 export async function createGarminWorkout(integration: Integration, payload: any) {

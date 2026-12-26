@@ -9,6 +9,7 @@ import {
   deleteGarminWorkoutSchedule,
   extractGarminScheduleId,
   GarminRequestError,
+  toGarminWorkoutId,
   updateGarminWorkout,
   updateGarminWorkoutSchedule
 } from './garmin-push'
@@ -23,6 +24,8 @@ import { hasActiveStructureGenerationRun } from './structure-generation-run'
 
 export const GARMIN_TRAINING_PROVIDER = 'garmin_training'
 
+/** Older than any version of a workout, so that the next run looks at it. */
+const NEVER = new Date(0)
 const DAY_MS = 24 * 60 * 60 * 1000
 /** How long a sent workout is followed after its day, for one that is moved to a later day. */
 const FOLLOWED_DAYS = 14
@@ -31,6 +34,10 @@ const QUICK_ATTEMPTS = 5
 const SLOW_RETRY_MS = 6 * 60 * 60 * 1000
 /** A workout that lost its steps may be about to get new ones. */
 const MISSING_STEPS_GRACE_MS = 30 * 60 * 1000
+/** Ends a run before the next one starts. */
+const RUN_BUDGET_MS = 8 * 60 * 1000
+/** Answers about one workout. Any other failure would meet the athlete's next workout too. */
+const WORKOUT_ERROR_STATUSES = [400, 404, 409, 422]
 
 export class GarminPublishBusyError extends Error {
   readonly statusCode = 409
@@ -85,11 +92,30 @@ function needsNewWorkout(error: any): boolean {
   const message = String(error?.message || '')
   return (
     error?.status === 404 ||
+    error?.status === 410 ||
     error?.code === 'GARMIN_OWNER_ID_REQUIRED' ||
     error?.code === 'GARMIN_WORKOUT_ID_INVALID' ||
     message.includes('not a valid `java.lang.Long`') ||
     message.includes("doesn't match with null")
   )
+}
+
+function isOtherGarminAccount(integration: Integration, sent: GarminSentWorkout) {
+  return Boolean(
+    sent.garminUserId &&
+    integration.externalUserId &&
+    sent.garminUserId !== integration.externalUserId
+  )
+}
+
+/** Takes a workout and its day out of Garmin. Either may be gone already. */
+async function deleteAtGarmin(
+  integration: Integration,
+  workoutId: string,
+  scheduleId?: string | null
+) {
+  if (scheduleId) await deleteGarminWorkoutSchedule(integration, scheduleId)
+  await deleteGarminWorkout(integration, workoutId)
 }
 
 /** Sends a workout to the athlete's Garmin calendar, or updates it there. Hold the lock. */
@@ -105,22 +131,65 @@ export async function sendWorkoutToGarmin(
   try {
     const { payload, date, contentHash } = buildRequest(context)
 
-    let workoutId = existing?.externalId || null
+    const known = await prisma.garminSentWorkout.findUnique({
+      where: { plannedWorkoutId: workout.id }
+    })
+    const isElsewhere = Boolean(known && isOtherGarminAccount(integration, known))
+
+    // Only ids that Garmin can know. Asking it to delete another one would fail forever.
+    let workoutId = isElsewhere ? null : toGarminWorkoutId(existing?.externalId)?.toString() || null
+    let scheduleId = workoutId ? existing?.scheduleId || null : null
     if (workoutId) {
-      try {
-        await updateGarminWorkout(integration, workoutId, payload)
-      } catch (error) {
-        if (!needsNewWorkout(error)) throw error
+      // Without a schedule id, an earlier request may still have put the workout on a day. A second
+      // schedule would show it twice, so the workout is replaced.
+      let isUsable = Boolean(scheduleId)
+      if (isUsable) {
+        try {
+          await updateGarminWorkout(integration, workoutId, payload)
+        } catch (error) {
+          if (!needsNewWorkout(error)) throw error
+          isUsable = false
+        }
+      }
+      if (!isUsable) {
+        await deleteAtGarmin(integration, workoutId, scheduleId)
         workoutId = null
+        scheduleId = null
       }
     }
-    // The day of a workout that is gone went with it.
-    let scheduleId = workoutId ? existing?.scheduleId || null : null
+
+    const record = (state: {
+      garminWorkoutId: string
+      garminScheduleId: string | null
+      contentHash: string
+      workoutUpdatedAt: Date
+    }) => {
+      const sent = {
+        ...state,
+        userId: workout.userId,
+        garminUserId: integration.externalUserId,
+        date: workout.date,
+        attempts: 0,
+        error: null
+      }
+      return prisma.garminSentWorkout.upsert({
+        where: { plannedWorkoutId: workout.id },
+        create: { plannedWorkoutId: workout.id, ...sent },
+        update: sent
+      })
+    }
+
     if (!workoutId) {
       const created = await createGarminWorkout(integration, payload)
       workoutId = String(created?.workoutId || created?.id || '')
       if (!workoutId) throw new Error('Garmin workout created but no workoutId was returned')
-      // Saved before scheduling, so that a retry does not create the workout again.
+      // Saved before scheduling, so that a retry or a delete finds the workout.
+      await record({
+        garminWorkoutId: workoutId,
+        garminScheduleId: null,
+        contentHash: '',
+        workoutUpdatedAt: NEVER
+      })
       await plannedWorkoutPublishRepository.upsert(workout.id, GARMIN_TRAINING_PROVIDER, {
         externalId: workoutId,
         scheduleId: null,
@@ -133,7 +202,9 @@ export async function sendWorkoutToGarmin(
       try {
         await updateGarminWorkoutSchedule(integration, scheduleId, schedule)
       } catch (error) {
-        if (!(error instanceof GarminRequestError) || error.status !== 404) throw error
+        if (!(error instanceof GarminRequestError) || ![404, 410].includes(error.status)) {
+          throw error
+        }
         scheduleId = null
       }
     }
@@ -141,20 +212,11 @@ export async function sendWorkoutToGarmin(
       scheduleId = extractGarminScheduleId(await createGarminWorkoutSchedule(integration, schedule))
     }
 
-    const sent = {
-      userId: workout.userId,
+    await record({
       garminWorkoutId: workoutId,
       garminScheduleId: scheduleId || null,
-      date: workout.date,
       contentHash,
-      workoutUpdatedAt: workout.updatedAt,
-      attempts: 0,
-      error: null
-    }
-    await prisma.garminSentWorkout.upsert({
-      where: { plannedWorkoutId: workout.id },
-      create: { plannedWorkoutId: workout.id, ...sent },
-      update: sent
+      workoutUpdatedAt: workout.updatedAt
     })
     const target = {
       externalId: workoutId,
@@ -179,8 +241,7 @@ export async function sendWorkoutToGarmin(
 }
 
 async function removeFromGarmin(integration: Integration, sent: GarminSentWorkout) {
-  if (sent.garminScheduleId) await deleteGarminWorkoutSchedule(integration, sent.garminScheduleId)
-  await deleteGarminWorkout(integration, sent.garminWorkoutId)
+  await deleteAtGarmin(integration, sent.garminWorkoutId, sent.garminScheduleId)
   await prisma.plannedWorkoutPublishTarget.deleteMany({
     where: { plannedWorkoutId: sent.plannedWorkoutId, provider: GARMIN_TRAINING_PROVIDER }
   })
@@ -190,10 +251,16 @@ async function removeFromGarmin(integration: Integration, sent: GarminSentWorkou
 /** Brings one sent workout at Garmin in line with the planned one. Hold the lock. */
 async function followWorkout(
   integration: Integration,
-  sentId: string
+  sentId: string,
+  firstOpenDay: Date
 ): Promise<'updated' | 'removed' | 'unchanged'> {
   const sent = await prisma.garminSentWorkout.findUnique({ where: { id: sentId } })
   if (!sent) return 'unchanged'
+  const current = await prisma.plannedWorkout.findUnique({
+    where: { id: sent.plannedWorkoutId },
+    select: { updatedAt: true, ...COMPLETION_FIELDS }
+  })
+  if (current && isCompletedPlannedWorkout(current)) return 'unchanged'
 
   const loaded = await loadPlannedWorkoutPublishContext(sent.userId, sent.plannedWorkoutId)
   if (!loaded.ok) {
@@ -202,14 +269,16 @@ async function followWorkout(
       return 'removed'
     }
     if (loaded.code !== 'no_structure') return 'unchanged'
-    const workout = await prisma.plannedWorkout.findUnique({
-      where: { id: sent.plannedWorkoutId },
-      select: { updatedAt: true }
-    })
-    const isRecent = !workout || Date.now() - workout.updatedAt.getTime() < MISSING_STEPS_GRACE_MS
+    const isRecent = !current || Date.now() - current.updatedAt.getTime() < MISSING_STEPS_GRACE_MS
     if (isRecent || (await hasActiveStructureGenerationRun(sent.plannedWorkoutId))) {
       return 'unchanged'
     }
+    await removeFromGarmin(integration, sent)
+    return 'removed'
+  }
+
+  if (loaded.context.workout.date < firstOpenDay) {
+    // Moved to a day that is over, so the watch must not offer it on the old one.
     await removeFromGarmin(integration, sent)
     return 'removed'
   }
@@ -235,6 +304,40 @@ async function followWorkout(
 }
 
 /**
+ * Starts following workouts that were sent before Garmin was kept up to date, also by an older
+ * version that still runs during a release.
+ */
+async function adoptSentWorkouts(firstOpenDay: Date) {
+  const targets = await prisma.plannedWorkoutPublishTarget.findMany({
+    where: {
+      provider: GARMIN_TRAINING_PROVIDER,
+      externalId: { not: null },
+      plannedWorkout: { date: { gte: firstOpenDay } }
+    },
+    select: {
+      externalId: true,
+      scheduleId: true,
+      plannedWorkoutId: true,
+      plannedWorkout: { select: { userId: true, date: true } }
+    }
+  })
+  const rows = targets
+    .filter((target) => toGarminWorkoutId(target.externalId) != null)
+    .map((target) => ({
+      userId: target.plannedWorkout.userId,
+      plannedWorkoutId: target.plannedWorkoutId,
+      garminWorkoutId: target.externalId!,
+      garminScheduleId: target.scheduleId || null,
+      date: target.plannedWorkout.date,
+      contentHash: '',
+      workoutUpdatedAt: NEVER
+    }))
+  if (rows.length > 0) {
+    await prisma.garminSentWorkout.createMany({ data: rows, skipDuplicates: true })
+  }
+}
+
+/**
  * Updates the workouts that athletes sent to Garmin and that were changed, moved or deleted since.
  * Past and completed workouts stay as they were on the watch.
  */
@@ -245,7 +348,10 @@ export async function syncSentGarminWorkouts(now = new Date()) {
   firstOpenDay.setUTCHours(0, 0, 0, 0)
   const oldestFollowed = new Date(now.getTime() - FOLLOWED_DAYS * DAY_MS)
 
+  const startedAt = Date.now()
+
   await prisma.garminSentWorkout.deleteMany({ where: { date: { lt: oldestFollowed } } })
+  await adoptSentWorkouts(firstOpenDay)
   const sentWorkouts = await prisma.garminSentWorkout.findMany({ orderBy: { updatedAt: 'asc' } })
   if (sentWorkouts.length === 0) return result
 
@@ -261,14 +367,20 @@ export async function syncSentGarminWorkouts(now = new Date()) {
   const workoutById = new Map(workouts.map((workout) => [workout.id, workout]))
   const integrationByUser = new Map(integrations.map((item) => [item.userId, item]))
 
+  const failingAthletes = new Set<string>()
+
   for (const sent of sentWorkouts) {
+    if (Date.now() - startedAt > RUN_BUDGET_MS) break
     const integration = integrationByUser.get(sent.userId)
-    if (!integration) continue
+    if (!integration || failingAthletes.has(sent.userId)) continue
+    if (isOtherGarminAccount(integration, sent)) continue
     const workout = workoutById.get(sent.plannedWorkoutId)
-    if ((workout?.date ?? sent.date) < firstOpenDay) continue
+    if (sent.date < firstOpenDay && (!workout || workout.date < firstOpenDay)) continue
     if (workout) {
       if (isCompletedPlannedWorkout(workout)) continue
-      if (workout.updatedAt <= sent.workoutUpdatedAt) continue
+      const isSameDay =
+        workout.date.toISOString().slice(0, 10) === sent.date.toISOString().slice(0, 10)
+      if (isSameDay && workout.updatedAt <= sent.workoutUpdatedAt) continue
     }
     const changedSinceFailure = workout && workout.updatedAt > sent.updatedAt
     const isResting =
@@ -278,7 +390,7 @@ export async function syncSentGarminWorkouts(now = new Date()) {
     try {
       const outcome = await withGarminTrainingLock(
         sent.plannedWorkoutId,
-        () => followWorkout(integration, sent.id),
+        () => followWorkout(integration, sent.id, firstOpenDay),
         0
       )
       if (outcome !== 'unchanged') result[outcome]++
@@ -293,6 +405,8 @@ export async function syncSentGarminWorkouts(now = new Date()) {
           error: String(error?.message || error).slice(0, 1000)
         }
       })
+      if (error?.status === 429) break
+      if (!WORKOUT_ERROR_STATUSES.includes(error?.status)) failingAthletes.add(sent.userId)
     }
   }
   return result

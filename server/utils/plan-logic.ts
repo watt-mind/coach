@@ -46,7 +46,7 @@ export async function shiftUpcomingWorkouts(
   const ids = workouts.map((w) => w.id)
   await tx.$executeRaw`
     UPDATE "PlannedWorkout"
-    SET "date" = "date" + ${daysDelta}::int * interval '1 day'
+    SET "date" = "date" + ${daysDelta}::int * interval '1 day', "updatedAt" = ${new Date()}
     WHERE "id" = ANY(${ids})
   `
   return ids

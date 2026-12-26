@@ -56,7 +56,7 @@ Athlete-facing docs (`content/documentation/.../garmin.md`) cover ingest only. T
 
 ## Changes after sending
 
-`GarminSentWorkout` records what the athlete has at Garmin. Every 15 minutes `sync-garmin-workouts-cron` compares it with the planned workout and updates, moves or deletes it there. The row has no foreign key to the planned workout, because it has to outlive a deleted one. Past and completed workouts are left alone.
+`GarminSentWorkout` records what the athlete has at Garmin. Every 15 minutes `sync-garmin-workouts-cron` compares it with the planned workout and updates, moves or deletes it there. The row has no foreign key to the planned workout, because it has to outlive a deleted one. Past and completed workouts are left alone; one moved to a day that is over is removed. A workout is only created again when Garmin says that the old one is gone (404), and the old one is deleted first, so that the calendar never shows it twice. A changed FTP or changed zones alone don't trigger an update.
 
 ## Verification (prefer device over Connect web)
 

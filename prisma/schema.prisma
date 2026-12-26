@@ -1115,6 +1115,8 @@ model GarminSentWorkout {
   plannedWorkoutId String   @unique
   garminWorkoutId  String
   garminScheduleId String?
+  // Integration.externalUserId of the Garmin account that has the workout
+  garminUserId     String?
   date             DateTime @db.Date
   contentHash      String
   // PlannedWorkout.updatedAt of the version that Garmin has

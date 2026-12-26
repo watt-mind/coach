@@ -6,7 +6,7 @@ import {
   createGarminCourse,
   createGarminWorkout,
   createGarminWorkoutSchedule,
-  updateGarminWorkout
+  deleteGarminWorkout
 } from '../../../../../../server/utils/garmin-push'
 
 import { plannedWorkoutPublishRepository } from '../../../../../../server/utils/repositories/plannedWorkoutPublishRepository'
@@ -25,11 +25,14 @@ vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-    garminSentWorkout: { upsert: vi.fn() }
+    garminSentWorkout: { findUnique: vi.fn(async () => null), upsert: vi.fn() }
   }
 }))
 
-vi.mock('../../../../../../server/utils/garmin-push', () => ({
+vi.mock('../../../../../../server/utils/garmin-push', async (importOriginal) => ({
+  toGarminWorkoutId: (await importOriginal<any>()).toGarminWorkoutId,
+  deleteGarminWorkout: vi.fn(),
+  deleteGarminWorkoutSchedule: vi.fn(),
   buildGarminCoursePayload: vi.fn(() => ({})),
   createGarminCourse: vi.fn(),
   createGarminWorkout: vi.fn(),
@@ -169,7 +172,7 @@ describe.each([
   })
 })
 
-it('retries a failed Garmin schedule with the workout it has already created', async () => {
+it('replaces the workout of a failed Garmin schedule, which may have reached Garmin', async () => {
   vi.clearAllMocks()
   storedScope('WORKOUT_IMPORT')
   vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
@@ -184,7 +187,9 @@ it('retries a failed Garmin schedule with the workout it has already created', a
     target = { ...target, ...Object.fromEntries(defined) }
     return target
   }) as any)
-  vi.mocked(createGarminWorkout).mockResolvedValue({ workoutId: 41 } as any)
+  vi.mocked(createGarminWorkout)
+    .mockResolvedValueOnce({ workoutId: 41 } as any)
+    .mockResolvedValueOnce({ workoutId: 42 } as any)
   vi.mocked(createGarminWorkoutSchedule)
     .mockRejectedValueOnce(new Error('Garmin create schedule failed (503)'))
     .mockResolvedValueOnce({} as any)
@@ -193,9 +198,9 @@ it('retries a failed Garmin schedule with the workout it has already created', a
   expect(target).toMatchObject({ externalId: '41', status: 'FAILED' })
 
   await expect(publish('training')).resolves.toMatchObject({ success: true })
-  expect(createGarminWorkout).toHaveBeenCalledTimes(1)
-  expect(updateGarminWorkout).toHaveBeenCalledWith(expect.anything(), '41', expect.anything())
-  expect(target).toMatchObject({ externalId: '41', scheduleId: 'schedule-1', status: 'SYNCED' })
+  expect(createGarminWorkout).toHaveBeenCalledTimes(2)
+  expect(deleteGarminWorkout).toHaveBeenCalledExactlyOnceWith(expect.anything(), '41')
+  expect(target).toMatchObject({ externalId: '42', scheduleId: 'schedule-1', status: 'SYNCED' })
 })
 
 it('acquires and releases a shared publish lock for Garmin training and surfaces 409 when busy', async () => {

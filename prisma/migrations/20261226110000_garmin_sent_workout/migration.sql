@@ -5,6 +5,7 @@ CREATE TABLE "GarminSentWorkout" (
     "plannedWorkoutId" TEXT NOT NULL,
     "garminWorkoutId" TEXT NOT NULL,
     "garminScheduleId" TEXT,
+    "garminUserId" TEXT,
     "date" DATE NOT NULL,
     "contentHash" TEXT NOT NULL,
     "workoutUpdatedAt" TIMESTAMP(3) NOT NULL,
