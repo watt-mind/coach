@@ -8,6 +8,7 @@
   "workout_not_found": "未找到该训练。",
   "planned_workout_not_found": "未找到该计划训练。",
   "plan_not_found": "未找到该计划。",
+  "plan_proposal_stale": "你的计划已发生变化，此建议不再适用。",
   "folder_not_found": "未找到该文件夹。",
   "template_not_found": "未找到该训练模板。",
   "chat_room_not_found": "该聊天不存在或你无权访问。",
@@ -180,6 +181,5 @@
   "share_link_unknown": "未找到分享链接。",
   "share_workout_invalid": "未找到训练，或链接无效。",
   "share_chat_invalid": "未找到聊天，或链接无效。",
-  "share_resource_gone": "分享的内容已不存在。",
-  "plan_proposal_stale": "你的计划已发生变化，此建议不再适用。"
+  "share_resource_gone": "分享的内容已不存在。"
 }

@@ -8,6 +8,7 @@
   "workout_not_found": "Allenamento non trovato.",
   "planned_workout_not_found": "Allenamento pianificato non trovato.",
   "plan_not_found": "Piano non trovato.",
+  "plan_proposal_stale": "Nel frattempo il piano è cambiato, quindi questo suggerimento non va più bene.",
   "folder_not_found": "Cartella non trovata.",
   "template_not_found": "Modello di allenamento non trovato.",
   "chat_room_not_found": "Chat non trovata o accesso negato.",
@@ -180,6 +181,5 @@
   "share_link_unknown": "Link di condivisione non trovato.",
   "share_workout_invalid": "Allenamento non trovato o link non valido.",
   "share_chat_invalid": "Chat non trovata o link non valido.",
-  "share_resource_gone": "Il contenuto condiviso non esiste più.",
-  "plan_proposal_stale": "Nel frattempo il piano è cambiato, quindi questo suggerimento non va più bene."
+  "share_resource_gone": "Il contenuto condiviso non esiste più."
 }

@@ -8,6 +8,7 @@
   "workout_not_found": "Workout nicht gefunden.",
   "planned_workout_not_found": "Geplantes Workout nicht gefunden.",
   "plan_not_found": "Plan nicht gefunden.",
+  "plan_proposal_stale": "Dein Plan hat sich inzwischen geändert, daher passt dieser Vorschlag nicht mehr.",
   "folder_not_found": "Ordner nicht gefunden.",
   "template_not_found": "Workout-Vorlage nicht gefunden.",
   "chat_room_not_found": "Dieser Chat existiert nicht oder du hast keinen Zugriff.",
@@ -180,6 +181,5 @@
   "share_link_unknown": "Der Freigabelink wurde nicht gefunden.",
   "share_workout_invalid": "Workout nicht gefunden oder Link ungültig.",
   "share_chat_invalid": "Chat nicht gefunden oder Link ungültig.",
-  "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr.",
-  "plan_proposal_stale": "Dein Plan hat sich inzwischen geändert, daher passt dieser Vorschlag nicht mehr."
+  "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr."
 }
