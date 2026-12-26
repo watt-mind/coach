@@ -47,14 +47,7 @@ import { coachNotice } from '../server/utils/coach-notices'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { createUserNotification } from '../server/utils/notifications'
 import { getReadinessScale } from '../server/utils/readiness-scale'
-import {
-  describeInterruptions,
-  isIllOrInjured,
-  loadInterruptions,
-  type Interruption
-} from '../server/utils/plans/interruptions'
-import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
-import type { PlanChange } from '../server/utils/plan-proposal-rules'
+import { loadWeekPlan, withoutConsistencyScore } from '../server/utils/report-schedule'
 
 /**
  * Analysis schema for structured JSON output.
@@ -86,100 +79,42 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
   metricsSummaryDescription: 'Key metrics across the period'
 })
 
-/**
- * The planned sessions of the days from `firstDay` to `today`, and what became of each. `since` is
- * the instant at which `firstDay` began for the athlete.
- */
-async function loadSchedule(userId: string, firstDay: Date, today: Date, since: Date) {
-  const [from, until] = [formatDateUTC(firstDay), formatDateUTC(today)]
-  const inPeriod = (date: string) => date >= from && date <= until
-  const [planned, proposals] = await Promise.all([
-    prisma.plannedWorkout.findMany({
-      where: { userId, date: { gte: firstDay, lte: today } },
-      orderBy: { date: 'asc' },
-      select: {
-        id: true,
-        date: true,
-        title: true,
-        type: true,
-        durationSec: true,
-        tss: true,
-        completed: true,
-        completionStatus: true,
-        completedWorkouts: {
-          where: { isDuplicate: false },
-          select: { type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
-        },
-        trainingWeek: {
-          select: { block: { select: { plan: { select: { status: true, isTemplate: true } } } } }
-        }
-      }
-    }),
-    // Only the moves that the coach proposed are recorded.
-    prisma.planProposal.findMany({
-      where: { userId, status: 'ACCEPTED', answeredAt: { gte: since } },
-      select: { changes: true }
-    })
-  ])
-  const sessions = planned.filter(({ type, trainingWeek }) => {
-    const plan = trainingWeek?.block.plan
-    return type !== 'Rest' && !plan?.isTemplate && plan?.status !== 'DRAFT'
-  })
-  const moves = proposals
-    .flatMap(({ changes }) => changes as unknown as PlanChange[])
-    .flatMap((change) =>
-      change.action === 'MOVE' && (inPeriod(change.date) || inPeriod(change.to)) ? [change] : []
-    )
-  return { sessions, moves }
-}
-
-function describeSchedule(
-  { sessions, moves }: Awaited<ReturnType<typeof loadSchedule>>,
-  today: Date,
-  interruptions: Interruption[]
+/** Activities of the day before this period that last week's automatic report did not have. */
+async function loadLateWorkouts(
+  userId: string,
+  reportId: string,
+  timezone: string,
+  requestedAt: Date,
+  periodStart: Date
 ) {
-  const lines = sessions.map((session) => {
-    const date = formatDateUTC(session.date)
-    const done = session.completedWorkouts
-    let status = date < formatDateUTC(today) ? 'NOT DONE' : 'STILL OPEN'
-    if (session.completed || session.completionStatus === 'COMPLETED' || done.length > 0) {
-      const what = done.map((workout) =>
-        [workout.type, `${Math.round(workout.durationSec / 60)}min`, formatStressScore(workout)]
-          .filter(Boolean)
-          .join(' ')
-      )
-      status = what.length ? `DONE (${what.join(' + ')})` : 'DONE'
-    } else if (session.completionStatus === 'SKIPPED') status = 'SKIPPED'
-    if (!status.startsWith('DONE') && isIllOrInjured(date, interruptions)) {
-      status += ', excused by illness or injury'
+  const dayStart = getStartOfDaysAgoUTC(timezone, 7, requestedAt)
+  const previous = await prisma.report.findFirst({
+    where: {
+      userId,
+      id: { not: reportId },
+      type: 'WEEKLY_ANALYSIS',
+      status: 'COMPLETED',
+      dateRangeStart: { lt: dayStart },
+      dateRangeEnd: { gte: dayStart, lt: periodStart }
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      analysisJson: true,
+      workouts: { select: { workoutId: true, workout: { select: { duplicateOf: true } } } }
     }
-    const minutes = session.durationSec ? `, ${Math.round(session.durationSec / 60)}min` : ''
-    return `- ${date}: ${session.title} (${session.type}${minutes}) - ${status}`
   })
-  for (const move of moves) {
-    const title = sessions.find(({ id }) => id === move.workoutId)?.title ?? 'A session'
-    lines.push(`- ${title} was MOVED from ${move.date} to ${move.to}`)
-  }
-  return lines.join('\n')
-}
-
-/** The same schema without a score for adherence. */
-function withoutConsistencyScore(schema: typeof weeklyReportAnalysisSchema) {
-  const scores = (schema.properties as any).scores
-  const isKept = (key: string) => !key.startsWith('consistency')
-  return {
-    ...schema,
-    properties: {
-      ...schema.properties,
-      scores: {
-        ...scores,
-        properties: Object.fromEntries(
-          Object.entries(scores.properties).filter(([key]) => isKept(key))
-        ),
-        required: scores.required.filter(isKept)
-      }
-    }
-  }
+  if (!(previous?.analysisJson as { data_cutoff?: string } | null)?.data_cutoff) return []
+  // A merge since then may have kept another recording of a session it had.
+  const known = new Set(
+    previous!.workouts.flatMap(({ workoutId, workout }) => [workoutId, workout.duplicateOf])
+  )
+  const found = await workoutRepository.getForUser(userId, {
+    startDate: dayStart,
+    endDate: new Date(periodStart.getTime() - 1),
+    orderBy: { date: 'asc' },
+    includeDuplicates: false
+  })
+  return found.filter(({ id }) => !known.has(id))
 }
 
 /** The athlete may have turned it off, or withdrawn the consent, while the run was waiting. */
@@ -254,6 +189,7 @@ export const generateWeeklyReportTask = task({
       logger.log('Fetching data', { startDate, endDate, timezone })
 
       // Fetch data (excluding duplicate workouts)
+      const readAt = new Date()
       const [workouts, metrics, user, rawActiveGoals] = await Promise.all([
         workoutRepository.getForUser(userId, {
           startDate,
@@ -313,12 +249,14 @@ export const generateWeeklyReportTask = task({
         }
       }
 
-      const [schedule, interruptions] = await Promise.all([
-        loadSchedule(userId, firstDay, today, startDate),
-        loadInterruptions(prisma, userId, firstDay, today)
-      ])
-      // Without a planned session there is nothing to adhere to.
-      const hasPlan = schedule.sessions.length > 0
+      const { hasPlan, text: planText } = await loadWeekPlan(userId, timezone, requestedAt)
+
+      // An automatic report is written before the week is over. It says where its data ends, and
+      // the next one takes up what came after.
+      const dataCutoff = automatic && readAt < endDate ? readAt : null
+      const lateWorkouts = automatic
+        ? await loadLateWorkouts(userId, reportId, timezone, requestedAt, startDate)
+        : []
 
       const aiSettings = await getUserAiSettings(userId)
       const readinessScale = await getReadinessScale(userId)
@@ -384,9 +322,8 @@ ${formatAthleteIdentity(aiSettings)}
 WORKOUTS (Last 7 days):
 ${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
-PLANNED SESSIONS OF THE PERIOD:
-${hasPlan ? describeSchedule(schedule, today, interruptions) : 'No sessions were planned. Do not judge adherence to a plan.'}
-${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (from the athlete's calendar):\n${describeInterruptions(interruptions)}\nSessions missed because of illness or injury are excused, not a lack of consistency.\n` : ''}
+${planText}
+${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-MM-dd HH:mm')}. Later activities are not in this data, so do not call a session of that day missed.\n` : ''}${lateWorkouts.length ? `\nDONE ON THE DAY BEFORE THIS PERIOD, AFTER LAST WEEK'S REPORT WAS WRITTEN (mention it; not part of this week's totals):\n${buildWorkoutSummary(lateWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}\n` : ''}
 DAILY METRICS (Recovery & Sleep):
 ${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}
 ${goalsContext}
@@ -445,6 +382,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         delete analysisJson.scores.consistency
         delete analysisJson.scores.consistency_explanation
       }
+
+      if (dataCutoff) analysisJson.data_cutoff = dataCutoff.toISOString()
 
       // Save report with JSON structure, scores, and link workouts
       await prisma.$transaction(async (tx) => {

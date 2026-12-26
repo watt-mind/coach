@@ -163,5 +163,11 @@
   "store_failed_desc": "Impossible de créer le rapport.",
   "store_started": "Création du rapport",
   "store_started_desc": "Votre rapport est en cours de création. Cela peut prendre une minute.",
-  "store_start_failed_desc": "Impossible de lancer la création du rapport. Veuillez réessayer."
+  "store_start_failed_desc": "Impossible de lancer la création du rapport. Veuillez réessayer.",
+  "total_calories": "Calories totales",
+  "avg_protein": "Protéines moy.",
+  "avg_carbs": "Glucides moy.",
+  "avg_fat": "Lipides moy.",
+  "data_cutoff_note": "Comprend les activités reçues jusqu’au {time}. Les suivantes ne figurent pas dans ce rapport.",
+  "records_changed_note": "Certains des enregistrements ci-dessous ont été modifiés après la rédaction de ce rapport. L’analyse peut ne plus leur correspondre."
 }

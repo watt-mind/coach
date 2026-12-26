@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "El resultado no se guardó porque se basaba en una versión anterior del entrenamiento.",
   "detail_garmin_no_exercises": "Los entrenamientos con una lista de ejercicios no se pueden enviar a Garmin.",
   "modal_undo_done": "Marcar como no hecho",
-  "modal_undo_done_failed": "No se pudo marcar el entrenamiento como no hecho"
+  "modal_undo_done_failed": "No se pudo marcar el entrenamiento como no hecho",
+  "generated_objective": "Objetivo",
+  "generated_cues": "Claves de ejecución",
+  "generated_reasoning": "Razonamiento"
 }

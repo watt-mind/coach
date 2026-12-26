@@ -163,5 +163,11 @@
   "store_failed_desc": "Der Bericht konnte nicht erstellt werden.",
   "store_started": "Bericht wird erstellt",
   "store_started_desc": "Dein Bericht wird erstellt. Das kann eine Minute dauern.",
-  "store_start_failed_desc": "Die Erstellung des Berichts konnte nicht gestartet werden. Bitte versuche es erneut."
+  "store_start_failed_desc": "Die Erstellung des Berichts konnte nicht gestartet werden. Bitte versuche es erneut.",
+  "total_calories": "Kalorien gesamt",
+  "avg_protein": "Ø Protein",
+  "avg_carbs": "Ø Kohlenhydrate",
+  "avg_fat": "Ø Fett",
+  "data_cutoff_note": "Enthält Aktivitäten, die bis {time} eingegangen sind. Spätere sind nicht in diesem Bericht.",
+  "records_changed_note": "Einige der Einträge unten wurden geändert, nachdem dieser Bericht geschrieben wurde. Die Analyse passt möglicherweise nicht mehr dazu."
 }

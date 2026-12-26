@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "Das Ergebnis wurde nicht gespeichert, weil es auf einer älteren Version des Workouts beruhte.",
   "detail_garmin_no_exercises": "Workouts mit einer Übungsliste können nicht an Garmin gesendet werden.",
   "modal_undo_done": "Als nicht erledigt markieren",
-  "modal_undo_done_failed": "Workout konnte nicht als nicht erledigt markiert werden"
+  "modal_undo_done_failed": "Workout konnte nicht als nicht erledigt markiert werden",
+  "generated_objective": "Ziel",
+  "generated_cues": "Hinweise zur Ausführung",
+  "generated_reasoning": "Begründung"
 }

@@ -163,5 +163,11 @@
   "store_failed_desc": "无法生成报告。",
   "store_started": "正在生成报告",
   "store_started_desc": "正在生成你的报告，可能需要一分钟。",
-  "store_start_failed_desc": "无法开始生成报告，请重试。"
+  "store_start_failed_desc": "无法开始生成报告，请重试。",
+  "total_calories": "总热量",
+  "avg_protein": "平均蛋白质",
+  "avg_carbs": "平均碳水",
+  "avg_fat": "平均脂肪",
+  "data_cutoff_note": "包含截至 {time} 收到的活动。之后的活动不在本报告中。",
+  "records_changed_note": "下方部分记录在本报告生成后已被修改，分析内容可能与之不一致。"
 }

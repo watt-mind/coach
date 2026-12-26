@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "Le résultat n’a pas été enregistré, car il reposait sur une ancienne version de la séance.",
   "detail_garmin_no_exercises": "Les séances composées d’une liste d’exercices ne peuvent pas être envoyées à Garmin.",
   "modal_undo_done": "Marquer comme non fait",
-  "modal_undo_done_failed": "Impossible de marquer la séance comme non faite"
+  "modal_undo_done_failed": "Impossible de marquer la séance comme non faite",
+  "generated_objective": "Objectif",
+  "generated_cues": "Consignes d’exécution",
+  "generated_reasoning": "Justification"
 }
