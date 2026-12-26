@@ -4526,6 +4526,19 @@ describe('target comparisons in recorded units', () => {
       score({ power }, { average_watts: 221 }, { ftp: 250, powerZones }).workIntervalHitRate
     ).toBe(0)
   })
+  it.each([
+    [{ heartRate: { value: 118, units: 'HR' } }, { average_heartrate: 118 }],
+    [
+      { type: 'Rest', hr: { range: { start: 110, end: 125 }, units: 'LTHR' } },
+      { type: 'RECOVERY', average_heartrate: 124 }
+    ],
+    [{ pace: { value: 3.6, units: 'Pace' } }, { average_speed: 3.6 }],
+    [{ pace: { value: 3.6 } }, { average_speed: 3.6 }]
+  ])('scores legacy absolute targets in %j', (target, actual) => {
+    const result = score(target, actual, { lthr: 165, maxHr: 190, thresholdPace: 4 })
+    expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
+    expect(result.targetOvershootPct).toBeNull()
+  })
   it('keeps the normal pace tolerance for a single speed stored as equal bounds', () => {
     const result = score(
       { pace: { units: 'm/s', range: { start: 4, end: 4 } } },

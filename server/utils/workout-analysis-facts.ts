@@ -1,5 +1,5 @@
 import { paceToMps } from '../../shared/structured-workout-contract'
-import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
   calculateStabilityMetrics,
@@ -1649,7 +1649,7 @@ function getTargetValue(target: any): number | null {
 
 function hasPlannedMetricTarget(step: any, metric: PlannedStepMetric) {
   if (metric === 'rpe') return typeof step?.rpe === 'number'
-  const target = step?.[metric]
+  const target = metric === 'heartRate' ? step?.heartRate || step?.hr : step?.[metric]
   return Boolean(target && (typeof target.value === 'number' || target.range))
 }
 
@@ -1703,7 +1703,9 @@ function resolvePlannedStepMetric(
 }
 
 function plannedMetricTarget(step: any, metric: FlattenedPlannedStep['metric']) {
-  return metric === 'heartRate' ? step.heartRate || step.hr : metric ? step[metric] : null
+  if (metric === 'heartRate')
+    return withPlausibleHeartRateUnit(step.heartRate || step.hr, step.type)
+  return metric ? step[metric] : null
 }
 
 function getPlannedStepIntensity(
@@ -1711,10 +1713,8 @@ function getPlannedStepIntensity(
   metric: FlattenedPlannedStep['metric'],
   refs: AnalysisRefs
 ): number | null {
-  if (metric === 'power') return toIntensityFactorFromTarget(step.power, 'power', refs)
-  if (metric === 'pace') return toIntensityFactorFromTarget(step.pace, 'pace', refs)
-  if (metric === 'heartRate') {
-    return toIntensityFactorFromTarget(step.heartRate || step.hr, 'heartRate', refs)
+  if (metric === 'power' || metric === 'pace' || metric === 'heartRate') {
+    return toIntensityFactorFromTarget(plannedMetricTarget(step, metric), metric, refs)
   }
   if (metric === 'rpe' && typeof step.rpe === 'number') return clamp(step.rpe / 10, 0.3, 1.5)
   return null
@@ -1985,7 +1985,7 @@ function toDetectionPlannedSteps(
       duration: Number(step.duration || step.durationSeconds || step.duration_s || 0) || undefined,
       type: types[index],
       power: step.power,
-      heartRate: step.heartRate || step.hr,
+      heartRate: plannedMetricTarget(step, 'heartRate'),
       pace: step.pace,
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence)
@@ -2022,6 +2022,10 @@ function resolveComparableTargetBounds(
   return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
 }
 
+export function isLegacyPaceSpeed(value: number, units: string | null): boolean {
+  return (!units || units.toLowerCase() === 'pace') && value > 1.5 && value < 8
+}
+
 function resolveComparableTargetValue(
   planned: FlattenedPlannedStep,
   refs: AnalysisRefs,
@@ -2042,6 +2046,7 @@ function resolveComparableTargetValue(
     return reference > 0 ? share * reference : null
   }
   if (metric === 'pace') {
+    if (isLegacyPaceSpeed(value, units)) return value
     const absolute = paceToMps(value, units)
     if (absolute !== null) return absolute
     if (
