@@ -5,6 +5,7 @@ import {
 } from '../../../../../server/utils/repositories/analyticsRepository'
 
 const db = vi.hoisted(() => ({
+  user: { findMany: vi.fn(async () => [{ timezone: 'UTC' }]) },
   athleteGroup: { findUnique: vi.fn() },
   coachingRelationship: { findMany: vi.fn() },
   teamMember: { findMany: vi.fn() }
@@ -93,7 +94,8 @@ describe('private group analytics access', () => {
     const before = await analyticsRepository.query('coach', options(source))
     records.push({ userId: 'disconnected', value: 1000 })
     expect(await analyticsRepository.query('coach', options(source))).toEqual(before)
-    expect(before.datasets[0]?.data).toEqual([10])
+    // Every other day of the year is there without data.
+    expect(before.datasets[0]?.data.filter(Boolean)).toEqual([10])
     expect(aggregate).toHaveBeenLastCalledWith('coach', ['athlete'], options(source))
   })
 

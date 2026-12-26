@@ -72,3 +72,19 @@ it('picks a range of the workout only when the athlete zooms', async () => {
   expect(picked).toHaveBeenCalledTimes(1)
   off()
 })
+
+it('reads the value of a horizontal bar from its length', async () => {
+  mount(ChartRenderer, {
+    props: {
+      data: { labels: ['Ride', 'Run'], datasets: [{ label: 'Hours', data: [12.5, 3] }] },
+      config: {},
+      axisUnits: { x: 'h', y: '', y1: '' },
+      visualType: 'horizontalBar'
+    }
+  })
+  await flushPromises()
+
+  const { label } = chart.options.plugins.tooltip.callbacks
+  expect(label({ dataset: { label: 'Hours' }, parsed: { x: 12.5, y: 0 } })).toBe('Hours: 12.5 h')
+  expect(chart.options.interaction.axis).toBe('y')
+})
