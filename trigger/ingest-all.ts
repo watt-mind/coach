@@ -88,7 +88,8 @@ export const ingestAllTask = task({
       const taskPayload = {
         userId,
         startDate: providerStartDate.toISOString(),
-        endDate: providerEndDate
+        endDate: providerEndDate,
+        partOfSyncAll: true
       }
 
       switch (integration.provider) {

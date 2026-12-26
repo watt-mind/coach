@@ -66,6 +66,19 @@ describe('ingestGarminTask (CW-90 recovery-only guards)', () => {
     expect(runIngestGarmin).toHaveBeenCalledTimes(1)
   })
 
+  it('names its counts like the other sync tasks', async () => {
+    integrationFindUnique.mockResolvedValue(null)
+    runIngestGarmin.mockResolvedValue({
+      success: true,
+      counts: { dailies: 1, sleeps: 2, hrv: 0, bodyComps: 0, userMetrics: 0, activities: 3 }
+    })
+
+    const { ingestGarminTask } = await import('../../../trigger/ingest-garmin')
+    const result = await (ingestGarminTask as any).run({ userId: 'user-1' })
+
+    expect(result.counts).toMatchObject({ workouts: 3, wellness: 1, sleep: 2 })
+  })
+
   it('proceeds when there is no prior successful sync', async () => {
     integrationFindUnique.mockResolvedValue(null)
     runIngestGarmin.mockResolvedValue({ success: true, counts: {} })
