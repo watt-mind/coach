@@ -1544,7 +1544,7 @@ describe('thresholdDetectionService', () => {
 
       expect(create).toHaveBeenCalledWith(
         ...['user-1', 'workout-1', 'MAX_HR', 180, 185],
-        ...Array(7).fill(expect.toSatisfy(() => true))
+        ...Array(8).fill(expect.toSatisfy(() => true))
       )
       create.mockRestore()
       expect(createUserNotification).toHaveBeenCalledTimes(notifications)
@@ -1657,6 +1657,87 @@ describe('thresholdDetectionService', () => {
         expect(prisma.recommendation.create).toHaveBeenCalledTimes(1)
       }
     })
+  })
+
+  describe('repeated and outdated detections (CW-1482)', () => {
+    const profile = { id: 'ride', name: 'Ride', isDefault: true, types: ['Ride'], ftp: 200 }
+    const time = Array.from({ length: 1500 }, (_, i) => i)
+    const detect = (watts = 250) =>
+      thresholdDetectionService.detectThresholdIncreases({
+        id: 'ride-1',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2026-03-01T06:00:00Z'),
+        durationSec: 3600,
+        user: {},
+        streams: { time, watts: time.map(() => watts) }
+      })
+
+    beforeEach(() => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({ type: 'Ride' } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
+    })
+
+    it('keeps the version of an unchanged recommendation and sends nothing again', async () => {
+      await detect()
+      const { data } = vi.mocked(prisma.recommendation.create).mock.calls[0]![0]
+      const stored = { id: 'open', ...JSON.parse(JSON.stringify(data)) }
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([stored])
+      vi.mocked(createUserNotification).mockClear()
+      vi.mocked(queueThresholdUpdateEmail).mockClear()
+
+      await detect()
+      expect(prisma.recommendation.updateMany).not.toHaveBeenCalled()
+      expect(createUserNotification).not.toHaveBeenCalled()
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+
+      await detect(260)
+      expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(1)
+      expect(createUserNotification).toHaveBeenCalledTimes(1)
+    })
+
+    it('drops a value when the workout got another sport after it was read', async () => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({ type: 'Run' } as any)
+
+      await detect()
+
+      expect(recommendedMetrics()).toEqual([])
+      expect(loggedMetrics()).toEqual([])
+      expect(createUserNotification).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each([
+    ['Ride', false],
+    ['Cycling', false],
+    ['indoor_cycling', false],
+    ['MTB', false],
+    ['Handcycle', true],
+    ['Rowing', true]
+  ])('finds an LTHR in 35 minutes of %s: %s (CW-1482)', async (type, detected) => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      id: 'default',
+      isDefault: true,
+      lthr: 150,
+      maxHr: 200
+    } as any)
+    const time = Array.from({ length: 2100 }, (_, second) => second)
+
+    const results = await thresholdDetectionService.detectThresholdIncreases(
+      {
+        id: 'w',
+        userId: 'user-1',
+        type,
+        durationSec: 2100,
+        user: {},
+        streams: { time, heartrate: time.map(() => 175) }
+      },
+      { dryRun: true }
+    )
+
+    expect(results?.lthr).toMatchObject({ new: 166, detected })
   })
 
   describe('analyzing an old workout again (CW-1455)', () => {

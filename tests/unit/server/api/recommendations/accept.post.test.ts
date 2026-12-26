@@ -36,6 +36,7 @@ vi.mock('../../../../../server/utils/db', () => {
     user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
     trainingAvailability: { findFirst: vi.fn(async () => null) },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     activityRecommendation: {
       findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),

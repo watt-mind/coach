@@ -6,6 +6,7 @@ import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { RACE_CATEGORIES } from './planned-sessions'
 import { runSerializable } from './serializable-transaction'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 import { formatDateUTC, formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
 import {
@@ -404,6 +405,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
 
   const legIds = newLegs.map(({ id }) => id)
   const linked = await runSerializable(async (tx) => {
+    await lockUser(tx, workout.userId)
     const free = {
       id: { in: legIds },
       userId: workout.userId,
@@ -469,6 +471,7 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
   // Two simultaneous imports can both see a completed plan without a recording.
   // On a conflict, retry the availability checks with a fresh snapshot.
   const linked = await runSerializable(async (tx) => {
+    await lockUser(tx, workout.userId)
     const currentWorkout = await tx.workout.findFirst({
       where: {
         id: workout.id,
@@ -561,6 +564,7 @@ export async function linkWorkoutToPairedPlannedWorkout(
   plannedWorkoutId: string
 ) {
   const linkedId = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     if (await hasUnlinkedCopy(tx, userId, workoutId)) return null
 
     const plan = await tx.plannedWorkout.findUnique({
@@ -602,7 +606,7 @@ export async function linkWorkoutToPairedPlannedWorkout(
       await resetPlanWithoutActivities(tx, current?.plannedWorkoutId)
     }
     return targetId
-  })
+  }, USER_LOCK_TRANSACTION)
 
   if (linkedId) await publishLinkEvents(userId, linkedId, plannedWorkoutId)
 }
@@ -664,8 +668,9 @@ export async function findVisibleWorkout(tx: Prisma.TransactionClient, workout: 
 
 /**
  * Links an activity by hand and completes its planned workout. The one it was linked to before is
- * planned again when no other activity completes it. Call it in a serializable transaction, with
- * the activity as that transaction read it, so that overlapping links cannot miss each other.
+ * planned again when no other activity completes it. Call it in a serializable transaction that
+ * called `lockUser` first, with the activity as that transaction read it, so that overlapping links
+ * cannot miss each other.
  */
 export async function linkWorkoutToPlannedWorkout(
   tx: Prisma.TransactionClient,
@@ -711,8 +716,8 @@ export async function linkWorkoutToPlannedWorkout(
 
 /**
  * Takes an activity off its plan, keeps automatic matching from linking it again, and plans the
- * session again when no other activity completes it. Call it in a transaction that locked the
- * activity. Returns the activities that lost the link.
+ * session again when no other activity completes it. Call it in a transaction that called
+ * `lockUser` first and locked the activity. Returns the activities that lost the link.
  */
 export async function unlinkFromPlan(
   tx: Prisma.TransactionClient,
@@ -748,8 +753,8 @@ export async function unlinkFromPlan(
 /**
  * After the athlete moved an activity from `from` to another day: it no longer completes the plan
  * of its old day. A link that was across days before stays, and so does the leg of a race that went
- * on after midnight. Call it in the transaction that saves the new date. Returns the plan that lost
- * the activity, for `publishLinkEvents` after the commit.
+ * on after midnight. Call it in the transaction that saves the new date, which has to call `lockUser`
+ * first. Returns the plan that lost the activity, for `publishLinkEvents` after the commit.
  */
 export async function unlinkMovedWorkout(
   tx: Prisma.TransactionClient,
