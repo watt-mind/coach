@@ -36,8 +36,12 @@ describe('download power units', () => {
         const original = structuredClone(workout)
         const zwo = WorkoutConverter.toZWO(workout)
         expect(zwo).toContain(range ? 'PowerLow="0.4" PowerHigh="0.8"' : 'Power="0.8"')
-        expect(WorkoutConverter.toMRC(workout)).toContain(`0.00\t${range ? 40 : 80}\r\n1.00\t80`)
-        expect(WorkoutConverter.toERG(workout)).toContain(`0.00\t${range ? 100 : 200}\r\n1.00\t200`)
+        // A range that is no ramp is held at its middle: ERG and MRC can only draw lines.
+        const [first, last] = ramp ? [40, 80] : range ? [60, 60] : [80, 80]
+        expect(WorkoutConverter.toMRC(workout)).toContain(`0.00\t${first}\r\n1.00\t${last}`)
+        expect(WorkoutConverter.toERG(workout)).toContain(
+          `0.00\t${first * 2.5}\r\n1.00\t${last * 2.5}`
+        )
         WorkoutConverter.toFIT(workout)
         expect(messages.find((m) => m.name === 'workout_step')?.data).toMatchObject({
           custom_target_value_low: range ? 1100 : 1190,
@@ -108,7 +112,7 @@ describe('download power units', () => {
       description: '',
       steps: [{ type: 'Active' as const, durationSeconds: 60, power: { value: 200, units: 'w' } }]
     }
-    expect(WorkoutConverter.toZWO(workout)).toContain('<FreeRide Duration="60"')
+    expect(() => WorkoutConverter.toZWO(workout)).toThrow('Set your FTP')
     expect(() => WorkoutConverter.toMRC(workout)).toThrow('Set your FTP')
     expect(WorkoutConverter.toERG(workout)).toContain('0.00\t200')
   })
@@ -292,5 +296,32 @@ describe('download power units', () => {
     expect(fitSteps({ ftp: 250, sportSettings: { powerZones }, steps })).toMatchObject([
       { custom_target_value_low: 1376, custom_target_value_high: 1451 }
     ])
+  })
+
+  it('writes a relative target as a share of the FTP in FIT when there is no FTP', () => {
+    const step = (power: object) => ({ type: 'Active', durationSeconds: 60, power })
+    expect(
+      fitSteps({
+        steps: [
+          step({ value: 0.8, units: '%' }),
+          step({ range: { start: 60, end: 80 }, units: '%' }),
+          step({ value: 0, units: '%' })
+        ]
+      })
+    ).toMatchObject([
+      { target_type: 'power', custom_target_value_low: 78, custom_target_value_high: 82 },
+      { target_type: 'power', custom_target_value_low: 60, custom_target_value_high: 80 },
+      { custom_target_value_low: 0, custom_target_value_high: 0 }
+    ])
+  })
+
+  it.each([
+    ['Walk', 'walking'],
+    ['Hike', 'hiking'],
+    ['Run', 'running'],
+    ['Run/Walk', 'running']
+  ])('gives a %s the FIT sport %s', (type, sport) => {
+    fitSteps({ type, steps: [{ type: 'Active', durationSeconds: 60 }] })
+    expect(messages.find((m) => m.name === 'workout')?.data.sport).toBe(sport)
   })
 })

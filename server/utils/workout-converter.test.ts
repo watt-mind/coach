@@ -957,8 +957,8 @@ describe('WorkoutConverter', () => {
       const mrc = WorkoutConverter.toMRC(workout as any)
       expect(mrc).toContain('0.00\t90\r\n')
       expect(mrc).toContain('5.00\t120\r\n')
-      expect(mrc).toContain('10.00\t85\r\n')
-      expect(mrc).toContain('15.00\t105\r\n')
+      // A steady range is held at its middle.
+      expect(mrc).toContain('10.00\t95\r\n15.00\t95\r\n')
       expect(mrc).toContain('20.00\t150\r\n')
       expect(mrc).toContain('25.00\t80\r\n')
       expect(mrc).not.toContain('\t9000')

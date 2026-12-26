@@ -186,3 +186,26 @@ describe('rests at the wall', () => {
     expect(steps[0]).toHaveProperty('restSeconds', 15)
   })
 })
+
+describe('a ride that mixes power and heart rate', () => {
+  const power = { value: 0.6, units: '%' }
+  const heartRate = { value: 140, units: 'bpm' }
+  const steps = [
+    { type: 'Warmup', name: 'Warm', durationSeconds: 300, power },
+    { type: 'Active', name: 'Aerobic', durationSeconds: 1200, heartRate }
+  ]
+
+  it.each(['zwo', 'rouvy'] as const)('names the heart rate step that %s cannot hold', (dest) => {
+    expect(() => send(dest, 'Ride', { steps })).toThrow(/The step "Aerobic" has a heart rate/)
+  })
+
+  it('writes it to FIT, and to ZWO when the step has a power too', () => {
+    expect(() => send('fit', 'Ride', { steps })).not.toThrow()
+    expect(() => send('zwo', 'Ride', { steps: [{ ...steps[1], power }] })).not.toThrow()
+    expect(() =>
+      send('zwo', 'Ride', {
+        steps: [{ reps: 2, power, steps: [{ type: 'Active', durationSeconds: 60, heartRate }] }]
+      })
+    ).not.toThrow()
+  })
+})
