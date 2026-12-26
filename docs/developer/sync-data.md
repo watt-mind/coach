@@ -102,6 +102,8 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 ## 3. Nutrition & Fueling
 
+Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay returns the stored day without adding the item again. Omitting the ID keeps the existing upload behavior.
+
 Nutrition sync is critical for our **Metabolic Wave** engine. We use exact timestamps to calculate glycogen availability for future workouts.
 
 - **Endpoint:** `POST /api/nutrition`
@@ -129,6 +131,7 @@ Instead of categorizing items into "Breakfast" or "Dinner," send a flat list of 
 | Field            | Type       | Description                                                     |
 | :--------------- | :--------- | :-------------------------------------------------------------- |
 | `name`           | **String** | (Optional) Name of the food/meal. Defaults to `Unknown item`.   |
+| `id`             | **String** | Optional UUID for retrying this item on the same athlete day.   |
 | `logged_at`      | **String** | **Required.** ISO 8601 timestamp of consumption.                |
 | `calories`       | **Number** | Energy content in kcal.                                         |
 | `carbs`          | **Number** | Carbohydrates in grams.                                         |

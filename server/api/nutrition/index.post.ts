@@ -20,6 +20,11 @@ import {
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 
 const foodItemSchema = z.object({
+  id: z
+    .string()
+    .uuid()
+    .transform((id) => id.toLowerCase())
+    .optional(),
   name: z.string().optional(),
   calories: z.number().optional(),
   carbs: z.number().optional(),
@@ -86,6 +91,7 @@ defineRouteMeta({
             type: 'object',
             required: ['logged_at'],
             properties: {
+              id: { type: 'string', format: 'uuid' },
               name: {
                 type: 'string',
                 description: 'Optional item name. Defaults to "Unknown item".'
@@ -182,7 +188,10 @@ export default defineEventHandler(async (event) => {
   // Source attribution
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
+  const clientIds = new Set<string>()
   for (const item of items) {
+    if (item.id && clientIds.has(item.id)) continue
+    if (item.id) clientIds.add(item.id)
     const itemDate = new Date(item.logged_at)
     // Use formatUserTime to get HH and mm in user's timezone
     const localTimeStr = formatUserTime(itemDate, timezone, 'H:m')
@@ -193,7 +202,7 @@ export default defineEventHandler(async (event) => {
     const enrichedItem = {
       ...item,
       name: item.name?.trim() || 'Unknown item',
-      id: crypto.randomUUID(),
+      id: item.id ?? crypto.randomUUID(),
       source,
       absorptionType: item.absorptionType || 'BALANCED'
     }
@@ -219,22 +228,33 @@ export default defineEventHandler(async (event) => {
     mealGroups[bestBucket].push(enrichedItem)
   }
 
+  const append = event.context.authType === 'oauth' || clientIds.size > 0
   // IDs and buckets are fixed above; each retry merges against a fresh committed day.
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
 
-    // OAuth / companion clients often POST one item at a time. Append for oauth so
-    // incremental quick-logs do not wipe prior same-source items. Session/API-key
-    // uploads still replace-by-source within meals that include incoming items.
-    // Buckets with no incoming items are left untouched (avoids clearing other meals).
+    const storedIds = new Set<string>()
+    if (existing && clientIds.size) {
+      for (const meal of [existing.breakfast, existing.lunch, existing.dinner, existing.snacks]) {
+        if (Array.isArray(meal))
+          for (const entry of meal) {
+            if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string')
+              storedIds.add(entry.id)
+          }
+      }
+      if (items.every((item) => item.id && storedIds.has(item.id)))
+        return { success: true, data: existing }
+    }
+    // Identified items are incremental logs. Unidentified session/API-key uploads
+    // retain the replace-by-source behavior for the meals they supply.
     const mergeMeal = (mealKey: 'breakfast' | 'lunch' | 'dinner' | 'snacks') => {
       const existingItems = ((existing as any)?.[mealKey] as any[]) || []
-      const incoming = (mealGroups[mealKey] as any[]) || []
+      const incoming = (mealGroups[mealKey] as any[]).filter((item) => !storedIds.has(item.id))
       if (incoming.length === 0) {
         return existingItems
       }
-      if (event.context.authType === 'oauth') {
+      if (append) {
         return [...existingItems, ...incoming]
       }
       const kept = existingItems.filter((item) => item?.source !== source)
@@ -255,10 +275,9 @@ export default defineEventHandler(async (event) => {
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of
     // daily totals). A replacing upload counts the items of the merged day.
-    const mergedTotals: Record<string, any> =
-      event.context.authType === 'oauth'
-        ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
-        : recalculateNutritionTotals(finalData)
+    const mergedTotals: Record<string, any> = append
+      ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
+      : recalculateNutritionTotals(finalData)
     mergedTotals.calories = Math.round(mergedTotals.calories)
 
     // Without new items the food of the day stays as it is, and so do its stored totals, which can
