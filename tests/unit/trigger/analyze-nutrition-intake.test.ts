@@ -67,7 +67,8 @@ describe('nutrition analysis and the intake it describes', () => {
     await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.toMatchObject({
       reason: 'SUPERSEDED'
     })
-    expect(mocks.updateAnalysis).not.toHaveBeenCalled()
+    expect(mocks.updateAnalysis).toHaveBeenCalledTimes(1)
+    expect(mocks.updateAnalysis.mock.calls[0]![2]).toEqual({ aiAnalysisStatus: 'PROCESSING' })
   })
 
   it('keeps the earlier analysis when the answer is empty', async () => {
@@ -79,9 +80,23 @@ describe('nutrition analysis and the intake it describes', () => {
     }
   })
 
+  it('does not count plain water as a meal', async () => {
+    const water = { name: 'Water', entryType: 'HYDRATION', water_ml: 500, calories: 0 }
+    const promptWith = async (snacks: unknown[]) => {
+      mocks.row.snacks = snacks
+      await runAnalyzeNutrition({ nutritionId: 'n1' })
+      return mocks.generate.mock.lastCall![0]
+    }
+
+    expect(await promptWith([water])).toContain('No meal data logged')
+    expect(await promptWith([water, { ...water, name: 'Sports drink', carbs: 30 }])).toContain(
+      '**Total Meals Logged**: 1 meals with 1 food items'
+    )
+  })
+
   it('does not save over an entry that was reset meanwhile', async () => {
     await runAnalyzeNutrition({ nutritionId: 'n1' })
 
-    expect(mocks.updateAnalysis.mock.calls[0]![1]).not.toContain('NOT_STARTED')
+    expect(mocks.updateAnalysis.mock.lastCall![1]).not.toContain('NOT_STARTED')
   })
 })

@@ -1,11 +1,13 @@
 import { NoObjectGeneratedError } from 'ai'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   athleteProfileSchema,
   runGenerateAthleteProfile
 } from '../../../trigger/generate-athlete-profile'
+import { checkQuota } from '../../../server/utils/quotas/engine'
 import { getUserTimezone } from '../../../server/utils/date'
 import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
+import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../../../server/utils/repositories/wellnessRepository'
 import { generateTrainingContext } from '../../../server/utils/training-metrics'
 import { getCheckinHistoryContext } from '../../../server/utils/services/checkin-service'
@@ -13,6 +15,8 @@ import { getCheckinHistoryContext } from '../../../server/utils/services/checkin
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   reportUpdate: vi.fn(),
+  reportUpdateMany: vi.fn(async () => ({ count: 1 })),
+  usages: [] as any[],
   reportDelete: vi.fn(),
   findUser: vi.fn(async (): Promise<any> => ({ id: 'user-1' })),
   userUpdate: vi.fn()
@@ -32,11 +36,18 @@ vi.mock('../../../server/utils/db', () => {
       createdAt: new Date('2026-03-10T08:00:00Z')
     })),
     update: mocks.reportUpdate,
+    updateMany: mocks.reportUpdateMany,
     deleteMany: mocks.reportDelete
   }
   return {
     prisma: {
+      $queryRaw: vi.fn(async () => []),
       report,
+      llmUsage: {
+        findMany: vi.fn(async () => mocks.usages.filter((usage) => usage.counted)),
+        count: vi.fn(async () => 0),
+        updateMany: vi.fn(async ({ data }) => Object.assign(mocks.usages[0], data))
+      },
       user: { findUnique: mocks.findUser, updateMany: mocks.userUpdate },
       plannedWorkout: empty,
       activityRecommendation: empty,
@@ -125,6 +136,34 @@ describe('athlete profile generation retry (CW-1052)', () => {
     expect(prompt).toContain('use only "Lex"')
   })
 
+  it('leaves out the conclusions of an outdated workout analysis', async () => {
+    const workout = { date: new Date(), type: 'Ride', durationSec: 3600 }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      {
+        ...workout,
+        id: 'w1',
+        aiAnalysisStatus: 'OUTDATED',
+        aiAnalysisJson: { executive_summary: 'A 2 hour ride' }
+      },
+      {
+        ...workout,
+        id: 'w2',
+        aiAnalysisStatus: 'COMPLETED',
+        aiAnalysisJson: { executive_summary: 'A calm hour' }
+      }
+    ] as any)
+    mocks.generate.mockResolvedValueOnce({ athlete_scores: {} })
+
+    await run()
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('A calm hour')
+    expect(prompt).not.toContain('A 2 hour ride')
+    expect(vi.mocked(workoutRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
+      aiAnalysisStatus: true
+    })
+  })
+
   it('reads check-ins up to the local day of the athlete (CW-1361)', async () => {
     vi.useFakeTimers({ now: new Date('2026-03-10T20:00:00Z'), toFake: ['Date'] })
     vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
@@ -165,6 +204,47 @@ describe('athlete profile generation retry (CW-1052)', () => {
 
     expect(mocks.generate).toHaveBeenCalledTimes(1)
     expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
+  })
+})
+
+describe('athlete profile of a job whose worker died', () => {
+  const restart = () =>
+    runGenerateAthleteProfile(
+      { userId: 'user-1', reportId: 'report-1' },
+      { attemptNumber: 1, maxAttempts: 3, isRestart: true }
+    )
+
+  beforeEach(() => {
+    mocks.generate.mockReset().mockResolvedValue({ athlete_scores: {} })
+    mocks.reportUpdate.mockReset()
+    mocks.usages = [
+      { id: 'usage-1', userId: 'user-1', operation: 'athlete_profile_generation', counted: true }
+    ]
+    // One profile a day
+    vi.mocked(checkQuota).mockImplementation(async () => {
+      if (mocks.usages.some((usage) => usage.counted)) {
+        throw Object.assign(new Error('quota'), { statusCode: 429 })
+      }
+      return {} as any
+    })
+  })
+  afterEach(() => {
+    mocks.usages = []
+    vi.mocked(checkQuota).mockReset()
+  })
+
+  it('leaves a finished profile as it is', async () => {
+    mocks.reportUpdateMany.mockResolvedValueOnce({ count: 0 })
+
+    await expect(restart()).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(mocks.reportUpdate).not.toHaveBeenCalled()
+  })
+
+  it('is not refused for what the dead attempt used', async () => {
+    await expect(restart()).resolves.toMatchObject({ success: true })
+
+    expect(statuses()).toEqual(['COMPLETED'])
   })
 })
 
@@ -269,6 +349,20 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     await run()
 
     expect(mocks.generate.mock.calls[0]![0]).toContain('Average Recovery: 90% (1 day with a score)')
+  })
+
+  it('takes only the weekly plan that holds today', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z'), toFake: ['Date'] })
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockClear()
+
+    await run().finally(() => vi.useRealTimers())
+
+    const today = new Date('2026-12-26T00:00:00Z')
+    expect(vi.mocked(prisma.weeklyTrainingPlan.findFirst).mock.calls[0]![0]!.where).toMatchObject({
+      weekStartDate: { lte: today },
+      weekEndDate: { gte: today }
+    })
   })
 
   it('covers 30 days with today included', async () => {

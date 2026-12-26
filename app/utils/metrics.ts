@@ -112,6 +112,18 @@ export function formatDistance(meters: number | null | undefined, units: string)
 }
 
 /**
+ * Wellness skin temperature is the sensor reading (WHOOP, Ultrahuman) or the change from the
+ * athlete's baseline (Oura, manual entry). The size tells them apart: skin is never below 15°C,
+ * and a change never reaches it. A change converts without the 32 degree offset.
+ */
+export function formatSkinTemperature(celsius: number, units: string): string {
+  if (Math.abs(celsius) >= 15) return formatTemperature(celsius, units)
+  const isFahrenheit = units === 'Fahrenheit'
+  const change = isFahrenheit ? (celsius * 9) / 5 : celsius
+  return `${change > 0 ? '+' : ''}${formatNumber(change, 1)}${isFahrenheit ? '°F' : '°C'}`
+}
+
+/**
  * Convert Celsius to Fahrenheit
  */
 export function formatTemperature(celsius: number | null | undefined, units: string): string {

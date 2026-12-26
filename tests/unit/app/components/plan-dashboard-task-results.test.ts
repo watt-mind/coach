@@ -182,3 +182,81 @@ it('shows a week of a new plan before its workouts are loaded (CW-1413)', async 
   })
   expect(wrapper.text()).toContain('No workouts')
 })
+
+describe('a week without sessions, and one with a skipped session (CW-1430)', () => {
+  const session = (id: string, extra = {}) => ({
+    id,
+    date: '2099-03-16T00:00:00Z',
+    type: 'Ride',
+    durationSec: 3600,
+    tss: 50,
+    ...extra
+  })
+  const week = (id: string, extra = {}) => ({
+    id,
+    weekNumber: 1,
+    startDate: '2099-03-16T00:00:00Z',
+    endDate: '2099-03-22T00:00:00Z',
+    volumeTargetMinutes: 60,
+    tssTarget: 50,
+    workouts: [] as unknown[],
+    ...extra
+  })
+  const open = async (weeks: unknown[], request = vi.fn().mockResolvedValue([])) => {
+    vi.stubGlobal('$fetch', request)
+    const block = {
+      id: 'block-1',
+      name: 'Base',
+      type: 'BASE',
+      durationWeeks: weeks.length,
+      startDate: '2099-03-16T00:00:00Z',
+      weeks
+    }
+    const wrapper = await mountSuspended(PlanDashboard, {
+      shallow: true,
+      props: { plan: { id: 'plan-1', blocks: [block] } as any },
+      global: { stubs: { UButton: { template: '<button><slot /></button>' } } }
+    })
+    const vm = wrapper.vm as any
+    vm.selectedBlockId = 'block-1'
+    vm.selectedWeekId = 'empty'
+    await wrapper.vm.$nextTick()
+    request.mockClear()
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)
+    return { wrapper, vm, request, button }
+  }
+  const full = week('full', { workouts: [session('ride')] })
+
+  it('generates only the empty week, not its neighbours', async () => {
+    const { request, button } = await open([full, week('empty')])
+    await button('Generate workouts')!.trigger('click')
+    expect(request.mock.calls).toEqual([
+      [
+        '/api/plans/generate-ai-week',
+        { method: 'POST', body: { blockId: 'block-1', weekId: 'empty' } }
+      ]
+    ])
+  })
+
+  it('sets up a whole phase that was never generated', async () => {
+    const { request, button } = await open([week('other'), week('empty')])
+    expect(button('Generate workouts')).toBeUndefined()
+    await button('Set up this phase')!.trigger('click')
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/plans/generate-block', expect.anything())
+  })
+
+  it('offers no generation for a week with 0 hours', async () => {
+    const off = week('empty', { volumeTargetMinutes: 0, tssTarget: 0 })
+    const { wrapper, vm, button } = await open([full, off])
+    expect(wrapper.text()).toContain('planned with 0 hours')
+    expect(button('Generate workouts')).toBeUndefined()
+    expect(vm.weekMenu[0].map((item: any) => item.label)).not.toContain('Plan with AI')
+  })
+
+  it('leaves a skipped session out of the load of the week', async () => {
+    const workouts = [session('a'), session('b', { completionStatus: 'SKIPPED' })]
+    const { vm } = await open([week('empty', { workouts })])
+    expect(vm.weekTotals).toMatchObject({ tss: 50, seconds: 3600 })
+    expect(vm.weekExcess).toBeNull()
+  })
+})

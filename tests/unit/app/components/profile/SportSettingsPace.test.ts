@@ -133,6 +133,28 @@ it('opens a focused profile with existing power zones on first render', async ()
   expect((wrapper.vm as any).editForm.ftp).toBe(250)
 })
 
+describe('zones while a threshold is edited', () => {
+  const custom = [
+    { name: 'Easy', min: 0, max: 171 },
+    { name: 'Hard', min: 172, max: 400 }
+  ]
+  const profile = { ...run, ftp: 250, powerZones: custom, lthr: 160, maxHr: 185, hrZones: custom }
+
+  it.each([
+    ['power', 'ftp', 'powerZones', 260],
+    ['hr', 'maxHr', 'hrZones', 190]
+  ])('keeps custom %s zones when %s returns to its value', async (type, key, zones, value) => {
+    const { wrapper, vm } = await edit([profile])
+    vm.editForm[key] = value
+    vm.handleThresholdChange(type, 'edit')
+    expect(vm.editForm[zones]).not.toEqual(custom)
+    vm.editForm[key] = (profile as any)[key]
+    vm.handleThresholdChange(type, 'edit')
+    vm.saveEdit(0)
+    expect(saved(wrapper)[0][zones]).toEqual(custom)
+  })
+})
+
 it('names a threshold heart rate above the maximum before it is sent', async () => {
   const { wrapper, vm } = await edit([{ ...run, lthr: 170, maxHr: 190 }])
   vm.editForm.lthr = 195

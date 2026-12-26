@@ -31,8 +31,13 @@ async function requireOwnedGoalIds(
 }
 
 /** An event with an edit that Intervals.icu does not have yet. An import must leave it alone. */
-export function isUnpublishedEvent(event: { syncStatus?: string | null }) {
-  return event.syncStatus === 'PENDING' || event.syncStatus === 'FAILED'
+export function isUnpublishedEvent(event: { syncStatus?: string | null; source?: string | null }) {
+  return (
+    event.syncStatus === 'PENDING' ||
+    event.syncStatus === 'FAILED' ||
+    // Imported races edited without a connection used to be stored like this.
+    (event.syncStatus === 'LOCAL_ONLY' && event.source === 'intervals')
+  )
 }
 
 function isSameValue(stored: unknown, incoming: unknown) {
@@ -156,6 +161,18 @@ export const eventRepository = {
         message:
           'This event was changed in the meantime. Reload the page and make your change again.'
       })
+    })
+  },
+
+  /**
+   * Gives events a new version when their goals change, so that a form with the old goals is
+   * refused. Call it before the goal is written: saving an event locks the two in this order.
+   */
+  async markGoalsChanged(ids: string[], userId: string, tx: Prisma.TransactionClient = prisma) {
+    if (ids.length === 0) return
+    await tx.event.updateMany({
+      where: { id: { in: ids }, userId },
+      data: { updatedAt: new Date() }
     })
   },
 

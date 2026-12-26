@@ -117,3 +117,29 @@ describe('memories that the athlete removed (CW-1411)', () => {
     expect(rows.map((row) => row.status)).toEqual(['ARCHIVED', 'ACTIVE'])
   })
 })
+
+describe('memories that an extraction finds again (CW-1437)', () => {
+  const rule = 'Never schedule runs on Friday'
+
+  it.each(['USER_EXPLICIT', 'MANUAL_UI'] as const)(
+    'only confirms what the athlete saved (%s)',
+    async (source) => {
+      await save(rule, { source, category: 'CONSTRAINT' })
+
+      await save('never schedule runs on friday!', { category: 'TEMPORARY' })
+
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ content: rule, source, category: 'CONSTRAINT' })
+      expect(rows[0].lastConfirmedAt).toBeInstanceOf(Date)
+    }
+  )
+
+  it('does not make an extracted lasting memory temporary', async () => {
+    await save(rule, { category: 'TEMPORARY' })
+    await save(rule, { category: 'CONSTRAINT' })
+    expect(rows[0].category).toBe('CONSTRAINT')
+
+    await save(rule, { category: 'TEMPORARY' })
+    expect(rows[0].category).toBe('CONSTRAINT')
+  })
+})

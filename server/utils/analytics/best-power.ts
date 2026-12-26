@@ -1,5 +1,5 @@
 import { findBestWindows } from '../interval-detection'
-import { replaceImplausiblePower } from '../stream-plausibility'
+import { powerForBestEfforts } from '../stream-plausibility'
 
 /** Best average power for each duration in seconds; 0 when the activity is too short. */
 export function calculateBestPowers(
@@ -9,7 +9,7 @@ export function calculateBestPowers(
 ): number[] {
   if (!Array.isArray(watts) || watts.length === 0) return durations.map(() => 0)
 
-  const plausible = replaceImplausiblePower(watts)
+  const plausible = powerForBestEfforts(watts)
   const regular = regularBestPowers(plausible, time, durations)
   if (regular) return regular
 

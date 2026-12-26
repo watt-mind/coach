@@ -60,3 +60,21 @@ export async function releaseRunUsage(options: {
     console.error('[Quota] Failed to release the usage of a failed run:', error)
   }
 }
+
+/**
+ * An attempt that ends without a report gives back what it took. The next attempt of the report
+ * takes a unit of its own, and until then the unfinished report holds it.
+ */
+export async function releaseReportUsage(reportId: string) {
+  try {
+    const usages = await prisma.llmUsage.findMany({
+      where: { entityType: 'Report', entityId: reportId, success: true, counted: true },
+      select: { id: true, userId: true, operation: true }
+    })
+    for (const { id, userId, operation } of usages) {
+      if (userId) await releaseRunUsage({ userId, operation, usageId: id })
+    }
+  } catch (error) {
+    console.error('[Quota] Failed to release the usage of a failed report:', error)
+  }
+}

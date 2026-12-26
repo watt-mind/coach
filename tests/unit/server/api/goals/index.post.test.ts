@@ -32,8 +32,10 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       findFirst: vi.fn(),
       upsert: vi.fn(),
+      updateMany: vi.fn(),
       create: vi.fn()
-    }
+    },
+    $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
 

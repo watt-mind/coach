@@ -172,3 +172,9 @@ describe('planned workouts for the watch', () => {
     )
   })
 })
+
+describe('virtual skiing on the watch (CW-1435)', () => {
+  it('is not sent as a ride', () => {
+    expect(planned('VirtualSki', null)).toMatchObject({ activity: 'other', indoor: true })
+  })
+})

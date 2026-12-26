@@ -4,8 +4,10 @@ import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import type { AiSettings } from '../../../../../server/utils/ai-user-settings'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { checkQuota } from '../../../../../server/utils/quotas/engine'
 import { prisma } from '../../../../../server/utils/db'
 import {
+  calculatePMCForDateRange,
   getInitialPMCValues,
   calculateProjectedPMC
 } from '../../../../../server/utils/training-stress'
@@ -19,10 +21,14 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma = {
+    $queryRaw: vi.fn(),
+    $transaction: (run: any) => run(prisma),
     report: {
       create: vi.fn(),
+      findMany: async () => [],
       update: vi.fn()
     },
     plannedWorkout: {
@@ -36,10 +42,12 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     }
   }
-}))
+  return { prisma }
+})
 
 vi.mock('../../../../../server/utils/training-stress', () => ({
-  getInitialPMCValues: vi.fn(),
+  calculatePMCForDateRange: vi.fn(async () => []),
+  getInitialPMCValues: vi.fn(async () => ({ ctl: 0, atl: 0 })),
   calculateProjectedPMC: vi.fn()
 }))
 
@@ -78,8 +86,40 @@ describe('analysisTools', () => {
         total_workouts: 2,
         total_tss: 150,
         avg_tss: 75,
-        metrics: expect.any(String)
+        metrics: { start: null, end: null }
       })
+    })
+
+    it('keeps TRIMP apart from TSS and returns the loads it names', async () => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([{ trimp: 80 }, { tss: 50 }] as any)
+      vi.mocked(getInitialPMCValues).mockResolvedValueOnce({ ctl: 40, atl: 50 })
+      vi.mocked(calculatePMCForDateRange).mockResolvedValueOnce([
+        { date: new Date('2023-01-01T00:00:00Z'), ctl: 40.04, atl: 50, tsb: -9.96 },
+        { date: new Date('2023-01-02T00:00:00Z'), ctl: 41, atl: 55, tsb: -14 }
+      ] as any)
+
+      const result = await tools.analyze_training_load.execute!(
+        { start_date: '2023-01-01', end_date: '2023-01-02' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({
+        total_tss: 50,
+        avg_tss: 50,
+        trimp_workouts: 1,
+        total_trimp: 80,
+        metrics: {
+          start: { date: '2023-01-01', ctl: 40, atl: 50, tsb: -10 },
+          end: { date: '2023-01-02', ctl: 41, atl: 55, tsb: -14 }
+        }
+      })
+      expect(calculatePMCForDateRange).toHaveBeenCalledWith(
+        new Date('2023-01-01T00:00:00Z'),
+        new Date('2023-01-02T00:00:00Z'),
+        userId,
+        40,
+        50
+      )
     })
 
     it('should use the athlete local-day boundaries (not raw UTC) when timezone is behind UTC', async () => {
@@ -135,6 +175,20 @@ describe('analysisTools', () => {
         where: { id: 'r1' },
         data: { status: 'FAILED' }
       })
+    })
+
+    it('starts nothing when the allowance is used up', async () => {
+      vi.mocked(checkQuota).mockRejectedValueOnce(new Error('Quota exceeded'))
+
+      await expect(
+        tools.generate_report.execute!(
+          { type: 'WEEKLY_TRAINING' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+      ).rejects.toThrow('Quota exceeded')
+
+      expect(prisma.report.create).not.toHaveBeenCalled()
+      expect(dispatchTask).not.toHaveBeenCalled()
     })
 
     it('covers seven days, today included, in a weekly report', async () => {

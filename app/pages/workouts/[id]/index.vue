@@ -881,7 +881,11 @@
   import { useIntervalFn, useNow } from '@vueuse/core'
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { isAnalysisInProgress, STALE_PROCESSING_MS } from '#shared/analysis-status'
+  import {
+    isAnalysisInProgress,
+    isAnalysisOutdated,
+    STALE_PROCESSING_MS
+  } from '#shared/analysis-status'
   import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import type { TriggerRun } from '~/utils/user-runs-client'
@@ -1165,7 +1169,11 @@
   )
 
   const canPublishSummaryToIntervals = computed(() => {
-    return workout.value?.source === 'intervals' && isAnalyzed.value
+    return (
+      workout.value?.source === 'intervals' &&
+      isAnalyzed.value &&
+      !isAnalysisOutdated(workout.value)
+    )
   })
 
   // Metric modal state
@@ -1358,7 +1366,8 @@
         value: formatCadenceWithUnit(
           toCanonicalCadence(
             workout.value.averageCadence,
-            isRunningCadenceFamily(workout.value.type)
+            isRunningCadenceFamily(workout.value.type),
+            workout.value.source
           ),
           workout.value.type
         )
@@ -2085,7 +2094,8 @@
     unlinkingPlannedWorkout.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}/unlink`, {
-        method: 'POST'
+        method: 'POST',
+        body: { plannedWorkoutId: workout.value.plannedWorkoutId }
       })
 
       toast.add({
@@ -2104,6 +2114,8 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
+      // It is linked to another plan by now
+      if (e?.statusCode === 409) await fetchWorkout()
     } finally {
       unlinkingPlannedWorkout.value = false
     }
@@ -2550,7 +2562,7 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type)),
+        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type), w.source),
         unit: resolveCadenceUnit(w.type)
       },
       energy.kilojoules && {

@@ -32,6 +32,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       upsert: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       create: vi.fn()
     },
     trainingPlan: { findMany: vi.fn().mockResolvedValue([]), update: vi.fn() },
@@ -160,6 +161,21 @@ describe('PATCH /api/goals/:id event IDOR', () => {
       select: { id: true }
     })
     expect(prisma.goal.update).not.toHaveBeenCalled()
+  })
+
+  it('gives only the events a new version whose link changes', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      events: [{ id: 'kept' }, { id: 'removed' }]
+    } as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValue([{ id: 'kept' }, { id: 'added' }] as any)
+    await (
+      await getHandler()
+    )({ context: { params: { id: 'goal-1' } }, body: { eventIds: ['kept', 'added'] } } as any)
+    expect(prisma.event.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: ['removed', 'added'] }, userId: 'attacker-1' },
+      data: { updatedAt: expect.any(Date) }
+    })
   })
 
   it('links owned eventIds after ownership verification', async () => {

@@ -568,3 +568,27 @@ describe('analyzeWellness publication of superseded runs', () => {
     expect(prismaWellnessUpdate).not.toHaveBeenCalled()
   })
 })
+
+describe('analyzeWellness missing measurements', () => {
+  it('calls them N/A instead of null or zero', async () => {
+    vi.clearAllMocks()
+    checkQuotaMock.mockResolvedValue(undefined)
+    prismaWellnessFindUnique.mockResolvedValue({
+      id: 'wellness-1',
+      date: new Date('2026-03-09T00:00:00.000Z'),
+      readiness: 8
+    })
+    historyMock.mockResolvedValueOnce([])
+    generateStructuredAnalysisMock.mockResolvedValue({})
+    const { analyzeWellness } =
+      await import('../../../../../server/utils/services/wellness-analysis')
+
+    await analyzeWellness('wellness-1', 'user-1')
+
+    const prompt = generateStructuredAnalysisMock.mock.calls[0]![0]
+    expect(prompt).not.toMatch(/null|undefined/)
+    expect(prompt).toContain('Recovery Score: N/A')
+    expect(prompt).toContain('Average HRV (rMSSD): N/A')
+    expect(prompt).toContain('Average Sleep: N/A')
+  })
+})

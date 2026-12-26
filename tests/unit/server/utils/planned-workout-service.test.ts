@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       update: vi.fn()
     },
+    event: { findUnique: vi.fn() },
     syncQueue: { updateMany: vi.fn() },
     workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
@@ -346,7 +347,11 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
     vi.mocked(plannedWorkoutRepository.update).mockImplementation(
       async (_id, _user, data, beforeUpdate) => {
-        await beforeUpdate?.({ ...stored, ...atSave }, prisma as any)
+        const plannedWorkout = {
+          ...prisma.plannedWorkout,
+          findUniqueOrThrow: async () => ({ completedWorkouts: [], ...stored, ...atSave })
+        }
+        await beforeUpdate?.({ ...stored, ...atSave }, { ...prisma, plannedWorkout } as any)
         return { ...stored, ...data } as any
       }
     )
@@ -359,6 +364,17 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
   ])('refuses %j before it writes anything', async (body) => {
     await expect(edit(body)).rejects.toMatchObject({ statusCode: 409 })
     expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
+
+  it('refuses another day for a completed workout, but not another time (CW-1430)', async () => {
+    const done = { completedWorkouts: [{ id: 'a1' }] }
+    await expect(edit({ date: '2026-12-29' }, done)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'A completed workout cannot be moved to another day.'
+    })
+    await expect(edit({ date: '2026-12-30', startTime: '09:00' }, done)).resolves.toMatchObject({
+      success: true
+    })
   })
 
   it('refuses a change that another one overtakes before the save', async () => {

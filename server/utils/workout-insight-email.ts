@@ -887,7 +887,11 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     weeklyTssBaseline28d
   )
   const averageCadence =
-    toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type)) || undefined
+    toCanonicalCadence(
+      workout.averageCadence,
+      isRunningCadenceFamily(workout.type),
+      workout.source
+    ) || undefined
   const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
     buildQuickTake({
       sportCategory,

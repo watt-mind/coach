@@ -447,6 +447,18 @@ export async function linkWorkoutToPlannedWorkout(
   })
   await allowAutoLinkForCopies(tx, workout.userId, workout)
   await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
+  // A hidden copy that takes the place of this one later must not bring its older plan back. One
+  // without a plan stays so: separated again, it must not complete a plan it was never linked to.
+  const hiddenCopies = {
+    userId: workout.userId,
+    isDuplicate: true,
+    plannedWorkoutId: { not: null },
+    OR: mergedCopies(workout)
+  }
+  await tx.workout.updateMany({ where: hiddenCopies, data: { plannedWorkoutId } })
+  await tx.planAdherence.deleteMany({
+    where: { workout: hiddenCopies, plannedWorkoutId: { not: plannedWorkoutId } }
+  })
   const plannedWorkout = await tx.plannedWorkout.update({
     where: { id: plannedWorkoutId },
     data: { completed: true, completionStatus: 'COMPLETED' }

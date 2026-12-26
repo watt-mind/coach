@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { NOT_A_DRAFT_PREVIEW } from '../../utils/plans/draft-preview'
+import { LIVE_WEEKLY_PLAN } from '../../utils/plans/draft-preview'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 
 defineRouteMeta({
@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
   const plan = await prisma.weeklyTrainingPlan.findFirst({
     where: {
       userId,
-      ...NOT_A_DRAFT_PREVIEW,
+      ...LIVE_WEEKLY_PLAN,
       weekStartDate: {
         lte: currentWeekStart
       }

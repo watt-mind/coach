@@ -312,11 +312,20 @@ export default defineEventHandler(async (event) => {
   }
   data.updatedAt = new Date()
 
+  const linkedEventIds = existingGoal.events.map((e) => e.id)
+  const changedLinks = requestedEventIds
+    ? [
+        ...linkedEventIds.filter((eventId) => !requestedEventIds.includes(eventId)),
+        ...requestedEventIds.filter((eventId) => !linkedEventIds.includes(eventId))
+      ]
+    : []
+
   try {
     // Other races can bring another last day: the deadline and the plan follow, as when a race is
     // linked or moved on its own page. A deadline sent along is the athlete's own.
     const goal = data.events
       ? await prisma.$transaction(async (tx) => {
+          await eventRepository.markGoalsChanged(changedLinks, userId, tx)
           await keepGoalDeadlines(userId, null, () => tx.goal.update({ where: { id }, data }), tx, [
             id
           ])
@@ -330,7 +339,7 @@ export default defineEventHandler(async (event) => {
         userId,
         raceType: data.eventType,
         isChosen: body.raceTypeChosen,
-        linkedEventIds: requestedEventIds ?? existingGoal.events.map((e) => e.id),
+        linkedEventIds: requestedEventIds ?? linkedEventIds,
         eventId
       })
     }

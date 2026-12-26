@@ -248,6 +248,26 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
   })
 
   if (_name === 'daily-coach') {
+    it("adds up all of yesterday's sessions", async () => {
+      const { workoutRepository } =
+        await import('../../../server/utils/repositories/workoutRepository')
+      vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+        { title: 'Morning ride', tss: 120, durationSec: 7200 },
+        { title: 'Recovery spin', tss: 10, durationSec: 1800 },
+        { title: 'Gym', tss: null, durationSec: 1800 }
+      ] as any)
+
+      await emailAt('UTC', '2026-11-09T07:00:00Z')
+
+      const prompt = generateStructuredAnalysis.mock.calls[0]![0]
+      expect(prompt).toContain('Morning ride - 120 TSS')
+      expect(prompt).toContain('Recovery spin - 10 TSS')
+      expect(prompt).toContain(
+        "Yesterday's training load was 130 TSS plus an unknown load from 1 session(s)"
+      )
+      expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.limit).toBeUndefined()
+    })
+
     it("compares with the 14 days before today and describes 30, by the athlete's day", async () => {
       // Monday 9 November, 07:00 in Auckland
       await emailAt('Pacific/Auckland', '2026-11-08T18:00:00Z')

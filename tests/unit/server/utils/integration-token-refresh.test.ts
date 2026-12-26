@@ -11,7 +11,6 @@ import {
   fetchWhoopWorkouts
 } from '../../../../server/utils/whoop'
 import { fetchOuraData } from '../../../../server/utils/oura'
-import { fetchFitbitFoodGoals } from '../../../../server/utils/fitbit'
 import { fetchStravaActivities } from '../../../../server/utils/strava'
 import { fetchWithingsMeasures } from '../../../../server/utils/withings'
 import { fetchGarminData, GarminAuthorizationRejectedError } from '../../../../server/utils/garmin'
@@ -87,7 +86,7 @@ function rotatingProvider(respond: (url: URL) => Response) {
         expires_in: 3600,
         expires_at: Math.floor(Date.now() / 1000) + 3600,
         scope: 'nutrition',
-        user_id: 'fitbit-user'
+        user_id: 'provider-user'
       })
     }
     const headers = (init?.headers ?? {}) as Record<string, string>
@@ -115,7 +114,6 @@ beforeEach(() => {
     'ROUVY',
     'ULTRAHUMAN',
     'OURA',
-    'FITBIT',
     'STRAVA',
     'WITHINGS',
     'GARMIN'
@@ -139,7 +137,6 @@ describe('providers with rotating refresh tokens', () => {
     ['wahoo', (i) => fetchWahooWorkouts(i)],
     ['rouvy', (i) => fetchRouvyActivities(i)],
     ['ultrahuman', (i) => fetchUltrahumanDaily(i, start)],
-    ['fitbit', (i) => fetchFitbitFoodGoals(i)],
     ['strava', (i) => fetchStravaActivities(i, start, end)],
     ['withings', (i) => fetchWithingsMeasures(i, start, end)],
     ['oura', (i) => fetchOuraData(i, 'daily_sleep', start, end)],
@@ -171,7 +168,6 @@ describe('providers with rotating refresh tokens', () => {
       (i: Integration) => fetchGarminData(i, 'https://apis.garmin.com/wellness-api/rest/dailies')
     ],
     ['withings', (i: Integration) => fetchWithingsMeasures(i, start, end)],
-    ['fitbit', (i: Integration) => fetchFitbitFoodGoals(i)],
     ['strava', (i: Integration) => fetchStravaActivities(i, start, end)]
   ])('%s sends no refresh after a long wait for the lock', async (_name, request) => {
     const refreshes = rotatingProvider(() => json({}))
@@ -185,7 +181,6 @@ describe('providers with rotating refresh tokens', () => {
   })
 
   it.each([
-    ['fitbit', (i: Integration) => fetchFitbitFoodGoals(i)],
     ['strava', (i: Integration) => fetchStravaActivities(i, start, end)],
     ['withings', (i: Integration) => fetchWithingsMeasures(i, start, end)],
     ['oura', (i: Integration) => fetchOuraData(i, 'daily_sleep', start, end)],

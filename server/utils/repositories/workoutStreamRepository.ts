@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
-import { replaceImplausiblePower } from '../stream-plausibility'
+import { replaceImplausiblePower, WHOLE_NUMBER_OFFSET } from '../stream-plausibility'
 
 type GpsSamples = Array<[number, number] | null>
 
@@ -119,7 +119,7 @@ export function sanitizeFloatStreamArray(values: readonly unknown[] | null | und
   return values.map((value) => {
     if (value == null || !Number.isFinite(Number(value))) return 0
     const n = Number(value)
-    return Number.isInteger(n) ? n + 1e-9 : n
+    return Number.isInteger(n) ? n + WHOLE_NUMBER_OFFSET : n
   })
 }
 

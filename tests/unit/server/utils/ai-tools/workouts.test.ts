@@ -86,11 +86,30 @@ describe('workoutTools', () => {
       vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
 
-      await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
+      await workoutTools(userId, 'Africa/Abidjan', {} as any).get_recent_workouts.execute!(
+        { days: 7 },
+        {} as any
+      )
 
       expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
-        date: { gte: new Date('2026-03-02T00:00:00Z') }
+        date: {
+          gte: new Date('2026-03-02T00:00:00Z'),
+          lte: new Date('2026-03-08T23:59:59.999Z')
+        }
       })
+      vi.useRealTimers()
+    })
+
+    it('lists what an athlete without a time zone logged for a day that began elsewhere', async () => {
+      vi.useFakeTimers()
+      // The 9th in Auckland. Its date alone is stored as noon in UTC.
+      vi.setSystemTime(new Date('2026-03-08T20:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.get_recent_workouts.execute!({}, {} as any)
+
+      const { lte } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where!.date as any
+      expect(lte).toEqual(new Date('2026-03-09T23:59:59.999Z'))
       vi.useRealTimers()
     })
 
@@ -192,6 +211,22 @@ describe('workoutTools', () => {
         intervals: [],
         intervalsSource: 'none'
       })
+    })
+
+    it('does not double the steps of a walk-heavy Garmin run', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        source: 'garmin',
+        averageCadence: 110
+      } as any)
+      const result = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({ averageCadence: 110 })
     })
 
     it.each([
@@ -422,6 +457,25 @@ describe('workoutTools', () => {
       expect(reps).toHaveLength(2)
       expect(reps[0].avgPower).toBeGreaterThan(220)
       expect(reps[0].intensityFactor).toBeNull()
+    })
+
+    it('numbers neither a recovery lap in another language nor a steady block', async () => {
+      const laps = await run({
+        ...base,
+        rawJson: {
+          icu_intervals: [
+            lap('WORK', 0, 600, 250),
+            lap('DESCANSO', 600, 300, 60),
+            lap('WORK', 900, 600, 250)
+          ]
+        }
+      })
+      expect(laps.intervals.map((i: any) => i.classification)).toEqual(['work', 'recovery', 'work'])
+      expect(laps.intervals.map((i: any) => i.workRep)).toEqual([1, null, 2])
+
+      const watts = Array(1200).fill(125)
+      const steady = await run({ ...base, ftp: 250 }, { time: watts.map((_, i) => i), watts })
+      expect(steady.intervals.map((i: any) => [i.type, i.workRep])).toEqual([['STEADY', null]])
     })
 
     it('returns no intervals, and no session figure in their place, when none resolve', async () => {
@@ -1111,10 +1165,29 @@ describe('workoutTools', () => {
       expect(result).toEqual({ error: 'Planned workout not found.' })
       expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
         where: { id: 'pw-other-user', userId },
-        select: { id: true }
+        select: { id: true, date: true }
       })
       expect(workoutRepository.create).not.toHaveBeenCalled()
       expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an activity', '2999-01-02', undefined],
+      ['a plan', '2026-04-02', 'pw-later']
+    ])('does not record %s of a future day as done', async (_name, date, planned_workout_id) => {
+      vi.mocked(workoutRepository.create).mockClear()
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+        id: 'pw-later',
+        date: new Date('2999-01-02T00:00:00Z')
+      } as any)
+
+      const result = await tools.create_manual_workout.execute(
+        { title: 'Tomorrow', date, duration_seconds: 1800, planned_workout_id },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ error: expect.stringContaining('future day') })
+      expect(workoutRepository.create).not.toHaveBeenCalled()
     })
 
     it('generates unique externalIds even when called in the same millisecond', async () => {

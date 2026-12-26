@@ -45,7 +45,7 @@ vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: 
 
 const execute = vi.fn()
 
-function call(overrides: Record<string, unknown> = {}, tokenId = 'token-1') {
+function call(overrides: Record<string, unknown> = {}, tokenId = 'token-1', args: object = {}) {
   return executeMcpTool(
     {
       userId: 'user-1',
@@ -57,7 +57,7 @@ function call(overrides: Record<string, unknown> = {}, tokenId = 'token-1') {
       ...overrides
     },
     'create_planned_workout',
-    { title: 'Tempo', _idempotencyKey: 'key-1' },
+    { title: 'Tempo', _idempotencyKey: 'key-1', ...args },
     {
       enabledPhases: new Set(['write']) as any,
       registryTools: { create_planned_workout: { execute } }
@@ -169,5 +169,48 @@ describe('MCP retries with an idempotency key', () => {
 
     expect(execute).toHaveBeenCalledTimes(2)
     expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1)
+  })
+
+  it('refuses the key for other arguments, but not for the same ones in another order (CW-1437)', async () => {
+    execute.mockResolvedValue({ workout_id: 'workout-1' })
+    await call({}, 'token-4', { type: 'Ride', tss: 50 })
+
+    await expect(call({}, 'token-4', { type: 'Ride', tss: 60 })).rejects.toMatchObject({
+      code: 'idempotency_key_reused'
+    })
+    await expect(call({}, 'token-4', { tss: 50, type: 'Ride' })).resolves.toMatchObject({
+      structuredContent: { workout_id: 'workout-1' }
+    })
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+
+  it('still returns a response that was saved before the arguments were (CW-1437)', async () => {
+    const response = { content: [], structuredContent: { workout_id: 'workout-1' } }
+    execute.mockResolvedValue({})
+    await call({}, 'token-5')
+    keys[0].responseHash = JSON.stringify(response)
+
+    await expect(call({}, 'token-5')).resolves.toEqual(response)
+  })
+
+  it('reports a tool that says it failed as an error (CW-1437)', async () => {
+    const result = { success: false, error: 'Planned workout not found' }
+    execute.mockResolvedValue(result)
+
+    await expect(call({}, 'token-6')).resolves.toMatchObject({
+      isError: true,
+      structuredContent: result
+    })
+    expect(db.mcpToolExecution.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'failed', errorCode: 'tool_error' })
+      })
+    )
+    expect(keys[0].status).toBe('failed')
+  })
+
+  it('does not take the error of a job for one of its status request (CW-1437)', async () => {
+    execute.mockResolvedValue({ job_id: 'job-1', status: 'FAILED', error: 'No data' })
+    expect((await call({}, 'token-7')).isError).toBeUndefined()
   })
 })

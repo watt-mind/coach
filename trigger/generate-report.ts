@@ -5,11 +5,14 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import {
   fetchReportContext,
   renderPrompt,
   convertStructuredToMarkdown
 } from '../server/utils/report-engine'
+import { isReportContextEmpty } from '../server/utils/report-data'
+import { withCurrentDefinition } from '../server/utils/report-template'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import {
@@ -38,7 +41,11 @@ export async function runGenerateReport(
   })
 
   if (!report) throw new AbortTaskRunError(`Report not found: ${reportId}`)
-  if (isRetryAttempt(context) && report.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
+  if (isRetryAttempt(context)) {
+    if (report.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
+    // An attempt that died after the model had answered could not do this itself.
+    await releaseReportUsage(reportId)
+  }
 
   // Check Quota
   try {
@@ -60,7 +67,7 @@ export async function runGenerateReport(
     report.template && (report.template.isSystem || report.template.userId === userId)
       ? report.template
       : null
-  const template =
+  const storedTemplate =
     accessibleReportTemplate ||
     (templateId
       ? await prisma.reportTemplate.findFirst({
@@ -71,11 +78,12 @@ export async function runGenerateReport(
         })
       : null)
 
-  if (!template) {
+  if (!storedTemplate) {
     const error = new AbortTaskRunError(`Report template not found for report ${reportId}`)
     await failReportAttempt(reportId, error, context)
     throw error
   }
+  const template = withCurrentDefinition(storedTemplate)
 
   // Update report status to PROCESSING and ensure templateId is set
   await prisma.report.update({
@@ -105,6 +113,13 @@ export async function runGenerateReport(
         }
       })
       return { success: true, skipped: true, reason: 'Nutrition tracking disabled' }
+    }
+
+    if (isReportContextEmpty(template.inputConfig, context)) {
+      // Expected, so no throw: it would be retried and reported.
+      logger.warn('No data available for report', { userId, reportId })
+      await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+      return { success: false, reportId, userId, reason: 'NO_DATA' }
     }
 
     // 3. Render Prompt Template

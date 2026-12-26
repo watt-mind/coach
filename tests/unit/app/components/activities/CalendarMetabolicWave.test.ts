@@ -103,4 +103,49 @@ describe('energy strip of the calendar', () => {
     expect(await shown({ week, status: 'pending' })).toBe('')
     expect(await shown({ week: trained, status: 'success' })).toBe('')
   })
+
+  /** A point every quarter of an hour of one day. */
+  const mountDay = (
+    dateKey: string,
+    start: string,
+    count: number,
+    time: (index: number) => string
+  ) =>
+    mount([0], 'assumed', {
+      week: [{ date: new Date(`${dateKey}T00:00:00Z`) }],
+      waveDays: [{ dateKey, intake: 'assumed', hasWorkout: true }],
+      points: Array.from({ length: count }, (_, index) => ({
+        dateKey,
+        time: time(index),
+        timestamp: Date.parse(start) + index * 15 * 60000,
+        level: 50
+      }))
+    })
+  const clock = (minutes: number) =>
+    `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+  const xs = (path: any) =>
+    [...path.attributes('d').matchAll(/([\d.]+),/g)].map((match) => Number(match[1]))
+
+  it('keeps every reading of the repeated hour when daylight saving ends', async () => {
+    // 1 November 2026 in Los Angeles has 25 hours, and 01:00 to 01:45 twice
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 1), toFake: ['Date'] })
+    const wrapper = await mountDay('2026-11-01', '2026-11-01T07:00:00Z', 101, (index) =>
+      clock(index < 8 ? index * 15 : (index - 4) * 15)
+    )
+    const line = xs(wrapper.findAll('path')[1])
+    expect(line).toHaveLength(101)
+    expect(line).toEqual([...new Set(line)].sort((a, b) => a - b))
+  })
+
+  it("splits past and projection by the instant, not by the browser's clock", async () => {
+    // Midnight in Auckland, and 1 January 00:00 UTC is 13:00 there
+    vi.useFakeTimers({ now: Date.UTC(2027, 0, 1), toFake: ['Date'] })
+    const wrapper = await mountDay('2027-01-01', '2026-12-31T11:00:00Z', 97, (index) =>
+      clock(index * 15)
+    )
+    const [, past, future] = wrapper.findAll('path')
+    expect(xs(past)).toHaveLength(53)
+    expect(xs(future)).toHaveLength(45)
+    expect(xs(future)[0]).toBe(xs(past).at(-1))
+  })
 })

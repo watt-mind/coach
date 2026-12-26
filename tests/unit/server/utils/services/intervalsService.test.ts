@@ -51,7 +51,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       delete: vi.fn()
     },
     planAdherence: { deleteMany: vi.fn() },
-    syncQueue: { findMany: vi.fn(async () => []) },
+    syncQueue: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     workoutStream: { upsert: vi.fn() },
     event: {
       deleteMany: vi.fn(),
@@ -115,7 +115,8 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
 vi.mock('../../../../../server/utils/repositories/calendarNoteRepository', () => ({
   calendarNoteRepository: {
     upsert: vi.fn(),
-    deleteExternal: vi.fn()
+    deleteExternal: vi.fn(),
+    findDeletedExternalIds: vi.fn(async () => new Set())
   }
 }))
 

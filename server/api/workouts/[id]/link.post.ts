@@ -2,7 +2,8 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   assertSameDayAsPlan,
-  linkWorkoutToPlannedWorkout
+  linkWorkoutToPlannedWorkout,
+  publishLinkEvents
 } from '../../../utils/planned-workout-linking'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
@@ -130,6 +131,8 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       console.error('[WorkoutLink] Failed to trigger regeneration:', err)
     }
+
+    await publishLinkEvents(userId, workoutId, plannedWorkoutId)
 
     return { success: true }
   } catch (error) {

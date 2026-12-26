@@ -142,6 +142,7 @@ describe('Workout Analysis Service', () => {
     } as any)
 
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ dob: null } as any)
+    vi.mocked(workoutRepository.updateAnalysis).mockResolvedValueOnce(true)
 
     const result = await runWorkoutAnalysis({ workoutId: 'empty_w1', source: 'MANUAL' })
 

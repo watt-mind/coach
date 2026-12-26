@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { publishActivityEvent } from '../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { transferredPlanEdits } from '../../utils/workout-edits'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
@@ -182,6 +183,13 @@ export default defineEventHandler(async (event) => {
     const earliestDate =
       primaryWorkout.date < secondaryWorkout.date ? primaryWorkout.date : secondaryWorkout.date
     await recalculateStressAfterDate((session.user as any).id, earliestDate)
+
+    await publishActivityEvent(primaryWorkout.userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: primaryWorkoutId,
+      reason: 'updated'
+    })
 
     return { success: true }
   } catch (error) {

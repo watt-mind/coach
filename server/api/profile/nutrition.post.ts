@@ -17,7 +17,7 @@ defineRouteMeta({
     tags: ['Profile'],
     summary: 'Update nutrition settings',
     description:
-      'Upserts nutrition calibration settings. When tracking is on, recalculates fueling plans for today and the next 13 days.',
+      'Upserts nutrition calibration settings. When tracking is on, recalculates fueling plans for today and the next 13 days. With `recalculateOnly: true` the stored settings stay as they are.',
     security: [{ bearerAuth: [] }],
     responses: {
       200: { description: 'Updated nutrition settings' },
@@ -88,11 +88,49 @@ function invalidInput(issues: Array<{ path: PropertyKey[]; message: string }>) {
   })
 }
 
+/** Refreshes the fueling plans from today on. Returns whether that failed. */
+async function recalculatePlans(userId: string, nutritionTrackingEnabled?: boolean) {
+  try {
+    const shouldRunNutrition =
+      nutritionTrackingEnabled !== undefined
+        ? nutritionTrackingEnabled
+        : await isNutritionTrackingEnabled(userId)
+    if (shouldRunNutrition) {
+      const timezone = await getUserTimezone(userId)
+      const today = getUserLocalDate(timezone)
+
+      // Refresh today's plan plus upcoming days in a single batched pass.
+      // calculateFuelingPlansForRange already skips records with manual lock enabled.
+      const targetDays = upcomingFuelingDays(today)
+      if (targetDays.length > 0) {
+        await metabolicService.calculateFuelingPlansForRange(
+          userId,
+          targetDays[0]!,
+          targetDays[targetDays.length - 1]!,
+          { persist: true }
+        )
+      }
+    }
+  } catch (err) {
+    console.error('[NutritionSettings] Failed to trigger plan regeneration:', err)
+    return true
+  }
+  return false
+}
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
   const userId = user.id
 
   const body = await readBody(event)
+  if (body?.recalculateOnly === true) {
+    const recalculationFailed = await recalculatePlans(userId)
+    return {
+      settings: await nutritionSettingsRepository.getByUserId(userId),
+      ...(recalculationFailed && { recalculationFailed })
+    }
+  }
+
   const result = updateSchema.safeParse(body)
 
   if (!result.success) {
@@ -224,33 +262,7 @@ export default defineEventHandler(async (event) => {
     lifestyleExclusions
   })
 
-  // REACTIVE: Automatically trigger fueling plan regeneration for today
-  let recalculationFailed = false
-  try {
-    const shouldRunNutrition =
-      nutritionTrackingEnabled !== undefined
-        ? nutritionTrackingEnabled
-        : await isNutritionTrackingEnabled(userId)
-    if (shouldRunNutrition) {
-      const timezone = await getUserTimezone(userId)
-      const today = getUserLocalDate(timezone)
-
-      // Refresh today's plan plus upcoming days in a single batched pass.
-      // calculateFuelingPlansForRange already skips records with manual lock enabled.
-      const targetDays = upcomingFuelingDays(today)
-      if (targetDays.length > 0) {
-        await metabolicService.calculateFuelingPlansForRange(
-          userId,
-          targetDays[0]!,
-          targetDays[targetDays.length - 1]!,
-          { persist: true }
-        )
-      }
-    }
-  } catch (err) {
-    console.error('[NutritionSettings] Failed to trigger plan regeneration:', err)
-    recalculationFailed = true
-  }
+  const recalculationFailed = await recalculatePlans(userId, nutritionTrackingEnabled)
 
   return {
     settings,

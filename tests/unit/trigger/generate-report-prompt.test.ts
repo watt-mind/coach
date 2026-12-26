@@ -1,11 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import { runGenerateReport } from '../../../trigger/generate-report'
+import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
 import { prisma } from '../../../server/utils/db'
 import { generateStructuredAnalysis } from '../../../server/utils/gemini'
 
 const linkDays = vi.hoisted(() => vi.fn())
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
-  nutritionRepository: { getForUser: async () => [{ id: 'n1', date: new Date(), calories: 2000 }] }
+  nutritionRepository: {
+    getForUser: vi.fn(async () => [{ id: 'n1', date: new Date(), calories: 2000 }])
+  }
 }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   AbortTaskRunError: Error,
@@ -137,4 +140,30 @@ it('links the nutrition days included by a named template source', async () => {
     data: [{ reportId: 'r', nutritionId: 'n1' }],
     skipDuplicates: true
   })
+})
+
+it('fails a report without records instead of asking the model', async () => {
+  vi.mocked(prisma.report.findUnique).mockResolvedValue({
+    id: 'empty',
+    template: {
+      id: 't',
+      isSystem: true,
+      name: 'Nutrition',
+      inputConfig: { sources: [{ entity: 'nutrition', key: 'meals' }, { entity: 'goal' }] },
+      outputConfig: { promptTemplate: 'Meals', schema: {} }
+    }
+  } as any)
+  vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([])
+  vi.mocked(generateStructuredAnalysis).mockClear()
+
+  await expect(runGenerateReport({ userId: 'user-1', reportId: 'empty' })).resolves.toMatchObject({
+    success: false,
+    reason: 'NO_DATA'
+  })
+
+  expect(prisma.report.update).toHaveBeenLastCalledWith({
+    where: { id: 'empty' },
+    data: { status: 'FAILED' }
+  })
+  expect(generateStructuredAnalysis).not.toHaveBeenCalled()
 })

@@ -38,6 +38,7 @@ export const rebuildPersonalBestsTask = task({
     }
 
     const rebuilt = await pbDetectionService.rebuildPBs(payload.userId, payload.types || [])
+    if (payload.detectWorkoutId) await pbDetectionService.detectPBs(payload.detectWorkoutId)
     logger.log('Rebuilt personal bests', {
       userId: payload.userId,
       types: payload.types?.length || 0,

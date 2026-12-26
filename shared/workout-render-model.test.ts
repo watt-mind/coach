@@ -42,4 +42,14 @@ describe('workout render model', () => {
   it('does not infer pace from undeclared legacy magnitudes', () => {
     expect(resolveCanonicalPaceMps({ value: 240 }, snapshot)).toBeNull()
   })
+
+  it.each([
+    [{ power: { value: 210, units: 'w' } }, 'power', '210 W'],
+    [{ power: { value: 0.9 } }, 'power', '90% FTP'],
+    [{ heartRate: { value: 145, units: 'bpm' } }, 'hr', '145 bpm'],
+    [{ heartRate: { value: 0.85, units: 'LTHR' } }, 'hr', '85% LTHR'],
+    [{ heartRate: { value: 80, units: 'HR' } }, 'hr', '80% max HR']
+  ] as const)('names %j in its own unit', (step, metric, label) => {
+    expect(formatStepTargetLabel(step, metric)).toBe(label)
+  })
 })

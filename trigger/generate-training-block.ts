@@ -12,7 +12,11 @@ import {
 } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
+import {
+  createStartTimePicker,
+  hasTimeSlots,
+  isMarkedUnavailable
+} from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -237,10 +241,14 @@ export async function runGenerateTrainingBlock(
           type: true,
           durationSec: true,
           startTime: true,
-          tss: true
+          tss: true,
+          completed: true,
+          completionStatus: true
         }
       })
     : []
+
+  const anchoredIds = anchoredWorkouts.map((w) => w.id)
 
   // Fetch latest athlete profile
   const athleteProfileReport = await prisma.report.findFirst({
@@ -623,20 +631,36 @@ Return valid JSON matching the schema provided.`
   // so a week can never persist at a multiple of the athlete's chosen volume. (CW-316)
   const weekTargets: WeekVolumeTarget[] = weekSchedules.map((schedule) => {
     const original = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+    const freeDays = schedule.validDays.filter(
+      (d) => !eventDays.has(formatDateUTC(d)) && !anchoredDays.has(formatDateUTC(d))
+    )
+    const firstDay = formatDateUTC(schedule.startDate)
+    const lastDay = formatDateUTC(schedule.endDate)
+    const locked = anchoredWorkouts.filter((w) => {
+      const day = formatDateUTC(w.date)
+      if (w.type === 'Rest' || day < firstDay || day > lastDay) return false
+      // One that was missed on a past day adds nothing to the week.
+      return w.date >= userLocalToday || w.completed || w.completionStatus === 'COMPLETED'
+    })
     return {
       weekNumber: schedule.weekNumber,
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
-      allowedDaysOfWeek:
-        original && isRestWeek(original)
-          ? []
-          : schedule.validDays.filter(isFree).map((d) => d.getUTCDay())
+      allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
+      lockedMinutes: Math.round(locked.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 60),
+      lockedTss: locked.reduce((sum, w) => sum + (w.tss || 0), 0),
+      allowsRest:
+        schedule.validDays.filter(isFree).length < 7 ||
+        Boolean(customInstructions.trim()) ||
+        freeDays.every((d) =>
+          isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === d.getUTCDay()))
+        )
     }
   })
 
-  // A week without an entry would lose its workouts and get no new ones, so no answer with a
-  // missing week is saved.
+  // A week without sessions would lose its workouts and get no new ones, so no answer with a
+  // missing or empty week is saved.
   const resolveWeeks = (answer: { weeks?: GeneratedBlockWeek[] }) =>
     resolveGeneratedWeeks(answer.weeks || [], weekTargets, globalWeekStart)
   let generated = resolveWeeks(await generateWeeks(prompt))
@@ -649,8 +673,15 @@ Return valid JSON matching the schema provided.`
     const feedback = formatMissingWeeksFeedback(generated.missing, weekSchedules.length)
     generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
     isRetried = true
-    if (generated.missing.length > 0) {
-      throw new Error(`AI returned no clear entry for week ${generated.missing.join(', ')}`)
+    // A week that may be one of rest can also stay empty: one such week, as the last days before a
+    // Monday, must not cost the athlete the whole block.
+    const unusable = generated.missing.filter(
+      (number) =>
+        !weekTargets.find((target) => target.weekNumber === number)?.allowsRest ||
+        !generated.weeks.some((week) => week.weekNumber === number)
+    )
+    if (unusable.length > 0) {
+      throw new Error(`AI returned no usable entry for week ${unusable.join(', ')}`)
     }
   }
   let generatedWeeks = generated.weeks
@@ -785,7 +816,8 @@ Return valid JSON matching the schema provided.`
           // events queued for removal are those of the workouts that are deleted.
           await tx.$queryRaw`
             SELECT "id" FROM "PlannedWorkout"
-            WHERE "trainingWeekId" = ANY(${weekIds}) ORDER BY "id" FOR UPDATE`
+            WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
+            ORDER BY "id" FOR UPDATE`
 
           keptWorkouts = await tx.plannedWorkout.findMany({
             where: {
@@ -873,6 +905,14 @@ Return valid JSON matching the schema provided.`
           await tx.trainingWeek.deleteMany({ where: { blockId } })
         }
 
+        // The athlete can move a kept workout to another day while the model answers.
+        const currentAnchors = anchoredIds.length
+          ? await tx.plannedWorkout.findMany({
+              where: { id: { in: anchoredIds }, userId },
+              select: { id: true, date: true }
+            })
+          : []
+
         // What stays on these days keeps its time; new workouts go around it.
         const firstDay = weekSchedules[0]?.startDate
         const lastDay = weekSchedules.at(-1)?.endDate
@@ -959,8 +999,8 @@ Return valid JSON matching the schema provided.`
             })
           }
 
-          if (anchorWorkoutIds?.length && anchoredWorkouts.length > 0) {
-            const weekAnchors = anchoredWorkouts.filter((anchor) => {
+          if (currentAnchors.length > 0) {
+            const weekAnchors = currentAnchors.filter((anchor) => {
               const anchorDateStr = formatDateUTC(anchor.date)
               return schedule.validDays.some((d) => formatDateUTC(d) === anchorDateStr)
             })
@@ -992,13 +1032,11 @@ Return valid JSON matching the schema provided.`
                 if (!targetDate) return null
                 if (currentEventDays.has(formatDateUTC(targetDate))) return null
 
-                if (anchorWorkoutIds?.length) {
-                  const targetDateStr = formatDateUTC(targetDate)
-                  const hasAnchor = anchoredWorkouts.some(
-                    (anchor) => formatDateUTC(anchor.date) === targetDateStr
-                  )
-                  if (hasAnchor) return null
-                }
+                const targetDateStr = formatDateUTC(targetDate)
+                const hasAnchor = currentAnchors.some(
+                  (anchor) => formatDateUTC(anchor.date) === targetDateStr
+                )
+                if (hasAnchor) return null
 
                 const type = normalizeGeneratedWorkoutType(workout.type)
                 // Don't prescribe again what the athlete already did or skipped that day.

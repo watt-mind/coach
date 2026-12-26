@@ -82,12 +82,12 @@ describe('PlanSettingsForm (CW-1218)', () => {
   it('saves open availability changes first, and stops when that fails', async () => {
     const { wrapper, vm, fetchMock } = await mountForm()
     const days = [{ dayOfWeek: 1, slots: [] }]
-    vm.availabilityForm = { getAvailability: () => days }
+    vm.availabilityForm = { getChangedDays: () => days }
     fetchMock.mockRejectedValueOnce(new Error('offline'))
 
     await vm.save(true)
     expect(fetchMock.mock.calls).toEqual([
-      ['/api/availability', { method: 'POST', body: { availability: days } }]
+      ['/api/availability', { method: 'PATCH', body: { availability: days } }]
     ])
     expect(wrapper.emitted('saved')).toBeUndefined()
 

@@ -3,6 +3,7 @@ import {
   buildGarminCoursePayload,
   buildGarminTrainingPayload,
   mapCourseActivityToGarmin,
+  mapSportToGarmin,
   countGarminWorkoutSteps,
   countStepsInGarminWorkoutResponse,
   createGarminWorkout,
@@ -598,4 +599,11 @@ describe('garmin push helpers', () => {
       targetValueHigh: 155
     })
   })
+})
+
+it.each([
+  ['VirtualSki', 'GENERIC'],
+  ['VirtualRide', 'CYCLING']
+])('sends a planned %s to Garmin as %s', (type, sport) => {
+  expect(mapSportToGarmin(type)).toBe(sport)
 })

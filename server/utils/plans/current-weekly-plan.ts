@@ -1,5 +1,5 @@
 import { prisma } from '../db'
-import { NOT_A_DRAFT_PREVIEW } from './draft-preview'
+import { LIVE_WEEKLY_PLAN } from './draft-preview'
 
 /**
  * The weekly plan that covers the athlete's day `today`, or else the last one that has ended.
@@ -9,7 +9,7 @@ export async function findWeeklyPlan(userId: string, today: Date) {
   const current = await prisma.weeklyTrainingPlan.findFirst({
     where: {
       userId,
-      ...NOT_A_DRAFT_PREVIEW,
+      ...LIVE_WEEKLY_PLAN,
       weekStartDate: { lte: today },
       weekEndDate: { gte: today }
     },
@@ -18,7 +18,7 @@ export async function findWeeklyPlan(userId: string, today: Date) {
   if (current) return { plan: current, isCurrent: true }
 
   const ended = await prisma.weeklyTrainingPlan.findFirst({
-    where: { userId, ...NOT_A_DRAFT_PREVIEW, weekEndDate: { lt: today } },
+    where: { userId, ...LIVE_WEEKLY_PLAN, weekEndDate: { lt: today } },
     orderBy: [{ weekEndDate: 'desc' }, { status: 'asc' }]
   })
   return { plan: ended, isCurrent: false }

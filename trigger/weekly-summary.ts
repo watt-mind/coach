@@ -10,11 +10,12 @@ import {
 } from '../server/utils/date'
 import { prisma } from '../server/utils/db'
 import { resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
+import { AUTO_WEEKLY_SUMMARY_ACTION } from '../server/utils/quotas/report-allowance'
 import { recentlyUsedWhere } from '../server/utils/recent-use'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const AUDIT_ACTION = 'AUTO_WEEKLY_SUMMARY'
+const AUDIT_ACTION = AUTO_WEEKLY_SUMMARY_ACTION
 /** The system template that names a weekly report in the list of reports. */
 const WEEKLY_TEMPLATE_ID = '00000000-0000-0000-0000-000000000002'
 const SUNDAY = 0

@@ -82,4 +82,23 @@ describe('start times from availability (CW-1381)', () => {
     expect(pick(date, 'Run', 3600)).toBe('19:00')
     expect(pick(date, 'Run', 3600, '05:30')).toBe('05:30')
   })
+
+  it.each([
+    ['the slot at that time', [slot('07:00', 60), slot('18:00', 60)], '07:00', '18:00'],
+    ['its part of a long slot', [slot('06:00', 900)], '07:00', '17:00'],
+    ['the default inside it', [slot('06:00', 900)], '19:00', '19:00'],
+    ['the usual time without a slot then', [slot('07:00', 60)], '07:00', '18:00'],
+    ['the usual time without any slots', [], '07:00', '18:00']
+  ])('gives a requested evening %s', (_name, slots, defaultTime, expected) => {
+    expect(picker(slots, defaultTime)(date, 'Ride', 3600, null, 'evening')).toBe(expected)
+  })
+
+  it('does not take a later default for a requested morning', () => {
+    expect(picker([slot('06:00', 900)], '18:00')(date, 'Ride', 3600, null, 'morning')).toBe('06:00')
+  })
+
+  it('goes around a workout already booked at the requested time', () => {
+    const pick = picker([], '07:00', [{ date, startTime: '18:00', durationSec: 3600 }])
+    expect(pick(date, 'Ride', 3600, null, 'evening')).toBe('19:00')
+  })
 })

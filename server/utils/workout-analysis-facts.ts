@@ -13,6 +13,7 @@ import {
   isRunningCadenceFamily,
   toCanonicalCadence
 } from '../../shared/cadence'
+import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
@@ -21,6 +22,7 @@ import {
   normalizePlannedStepType,
   resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
+  PROVIDER_RECOVERY_TOKENS,
   smoothData,
   toInclusiveProviderEndIndex,
   type Interval
@@ -33,6 +35,10 @@ import {
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
 import { formatPromptPace } from './ai-prompt-format'
+import {
+  estimateDistanceStepSeconds,
+  targetDistanceStepSeconds
+} from '../../shared/planned-step-distance'
 import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
@@ -1397,6 +1403,8 @@ function buildPromptDecisions(facts: WorkoutAnalysisFacts): Record<string, Promp
 type FlattenedPlannedStep = {
   type: string
   durationSeconds: number
+  /** Only for a step planned by distance alone, whose duration is an estimate. */
+  distanceMeters?: number
   metric: 'power' | 'pace' | 'heartRate' | 'rpe' | null
   targetValue: number | null
   targetUnits: string | null
@@ -1414,6 +1422,8 @@ type FlattenedPlannedStep = {
 type ActualInterval = {
   type: string
   durationSeconds: number
+  /** As the lap says it. Detected intervals do not have it. */
+  distanceMeters?: number
   avgPower: number | null
   avgHr: number | null
   avgSpeed: number | null
@@ -1632,6 +1642,25 @@ export function getStructuredSteps(structuredWorkout: any): any[] {
   return []
 }
 
+/** The steps of a plan. One that is planned by distance alone gets the time it takes at its target. */
+function getTimedPlanSteps(plan: any, refs: AnalysisRefs, workoutType?: string | null): any[] {
+  const context = { refs, workoutType: plan?.type || workoutType }
+  const addTime = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    if (Array.isArray(step.steps) && step.steps.length > 0) {
+      return { ...step, steps: step.steps.map(addTime) }
+    }
+    if (plannedStepDurationSeconds(step) > 0 || !(Number(step.distance) > 0)) return step
+    return {
+      ...step,
+      durationSeconds: estimateDistanceStepSeconds(step, context),
+      isTimeEstimated: true,
+      isSpeedUnknown: targetDistanceStepSeconds(step, context) === null
+    }
+  }
+  return getStructuredSteps(plan?.structuredWorkout).map(addTime)
+}
+
 function getTargetValue(target: any): number | null {
   if (!target || typeof target !== 'object') return null
   if (typeof target.value === 'number' && Number.isFinite(target.value)) return target.value
@@ -1766,6 +1795,7 @@ function flattenPlannedSteps(
       type: stepType,
       stepIndex: index,
       durationSeconds,
+      ...(step.isTimeEstimated ? { distanceMeters: Number(step.distance) } : {}),
       metric,
       targetValue,
       targetUnits:
@@ -1893,20 +1923,15 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
     .map((interval) => {
       const type = String(interval?.type || 'INTERVAL')
       const lower = type.toLowerCase()
-      const classification =
-        lower.includes('rest') ||
-        lower.includes('recovery') ||
-        lower.includes('warm') ||
-        lower.includes('cool') ||
-        lower.includes('recuperación') ||
-        lower.includes('enfriamiento')
-          ? ('recovery' as const)
-          : ('work' as const)
+      const classification = PROVIDER_RECOVERY_TOKENS.some((token) => lower.includes(token))
+        ? ('recovery' as const)
+        : ('work' as const)
       const watts = interval?.average_watts ?? interval?.avg_power
       const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {
         type,
         durationSeconds: intervalMovingSeconds(interval),
+        ...(Number(interval?.distance) > 0 ? { distanceMeters: Number(interval.distance) } : {}),
         avgPower: hasPower && watts === 0 ? 0 : positiveOrNull(Number(watts)),
         avgHr: positiveOrNull(Number(interval?.average_heartrate ?? interval?.avg_heartrate)),
         avgSpeed: positiveOrNull(Number(interval?.average_speed ?? interval?.avg_pace)),
@@ -2167,12 +2192,19 @@ export function buildDetectedIntervalCandidate(
   // CW-402 RECOVERY -> WORK promotion for absolute targets and the `hr` / `duration_s`
   // key aliases. The endpoint used to hand `structuredWorkout.steps` to the engine raw
   // and silently missed all three (CW-435, folded into CW-434).
-  const plannedSteps = toDetectionPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
-    ),
-    refs
+  const timedSteps = getTimedPlanSteps(
+    plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+    refs,
+    workout?.type
   )
+  const plannedSteps = toDetectionPlannedSteps(timedSteps, refs)
+  // By pace or heart rate, a step of unknown length before the last one would put the later steps in
+  // the wrong place. By power the efforts are found around the estimated times, and without the plan
+  // sweet spot intervals would melt together with their recoveries.
+  const isPlaceable = !listExecutablePlannedSteps(timedSteps)
+    .slice(0, -1)
+    .some(({ step }) => step.isSpeedUnknown)
+  const placeableSteps = isPlaceable ? plannedSteps : []
 
   // Pace leads for runs — the CW-434 decision — and for swims, which the intervals
   // endpoint has always segmented on velocity. Deliberately NOT the whole
@@ -2201,7 +2233,7 @@ export function buildDetectedIntervalCandidate(
         velocity,
         'pace',
         thresholdPace,
-        plannedSteps,
+        placeableSteps,
         undefined,
         cadence
       )
@@ -2241,7 +2273,7 @@ export function buildDetectedIntervalCandidate(
         hr,
         'heartrate',
         hrWorkThreshold,
-        plannedSteps,
+        placeableSteps,
         undefined,
         cadence,
         // Zone reference, kept separate from the work bar above (CW-400).
@@ -2338,18 +2370,33 @@ function isSameKind(planned: FlattenedPlannedStep, actual: ActualInterval): bool
   return Boolean(planned.isPriming) || planned.classification === actual.classification
 }
 
+/** The lengths of a step and a segment to compare: metres for a step planned by distance, else seconds. */
+function comparableLengths(
+  planned: FlattenedPlannedStep,
+  actual: ActualInterval
+): [planned: number, actual: number] {
+  const covered = actual.distanceMeters ?? (actual.avgSpeed ?? 0) * actual.durationSeconds
+  return planned.distanceMeters && covered > 0
+    ? [planned.distanceMeters, covered]
+    : [planned.durationSeconds, actual.durationSeconds]
+}
+
+function lengthSimilarity(planned: FlattenedPlannedStep, actual: ActualInterval): number {
+  const lengths = comparableLengths(planned, actual)
+  const longest = Math.max(...lengths)
+  return longest > 0 ? Math.min(...lengths) / longest : 0
+}
+
 /**
  * How well one planned step and one actual segment go together. Positive means
  * pairing them is better than leaving both unpaired.
  *
  * Classification dominates - a work rep must never be scored against a recovery
- * lap - and duration breaks the ties between candidate reps.
+ * lap - and length breaks the ties between candidate reps.
  */
 function scorePlannedActualAffinity(planned: FlattenedPlannedStep, actual: ActualInterval): number {
   const classificationScore = isSameKind(planned, actual) ? 1 : -1.5
-  const longest = Math.max(planned.durationSeconds, actual.durationSeconds)
-  const durationRatio =
-    longest > 0 ? Math.min(planned.durationSeconds, actual.durationSeconds) / longest : 0
+  const durationRatio = lengthSimilarity(planned, actual)
   // Without this a skipped interval would be taken for the last one of the same length
   const detectedAsStep =
     planned.stepIndex !== undefined && planned.stepIndex === actual.plannedStepIndex ? 0.3 : 0
@@ -2487,9 +2534,7 @@ function scoreIntervalStructure(
     if (!actual) continue
     score += isSameKind(planned, actual) ? 1.5 : -1
 
-    const durationRatio =
-      Math.min(planned.durationSeconds, actual.durationSeconds) /
-      Math.max(planned.durationSeconds, actual.durationSeconds)
+    const durationRatio = lengthSimilarity(planned, actual)
     score += durationRatio
 
     if (planned.metric === 'power' && actual.avgPower !== null && actual.avgPower > 0) {
@@ -2593,9 +2638,7 @@ function scoreHardRepeatDurationAccuracy(
   for (let index = 0; index < pairs; index++) {
     const planned = plannedHard[index]!
     const actual = actualHard[index]!
-    const durationRatio =
-      Math.min(planned.durationSeconds, actual.durationSeconds) /
-      Math.max(planned.durationSeconds, actual.durationSeconds)
+    const durationRatio = lengthSimilarity(planned, actual)
     score += durationRatio * 3
 
     if (
@@ -2643,7 +2686,7 @@ function chooseActualIntervalsSource(
 
 function hasTerminalRecoveryPhase(workout: any, plannedWorkout: any, refs: AnalysisRefs): boolean {
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(plannedWorkout?.structuredWorkout),
+    getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs
   )
   const lastPlannedStep = plannedSteps.at(-1)
@@ -2672,8 +2715,10 @@ function extractActualIntervals(
   if (detectedActual.length === 0) return rawActual
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
+    getTimedPlanSteps(
+      plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+      refs,
+      workout?.type
     ),
     refs
   )
@@ -2688,7 +2733,7 @@ export function getPlannedWorkIntervalsForAnalysis(
   plannedWorkout: any,
   refs: AnalysisRefs
 ): FlattenedPlannedStep[] {
-  const steps = getStructuredSteps(plannedWorkout?.structuredWorkout)
+  const steps = getTimedPlanSteps(plannedWorkout, refs)
   return flattenPlannedSteps(steps, refs).filter((s) => s.classification === 'work')
 }
 
@@ -2718,8 +2763,10 @@ export function getActualIntervalsSourceForAnalysis(
   if (detectedActual.length === 0) return 'raw'
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
+    getTimedPlanSteps(
+      plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+      refs,
+      workout?.type
     ),
     refs
   )
@@ -3043,7 +3090,7 @@ function classifyArchetype(params: {
   const virtualContext =
     `${workout?.source || ''} ${workout?.type || ''} ${workout?.deviceName || ''} ${workout?.title || ''} ${workout?.description || ''}`.toLowerCase()
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(plannedWorkout?.structuredWorkout),
+    getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs
   )
   const workSteps = plannedSteps.filter((step) => step.classification === 'work')
@@ -3614,8 +3661,10 @@ function resolveRepScope(params: {
   }
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
+    getTimedPlanSteps(
+      plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+      refs,
+      workout?.type
     ),
     refs
   )
@@ -3831,8 +3880,10 @@ function deriveDurabilitySignals(params: {
     if (first && last && first > 0) lateSessionFadePct = round(((first - last) / first) * 100, 1)
   } else if (!suppressLateFade && family === 'run' && speed.length >= 120) {
     const chunk = Math.max(1, Math.floor(speed.length * 0.2))
-    const first = computeAverage(speed.slice(0, chunk).filter((value) => value > 0))
-    const last = computeAverage(speed.slice(-chunk).filter((value) => value > 0))
+    const first = computeAverage(
+      speed.slice(0, chunk).filter((value) => value > WHOLE_NUMBER_OFFSET)
+    )
+    const last = computeAverage(speed.slice(-chunk).filter((value) => value > WHOLE_NUMBER_OFFSET))
     if (first && last && first > 0) lateSessionFadePct = round(((first - last) / first) * 100, 1)
   } else if (!suppressLateFade && power.length >= 120 && hr.length >= 120) {
     const fatigue = calculateFatigueSensitivity(
@@ -4017,8 +4068,10 @@ function deriveSportSpecificSignals(params: {
 
   if (speed.length >= 120 && paceDriftApplicable) {
     const chunk = Math.max(1, Math.floor(speed.length * 0.2))
-    const first = computeAverage(speed.slice(0, chunk).filter((value) => value > 0))
-    const last = computeAverage(speed.slice(-chunk).filter((value) => value > 0))
+    const first = computeAverage(
+      speed.slice(0, chunk).filter((value) => value > WHOLE_NUMBER_OFFSET)
+    )
+    const last = computeAverage(speed.slice(-chunk).filter((value) => value > WHOLE_NUMBER_OFFSET))
     if (first && last && first > 0) pacingDriftPct = round(((first - last) / first) * 100, 1)
   }
 
@@ -4220,7 +4273,8 @@ function hasPlannedShape({ pairs, actualSegments }: PlannedActualAlignment): boo
     })
   return done.every(({ planned, actual, index }, position) => {
     const next = done[position + 1]
-    const ratio = planned.durationSeconds > 0 ? actual.durationSeconds / planned.durationSeconds : 1
+    const [plannedLength, actualLength] = comparableLengths(planned, actual)
+    const ratio = plannedLength > 0 ? actualLength / plannedLength : 1
     if (ratio >= INTERVAL_MAX_DURATION_RATIO) return false
     if (!next) return true
     if (ratio < INTERVAL_MIN_DURATION_RATIO) return false
@@ -4270,7 +4324,7 @@ function deriveAdherence(params: {
     durationVsPlanPct !== null ? round(clamp(durationVsPlanPct, 0, 140), 1) : null
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(plannedWorkout?.structuredWorkout),
+    getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs,
     metricOrder,
     demotedMetrics
@@ -4410,6 +4464,8 @@ function deriveAdherence(params: {
     actual !== null &&
     !result.comparable &&
     (planned.metric === 'rpe' ||
+      // A distance without a target is done when it was covered
+      (planned.metric === null && planned.distanceMeters !== undefined) ||
       (planned.metric !== null &&
         resolveComparableTargetValue(planned, refs) === null &&
         !resolveComparableTargetBounds(planned, refs)))

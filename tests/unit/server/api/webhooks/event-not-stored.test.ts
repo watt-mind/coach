@@ -55,11 +55,6 @@ const endpoints: Record<string, [() => Promise<any>, unknown, (raw: string) => o
     { event_type: 'update' },
     (raw) => ({ 'x-oura-timestamp': '1', 'x-oura-signature': hmac('sha256', `1${raw}`, 'hex') })
   ],
-  Fitbit: [
-    () => import('../../../../../server/api/integrations/fitbit/webhook.post'),
-    [{ collectionType: 'sleep' }],
-    (raw) => ({ 'x-fitbit-signature': hmac('sha1', raw, 'base64', 'secret&') })
-  ],
   Polar: [
     () => import('../../../../../server/api/integrations/polar/webhook.post'),
     { event: 'EXERCISE' },
@@ -87,7 +82,7 @@ const endpoints: Record<string, [() => Promise<any>, unknown, (raw: string) => o
 
 describe('an event that could not be stored (CW-1222)', () => {
   beforeEach(() => {
-    for (const name of ['INTERVALS_WEBHOOK_SECRET', 'OURA_CLIENT_SECRET', 'FITBIT_CLIENT_SECRET']) {
+    for (const name of ['INTERVALS_WEBHOOK_SECRET', 'OURA_CLIENT_SECRET']) {
       vi.stubEnv(name, 'secret')
     }
     vi.stubEnv('POLAR_WEBHOOK_SECRET', 'secret')

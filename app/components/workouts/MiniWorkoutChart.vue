@@ -71,6 +71,7 @@
   import { normalizeStrengthBlocks, type StrengthBlockType } from '~/utils/strengthWorkout'
   import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+  import { paceToMps } from '#shared/pace-units'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import {
     formatCadenceWithUnit,
@@ -648,12 +649,8 @@
       .toLowerCase()
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
 
-    if (normalizedUnits.includes('/km')) {
-      const secondsPerKm = value * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-
-    if (normalizedUnits === 'm/s') return value
+    const absolute = paceToMps(value, normalizedUnits)
+    if (absolute !== null) return absolute
     if ((normalizedUnits === 'pace' || normalizedUnits === 'relative') && thresholdPace > 0)
       return value * thresholdPace
     if ((normalizedUnits === '%pace' || normalizedUnits === 'percentpace') && thresholdPace > 0)

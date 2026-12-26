@@ -6,7 +6,11 @@ import {
   sampleCadenceSeconds
 } from '../../shared/sample-clock'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
-import { replaceImplausibleHeartRate, replaceImplausiblePower } from './stream-plausibility'
+import {
+  powerForBestEfforts,
+  replaceImplausibleHeartRate,
+  WHOLE_NUMBER_OFFSET
+} from './stream-plausibility'
 
 /**
  * Utility for detecting intervals and peak efforts in workout stream data
@@ -82,7 +86,7 @@ export function toInclusiveProviderEndIndex<T>(startIndex: unknown, endIndex: T)
   return Math.max(startIndex, endIndex - 1)
 }
 
-const PROVIDER_RECOVERY_TOKENS = [
+export const PROVIDER_RECOVERY_TOKENS = [
   'rest',
   'recover',
   'recuper',
@@ -259,7 +263,7 @@ export interface HrZoneRefs {
 
 /** False for a stream of zeros, which a sensor that is not connected can leave behind. */
 export function hasReadings(values: number[] | null | undefined): boolean {
-  return Boolean(values?.some((value) => value > 0))
+  return Boolean(values?.some((value) => value > WHOLE_NUMBER_OFFSET))
 }
 
 /**
@@ -2928,7 +2932,7 @@ export function findPeakEfforts(
   const windows = findBestWindows(
     times,
     metric === 'power'
-      ? replaceImplausiblePower(values)
+      ? powerForBestEfforts(values)
       : metric === 'heartrate'
         ? replaceImplausibleHeartRate(values)
         : values,
@@ -3273,13 +3277,14 @@ export function calculateCoastingStats(
   cadenceValues: number[],
   velocityValues?: number[]
 ): { totalTime: number; percentTime: number; eventCount: number } {
-  if (!powerValues || powerValues.length === 0) {
+  const hasCadence = cadenceValues?.some((value) => value > 0)
+  const length = powerValues?.length || (hasCadence ? cadenceValues.length : 0)
+  if (length === 0) {
     return { totalTime: 0, percentTime: 0, eventCount: 0 }
   }
 
   const covered = sampleCoverageSeconds(times)
   const pauseAfter = estimatePauseGapSeconds(times)
-  const hasCadence = cadenceValues?.some((value) => value > 0)
   const hasVelocity = velocityValues && velocityValues.length > 0
 
   let coastingTime = 0
@@ -3292,8 +3297,8 @@ export function calculateCoastingStats(
   const minCadence = 20
   const minVelocity = 2.0 // m/s (~7.2 km/h) - ensuring we are moving, not stopped
 
-  for (let i = 0; i < powerValues.length; i++) {
-    const p = powerValues[i]
+  for (let i = 0; i < length; i++) {
+    const p = powerValues?.[i]
     const c = hasCadence ? cadenceValues[i] : undefined
     const v = hasVelocity ? velocityValues[i] : 5 // Assume moving if no velocity stream
     const seconds = covered[i] ?? 0

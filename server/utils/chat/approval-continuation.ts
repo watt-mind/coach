@@ -81,6 +81,23 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
   return null
 }
 
+/**
+ * Whether a saved answer to an approval was never carried out: the request that saved it ended
+ * before it could create the turn.
+ */
+export function isUnansweredApprovalResponse(
+  message: { turnId?: string | null; metadata?: unknown },
+  approvalId: string
+) {
+  const parts = (message.metadata as any)?.toolResponse
+  return (
+    !message.turnId &&
+    Array.isArray(parts) &&
+    parts.some((part: any) => approvalResponseMatchesId(part, approvalId)) &&
+    !parts.some((part: any) => part?.type === 'tool-result')
+  )
+}
+
 export async function resolveApprovalOriginLineageId(
   roomId: string,
   messages: any[]

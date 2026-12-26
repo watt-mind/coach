@@ -1,7 +1,10 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
 import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
-import { recordedActivityTypes } from '../../../../../shared/ski-types'
+import { findPeakEfforts } from '../../../../utils/interval-detection'
+import { isPlausibleHeartRate } from '../../../../utils/stream-plausibility'
+import { getHrStats, getPlausibleHrPeak } from '../../../../utils/workout-analysis-facts'
+import { storedActivityTypes } from '../../../../../app/utils/activity-types'
 
 const LOOKBACK_DAYS_DEFAULT = 56
 const LOOKBACK_DAYS_MAX = 180
@@ -25,71 +28,16 @@ function alignSeries(time: unknown, values: unknown): { time: number[]; values: 
   }
 }
 
-function findPeakAverage(
-  time: number[],
-  values: number[],
-  durationSec: number,
-  zeroIsGap = false
+/** The same best effort as in the automatic detection, where a pause does not extend it. */
+function findPeak(
+  series: { time: number[]; values: number[] },
+  metric: 'power' | 'heartrate' | 'pace',
+  durationSec: number
 ): { average: number; start: number; end: number } | null {
-  if (time.length < 2 || values.length < 2) return null
-
-  let startPtr = 0
-  let windowSum = 0
-  let windowCount = 0
-  let gapCount = 0
-
-  let bestAverage = -Infinity
-  let bestStart = -1
-  let bestEnd = -1
-
-  for (let endPtr = 0; endPtr < values.length; endPtr++) {
-    const endValue = values[endPtr]
-    if (endValue === undefined) continue
-    windowSum += endValue
-    windowCount++
-    if (zeroIsGap && endValue <= 0) gapCount++
-
-    while (startPtr < endPtr) {
-      const endTime = time[endPtr]
-      const startTime = time[startPtr]
-      if (endTime === undefined || startTime === undefined) break
-      if (endTime - startTime <= durationSec) break
-
-      const startValue = values[startPtr]
-      if (startValue !== undefined) {
-        windowSum -= startValue
-        windowCount--
-        if (zeroIsGap && startValue <= 0) gapCount--
-      }
-      startPtr++
-    }
-
-    const endTime = time[endPtr]
-    const startTime = time[startPtr]
-    if (
-      endTime === undefined ||
-      startTime === undefined ||
-      windowCount <= 0 ||
-      gapCount > windowCount * 0.1 ||
-      endTime - startTime < durationSec * 0.9
-    ) {
-      continue
-    }
-
-    const avg = windowSum / (windowCount - gapCount)
-    if (avg > bestAverage) {
-      bestAverage = avg
-      bestStart = startPtr
-      bestEnd = endPtr
-    }
-  }
-
-  if (!Number.isFinite(bestAverage) || bestStart < 0 || bestEnd < 0) return null
-  return {
-    average: bestAverage,
-    start: time[bestStart] || 0,
-    end: time[bestEnd] || durationSec
-  }
+  const [peak] = findPeakEfforts(series.time, series.values, metric, [
+    { sec: durationSec, label: `${durationSec / 60}m` }
+  ])
+  return peak ? { average: peak.value, start: peak.start_time, end: peak.end_time } : null
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -168,7 +116,7 @@ export default defineEventHandler(async (event) => {
       isDuplicate: false,
       date: { gte: fromDate },
       ...(workoutTypeFilter
-        ? { type: { in: [...new Set(sportSetting.types.flatMap(recordedActivityTypes))] } }
+        ? { type: { in: [...new Set(sportSetting.types.flatMap(storedActivityTypes))] } }
         : {})
     },
     orderBy: { date: 'desc' },
@@ -201,15 +149,13 @@ export default defineEventHandler(async (event) => {
 
   for (const workout of workouts) {
     if (!workout.streams) continue
+    // Up to 200 activities at about 10 ms each: let other requests in between
+    await new Promise<void>((resolve) => setImmediate(resolve))
 
     const powerSeries = alignSeries(workout.streams.time, workout.streams.watts)
     if (powerSeries.time.length > 0 && (isOwnFtp || usesGeneralFtp(workout.type))) {
       powerStreamCount++
-      const peak20mPower = findPeakAverage(
-        powerSeries.time,
-        powerSeries.values,
-        FTP_TEST_DURATION_SEC
-      )
+      const peak20mPower = findPeak(powerSeries, 'power', FTP_TEST_DURATION_SEC)
       if (peak20mPower) {
         ftpCandidates.push({
           estimate: Math.round(peak20mPower.average * 0.95),
@@ -223,12 +169,12 @@ export default defineEventHandler(async (event) => {
     const hrSeries = alignSeries(workout.streams.time, workout.streams.heartrate)
     if (hrSeries.time.length > 0) {
       hrStreamCount++
-      const peak20mHr = findPeakAverage(
-        hrSeries.time,
-        hrSeries.values,
-        LTHR_TEST_DURATION_SEC,
-        true
-      )
+      const recording = { streams: { time: hrSeries.time, heartrate: hrSeries.values } }
+      const hrStats = getHrStats(recording)
+      const isTrustworthy = hrStats.usable && !hrStats.artifactFlag
+      const peak20mHr = isTrustworthy
+        ? findPeak(hrSeries, 'heartrate', LTHR_TEST_DURATION_SEC)
+        : null
       if (peak20mHr) {
         lthrCandidates.push({
           estimate: Math.round(peak20mHr.average * 0.95),
@@ -238,8 +184,8 @@ export default defineEventHandler(async (event) => {
         })
       }
 
-      const workoutMaxHr = Math.round(Math.max(...hrSeries.values))
-      if (Number.isFinite(workoutMaxHr) && workoutMaxHr > 0) {
+      const workoutMaxHr = isTrustworthy ? getPlausibleHrPeak(recording) : null
+      if (workoutMaxHr) {
         maxHrCandidates.push({
           estimate: workoutMaxHr,
           workout,
@@ -247,7 +193,7 @@ export default defineEventHandler(async (event) => {
           durationSec: workout.durationSec
         })
       }
-    } else if (workout.maxHr && workout.maxHr > 0) {
+    } else if (workout.maxHr && isPlausibleHeartRate(workout.maxHr)) {
       maxHrCandidates.push({
         estimate: workout.maxHr,
         workout,
@@ -263,11 +209,7 @@ export default defineEventHandler(async (event) => {
     if (paceSeries.time.length === 0) continue
 
     paceStreamCount++
-    const peak40mPace = findPeakAverage(
-      paceSeries.time,
-      paceSeries.values,
-      THRESHOLD_PACE_DURATION_SEC
-    )
+    const peak40mPace = findPeak(paceSeries, 'pace', THRESHOLD_PACE_DURATION_SEC)
     if (!peak40mPace) continue
 
     paceCandidates.push({
@@ -355,7 +297,9 @@ export default defineEventHandler(async (event) => {
             peakDurationSec: Math.round(bestMaxHr.durationSec)
           }
         : null,
-      reason: bestMaxHr ? null : 'No heart-rate data found in workouts for this sport profile.'
+      reason: bestMaxHr
+        ? null
+        : 'No reliable heart-rate data found in workouts for this sport profile.'
     },
     thresholdPace: (() => {
       if (!bestPace) {

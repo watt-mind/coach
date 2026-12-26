@@ -5,6 +5,7 @@ import { calculateLlmCost } from '../ai-config'
 import { filterChatToolsForChat, isChatToolTemporarilyDisabled } from '../ai-tools'
 import { prisma } from '../db'
 import { shortenText } from '../llm-text-limits'
+import { getToolResultError } from './tool-execution'
 
 export const CHAT_SKILL_IDS = [
   'support',
@@ -100,14 +101,9 @@ export function expandSkillSelectionForRequest(
     expanded.push('workout_read')
   }
 
-  const skillIds = sortSkillIds(uniq(expanded)).filter((skillId) => skillId !== 'general_chat')
-
-  // Stripping general_chat can empty the selection outright when the caller
-  // deliberately chose a tool-enabled general_chat turn (see
-  // getDirectTimeQuestionSkillSelection). Expansion may only ADD companion
-  // domains, so an empty result means there was nothing to expand — keep the
-  // original selection rather than silently handing the model zero tools.
-  if (!skillIds.length) return selection
+  // A tool-enabled selection only has general_chat to offer the time and date tools (see
+  // getDirectTimeQuestionSkillSelection and addTimeTools), so it has to stay.
+  const skillIds = sortSkillIds(uniq(expanded))
 
   if (
     skillIds.length === selection.skillIds.length &&
@@ -561,27 +557,33 @@ function getRecentConversationSummary(messages: any[], limit = 4) {
   return normalized.join('\n')
 }
 
-function getLatestUserText(messages: any[]) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (message?.role !== 'user') continue
+function getLatestUserMessage(messages: any[]) {
+  return messages.findLast((message) => message?.role === 'user')
+}
 
-    if (typeof message.content === 'string' && message.content.trim()) {
-      return message.content.trim()
-    }
-
-    const text = Array.isArray(message.parts)
-      ? message.parts
-          .filter((part: any) => part?.type === 'text' && typeof part.text === 'string')
-          .map((part: any) => part.text)
-          .join(' ')
-          .trim()
-      : ''
-
-    if (text) return text
+/** Empty for a message with only a file: an older message says nothing about that one. */
+function getLatestUserText(messages: any[]): string {
+  const message = getLatestUserMessage(messages)
+  if (typeof message?.content === 'string' && message.content.trim()) {
+    return message.content.trim()
   }
 
-  return ''
+  return Array.isArray(message?.parts)
+    ? message.parts
+        .filter((part: any) => part?.type === 'text' && typeof part.text === 'string')
+        .map((part: any) => part.text)
+        .join(' ')
+        .trim()
+    : ''
+}
+
+function getLatestUserFileTypes(messages: any[]): string[] {
+  const { parts } = getLatestUserMessage(messages) || {}
+  return Array.isArray(parts)
+    ? parts
+        .filter((part: any) => part?.type === 'file')
+        .map((part: any) => String(part.mediaType || 'unknown type'))
+    : []
 }
 
 function getLatestAssistantText(messages: any[]) {
@@ -637,6 +639,7 @@ const DIRECT_TIME_QUESTION_PATTERNS = [
   /\bdo you know what time it is\b/i,
   // Hungarian
   /\bhány óra van\b/i,
+  /\bmennyi az idő(?!\p{L})/iu,
   // German
   /\bwie spät ist es\b/i,
   /\bwie viel uhr ist es\b/i,
@@ -646,7 +649,16 @@ const DIRECT_TIME_QUESTION_PATTERNS = [
   /\bque hora es\b/i,
   // French
   /\bquelle heure est[- ]il\b/i,
-  /\bquelle heure il est\b/i
+  /\bquelle heure il est\b/i,
+  // Italian
+  /\bche ore sono\b/i,
+  /\bche ora è(?!\p{L})/iu,
+  // Dutch
+  /\bhoe laat is het\b/i,
+  // Russian, Japanese and Chinese have no word boundaries that \b knows
+  /(?<!\p{L})(?:который (?:сейчас )?час|сколько (?:сейчас )?времени$)(?!\p{L})/iu,
+  /(?:今|いま)(?:は)?何時(?:ですか)?/u,
+  /(?:现在|現在)(?:是)?(?:几点|幾點)(?:了)?/u
 ]
 
 const NON_TIME_DOMAIN_PATTERN =
@@ -697,6 +709,34 @@ export function looksLikeDirectTimeQuestion(text: string) {
     if (NON_TIME_DOMAIN_PATTERN.test(clause)) return false
     return DIRECT_TIME_QUESTION_PATTERNS.some((pattern) => pattern.test(clause))
   })
+}
+
+const TIME_QUESTION_FILLER_PATTERN =
+  /\b(?:hey|hi|hello|ok|okay|so|and|also|please|thanks|thank you|coach|can you|could you|do you know|tell me|right now|now|today|exactly|for me|here)\b/gi
+
+/** Whether the message asks for the time and nothing else. */
+function asksOnlyForTheTime(text: string) {
+  return splitIntoClauses(text)
+    .map((clause) =>
+      DIRECT_TIME_QUESTION_PATTERNS.reduce((rest, pattern) => rest.replace(pattern, ''), clause)
+        .replace(TIME_QUESTION_FILLER_PATTERN, '')
+        .replace(/[^\p{L}\p{N}]/gu, '')
+    )
+    .every((rest) => !rest)
+}
+
+/** Keeps the clock available when the router chose the tools for the rest of the message. */
+function addTimeTools(selection: ChatSkillSelection, messages: any[]): ChatSkillSelection {
+  const timeQuestion = getDirectTimeQuestionSkillSelection(messages)
+  if (!timeQuestion) return selection
+  if (!selection.useTools) {
+    return {
+      ...timeQuestion,
+      extractMemories: selection.extractMemories,
+      memoryReason: selection.memoryReason
+    }
+  }
+  return { ...selection, skillIds: uniq([...selection.skillIds, 'general_chat']) }
 }
 
 export function getDirectTimeQuestionSkillSelection(messages: any[]): ChatSkillSelection | null {
@@ -877,6 +917,7 @@ function buildRouterPrompt(params: {
   nutritionTrackingEnabled?: boolean
 }) {
   const latestUserText = getLatestUserText(params.messages)
+  const fileTypes = getLatestUserFileTypes(params.messages)
   const recentConversation = getRecentConversationSummary(params.messages)
   const historySummary =
     typeof params.roomMetadata?.historySummary === 'string'
@@ -912,6 +953,7 @@ Rules:
 - If a write workflow is already in progress and the user reports a problem with approval UI, missing buttons, or asks what happened, keep the original write skill in the bundle. You may add "support", but do not replace the write skill with support-only routing.
 - Preserve helper tool access when needed. Example: nutrition logging "right now" still needs time-related helper tools; relative-day writes still need temporal resolution tools.
 - Never route a turn to tool-free behavior if the assistant still needs tools to safely complete or explain an in-progress mutation.
+- If the latest user message has files but no text, you can't see what they show. Unless the assistant just asked for the file, choose "nutrition" (a meal photo), "planning_write" (a training plan) and "workout_read" (a finished workout) with useTools true and full confidence.
 - If unsure, return skillIds ["general_chat"] and useTools false.
 - This router must work across languages. Infer intent semantically, not by English-only wording.
 - No more than 3 skills.
@@ -928,7 +970,7 @@ Recent conversation:
 ${recentConversation || '(none)'}
 
 Latest user message:
-${latestUserText || '(empty)'}
+${latestUserText || '(no text)'}${fileTypes.length > 0 ? `\nAttached files: ${fileTypes.join(', ')}` : ''}
 
 Guardrails:
 - Do not route to "support" just because the user says things like "why no text back", "why no reply", or similar conversational complaints when the recent conversation already shows the assistant replying normally.
@@ -1000,8 +1042,26 @@ function inferToolNameFromPart(part: any) {
   return null
 }
 
+function getPartsOf(message: any): any[] {
+  if (Array.isArray(message?.parts)) return message.parts
+  return Array.isArray(message?.content) ? message.content : []
+}
+
 function getPendingApprovalToolNames(messages: any[]) {
   const toolNames = new Set<string>()
+  // The message that asked keeps its request after the answer. A refused action can be approved again.
+  const answeredIds = new Set<string>(
+    messages
+      .filter((message) => message?.role === 'tool')
+      .flatMap(getPartsOf)
+      .filter(
+        (part) =>
+          part?.type === 'tool-approval-response' ||
+          (part?.type === 'tool-result' && !getToolResultError(part.result))
+      )
+      .flatMap((part) => [part.toolCallId, part.approvalId])
+      .filter(Boolean)
+  )
 
   for (const message of messages) {
     const metadata = message?.metadata || {}
@@ -1010,18 +1070,14 @@ function getPendingApprovalToolNames(messages: any[]) {
       : []
 
     for (const pending of pendingApprovals) {
+      if (answeredIds.has(pending?.toolCallId)) continue
       if (typeof pending?.toolName === 'string' && pending.toolName) {
         toolNames.add(pending.toolName)
       }
     }
 
-    const parts = Array.isArray(message?.parts)
-      ? message.parts
-      : Array.isArray(message?.content)
-        ? message.content
-        : []
-
-    for (const part of parts) {
+    for (const part of getPartsOf(message)) {
+      if (answeredIds.has(part?.toolCallId) || answeredIds.has(part?.approval?.id)) continue
       const state = typeof part?.state === 'string' ? part.state : ''
       const toolName = inferToolNameFromPart(part)
       if (state === 'approval-requested' && toolName) {
@@ -1451,7 +1507,7 @@ export async function classifyChatSkills(
   }
 
   const directTimeQuestion = getDirectTimeQuestionSkillSelection(params.messages)
-  if (directTimeQuestion) {
+  if (directTimeQuestion && asksOnlyForTheTime(getLatestUserText(params.messages))) {
     await logRouterUsage({
       userId: params.userId,
       turnId: params.turnId,
@@ -1495,7 +1551,10 @@ export async function classifyChatSkills(
         : AbortSignal.timeout(ROUTER_TIMEOUT_MS)
     })
 
-    const selection = normalizeChatSkillSelection(object as ChatSkillSelection)
+    const selection = addTimeTools(
+      normalizeChatSkillSelection(object as ChatSkillSelection),
+      params.messages
+    )
 
     await logRouterUsage({
       userId: params.userId,
@@ -1512,15 +1571,18 @@ export async function classifyChatSkills(
     return selection
   } catch (error: any) {
     // Read tools only: without them the answer couldn't use any of the athlete's data.
-    const selection: ChatSkillSelection = {
-      skillIds: ['planning_read', 'workout_read', 'wellness'],
-      confidence: 0,
-      useTools: true,
-      extractMemories: false,
-      reason: 'Router error fallback.',
-      usedFallback: true,
-      source: 'fallback'
-    }
+    const selection = addTimeTools(
+      {
+        skillIds: ['planning_read', 'workout_read', 'wellness'],
+        confidence: 0,
+        useTools: true,
+        extractMemories: false,
+        reason: 'Router error fallback.',
+        usedFallback: true,
+        source: 'fallback'
+      },
+      params.messages
+    )
 
     await logRouterUsage({
       userId: params.userId,

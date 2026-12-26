@@ -54,6 +54,13 @@ describe('CommunicationSettings global unsubscribe', () => {
     wrapper.unmount()
   })
 
+  it('sends only the preferences that were changed', async () => {
+    const { wrapper, save } = await openSettings()
+    expect(await save({ thresholdUpdates: false })).toEqual({ thresholdUpdates: false })
+    expect(await save({ dailyCoachDays: ['MONDAY'] })).toEqual({ dailyCoachDays: ['MONDAY'] })
+    wrapper.unmount()
+  })
+
   it('sends each deliberate change', async () => {
     stored = { globalUnsubscribe: true }
     const { wrapper, save } = await openSettings()

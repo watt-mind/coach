@@ -21,7 +21,7 @@ import {
   formatPromptTemperature,
   formatPromptPace
 } from '../ai-prompt-format'
-import { weightToKg } from '../strength-intensity'
+import { convertWeightToKg } from '../strength-intensity'
 import {
   buildAnalysisRequestMetricRules,
   buildMetricPriorityPromptBlock,
@@ -454,7 +454,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   if (workout.averageCadence) {
     // For running-like workout types (Run, VirtualRun, TrailRun...), convert
     // "per-foot" cadence exports (<120) into total steps per minute.
-    data.avg_cadence = normalizeCadence(workout.averageCadence)
+    data.avg_cadence = toCanonicalCadence(workout.averageCadence, isRunningWorkout, workout.source)
   }
   if (workout.maxCadence) {
     data.max_cadence = normalizeCadence(workout.maxCadence)
@@ -520,7 +520,9 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       sets: we.sets.map((s: any) => ({
         type: s.type,
         weight:
-          s.weight != null ? (weightToKg(s.weight, s.weightUnit || 'kg') ?? s.weight) : s.weight,
+          s.weight != null
+            ? (convertWeightToKg(s.weight, s.weightUnit || 'kg') ?? s.weight)
+            : s.weight,
         reps: s.reps,
         rpe: s.rpe,
         distance: s.distanceMeters,

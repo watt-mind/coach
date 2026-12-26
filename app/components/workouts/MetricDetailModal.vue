@@ -583,10 +583,17 @@
   // Only the answer asked for last may fill the modal
   let latestFetch = 0
 
-  function withCanonicalCadence<T extends { value: number }>(points: T[]): T[] {
+  function withCanonicalCadence<T extends { value: number; source?: string | null }>(
+    points: T[]
+  ): T[] {
     if (streamKey.value !== 'cadence') return points
     const isRunning = isRunningCadenceFamily(props.activityType)
-    return points.map((point) => ({ ...point, value: toCanonicalCadence(point.value, isRunning)! }))
+    // A maximum from a Garmin file counts one foot and can be as high as a slow average of both.
+    const isMax = /max/i.test(props.metricKey || '')
+    return points.map((point) => ({
+      ...point,
+      value: toCanonicalCadence(point.value, isRunning, isMax ? null : point.source)!
+    }))
   }
 
   async function fetchMetricHistory() {

@@ -14,8 +14,9 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker } from '../server/utils/start-time-slots'
+import { createStartTimePicker, isMarkedUnavailable } from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
+import { namedWorkoutSport } from '../shared/workout-support-matrix'
 import { weekFocus } from '../app/utils/week-focus'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -65,6 +66,8 @@ import {
   validateGeneratedBlockWeeks,
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
+  isCoveredByLocked,
+  lacksSessions,
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
@@ -103,7 +106,8 @@ const weeklyPlanSchema = {
           timeOfDay: {
             type: 'string',
             enum: ['morning', 'afternoon', 'evening'],
-            description: 'Recommended time of day'
+            description:
+              'Time of day the athlete asked for. Leave it out when no instruction names one.'
           },
           title: { type: 'string', description: 'Workout title' },
           description: { type: 'string', description: 'Detailed workout description' },
@@ -147,6 +151,48 @@ const weeklyPlanSchema = {
   required: ['weekSummary', 'totalTSS', 'days']
 }
 
+const INTENSITY_SCORES: Record<string, number> = {
+  recovery: 0.5,
+  easy: 0.6,
+  moderate: 0.75,
+  hard: 0.9,
+  very_hard: 1
+}
+
+const PLAN_SPORTS = ['Ride', 'Run', 'Gym', 'Swim']
+const SPORT_NAMES: Record<string, string> = {
+  ride: 'Ride',
+  run: 'Run',
+  swim: 'Swim',
+  strength: 'Gym'
+}
+
+/** The sports chosen for a training plan, or null when it names none. */
+function sportsOfPlan(activityTypes: unknown): string[] | null {
+  if (!Array.isArray(activityTypes)) return null
+  const names = activityTypes.map((type) => SPORT_NAMES[namedWorkoutSport(type) ?? ''])
+  const sports = PLAN_SPORTS.filter((sport) => names.includes(sport))
+  return sports.length > 0 ? sports : null
+}
+
+/** The schema of an answer that can only hold the given sports. */
+function planSchemaFor(sports: string[]) {
+  const days = weeklyPlanSchema.properties.days
+  const workoutType = {
+    type: 'string',
+    description: `Type of workout: ${[...sports, 'Rest'].join(', ')}. For recovery days, use "Rest" or a light session.`,
+    enum: [...sports, 'Rest']
+  }
+  const properties = { ...days.items.properties, workoutType }
+  return {
+    ...weeklyPlanSchema,
+    properties: {
+      ...weeklyPlanSchema.properties,
+      days: { ...days, items: { ...days.items, properties } }
+    }
+  }
+}
+
 const instructionCheckSchema = {
   type: 'object',
   properties: {
@@ -159,9 +205,14 @@ const instructionCheckSchema = {
       type: 'boolean',
       description:
         'True when the instructions ask for specific sessions, durations, volume or load. False for preferences such as time of day, sport or mood.'
+    },
+    requestedSports: {
+      type: 'array',
+      items: { type: 'string', enum: PLAN_SPORTS },
+      description: 'The sports the instructions ask for by name. Empty when they name none.'
     }
   },
-  required: ['violations', 'setsLoad']
+  required: ['violations', 'setsLoad', 'requestedSports']
 }
 
 const INSTRUCTION_CHECK_TIMEOUT_MS = 60_000
@@ -172,21 +223,25 @@ async function checkAthleteInstructions(params: {
   userInstructions?: string
   calendar: string
   days: any[]
-}): Promise<{ violations: string[]; setsLoad: boolean }> {
-  const passed = { violations: [], setsLoad: false }
+}): Promise<{ violations: string[]; setsLoad: boolean; requestedSports: string[] }> {
+  const passed = { violations: [], setsLoad: false, requestedSports: [] }
   if (!params.userInstructions?.trim() || params.days.length === 0) return passed
 
   const days = params.days
     .map((d) =>
       d.workoutType === 'Rest'
         ? `- ${d.date}: Rest`
-        : `- ${d.date}: ${d.workoutType}, ${d.durationMinutes} min, ${d.timeOfDay || 'any time'}, intensity ${d.intensity || 'not set'}, "${d.title}"`
+        : `- ${d.date}: ${d.workoutType}, ${d.durationMinutes} min, ${d.timeOfDay || 'any time'}, intensity ${d.intensity || 'not set'}, "${d.title}"${d.isLocked ? ' (LOCKED)' : ''}`
     )
     .join('\n')
 
   try {
-    const result = await generateStructuredAnalysis<{ violations?: unknown; setsLoad?: unknown }>(
-      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show.
+    const result = await generateStructuredAnalysis<{
+      violations?: unknown
+      setsLoad?: unknown
+      requestedSports?: unknown
+    }>(
+      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.
 
 ATHLETE INSTRUCTIONS:
 "${params.userInstructions}"
@@ -211,11 +266,13 @@ ${days}`,
       violations: Array.isArray(result?.violations)
         ? result.violations.filter((v): v is string => typeof v === 'string' && !!v.trim())
         : [],
-      setsLoad: result?.setsLoad === true
+      setsLoad: result?.setsLoad === true,
+      requestedSports: Array.isArray(result?.requestedSports) ? result.requestedSports : []
     }
   } catch (error) {
     logger.warn('Could not check the generated week against the instructions', { error })
-    return passed
+    // Without the check nobody knows whether another sport was asked for, so none is taken out.
+    return { ...passed, requestedSports: PLAN_SPORTS }
   }
 }
 
@@ -507,7 +564,6 @@ export async function runGenerateWeeklyPlan(payload: {
   // A workout that the athlete completed or skipped is never replaced, so its day gets nothing new.
   // Other workouts of that day stay as well, because nothing would take their place.
   type ExistingWorkout = (typeof existingPlannedWorkouts)[number]
-  const completedDays = daysOf(existingPlannedWorkouts.filter(isCompleted))
   const settledDays = daysOf(existingPlannedWorkouts.filter(isSettled))
   const isAnchored = (w: ExistingWorkout) => {
     const date = formatDateUTC(w.date)
@@ -543,9 +599,15 @@ export async function runGenerateWeeklyPlan(payload: {
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
   // Each session is listed once: a completed locked one with what was done, the others as recent.
-  const describeAnchor = (w: ExistingWorkout) => {
+  const lockedLoad = (w: ExistingWorkout) => {
     const done = recentWorkouts.filter(({ plannedWorkoutId }) => plannedWorkoutId === w.id)
     const seconds = done.reduce((sum, workout) => sum + workout.durationSec, 0) || w.durationSec
+    const isMeasured = done.some((workout) => workout.tss != null)
+    const tss = isMeasured ? done.reduce((sum, workout) => sum + (workout.tss ?? 0), 0) : w.tss
+    return { done, seconds, tss }
+  }
+  const describeAnchor = (w: ExistingWorkout) => {
+    const { done, seconds } = lockedLoad(w)
     const load = done.map(formatStressScore).filter(Boolean)
     const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
     return `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})`
@@ -632,6 +694,30 @@ CONTEXT FROM MASTER PLAN:
       }
     }
   }
+
+  // With planFromDate the instructions come from the app.
+  const athleteInstructions = planFromDate ? undefined : userInstructions?.trim()
+  // Without a requested week, the sessions go to the active plan that covers the days.
+  const sportsPlan = trainingWeekId
+    ? plannedWeek?.block.plan
+    : (
+        await prisma.trainingWeek.findFirst({
+          where: {
+            block: { plan: { userId, status: 'ACTIVE' } },
+            startDate: { lte: calendarStart },
+            endDate: { gte: calendarEnd }
+          },
+          select: { block: { select: { plan: { select: { activityTypes: true } } } } }
+        })
+      )?.block?.plan
+  const planSports = sportsOfPlan(sportsPlan?.activityTypes)
+  const sports = planSports ?? PLAN_SPORTS
+  const recoveryTypes = [
+    ...(planSports ? planSports.filter((sport) => sport !== 'Gym') : ['Ride', 'Run']),
+    'Rest'
+  ]
+  // The plan's instructions can name another sport, which the week may then hold.
+  const planInstructions = plannedWeek?.block.plan.customInstructions?.trim()
 
   // Weeks set to 0 hours among the planned days: the week asked for, else those of the live plan.
   const findRestWeeks = async (client: Prisma.TransactionClient) =>
@@ -859,9 +945,10 @@ INSTRUCTIONS:
 2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
-   - USE ONLY: Ride, Run, Gym, Swim, Rest.
-   - **DO NOT USE**: "Workout", "Active Recovery", or other generic types. Map recovery sessions to a light "Ride" or "Run" or "Rest".
+   - USE ONLY: ${[...sports, 'Rest'].join(', ')}.${planSports ? ' The athlete chose these sports for the plan. Use another one only when the instructions of the athlete ask for it.' : ''}
+   - **DO NOT USE**: "Workout", "Active Recovery", or other generic types. Map recovery sessions to a light ${recoveryTypes.map((type) => `"${type}"`).join(' or ')}.
    - "Gym" means strength training.
+   - Set timeOfDay only when the athlete's instructions ask for a time of day.
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
    - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
@@ -922,9 +1009,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     userInstructionsChars: userInstructions?.length ?? 0
   })
 
+  const planSchema =
+    planSports && !athleteInstructions && !planInstructions
+      ? planSchemaFor(planSports)
+      : weeklyPlanSchema
   // A run takes one unit of the allowance, so a corrective retry is not counted.
   const generatePlan = (promptText: string, counted = true) =>
-    generateStructuredAnalysis(promptText, weeklyPlanSchema, aiSettings.aiModelPreference, {
+    generateStructuredAnalysis(promptText, planSchema, aiSettings.aiModelPreference, {
       userId,
       operation: 'weekly_plan_generation',
       entityType: 'WeeklyTrainingPlan',
@@ -944,53 +1035,103 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const daysToBlockWeek = (days: any[]): GeneratedBlockWeek => ({
     weekNumber: 1,
     workouts: days.map((d: any) => ({
-      dayOfWeek: d.dayOfWeek ?? 0,
+      day: d,
+      dayOfWeek: new Date(d.date).getUTCDay(),
       title: d.title,
       type: d.workoutType,
       durationMinutes: d.durationMinutes,
-      tssEstimate: d.targetTSS
+      tssEstimate: d.targetTSS,
+      description: d.description,
+      distanceMeters: d.distanceMeters,
+      reasoningText: d.reasoningText
     }))
   })
+  // What is locked stays on the calendar as it is, whatever the model says about those days.
+  const lockedDays = anchoredWorkouts
+    .filter((w) => !isNotDone(w))
+    .map((w) => {
+      const { seconds, tss } = lockedLoad(w)
+      return {
+        date: formatDateUTC(w.date),
+        dayOfWeek: w.date.getUTCDay(),
+        workoutType: w.type === 'WeightTraining' ? 'Gym' : w.type,
+        title: w.title,
+        description: w.description ?? '',
+        durationMinutes: Math.round((seconds || 0) / 60),
+        distanceMeters: w.distanceMeters,
+        targetTSS: tss ?? undefined,
+        reasoningText: ''
+      }
+    })
+  const lockedSessions = lockedDays.filter((d) => d.workoutType !== 'Rest')
+  const lockedMinutes = lockedSessions.reduce((sum, d) => sum + d.durationMinutes, 0)
+  const lockedTss = Math.round(lockedSessions.reduce((sum, d) => sum + (d.targetTSS ?? 0), 0))
+  const freeDaysOfWeek = plannedDays
+    .filter((date) => !anchoredDays.has(date) && !restDays.includes(date) && !eventDays.has(date))
+    .map((date) => new Date(date).getUTCDay())
+  const allowsRest =
+    hasPastDays ||
+    raceDays.length > 0 ||
+    Boolean(athleteInstructions) ||
+    Boolean(planInstructions) ||
+    freeDaysOfWeek.every((day) =>
+      isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day))
+    )
   // Older volume changes left the stored TSS target behind. The limit is never below what the week's
   // volume usually brings, so that such a target can't shrink a correct week.
   const toWeekTargets = (minutes: number | null, tss: number | null): WeekVolumeTarget[] => [
     {
       weekNumber: 1,
       volumeTargetMinutes: minutes,
-      tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR))
+      tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR)),
+      allowedDaysOfWeek: freeDaysOfWeek,
+      lockedMinutes,
+      lockedTss,
+      allowsRest
     }
   ]
   const weekTargets = toWeekTargets(weekVolumeTargetMinutes, weekTssTarget)
 
-  // Past days only hold what was done, so that nothing made up for them counts towards the week.
-  const takeDays = (): any[] => {
-    if (!Array.isArray((plan as any)?.days)) return []
-    ;(plan as any).days = (plan as any).days.filter(
-      (d: any) =>
-        completedDays.has(d.date) ||
-        (d.date >= firstPlannedDay &&
-          !restDays.includes(d.date) &&
-          (!eventDays.has(d.date) || anchoredDays.has(d.date)))
-    )
-    return (plan as any).days
+  // Only the days that can get a new session count towards the week, next to the locked ones.
+  const newDaysOf = (answer: any): any[] =>
+    Array.isArray(answer?.days)
+      ? answer.days.filter(
+          (d: any) =>
+            plannedDays.includes(d?.date) &&
+            !anchoredDays.has(d.date) &&
+            !restDays.includes(d.date) &&
+            !eventDays.has(d.date)
+        )
+      : []
+  let newDays: any[] = []
+  const setNewDays = (days: any[]) => {
+    newDays = days
+    ;(plan as any).days = [...lockedDays, ...days].sort((a, b) => a.date.localeCompare(b.date))
   }
-  let planDays = takeDays()
+  const hasAnswer = Array.isArray(plan?.days) && plan.days.length > 0
+  setNewDays(newDaysOf(plan))
   const clampDays = (targets: WeekVolumeTarget[]) => {
-    const { weeks, adjustments } = clampGeneratedBlockWeeks([daysToBlockWeek(planDays)], targets)
-    planDays.forEach((d: any, i: number) => {
-      const clamped = weeks[0]?.workouts?.[i]
-      if (!clamped) return
-      d.durationMinutes = clamped.durationMinutes
-      if (typeof clamped.tssEstimate === 'number') d.targetTSS = clamped.tssEstimate
-    })
+    const { weeks, adjustments } = clampGeneratedBlockWeeks([daysToBlockWeek(newDays)], targets)
+    // A small budget can leave out some of the days.
+    setNewDays(
+      (weeks[0]?.workouts ?? []).map((clamped: any) =>
+        Object.assign(clamped.day, {
+          title: clamped.title,
+          description: clamped.description,
+          reasoningText: clamped.reasoningText,
+          durationMinutes: clamped.durationMinutes,
+          distanceMeters: clamped.distanceMeters,
+          targetTSS: clamped.tssEstimate
+        })
+      )
+    )
     return adjustments.length
   }
-  // With planFromDate the instructions come from the app, which wants the budget kept.
   const instructionCheck = await checkAthleteInstructions({
     userId,
-    userInstructions: planFromDate ? undefined : userInstructions,
+    userInstructions: athleteInstructions,
     calendar,
-    days: planDays
+    days: (plan as any).days.map((d: any) => ({ ...d, isLocked: lockedDays.includes(d) }))
   })
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
   if (instructionCheck.setsLoad) {
@@ -998,17 +1139,43 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     weekTargets[0]!.tssTarget = null
   }
 
-  let volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(planDays)], weekTargets)
-  if (volumeViolations.length > 0 || instructionCheck.violations.length > 0) {
+  // The plan's own instructions can have asked for another sport, and nothing checks them.
+  const isOffPlan = (d: any) =>
+    planSports !== null &&
+    !planInstructions &&
+    d.workoutType !== 'Rest' &&
+    !planSports.includes(d.workoutType) &&
+    !instructionCheck.requestedSports.includes(d.workoutType)
+  const hasSessions = () => newDays.some((d) => d.workoutType !== 'Rest')
+  const isEmpty = (days: any[]) =>
+    !isWeekOff && lacksSessions(daysToBlockWeek(days), weekTargets[0]!)
+
+  // Locked sessions alone can take the whole budget, so that nothing new fits in.
+  let isFilledByLocked = hasAnswer && isCoveredByLocked(weekTargets[0]!) && !hasSessions()
+  let volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
+  if (
+    volumeViolations.length > 0 ||
+    instructionCheck.violations.length > 0 ||
+    newDays.some(isOffPlan) ||
+    isEmpty(newDays)
+  ) {
     logger.warn('Generated week breaks its budget or the instructions, retrying with feedback', {
       violations: volumeViolations.map((v) => v.kind),
-      instructionViolationCount: instructionCheck.violations.length
+      instructionViolationCount: instructionCheck.violations.length,
+      offPlanCount: newDays.filter(isOffPlan).length,
+      isEmpty: isEmpty(newDays)
     })
 
     const feedback = [
       volumeViolations.length > 0 ? formatViolationsFeedback(volumeViolations) : '',
       instructionCheck.violations.length > 0
         ? `YOUR PREVIOUS RESPONSE DID NOT FOLLOW THE USER INSTRUCTIONS:\n${instructionCheck.violations.map((v) => `- ${v}`).join('\n')}\n\nRegenerate the FULL week and follow every user instruction exactly.`
+        : '',
+      newDays.some(isOffPlan)
+        ? `YOUR PREVIOUS RESPONSE USED SPORTS THAT ARE NOT PART OF THE PLAN. Regenerate the FULL week with ${planSports!.join(', ')} only, unless the instructions of the athlete ask for another sport.`
+        : '',
+      isEmpty(newDays)
+        ? 'YOUR PREVIOUS RESPONSE HAD NO TRAINING SESSION ON A DAY THAT CAN GET ONE. Regenerate the FULL week with sessions that add up to the weekly target.'
         : ''
     ].filter(Boolean)
     // The first plan is usable, so a failed retry must not cost the athlete the whole run.
@@ -1018,22 +1185,28 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         return null
       }
     )
-    if (Array.isArray((retryPlan as any)?.days) && (retryPlan as any).days.length > 0) {
+    const retryDays = newDaysOf(retryPlan)
+    if (retryDays.length > 0 && (!isEmpty(retryDays) || isEmpty(newDays))) {
       plan = retryPlan
-      planDays = takeDays()
-      volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(planDays)], weekTargets)
+      setNewDays(retryDays)
     }
+    setNewDays(newDays.filter((d) => !isOffPlan(d)))
+    volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
 
     if (volumeViolations.length > 0) {
       logger.warn('Retry still over budget - clamped generated week deterministically', {
         adjustmentCount: clampDays(weekTargets)
       })
+      isFilledByLocked = !hasSessions()
     }
   }
 
   // The total the model states can differ from its own days.
-  if (planDays.some((d: any) => typeof d.targetTSS === 'number')) {
-    ;(plan as any).totalTSS = planDays.reduce((sum: number, d: any) => sum + (d.targetTSS || 0), 0)
+  if ((plan as any).days.some((d: any) => typeof d.targetTSS === 'number')) {
+    ;(plan as any).totalTSS = (plan as any).days.reduce(
+      (sum: number, d: any) => sum + (d.targetTSS || 0),
+      0
+    )
   }
 
   logger.log('Plan generated from AI', {
@@ -1069,102 +1242,48 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   // Insert new workouts from the generated plan
-  const daysArray = Array.isArray((plan as any)?.days) ? (plan as any).days : []
   const dayOfWorkout = new Map<string, any>()
-  const workoutsToCreate = daysArray
-    // Filter out any days that match an anchored workout date to avoid duplicates if AI ignored instruction
-    .filter((d: any) => {
-      if (d.date < firstPlannedDay) return false
-      if (!anchoredWorkouts.length) return true
+  /** What a later change of the week's targets can still shorten. */
+  const sessionFields = (d: any) => ({
+    title: d.title,
+    description: [d.description, d.reasoningText && `Reasoning: ${d.reasoningText}`]
+      .filter(Boolean)
+      .join('\n\n'),
+    durationSec: (d.durationMinutes || 0) * 60,
+    distanceMeters: d.distanceMeters,
+    tss: d.targetTSS
+  })
+  const workoutsToCreate: any[] = newDays.map((d: any) => {
+    // The stored calendar day at UTC midnight, so that no timezone can shift it.
+    const workoutDate = new Date(d.date)
+    const externalId = `ai_gen_${userId}_${d.date}_${Date.now()}_${Math.random().toString(36).substring(7)}`
+    dayOfWorkout.set(externalId, d)
+    // "Rest" is preserved, "Gym" becomes "WeightTraining"; everything else passes through.
+    const type = normalizeGeneratedWorkoutType(d.workoutType)
+    const fields = sessionFields(d)
 
-      // Check if this generated workout conflicts with an anchor
-      // d.date is YYYY-MM-DD local string
-      // We need to check if any anchor has this same local date
-      const generatedDateStr = d.date
-
-      const hasAnchor = anchoredWorkouts.some((anchor) => {
-        const anchorDateStr = formatDateUTC(anchor.date)
-        return anchorDateStr === generatedDateStr
-      })
-
-      if (hasAnchor) {
-        logger.log('Skipping generated workout because date is anchored', { date: d.date })
-        return false
-      }
-      return true
-    })
-    .map((d: any) => {
-      // Parse date strictly from the AI response
-      // AI returns 'YYYY-MM-DD' which represents the user's local date.
-      // We need to convert this to the UTC timestamp that represents the start of that day in the user's timezone.
-
-      const rawDate = d.date
-      const [y, m, day] = rawDate.split('-').map(Number)
-      // Create a UTC Date directly to represent the calendar day.
-      // This prevents timezone shifting (e.g. Jan 15 becoming Jan 14 in US timezones).
-      const workoutDate = new Date(Date.UTC(y, m - 1, day))
-
-      logger.log('Processing generated workout day', {
-        rawDate: d.date,
-        parsedDate: workoutDate.toISOString(),
-        isValid: !isNaN(workoutDate.getTime()),
-        timezone
-      })
-
-      // Ensure the date is valid
-      if (isNaN(workoutDate.getTime())) {
-        logger.error('Invalid date in generated plan', { date: d.date })
-        return null
-      }
-
-      if (workoutDate < calendarStart || workoutDate > calendarEnd) {
-        logger.error('Generated date out of range', {
-          date: d.date,
-          parsed: workoutDate.toISOString(),
-          weekStart: formatDateUTC(calendarStart),
-          weekEnd: formatDateUTC(calendarEnd)
-        })
-        // Skipping is safer to avoid pollution
-        return null
-      }
-
-      const externalId = `ai_gen_${userId}_${d.date}_${Date.now()}_${Math.random().toString(36).substring(7)}`
-      dayOfWorkout.set(externalId, d)
-
-      return {
-        userId,
-        date: workoutDate, // Stored as UTC start of day for user
-        startTime: pickStartTime(
-          workoutDate,
-          normalizeGeneratedWorkoutType(d.workoutType),
-          (d.durationMinutes || 0) * 60
-        ),
-        title: d.title,
-        description: d.description + (d.reasoningText ? `\n\nReasoning: ${d.reasoningText}` : ''),
-        // "Rest" is preserved, "Gym" becomes "WeightTraining"; everything else passes through.
-        type: normalizeGeneratedWorkoutType(d.workoutType),
-        durationSec: (d.durationMinutes || 0) * 60,
-        distanceMeters: d.distanceMeters,
-        tss: d.targetTSS,
-        targetArea: d.targetArea,
-        workIntensity:
-          d.intensity === 'recovery'
-            ? 0.5
-            : d.intensity === 'easy'
-              ? 0.6
-              : d.intensity === 'moderate'
-                ? 0.75
-                : d.intensity === 'hard'
-                  ? 0.9
-                  : 1.0,
-        category: 'WORKOUT',
-        externalId,
-        syncStatus: 'LOCAL_ONLY', // Mark as local initially
-        trainingWeekId: undefined, // We'll link this if we have a TrainingWeek record
-        managedBy: 'COACH_WATTS'
-      }
-    })
-    .filter(Boolean) // Remove nulls
+    return {
+      userId,
+      date: workoutDate,
+      startTime: pickStartTime(
+        workoutDate,
+        type,
+        fields.durationSec,
+        null,
+        // Without words of the athlete, a time of day is only the model's own idea.
+        athleteInstructions || planInstructions || aiSettings.aiContext ? d.timeOfDay : null
+      ),
+      ...fields,
+      type,
+      targetArea: d.targetArea,
+      workIntensity: INTENSITY_SCORES[d.intensity] ?? null,
+      category: 'WORKOUT',
+      externalId,
+      syncStatus: 'LOCAL_ONLY', // Mark as local initially
+      trainingWeekId: undefined, // We'll link this if we have a TrainingWeek record
+      managedBy: 'COACH_WATTS'
+    }
+  })
 
   logger.log('Workouts prepared for creation', {
     count: workoutsToCreate.length,
@@ -1173,25 +1292,27 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   // A week that was asked for is the only one these workouts may go to. Otherwise the week of the
   // active plan that covers the days takes them, if there is one.
-  const targetTrainingWeekId: string | undefined =
-    trainingWeekId ??
-    (
-      await prisma.trainingWeek.findFirst({
+  const activeWeek = trainingWeekId
+    ? null
+    : await prisma.trainingWeek.findFirst({
         where: {
           block: { plan: { userId, status: 'ACTIVE' } },
           startDate: { lte: calendarStart },
           endDate: { gte: calendarEnd }
         },
-        select: { id: true }
+        select: { id: true, block: { select: { trainingPlanId: true } } }
       })
-    )?.id
+  const targetTrainingWeekId: string | undefined = trainingWeekId ?? activeWeek?.id
+  // Ending the plan ends its generated weeks too. The weeks of a block get new ids when it is
+  // generated again, so the plan is what stays the same.
+  ;(plan as any).trainingPlanId =
+    plannedWeek?.block.trainingPlanId ?? activeWeek?.block?.trainingPlanId
 
-  if (workoutsToCreate.length === 0 && !isWeekOff) {
+  if (!isFilledByLocked && !isWeekOff && (workoutsToCreate.length === 0 || isEmpty(newDays))) {
     logger.warn('No workouts to create found in plan - keeping existing workouts')
     return { success: false, reason: 'NO_WORKOUTS_GENERATED' }
   }
 
-  let linkAnchors = false
   if (targetTrainingWeekId) {
     logger.log('Linking generated workouts to TrainingWeek', {
       trainingWeekId: targetTrainingWeekId
@@ -1199,9 +1320,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     workoutsToCreate.forEach((w: any) => {
       if (w) (w as any).trainingWeekId = targetTrainingWeekId
     })
-
-    // Link Anchored Workouts to this week as well
-    linkAnchors = anchoredWorkouts.some((w) => anchorWorkoutIds?.includes(w.id))
   }
 
   const scope = buildWorkoutCleanupQuery({
@@ -1226,7 +1344,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const currentRaceDays = await loadEventDays(tx, userId, calendarStart, calendarEnd)
       const isDayOff = (date: string) =>
         isWithin(date, currentRestWeeks) || (currentRaceDays.has(date) && !anchoredDays.has(date))
-      const allowedWorkouts = workoutsToCreate.filter(
+      let allowedWorkouts = workoutsToCreate.filter(
         (w: { date: Date }) => !isDayOff(formatDateUTC(w.date))
       )
       const updatePlanDays = (days: any[]) => {
@@ -1240,7 +1358,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         })
       }
       if (allowedWorkouts.length < workoutsToCreate.length) {
-        updatePlanDays(daysArray.filter((d: any) => !isDayOff(d.date) || completedDays.has(d.date)))
+        updatePlanDays(
+          (plan as any).days.filter((d: any) => lockedDays.includes(d) || !isDayOff(d.date))
+        )
       }
 
       // The lock makes a plan that is being ended right now wait for this save, or the reverse.
@@ -1275,12 +1395,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           (volumeTargetMinutes !== plannedWeek.volumeTargetMinutes ||
             tssTarget !== plannedWeek.tssTarget)
         if (isRetargeted && clampDays(toWeekTargets(volumeTargetMinutes, tssTarget)) > 0) {
+          allowedWorkouts = allowedWorkouts.filter((w: { externalId: string }) =>
+            newDays.includes(dayOfWorkout.get(w.externalId))
+          )
           for (const workout of allowedWorkouts) {
-            const day = dayOfWorkout.get(workout.externalId)
-            workout.durationSec = (day.durationMinutes || 0) * 60
-            workout.tss = day.targetTSS
+            Object.assign(workout, sessionFields(dayOfWorkout.get(workout.externalId)))
           }
-          updatePlanDays((planData.planJson as any).days)
+          updatePlanDays(
+            (planData.planJson as any).days.filter(
+              (d: any) => lockedDays.includes(d) || newDays.includes(d)
+            )
+          )
         }
         if (isPreview) {
           return {
@@ -1301,7 +1426,19 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const settledDays = daysOf(current.filter(isSettled))
       const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
       scope.id.notIn.push(...current.filter(isOnSettledDay).map((w) => w.id))
-      const newWorkouts = allowedWorkouts.filter((w: { date: Date }) => !isOnSettledDay(w))
+      // A kept workout can have moved to another day of the week meanwhile.
+      const keptDays = daysOf(current.filter((w) => anchorWorkoutIds?.includes(w.id)))
+      const newWorkouts = allowedWorkouts.filter(
+        (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
+      )
+      if (newWorkouts.length < allowedWorkouts.length) {
+        const created = new Set(newWorkouts.map((w) => dayOfWorkout.get(w.externalId)))
+        updatePlanDays(
+          (planData.planJson as any).days.filter(
+            (d: any) => lockedDays.includes(d) || created.has(d)
+          )
+        )
+      }
 
       // Read again: the plan may have been deleted, or created by another run, in the meantime.
       const existingPlan = await tx.weeklyTrainingPlan.findFirst({
@@ -1347,12 +1484,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           id: w.id,
           externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
         }))
-      if (linkAnchors) {
-        await tx.plannedWorkout.updateMany({
-          where: { id: { in: anchorWorkoutIds }, userId },
-          data: { trainingWeekId: targetTrainingWeekId }
-        })
-      }
       // Use createMany but we need to match the type exactly.
       const created = await tx.plannedWorkout.createMany({ data: newWorkouts as any })
       return { savedPlan, replaced, deleted, created }

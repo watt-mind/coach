@@ -195,7 +195,6 @@
     const currentCompSettings = currentDashboardSettings.monthlyComparison || {}
 
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       monthlyComparison: {
         ...currentCompSettings,
         ...settings.value

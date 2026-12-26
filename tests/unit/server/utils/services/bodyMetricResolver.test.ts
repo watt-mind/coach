@@ -174,7 +174,7 @@ describe('bodyMetricResolver', () => {
     ).toBeNull()
     expect(prisma.bodyMeasurementEntry.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: 'user-1', metricKey: 'weight', isDeleted: false }
+        where: expect.objectContaining({ userId: 'user-1', metricKey: 'weight', isDeleted: false })
       })
     )
   })
