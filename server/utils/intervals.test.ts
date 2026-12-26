@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  fetchIntervalsActivityStreams,
   createIntervalsPlannedWorkout,
   normalizeIntervalsPlannedWorkout,
   normalizeIntervalsSportType,
@@ -16,6 +17,29 @@ describe('Intervals.icu Data Normalization', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('keeps a route that starts with missing GPS samples without substituting a map', async () => {
+    const points = [null, [47, 19], null, [48, 20]]
+    const request = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json([
+          { type: 'time', data: [0, 1, 2, 3] },
+          { type: 'latlng', data: points }
+        ])
+      )
+      .mockResolvedValue(
+        Response.json({
+          latlngs: [
+            [47, 19],
+            [48, 20]
+          ]
+        })
+      )
+    const streams = await fetchIntervalsActivityStreams({ scope: 'activity' } as any, 'ride')
+    expect(streams.latlng?.data).toEqual(points)
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   describe('cleanIntervalsDescription', () => {

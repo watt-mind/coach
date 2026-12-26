@@ -3,6 +3,8 @@ import { prisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { replaceImplausiblePower } from '../stream-plausibility'
 
+type GpsSamples = Array<[number, number] | null>
+
 export type NormalizedStream = {
   id: string
   workoutId: string
@@ -13,7 +15,7 @@ export type NormalizedStream = {
   cadence: number[] | null
   watts: number[] | null
   altitude: number[] | null
-  latlng: [number, number][] | null
+  latlng: GpsSamples | null
   grade: number[] | null
   moving: boolean[] | null
   temp: number[] | null
@@ -37,11 +39,48 @@ export type NormalizedStream = {
 
 function normalizeV2(stream: any): NormalizedStream {
   const { lat, lng, ...rest } = stream
-  const latlng: [number, number][] | null =
-    Array.isArray(lat) && lat.length > 0
-      ? (lat as number[]).map((latVal: number, i: number) => [latVal, (lng as number[])[i] ?? 0])
-      : null
-  return { ...rest, latlng }
+  if (!lat?.length || !lng?.length) return { ...rest, latlng: null }
+
+  // Prisma's numeric arrays cannot contain nulls. Restore the missing samples
+  // before the route is indexed by time, downsampled or combined with sensors.
+  const indices = stream.extrasMeta?.gpsSampleIndices
+  const length = Math.max(stream.time?.length ?? 0, lat.length)
+  const latlng: GpsSamples = new Array(length).fill(null)
+  for (let i = 0; i < lat.length; i++) {
+    const sample = indices?.[i] ?? i
+    if (!Number.isInteger(sample) || sample < 0 || sample >= length) continue
+    if (Number.isFinite(lat[i]) && Number.isFinite(lng[i])) latlng[sample] = [lat[i], lng[i]]
+  }
+  if (indices) {
+    rest.extrasMeta = { ...rest.extrasMeta }
+    delete rest.extrasMeta.gpsSampleIndices
+  }
+  return { ...rest, latlng: latlng.some(Boolean) ? latlng : null }
+}
+
+// Lean reads normally omit metadata. Only a shorter route can require an index lookup.
+async function normalizeV2Rows(rows: any[]): Promise<NormalizedStream[]> {
+  const compact = rows.filter(
+    (row) => row.lat?.length && row.lat.length < row.time?.length && !('extrasMeta' in row)
+  )
+  if (!compact.length) return rows.map(normalizeV2)
+  const metadata = await prisma.workoutStreamV2.findMany({
+    where: { workoutId: { in: compact.map((row) => row.workoutId) } },
+    select: { workoutId: true, extrasMeta: true, updatedAt: true }
+  })
+  const byId = new Map(metadata.map((row) => [row.workoutId, row]))
+  return rows.map((row) => {
+    const saved = byId.get(row.workoutId)
+    if (!saved) return normalizeV2(row)
+    const current = saved.updatedAt?.getTime() === row.updatedAt?.getTime()
+    const normalized = normalizeV2({
+      ...row,
+      lat: current ? row.lat : null,
+      extrasMeta: saved.extrasMeta
+    })
+    Reflect.deleteProperty(normalized, 'extrasMeta')
+    return normalized
+  })
 }
 
 function hasUsableStreamData(stream: NormalizedStream | null): stream is NormalizedStream {
@@ -376,7 +415,7 @@ function buildV1Select(
  * The columns below drive a raw-SQL fallback read that repairs those rows on
  * the way out with `array_replace(col, NULL, 0)`.
  *
- * **NULL element -> 0, never dropped.** Every series in a WorkoutStreamV2 row
+ * GPS uses JSON to preserve missing positions. Other NULL elements become 0. Every series in a WorkoutStreamV2 row
  * is index-aligned with `time`; `array_remove()` would shorten one series and
  * silently shift every later sample against the clock, corrupting the chart
  * rather than patching it. Coercing to 0 keeps the alignment and follows the
@@ -456,6 +495,7 @@ function v2RepairColumnSql(column: string): Prisma.Sql {
   if (V2_INT_ARRAY_COLUMN_SET.has(column)) {
     return Prisma.sql`array_replace(${ref}, NULL::integer, 0) AS ${ref}`
   }
+  if (column === 'lat' || column === 'lng') return Prisma.sql`array_to_json(${ref}) AS ${ref}`
   if (V2_FLOAT_ARRAY_COLUMN_SET.has(column)) {
     return Prisma.sql`array_replace(${ref}, NULL::double precision, 0::double precision) AS ${ref}`
   }
@@ -797,11 +837,8 @@ export const workoutStreamRepository = {
     // readV2Chunk() falls back to the NULL-repairing raw read, so a row with
     // NULL array elements yields usable series instead of dropping through to
     // the (production-empty) V1 table and returning null. CW-453.
-    const [v2] = await readV2Chunk([workoutId], v2Select, 'findByWorkoutId')
-    if (v2) {
-      const normalized = normalizeV2(v2)
-      if (hasUsableStreamData(normalized)) return normalized
-    }
+    const [v2] = await normalizeV2Rows(await readV2Chunk([workoutId], v2Select, 'findByWorkoutId'))
+    if (v2 && hasUsableStreamData(v2)) return v2
 
     const v1Select = buildV1Select(fields) as any
     const v1 = await prisma.workoutStream
@@ -860,18 +897,18 @@ export const workoutStreamRepository = {
 
     const v2Chunks = await Promise.all(
       chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        readV2Chunk(chunk, v2Select, 'findManyByWorkoutIds')
+        readV2Chunk(chunk, v2Select, 'findManyByWorkoutIds').then(normalizeV2Rows)
       )
     )
-    const v2Records: any[] = v2Chunks.flat()
+    const v2Records = v2Chunks.flat()
 
     const missingIds: string[] = []
-    for (const r of v2Records) {
-      const normalized = normalizeV2(r)
+    for (const normalized of v2Records) {
+      const id = normalized.workoutId
       if (hasUsableStreamData(normalized)) {
-        result.set(r.workoutId, normalized)
+        result.set(id, normalized)
       } else {
-        missingIds.push(r.workoutId)
+        missingIds.push(id)
       }
     }
 
@@ -927,6 +964,8 @@ export const workoutStreamRepository = {
     const v1Select: Record<string, true> = { workoutId: true }
     for (const column of series) {
       if (column === 'latlng') {
+        v2Select.time = true
+        v2Select.extrasMeta = true
         v2Select.lat = true
         v2Select.lng = true
         v1Select.latlng = true
@@ -962,15 +1001,9 @@ export const workoutStreamRepository = {
       const stream = streams.get(row.workoutId)
       if (!stream) continue
       if (wantsLatlng) {
-        const { lat, lng, ...rest } = row
-        const latlng: [number, number][] | null =
-          Array.isArray(lat) && lat.length > 0
-            ? (lat as number[]).map((latVal: number, i: number) => [
-                latVal,
-                (lng as number[])[i] ?? 0
-              ])
-            : null
-        Object.assign(stream, rest, { latlng })
+        const { time, extrasMeta: _meta, ...rest } = normalizeV2(row)
+        Object.assign(stream, rest)
+        if (series.includes('time')) stream.time = time
       } else {
         Object.assign(stream, row)
       }
@@ -1346,7 +1379,7 @@ export const workoutStreamRepository = {
       cadence?: number[] | null
       watts?: number[] | null
       altitude?: number[] | null
-      latlng?: [number, number][] | null
+      latlng?: GpsSamples | null
       grade?: number[] | null
       moving?: boolean[] | null
       temp?: number[] | null
@@ -1387,7 +1420,7 @@ export const workoutStreamRepository = {
     } = data
     const { lat, lng, gpsSampleIndices } = splitLatlngPoints(latlng)
     if (latlng !== undefined) {
-      // Maps require dense points. Only a gap before a valid point needs an index for GPX.
+      // Trailing gaps can be reconstructed from the time stream alone.
       const extras =
         meta.extrasMeta === undefined
           ? (
@@ -1506,6 +1539,7 @@ async function readNumericSeries(ids: readonly string[], columns: string[]) {
       if (typeof raw !== 'string') continue
       const samples = JSON.parse(raw)
       for (let i = 0; i < samples.length; i++) {
+        if (samples[i] === null && (k === 'lat' || k === 'lng')) continue
         if (samples[i] === null) samples[i] = 0
         else if (typeof samples[i] === 'string') samples[i] = Number(samples[i])
       }

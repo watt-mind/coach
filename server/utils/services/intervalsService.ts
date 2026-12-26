@@ -1127,7 +1127,7 @@ export const IntervalsService = {
     const cadenceData = (streams.cadence?.data as number[]) || null
     const wattsData = (streams.watts?.data as number[]) || null
     const altitudeData = (streams.altitude?.data as number[]) || null
-    const latlngData = (streams.latlng?.data as [number, number][]) || null
+    const latlngData = (streams.latlng?.data as Array<[number, number] | null>) ?? null
     const gradeData = (streams.grade?.data as number[]) || null
     const movingData = (streams.moving?.data as boolean[]) || null
 
@@ -1240,7 +1240,7 @@ export const IntervalsService = {
       cadence: cadenceData,
       watts: wattsData,
       altitude: altitudeData,
-      latlng: latlngData as [number, number][] | null,
+      latlng: latlngData,
       grade: gradeData,
       moving: movingData,
       torque: torqueData as number[] | null,

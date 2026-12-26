@@ -50,6 +50,69 @@ describe('workoutStreamRepository', () => {
     workoutStreamV2.upsert.mockResolvedValue({ id: 'stream-1' })
   })
 
+  it('aligns route, time and sensors on full, baseline and selected reads without shifting GPX twice', async () => {
+    const points: Array<[number, number] | null> = [
+      null,
+      [47.1, 19.1],
+      null,
+      [47.3, 19.3],
+      [47.4, 19.4],
+      null
+    ]
+    await workoutStreamRepository.upsert('w', {
+      latlng: points,
+      time: [0, 5, 10, 15, 20, 25],
+      heartrate: [90, 91, 92, 93, 94, 95],
+      extrasMeta: { recordsStart: '2026-03-01T10:00:00Z' }
+    })
+    const { create } = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+    workoutStreamV2.findMany.mockImplementation(async ({ select }) => [
+      select ? Object.fromEntries(Object.keys(select).map((key) => [key, create[key]])) : create
+    ])
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ workoutId: 'w', hasData: true }])
+    const full = await workoutStreamRepository.findByWorkoutId('w')
+    const lean = await workoutStreamRepository.findByWorkoutId('w', { baselineOnly: true })
+    const selected = await workoutStreamRepository.findByWorkoutId('w', {
+      series: ['time', 'latlng']
+    })
+    workoutStreamV2.findMany.mockReset()
+    for (const stream of [full, lean, selected]) expect(stream?.latlng).toEqual(points)
+    const xml = generateGPX(
+      'Ride',
+      new Date('2026-03-01T10:00:00Z'),
+      full!.latlng!,
+      full!.time!,
+      undefined,
+      full!.heartrate!,
+      undefined,
+      (full!.extrasMeta as any)?.gpsSampleIndices
+    )
+    const track = xml.split('<trkpt')
+    expect(track).toHaveLength(4)
+    expect(track[1]).toContain('10:00:05.000Z')
+    expect(track[2]).toContain('<gpxtpx:hr>93</gpxtpx:hr>')
+    expect(track[3]).toContain('10:00:20.000Z')
+  })
+
+  it('preserves gaps when numeric series are decoded from JSON', async () => {
+    vi.mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([{ workoutId: 'w', hasData: true }])
+      .mockResolvedValueOnce([
+        { workoutId: 'w', time: '[0,1,2]', lat: '[47,null,48]', lng: '[19,null,20]' }
+      ])
+    const result = await workoutStreamRepository.findSeriesByWorkoutIds(['w'], ['latlng'], {
+      numericJson: true
+    })
+    expect(result.get('w')).toMatchObject({ latlng: [[47, 19], null, [48, 20]], time: null })
+  })
+
+  it('never pairs a missing longitude with a fabricated zero', async () => {
+    workoutStreamV2.findMany.mockResolvedValueOnce([
+      { workoutId: 'w', time: [0, 1], lat: [47, 48], lng: [19] }
+    ])
+    expect((await workoutStreamRepository.findByWorkoutId('w'))?.latlng).toEqual([[47, 19], null])
+  })
+
   describe('sanitizeIntStreamArray', () => {
     it('coerces null gaps to 0 while preserving array length', () => {
       expect(sanitizeIntStreamArray([null, null, 88, 90] as unknown as number[])).toEqual([

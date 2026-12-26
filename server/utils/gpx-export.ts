@@ -21,7 +21,7 @@ export function getGpxStartTime(
 export function generateGPX(
   title: string,
   startTime: Date,
-  latlngs: [number, number][],
+  latlngs: Array<[number, number] | null>,
   timeStream: number[],
   altitudes?: number[],
   heartrates?: number[],
