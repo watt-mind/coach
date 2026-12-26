@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
 import { prisma } from '../../../../../../server/utils/db'
+import { dispatchTask } from '../../../../../../server/utils/task-dispatcher'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('eventHandler', (fn: any) => fn)
@@ -43,6 +44,11 @@ vi.mock('../../../../../../server/utils/db', () => ({
   }
 }))
 
+const { refreshStoredFuelingPlans } = vi.hoisted(() => ({ refreshStoredFuelingPlans: vi.fn() }))
+vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  refreshStoredFuelingPlans
+}))
 vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 type PlannedRow = {
@@ -658,6 +664,70 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(vi.mocked(prisma.syncQueue.createMany).mock.calls[0]![0]!.data).toEqual([
       expect.objectContaining({ entityId: 'pw-synced', payload: { externalId: '99999' } })
     ])
+  })
+
+  it('leaves past imported races on Intervals.icu and only remembers them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: D('2026-06-20T08:00:00Z') })
+    Object.assign(db.events[0]!, { externalId: '55' })
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any).finally(() => vi.useRealTimers())
+
+    const rows = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    expect(rows.filter(({ entityType }: any) => entityType === 'racing_event')).toEqual([
+      expect.objectContaining({
+        operation: 'HIDE',
+        status: 'COMPLETED',
+        payload: { id: 'ev-int-1', externalId: '55' }
+      })
+    ])
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the fueling of the days that lose a race', async () => {
+    db.planned = []
+    const handler = await getHandler()
+    const dates = db.events.filter((row) => matchEvent(row, { id: { in: ['ev-int-1'] } }))
+    await handler({
+      body: rangeBody({
+        preview: false,
+        ids: { plannedWorkouts: [], events: ['ev-int-1'], notes: [] }
+      })
+    } as any)
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
+      'user-1',
+      dates.map(({ date }) => date),
+      'PlannedBulkDelete'
+    )
+  })
+
+  it('queues the removal of imported races, so that the next import leaves them out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: D('2026-06-01T08:00:00Z') })
+    Object.assign(db.events[0]!, { externalId: '55' })
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any).finally(() => vi.useRealTimers())
+
+    const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    expect(queued.filter(({ operation }: any) => operation === 'DELETE')).toEqual([
+      expect.objectContaining({
+        entityType: 'racing_event',
+        entityId: 'ev-int-1',
+        operation: 'DELETE',
+        payload: { id: 'ev-int-1', externalId: '55' },
+        status: 'PENDING'
+      })
+    ])
+    expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it('refreshes the fueling of a day that only loses its race', async () => {
+    db.planned = []
+    const date = D('2026-06-12T00:00:00Z')
+    db.events = [{ id: 'race', userId: 'user-1', source: null, title: 'Marathon', date }]
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], 'PlannedBulkDelete')
   })
 
   it('remembers imported notes, so that the next import leaves them out', async () => {

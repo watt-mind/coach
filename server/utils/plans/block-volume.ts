@@ -247,7 +247,7 @@ function withDuration(workout: GeneratedBlockWorkout, minutes: number): Generate
 
 /**
  * Shortens the sessions until the week, with what is locked in it, comes to `aim`. The lightest are
- * left out until the rest stays within `limit`, and all when the locked ones alone reach it.
+ * left out until the rest stays within `limit`. The last one goes only when there are locked ones.
  */
 function fitWeek(
   sessions: GeneratedBlockWorkout[],
@@ -278,7 +278,7 @@ function fitWeek(
       const shorter = Math.max(MIN_WORKOUT_MINUTES, round((minutes * factor) / 5) * 5)
       return withDuration(w, Math.min(minutes, shorter))
     })
-    if (counted.length === 1 || totalOf(scaled) <= limit) return scaled
+    if (totalOf(scaled) <= limit || (counted.length === 1 && !locked)) return scaled
 
     const lightest = counted.reduce((a, b) => (load(b) <= load(a) ? b : a))
     kept = kept.filter((w) => w !== lightest)

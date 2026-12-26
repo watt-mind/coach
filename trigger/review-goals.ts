@@ -11,6 +11,7 @@ import { wellnessRepository } from '../server/utils/repositories/wellnessReposit
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getUserLocalDate,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatStoredDay,
@@ -24,6 +25,8 @@ import { LBS_TO_KG } from '../server/utils/number'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { describeBySport } from '../server/utils/training-by-sport'
+import { describeInterruptions, loadInterruptions } from '../server/utils/plans/interruptions'
 
 // Goal review schema for structured JSON output
 const goalReviewSchema = {
@@ -317,7 +320,6 @@ export const reviewGoalsTask = task({
           workoutRepository.getForUser(userId, {
             startDate: thirtyDaysAgo,
             endDate: todayEnd,
-            limit: 20,
             orderBy: { date: 'desc' },
             includeDuplicates: false,
             select: {
@@ -384,6 +386,14 @@ export const reviewGoalsTask = task({
         workouts: recentWorkouts.length,
         hasProfile: !!athleteProfile
       })
+
+      const today = getUserLocalDate(timezone)
+      const interruptions = await loadInterruptions(
+        prisma,
+        userId,
+        new Date(today.getTime() - 29 * 86400000),
+        today
+      )
 
       // Calculate training metrics
       const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
@@ -487,7 +497,7 @@ RECENT TRAINING (Last 30 days):
 - Total TSS: ${totalTSS.toFixed(0)}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
 - Average Recovery Score: ${formatAverageRecovery(recentWellness)}
-
+${recentWorkouts.length ? `- By sport:\n${describeBySport(recentWorkouts)}\n` : ''}${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (last 30 days, from the athlete's calendar):\n${describeInterruptions(interruptions)}\n` : ''}
 CURRENT ACTIVE GOALS TO REVIEW:
 ${goalsForReview}
 

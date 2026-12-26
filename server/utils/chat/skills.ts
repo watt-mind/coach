@@ -613,21 +613,36 @@ function latestUserLooksLikeMissingReplyComplaint(messages: any[]) {
   const latestUserText = getLatestUserText(messages).toLowerCase()
   if (!latestUserText) return false
 
+  if (
+    /\bwhy (?:no (?:text back|reply|response)|(?:arent|aren't|aren’t) you replying)/.test(
+      latestUserText
+    )
+  ) {
+    return true
+  }
+
+  // In a longer message, or with "needed", these words are usually part of a request.
+  if (
+    countWords(latestUserText) > 6 ||
+    /\b(?:need|needed|necessary|required)\b/.test(latestUserText)
+  ) {
+    return false
+  }
+
   const patterns = [
     'no text back',
     'no reply',
     'not replying',
-    'why no text back',
-    'why no reply',
-    'why arent you replying',
-    "why aren't you replying",
-    'why no response',
     'text back',
     'reply back',
     'write back'
   ]
 
   return patterns.some((pattern) => latestUserText.includes(pattern))
+}
+
+function countWords(text: string) {
+  return text.split(/\s+/).filter(Boolean).length
 }
 
 const DIRECT_TIME_QUESTION_PATTERNS = [
@@ -1063,7 +1078,22 @@ function getPendingApprovalToolNames(messages: any[]) {
       .filter(Boolean)
   )
 
-  for (const message of messages) {
+  const latestUserIndex = messages.findLastIndex((message) => message?.role === 'user')
+  // A reply in between cancelled the draft, as in approval-continuation.ts. One sent while the draft
+  // was still being generated did not.
+  const isCancelled = (index: number) => {
+    const finishedAt = messages[index].metadata?.turnFinishedAt
+    return messages
+      .slice(index + 1, latestUserIndex)
+      .some(
+        (reply) =>
+          reply?.role === 'user' &&
+          (!finishedAt || new Date(reply.createdAt) > new Date(finishedAt))
+      )
+  }
+
+  for (const [index, message] of messages.entries()) {
+    if (isCancelled(index)) continue
     const metadata = message?.metadata || {}
     const pendingApprovals = Array.isArray(metadata?.pendingApprovals)
       ? metadata.pendingApprovals
@@ -1175,43 +1205,20 @@ function latestUserLooksLikeApprovalContinuation(messages: any[]) {
   return phrasePatterns.some((pattern) => latestUserText.includes(pattern))
 }
 
+/** Phrases that ask for a repeat wherever they stand. */
+const RETRY_PHRASE_PATTERN =
+  /(?<!\p{L})(?:retry|try (?:(?:it|that|this) )?again|run (?:it|that|this) again|pr[óo]b[áa]l\p{L}* (?:meg )?[úu]jra)(?!\p{L})/u
+
+/** Words that ask for a repeat only in a short message: "I had oats again" is something else. */
+const RETRY_WORD_PATTERN = /(?<!\p{L})(?:again|once more|[úu]jra|megint)(?!\p{L})/u
+
 function latestUserLooksLikeRetryRequest(messages: any[]) {
   const latestUserText = getLatestUserText(messages).trim().toLowerCase()
-  if (!latestUserText) return false
 
-  const exactMatches = new Set([
-    'retry',
-    'retry it',
-    'try again',
-    'again',
-    'once more',
-    'please retry',
-    'run it again',
-    'probaljuk meg ujra',
-    'próbáljuk meg újra',
-    'ujra',
-    'újra',
-    'megint'
-  ])
-
-  if (exactMatches.has(latestUserText)) {
-    return true
-  }
-
-  const phrasePatterns = [
-    'retry',
-    'try again',
-    'once more',
-    'again',
-    'run it again',
-    'probaljuk meg ujra',
-    'próbáljuk meg újra',
-    'ujra',
-    'újra',
-    'megint'
-  ]
-
-  return phrasePatterns.some((pattern) => latestUserText.includes(pattern))
+  return (
+    RETRY_PHRASE_PATTERN.test(latestUserText) ||
+    (countWords(latestUserText) <= 6 && RETRY_WORD_PATTERN.test(latestUserText))
+  )
 }
 
 function looksLikeRetryableToolFailureAssistantMessage(message: any) {
@@ -1351,37 +1358,29 @@ export function getRetryContinuationSkillSelection(messages: any[]): ChatSkillSe
     return null
   }
 
-  for (let index = messages.length - 2; index >= 0; index -= 1) {
-    const message = messages[index]
-    if (!looksLikeRetryableToolFailureAssistantMessage(message)) {
-      continue
-    }
+  // Only the latest answer: after a later one, an old failure is no longer what "again" means.
+  const message = messages.findLast((entry) => entry?.role === 'assistant')
+  if (!looksLikeRetryableToolFailureAssistantMessage(message)) return null
 
-    const skillIds = sortSkillIds(
-      uniq(
-        ((message?.metadata?.skillSelection?.skillIds as ChatSkillId[]) || []).filter(
-          (skillId) => skillId !== 'general_chat'
-        )
+  const skillIds = sortSkillIds(
+    uniq(
+      (message.metadata.skillSelection.skillIds as ChatSkillId[]).filter(
+        (skillId) => skillId !== 'general_chat'
       )
     )
+  )
+  if (!skillIds.length) return null
 
-    if (!skillIds.length) {
-      continue
-    }
-
-    return {
-      skillIds,
-      confidence: 1,
-      useTools: true,
-      extractMemories: false,
-      reason:
-        'Retry the most recent failed tool-enabled action instead of falling back to general chat.',
-      usedFallback: false,
-      source: 'retry_continuation'
-    }
+  return {
+    skillIds,
+    confidence: 1,
+    useTools: true,
+    extractMemories: false,
+    reason:
+      'Retry the most recent failed tool-enabled action instead of falling back to general chat.',
+    usedFallback: false,
+    source: 'retry_continuation'
   }
-
-  return null
 }
 
 async function logRouterUsage(params: {

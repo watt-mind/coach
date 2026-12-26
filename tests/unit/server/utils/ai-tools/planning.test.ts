@@ -2255,6 +2255,29 @@ describe('changes from the chat (CW-1411)', () => {
       expect(where.weekStartDate.lte).toEqual(where.weekEndDate.gte)
     })
 
+    it('returns the schedule as the calendar has it, with the reasons of the plan', async () => {
+      findPlan.mockReset().mockResolvedValueOnce({
+        ...plan,
+        totalTSS: 90,
+        planJson: {
+          days: [{ date: '2026-12-30', title: 'Tempo Run', reasoningText: 'Sharpen' }]
+        }
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+        { id: 'pw-1', date: day('2027-01-01'), title: 'Tempo Run', type: 'Run', tss: 50 },
+        { id: 'pw-2', date: day('2027-01-02'), title: 'Note', type: 'Note' }
+      ] as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.plan).toMatchObject({
+        total_tss: 50,
+        workout_count: 1,
+        days: [{ workout_id: 'pw-1', date: '2027-01-01', reasoningText: 'Sharpen' }]
+      })
+      expect(result.plan.days).toHaveLength(1)
+    })
+
     it('does not call an ended plan the current one', async () => {
       findPlan
         .mockReset()

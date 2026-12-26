@@ -618,4 +618,42 @@ describe('mealRecommendationService', () => {
       )
     })
   })
+
+  describe('a named window that the day does not have', () => {
+    beforeEach(() => {
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+        nextFuelingWindow: { type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch', unmetCarbs: 80 },
+        windowProgress: [{ type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch', unmetCarbs: 80 }]
+      } as any)
+      vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+    })
+
+    it('is reported with the windows there are, not replaced', async () => {
+      const result: any = await mealRecommendationService.getRecommendations(userId, date, {
+        scope: 'MEAL',
+        windowType: 'PRE_WORKOUT#2'
+      })
+
+      expect(result).toMatchObject({
+        status: 'error',
+        availableWindows: [expect.objectContaining({ windowKey: 'DAILY_BASE:lunch' })]
+      })
+      expect(result.windowKey).toBeUndefined()
+      expect(prisma.mealOptionCatalog.findMany).not.toHaveBeenCalled()
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+    })
+
+    it('keeps its own type when the caller brings the targets', async () => {
+      await mealRecommendationService.getRecommendations(userId, date, {
+        scope: 'MEAL',
+        windowType: 'PRE_WORKOUT#2',
+        targetCarbs: 60
+      })
+
+      expect(prisma.mealOptionCatalog.findMany).toHaveBeenCalledWith({
+        where: { windowType: 'PRE' }
+      })
+    })
+  })
 })

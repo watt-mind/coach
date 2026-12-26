@@ -20,6 +20,7 @@ vi.mock('../../../../../server/utils/db', () => {
     $transaction: (run: any) => run(prisma),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
+    workout: { findFirst: vi.fn() },
     metricHistory: {
       create: vi.fn(),
       createMany: vi.fn(),
@@ -1598,6 +1599,45 @@ describe('thresholdDetectionService', () => {
         expect(prisma.recommendation.updateMany).not.toHaveBeenCalled()
         expect(prisma.recommendation.create).toHaveBeenCalledTimes(1)
       }
+    })
+  })
+
+  describe('analyzing an old workout again (CW-1455)', () => {
+    const profile = { id: 'ride', name: 'Ride', isDefault: true, types: ['Ride'] }
+
+    it.each([
+      ['keeps a newer and stronger FTP', 'FTP', 228, 209, '2026-03-10', false],
+      ['keeps a newer and faster threshold pace', 'THRESHOLD_PACE', 270, 290, '2026-03-10', false],
+      ['replaces a newer and weaker one', 'FTP', 205, 209, '2026-03-10', true],
+      ['replaces an older and stronger one', 'FTP', 228, 209, '2025-11-01', true]
+    ] as const)('%s', async (_case, metric, pending, detected, pendingDate, isRecommended) => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([
+        {
+          id: 'open',
+          history: { newValue: pending, oldValue: 200, workoutId: 'newer', sportProfileId: 'ride' }
+        }
+      ] as any)
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue({ date: new Date(pendingDate) } as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
+
+      await expect(
+        thresholdDetectionService.createThresholdRecommendation(
+          'user-1',
+          'old',
+          metric,
+          200,
+          detected,
+          detected,
+          'Ride',
+          new Date('2025-12-10'),
+          undefined,
+          true,
+          undefined,
+          'ride'
+        )
+      ).resolves.toBe(isRecommended)
+      expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(isRecommended ? 1 : 0)
     })
   })
 

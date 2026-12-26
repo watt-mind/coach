@@ -17,6 +17,7 @@ import { calendarNoteRepository } from './repositories/calendarNoteRepository'
 import { workoutRepository } from './repositories/workoutRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { applyCanonicalNutritionTargets } from './nutrition/canonical-targets'
+import { loadRaceSessions } from './nutrition/race-sessions'
 import { getUserNutritionSettings } from './nutrition/settings'
 import { metabolicService } from './services/metabolicService'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
@@ -108,7 +109,8 @@ export async function getCalendarDataForUser(
     metricHistory,
     personalBests,
     nutritionSettings,
-    effectiveWeight
+    effectiveWeight,
+    raceSessions
   ] = await Promise.all([
     nutritionEnabled
       ? nutritionRepository.getForUser(userId, {
@@ -342,7 +344,10 @@ export async function getCalendarDataForUser(
           weightSourceMode: user?.weightSourceMode,
           dashboardSettings: user?.dashboardSettings
         })
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+    nutritionEnabled
+      ? loadRaceSessions(userId, calendarStart, calendarEnd, timezone)
+      : Promise.resolve([])
   ])
 
   // Determine which planned-workout dates need an estimated fueling plan before running
@@ -357,7 +362,7 @@ export async function getCalendarDataForUser(
   const missingPlanDateKeys: string[] = []
   if (nutritionEnabled) {
     const seenPlannedDates = new Set<string>()
-    for (const p of plannedWorkouts) {
+    for (const p of [...plannedWorkouts, ...raceSessions]) {
       const dateKey = p.date.toISOString().split('T')[0] ?? ''
       if (!dateKey || seenPlannedDates.has(dateKey)) continue
       seenPlannedDates.add(dateKey)
@@ -513,13 +518,12 @@ export async function getCalendarDataForUser(
   }
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
-    if (!goalDate) continue
-    const goalDay = formatStoredDay(goalDate, timezone)
+    const goalDay = goalDate ? formatStoredDay(goalDate, timezone) : null
     // A goal stands on each day of its events; other events than the main one have their own title
-    const titles = new Map([[goalDay, g.title]])
+    const titles = new Map<string, string>(goalDay ? [[goalDay, g.title]] : [])
     for (const event of g.events ?? []) {
       const days = eventDays(event)
-      const title = days.includes(goalDay) ? g.title : event.title
+      const title = goalDay && days.includes(goalDay) ? g.title : event.title
       for (const day of days) if (!titles.has(day)) titles.set(day, title)
     }
     for (const [dateKey, title] of titles) {

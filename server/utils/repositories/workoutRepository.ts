@@ -234,11 +234,15 @@ export const workoutRepository = {
 
   /**
    * Create a new workout. `completePlanned` also marks its planned workout as done, so that
-   * neither is saved without the other.
+   * neither is saved without the other. Nothing is saved when `checkPlan`, by default the check for
+   * the same day, throws for the plan as it is stored at that moment.
    */
   async create(
     data: Prisma.WorkoutUncheckedCreateInput,
-    { completePlanned = false }: { completePlanned?: boolean } = {}
+    {
+      completePlanned = false,
+      checkPlan
+    }: { completePlanned?: boolean; checkPlan?: (plan: { date: Date }) => void } = {}
   ) {
     const plannedWorkoutId = completePlanned ? data.plannedWorkoutId : null
     const created = plannedWorkoutId
@@ -249,7 +253,8 @@ export const workoutRepository = {
             data: { completed: true, completionStatus: 'COMPLETED' },
             select: { date: true, user: { select: { timezone: true } } }
           })
-          assertSameDayAsPlan(workout, plan, plan.user.timezone || 'UTC')
+          if (checkPlan) checkPlan(plan)
+          else assertSameDayAsPlan(workout, plan, plan.user.timezone || 'UTC')
           return workout
         })
       : await prisma.workout.create({ data })

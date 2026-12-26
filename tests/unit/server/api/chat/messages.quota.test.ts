@@ -88,10 +88,14 @@ describe('POST /api/chat/messages without any allowance left', () => {
     expect(createTurnOnce).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['a new message', { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }],
-    ['a rejected action, which gets a new answer', answer(false)]
-  ])('refuses %s, with the time the limit resets', async (_name, message) => {
+  it('stores the refusal of a prepared action', async () => {
+    await send(answer(false))
+    expect(saveUserMessage).toHaveBeenCalledTimes(1)
+    expect(createTurnOnce).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a new message, with the time the limit resets', async () => {
+    const message = { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }
     const data = { limit: 5, used: 5, resetsAt: '2026-12-27T00:00:00.000Z' }
     checkQuota.mockRejectedValue(
       Object.assign(new Error('Quota exceeded'), { statusCode: 429, data })
@@ -168,6 +172,24 @@ describe('POST /api/chat/messages for an approval that is already saved (CW-1437
       expect(enqueueTurn).toHaveBeenCalledWith('turn-2', 'user-1')
     }
   )
+
+  it('takes a changed answer that is sent again under the same message ID', async () => {
+    findExistingApproval.mockResolvedValueOnce({
+      id: 'tool-1',
+      turnId: null,
+      metadata: {
+        toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-1', approved: true }]
+      }
+    })
+
+    await send(answer(false))
+
+    expect(updateMany.mock.calls[0]![0]).toMatchObject({
+      where: { id: 'tool-1', turnId: null },
+      data: { metadata: { toolResponse: [{ approvalId: 'call-1', approved: false }] } }
+    })
+    expect(createTurnOnce).toHaveBeenCalled()
+  })
 
   it.each([
     ['has a turn', { type: 'tool-approval-response', approved: true }, 'turn-1'],

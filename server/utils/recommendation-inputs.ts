@@ -3,6 +3,7 @@ import type { PlannedWorkout, Prisma } from '@prisma/client'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { getTimestampDateKey } from './date'
 import { prisma } from './db'
+import { notEndedEventWhere } from './event-schedule'
 import { normalizeIntervalsSportType } from './intervals'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import { auditLogRepository } from './repositories/auditLogRepository'
@@ -39,6 +40,7 @@ const WELLNESS_SELECT = {
   motivation: true,
   hydration: true,
   injury: true,
+  tags: true,
   lastSource: true,
   rawJson: true,
   history: true
@@ -51,6 +53,7 @@ function wellnessInputs({
   lastSource,
   sleepSecs,
   sleepHours,
+  tags,
   ...day
 }: Prisma.WellnessGetPayload<{ select: typeof WELLNESS_SELECT }>) {
   // Garmin's scores follow what the day used up so far. The raw data can be that of another source.
@@ -63,8 +66,15 @@ function wellnessInputs({
     : isWrittenBy('intervals')
       ? 'intervals'
       : lastSource
+  // Left out without any, so that the hashes of earlier runs still match.
+  const events = (tags ?? '')
+    .split(',')
+    .map((tag) => tag.trim().toLowerCase())
+    .filter(Boolean)
+    .sort()
   return {
     ...day,
+    ...(events.length > 0 && { tags: events }),
     hrv: inSteps(day.hrv, 1),
     hrvSdnn: inSteps(day.hrvSdnn, 1),
     restingHr: inSteps(day.restingHr, 2),
@@ -124,10 +134,17 @@ type PlanInputs = {
   later: string
   /** In steps, or null for an athlete who does not track nutrition. */
   carbs: number | null
+  /** Hash of when the athlete can train today. Missing in runs from before CW-1455. */
+  availability?: string
 }
 
-/** What a recommendation is made from. `inputs` is a hash of all but the plan. */
-export type RecommendationInputs = { inputs: string; plan: PlanInputs }
+/** What a recommendation is made from. `inputs` is a hash of all but the plan and the races. */
+export type RecommendationInputs = {
+  inputs: string
+  plan: PlanInputs
+  /** Hash of each race of the next two weeks by ID */
+  races: Record<string, string>
+}
 
 /**
  * Tells whether new data arrived since a recommendation was started. A sync writes the same rows
@@ -136,86 +153,119 @@ export type RecommendationInputs = { inputs: string; plan: PlanInputs }
  */
 async function readInputs(userId: string, today: Date) {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
-  const [wellness, workouts, planned, notes, checkins, user, nutrition] = await Promise.all([
-    prisma.wellness.findMany({
-      where: { userId, date },
-      orderBy: { date: 'asc' },
-      select: WELLNESS_SELECT
-    }),
-    prisma.workout.findMany({
-      where: { userId, date, isDuplicate: false },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
-      select: {
-        date: true,
-        type: true,
-        durationSec: true,
-        rpe: true,
-        sessionRpe: true,
-        feel: true,
-        ...WORKOUT_LOAD_SELECT
-      }
-    }),
-    // One that is done or skipped is no longer advised on
-    prisma.plannedWorkout.findMany({
-      where: {
-        userId,
-        date: { gte: today, lte: new Date(today.getTime() + 14 * DAY_MS) },
-        ...OPEN_PLANNED_WORKOUT_WHERE
-      },
-      orderBy: { id: 'asc' },
-      select: {
-        id: true,
-        date: true,
-        startTime: true,
-        title: true,
-        description: true,
-        type: true,
-        durationSec: true,
-        tss: true,
-        workIntensity: true
-      }
-    }),
-    // Illness, injury and holidays
-    prisma.calendarNote.findMany({
-      where: {
-        userId,
-        startDate: { lte: today },
-        OR: [{ endDate: null }, { endDate: date }]
-      },
-      orderBy: { id: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        category: true,
-        startDate: true,
-        endDate: true
-      }
-    }),
-    // Questions are generated; only what the athlete answered is new
-    prisma.dailyCheckin
-      .findMany({
+  const [wellness, workouts, planned, races, notes, checkins, user, nutrition, availability] =
+    await Promise.all([
+      prisma.wellness.findMany({
         where: { userId, date },
         orderBy: { date: 'asc' },
-        select: { date: true, questions: true, userNotes: true }
+        select: WELLNESS_SELECT
+      }),
+      prisma.workout.findMany({
+        where: { userId, date, isDuplicate: false },
+        orderBy: [{ date: 'asc' }, { id: 'asc' }],
+        select: {
+          date: true,
+          type: true,
+          durationSec: true,
+          rpe: true,
+          sessionRpe: true,
+          feel: true,
+          ...WORKOUT_LOAD_SELECT
+        }
+      }),
+      // One that is done or skipped is no longer advised on
+      prisma.plannedWorkout.findMany({
+        where: {
+          userId,
+          date: { gte: today, lte: new Date(today.getTime() + 14 * DAY_MS) },
+          ...OPEN_PLANNED_WORKOUT_WHERE
+        },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          title: true,
+          description: true,
+          type: true,
+          durationSec: true,
+          tss: true,
+          workIntensity: true
+        }
+      }),
+      // The same ones as in the recommendation
+      prisma.event.findMany({
+        where: {
+          userId,
+          ...notEndedEventWhere(today),
+          date: { lte: new Date(today.getTime() + 14 * DAY_MS) }
+        },
+        select: {
+          id: true,
+          title: true,
+          date: true,
+          endDate: true,
+          type: true,
+          subType: true,
+          priority: true
+        }
+      }),
+      // Illness, injury and holidays
+      prisma.calendarNote.findMany({
+        where: {
+          userId,
+          startDate: { lte: today },
+          OR: [{ endDate: null }, { endDate: date }]
+        },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          category: true,
+          startDate: true,
+          endDate: true
+        }
+      }),
+      // Questions are generated; only what the athlete answered is new
+      prisma.dailyCheckin
+        .findMany({
+          where: { userId, date },
+          orderBy: { date: 'asc' },
+          select: { date: true, questions: true, userNotes: true }
+        })
+        .then((checkins) =>
+          checkins
+            .map(({ questions, ...checkin }) => ({
+              ...checkin,
+              answers: ((questions ?? []) as any[]).filter((question) => question?.answer)
+            }))
+            .filter(({ answers, userNotes }) => answers.length > 0 || userNotes)
+        ),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { nutritionTrackingEnabled: true, timezone: true }
+      }),
+      prisma.nutrition.findUnique({
+        where: { userId_date: { userId, date: today } },
+        select: { carbs: true }
+      }),
+      // Saving a schedule writes new rows, so only what they say counts
+      prisma.trainingAvailability.findFirst({
+        where: { userId, dayOfWeek: today.getUTCDay() },
+        select: {
+          morning: true,
+          afternoon: true,
+          evening: true,
+          indoorOnly: true,
+          outdoorOnly: true,
+          gymAccess: true,
+          bikeAccess: true,
+          slots: true,
+          notes: true
+        }
       })
-      .then((checkins) =>
-        checkins
-          .map(({ questions, ...checkin }) => ({
-            ...checkin,
-            answers: ((questions ?? []) as any[]).filter((question) => question?.answer)
-          }))
-          .filter(({ answers, userNotes }) => answers.length > 0 || userNotes)
-      ),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { nutritionTrackingEnabled: true, timezone: true }
-    }),
-    prisma.nutrition.findUnique({
-      where: { userId_date: { userId, date: today } },
-      select: { carbs: true }
-    })
-  ])
+    ])
 
   const timezone = user?.timezone || 'UTC'
   const athlete = (dayOf: (date: Date) => string) =>
@@ -247,8 +297,18 @@ async function readInputs(userId: string, today: Date) {
           .map((workout) => [workout.id, { ...plannedSession(workout), hash: hash(workout) }])
       ),
       later: hash(planned.filter((workout) => !isToday(workout))),
-      carbs
-    }
+      carbs,
+      // Each slot gets a random id when it is added
+      availability: hash(
+        availability && {
+          ...availability,
+          slots:
+            Array.isArray(availability.slots) &&
+            availability.slots.map((slot) => ({ ...(slot as object), id: undefined }))
+        }
+      )
+    },
+    races: Object.fromEntries(races.map(({ id, ...race }) => [id, hash(race)]))
   }
   // As runs from before CW-1353 stored it: two hashes, with the days in UTC.
   const legacy = {
@@ -268,6 +328,7 @@ export async function recommendationInputs(
 /** Whether the plan is the one of the run, apart from what accepting the advice changed. */
 function hasSamePlan(run: PlanInputs, now: PlanInputs, acceptances: RecommendationAcceptance[]) {
   if (run.later !== now.later) return false
+  if (run.availability && run.availability !== now.availability) return false
   const sessions = Object.keys(now.today)
   // Meals are only advised for a workout that is still to come.
   if (sessions.length > 0 && run.carbs !== now.carbs) return false
@@ -305,11 +366,19 @@ export async function logManualRecommendation(userId: string, today: Date) {
   }
 }
 
-type RunMetadata = { source?: string; job?: string; inputs?: string; plan?: PlanInputs }
+type RunMetadata = {
+  source?: string
+  job?: string
+  inputs?: string
+  plan?: PlanInputs
+  /** Missing in runs from before CW-1451 */
+  races?: Record<string, string>
+}
 
 /**
  * The last recommendation that was started today, whether it was made from the data that is still the
- * latest, and how often a sync renewed the first one.
+ * latest, and how often a sync renewed the first one. `hasOldRace` tells whether a race is gone or
+ * changed that the last finished advice was made for, also when a newer run has not finished.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const { current, legacy } = await readInputs(userId, today)
@@ -332,7 +401,13 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
     return [run]
   })
   const run = runs.at(-1)
-  if (!run) return { current, lastRunId: null, isCurrent: false, syncRenewals: 0 }
+  if (!run) {
+    return { current, lastRunId: null, isCurrent: false, hasOldRace: false, syncRenewals: 0 }
+  }
+
+  const isRaceChanged = ({ races = current.races }: RunMetadata) =>
+    Object.entries(races).some(([id, race]) => current.races[id] !== race)
+  const hasNewRace = Object.keys(current.races).some((id) => !(id in (run.races ?? current.races)))
 
   const syncRenewals = runs.slice(1).filter(({ source }) => source === SYNC_SOURCE).length
   const recommendations = await prisma.activityRecommendation.findMany({
@@ -356,8 +431,17 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   // Without a result the run failed or was lost, so a sync makes up for it.
   const isCurrent =
     hasSameData &&
+    !isRaceChanged(run) &&
+    !hasNewRace &&
     recommendations.some(
       ({ status, createdAt }) => status === 'COMPLETED' && createdAt >= run.createdAt
     )
-  return { current, lastRunId: run.id, isCurrent, syncRenewals }
+  const finishedAt = Math.max(
+    ...recommendations
+      .filter(({ status }) => status === 'COMPLETED')
+      .map(({ createdAt }) => createdAt.getTime())
+  )
+  const finishedRun = runs.filter(({ createdAt }) => createdAt.getTime() <= finishedAt).at(-1)
+  const hasOldRace = isRaceChanged(finishedRun ?? run)
+  return { current, lastRunId: run.id, isCurrent, hasOldRace, syncRenewals }
 }

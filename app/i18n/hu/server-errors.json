@@ -246,5 +246,6 @@
   "lthr_above_max_hr": "A küszöbpulzus nem lehet magasabb a maximális pulzusnál.",
   "threshold_pace_impossible": "Ez a küszöbtempó nem lehet helyes ennél a sportágnál. Ellenőrizd a tempót és a mértékegységét.",
   "goal_weekly_workouts_too_high": "Egy hétre legfeljebb 50 edzés adható meg.",
-  "weekly_load_range": "A heti edzésterhelésnek 0 és 10 000 között kell lennie."
+  "weekly_load_range": "A heti edzésterhelésnek 0 és 10 000 között kell lennie.",
+  "meal_window_gone": "Ez az étkezési időablak már nincs meg ezen a napon, mert változtak az edzéseid. Semmit nem mentettünk el. Kérj új étkezési javaslatokat."
 }

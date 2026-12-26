@@ -1,0 +1,181 @@
+import { eventDayCount } from '../../../shared/event-dates'
+import { raceSport } from '../../../shared/race-plan'
+import { sportFamily } from '../../../shared/sport-family'
+import {
+  formatDateUTC,
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC,
+  getTimestampDateKey
+} from '../date'
+import { prisma } from '../db'
+import { parseEventStartTime } from '../event-schedule'
+import { getWorkoutDate } from '../nutrition-domain/workout'
+
+const MINUTE_MS = 60 * 1000
+const DAY_MS = 24 * 60 * MINUTE_MS
+
+/** A watch is often started a little before the gun. */
+const EARLY_START_MS = 10 * MINUTE_MS
+
+type RaceKind = NonNullable<ReturnType<typeof raceSport>>
+type Session = { type?: string | null; durationSec?: number | null }
+
+/** Typical effort of a race, as a share of the threshold. */
+function raceIntensity(hours: number) {
+  if (hours < 3) return 0.85
+  return hours < 6 ? 0.8 : 0.7
+}
+
+function canBeSport({ type }: Session, kind: RaceKind) {
+  const name = (type || '').toLowerCase()
+  if (/^(workout|other|race|event|)$|triathlon|duathlon|multi/.test(name)) return true
+  const family = sportFamily(name)
+  if (kind === 'RUN') return family === 'Run'
+  if (kind === 'RIDE') return family === 'Ride'
+  return family === 'Run' || family === 'Ride' || family === 'Swim'
+}
+
+/** A warm-up is much shorter than the race. A plan without a duration can be the race. */
+function isLongEnough(sessions: Session[], raceSec: number) {
+  if (sessions.length === 0) return false
+  if (sessions.some((session) => !session.durationSec)) return true
+  return sessions.reduce((sum, session) => sum + session.durationSec!, 0) >= raceSec / 2
+}
+
+/**
+ * The races between two calendar days that nothing else on the calendar stands for, in the shape of
+ * planned workouts, so that their day is fueled for them. Left out are races with an imported or
+ * planned workout, those already recorded, and events over several days or without an expected time.
+ * Never throws: a day is then planned without its race.
+ */
+export async function loadRaceSessions(
+  userId: string,
+  from: Date,
+  to: Date,
+  timezone: string
+): Promise<any[]> {
+  try {
+    const events = await prisma.event.findMany({
+      where: {
+        userId,
+        expectedDuration: { gt: 0 },
+        date: {
+          gte: new Date(`${formatDateUTC(from)}T00:00:00Z`),
+          // Some events are stored at noon of their day
+          lt: new Date(Date.parse(`${formatDateUTC(to)}T00:00:00Z`) + DAY_MS)
+        }
+      },
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        externalId: true,
+        source: true,
+        title: true,
+        date: true,
+        endDate: true,
+        startTime: true,
+        type: true,
+        subType: true,
+        distance: true,
+        expectedDuration: true
+      }
+    })
+    const races = events.flatMap((event) => {
+      const kind: RaceKind | null = raceSport(event)
+      if (!kind || !event.expectedDuration || eventDayCount(event) > 1) return []
+      const dateKey = formatDateUTC(event.date)
+      const session = {
+        id: event.id,
+        userId,
+        title: event.title,
+        type: event.type,
+        date: new Date(`${dateKey}T00:00:00Z`),
+        startTime: parseEventStartTime(event.startTime ?? '') || null,
+        durationSec: Math.round(event.expectedDuration * 3600),
+        distanceMeters: event.distance ? event.distance * 1000 : null,
+        workIntensity: raceIntensity(event.expectedDuration),
+        fuelingStrategy: 'HIGH_CARB',
+        completed: false,
+        completionStatus: 'PENDING'
+      }
+      return [{ event, kind, dateKey, session }]
+    })
+    if (races.length === 0) return []
+
+    const firstKey = races[0]!.dateKey
+    const lastKey = races.at(-1)!.dateKey
+    const importedIds = races.flatMap(({ event }) =>
+      event.source === 'intervals' && event.externalId ? [event.externalId] : []
+    )
+    const [planned, recorded] = await Promise.all([
+      prisma.plannedWorkout.findMany({
+        where: {
+          userId,
+          OR: [
+            { date: { gte: new Date(firstKey), lte: new Date(lastKey) } },
+            { externalId: { in: importedIds } }
+          ]
+        },
+        select: {
+          externalId: true,
+          date: true,
+          type: true,
+          durationSec: true,
+          completionStatus: true
+        }
+      }),
+      prisma.workout.findMany({
+        where: {
+          userId,
+          isDuplicate: false,
+          date: {
+            gte: getStartOfLocalDateUTC(timezone, firstKey),
+            lte: getEndOfLocalDateUTC(timezone, lastKey)
+          }
+        },
+        select: { date: true, type: true, durationSec: true }
+      })
+    ])
+
+    const open = races.filter(({ event, kind, dateKey, session }) => {
+      // Also a skipped one: the athlete does not start, or another workout took its place
+      const isImported = planned.some(
+        (plan) => importedIds.includes(event.externalId!) && plan.externalId === event.externalId
+      )
+      if (isImported) return false
+
+      // The legs of a triathlon can be planned and recorded one by one
+      const plans = planned.filter(
+        (plan) =>
+          plan.completionStatus !== 'SKIPPED' &&
+          formatDateUTC(plan.date) === dateKey &&
+          canBeSport(plan, kind)
+      )
+      if (isLongEnough(plans, session.durationSec)) return false
+
+      const recordings = recorded.filter(
+        (workout) =>
+          getTimestampDateKey(workout.date, timezone) === dateKey && canBeSport(workout, kind)
+      )
+      const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
+      const startedInRace = recordings.some(
+        ({ date }) =>
+          session.startTime &&
+          date.getTime() >= start - EARLY_START_MS &&
+          date.getTime() <= start + session.durationSec * 1000
+      )
+      return !startedInRace && !isLongEnough(recordings, session.durationSec)
+    })
+
+    // The same race can be saved twice, from the catalog and by hand. Nobody runs two at once.
+    const byDay = new Map<string, any>()
+    for (const { dateKey, session } of open) {
+      const other = byDay.get(dateKey)
+      if (!other || other.durationSec < session.durationSec) byDay.set(dateKey, session)
+    }
+    return [...byDay.values()]
+  } catch (error) {
+    console.warn('[loadRaceSessions] Could not read the races:', error)
+    return []
+  }
+}

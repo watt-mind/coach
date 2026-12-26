@@ -66,3 +66,22 @@ describe('alignPreviousPeriod', () => {
     ).toBe(points)
   })
 })
+
+describe('resolvePreviousTimeRange by bucket', () => {
+  const range = (start: string, end: string) => ({
+    startDate: `${start}T00:00:00.000Z`,
+    endDate: `${end}T23:59:59.999Z`
+  })
+
+  it.each([
+    ['monthly', range('2026-12-01', '2026-12-31'), range('2026-11-01', '2026-11-30')],
+    ['monthly', range('2026-11-27', '2026-12-26'), range('2026-10-27', '2026-11-26')],
+    ['monthly', range('2026-01-01', '2026-12-26'), range('2025-01-01', '2025-12-26')],
+    ['monthly', range('2026-11-30', '2026-12-30'), range('2026-09-30', '2026-10-30')],
+    // 31 days from a Tuesday cover five weeks, and so does the range five weeks earlier
+    ['weekly', range('2026-12-01', '2026-12-31'), range('2026-10-27', '2026-11-26')],
+    ['daily', range('2026-12-01', '2026-12-31'), range('2026-10-31', '2026-11-30')]
+  ])('compares a %s chart of %j with %j', (grouping, current, previous) => {
+    expect(resolvePreviousTimeRange(current, grouping)).toEqual(previous)
+  })
+})

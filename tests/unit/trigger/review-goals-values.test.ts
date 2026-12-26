@@ -10,6 +10,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    calendarNote: { findMany: vi.fn(async () => []) },
     goal: {
       findMany: vi.fn(async () => [
         {

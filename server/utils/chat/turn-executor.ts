@@ -29,6 +29,7 @@ import { buildAthleteContext } from '../services/chatContextService'
 import { chatTurnService } from '../services/chatTurnService'
 import { userMemoryService } from '../services/userMemoryService'
 import { checkQuota } from '../quotas/engine'
+import { composeChatSystemInstruction } from './system-instruction'
 import { sendToUser } from '../ws-state'
 import { transformHistoryToCoreMessages } from '../ai-history'
 import {
@@ -288,20 +289,35 @@ export function stripAssistantToolOutputsWhenCanonicalToolMessagesExist(messages
 }
 
 /**
- * An answer to another approval from the same message stands between the call and its result, so
- * the normalizer drops both. They are put back at the end, where the model has to react to them.
+ * The answer to another approval of the same message, or to an earlier attempt of this one, stands
+ * between the call and its result, so the normalizer drops the new result. The call and its result
+ * are put back at the end, where the model has to react to them.
  */
-export function ensureApprovedToolResult(
+export function ensureAnsweredToolResult(
   messages: any[],
-  approved: { call: any; result: any } | null
+  answered: { call: any; result?: any; deniedReason?: string } | null
 ) {
-  if (!approved) return messages
-  const { toolCallId, toolName, input, providerOptions } = approved.call
-  const isAnswered = messages.some(
-    ({ role, content }) =>
-      role === 'tool' && content.some((part: any) => part.toolCallId === toolCallId)
-  )
-  if (isAnswered) return messages
+  if (!answered) return messages
+  const { toolCallId, toolName, input, providerOptions } = answered.call
+  const output =
+    answered.deniedReason === undefined
+      ? { type: 'json', value: JSON.parse(JSON.stringify(answered.result ?? null)) }
+      : { type: 'execution-denied', reason: answered.deniedReason }
+  const isCurrent = (part: any) =>
+    part.toolCallId === toolCallId &&
+    (output.type === 'json'
+      ? JSON.stringify(part.output?.value) === JSON.stringify(output.value)
+      : part.output?.type === output.type)
+  const lastMessage = messages.at(-1)
+  if (lastMessage?.role === 'tool' && lastMessage.content.some(isCurrent)) return messages
+
+  // One call can have one result only, so an earlier attempt makes room for this one.
+  const others = messages.flatMap((message) => {
+    if (!Array.isArray(message.content)) return [message]
+    const content = message.content.filter((part: any) => part.toolCallId !== toolCallId)
+    if (content.length === message.content.length) return [message]
+    return content.length > 0 ? [{ ...message, content }] : []
+  })
 
   const call = {
     type: 'tool-call',
@@ -310,7 +326,7 @@ export function ensureApprovedToolResult(
     input,
     ...(providerOptions ? { providerOptions } : {})
   }
-  const last = messages.at(-1)
+  const last = others.at(-1)
   const before =
     last?.role !== 'assistant'
       ? []
@@ -318,7 +334,7 @@ export function ensureApprovedToolResult(
         ? [{ type: 'text', text: last.content }]
         : last.content
   return [
-    ...(last?.role === 'assistant' ? messages.slice(0, -1) : messages),
+    ...(last?.role === 'assistant' ? others.slice(0, -1) : others),
     { role: 'assistant', content: [...before, call] },
     {
       role: 'tool',
@@ -327,14 +343,19 @@ export function ensureApprovedToolResult(
           type: 'tool-result',
           toolCallId,
           toolName,
-          output: { type: 'json', value: JSON.parse(JSON.stringify(approved.result ?? null)) }
+          output
         }
       ]
     }
   ]
 }
 
+/** The prepared action that the latest message approves. */
 export function findApprovedToolContinuation(messages: any[]) {
+  return findAnsweredToolCall(messages, true)
+}
+
+function findAnsweredToolCall(messages: any[], approved: boolean) {
   const latestMessage = messages[messages.length - 1]
   if (latestMessage?.role !== 'tool') {
     return null
@@ -347,7 +368,7 @@ export function findApprovedToolContinuation(messages: any[]) {
       : []
 
   const approvalPart = latestParts.find(
-    (part: any) => part?.type === 'tool-approval-response' && part?.approved
+    (part: any) => part?.type === 'tool-approval-response' && !!part.approved === approved
   )
 
   if (!approvalPart) {
@@ -390,6 +411,17 @@ export function findApprovedToolContinuation(messages: any[]) {
   }
 
   return null
+}
+
+/** Whether the latest message only declines prepared actions. */
+export function isDeclinedApproval(messages: any[]) {
+  const latestMessage = messages[messages.length - 1]
+  if (latestMessage?.role !== 'tool') return false
+  const parts = Array.isArray(latestMessage.parts) ? latestMessage.parts : latestMessage.content
+  const answers = Array.isArray(parts)
+    ? parts.filter((part: any) => part?.type === 'tool-approval-response')
+    : []
+  return answers.length > 0 && answers.every((part: any) => !part.approved)
 }
 
 export function buildApprovedContinuationConfirmation(toolName: string, result: any) {
@@ -1072,15 +1104,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       normalizeMessagesForSdk(await denyCancelledApproval(turn.roomId, submittedMessages))
     )
 
-  // The request that prepared an action already used an allowance, so carrying out the approved
-  // action needs none. It then ends without a new answer from the model.
+  // The request that prepared an action already used an allowance, so carrying out or declining it
+  // needs none. It then ends without a new answer from the model.
   let quotaError: unknown
   try {
     try {
       await checkQuota(turn.userId, 'chat')
     } catch (error: any) {
       if (error?.statusCode !== 429) throw error
-      if (!findApprovedToolContinuation(await readHistoryMessages())) throw error
+      const history = await readHistoryMessages()
+      // The request is asked about a refusal: an approval of a cancelled draft is not one.
+      if (!findApprovedToolContinuation(history) && !isDeclinedApproval(submittedMessages)) {
+        throw error
+      }
       quotaError = error
     }
   } catch (error: any) {
@@ -1216,15 +1252,13 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
 
-      const [
-        { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock },
-        opSettings,
-        routedSkillSelection
-      ] = await Promise.all([
-        userMemoryService.composePromptMemoryBlock({
+      const [instructionWithMemory, opSettings, routedSkillSelection] = await Promise.all([
+        composeChatSystemInstruction({
           userId: turn.userId,
           roomId: turn.roomId,
-          memoryEnabled: aiSettings.aiMemoryEnabled
+          roomMetadata,
+          memoryEnabled: aiSettings.aiMemoryEnabled,
+          baseSystemInstruction
         }),
         getLlmOperationSettings(turn.userId, 'chat', aiSettings?.aiModelPreference),
         classifyChatSkills({
@@ -1239,17 +1273,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ])
       ensureTurnNotAborted()
 
-      const roomSummaryBlock = roomMetadata?.historySummary
-        ? `## Previous Conversation Summary\n${roomMetadata.historySummary}`
-        : ''
-      let finalSystemInstruction = [
-        globalMemoryBlock,
-        roomSummaryBlock,
-        roomMemoryBlock,
-        baseSystemInstruction
-      ]
-        .filter(Boolean)
-        .join('\n\n')
+      let finalSystemInstruction = instructionWithMemory
 
       const google = createGeminiProvider()
       const modelName = opSettings.modelId
@@ -1337,6 +1361,102 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         })
       }
 
+      const completeWithoutModel = async (text: string, details: Record<string, any>) => {
+        currentPhase = 'completed'
+        await markFirstVisibleOutput('tool_step', details)
+
+        assistantText = text
+
+        const finishedAt = new Date()
+        const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
+
+        const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+          hideUntilContent: false,
+          hiddenBecauseEmptyFailure: false,
+          executionPhase: currentPhase,
+          executionDurationMs
+        })
+
+        const completedUpdate = await chatTurnService.updateStatusIfOwned(
+          turn.id,
+          ownedRunId,
+          CHAT_TURN_STATUS.COMPLETED,
+          {
+            finishedAt,
+            assistantMessageId: draft.id,
+            metadata: chatTurnService.mergeTurnMetadata(turn, {
+              timeoutReason: null,
+              slowResponse: slowResponseRecorded,
+              firstOutputLatencyMs,
+              executionDurationMs,
+              executionPhase: currentPhase,
+              finishedAt: finishedAt.toISOString(),
+              skillSelection: skillSelectionMetadata,
+              completedLocallyAfterApprovedTool: !!details.approvedContinuation
+            })
+          }
+        )
+        if (completedUpdate.count === 0) {
+          throw createAbortError('Turn ownership changed before local completion.')
+        }
+
+        await broadcastAssistantMessage(
+          {
+            id: draft.id,
+            content: assistantText,
+            createdAt: draft.createdAt,
+            metadata: {
+              ...((completedDraft?.metadata as any) || {}),
+              isDraft: false
+            }
+          },
+          CHAT_TURN_STATUS.COMPLETED,
+          { finishedAt, skillSelection: skillSelectionMetadata }
+        )
+
+        await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TURN_COMPLETED, {
+          assistantMessageId: draft.id,
+          firstOutputLatencyMs,
+          executionDurationMs,
+          completionMode: details.approvedContinuation
+            ? 'local_after_approved_tool'
+            : 'local_after_declined_approval'
+        } as any)
+
+        await prisma.llmUsage
+          .update({
+            where: { id: earlyUsage.id },
+            data: {
+              model: 'approval_continuation_local',
+              success: true,
+              errorType: null,
+              errorMessage: null,
+              durationMs: executionDurationMs,
+              ttft: firstOutputLatencyMs,
+              responsePreview: assistantText.substring(0, 500)
+            }
+          })
+          .catch(() => null)
+
+        await scheduleChatRoomSummaryIfNeeded({
+          roomId: turn.roomId,
+          userId: turn.userId,
+          roomName: turn.room.name,
+          roomMetadata
+        }).catch((error) => {
+          console.error('[ChatTurn] Failed to schedule chat summary after local completion:', {
+            turnId: activeTurn.id,
+            roomId: turn.roomId,
+            error
+          })
+        })
+
+        return {
+          success: true,
+          assistantMessageId: draft.id
+        }
+      }
+
       let historyMessages = await readHistoryMessages()
 
       let refusedApprovalText: string | null = null
@@ -1416,108 +1536,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           )
         }
         if ((isMutatingChatTool(approvedContinuation.toolName) && !isRefused) || quotaError) {
-          currentPhase = 'completed'
-          await markFirstVisibleOutput('tool_step', {
-            toolCallCount: 1,
-            toolResultCount: 1,
-            approvedContinuation: true
-          })
-
-          assistantText = buildApprovedContinuationConfirmation(
-            approvedContinuation.toolName,
-            directResult
+          return await completeWithoutModel(
+            buildApprovedContinuationConfirmation(approvedContinuation.toolName, directResult),
+            { approvedContinuation: true }
           )
-
-          const finishedAt = new Date()
-          const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
-
-          const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
-            hideUntilContent: false,
-            hiddenBecauseEmptyFailure: false,
-            executionPhase: currentPhase,
-            executionDurationMs
-          })
-
-          const completedUpdate = await chatTurnService.updateStatusIfOwned(
-            turn.id,
-            ownedRunId,
-            CHAT_TURN_STATUS.COMPLETED,
-            {
-              finishedAt,
-              assistantMessageId: draft.id,
-              metadata: chatTurnService.mergeTurnMetadata(turn, {
-                timeoutReason: null,
-                slowResponse: slowResponseRecorded,
-                firstOutputLatencyMs,
-                executionDurationMs,
-                executionPhase: currentPhase,
-                finishedAt: finishedAt.toISOString(),
-                skillSelection: skillSelectionMetadata,
-                completedLocallyAfterApprovedTool: true
-              })
-            }
-          )
-          if (completedUpdate.count === 0) {
-            throw createAbortError('Turn ownership changed before local completion.')
-          }
-
-          await broadcastAssistantMessage(
-            {
-              id: draft.id,
-              content: assistantText,
-              createdAt: draft.createdAt,
-              metadata: {
-                ...((completedDraft?.metadata as any) || {}),
-                isDraft: false
-              }
-            },
-            CHAT_TURN_STATUS.COMPLETED,
-            { finishedAt, skillSelection: skillSelectionMetadata }
-          )
-
-          await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TURN_COMPLETED, {
-            assistantMessageId: draft.id,
-            firstOutputLatencyMs,
-            executionDurationMs,
-            completionMode: 'local_after_approved_tool'
-          } as any)
-
-          await prisma.llmUsage
-            .update({
-              where: { id: earlyUsage.id },
-              data: {
-                model: 'approval_continuation_local',
-                success: true,
-                errorType: null,
-                errorMessage: null,
-                durationMs: executionDurationMs,
-                ttft: firstOutputLatencyMs,
-                responsePreview: assistantText.substring(0, 500)
-              }
-            })
-            .catch(() => null)
-
-          await scheduleChatRoomSummaryIfNeeded({
-            roomId: turn.roomId,
-            userId: turn.userId,
-            roomName: turn.room.name,
-            roomMetadata
-          }).catch((error) => {
-            console.error('[ChatTurn] Failed to schedule chat summary after local completion:', {
-              turnId: activeTurn.id,
-              roomId: turn.roomId,
-              error
-            })
-          })
-
-          return {
-            success: true,
-            assistantMessageId: draft.id
-          }
         }
       }
 
-      if (quotaError) throw quotaError
+      if (quotaError) {
+        // Declining changes nothing, so there is nothing for the model to carry out.
+        if (isDeclinedApproval(submittedMessages)) {
+          return await completeWithoutModel('Cancelled. Nothing was changed.', {
+            declinedApproval: true
+          })
+        }
+        throw quotaError
+      }
 
       historyMessages = boundMessagesForModel(historyMessages)
       Object.assign(skillSelectionMetadata, {
@@ -1529,14 +1563,27 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         await transformHistoryToCoreMessages(historyMessages)
       )
       ensureTurnNotAborted()
-      const normalizedMessages = ensureApprovedToolResult(
+      const declinedCall = approvedContinuation
+        ? null
+        : findAnsweredToolCall(historyMessages, false)
+      const normalizedMessages = ensureAnsweredToolResult(
         normalizeCoreMessagesForGemini(coreMessages),
         approvedContinuation && allToolResults[0]
           ? {
               call: historyToolCalls.get(approvedContinuation.toolCallId),
               result: allToolResults[0].result
             }
-          : null
+          : declinedCall && {
+              call: {
+                toolCallId: declinedCall.toolCallId,
+                toolName: declinedCall.toolName,
+                input: declinedCall.args,
+                providerOptions:
+                  declinedCall.rawToolCall?.providerOptions ??
+                  declinedCall.rawToolCall?.providerMetadata
+              },
+              deniedReason: 'User denied action.'
+            }
       )
 
       async function broadcastAssistantMessage(

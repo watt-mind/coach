@@ -9,6 +9,7 @@ function latestEventDay(events: EventDates[]) {
 
 const GOAL_SELECT = {
   id: true,
+  type: true,
   targetDate: true,
   eventDate: true,
   events: { select: { id: true, date: true, endDate: true } }
@@ -17,9 +18,10 @@ const GOAL_SELECT = {
 /**
  * Runs a change that can move, delete, link or unlink an event, and moves the goal deadlines that
  * were derived from the goal's events along with it. A deadline the athlete set to another day
- * stays, and so does the deadline of a goal left without events. A plan that ends on the old deadline
- * or on the day of a moved event follows too, unless it has ended. `where` finds the changed event,
- * if it exists already, and `linkedGoalIds` names the goals the change links it to.
+ * stays, and so does the deadline of a goal left without events, until an event goal gets its next
+ * event. A plan that ends on the old deadline or on the day of a moved event follows too, unless it
+ * has ended. `where` finds the changed event, if it exists already, and `linkedGoalIds` names the
+ * goals the change links it to.
  */
 export async function keepGoalDeadlines<T>(
   userId: string,
@@ -47,8 +49,13 @@ export async function keepGoalDeadlines<T>(
   const timezone = await getUserTimezone(userId)
   for (const goal of before) {
     const events = after.find(({ id }) => id === goal.id)?.events
-    if (!goal.events.length || !events?.length) continue
-    const oldDay = latestEventDay(goal.events)
+    if (!events?.length) continue
+    // An event goal is never created without events, so it has lost them and kept their last day.
+    const keptDate = goal.type === 'EVENT' ? (goal.eventDate ?? goal.targetDate) : null
+    const oldDay = goal.events.length
+      ? latestEventDay(goal.events)
+      : keptDate && formatStoredDay(keptDate, timezone)
+    if (!oldDay) continue
     const newDay = latestEventDay(events)
 
     const data: Prisma.GoalUpdateInput = {}

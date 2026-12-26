@@ -106,3 +106,17 @@ describe('restated prohibitions (CW-609)', () => {
     expect(globalBlock.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(8)
   })
 })
+
+describe('forgetting a memory with a comparison', () => {
+  it('keeps the opposite instruction', async () => {
+    rows.length = 0
+    await userMemoryService.saveMemoryCandidates({
+      userId: 'u',
+      candidates: [buildMemoryCandidate({ content: 'Keep power < 200 W', scope: 'GLOBAL' } as any)]
+    })
+
+    await expect(
+      userMemoryService.forgetByContent({ userId: 'u', content: 'Keep power > 200 W' })
+    ).resolves.toMatchObject({ status: 'not_found' })
+  })
+})

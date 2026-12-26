@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
@@ -275,12 +276,22 @@ export default defineEventHandler(async (event) => {
             date: new Date(date)
           })
         : await keepGoalDeadlines(userId, { source, externalId }, upsert)
-      data.events = { connect: { id: eventRecord.id } }
+      if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
+      data.events = { ...data.events, connect: { id: eventRecord.id } }
     } else if (title && date) {
-      // Determine which event to update
-      const existingEvent = existingGoal.events[0]
-      if (existingEvent) {
-        await updateEventForUser(userId, existingEvent.id, {
+      // The named event, or the only one that the goal has after this request
+      const goalEventIds = [
+        ...new Set(requestedEventIds ?? existingGoal.events.map((event) => event.id))
+      ]
+      const targetId = eventId && goalEventIds.includes(eventId) ? eventId : goalEventIds[0]
+      if (goalEventIds.length > 1 && targetId !== eventId) {
+        throw createError({
+          statusCode: 400,
+          message: 'Name the event to change with eventId, because the goal has several events.'
+        })
+      }
+      if (targetId) {
+        await updateEventForUser(userId, targetId, {
           ...details,
           title,
           date: new Date(date)
@@ -299,7 +310,8 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
-        data.events = { connect: { id: eventRecord.id } }
+        await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
+        data.events = { ...data.events, connect: { id: eventRecord.id } }
       }
     }
   }

@@ -1,6 +1,10 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 
+/** A day with an indoor slot cannot be outdoor only. */
+const allowsOutdoorOnly = (slots: unknown) =>
+  !(Array.isArray(slots) && slots.some((slot) => slot?.indoorOnly))
+
 export const availabilityRepository = {
   /**
    * Get all availability records for a user, ordered by day of week (0=Sunday)
@@ -26,9 +30,9 @@ export const availabilityRepository = {
     return this.replaceDays({ userId }, userId, availability)
   },
 
-  /** Replaces the given days and keeps the others. */
+  /** Replaces the given days and keeps the others. Those marked `isNew` are only added. */
   async updateDays(userId: string, availability: any[]) {
-    const dayOfWeek = { in: availability.map((day) => day.dayOfWeek) }
+    const dayOfWeek = { in: availability.filter((day) => !day.isNew).map((day) => day.dayOfWeek) }
     return this.replaceDays({ userId, dayOfWeek }, userId, availability)
   },
 
@@ -48,12 +52,13 @@ export const availabilityRepository = {
         evening: item.evening ?? false,
         preferredTypes: item.preferredTypes || null,
         indoorOnly: item.indoorOnly ?? false,
-        outdoorOnly: item.outdoorOnly ?? false,
+        outdoorOnly: allowsOutdoorOnly(item.slots) && (item.outdoorOnly ?? false),
         gymAccess: item.gymAccess ?? false,
         bikeAccess: item.bikeAccess ?? false,
         slots: item.slots || null,
         notes: item.notes || null
-      }))
+      })),
+      ...(availability.some((item) => item.isNew) && { skipDuplicates: true })
     })
 
     const [, created] = await prisma.$transaction([clearSchedule, createSchedule])
@@ -76,7 +81,8 @@ export const availabilityRepository = {
         dayOfWeek,
         ...data
       },
-      update: data
+      // New slots can contradict a restriction of the day that they don't name.
+      update: allowsOutdoorOnly(data.slots) ? data : { ...data, outdoorOnly: false }
     })
   },
 

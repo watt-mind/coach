@@ -5,6 +5,7 @@ import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 
@@ -232,6 +233,7 @@ export default defineEventHandler(async (event) => {
               update: {},
               create: { ...fields, userId: user.id, externalId, source }
             })
+        if (!existing) await refreshStoredFuelingPlans(user.id, [eventRecord.date], 'GoalEvent')
         newEventId = eventRecord.id
       } else if (createdEvent) {
         newEventId = createdEvent.id
@@ -252,6 +254,7 @@ export default defineEventHandler(async (event) => {
               terrain: details.terrain
             }
           })
+          await refreshStoredFuelingPlans(user.id, [eventRecord.date], 'GoalEvent')
           newEventId = eventRecord.id
         } catch (error: any) {
           // The same request arrived twice at once.

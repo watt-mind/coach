@@ -5,6 +5,7 @@ import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { isPlannedNote } from '../../../shared/planned-note'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
 import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
@@ -185,6 +186,68 @@ async function moveUnlessMovedMeanwhile(
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
 const completionField = ({ completionStatus }: { completionStatus?: string | null }) =>
   completionStatus && completionStatus !== 'PENDING' ? { completion_status: completionStatus } : {}
+
+/**
+ * The sessions of a plan's week as the calendar has them now. The plan record keeps the week as
+ * it was generated; only its explanation of a session comes from there.
+ */
+async function readLiveWeek(
+  userId: string,
+  plan: { weekStartDate: Date; weekEndDate: Date; planJson: unknown }
+) {
+  const rows = await prisma.plannedWorkout.findMany({
+    where: { userId, date: { gte: plan.weekStartDate, lte: plan.weekEndDate } },
+    orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    select: {
+      id: true,
+      date: true,
+      startTime: true,
+      title: true,
+      type: true,
+      category: true,
+      durationSec: true,
+      tss: true,
+      description: true,
+      completionStatus: true
+    }
+  })
+  const sessions = rows.filter((row) => !isPlannedNote(row))
+
+  const planDays: any[] = [...((plan.planJson as any)?.days || [])]
+  const reasons = new Map<string, string>()
+  // The same day first, so that a repeated title does not take the reason of a moved session.
+  for (const sameDay of [true, false]) {
+    for (const session of sessions) {
+      if (reasons.has(session.id)) continue
+      const index = planDays.findIndex(
+        (day) =>
+          day.title === session.title &&
+          (!sameDay || String(day.date).startsWith(formatDateUTC(session.date)))
+      )
+      if (index === -1) continue
+      const [day] = planDays.splice(index, 1)
+      if (day.reasoningText) reasons.set(session.id, day.reasoningText)
+    }
+  }
+
+  return {
+    totalTss: Math.round(sessions.reduce((sum, session) => sum + (session.tss || 0), 0)),
+    workoutCount: sessions.filter((session) => session.type !== 'Rest').length,
+    days: sessions.map((session) => ({
+      workout_id: session.id,
+      date: formatDateUTC(session.date),
+      dayOfWeek: session.date.getUTCDay(),
+      startTime: session.startTime,
+      workoutType: session.type,
+      title: session.title,
+      description: session.description,
+      durationMinutes: Math.round((session.durationSec || 0) / 60),
+      targetTSS: session.tss,
+      reasoningText: reasons.get(session.id),
+      ...completionField(session)
+    }))
+  }
+}
 
 /** The saved fueling targets of a day depend on its planned workouts. */
 function refreshFuelingTargets(userId: string, date: Date) {
@@ -1023,6 +1086,7 @@ export const planningTools = (
       }
 
       if (!isCurrent) {
+        const week = await readLiveWeek(userId, plan)
         return {
           message: `No weekly plan covers today. The last one ended on ${formatDateUTC(plan.weekEndDate)}.`,
           suggestion: 'Ask me to plan your week',
@@ -1030,14 +1094,15 @@ export const planningTools = (
             id: plan.id,
             week_start: formatDateUTC(plan.weekStartDate),
             week_end: formatDateUTC(plan.weekEndDate),
-            total_tss: plan.totalTSS,
-            workout_count: plan.workoutCount,
+            total_tss: week.totalTss,
+            workout_count: week.workoutCount,
             summary: (plan.planJson as any)?.weekSummary
           }
         }
       }
 
       const planJson = plan.planJson as any
+      const week = await readLiveWeek(userId, plan)
 
       return {
         plan: {
@@ -1046,10 +1111,10 @@ export const planningTools = (
           week_end: formatDateUTC(plan.weekEndDate),
           days_planned: plan.daysPlanned,
           status: plan.status,
-          total_tss: plan.totalTSS,
-          workout_count: plan.workoutCount,
+          total_tss: week.totalTss,
+          workout_count: week.workoutCount,
           summary: planJson?.weekSummary,
-          days: planJson?.days || [],
+          days: week.days,
           generated_at: formatUserDate(plan.createdAt, timezone),
           model_version: plan.modelVersion
         }
@@ -1914,8 +1979,9 @@ export const planningTools = (
         const titleQuery = args.title_contains?.trim().toLowerCase()
         const filtered = candidates.filter((candidate) => {
           if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
+          // "" names the session without a start time.
           if (
-            args.current_time_of_day &&
+            args.current_time_of_day !== undefined &&
             readClock(candidate.startTime) !== readClock(args.current_time_of_day)
           ) {
             return false

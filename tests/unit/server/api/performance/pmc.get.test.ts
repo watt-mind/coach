@@ -246,4 +246,27 @@ describe('GET /api/performance/pmc', () => {
       new Date('2026-01-01T00:00:00Z')
     )
   })
+
+  it('counts the last seven days for the weekly TSS when the year has just started', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2027-01-01T00:00:00Z'))
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    const point = (day: string, tss: number) => ({ date: new Date(day), ctl: 0, atl: 0, tss })
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+      point('2026-12-31', 100),
+      point('2027-01-01', 20)
+    ] as any)
+
+    const { data, summary } = await handler({ query: { days: 'YTD' } } as any)
+
+    expect(vi.mocked(calculatePMCForDateRange).mock.calls[0]![0]).toEqual(
+      new Date('2026-12-26T00:00:00Z')
+    )
+    expect(summary.weeklyTSS).toBe(120)
+    expect(data).toHaveLength(1)
+    expect(summary.avgTSS).toBe(0)
+  })
 })

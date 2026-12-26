@@ -124,8 +124,12 @@ export default defineEventHandler(async (event) => {
   }
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
 
+  // The last seven days are counted even when the chart starts later, as after January 1.
+  const weekStart = addDays(getUserLocalDate(timezone), -6)
+  const firstDay = startDate < weekStart ? startDate : weekStart
+
   const preloadedRows = !exactProviderLoads
-    ? await loadRowsForRange(userId, addDays(startDate, -LOAD_HISTORY_DAYS), prisma)
+    ? await loadRowsForRange(userId, addDays(firstDay, -LOAD_HISTORY_DAYS), prisma)
     : undefined
 
   // Get current fitness summary and initial CTL/ATL in parallel using the shared rows
@@ -136,7 +140,7 @@ export default defineEventHandler(async (event) => {
       exactProviderLoads,
       ...(preloadedRows ? { rows: preloadedRows } : {})
     }),
-    getInitialPMCValues(userId, startDate, undefined, {
+    getInitialPMCValues(userId, firstDay, undefined, {
       exactProviderLoads,
       timezone,
       ...(preloadedRows ? { rows: preloadedRows } : {})
@@ -150,8 +154,8 @@ export default defineEventHandler(async (event) => {
   endDate.setUTCHours(23, 59, 59, 999)
 
   // Calculate PMC for date range
-  const metrics = await calculatePMCForDateRange(
-    startDate,
+  const allDays = await calculatePMCForDateRange(
+    firstDay,
     endDate,
     userId,
     initialValues.ctl,
@@ -159,6 +163,9 @@ export default defineEventHandler(async (event) => {
     undefined,
     { timezone, exactProviderLoads, ...(preloadedRows ? { rows: preloadedRows } : {}) }
   )
+
+  const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + m.tss, 0)
+  const metrics = allDays.filter((m) => m.date >= startDate)
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
   const summaryDay = metrics.find((m) => m.date.getTime() === summary.day?.getTime())
@@ -187,6 +194,7 @@ export default defineEventHandler(async (event) => {
       currentATL: summary.atl,
       currentTSB: summary.tsb,
       avgTSS,
+      weeklyTSS,
       displayMode,
       formStatus: summary.formStatus.status,
       formColor: summary.formStatus.color,

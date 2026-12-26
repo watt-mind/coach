@@ -30,3 +30,15 @@ export function sportForRaceType(raceType: string | null | undefined) {
     RACE_TYPES_BY_SPORT[sport]!.includes(raceType ?? '')
   )
 }
+
+/**
+ * The race types a goal is about. Its races tell, because the type once stored on the goal does not
+ * follow them; without races that one counts.
+ */
+export function raceTypesOfGoal(goal: {
+  eventType?: string | null
+  events?: { subType?: string | null }[]
+}): string[] {
+  const types = goal.events?.length ? goal.events.map(({ subType }) => subType) : [goal.eventType]
+  return types.filter((type): type is string => Boolean(type))
+}

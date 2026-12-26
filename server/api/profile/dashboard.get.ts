@@ -7,7 +7,7 @@ import { sportSettingsRepository } from '../../utils/repositories/sportSettingsR
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { calculateAge, formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 import { normalizeStressScore } from '../../utils/wellness'
@@ -301,19 +301,7 @@ export default defineEventHandler(async (event) => {
       wellnessDate = dailyMetric.date
     }
 
-    // Calculate age from date of birth
-    const calculateAge = (dob: Date): number | null => {
-      if (!dob) return null
-      const today = new Date()
-      let age = today.getFullYear() - dob.getFullYear()
-      const monthDiff = today.getMonth() - dob.getMonth()
-      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
-        age--
-      }
-      return age
-    }
-
-    const age = user.dob ? calculateAge(user.dob) : null
+    const age = calculateAge(user.dob, timezone)
     const estimatedMaxHR = age ? 220 - age : null
     const todayLocal = getUserLocalDate(timezone)
     const latestWellnessDateKey = wellnessDate ? formatDateUTC(wellnessDate, 'yyyy-MM-dd') : null

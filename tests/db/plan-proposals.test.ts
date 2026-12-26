@@ -289,6 +289,39 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toMatchObject({ kind: 'UNWELL', status: 'OPEN' })
   })
 
+  it('offers a longer illness once, in two tabs, and tells about it once', async () => {
+    const userId = await athlete('two-tabs')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    await prisma.calendarNote.create({
+      data: {
+        userId,
+        externalId: 'two-tabs',
+        source: 'intervals',
+        title: 'Sick',
+        category: 'SICK',
+        startDate: day('2026-06-10'),
+        endDate: day('2026-06-15')
+      }
+    })
+
+    const [one, two] = await Promise.all([current(userId), current(userId)])
+    expect(one).toMatchObject({ kind: 'UNWELL', status: 'OPEN' })
+    expect(two).toEqual(one)
+    expect(await current(userId)).toEqual(one)
+    const statuses = await prisma.planProposal.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      select: { status: true }
+    })
+    expect(statuses.map(({ status }) => status)).toEqual(['EXPIRED', 'OPEN'])
+
+    await tick('2026-06-11T07:15:00Z')
+    expect(await prisma.userNotification.count({ where: { userId } })).toBe(1)
+  })
+
   it('withdraws a move when the day has filled up', async () => {
     const userId = await athlete('filled')
     await planned(userId, '2026-06-09')
@@ -456,6 +489,135 @@ describe('plan proposals (CW-1384)', () => {
     await tick()
 
     expect(await current(userId)).toBeNull()
+  })
+
+  const note = (userId: string, startDate: string, endDate: string) =>
+    prisma.calendarNote.create({
+      data: {
+        userId,
+        externalId: `${userId}-note`,
+        source: 'manual',
+        category: 'SICK',
+        title: 'Flu',
+        startDate: day(startDate),
+        endDate: day(endDate)
+      }
+    })
+
+  it('replaces the days off when the illness gets longer (CW-1455)', async () => {
+    const userId = await athlete('longer')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    const offered = await current(userId)
+    expect(offered?.changes.map(({ action }) => action)).toEqual(['SKIP', 'SHORTEN'])
+
+    await note(userId, '2026-06-10', '2026-06-14')
+    vi.setSystemTime(new Date('2026-06-10T08:00:00Z'))
+    // The athlete still sees the first one.
+    await expect(
+      answerPlanProposal(userId, 'Europe/Budapest', offered!.id, 'accept')
+    ).rejects.toMatchObject({ statusCode: 409 })
+    expect(await workouts(userId)).toMatchObject([
+      { completionStatus: 'PENDING' },
+      { completionStatus: 'PENDING', durationSec: 5400 }
+    ])
+
+    const renewed = await current(userId)
+    expect(renewed?.id).not.toBe(offered!.id)
+    expect(renewed?.changes.map(({ action }) => action)).toEqual(['SKIP', 'SKIP'])
+    expect((await current(userId))?.id).toBe(renewed!.id)
+    await answer(userId, 'accept')
+    expect(await workouts(userId)).toMatchObject([
+      { completionStatus: 'SKIPPED' },
+      { completionStatus: 'SKIPPED' }
+    ])
+  })
+
+  it('shows the new days off right away, and none once the illness is taken back', async () => {
+    const userId = await athlete('shown')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    const { id } = await note(userId, '2026-06-10', '2026-06-14')
+    vi.setSystemTime(new Date('2026-06-10T08:00:00Z'))
+    expect(await current(userId)).toMatchObject({ changes: [{ action: 'SKIP' }] })
+    expect(await prisma.planProposal.count({ where: { userId, status: 'OPEN' } })).toBe(1)
+
+    await prisma.calendarNote.delete({ where: { id } })
+    await prisma.wellness.deleteMany({ where: { userId } })
+    expect(await current(userId)).toBeNull()
+  })
+
+  it('reads an illness that was logged in chat (CW-1455)', async () => {
+    const log = (userId: string, eventType: 'WELLNESS_CHECK' | 'SYMPTOM') =>
+      prisma.athleteJourneyEvent.create({
+        data: {
+          userId,
+          eventType,
+          category: 'FATIGUE',
+          timestamp: new Date('2026-06-10T06:00:00Z')
+        }
+      })
+    const ill = await athlete('chat-ill')
+    const tired = await athlete('chat-tired')
+    for (const userId of [ill, tired]) {
+      await planned(userId, '2026-06-09')
+      await planned(userId, '2026-06-12')
+    }
+    await log(ill, 'WELLNESS_CHECK')
+    await log(tired, 'SYMPTOM')
+    await tick()
+    expect(await current(ill)).toMatchObject({ kind: 'UNWELL', changes: [{ action: 'SKIP' }] })
+    expect((await current(tired))?.kind).not.toBe('UNWELL')
+  })
+
+  it('skips the open run of a day with a swim (CW-1455)', async () => {
+    const userId = await athlete('swim')
+    await planned(userId, '2026-06-10', { type: 'Run' })
+    await workout(userId, '2026-06-10', { type: 'Swim', date: new Date('2026-06-10T05:00:00Z') })
+    await sick(userId)
+    await tick()
+    expect(await current(userId)).toMatchObject({ changes: [{ action: 'SKIP' }] })
+  })
+
+  it('moves a session into a slot for it, and back to its time (CW-1455)', async () => {
+    const userId = await athlete('slot')
+    const { id } = await planned(userId, '2026-06-09', { type: 'Run', startTime: '06:00' })
+    const slots = (activityTypes: string[], duration: number) => [
+      { startTime: '18:00', duration, activityTypes }
+    ]
+    await prisma.trainingAvailability.createMany({
+      data: [
+        { userId, dayOfWeek: 3, evening: true, slots: slots(['Swim'], 120) },
+        { userId, dayOfWeek: 4, evening: true, slots: slots(['Run'], 30) },
+        { userId, dayOfWeek: 5, evening: true, slots: slots(['Run'], 120) }
+      ]
+    })
+    const startTime = async () =>
+      (await prisma.plannedWorkout.findUniqueOrThrow({ where: { id } })).startTime
+    await tick()
+    expect(await current(userId)).toMatchObject({ changes: [{ to: '2026-06-12' }] })
+
+    await answer(userId, 'accept')
+    expect(await startTime()).toBe('18:00')
+    await answer(userId, 'undo')
+    expect(await startTime()).toBe('06:00')
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-09'))
+  })
+
+  it('eases a week after training that only has a heart rate load (CW-1455)', async () => {
+    const userId = await athlete('no-tss')
+    for (const date of ['2026-05-18', '2026-05-22', '2026-05-26']) {
+      await workout(userId, date, { tss: null, trainingLoad: 100 })
+    }
+    for (const date of ['2026-06-06', '2026-06-07', '2026-06-08', '2026-06-11', '2026-06-14']) {
+      const isAhead = date > '2026-06-10'
+      await planned(userId, date, isAhead ? { tss: 150 } : { tss: 80 })
+    }
+    await tick()
+    expect(await current(userId)).toMatchObject({ kind: 'LOW_WEEK' })
   })
 
   it('asks again the next day without another notice, but not after a no', async () => {

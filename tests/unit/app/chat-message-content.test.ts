@@ -145,6 +145,39 @@ describe('ChatMessageContent', () => {
     })
   })
 
+  it('offers an approved action again when it was refused (CW-1454)', () => {
+    const wrapper = mount(ChatMessageContent, {
+      props: {
+        message: {
+          id: 'draft',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'tool-approval-request',
+              approvalId: 'call-1',
+              toolCall: { toolName: 'update_workout', args: {} }
+            }
+          ]
+        },
+        allMessages: [
+          {
+            id: 'result',
+            role: 'tool',
+            parts: [
+              { type: 'tool-result', toolCallId: 'call-1', result: { error: 'The time changed.' } }
+            ]
+          }
+        ]
+      },
+      global: { stubs: { UIcon: true, UButton: { template: '<button><slot /></button>' } } }
+    })
+
+    expect(wrapper.text()).toContain('The time changed.')
+    expect(wrapper.text()).not.toContain('{"error"')
+    const labels = wrapper.findAll('button').map((button) => button.text())
+    expect(labels).toEqual(['Approve', 'Cancel'])
+  })
+
   describe('tool calls of a reloaded chat (CW-1411)', () => {
     const mountCall = (part: any, props: any = {}) =>
       mount(ChatMessageContent, {

@@ -27,6 +27,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    calendarNote: { findMany: vi.fn(async () => []) },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
     trainingAvailability: { findFirst: vi.fn() },
@@ -68,6 +69,22 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     vi.clearAllMocks()
     h.create.mockResolvedValue({ id: 'pw-1' })
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+  })
+
+  it('creates an easier workout on a day that a note marks as injured', async () => {
+    const rule = 'The calendar marks the athlete as sick or injured today'
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValueOnce([
+      { category: 'INJURED', title: 'Knee', startDate: new Date('2027-01-04') }
+    ] as never)
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(h.create).toHaveBeenCalledOnce()
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+    expect(prompt).toContain('- INJURED, 2027-01-04: Knee')
+    expect(prompt).toContain(rule)
+
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).not.toContain(rule)
   })
 
   it("saves the workout at the athlete's default start time", async () => {
@@ -144,7 +161,11 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
 describe('ad-hoc workout retries (CW-849)', () => {
   const rows = new Map<string, any>()
   const payload = { userId: 'user-1', date: '2027-01-04T08:00:00Z' }
-  const attempt = (runId: string) => runGenerateAdHocWorkout(payload, { runId })
+  const attempt = async (runId: string) => {
+    const result = await runGenerateAdHocWorkout(payload, { runId })
+    if (!('plannedWorkoutId' in result)) throw new Error('No workout was saved')
+    return result
+  }
 
   beforeEach(() => {
     vi.clearAllMocks()

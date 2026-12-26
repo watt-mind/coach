@@ -15,6 +15,7 @@ import { nutritionRepository } from '../../../../../server/utils/repositories/nu
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 import { calendarNoteRepository } from '../../../../../server/utils/repositories/calendarNoteRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -41,6 +42,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     },
     event: { findMany: vi.fn(async () => []) },
+    workout: { findMany: vi.fn(async () => []) },
     goal: {
       findMany: vi.fn()
     },
@@ -207,6 +209,28 @@ describe('GET /api/calendar threshold milestones', () => {
       expect(result.nutritionByDate['2026-03-12'].calories).toBe(2000)
     }
   )
+  it('estimates the targets of a race day without a planned workout', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      timezone: 'UTC',
+      nutritionTrackingEnabled: true
+    } as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    const race = { title: 'Marathon', type: 'Run', date: new Date('2026-03-12') }
+    vi.mocked(prisma.event.findMany).mockImplementation((async ({ where }: any) =>
+      where.expectedDuration ? [{ ...race, id: 'race', expectedDuration: 4 }] : []) as any)
+    const plan = { windows: [], dailyTotals: { carbs: 600 } }
+    vi.mocked(metabolicService.calculateFuelingPlansForRange).mockResolvedValue(
+      new Map([['2026-03-12', { success: true, skipped: false, plan }]])
+    )
+    try {
+      const result = await (
+        await getHandler()
+      )({ query: { startDate: '2026-03-11', endDate: '2026-03-13' } } as any)
+      expect(result.nutritionByDate).toMatchObject({ '2026-03-12': { carbsGoal: 600 } })
+    } finally {
+      vi.mocked(prisma.event.findMany).mockResolvedValue([])
+    }
+  })
   it('can omit nutrition for a tracking athlete', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       timezone: 'UTC',

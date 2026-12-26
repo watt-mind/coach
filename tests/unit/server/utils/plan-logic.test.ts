@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { shiftPlanDates } from '../../../../server/utils/plan-logic'
+import { shiftPlanDates, trackPlanFueling } from '../../../../server/utils/plan-logic'
+import { refreshStoredFuelingPlans } from '../../../../server/utils/nutrition/refresh-stored-fueling'
 import { prisma } from '../../../../server/utils/db'
+
+vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
 
 // Mock prisma
 vi.mock('../../../../server/utils/db', () => ({
@@ -27,6 +32,32 @@ describe('Plan Logic Utils', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+  })
+
+  describe('trackPlanFueling', () => {
+    const day = (date: string) => new Date(`${date}T00:00:00Z`)
+
+    it('refreshes the old and new days of changed workouts once', async () => {
+      vi.mocked(prisma.plannedWorkout.findMany)
+        .mockResolvedValueOnce([
+          { id: 'moved', date: day('2026-03-16') },
+          { id: 'deleted', date: day('2026-03-17') },
+          { id: 'kept', date: day('2026-03-18') }
+        ] as any)
+        .mockResolvedValueOnce([
+          { id: 'moved', date: day('2026-03-23') },
+          { id: 'kept', date: day('2026-03-18') }
+        ] as any)
+
+      const refresh = await trackPlanFueling('user1', 'plan1', today)
+      await refresh()
+
+      expect(refreshStoredFuelingPlans).toHaveBeenCalledExactlyOnceWith(
+        'user1',
+        [day('2026-03-16'), day('2026-03-23'), day('2026-03-17')],
+        'PlanChange'
+      )
+    })
   })
 
   describe('shiftPlanDates', () => {

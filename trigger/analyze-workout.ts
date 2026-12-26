@@ -247,7 +247,7 @@ export const analyzeWorkoutTask = task({
       })
 
       const aiSettings = await getUserAiSettings(workout.userId)
-      const userAge = calculateAge(user?.dob)
+      const userAge = calculateAge(user?.dob, timezone)
 
       // Fetch Sport Specific Settings
       const sportSettings = await sportSettingsRepository.getForActivityType(

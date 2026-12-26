@@ -127,4 +127,34 @@ describe('keepGoalDeadlines', () => {
 
     expect(db.goal.update).not.toHaveBeenCalled()
   })
+
+  describe('when a goal without events gets a race', () => {
+    it('moves the deadline and plan that an event goal kept from a deleted race', async () => {
+      const targetDate = day('2026-09-05')
+      db.trainingPlan.findMany.mockResolvedValue([{ id: 'plan', targetDate }])
+
+      await change({ type: 'EVENT', targetDate }, [], [race], ['goal'])
+
+      updated('2026-10-10')
+      expect(db.trainingPlan.update.mock.calls).toEqual([
+        [{ where: { id: 'plan' }, data: { targetDate: day('2026-10-10') } }]
+      ])
+    })
+
+    it('keeps a deadline next to the day of the old race, and moves that day', async () => {
+      const dates = { eventDate: day('2026-09-05'), targetDate: day('2026-12-31') }
+      await change({ type: 'EVENT', ...dates }, [], [race], ['goal'])
+
+      expect(db.goal.update).toHaveBeenCalledExactlyOnceWith({
+        where: { id: 'goal' },
+        data: { eventDate: day('2026-10-10') }
+      })
+    })
+
+    it('keeps the deadline of another goal', async () => {
+      await change({ type: 'PERFORMANCE', targetDate: day('2026-09-05') }, [], [race], ['goal'])
+
+      expect(db.goal.update).not.toHaveBeenCalled()
+    })
+  })
 })

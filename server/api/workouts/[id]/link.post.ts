@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   assertSameDayAsPlan,
+  findVisibleWorkout,
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
@@ -101,38 +102,42 @@ export default defineEventHandler(async (event) => {
   }
 
   const timezone = await getUserTimezone(userId)
-  assertSameDayAsPlan(workout, plannedWorkout, timezone)
+  if (!workout.isDuplicate) assertSameDayAsPlan(workout, plannedWorkout, timezone)
 
   try {
-    const hadOtherPlan = await runSerializable(async (tx) => {
+    const { linkedWorkout, hadOtherPlan } = await runSerializable(async (tx) => {
       // Serializable isolation prevents concurrent relinks from committing a
       // reconciliation based on an obsolete link or remaining-link count.
-      const [currentWorkout, currentPlan] = await Promise.all([
+      const [selected, currentPlan] = await Promise.all([
         tx.workout.findFirst({ where: { id: workoutId, userId } }),
         tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
       ])
-      if (!currentWorkout || !currentPlan) {
+      if (!selected || !currentPlan) {
         throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
       }
+      const currentWorkout = await findVisibleWorkout(tx, selected)
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
       // An analysis from before the first link says nothing about another plan
-      return Boolean(
-        currentWorkout.plannedWorkoutId && currentWorkout.plannedWorkoutId !== plannedWorkoutId
-      )
+      return {
+        linkedWorkout: currentWorkout,
+        hadOtherPlan: Boolean(
+          currentWorkout.plannedWorkoutId && currentWorkout.plannedWorkoutId !== plannedWorkoutId
+        )
+      }
     })
-    if (hadOtherPlan) await markAnalysesOutdatedByPlan([workoutId])
+    if (hadOtherPlan) await markAnalysesOutdatedByPlan([linkedWorkout.id])
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
       if (await isNutritionTrackingEnabled(userId)) {
-        await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
+        await metabolicService.refreshFuelingPlanForWorkout(userId, linkedWorkout.date)
       }
     } catch (err) {
       console.error('[WorkoutLink] Failed to trigger regeneration:', err)
     }
 
-    await publishLinkEvents(userId, workoutId, plannedWorkoutId)
+    await publishLinkEvents(userId, linkedWorkout.id, plannedWorkoutId)
 
     return { success: true }
   } catch (error) {

@@ -45,6 +45,25 @@ describe('availabilityRepository.updateSchedule', () => {
     })
   })
 
+  it('adds a new rest day only where nothing is stored', async () => {
+    vi.mocked(prisma.$transaction).mockResolvedValue([{ count: 1 }, { count: 1 }] as any)
+    await availabilityRepository.updateDays('user-1', [
+      { dayOfWeek: 1, morning: true },
+      { dayOfWeek: 2, slots: [], isNew: true }
+    ])
+
+    expect(prisma.trainingAvailability.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', dayOfWeek: { in: [1] } }
+    })
+    expect(prisma.trainingAvailability.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ dayOfWeek: 1 }),
+        expect.objectContaining({ dayOfWeek: 2, morning: false })
+      ],
+      skipDuplicates: true
+    })
+  })
+
   it('surfaces a failed insert instead of reporting success', async () => {
     vi.mocked(prisma.$transaction).mockRejectedValue(new Error('insert failed'))
     await expect(

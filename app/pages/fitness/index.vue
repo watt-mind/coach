@@ -221,6 +221,7 @@
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { LBS_TO_KG } from '~/utils/metrics'
   import { inWeightUnit } from '~/utils/weight-chart-units'
+  import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
   import { trailingDayWindows } from '~/utils/wellness'
   import { calendarDaysBetween } from '#shared/event-dates'
   import {
@@ -446,12 +447,8 @@
     return current - start
   })
 
-  const currentWeekTss = computed(() => {
-    if (!pmcData.value?.data?.length) return 0
-    // Sum TSS from last 7 days
-    const data = pmcData.value.data
-    return data.slice(-7).reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
-  })
+  // The last seven days, also when the chosen period is shorter
+  const currentWeekTss = computed(() => pmcData.value?.summary?.weeklyTSS ?? 0)
 
   const avgWeeklyTss = computed(() => {
     if (!pmcData.value?.data?.length) return 0
@@ -817,6 +814,9 @@
     const windows = trailingDayWindows(history, dates, 30)
     const estimates = history.map((entry, index) => {
       const window = windows[index]!
+      // Against too few readings, mostly its own, every day would look average.
+      if (window.length < MIN_BASELINE_READINGS) return null
+
       const hrvWindow = window.map((w) => w.hrv).filter((v) => typeof v === 'number' && v > 0)
       const rhrWindow = window.map((w) => w.restingHr).filter((v) => typeof v === 'number' && v > 0)
 
@@ -883,8 +883,9 @@
       const avgData = trailingDayWindows(data, dates, 7)
         .slice(from)
         .map((window) => {
-          const sum = window.reduce((acc, curr) => acc + curr, 0)
-          return sum / window.length
+          const values = window.filter((value) => value != null)
+          if (!values.length) return null
+          return values.reduce((acc, curr) => acc + curr, 0) / values.length
         })
 
       datasets.push({
@@ -1158,7 +1159,9 @@
 
   const hasRecoveryChartData = computed(() => (recoveryTrendData.value?.labels?.length || 0) > 0)
   const hasReadinessEstimateChartData = computed(
-    () => (readinessEstimateTrendData.value?.labels?.length || 0) > 0
+    () =>
+      readinessEstimateTrendData.value?.datasets[0]?.data.some((value: unknown) => value != null) ??
+      false
   )
   const hasSleepChartData = computed(() => (sleepTrendData.value?.labels?.length || 0) > 0)
   const hasHrvChartData = computed(() => (hrvTrendData.value?.labels?.length || 0) > 0)

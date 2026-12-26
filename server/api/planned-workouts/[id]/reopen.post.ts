@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
       completed: true,
       completedWorkouts: { none: { isDuplicate: false } }
     },
-    data: { completed: false, completionStatus: 'PENDING' }
+    data: { completed: false, completedManually: null, completionStatus: 'PENDING' }
   })
 
   const plannedWorkout = await plannedWorkoutRepository.getById(id, user.id)

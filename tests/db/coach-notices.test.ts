@@ -347,6 +347,16 @@ describe('proactive alerts (CW-1383)', () => {
     })
     // Recorded as another sport, so it is not linked
     await athlete('trained', missedSessions, '2026-11-07T10:00:00Z')
+    await athlete('ill-in-chat', {
+      ...missedSessions,
+      journeyEvents: {
+        create: {
+          timestamp: new Date('2026-11-06T10:00:00Z'),
+          eventType: 'WELLNESS_CHECK',
+          category: 'FATIGUE'
+        }
+      }
+    })
     await athlete('ill', {
       ...missedSessions,
       calendarNotes: {

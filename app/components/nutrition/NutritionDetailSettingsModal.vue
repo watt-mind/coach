@@ -158,15 +158,12 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentNutritionCharts = userStore.user?.dashboardSettings?.nutritionCharts || {}
+    const stored = userStore.user?.dashboardSettings?.nutritionCharts?.detail
+    // Opening the dialog fills the form, which is no change to save.
+    if (JSON.stringify(settings.value) === JSON.stringify({ ...defaultSettings, ...stored })) return
+    // Only this chart: the others can have been changed in another tab.
     await userStore.updateDashboardSettings({
-      nutritionCharts: {
-        ...currentNutritionCharts,
-        detail: {
-          ...currentNutritionCharts.detail,
-          ...settings.value
-        }
-      }
+      nutritionCharts: { detail: { ...stored, ...settings.value } }
     })
   }, 500)
 

@@ -11,6 +11,7 @@ describe('isMutatingChatTool', () => {
 
   it('starts one profile report per request (CW-1437)', () => {
     expect(isMutatingChatTool('generate_athlete_profile')).toBe(true)
+    expect(isMutatingChatTool('generate_report')).toBe(true)
   })
 
   it('keeps existing mutating tools classified as mutating', () => {

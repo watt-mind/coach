@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   dispatchTask: vi.fn(),
   queued: vi.fn(),
   detach: vi.fn(),
+  activeWeeks: vi.fn(async (): Promise<any[]> => []),
   endWeeks: vi.fn(),
   deleteWorkouts: vi.fn()
 }))
@@ -42,7 +43,7 @@ vi.mock('../../../../../server/utils/db', () => {
               }
             ]
     },
-    weeklyTrainingPlan: { updateMany: h.endWeeks },
+    weeklyTrainingPlan: { findMany: h.activeWeeks, updateMany: h.endWeeks },
     syncQueue: { createMany: h.queued }
   }
   return { prisma: { $transaction: async (run: any) => run(tx) } }

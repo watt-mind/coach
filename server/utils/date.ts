@@ -1,7 +1,8 @@
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
-import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears } from 'date-fns'
+import { addDays, startOfDay, endOfDay, subDays, startOfYear } from 'date-fns'
 import { prisma } from './db'
 import { calendarDaysBetween } from '../../shared/event-dates'
+import { ageOn } from '../../shared/age'
 
 export const DEFAULT_TIMEZONE = 'UTC'
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -16,11 +17,13 @@ const WEEKDAY_INDEX: Record<string, number> = {
 }
 
 /**
- * Calculate age from Date of Birth
+ * The athlete's age today, in their timezone
  */
-export function calculateAge(dob: Date | null | undefined): number | null {
-  if (!dob) return null
-  return differenceInYears(new Date(), new Date(dob))
+export function calculateAge(
+  dob: Date | string | null | undefined,
+  timezone?: string | null
+): number | null {
+  return ageOn(dob, getUserLocalDate(timezone || DEFAULT_TIMEZONE))
 }
 
 /**

@@ -15,6 +15,7 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
 import { blockJobOptions } from '../../../utils/plans/activation-allowance'
+import { addUtcDays } from '../../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
 import { ENDED_PLAN_STATUSES } from '../../../utils/plans/ended-plan'
 import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
@@ -373,14 +374,26 @@ export default defineEventHandler(async (event) => {
     )
 
     await processQueuedRemovals(queuedRemovals)
-    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
+    const plannedDates = await findPlannedWorkoutDates({
+      userId,
+      trainingWeek: { block: { plan: { id: newPlan.id } } }
+    })
+    await refreshStoredFuelingPlans(userId, [...clearedDates, ...plannedDates], 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }
 
   // 3. Activate existing DRAFT Plan
+  // The jobs generate each block from its own start date, so the blocks move with the plan.
+  let shiftDays = 0
+  const storedStart = plan.startDate ?? plan.blocks[0]?.startDate
+  if (body?.startDate && storedStart) {
+    const draftStart = parsePlanStartDate(storedStart.toISOString(), timezone)!
+    shiftDays = Math.round((startDate.getTime() - draftStart.getTime()) / 86400000)
+  }
   const activated = await trainingPlanRepository.activateDraft(planId, userId, {
     ...(body?.startDate ? { startDate } : {}),
+    ...(shiftDays ? { shiftDays } : {}),
     // The generation jobs read them from the plan.
     ...(customInstructions === undefined ? {} : { customInstructions })
   })
@@ -391,7 +404,13 @@ export default defineEventHandler(async (event) => {
 
   // 4. Trigger generation only after final activation/confirmation.
   const requestedAt = new Date().toISOString()
-  const firstOpenBlock = findFirstOpenBlockIndex(plan.blocks, today)
+  const firstOpenBlock = findFirstOpenBlockIndex(
+    plan.blocks.map(({ startDate: blockStart, durationWeeks }) => ({
+      startDate: addUtcDays(new Date(blockStart), shiftDays),
+      durationWeeks
+    })),
+    today
+  )
   const dispatchBlock = (index: number) =>
     dispatchTask(
       'generate-training-block',
@@ -435,10 +454,7 @@ export default defineEventHandler(async (event) => {
     if (plan.blocks.length > 0) await queueBlock(0)
   } catch (error) {
     // Nothing is queued: leave the draft as it was, and the current plan in place.
-    await trainingPlanRepository.update(planId, userId, {
-      status: 'DRAFT',
-      startDate: plan.startDate
-    })
+    await trainingPlanRepository.revertToDraft(planId, userId, plan.startDate, shiftDays)
     for (const link of anchorLinks) {
       await prisma.plannedWorkout.updateMany({
         where: { id: link.id, userId },

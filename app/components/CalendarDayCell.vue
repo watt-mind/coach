@@ -167,7 +167,7 @@
                   activity.atl
                 "
                 class="block text-2xs tabular-nums text-muted"
-                :title="t('calendar_cell_tsb', { status: tsbText(activity.ctl - activity.atl) })"
+                :title="t('calendar_cell_tsb', { status: tsbText(activity.ctl, activity.atl) })"
               >
                 TSB {{ activity.ctl - activity.atl > 0 ? '+' : ''
                 }}{{ formatNumber(activity.ctl - activity.atl) }}
@@ -206,6 +206,7 @@
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import type { CalendarSettings } from '~/utils/calendar-settings'
+  import { isOutOfTraining } from '~~/shared/training-load'
   import {
     getDayFuelState,
     getDayNutrition,
@@ -306,8 +307,9 @@
     return items
   })
 
-  function tsbText(tsb: number): string {
-    if (tsb > 25) return t.value('calendar_cell_tsb_resting')
+  function tsbText(ctl: number, atl: number): string {
+    const tsb = ctl - atl
+    if (tsb > 25 || isOutOfTraining(ctl, atl)) return t.value('calendar_cell_tsb_resting')
     if (tsb > 5) return t.value('calendar_cell_tsb_fresh')
     if (tsb > -10) return t.value('calendar_cell_tsb_maintaining')
     if (tsb > -25) return t.value('calendar_cell_tsb_building')
