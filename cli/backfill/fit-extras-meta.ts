@@ -1,8 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
+import { openCliDatabase } from '../database'
+import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { parseFitFile, extractFitExtrasMeta } from '../../server/utils/fit'
 
 const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
@@ -18,26 +17,7 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
     const isDryRun = !!options.dryRun
     const includeAll = !!options.all
     const limit = Math.max(1, parseInt(String(options.limit || '500'), 10) || 500)
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (!connectionString) {
-      console.error(chalk.red('Missing DATABASE_URL or DATABASE_URL_PROD in environment'))
-      process.exit(1)
-    }
-
-    if (isProd) {
-      console.log(chalk.yellow('⚠️  Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-    if (isDryRun) {
-      console.log(chalk.cyan('🔍 DRY RUN mode enabled. No changes will be written.'))
-    }
-
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
-
+    const { prisma, close } = openCliDatabase(isProd)
     try {
       let userId: string | null = null
       if (options.user) {
@@ -49,7 +29,8 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
         })
         if (!user) {
           console.error(chalk.red(`User not found: ${options.user}`))
-          process.exit(1)
+          process.exitCode = 1
+          return
         }
         userId = user.id
         console.log(chalk.gray(`Filtering by user: ${user.email} (${user.id})`))
@@ -67,7 +48,8 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
               id: true,
               source: true,
               title: true,
-              streams: { select: { id: true, extrasMeta: true } }
+              streamsV2: { select: { extrasMeta: true } },
+              streams: { select: { extrasMeta: true } }
             }
           }
         },
@@ -90,7 +72,8 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
       for (const fitFile of fitFiles) {
         scanned++
         const workoutId = fitFile.workoutId
-        const hasExtrasMeta = !!fitFile.workout?.streams?.extrasMeta
+        const hasExtrasMeta =
+          fitFile.workout?.streamsV2?.extrasMeta ?? fitFile.workout?.streams?.extrasMeta
 
         if (!workoutId) {
           skipped++
@@ -113,11 +96,7 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
               )
             )
           } else {
-            await prisma.workoutStream.upsert({
-              where: { workoutId },
-              create: { workoutId, extrasMeta },
-              update: { extrasMeta }
-            })
+            await workoutStreamRepository.upsert(workoutId, { extrasMeta })
             if (updated % 25 === 0) process.stdout.write('.')
           }
 
@@ -139,8 +118,7 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
       console.log(`Skipped: ${skipped}`)
       console.log(`Failed:  ${failed}`)
     } finally {
-      await prisma.$disconnect()
-      await pool.end()
+      await close()
     }
   })
 

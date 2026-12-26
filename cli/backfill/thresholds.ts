@@ -1,3 +1,4 @@
+import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
@@ -34,7 +35,7 @@ backfillThresholdsCommand
       const filters: any = {
         date: { gte: since },
         isDuplicate: false,
-        streams: { isNot: null }
+        OR: [{ streamsV2: { isNot: null } }, { streams: { isNot: null } }]
       }
 
       if (userEmail) filters.user = { email: userEmail }
@@ -61,11 +62,10 @@ backfillThresholdsCommand
         // Fetch batch of workouts with streams and user data
         const workouts = await prisma.workout.findMany({
           where: filters,
-          orderBy: { date: 'asc' }, // Process chronologically so thresholds evolve correctly
+          orderBy: [{ date: 'asc' }, { id: 'asc' }], // Process chronologically so thresholds evolve correctly
           skip: skip,
           take: take,
           include: {
-            streams: true,
             user: {
               select: {
                 id: true,
@@ -85,8 +85,8 @@ backfillThresholdsCommand
         if (workouts.length === 0) break
 
         // Process batch with simple concurrency pool
-        const batchResults = await processPool(
-          workouts,
+        await processPool(
+          await attachStreamsToWorkouts(workouts, { baselineOnly: true }),
           async (workout) => {
             try {
               const results = await thresholdDetectionService.detectThresholdIncreases(workout, {

@@ -1,3 +1,4 @@
+import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
@@ -54,14 +55,15 @@ deduplicateCommand
         includeDuplicates: true,
         orderBy: { date: 'desc' },
         include: {
-          streams: { select: { id: true } },
           exercises: { select: { id: true } }
         }
       })
 
       console.log(`Loaded ${workouts.length} workouts`)
 
-      const groups = deduplicationService.findDuplicateGroups(workouts)
+      const groups = deduplicationService.findDuplicateGroups(
+        await attachStreamsToWorkouts(workouts, { fields: [] })
+      )
       console.log(`Found ${groups.length} duplicate groups`)
 
       for (const group of groups) {
