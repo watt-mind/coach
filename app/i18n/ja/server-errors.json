@@ -120,7 +120,7 @@
   "integration_not_connected": "{provider}が接続されていません。先にアカウントを接続してください。",
   "sync_in_progress": "すでに同期を実行中です。",
   "garmin_cooldown": "Garminは自動で同期されます。手動同期は復旧用です。あと{minutes}分お待ちください。",
-  "garmin_workout_permission": "GarminのWORKOUT_IMPORT権限が必要です。Garminを再接続して許可してください。",
+  "garmin_workout_permission": "Garmin がまだ Coach Watts によるワークアウトの追加を許可していません。Garmin Connect で許可するか、設定のアプリで Garmin を再接続してください。",
   "garmin_course_permission": "GarminのCOURSE_IMPORT権限が必要です。Garminを再接続して許可してください。",
   "nutrition_changed_refresh": "この栄養記録は別の場所で更新されました。再読み込みしてもう一度お試しください。",
   "nutrition_changed": "この栄養記録は別の場所で更新されました。再読み込みしてもう一度お試しください。",

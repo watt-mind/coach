@@ -169,6 +169,7 @@ model User {
   mobilePushDevices                  MobilePushDevice[]
   mobilePushPreference               MobilePushPreference?
   syncQueue                          SyncQueue[]
+  garminSentWorkouts                 GarminSentWorkout[]
   trainingAvailability               TrainingAvailability[]
   trainingPlans                      TrainingPlan[]
   systemMessageDismissals            UserSystemMessageDismissal[]
@@ -1106,6 +1107,30 @@ model PlannedWorkoutPublishTarget {
   @@unique([plannedWorkoutId, provider])
   @@index([provider, externalId])
   @@index([status])
+}
+
+/// A workout in an athlete's Garmin calendar. It outlives the planned workout, so that a deleted
+/// one can be removed there too.
+model GarminSentWorkout {
+  id               String   @id @default(uuid())
+  userId           String
+  plannedWorkoutId String   @unique
+  garminWorkoutId  String
+  garminScheduleId String?
+  // Integration.externalUserId of the Garmin account that has the workout
+  garminUserId     String?
+  date             DateTime @db.Date
+  contentHash      String
+  // PlannedWorkout.updatedAt of the version that Garmin has
+  workoutUpdatedAt DateTime
+  attempts         Int      @default(0)
+  error            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([date])
 }
 
 model CalendarNote {

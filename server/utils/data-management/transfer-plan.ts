@@ -617,6 +617,7 @@ export const EXCLUDED_TABLES: { name: string; reason: string }[] = [
   { name: 'ProviderSubscription / SubscriptionLifecycleEvent', reason: 'billing state' },
   { name: 'SyncQueue', reason: 'transient provider sync jobs' },
   { name: 'IntervalsNutritionExport', reason: 'state of the connected Intervals.icu account' },
+  { name: 'GarminSentWorkout', reason: 'state of the connected Garmin account' },
   { name: 'AuditLog / WebhookLog / LlmUsage / QuotaDenial', reason: 'operational logs' },
   { name: 'ShareToken / UserNotification', reason: 'environment-specific artefacts' },
   { name: 'WorkoutStream (v1)', reason: 'superseded by WorkoutStreamV2' },

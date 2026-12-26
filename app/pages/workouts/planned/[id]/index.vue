@@ -814,7 +814,7 @@
           <UButton
             v-if="garminConnected"
             block
-            label="Garmin Training"
+            label="Garmin"
             color="neutral"
             variant="outline"
             :loading="publishingGarminTraining"
@@ -2368,12 +2368,11 @@
         showPublishModal.value = false
         toast.add({
           title: t.value('detail_toast_published'),
-          description: publishToastDescription(
-            response,
-            destination === 'training'
+          description: response.warnings
+            ? response.message
+            : destination === 'training'
               ? t.value('detail_toast_published_garmin')
-              : t.value('detail_toast_published_course')
-          ),
+              : t.value('detail_toast_published_course'),
           color: response.warnings?.settings_staleness?.stale ? 'warning' : 'success'
         })
       }

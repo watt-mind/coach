@@ -140,7 +140,7 @@ export const SERVER_MESSAGES = {
   garmin_cooldown:
     'Garmin syncs automatically via Push — ad-hoc sync is for recovery only. Please wait {minutes} more minute(s) before syncing manually again.',
   garmin_workout_permission:
-    'Garmin WORKOUT_IMPORT permission is required. Reconnect Garmin and grant permission.',
+    'Garmin does not let Coach Watts add workouts to your account yet. Allow it in Garmin Connect, or connect Garmin again under Settings, Apps.',
   garmin_course_permission:
     'Garmin COURSE_IMPORT permission is required. Reconnect Garmin and grant permission.',
   nutrition_changed_refresh:

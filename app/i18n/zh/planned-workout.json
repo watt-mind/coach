@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "无法发布训练到 Intervals.icu",
   "detail_toast_published_rouvy": "训练已发布到 ROUVY。",
   "detail_toast_publish_rouvy_failed": "无法发布训练到 ROUVY",
-  "detail_toast_published_garmin": "训练已成功发布到 Garmin Training API。",
+  "detail_toast_published_garmin": "已发送到 Garmin。手表会在下次同步时收到，之后的更改会自动同步。",
   "detail_toast_published_course": "路线已成功发布到 Garmin Courses API。",
   "detail_toast_publish_garmin_failed": "无法发布训练到 Garmin",
   "detail_toast_ejected": "训练已移出",
