@@ -1,0 +1,44 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { ref } from 'vue'
+import { it, expect, vi } from 'vitest'
+import Editor from '../../../../../app/components/workouts/WorkoutTemplateEditor.vue'
+vi.mock('@tolgee/vue', () => ({ useTranslate: () => ({ t: ref((key: string) => key) }) }))
+mockNuxtImport('useWorkoutTemplateFolders', () => () => ({
+  flat: ref([]),
+  ensureFoldersLoaded: vi.fn()
+}))
+const mountEditor = () =>
+  mountSuspended(Editor, {
+    shallow: true,
+    props: {
+      template: {
+        id: '1',
+        title: 'Gym',
+        type: 'Gym',
+        folderId: null,
+        updatedAt: new Date(0).toISOString(),
+        structuredWorkout: { blocks: [{}], steps: [] }
+      }
+    },
+    global: { stubs: { UButton: { template: '<button><slot/></button>' } } }
+  })
+it('does not offer interval steps on a gym template', async () => {
+  expect((await mountEditor()).text()).not.toContain('template_add_step')
+})
+it('sends only the changed title with the original version', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('$fetch', fetch)
+  try {
+    const vm = (await mountEditor()).vm as any
+    vm.localTemplate.title = 'New'
+    await vm.saveTemplate()
+    expect(fetch.mock.calls.at(-1)?.[1].body).toEqual({
+      title: 'New',
+      expectedUpdatedAt: new Date(0).toISOString(),
+      ownerScope: 'athlete'
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

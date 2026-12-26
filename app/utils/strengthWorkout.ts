@@ -1,3 +1,5 @@
+import { KG_TO_LBS, LBS_TO_KG } from './metrics'
+
 export type StrengthPrescriptionMode =
   | 'reps'
   | 'reps_per_side'
@@ -655,4 +657,44 @@ export function summarizeStrengthBlocks(
     totalSets,
     durationSec
   }
+}
+
+export function changeStrengthLoad(
+  target: { loadMode: StrengthLoadMode; setRows: StrengthSetRow[] },
+  mode: StrengthLoadMode
+) {
+  const from = target.loadMode
+  if (from === mode) return
+  const changesBasis =
+    from.startsWith('weight_') &&
+    mode.startsWith('weight_') &&
+    from.includes('per_side') !== mode.includes('per_side')
+  for (const row of target.setRows) {
+    const text = row.loadValue ?? ''
+    if (mode === 'none' || changesBasis || /%|\b(?:rpe|percent)/i.test(text)) {
+      row.loadValue = ''
+      continue
+    }
+    if (!mode.startsWith('weight_') || !/\d/.test(text)) continue
+    const unit = mode.endsWith('_lb') ? 'lb' : 'kg'
+    const source =
+      text
+        .match(/(?:kg|lb)s?\b/i)?.[0]
+        ?.toLowerCase()
+        .slice(0, 2) ?? (from.startsWith('weight_') ? from.slice(-2) : undefined)
+    if (!source || source === unit) continue
+    const factor = unit === 'lb' ? KG_TO_LBS : LBS_TO_KG
+    row.loadValue = text
+      .replace(/\d+(?:[.,]\d+)?/g, (amount) =>
+        String(Math.round(Number(amount.replace(',', '.')) * factor * 2) / 2)
+      )
+      .replace(/(?:kg|lb)s?\b/gi, unit)
+  }
+  target.loadMode = mode
+}
+
+export function canOfferStrengthParameter(selected: string[], value: string) {
+  return value.startsWith('load:')
+    ? !selected.some((token) => token.startsWith('load:'))
+    : !selected.includes(value)
 }

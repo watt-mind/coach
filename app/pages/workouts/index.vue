@@ -613,7 +613,7 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Listeners
   onTaskCompleted('analyze-workout', async () => {
@@ -627,15 +627,27 @@
     })
   })
 
-  onTaskCompleted('generate-score-explanations', async () => {
-    await refreshNuxtData('workout-trends')
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('index_insights_ready'),
-      description: t.value('index_insights_generated'),
-      color: 'success',
-      icon: 'i-ph-sparkle-bold'
-    })
+  useScoreExplanationResults({
+    async refresh() {
+      generatingExplanations.value = false
+      await refreshNuxtData('workout-trends')
+    },
+    ready() {
+      toast.add({
+        title: t.value('index_insights_ready'),
+        description: t.value('index_insights_generated'),
+        color: 'success',
+        icon: 'i-ph-sparkle-bold'
+      })
+    },
+    failed(run) {
+      toast.add({
+        title: t.value('index_insights_failed'),
+        description: run.error?.message || t.value('index_insights_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    }
   })
 
   onTaskFailed('analyze-workout', async (run) => {
@@ -643,16 +655,6 @@
     toast.add({
       title: t.value('analyzing_failed_title'),
       description: run.error?.message || t.value('index_analysis_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
-  onTaskFailed('generate-score-explanations', async (run) => {
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('index_insights_failed'),
-      description: run.error?.message || t.value('index_insights_failed_desc'),
       color: 'error',
       icon: 'i-ph-warning-circle-bold'
     })

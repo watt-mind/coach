@@ -525,7 +525,7 @@
   )
 
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   onTaskCompleted('analyze-wellness', async () => {
     await fetchWellness()

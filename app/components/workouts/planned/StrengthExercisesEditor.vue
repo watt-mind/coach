@@ -887,6 +887,8 @@
     flattenStrengthBlocksToExercises,
     normalizeStrengthBlocks,
     normalizeStrengthSetRows,
+    changeStrengthLoad,
+    canOfferStrengthParameter,
     summarizeStrengthBlocks,
     type StrengthBlock,
     type StrengthBlockStep,
@@ -1007,6 +1009,7 @@
     stepIndex: null
   })
   const activeTarget = ref<{ blockIndex: number; stepIndex: number } | null>(null)
+  let libraryRequest = 0
   let libraryQueryTimer: ReturnType<typeof setTimeout> | null = null
 
   const customExerciseForm = reactive<{
@@ -1106,6 +1109,7 @@
     libraryQuery,
     () => {
       if (!isLibraryModalOpen.value) return
+      libraryRequest++
       if (libraryQueryTimer) clearTimeout(libraryQueryTimer)
       libraryQueryTimer = setTimeout(fetchLibraryExercises, 200)
     },
@@ -1117,6 +1121,9 @@
       fetchLibraryExercises()
       return
     }
+    libraryRequest++
+    if (libraryQueryTimer) clearTimeout(libraryQueryTimer)
+    libraryLoading.value = false
     libraryQuery.value = ''
   })
 
@@ -1251,13 +1258,7 @@
   }
 
   function updateLoadMode(step: StrengthBlockStep, value: unknown) {
-    step.loadMode = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
-    if (step.loadMode === 'none') {
-      step.setRows = normalizeStrengthSetRows(
-        step.setRows.map((row) => ({ ...row, loadValue: '' })),
-        step.setRows.length
-      )
-    }
+    changeStrengthLoad(step, String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode)
   }
 
   function availableSecondaryParameterOptions(
@@ -1274,7 +1275,9 @@
       { label: t.value('editor_rest_override'), value: 'rest' as ParameterToken }
     ]
 
-    return options.filter((option) => option.value === current || !selected.includes(option.value))
+    return options.filter(
+      (option) => option.value === current || canOfferStrengthParameter(selected, option.value)
+    )
   }
 
   function canAddParameter(target: {
@@ -1416,22 +1419,25 @@
   }
 
   async function fetchLibraryExercises() {
+    const request = ++libraryRequest
     libraryLoading.value = true
     try {
-      libraryItems.value = await ($fetch as any)('/api/library/strength-exercises', {
+      const items = await ($fetch as any)('/api/library/strength-exercises', {
         query: {
           scope: props.ownerScope,
           q: libraryQuery.value || undefined
         }
       })
+      if (request === libraryRequest) libraryItems.value = items
     } catch (error: any) {
+      if (request !== libraryRequest) return
       toast.add({
         title: t.value('editor_load_failed'),
         description: serverError(error) || t.value('editor_load_failed_desc'),
         color: 'error'
       })
     } finally {
-      libraryLoading.value = false
+      if (request === libraryRequest) libraryLoading.value = false
     }
   }
 

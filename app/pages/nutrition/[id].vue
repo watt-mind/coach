@@ -591,7 +591,7 @@
     navigateTo(`/nutrition/${dateStr}`)
   }
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   onTaskCompleted('analyze-nutrition', async () => {
     await load()

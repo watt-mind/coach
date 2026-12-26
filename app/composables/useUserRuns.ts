@@ -384,7 +384,11 @@ export function useRealtimeEvents() {
   }
 }
 
-export function useUserRunsState() {
+export function useUserRunsState({ checkOutput = false } = {}) {
+  const resultStatus = (run: TriggerRun) =>
+    checkOutput && run.status === 'COMPLETED' && run.output?.success === false
+      ? 'FAILED'
+      : run.status
   const { runs, cancelRun } = useUserRuns()
 
   const activeRunCount = computed(
@@ -417,7 +421,7 @@ export function useUserRunsState() {
     // Keep track of which runs were already completed when this watcher started
     const alreadyCompleted = new Set(
       runs.value
-        .filter((r) => r.taskIdentifier === taskIdentifier && r.status === 'COMPLETED')
+        .filter((r) => r.taskIdentifier === taskIdentifier && resultStatus(r) === 'COMPLETED')
         .map((r) => r.id)
     )
 
@@ -425,7 +429,7 @@ export function useUserRunsState() {
       runs,
       (newRuns) => {
         const matches = newRuns.filter(
-          (r) => r.taskIdentifier === taskIdentifier && r.status === 'COMPLETED'
+          (r) => r.taskIdentifier === taskIdentifier && resultStatus(r) === 'COMPLETED'
         )
         matches.forEach((run) => {
           if (alreadyCompleted.has(run.id) || notifiedRunIds.has(run.id)) {
@@ -459,7 +463,7 @@ export function useUserRunsState() {
 
     const alreadyFailed = new Set(
       runs.value
-        .filter((r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status))
+        .filter((r) => r.taskIdentifier === taskIdentifier && statuses.includes(resultStatus(r)))
         .map((r) => r.id)
     )
 
@@ -467,7 +471,7 @@ export function useUserRunsState() {
       runs,
       (newRuns) => {
         const matches = newRuns.filter(
-          (r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status)
+          (r) => r.taskIdentifier === taskIdentifier && statuses.includes(resultStatus(r))
         )
         matches.forEach((run) => {
           if (alreadyFailed.has(run.id) || notifiedRunIds.has(run.id)) {

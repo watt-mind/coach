@@ -35,7 +35,9 @@ vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
     user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
     trainingAvailability: { findFirst: vi.fn(async () => null) },
+    $executeRaw: vi.fn(),
     activityRecommendation: {
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 }))

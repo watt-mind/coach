@@ -1,4 +1,6 @@
 import type { PlannedWorkout } from '@prisma/client'
+import { getUserLocalDate } from './date'
+import { SERVER_MESSAGES } from '../../shared/server-messages'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime } from './default-start-time'
 import { pickStartTimeForDay } from './start-time-slots'
@@ -52,6 +54,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const recommendation = await prisma.activityRecommendation.findUnique({
     where: { id: recommendationId },
     include: {
+      user: { select: { timezone: true } },
       plannedWorkout: { include: { completedWorkouts: { where: { isDuplicate: false } } } }
     }
   })
@@ -89,31 +92,6 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     targetWorkout
   )
 
-  const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
-    where: {
-      userId,
-      date: recommendation.date,
-      ...OPEN_PLANNED_WORKOUT_WHERE
-    }
-  })
-
-  const canCreateWorkoutFromUntargetedRecommendation =
-    !recommendation.plannedWorkoutId && !targetSnapshot?.id && activeWorkoutCountForDate === 0
-
-  if (!canCreateWorkoutFromUntargetedRecommendation) {
-    const validation = validateRecommendationAcceptanceTarget({
-      recommendationDate: recommendation.date,
-      currentWorkout: targetWorkout,
-      targetSnapshot,
-      activeWorkoutCountForDate,
-      plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
-    })
-
-    if (!validation.ok) {
-      return { error: validation.message, code: 'conflict' }
-    }
-  }
-
   if (!targetWorkout && !workoutFields.type) {
     return {
       error: 'This recommendation does not name a sport, so no workout could be created.',
@@ -140,6 +118,48 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   let updatedWorkout: PlannedWorkout | null
   try {
     updatedWorkout = await prisma.$transaction(async (tx) => {
+      const day = recommendation.date.toISOString().slice(0, 10)
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`accept-advice:${userId}:${day}`}))`
+      const latest = await tx.activityRecommendation.findFirst({
+        where: { userId, date: recommendation.date, status: 'COMPLETED' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true }
+      })
+      if (
+        (latest && latest.id !== recommendationId) ||
+        (recommendation.status === 'COMPLETED' && !latest) ||
+        (recommendation.status === 'COMPLETED' &&
+          getUserLocalDate(recommendation.user.timezone || 'UTC').getTime() !==
+            recommendation.date.getTime()) ||
+        ['FAILED', 'DISMISSED', 'PROCESSING', 'EXPIRED'].includes(recommendation.status)
+      ) {
+        throw new RecommendationChangedError(SERVER_MESSAGES.recommendation_outdated)
+      }
+      const activeWorkoutCountForDate = await tx.plannedWorkout.count({
+        where: {
+          userId,
+          date: recommendation.date,
+          ...OPEN_PLANNED_WORKOUT_WHERE
+        }
+      })
+
+      const canCreateWorkoutFromUntargetedRecommendation =
+        !recommendation.plannedWorkoutId && !targetSnapshot?.id && activeWorkoutCountForDate === 0
+
+      if (!canCreateWorkoutFromUntargetedRecommendation) {
+        const validation = validateRecommendationAcceptanceTarget({
+          recommendationDate: recommendation.date,
+          currentWorkout: targetWorkout,
+          targetSnapshot,
+          activeWorkoutCountForDate,
+          plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
+        })
+
+        if (!validation.ok) {
+          throw new RecommendationChangedError(validation.message)
+        }
+      }
+
       const claimed = await tx.activityRecommendation.updateMany({
         where: {
           id: recommendationId,
@@ -193,6 +213,8 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       return workout
     })
   } catch (error) {
+    if (error instanceof RecommendationChangedError)
+      return { error: error.message, code: 'conflict' }
     if (!(error instanceof WorkoutChangedError)) throw error
     return { error: TARGET_WORKOUT_CHANGED_MESSAGE, code: 'conflict' }
   }
