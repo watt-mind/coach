@@ -14,9 +14,25 @@ export interface ListIssuesFilters {
   search?: string
 }
 
+/** Staff keep their triage notes in metadata; the reporter doesn't get to see them. */
+function forReporter<T extends { metadata?: unknown }>(report: T) {
+  const { metadata: _metadata, ...rest } = report
+  return rest
+}
+
+/** For answers to the reporter: the author of a comment can be a staff member. */
+export function withoutAuthorEmail<T extends { user?: { email?: string | null } | null }>(
+  comment: T
+) {
+  if (!comment.user) return comment
+  const { email: _email, ...user } = comment.user
+  return { ...comment, user }
+}
+
 export const issuesRepository = {
   /**
-   * Fetch a single issue by ID.
+   * Fetch a single issue by ID. With a userId it is the reporter's own view: without the
+   * emails of staff, their triage metadata and the AI cost of the account.
    */
   async getById(id: string, userId?: string, isAdmin = false) {
     const report = await prisma.bugReport.findUnique({
@@ -67,6 +83,13 @@ export const issuesRepository = {
 
     if (!report) return null
     if (userId && report.userId !== userId) return null
+
+    if (userId) {
+      return {
+        ...forReporter(report),
+        comments: report.comments.map((comment) => withoutAuthorEmail(comment))
+      }
+    }
 
     // Calculate total LLM cost for this user
     const costAggregate = await prisma.llmUsage.aggregate({
@@ -140,7 +163,7 @@ export const issuesRepository = {
 
     return {
       total,
-      items,
+      items: isAdmin ? items : items.map(forReporter),
       totalPages: Math.ceil(total / limit)
     }
   },
@@ -197,10 +220,11 @@ export const issuesRepository = {
       updateData.metadata = data.metadata
     }
 
-    return prisma.bugReport.update({
+    const updated = await prisma.bugReport.update({
       where: { id },
       data: updateData
     })
+    return userId ? forReporter(updated) : updated
   },
 
   /**

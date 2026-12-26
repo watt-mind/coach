@@ -4,7 +4,7 @@ const { db } = vi.hoisted(() => ({
   db: {
     user: { findUnique: vi.fn() },
     partnerCampaignRedemption: { findFirst: vi.fn() },
-    $queryRaw: vi.fn(async () => [])
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => [])
   }
 }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({

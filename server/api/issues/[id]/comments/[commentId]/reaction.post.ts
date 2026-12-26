@@ -1,5 +1,8 @@
 import { getServerSession } from '../../../../../utils/session'
-import { issuesRepository } from '../../../../../utils/repositories/issuesRepository'
+import {
+  issuesRepository,
+  withoutAuthorEmail
+} from '../../../../../utils/repositories/issuesRepository'
 import { z } from 'zod/v3'
 
 const reactionSchema = z.object({
@@ -51,5 +54,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Comment not found' })
   }
 
-  return updatedComment
+  return isAdmin ? updatedComment : withoutAuthorEmail(updatedComment)
 })

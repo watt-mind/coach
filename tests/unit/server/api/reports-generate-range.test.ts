@@ -7,7 +7,9 @@ const { create, findFirstTemplate } = vi.hoisted(() => {
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   return {
     create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
-    findFirstTemplate: vi.fn(async (_args: any) => ({ id: 'tpl-ok' }))
+    findFirstTemplate: vi.fn(async (_args: any): Promise<{ id: string } | null> => ({
+      id: 'tpl-ok'
+    }))
   }
 })
 vi.mock('../../../../server/utils/session', () => ({
