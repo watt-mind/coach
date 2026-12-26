@@ -4,7 +4,7 @@ import { getUserAiSettings } from '../ai-user-settings'
 import { getToolsWithContext } from '../ai-tools'
 import { isToolAllowedByPolicy, MCP_TOOL_POLICY_BY_NAME } from './tool-manifest'
 import type { getEnabledMcpPhases } from './tool-manifest'
-import { mapExecutionError, McpClientError, mcpSuccessResult } from './errors'
+import { mapExecutionError, McpClientError, mcpErrorResult, mcpSuccessResult } from './errors'
 import type { McpAuthContext, McpToolCallResult } from './types'
 import { assertQuotaAllowed } from '../quotas/http'
 import { isQuotaExceededError } from '../quotas/engine'
@@ -94,10 +94,15 @@ async function reserveIdempotencyKey(params: {
       throw new McpClientError('Idempotency conflict', 'idempotency_conflict')
     }
     const now = new Date()
-    if (existing.expiresAt <= now) {
+    if (existing.expiresAt <= now || existing.status === 'retryable') {
       // One statement, so that only one of several simultaneous requests takes the key over.
       const takenOver = await prisma.mcpIdempotencyKey.updateMany({
-        where: { id: existing.id, expiresAt: { lte: now } },
+        where: {
+          id: existing.id,
+          ...(existing.status === 'retryable'
+            ? { status: 'retryable' }
+            : { expiresAt: { lte: now } })
+        },
         data: { status: 'in_progress', responseHash: null, expiresAt }
       })
       if (takenOver.count > 0) return null
@@ -125,7 +130,7 @@ async function finalizeIdempotencyKey(params: {
   tokenId: string
   toolName: string
   idempotencyKey: string
-  status: 'completed' | 'failed'
+  status: 'completed' | 'failed' | 'retryable'
   responseHash?: string
 }) {
   await prisma.mcpIdempotencyKey.update({
@@ -239,12 +244,18 @@ export async function executeMcpTool(
       })
     ])
 
-    const response = mcpSuccessResult(result)
+    // A returned refusal is retryable. An exception or timeout may have happened after a write.
+    const outcome = result as { error?: unknown; success?: boolean; message?: string } | null
+    const refused = Boolean(outcome?.error) || outcome?.success === false
+    const response = refused
+      ? mcpErrorResult(String(outcome?.error || outcome?.message || 'Tool failed'))
+      : mcpSuccessResult(result)
 
     await prisma.mcpToolExecution.update({
       where: { id: audit.id },
       data: {
-        status: 'completed',
+        status: refused ? 'failed' : 'completed',
+        errorCode: refused ? 'tool_error' : undefined,
         durationMs: Date.now() - startedAt,
         completedAt: new Date()
       }
@@ -256,8 +267,8 @@ export async function executeMcpTool(
         tokenId: ctx.tokenId,
         toolName,
         idempotencyKey,
-        status: 'completed',
-        responseHash: JSON.stringify(response)
+        status: refused ? 'retryable' : 'completed',
+        responseHash: refused ? undefined : JSON.stringify(response)
       })
     }
 

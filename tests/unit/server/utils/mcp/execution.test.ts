@@ -20,7 +20,9 @@ const { keys, db } = vi.hoisted(() => {
       update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data)),
       updateMany: vi.fn(async ({ where, data }: any) => {
         const rows = keys.filter(
-          (row) => row.id === where.id && row.expiresAt <= where.expiresAt.lte
+          (row) =>
+            row.id === where.id &&
+            (where.status ? row.status === where.status : row.expiresAt <= where.expiresAt.lte)
         )
         rows.forEach((row) => Object.assign(row, data))
         return { count: rows.length }
@@ -68,6 +70,20 @@ describe('MCP retries with an idempotency key', () => {
     keys.length = 0
   })
 
+  it.each([{ error: 'invalid day' }, { success: false, message: 'invalid day' }])(
+    'allows a single retry after a returned tool error %j',
+    async (failure) => {
+      execute.mockResolvedValueOnce(failure).mockResolvedValue({ success: true })
+      expect(await call()).toMatchObject({ isError: true })
+      expect(db.mcpToolExecution.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) })
+      )
+      const retries = await Promise.allSettled([call(), call()])
+      expect(retries.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+      expect((await call()).structuredContent).toEqual({ success: true })
+      expect(execute).toHaveBeenCalledTimes(2)
+    }
+  )
   it('returns the original result without running the tool again', async () => {
     const result = { success: true, workout_id: 'workout-1', run_id: 'run-1' }
     execute.mockResolvedValue(result)
