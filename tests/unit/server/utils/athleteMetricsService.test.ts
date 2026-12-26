@@ -435,6 +435,16 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     await expectRefused(apply(metric, { ...values, sportProfileId: 'run' }))
   })
 
+  it.each([
+    ['merged behind another copy', { type: 'Ride', isDuplicate: true }],
+    ['deleted', null]
+  ])('changes nothing when the activity was %s', async (_case, workout) => {
+    findUniqueWorkoutMock.mockResolvedValue(workout)
+    await expectRefused(
+      apply('LTHR', { oldValue: 160, newValue: 172, workoutId: 'w', sportProfileId: 'ride' })
+    )
+  })
+
   it('without an old value, accepts only an improvement', async () => {
     await expectRefused(apply('LTHR', { newValue: 168, sportProfileId: 'run' }))
     await expectRefused(apply('THRESHOLD_PACE', { newValue: 340, sportProfileId: 'run' }))

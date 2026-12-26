@@ -549,6 +549,8 @@
   "sport_rest": "Rust",
   "sport_activerecovery": "Actief herstel",
   "sport_recovery": "Herstel",
+  "sport_wheelchair": "Rolstoel",
+  "sport_handcycle": "Handbike",
   "sport_note": "Notitie",
   "sport_other": "Overig",
   "enum_note": "Notitie",

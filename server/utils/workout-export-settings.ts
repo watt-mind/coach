@@ -94,9 +94,14 @@ export function resolveWorkoutExportContext(input: {
         }
       : null
 
+  // The converters fall back to the snapshot's FTP, which must then be one of this sport too.
+  const isForeignFtp = !isGeneral && profile && !hasOwnFtp(profile)
+
   return {
     ftp: ftp && ftp > 0 ? ftp : null,
-    generationSettingsSnapshot: snapshot,
+    generationSettingsSnapshot: isForeignFtp
+      ? { ...snapshot, thresholds: { ...thresholds, ftp: null } }
+      : snapshot,
     sportSettings
   }
 }

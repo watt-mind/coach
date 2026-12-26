@@ -79,6 +79,7 @@ const SERIES_KEYS: Record<string, string> = {
   'Sleep Duration': 'series_sleep_duration',
   'Sleep Score': 'series_sleep_score',
   'Recovery Score': 'series_recovery_score',
+  Readiness: 'series_readiness',
   Weight: 'series_weight',
   'Fitness (CTL)': 'series_fitness_ctl',
   'Fatigue (ATL)': 'series_fatigue_atl',

@@ -78,6 +78,13 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
   sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 
+vi.mock('../../../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: {
+    // No history here, so the day's FTP is the one in the owner's settings.
+    findFtpForDate: vi.fn(async (userId: string) => state.settings[userId]?.ftp ?? null)
+  }
+}))
+
 const settings = (ftp: number, boundary: number) => ({
   ftp,
   hrZones: [

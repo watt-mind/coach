@@ -201,6 +201,8 @@
   "highlights_caution": "Caution",
   "bests_summary_full_case": "All",
   "bests_summary_running": "Running",
+  "bests_summary_wheelchair": "Wheelchair",
+  "bests_summary_handcycle": "Handcycle",
   "bests_summary_cycling": "Cycling",
   "bests_summary_swimming": "Swimming",
   "chart_load_failed": "Failed to load the power curve",

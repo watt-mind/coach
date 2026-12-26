@@ -370,8 +370,7 @@
   })
 
   const workoutTypeOptions = computed(() => {
-    const workouts = ((browserData.value as any)?.workouts || []) as any[]
-    const types = Array.from(new Set(workouts.map((workout) => workout.type).filter(Boolean)))
+    const types = ((browserData.value as any)?.types || []) as string[]
 
     return [
       { label: t.value('all_workout_types'), value: 'all' },
@@ -383,8 +382,7 @@
   })
 
   const workoutSourceOptions = computed(() => {
-    const workouts = ((browserData.value as any)?.workouts || []) as any[]
-    const sources = Array.from(new Set(workouts.map((workout) => workout.source).filter(Boolean)))
+    const sources = ((browserData.value as any)?.sources || []) as string[]
 
     return [
       { label: t.value('all_sources'), value: 'all' },
@@ -396,6 +394,7 @@
   })
 
   const browserWorkouts = computed(() => ((browserData.value as any)?.workouts || []) as any[])
+  const browserTotal = computed(() => Number((browserData.value as any)?.total || 0))
 
   const filteredPresets = computed(() => {
     const search = librarySearch.value.trim().toLowerCase()
@@ -1142,6 +1141,18 @@
                 >
                   {{ t('explorer_no_workouts') }}
                 </div>
+
+                <p
+                  v-else-if="browserTotal > browserWorkouts.length"
+                  class="px-1 text-xs text-muted"
+                >
+                  {{
+                    t('browser_more_workouts', {
+                      shown: browserWorkouts.length,
+                      total: browserTotal
+                    })
+                  }}
+                </p>
               </div>
             </template>
 

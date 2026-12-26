@@ -28,8 +28,7 @@ import {
   normalizeWorkoutMetricValue,
   workoutExplorerMetricLabels
 } from '../../../utils/workoutExplorer'
-import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { findShownFtp } from '../../../utils/workout-ftp'
+import { findWorkoutFtp } from '../../../utils/workout-ftp'
 
 const schema = z.object({
   analysis: z.object({
@@ -243,11 +242,7 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      const sportSettings = await sportSettingsRepository.getForActivityType(
-        ownerId,
-        workout.type || 'Cycling'
-      )
-      const ftp = await findShownFtp(ownerId, workout, sportSettings?.ftp)
+      const ftp = await findWorkoutFtp(ownerId, workout)
 
       const bests = calculateBestPowers(slicedWatts, slicedTime, MMP_DURATIONS)
       const mmpPoints = MMP_DURATIONS.map((x, i) => ({ x, y: bests[i]! })).filter(
@@ -347,11 +342,7 @@ export default defineEventHandler(async (event) => {
     }
 
     if (advancedMode === 'surge_cost_profile') {
-      const sportSettings = await sportSettingsRepository.getForActivityType(
-        ownerId,
-        workout.type || 'Cycling'
-      )
-      const ftp = await findShownFtp(ownerId, workout, sportSettings?.ftp)
+      const ftp = await findWorkoutFtp(ownerId, workout)
       if (!ftp) {
         return {
           labels: [],

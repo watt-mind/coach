@@ -271,7 +271,7 @@ describe('formatStrengthWorkoutText', () => {
 
     expect(text).toBe(
       [
-        '- **Plank**\n  - 2 sets x 45 s',
+        '> Circuit: Main\n- **Plank**\n  - 2 sets x 45 s',
         '- **Carry**\n  - 1 sets x 30 m',
         '- **Lunge**\n  - 1 sets x 8/side reps @ 20kg\n  - Rest: 60s\n  - Note: Slow'
       ].join('\n\n')
@@ -285,7 +285,7 @@ describe('formatStrengthWorkoutText', () => {
       { value: '3', loadValue: '100kg' }
     ]
     expect(formatStrengthWorkoutText(block([{ name: 'Squat', setRows }]))).toBe(
-      '- **Squat**\n  - 3 sets\n  - Set 1: 5 reps, 80kg\n  - Set 2: 5 reps, 90kg\n  - Set 3: 3 reps, 100kg'
+      '> Circuit: Main\n- **Squat**\n  - 3 sets\n  - Set 1: 5 reps, 80kg\n  - Set 2: 5 reps, 90kg\n  - Set 3: 3 reps, 100kg'
     )
   })
 
@@ -316,6 +316,6 @@ describe('formatStrengthWorkoutText', () => {
         type: 'WeightTraining',
         structure: { ...structure, steps: [] }
       })
-    ).toBe('Short core session\n\n- **Plank**\n  - 1 sets x 45 s')
+    ).toBe('Short core session\n\n> Circuit: Main\n- **Plank**\n  - 1 sets x 45 s')
   })
 })

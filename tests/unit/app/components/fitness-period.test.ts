@@ -120,3 +120,19 @@ it('gives no readiness estimate against fewer than seven readings (CW-1455)', as
     50
   ])
 })
+
+it('asks for the whole wellness history for all time', async () => {
+  const queries: any[] = []
+  vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+    if (url === '/api/wellness') queries.push(options.query)
+    return []
+  })
+  const vm = (await mountSuspended(Fitness, { shallow: true })).vm as any
+  vm.selectedPeriod = 3650
+  await nextTick()
+  await flushPromises()
+
+  expect(queries.at(-1)).toMatchObject({ allTime: true })
+  expect(queries.at(-1)).not.toHaveProperty('startDate')
+  expect(+vm.getSelectedPeriodRange().startDate).toBe(0)
+})

@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "功率/心率",
   "series_sleep_duration": "睡眠时长",
   "series_sleep_score": "睡眠评分",
+  "series_readiness": "准备度",
   "series_recovery_score": "恢复评分",
   "series_weight": "体重",
   "series_fitness_ctl": "体能 (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "训练区间",
   "preset_source_intervals": "训练间歇",
   "comparison_choose_workouts": "选择训练",
-  "builder_toast_field_required": "请为每个指标选择一个字段。"
+  "builder_toast_field_required": "请为每个指标选择一个字段。",
+  "browser_more_workouts": "显示 {total} 次训练中最新的 {shown} 次。缩小搜索或筛选范围可查找更早的训练。"
 }

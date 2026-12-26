@@ -201,6 +201,8 @@
   "highlights_caution": "Precaución",
   "bests_summary_full_case": "Todos",
   "bests_summary_running": "Carrera a pie",
+  "bests_summary_wheelchair": "Silla de ruedas",
+  "bests_summary_handcycle": "Handbike",
   "bests_summary_cycling": "Ciclismo",
   "bests_summary_swimming": "Natación",
   "chart_load_failed": "No se pudo cargar la curva de potencia",

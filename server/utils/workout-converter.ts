@@ -326,6 +326,7 @@ function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired 
 
 /** `Ski` alone stands for every kind of skiing in older imports, so it stays generic. */
 const OTHER_FIT_SPORTS = [
+  [/hand.?cycl/i, 'cycling'],
   [/row/i, 'rowing'],
   [/water\s?ski/i, 'water_skiing'],
   [/nordic|cross.?country|roller\s?ski|virtual\s?ski/i, 'cross_country_skiing'],
@@ -1642,7 +1643,8 @@ export const WorkoutConverter = {
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed) continue
+      // ">" starts the heading or the note of a block, which belongs to no exercise.
+      if (!trimmed || trimmed.startsWith('>')) continue
 
       // Exercise Name: "- **Name**"
       const nameMatch = trimmed.match(/^-\s+\*\*(.+)\*\*$/)

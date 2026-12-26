@@ -549,6 +549,8 @@
   "sport_rest": "Riposo",
   "sport_activerecovery": "Recupero attivo",
   "sport_recovery": "Recupero",
+  "sport_wheelchair": "Carrozzina",
+  "sport_handcycle": "Handbike",
   "sport_note": "Nota",
   "sport_other": "Altro",
   "enum_note": "Nota",

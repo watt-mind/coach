@@ -1,4 +1,5 @@
 import { eventDayCount } from '../../../shared/event-dates'
+import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { raceSport } from '../../../shared/race-plan'
 import { sportFamily } from '../../../shared/sport-family'
 import {
@@ -26,8 +27,10 @@ function raceIntensity(hours: number) {
   return hours < 6 ? 0.8 : 0.7
 }
 
-function canBeSport({ type }: Session, kind: RaceKind) {
+function canBeSport({ type }: Session, kind: RaceKind, raceType?: string | null) {
   const name = (type || '').toLowerCase()
+  const adaptive = adaptiveSport(name)
+  if (adaptive) return adaptive === adaptiveSport(raceType)
   if (/^(workout|other|race|event|)$|triathlon|duathlon|multi/.test(name)) return true
   const family = sportFamily(name)
   if (kind === 'RUN') return family === 'Run'
@@ -149,13 +152,14 @@ export async function loadRaceSessions(
         (plan) =>
           plan.completionStatus !== 'SKIPPED' &&
           formatDateUTC(plan.date) === dateKey &&
-          canBeSport(plan, kind)
+          canBeSport(plan, kind, event.type)
       )
       if (isLongEnough(plans, session.durationSec)) return false
 
       const recordings = recorded.filter(
         (workout) =>
-          getTimestampDateKey(workout.date, timezone) === dateKey && canBeSport(workout, kind)
+          getTimestampDateKey(workout.date, timezone) === dateKey &&
+          canBeSport(workout, kind, event.type)
       )
       const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
       const startedInRace = recordings.some(

@@ -6,8 +6,17 @@ import { rebuildPersonalBestsTask } from '../../../trigger/rebuild-personal-best
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userPersonalBestsQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({ logger: { log: vi.fn() }, task: (config: any) => config }))
+const user = vi.hoisted(() => ({ personalBestsBackfilledAt: null as Date | null }))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: vi.fn(async () => user) } }
+}))
 vi.mock('../../../server/utils/services/pbDetectionService', () => ({
-  pbDetectionService: { rebuildPBs: vi.fn(async () => true), detectPBs: vi.fn() }
+  pbDetectionService: {
+    backfillUserPBs: vi.fn(async () => 5),
+    rebuildPBs: vi.fn(async () => true),
+    detectPBs: vi.fn(),
+    restoreBackfillMarker: vi.fn()
+  }
 }))
 
 it('checks the copy that replaced a deleted workout after the rebuild', async () => {
@@ -18,4 +27,32 @@ it('checks the copy that replaced a deleted workout after the rebuild', async ()
 
   await run({ userId: 'user-1', mode: 'rebuild', types: [], detectWorkoutId: 'copy' })
   expect(pbDetectionService.detectPBs).toHaveBeenCalledExactlyOnceWith('copy')
+})
+
+it('puts the backfill marker back only after a rebuild that worked', async () => {
+  const run = (rebuildPersonalBestsTask as any).run
+  const clearedMarker = { backfilledAt: '2026-01-01', clearedAt: '2026-03-01' }
+  const payload = { userId: 'user-1', mode: 'rebuild', types: ['RUN_5K'], clearedMarker }
+
+  vi.mocked(pbDetectionService.rebuildPBs).mockResolvedValueOnce(false)
+  await run(payload)
+  expect(pbDetectionService.restoreBackfillMarker).not.toHaveBeenCalled()
+
+  await run(payload)
+  expect(pbDetectionService.restoreBackfillMarker).toHaveBeenCalledExactlyOnceWith(
+    'user-1',
+    clearedMarker
+  )
+})
+
+it('skips a queued backfill when the marker is back (CW-1458)', async () => {
+  const run = (rebuildPersonalBestsTask as any).run
+
+  user.personalBestsBackfilledAt = new Date('2026-01-01')
+  await run({ userId: 'user-1', mode: 'backfill' })
+  expect(pbDetectionService.backfillUserPBs).not.toHaveBeenCalled()
+
+  user.personalBestsBackfilledAt = null
+  await run({ userId: 'user-1', mode: 'backfill' })
+  expect(pbDetectionService.backfillUserPBs).toHaveBeenCalledExactlyOnceWith('user-1')
 })

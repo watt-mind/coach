@@ -1,3 +1,5 @@
+import { adaptiveSport } from './adaptive-sports'
+
 type PowerSummary = {
   averageWatts?: number | null
   maxWatts?: number | null
@@ -16,7 +18,8 @@ export function hasPowerStream(watts: unknown): boolean {
   return Array.isArray(watts) && watts.some((value) => Number(value) > 0)
 }
 
-const isCycling = (type: string) => /ride|bik|cycl/i.test(type) && !/motor/i.test(type)
+const isCycling = (type: string) =>
+  /ride|bik|cycl/i.test(type) && !/motor/i.test(type) && !adaptiveSport(type)
 
 /**
  * Whether FTP, W/kg and power curves mean anything to an athlete: they have power data, an FTP or

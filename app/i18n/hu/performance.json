@@ -201,6 +201,8 @@
   "highlights_caution": "Óvatosság",
   "bests_summary_full_case": "Összes",
   "bests_summary_running": "Futás",
+  "bests_summary_wheelchair": "Kerekesszék",
+  "bests_summary_handcycle": "Kézikerékpár",
   "bests_summary_cycling": "Kerékpározás",
   "bests_summary_swimming": "Úszás",
   "chart_load_failed": "A teljesítménygörbe betöltése nem sikerült",

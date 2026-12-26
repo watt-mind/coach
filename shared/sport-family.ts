@@ -1,6 +1,7 @@
+import { adaptiveSport } from './adaptive-sports'
 import { sportProfileTypes } from './ski-types'
 
-export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing'
+export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
@@ -8,7 +9,8 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],
-  [/row/, 'Rowing']
+  [/row/, 'Rowing'],
+  [/gym|weight|strength|resistance/, 'Strength']
 ]
 
 /**
@@ -17,8 +19,26 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
  */
 export function sportFamily(type?: string | null): SportFamily | null {
   const key = (type || '').toLowerCase()
-  if (key.includes('motor')) return null
+  if (key.includes('motor') || adaptiveSport(key)) return null
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
+}
+
+/** Families whose names have nothing in common: Strava's `Gym` is a `WeightTraining` elsewhere. */
+const FAMILY_SEARCH_WORDS: Partial<Record<SportFamily, string[]>> = {
+  Rowing: ['row'],
+  Strength: ['gym', 'weight', 'strength', 'resistance']
+}
+
+const containsWord = (word: string) => ({
+  type: { contains: word, mode: 'insensitive' as const }
+})
+
+/** The Prisma filter for a sport that someone asks for in words, to add to the `AND` of a query. */
+export function sportSearchFilter(type: string) {
+  const words = FAMILY_SEARCH_WORDS[sportFamily(type) as SportFamily]
+  if (words) return { OR: words.map(containsWord) }
+  if (/^\s*tennis\s*$/i.test(type)) return { ...containsWord('tennis'), NOT: containsWord('table') }
+  return containsWord(type)
 }
 
 /**
@@ -59,10 +79,27 @@ export function findSportProfile<
   )
 }
 
+/** Strava's rowing used to be stored as `Row`. */
+const FORMER_TYPES: Record<string, string> = { Row: 'Rowing' }
+
+/** Recorded types for the sport selector, with former names under the present one. */
+export function selectableSports(types: string[]): string[] {
+  return [...new Set(types.map((type) => FORMER_TYPES[type] ?? type))]
+}
+
+/** The stored types that a choice of the sport selector stands for. */
+export function selectedSportTypes(sport: string): string[] {
+  return [sport, ...Object.keys(FORMER_TYPES).filter((type) => FORMER_TYPES[type] === sport)]
+}
+
 /**
  * The sport filter of the Performance page: the recorded type itself, as the sport selector lists
  * them, so that one choice means the same in every chart.
  */
-export function sportTypeFilter(sport?: string | null): { type: string } | undefined {
-  return sport && sport !== 'all' ? { type: sport } : undefined
+export function sportTypeFilter(
+  sport?: string | null
+): { type: string | { in: string[] } } | undefined {
+  if (!sport || sport === 'all') return undefined
+  const types = selectedSportTypes(sport)
+  return { type: types.length > 1 ? { in: types } : sport }
 }

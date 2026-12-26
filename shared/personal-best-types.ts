@@ -1,9 +1,12 @@
 /**
  * Power and climbing records are kept per sport. Cycling has the plain types (`POWER_20M`,
- * `ELEVATION_GAIN`), running and all other sports have a prefix (`RUN_POWER_20M`,
- * `OTHER_ELEVATION_GAIN`).
+ * `ELEVATION_GAIN`), running, wheelchair, handcycle and all other sports have a prefix
+ * (`RUN_POWER_20M`, `OTHER_ELEVATION_GAIN`).
  */
-const SPORT_RECORD = /^(?:(RUN|OTHER)_)?(POWER_\w+|ELEVATION_GAIN)$/
+const PREFIXED_SPORTS = ['RUN', 'WHEELCHAIR', 'HANDCYCLE', 'OTHER'] as const
+const SPORT_RECORD = new RegExp(`^(?:(${PREFIXED_SPORTS.join('|')})_)?(POWER_\\w+|ELEVATION_GAIN)$`)
+
+export type RecordSport = 'CYCLE' | (typeof PREFIXED_SPORTS)[number]
 
 interface RecordType {
   type: string
@@ -14,12 +17,13 @@ interface RecordType {
 export function parseSportRecordType(type: string) {
   const match = SPORT_RECORD.exec(type)
   if (!match) return null
-  return { sport: (match[1] ?? 'CYCLE') as 'CYCLE' | 'RUN' | 'OTHER', baseType: match[2]! }
+  return { sport: (match[1] ?? 'CYCLE') as RecordSport, baseType: match[2]! }
 }
 
 export function sportRecordType(baseType: string, category: string) {
   if (category === 'CYCLE') return baseType
-  return `${category === 'RUN' ? 'RUN' : 'OTHER'}_${baseType}`
+  const sport = PREFIXED_SPORTS.find((name) => name === category) ?? 'OTHER'
+  return `${sport}_${baseType}`
 }
 
 /** The plain types used to hold the best of all sports, so stored ones can be from another sport. */

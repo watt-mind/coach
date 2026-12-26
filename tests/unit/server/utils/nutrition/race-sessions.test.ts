@@ -122,6 +122,16 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ events })).toHaveLength(1)
   })
 
+  it('knows a handcycle race by its recording, and no other sport for it', async () => {
+    const events = [race({ type: 'Handcycle', subType: null })]
+    expect(await sessions({ events })).toHaveLength(1)
+    const recording = (type: string) => [{ type, durationSec: 4 * HOUR }]
+    expect(await sessions({ events, recorded: recording('Handcycle') })).toEqual([])
+    expect(await sessions({ events, recorded: recording('Wheelchair') })).toHaveLength(1)
+    const ride = [race({ type: 'Ride', subType: null })]
+    expect(await sessions({ events: ride, recorded: recording('Handcycle') })).toHaveLength(1)
+  })
+
   it('plans the day without the race when it cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     prisma.event.findMany.mockRejectedValue(new Error('down'))

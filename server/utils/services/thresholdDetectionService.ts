@@ -12,6 +12,7 @@ import { formatPromptPace } from '../ai-prompt-format'
 import { calculateHrZones, calculatePaceZones, calculatePowerZones } from '../zones'
 import { getHrStats, getPlausibleHrPeak } from '../workout-analysis-facts'
 import { calculateAge } from '../date'
+import { adaptiveSport } from '../../../shared/adaptive-sports'
 
 /**
  * Threshold pace is taken directly off the best sustained 40 minute effort (no
@@ -323,8 +324,8 @@ function describeMaxHr(newValue: number, oldValue: number) {
 
 /**
  * Whether a waiting maximum heart rate is higher than `newValue` and its workout still shows it.
- * A new detection from the same workout replaces it, and so does any after the workout was deleted
- * or got other heart rate data.
+ * A new detection from the same workout replaces it, and so does any after the workout was deleted,
+ * hidden behind another copy or got other heart rate data.
  */
 async function isHigherPeakStillValid(
   userId: string,
@@ -338,7 +339,7 @@ async function isHigherPeakStillValid(
   if (typeof pending.workoutId !== 'string' || pending.workoutId === workoutId) return false
 
   const workout = await client.workout.findFirst({
-    where: { id: pending.workoutId, userId },
+    where: { id: pending.workoutId, userId, isDuplicate: false },
     select: { id: true }
   })
   if (!workout) return false
@@ -426,7 +427,7 @@ async function isNewerAndStronger(
     metric === 'THRESHOLD_PACE' ? recorded.newValue < newValue : recorded.newValue > newValue
   if (!isStronger || !recorded.workoutId) return false
   const workout = await client.workout.findFirst({
-    where: { id: recorded.workoutId, userId },
+    where: { id: recorded.workoutId, userId, isDuplicate: false },
     select: { date: true }
   })
   return Boolean(workout) && workout.date > workoutDate
@@ -673,9 +674,10 @@ export const thresholdDetectionService = {
         const workoutType = (workout.type || '').toLowerCase()
         const isRun = workoutType.includes('run')
         const isBike =
-          workoutType.includes('ride') ||
-          workoutType.includes('bike') ||
-          workoutType.includes('cycle')
+          !adaptiveSport(workoutType) &&
+          (workoutType.includes('ride') ||
+            workoutType.includes('bike') ||
+            workoutType.includes('cycle'))
 
         const minDurationSec = isRun ? 40 * 60 : isBike ? 50 * 60 : 30 * 60
         const minMet = workout.durationSec >= minDurationSec
@@ -1010,6 +1012,91 @@ export const thresholdDetectionService = {
     }
 
     return results
+  },
+
+  /**
+   * After a merge: replaces the waiting recommendations of the hidden copies, which can no longer
+   * be accepted, with what the visible workout shows for the same thresholds. Sends no messages,
+   * because the athlete knows the effort. Never throws: the merge already happened.
+   */
+  async replaceHiddenRecommendations(userId: string, visibleId: string): Promise<void> {
+    try {
+      const waiting = await globalPrisma.recommendation.findMany({
+        where: {
+          userId,
+          status: 'ACTIVE',
+          sourceType: 'workout',
+          metric: { in: ['FTP', 'LTHR', 'MAX_HR', 'THRESHOLD_PACE'] }
+        },
+        select: { metric: true, history: true }
+      })
+      const sourceOf = (recommendation: { history: unknown }) =>
+        (recommendation.history as { workoutId?: unknown } | null)?.workoutId
+      const sourceIds = waiting.map(sourceOf).filter((id): id is string => typeof id === 'string')
+      if (sourceIds.length === 0) return
+      const copies = await globalPrisma.workout.findMany({
+        where: { id: { in: sourceIds }, userId, isDuplicate: true, duplicateOf: visibleId },
+        select: { id: true }
+      })
+      const copyIds = new Set<unknown>(copies.map((copy) => copy.id))
+      const metrics = new Set(
+        waiting.filter((rec) => copyIds.has(sourceOf(rec))).map((rec) => rec.metric)
+      )
+      if (metrics.size === 0) return
+
+      const workout = await globalPrisma.workout.findFirst({
+        where: { id: visibleId, userId, isDuplicate: false },
+        include: {
+          user: {
+            select: {
+              id: true,
+              lthr: true,
+              ftp: true,
+              maxHr: true,
+              dob: true,
+              distanceUnits: true
+            }
+          }
+        }
+      })
+      if (!workout) return
+      const results = await this.detectThresholdIncreases(workout, { dryRun: true })
+      if (!results) return
+      const profile = await sportSettingsRepository.getForActivityType(
+        userId,
+        workout.type || '',
+        globalPrisma,
+        { createDefault: false }
+      )
+      const detections = [
+        ['FTP', results.ftp],
+        ['LTHR', results.lthr],
+        ['MAX_HR', results.maxHr],
+        ['THRESHOLD_PACE', results.thresholdPace]
+      ] as const
+      for (const [metric, result] of detections) {
+        if (!result?.detected || !metrics.has(metric)) continue
+        await this.createThresholdRecommendation(
+          userId,
+          visibleId,
+          metric,
+          result.old,
+          result.new,
+          result.new,
+          profile?.name?.trim() || null,
+          workout.date,
+          undefined,
+          true,
+          workout.user?.distanceUnits,
+          profile?.id
+        )
+      }
+    } catch (error) {
+      console.error('[ThresholdDetection] Failed to check the recommendations of merged copies', {
+        workoutId: visibleId,
+        error
+      })
+    }
   },
 
   /**

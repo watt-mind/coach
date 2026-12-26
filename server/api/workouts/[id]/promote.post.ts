@@ -6,6 +6,7 @@ import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
+import { thresholdDetectionService } from '../../../utils/services/thresholdDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
 defineRouteMeta({
@@ -132,6 +133,7 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
     await queueUnsupportedRecords(userId, id)
+    await thresholdDetectionService.replaceHiddenRecommendations(userId, id)
 
     try {
       const earliestDate =

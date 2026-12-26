@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { isHandSetLoad } from '../../../../server/utils/template-load'
+import {
+  findAdjustedHandSetLoad,
+  findHandSetLoad,
+  isHandSetLoad
+} from '../../../../server/utils/template-load'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 
 vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
@@ -59,4 +63,15 @@ describe('loads stored before the formulas changed (CW-1435)', () => {
     const structure = { steps: [{ type: 'Active', ...step }] }
     expect(await isHandSetLoad(110, share, structure, type, ['athlete'])).toBe(true)
   })
+})
+
+it('keeps a load of 0 set by hand when the AI replaces or adjusts the steps', async () => {
+  const structuredWorkout = {
+    steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' } }]
+  }
+  const template = { type: 'Ride', tss: 0, structuredWorkout }
+  const marked = { ...template, structuredWorkout: { ...structuredWorkout, isLoadHandSet: true } }
+  expect(await findHandSetLoad(marked, ['athlete'])).toBe(0)
+  expect(await findAdjustedHandSetLoad(marked, structuredWorkout, ['athlete'])).toBe(0)
+  expect(await findHandSetLoad(template, ['athlete'])).toBeNull()
 })

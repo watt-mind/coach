@@ -54,6 +54,7 @@ import {
   resolveCadenceUnit,
   toCanonicalCadence
 } from '../../../shared/cadence'
+import { sportSearchFilter } from '../../../shared/sport-family'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -293,7 +294,7 @@ export const workoutTools = (
       const where: any = { date: { lte: getEndOfLocalDateUTC(timezone, lastDay) } }
 
       if (type) {
-        where.type = { contains: type, mode: 'insensitive' }
+        where.AND = [sportSearchFilter(type)]
       }
 
       if (days) {
@@ -379,7 +380,7 @@ export const workoutTools = (
 
       if (workout_id && !relative_position) where.id = workout_id
       if (title_search) where.title = { contains: title_search, mode: 'insensitive' }
-      if (type) where.type = { contains: type, mode: 'insensitive' }
+      if (type) where.AND = [sportSearchFilter(type)]
       if (date) {
         const start = getStartOfLocalDateUTC(timezone, date)
         const end = getEndOfLocalDateUTC(timezone, date)

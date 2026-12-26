@@ -77,7 +77,12 @@ function isTimeBasedExerciseName(name: unknown) {
 
 function isLoadedLiftName(name: unknown) {
   const normalized = normalizeExerciseMatchKey(name)
-  return LOADED_LIFT_KEYWORDS.some((keyword) => normalized.includes(keyword))
+  return LOADED_LIFT_KEYWORDS.some((keyword) =>
+    // "row" is also inside "rowing machine", "narrow" and "throw".
+    keyword === 'row'
+      ? /\brows?\b|\b(barbell|dumbbell|cable|upright|bent over) rowing\b/.test(normalized)
+      : normalized.includes(keyword)
+  )
 }
 
 function getStepRows(step: any) {

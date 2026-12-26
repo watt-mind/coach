@@ -13,6 +13,7 @@ import {
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { sportTypeFilter } from '../../../shared/sport-family'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -23,7 +24,8 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        description: "Number of days including today, 'YTD', or 'all' for the whole history.",
+        description:
+          "Number of days including today, 'YTD', or 'all' (also 3650) for the whole history.",
         schema: { type: ['integer', 'string'], default: 30 }
       },
       {
@@ -124,7 +126,9 @@ export default defineEventHandler(async (event) => {
   const endDate = getUserLocalDate(timezone)
   const firstDay = getUserLocalDate(timezone)
 
-  if (query.days === 'all') {
+  const allTime = isAllTime(query.days)
+
+  if (allTime) {
     // Back to the first workout of the choice, however old
     const [oldest] = await workoutRepository.getForUser(userId, {
       endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
@@ -173,7 +177,7 @@ export default defineEventHandler(async (event) => {
   for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
     const key = formatDateUTC(day)
     allDays.push(key)
-    if (query.days !== 'all' || key !== laterWorkoutDays[0]) continue
+    if (!allTime || key !== laterWorkoutDays[0]) continue
 
     // A single import with a wrong date, such as 1970, would add many thousands of empty days
     laterWorkoutDays.shift()

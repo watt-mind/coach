@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Teljesítmény/pulzus",
   "series_sleep_duration": "Alvásidő",
   "series_sleep_score": "Alváspontszám",
+  "series_readiness": "Készenlét",
   "series_recovery_score": "Regenerációs pontszám",
   "series_weight": "Testsúly",
   "series_fitness_ctl": "Fittség (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "Edzés zónái",
   "preset_source_intervals": "Edzés intervallumai",
   "comparison_choose_workouts": "Edzések kiválasztása",
-  "builder_toast_field_required": "Válassz mezőt minden mutatóhoz."
+  "builder_toast_field_required": "Válassz mezőt minden mutatóhoz.",
+  "browser_more_workouts": "A(z) {total} edzés közül a legújabb {shown} látható. A régebbiekhez szűkítsd a keresést vagy a szűrőket."
 }

@@ -22,6 +22,7 @@ import {
   isRepeatedUpload
 } from '../repeated-uploads'
 import { pbDetectionService } from './pbDetectionService'
+import { thresholdDetectionService } from './thresholdDetectionService'
 
 export interface DuplicateGroup {
   workouts: Array<any> // Full workout objects
@@ -531,37 +532,44 @@ export async function findStoredPrimary(tx: any, workoutId: string): Promise<str
 type SeparationCheck = (w1: any, w2: any) => boolean
 
 /**
- * Pairs of entries that the athlete logged by hand for two different plans, and that look like
- * copies: without a planned time, every session of a day is stored at noon.
+ * Pairs of entries that the athlete logged by hand and that only look like copies: without a time,
+ * every session of a day is stored at noon. So the same start says nothing, unless both are for one
+ * plan. Entries for two different plans are never copies.
  */
-function findLogsOfDifferentPlans(workouts: any[]): Array<[any, any]> {
-  const logs = workouts.filter((w) => w.source === 'manual' && w.plannedWorkoutId)
-  return logs.flatMap((w1, index) =>
-    logs
-      .slice(index + 1)
-      .filter(
-        (w2) =>
-          w1.plannedWorkoutId !== w2.plannedWorkoutId && deduplicationService.areDuplicates(w1, w2)
-      )
-      .map((w2): [any, any] => [w1, w2])
-  )
+function findSeparateLogs(workouts: any[]): Array<[any, any]> {
+  const logs = workouts
+    .filter((w) => w.source === 'manual')
+    .map((workout) => ({ workout, start: new Date(workout.date).getTime() }))
+    .sort((a, b) => a.start - b.start)
+  const pairs: Array<[any, any]> = []
+  logs.forEach(({ workout: w1, start }, index) => {
+    for (let i = index + 1; logs[i] && logs[i]!.start - start <= MAX_COPY_START_GAP_MS; i++) {
+      const w2 = logs[i]!.workout
+      const havePlans = w1.plannedWorkoutId && w2.plannedWorkoutId
+      const areSeparate = havePlans
+        ? w1.plannedWorkoutId !== w2.plannedWorkoutId
+        : logs[i]!.start === start
+      if (areSeparate && deduplicationService.areDuplicates(w1, w2)) pairs.push([w1, w2])
+    }
+  })
+  return pairs
 }
 
 /**
- * Tells whether the athlete separated two workouts by hand, or logged them for different plans. A
+ * Tells whether the athlete separated two workouts by hand, or logged them as separate entries. A
  * separation also applies to the copies merged with either of them, so that it cannot be undone
  * through a third workout.
  */
 function separationCheck(
   workouts: any[],
   workoutsById: Map<string, any>,
-  logsOfDifferentPlans = findLogsOfDifferentPlans(workouts)
+  separateLogs = findSeparateLogs(workouts)
 ): SeparationCheck {
   const separations = [
     ...workouts.flatMap((w) =>
       (w.separatedFromIds ?? []).map((id: string) => [w, workoutsById.get(id)])
     ),
-    ...logsOfDifferentPlans
+    ...separateLogs
   ]
   if (separations.length === 0) return () => false
 
@@ -589,9 +597,9 @@ function leaveOutJoinedSeparations(
   groups: DuplicateGroup[],
   workouts: any[],
   areSeparated: SeparationCheck,
-  hasLogsOfDifferentPlans: boolean
+  hasSeparateLogs: boolean
 ): DuplicateGroup[] {
-  if (!hasLogsOfDifferentPlans && !workouts.some((w) => w.separatedFromIds?.length > 0)) {
+  if (!hasSeparateLogs && !workouts.some((w) => w.separatedFromIds?.length > 0)) {
     return groups
   }
 
@@ -631,10 +639,10 @@ export const deduplicationService = {
   ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
-    const logsOfDifferentPlans = findLogsOfDifferentPlans(allWorkouts)
+    const separateLogs = findSeparateLogs(allWorkouts)
     // These come last, so that the recordings of one session find each other before a log joins them,
     // and first the log whose plan a recording has too.
-    const logIds = new Set(logsOfDifferentPlans.flat().map((w) => w.id))
+    const logIds = new Set(separateLogs.flat().map((w) => w.id))
     const recordings = allWorkouts.filter((w) => !logIds.has(w.id))
     const recordedPlanIds = new Set(recordings.map((w) => w.plannedWorkoutId))
     const isRecorded = (log: any) => Number(recordedPlanIds.has(log.plannedWorkoutId))
@@ -643,7 +651,7 @@ export const deduplicationService = {
       .sort((a, b) => isRecorded(b) - isRecorded(a))
     const workouts = [...recordings, ...logs]
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-    const areSeparated = separationCheck(workouts, workoutsById, logsOfDifferentPlans)
+    const areSeparated = separationCheck(workouts, workoutsById, separateLogs)
     const areOfSeparateRecordings = this.separateRecordingsCheck(workouts)
     const legs = this.assignFitLegs(workouts)
     const incomplete = this.findIncompleteGarminActivities(workouts, legs, areSeparated)
@@ -811,12 +819,7 @@ export const deduplicationService = {
     )
     for (const group of groups.slice(firstCount)) group.comparedAgain = true
 
-    return leaveOutJoinedSeparations(
-      groups,
-      workouts,
-      areSeparated,
-      logsOfDifferentPlans.length > 0
-    )
+    return leaveOutJoinedSeparations(groups, workouts, areSeparated, separateLogs.length > 0)
   },
 
   /**
@@ -2027,6 +2030,7 @@ export const deduplicationService = {
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
     await pbDetectionService.rebuildUnsupported(bestWorkout.userId, recordHolderId)
+    await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 
     if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
     else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
