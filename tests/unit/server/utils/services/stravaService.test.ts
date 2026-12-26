@@ -173,6 +173,21 @@ describe('Strava activity deletion duplicate promotion', () => {
     expect(row('survivor')).toMatchObject({ duplicateOf: null, plannedWorkoutId: 'plan' })
   })
 
+  it.each([null, 'plan'])(
+    'keeps a manual link when the promoted copy had plan %s',
+    async (prior) => {
+      row('primary').manuallyEditedFields = ['plannedWorkoutId', 'description']
+      state.rows.push(
+        copy('survivor', { plannedWorkoutId: prior, manuallyEditedFields: ['title'] })
+      )
+      await remove()
+      expect(row('survivor')).toMatchObject({
+        plannedWorkoutId: 'plan',
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      })
+    }
+  )
+
   it('uses hydrated stream completeness to choose the best survivor and relinks siblings', async () => {
     state.rows.push(copy('metrics', { averageWatts: 200 }), copy('stream'), copy('sibling'))
     state.streams.add('stream')

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { promotedPlan } from '../duplicate-promotion'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
@@ -1816,19 +1817,16 @@ export const IntervalsService = {
           if (newPrimary.date < earliestDate) earliestDate = newPrimary.date
 
           // 1. Promote the best duplicate
+          const link = promotedPlan(newPrimary, workoutToDelete)
           await tx.workout.update({
             where: { id: newPrimary.id },
             data: {
               isDuplicate: false,
               duplicateOf: null,
-              // If the old primary was linked to a planned workout, transfer the link
-              plannedWorkoutId: newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
+              ...link
             }
           })
-          await completeLinkedPlan(
-            tx,
-            newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
-          )
+          await completeLinkedPlan(tx, link.plannedWorkoutId)
 
           // 2. Update all OTHER duplicates to point to the new primary
           if (remainingDuplicates.length > 0) {
