@@ -809,6 +809,32 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     }
   )
 
+  it('weights power by recorded seconds and excludes a long pause from normalized power', async () => {
+    mockStreams([], [])
+    vi.mocked(fetchIntervalsActivityStreams).mockResolvedValueOnce({
+      time: { data: [0, 30, 40, 640] },
+      watts: { data: [100, 300, 200, 200] }
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      type: 'Ride',
+      normalizedPower: null,
+      averageWatts: null,
+      maxWatts: null
+    } as any)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    // 30 seconds at 100 W, 10 at 300 W and the two isolated 200 W readings.
+    const seconds = [...Array(30).fill(100), ...Array(10).fill(300), 200, 200]
+    const means = seconds
+      .slice(29)
+      .map((_, i) => seconds.slice(i, i + 30).reduce((a, b) => a + b) / 30)
+    const np = Math.round((means.reduce((sum, w) => sum + w ** 4, 0) / means.length) ** 0.25)
+    expect(prisma.workout.update).toHaveBeenCalledWith({
+      where: { id: workoutId },
+      data: expect.objectContaining({ averageWatts: 152, maxWatts: 300, normalizedPower: np })
+    })
+  })
+
   it('stores the power of an indoor ride and fills an empty power summary from it', async () => {
     mockStreams([130, 150], [180, 220])
     vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
