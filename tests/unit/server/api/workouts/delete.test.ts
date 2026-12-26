@@ -50,7 +50,7 @@ vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
     Object.entries(where).every(([key, value]) => row[key] === value)
   const client: any = {
-    $queryRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
     $executeRaw: vi.fn(),
     fitFile: { deleteMany: vi.fn() },
     personalBest: {

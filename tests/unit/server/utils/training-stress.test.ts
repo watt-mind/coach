@@ -338,6 +338,33 @@ describe('Training Stress Utils', () => {
     })
   })
 
+  describe("today's planned load in a first ever record", () => {
+    it.each([
+      ['of our formula', 1, 6, 0, 0],
+      ['of Intervals.icu', 0.9882, 5.5911, 0, 0],
+      // An athlete with a history that we do not have
+      ['of a trained athlete', 60, 70, 60, 70]
+    ])('is left out when the loads are those %s', async (_name, ctl, atl, openCtl, openAtl) => {
+      const today = new Date()
+      today.setUTCHours(0, 0, 0, 0)
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([] as any)
+      vi.mocked(prisma.wellness.findFirst).mockImplementation((async ({ where }: any) =>
+        where.date?.lt > today ? { date: today, ctl, atl } : null) as any)
+      if (openCtl)
+        vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+          { date: today, ctl, atl, history: null }
+        ] as any)
+
+      const summary = await getCurrentFitnessSummary('user1', undefined, {
+        adjustForTodayUncompletedPlannedTSS: true,
+        timezone: 'UTC'
+      })
+      expect(summary).toMatchObject({ ctl: openCtl, atl: openAtl })
+    })
+  })
+
   describe('calculateProjectedPMC', () => {
     it('should calculate projected metrics', () => {
       const startDate = new Date('2023-01-01T00:00:00Z')

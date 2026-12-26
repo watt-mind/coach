@@ -77,7 +77,7 @@ describe('load from power (CW-1396)', () => {
   })
 
   it.each([
-    ['a threshold below the general one that was entered', {}, 278],
+    ['a threshold below the general one that was entered', {}, 277.8],
     ['the general FTP from before a change', { oldValue: 180 }, 43],
     ['a general FTP that is only known since later', { date: new Date('2100-01-01') }, 43]
   ])('measures a run by %s', async (_name, change, tss) => {

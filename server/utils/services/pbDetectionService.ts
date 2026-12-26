@@ -907,6 +907,12 @@ export const pbDetectionService = {
     return await prisma.$transaction(async (tx: any) => {
       // Imports run side by side: without the lock, a slower one could replace a better record.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
+      // It can have been hidden behind another copy or deleted since it was read. The row lock makes
+      // a merge wait, which then moves this record to the visible copy.
+      const [workout] = await tx.$queryRaw`
+        SELECT "isDuplicate" FROM "Workout" WHERE "id" = ${workoutId} FOR SHARE`
+      if (!workout || workout.isDuplicate) return false
+
       const { existing, isValueImprovement, changesRecord } = compare(await read(tx))
       if (!changesRecord) return false
 

@@ -37,6 +37,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     metricHistory: { create: vi.fn() },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
     $transaction: vi.fn(async (fn: any) =>
       fn((await import('../../../../../server/utils/db')).prisma)
     )
@@ -46,6 +47,23 @@ vi.mock('../../../../../server/utils/db', () => ({
 const time = Array.from({ length: 61 }, (_, i) => i)
 const save = () =>
   workoutStreamRepository.upsert('w1', { time, watts: time.map(() => 300), distance: [] })
+
+it.each([
+  ['hidden behind another copy', [{ isDuplicate: true }], []],
+  ['deleted', [], []],
+  ['still visible', [{ isDuplicate: false }], ['POWER_5S']]
+])('stores a record only for a workout that is %s by then', async (_name, rows, types) => {
+  db.records = []
+  vi.mocked(prisma.$queryRaw).mockResolvedValueOnce(rows)
+  await pbDetectionService.processCandidate('user-1', 'copy', new Date('2026-03-01'), {
+    type: 'POWER_5S',
+    category: 'CYCLE',
+    value: 500,
+    unit: 'W',
+    label: 'Peak 5s Power'
+  })
+  expect(db.records.map(({ type }) => type)).toEqual(types)
+})
 
 describe('personal bests on ingestion', () => {
   beforeEach(() => {
@@ -492,6 +510,7 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
       },
       metricHistory: { create: vi.fn() },
       $executeRaw: vi.fn(),
+      $queryRaw: vi.fn(async () => [{ isDuplicate: false }]),
       $transaction: vi.fn(async (fn: any) => fn(client))
     }
     return { client, state }
