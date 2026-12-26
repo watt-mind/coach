@@ -158,6 +158,8 @@
   "step_out_of_range": "步骤 {step} 的长度或配速超出可能范围。请更正后再保存。",
   "link_same_day": "训练与计划训练必须在同一天才能关联。",
   "planned_future_done": "未来日期的训练无法标记为已完成。",
+  "completed_not_movable": "已完成的训练无法移到其他日期。",
+  "unlink_other_plan": "此活动现已关联到另一个计划训练，未取消任何关联。",
   "planned_reopen_refused": "只有在没有活动的情况下标记为已完成的训练才能重新打开。",
   "workout_rescheduled": "此训练的时间已被更改。请查看新时间后重试。",
   "event_changed": "此赛事已被更改。请刷新页面，然后重新进行更改。",

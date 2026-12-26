@@ -44,6 +44,8 @@ export interface CalendarActivity {
   averageHr?: number | null // Average heart rate in BPM
   averageWatts?: number | null // Average power in Watts
   plannedWorkoutId?: string | null
+  /** Another activity completes the same planned workout. */
+  sharesPlan?: boolean
   trimp?: number
   trainingLoad?: number
   hrLoad?: number | null

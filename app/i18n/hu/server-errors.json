@@ -158,6 +158,8 @@
   "step_out_of_range": "A(z) {step} lépés hossza vagy tempója a lehetséges tartományon kívül esik. Javítsd ki, majd mentsd el.",
   "link_same_day": "Az összekapcsoláshoz az edzésnek és a tervezett edzésnek azonos napon kell lennie.",
   "planned_future_done": "Egy későbbi napra tervezett edzés nem jelölhető meg teljesítettként.",
+  "completed_not_movable": "A teljesített edzés nem helyezhető át másik napra.",
+  "unlink_other_plan": "Ez a tevékenység már egy másik tervezett edzéshez kapcsolódik. Semmilyen kapcsolat nem lett törölve.",
   "planned_reopen_refused": "Csak olyan edzés nyitható meg újra, amelyet tevékenység nélkül jelöltél meg teljesítettként.",
   "workout_rescheduled": "Ezt az edzést időközben átütemezték. Ellenőrizd az új időpontot, majd próbáld újra.",
   "event_changed": "Ezt az eseményt időközben módosították. Töltsd újra az oldalt, és végezd el újra a módosítást.",

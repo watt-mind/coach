@@ -7,11 +7,12 @@ import {
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
+import { assertNotOnFutureDay } from '../../../utils/planned-workout-completion'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
-import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
@@ -133,16 +134,7 @@ export default defineEventHandler(async (event) => {
         })
       }
     } else {
-      // UTC is also what athletes without a time zone get, such as those who only use the mobile app.
-      // Their today can already be the next day, so only a day that has begun nowhere is refused.
-      const timezone = await getUserTimezone(userId)
-      const today = getUserLocalDate(timezone === 'UTC' ? 'Pacific/Kiritimati' : timezone)
-      if (plannedWorkout.date > today) {
-        throw createError({
-          statusCode: 400,
-          message: 'A workout on a future day cannot be marked as done.'
-        })
-      }
+      assertNotOnFutureDay(plannedWorkout, await getUserTimezone(userId))
       updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
         completed: true,
         completionStatus: 'COMPLETED'

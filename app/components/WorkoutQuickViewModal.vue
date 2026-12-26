@@ -400,9 +400,11 @@
   const isUnlinking = ref(false)
   const showDeleteConfirm = ref(false)
   const showUnlinkConfirm = ref(false)
+  const unlinkPlanId = ref<string | null>()
   /** The workout a confirmation was opened for. */
   const confirmTargetId = ref<string | null>(null)
   const toast = useToast()
+  const { serverError } = useServerMessage()
 
   watch(
     () => props.workout?.id,
@@ -430,6 +432,7 @@
   function unlinkWorkout() {
     if (!props.workout?.id) return
     confirmTargetId.value = props.workout.id
+    unlinkPlanId.value = props.workout.plannedWorkoutId
     showUnlinkConfirm.value = true
   }
 
@@ -446,7 +449,8 @@
     isUnlinking.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${id}/unlink`, {
-        method: 'POST'
+        method: 'POST',
+        body: { plannedWorkoutId: unlinkPlanId.value }
       })
 
       toast.add({
@@ -462,7 +466,7 @@
       console.error('Failed to unlink workout:', error)
       toast.add({
         title: t.value('quick_error'),
-        description: t.value('quick_unlink_failed'),
+        description: serverError(error) || t.value('quick_unlink_failed'),
         color: 'error'
       })
     } finally {

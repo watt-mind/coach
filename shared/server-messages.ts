@@ -193,6 +193,9 @@ export const SERVER_MESSAGES = {
     'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
   planned_future_done: 'A workout on a future day cannot be marked as done.',
+  completed_not_movable: 'A completed workout cannot be moved to another day.',
+  unlink_other_plan:
+    'This activity is now linked to another planned workout. Nothing was unlinked.',
   planned_reopen_refused:
     'Only a workout that you marked as done without an activity can be reopened.',
   workout_rescheduled:

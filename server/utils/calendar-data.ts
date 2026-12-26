@@ -667,6 +667,10 @@ export async function getCalendarDataForUser(
       gearId: w.gearId,
       hasStreams: workoutsWithStreams.has(w.id),
       plannedWorkoutId: w.plannedWorkoutId,
+      sharesPlan: workouts.some(
+        (other) =>
+          w.plannedWorkoutId && other !== w && other.plannedWorkoutId === w.plannedWorkoutId
+      ),
       linkedPlannedWorkout: linkedPlan
         ? {
             id: linkedPlan.id,
