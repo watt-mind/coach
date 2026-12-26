@@ -71,6 +71,7 @@ export const SERVER_MESSAGES = {
   invitation_invalid: 'Invalid or expired invitation code',
   invite_other_email: 'This invite is restricted to another email address',
   invite_not_found: 'Invite not found',
+  invite_email_invalid: 'Enter a valid email address',
   invite_yourself: 'You cannot invite yourself',
   invite_own_email: 'You cannot invite your own email address',
   coach_yourself: 'You cannot coach yourself',
@@ -91,6 +92,7 @@ export const SERVER_MESSAGES = {
   team_role_admins_only: 'Only owners and admins can change roles',
   team_demote_owner_owners_only: 'Only owners can demote other owners',
   team_assign_admin_owners_only: 'Only team owners can assign admin role',
+  group_not_in_team: 'Selected group does not belong to this team',
   group_not_owned: 'You do not own this group',
   group_permissions: 'Insufficient permissions for this team group',
   group_athlete_not_coached: 'Athlete must be coached by you or be in the same team',
@@ -220,7 +222,16 @@ export const SERVER_MESSAGES = {
   share_link_unknown: 'Share link not found',
   share_workout_invalid: 'Workout not found or link is invalid',
   share_chat_invalid: 'Chat not found or link is invalid',
-  share_resource_gone: 'Shared resource no longer exists'
+  share_resource_gone: 'Shared resource no longer exists',
+  name_required: 'Enter your name.',
+  weight_out_of_range: 'Weight must be between 20 and 350 kg (45 and 771 lb).',
+  height_out_of_range: 'Height must be between 90 and 250 cm (3 ft and 8 ft 2 in).',
+  body_fat_out_of_range: 'Body fat must be between 0 and 80%.',
+  wellness_values_impossible:
+    'Some of the values cannot be right. Check weight, sleep, heart rate and blood pressure.',
+  report_no_data:
+    'There is nothing to analyze in this period. Choose a longer period or other data.',
+  support_rate_limited: 'Too many support messages sent recently. Please try again later.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

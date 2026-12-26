@@ -159,7 +159,8 @@ describe("a coach's list of athletes", () => {
       plannedWorkouts: [{ title: 'next' }],
       events: [{ title: 'Main' }],
       recommendations: [{ recommendation: 'rest' }],
-      stats: { plannedCount: 4, completedCount: 2, adherence7d: 50 }
+      // What is still open today isn't due yet.
+      stats: { plannedCount: 3, completedCount: 2, adherence7d: 67, openTodayCount: 1 }
     })
     expect(athlete('list-no-loads')).toMatchObject({
       plannedWorkouts: [],

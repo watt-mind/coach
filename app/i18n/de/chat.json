@@ -558,5 +558,6 @@
   "tool_call_cancelled": "Abgebrochen",
   "tool_call_response": "Antwort",
   "tool_call_cancelled_refine_full": "Aktion zur Überarbeitung abgebrochen.",
-  "tool_call_ticket_failed": "Ticket-Aktion fehlgeschlagen."
+  "tool_call_ticket_failed": "Ticket-Aktion fehlgeschlagen.",
+  "room_created": "Chat erstellt"
 }

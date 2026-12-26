@@ -6,7 +6,7 @@
           <UiBackButton to="/coaching/athletes" />
         </template>
         <template #right>
-          <div class="flex items-center gap-2">
+          <div v-if="athlete && !error" class="flex items-center gap-2">
             <UButton
               color="neutral"
               variant="ghost"
@@ -20,20 +20,6 @@
               "
             >
               <span class="hidden lg:inline">{{ tr('athlete_detail_act_as', 'Act As') }}</span>
-            </UButton>
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-chat-circle-dots-bold"
-              :aria-label="tr('athlete_detail_message', 'Ask AI')"
-              :title="tr('athlete_detail_message', 'Ask AI')"
-              @click="
-                () => {
-                  void messageAthlete()
-                }
-              "
-            >
-              <span class="hidden lg:inline">{{ tr('athlete_detail_message', 'Ask AI') }}</span>
             </UButton>
             <UButton
               color="error"
@@ -67,16 +53,24 @@
         </div>
       </div>
 
-      <div v-else-if="error" class="p-6">
-        <UAlert
-          color="error"
-          icon="i-ph-warning-bold"
-          :title="tr('athlete_detail_error_title', 'Error loading athlete')"
-          :description="
-            error.message || tr('athlete_detail_error_desc', 'Could not load athlete profile.')
-          "
-        />
-      </div>
+      <!-- 403: the coaching ended or never began; 404: there is no such athlete. -->
+      <UiEmptyState
+        v-else-if="error"
+        icon="i-ph-user-minus-bold"
+        :title="
+          isAthleteUnavailable
+            ? t('athlete_detail_unavailable_title')
+            : tr('athlete_detail_error_title', 'Error loading athlete')
+        "
+        :description="
+          isAthleteUnavailable
+            ? t('athlete_detail_unavailable_desc')
+            : serverError(error) ||
+              tr('athlete_detail_error_desc', 'Could not load athlete profile.')
+        "
+      >
+        <UButton to="/coaching/athletes" :label="t('athlete_detail_back_to_athletes')" />
+      </UiEmptyState>
 
       <div v-else-if="athlete" class="space-y-6 pt-2">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -217,10 +211,13 @@
                         athlete.stats.adherence7d != null ? `${athlete.stats.adherence7d}%` : '–'
                       }}
                     </dd>
-                    <dd v-if="!athlete.stats.plannedCount" class="text-sm text-muted">
+                    <dd
+                      v-if="!athlete.stats.plannedCount && !athlete.stats.openTodayCount"
+                      class="text-sm text-muted"
+                    >
                       {{ t('athlete_card_no_plan') }}
                     </dd>
-                    <dd v-else class="text-sm text-muted">
+                    <dd v-else-if="athlete.stats.plannedCount" class="text-sm text-muted">
                       {{
                         t('athlete_detail_sessions_completed', {
                           completed: athlete.stats.completedCount,
@@ -472,7 +469,7 @@
                       <p class="text-xs font-semibold text-warning">
                         {{
                           t('athlete_detail_days_out', {
-                            count: Math.max(0, getDaysUntil(event.date))
+                            count: Math.max(0, daysUntilDay(event.date, athleteTimezone))
                           })
                         }}
                       </p>
@@ -726,12 +723,11 @@
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
-  const { formatDateUTC, timezone: coachTimezone } = useFormat()
+  const { formatDateUTC, formatWeight, timezone: coachTimezone } = useFormat()
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const route = useRoute()
   const router = useRouter()
   const coachingStore = useCoachingStore()
-  const { messageAthlete: openAthleteChat } = useCoachingMessageAthlete()
   const toast = useToast()
   const athleteId = computed(() => String(route.params.id || ''))
   const removingAthlete = ref(false)
@@ -777,6 +773,7 @@
       adherence7d: number | null
       completedCount: number
       plannedCount: number
+      openTodayCount?: number
       overduePlannedCount: number
     }
   }
@@ -795,6 +792,8 @@
       watch: [athleteId]
     }
   ) as any
+
+  const isAthleteUnavailable = computed(() => [403, 404].includes(error.value?.statusCode))
 
   // Server labels with a fixed set; unknown values are shown as they arrive.
   const FORM_STATUS_KEYS: Record<string, string> = {
@@ -875,7 +874,11 @@
     { label: t.value('athlete_detail_sleep_score'), value: readinessSummary.value?.sleepScore },
     { label: 'HRV', value: readinessSummary.value?.hrv },
     { label: t.value('athlete_detail_resting_hr'), value: readinessSummary.value?.restingHr },
-    { label: t.value('athlete_detail_weight'), value: readinessSummary.value?.weight }
+    {
+      label: t.value('athlete_detail_weight'),
+      value:
+        readinessSummary.value?.weight == null ? null : formatWeight(readinessSummary.value.weight)
+    }
   ])
 
   const zoneValues = computed(() => [
@@ -1004,11 +1007,6 @@
     return `${formatNumber(tss)} TSS`
   }
 
-  function getDaysUntil(date: string) {
-    const diff = new Date(date).getTime() - new Date().getTime()
-    return Math.ceil(diff / (1000 * 60 * 60 * 24))
-  }
-
   const chartData = computed(() => {
     const history = [...(athlete.value?.wellness || [])]
       .filter((entry: any) => entry.ctl !== null || entry.atl !== null)
@@ -1078,11 +1076,6 @@
         ticks: { precision: 0 }
       }
     }
-  }
-
-  function messageAthlete() {
-    if (!athlete.value) return
-    openAthleteChat(athlete.value)
   }
 
   function actAsAthlete() {

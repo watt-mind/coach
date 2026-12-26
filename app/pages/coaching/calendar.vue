@@ -222,6 +222,7 @@
 
             <div v-else-if="leftRailTab === 'plans'" class="flex-1 overflow-hidden">
               <CoachingPlanSidebar
+                v-model:tab="planTab"
                 :templates="planTemplates || []"
                 :loading="planTemplateStatus === 'pending'"
                 :library-scope="planLibraryScope"
@@ -492,6 +493,7 @@
             </UButton>
             <UButton
               color="primary"
+              :loading="scheduling"
               :disabled="!calendarPickerTemplate || !calendarPickerDate || !calendarPickerAthleteId"
               @click="
                 () => {
@@ -512,6 +514,7 @@
         :show-completion-actions="false"
         :show-structure-actions="false"
         :show-save-to-library="false"
+        :show-view-details="false"
         @completed="refreshPanelOfPlannedWorkout"
         @deleted="handlePlannedWorkoutDeleted"
       />
@@ -689,6 +692,7 @@
 
             <div v-else class="min-h-0 flex-1 overflow-hidden">
               <CoachingPlanSidebar
+                v-model:tab="planTab"
                 :templates="planTemplates || []"
                 :loading="planTemplateStatus === 'pending'"
                 :library-scope="planLibraryScope"
@@ -741,6 +745,8 @@
   const mobilePanelOpen = ref(false)
   const isDesktopCalendar = useMediaQuery('(min-width: 1024px)')
   const showTemplateCalendarPicker = ref(false)
+  const scheduling = ref(false)
+  const pendingCreates = new Set<string>()
   const calendarPickerTemplate = ref<any | null>(null)
   const calendarPickerAthleteId = ref<string | null>(null)
   const calendarPickerDate = ref<any>(null)
@@ -757,6 +763,7 @@
   const { source: workoutLibraryScope } = useLibrarySource('coaching-calendar-workouts', {
     itemLabel: 'workouts'
   })
+  const planTab = ref<'all' | 'favorites' | 'team' | 'public'>('all')
   const { source: planLibraryScope } = useLibrarySource('coaching-calendar-plans', {
     itemLabel: 'plans'
   })
@@ -807,13 +814,14 @@
     () =>
       ($fetch as any)('/api/library/plans', {
         query: {
-          scope: planLibraryScope.value
+          scope: planLibraryScope.value,
+          type: planTab.value === 'all' ? 'my' : planTab.value
         }
       }),
     {
       server: false,
       default: () => [],
-      watch: [planLibraryScope]
+      watch: [planLibraryScope, planTab]
     }
   ) as any
 
@@ -1117,11 +1125,15 @@
       return
     }
 
+    const day = formatDateUTC(date, 'yyyy-MM-dd')
+    const key = JSON.stringify([athleteId, day, template.id ?? template])
+    if (pendingCreates.has(key)) return
+    pendingCreates.add(key)
     try {
       await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}/planned-workouts`, {
         method: 'POST',
         body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd'),
+          date: day,
           title: template.title,
           description: template.description || '',
           type: template.type || template.category || 'Ride',
@@ -1143,12 +1155,15 @@
         }),
         color: 'success'
       })
+      return true
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_schedule_failed'),
         description: serverError(error) || t.value('calendar_toast_schedule_failed_desc'),
         color: 'error'
       })
+    } finally {
+      pendingCreates.delete(key)
     }
   }
 
@@ -1163,6 +1178,10 @@
     workoutId: string
     date: Date
   }) {
+    const day = formatDateUTC(date, 'yyyy-MM-dd')
+    const key = JSON.stringify([targetAthleteId, day, sourceAthleteId, workoutId])
+    if (pendingCreates.has(key)) return
+    pendingCreates.add(key)
     try {
       const sourceWorkout = await $fetch<any, string & {}>(
         `/api/coaching/athletes/${sourceAthleteId}/planned-workouts/${workoutId}`
@@ -1175,7 +1194,7 @@
       await $fetch<any, string & {}>(`/api/coaching/athletes/${targetAthleteId}/planned-workouts`, {
         method: 'POST',
         body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd'),
+          date: day,
           startTime: sourceWorkout.startTime ?? undefined,
           title: sourceWorkout.title,
           description: sourceWorkout.description || '',
@@ -1203,6 +1222,8 @@
         description: serverError(error) || t.value('calendar_toast_copy_failed_desc'),
         color: 'error'
       })
+    } finally {
+      pendingCreates.delete(key)
     }
   }
 
@@ -1238,8 +1259,27 @@
   // A slow change can finish after a workout of another athlete was opened
   const plannedWorkoutAthletes = new Map<string, string>()
 
-  function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
-    return refreshAffectedPanel(plannedWorkoutAthletes.get(plannedWorkoutId) ?? null)
+  async function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
+    const athleteId = plannedWorkoutAthletes.get(plannedWorkoutId) ?? null
+    await Promise.all([
+      refreshAffectedPanel(athleteId),
+      reloadSelectedPlannedWorkout(plannedWorkoutId, athleteId)
+    ])
+  }
+
+  /** The open window shows the workout as it was loaded, so a change has to load it again. */
+  async function reloadSelectedPlannedWorkout(plannedWorkoutId: string, athleteId: string | null) {
+    const isOpen = () =>
+      showPlannedWorkoutModal.value && selectedPlannedWorkout.value?.id === plannedWorkoutId
+    if (!athleteId || !isOpen()) return
+    try {
+      const plannedWorkout = await $fetch<any, string & {}>(
+        `/api/coaching/athletes/${athleteId}/planned-workouts/${plannedWorkoutId}`
+      )
+      if (isOpen()) selectedPlannedWorkout.value = plannedWorkout
+    } catch (error) {
+      console.error('Failed to reload the planned workout:', error)
+    }
   }
 
   async function onActivityClick(athleteId: string, activity: any) {
@@ -1310,6 +1350,7 @@
 
   async function confirmTemplateCalendarPicker() {
     if (
+      scheduling.value ||
       !calendarPickerTemplate.value ||
       !calendarPickerDate.value ||
       !calendarPickerAthleteId.value
@@ -1317,14 +1358,21 @@
       return
     }
     const selectedDate = (calendarPickerDate.value as any).toDate(getLocalTimeZone())
-    await onScheduleTemplate({
-      athleteId: calendarPickerAthleteId.value,
-      template: calendarPickerTemplate.value,
-      date: new Date(
-        Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
-      )
-    })
-    showTemplateCalendarPicker.value = false
+    const template = calendarPickerTemplate.value
+    scheduling.value = true
+    try {
+      const scheduled = await onScheduleTemplate({
+        athleteId: calendarPickerAthleteId.value,
+        template,
+        date: new Date(
+          Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
+        )
+      })
+      if (scheduled && calendarPickerTemplate.value === template)
+        showTemplateCalendarPicker.value = false
+    } finally {
+      scheduling.value = false
+    }
   }
 
   async function onQuickScheduleTemplate({

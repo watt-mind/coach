@@ -852,5 +852,7 @@
   "comm_retry": "Réessayer",
   "sports_sport_profile": "Profil sportif",
   "trophy_half_marathon": "Semi-marathon",
-  "trophy_marathon": "Marathon"
+  "trophy_marathon": "Marathon",
+  "basic_error_range": "Saisissez une valeur entre {min} et {max}.",
+  "basic_error_name": "Indiquez votre nom."
 }

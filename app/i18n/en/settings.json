@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Managed through your app store",
   "billing_store_plan_desc_apple": "Your subscription is billed through the App Store. Manage or cancel it in your Apple ID subscription settings.",
   "billing_store_plan_desc_google": "Your subscription is billed through Google Play. Manage or cancel it in your Google Play subscription settings.",
-  "billing_store_manage_button": "Manage subscription"
+  "billing_store_manage_button": "Manage subscription",
+  "dev_button_done": "Done"
 }

@@ -388,7 +388,7 @@
   "today_hrv": "HRV {value} ms, gebruikelijk {usual}",
   "today_hrv_only": "HRV {value} ms",
   "today_range": "Gebruikelijk bereik {low}–{high} ms, uit {count} metingen",
-  "today_not_enough": "Tot nu toe {count} metingen. Voor een gebruikelijk bereik zijn er minstens {min} nodig.",
+  "today_not_enough": "Tot nu toe {count, plural, one {# meting} other {# metingen}}. Voor een gebruikelijk bereik zijn er minstens {min} nodig.",
   "today_usual": "gebruikelijk {value}",
   "today_check_in": "Check-in doen",
   "today_empty": "Nog geen HRV, rusthartslag of slaap. Koppel een app of doe een check-in om je herstel te volgen.",
@@ -403,5 +403,8 @@
   "records_count": "{count, plural, one {# dag} other {# dagen}}",
   "records_entries": "{count, plural, one {# item} other {# items}}",
   "recovery_timeline_title": "Hersteltijdlijn",
-  "summary_training_title": "Training"
+  "summary_training_title": "Training",
+  "wellness_edit_error_range": "Vul een waarde tussen {min} en {max} in.",
+  "wellness_edit_error_pressure": "De systolische waarde moet hoger zijn dan de diastolische.",
+  "detail_notes_title": "Notities"
 }

@@ -27,7 +27,6 @@
   "athletes_no_group": "В этой группе пока нет спортсменов.",
   "athletes_pending_invites_title": "Ожидающие приглашения",
   "athletes_pending_invites_desc": "Управляйте личными приглашениями и общими ссылками в одном месте.",
-  "athlete_detail_message": "Спросить ИИ",
   "athlete_detail_act_as": "Действовать от имени",
   "athlete_detail_remove": "Удалить спортсмена",
   "athlete_detail_error_title": "Ошибка загрузки спортсмена",
@@ -351,6 +350,8 @@
   "team_join_with_code": "Вступить по коду",
   "team_remove_coach": "Удалить тренера",
   "team_remove_coach_desc": "Удалить {name} из тренеров? Доступ к вашим данным будет закрыт.",
+  "team_remove_coach_shared_desc": "Удалить {name} из тренеров? {name} также входит в тренерский состав {teams} и будет видеть там ваши тренировки, пока вы не покинете команду.",
+  "team_remove_leave_teams": "Также покинуть {teams}",
   "team_create_title": "Создать профессиональную команду",
   "team_create_desc": "Создайте организацию для управления тренерами и спортсменами.",
   "team_name_label": "Название команды",
@@ -516,6 +517,13 @@
   "athlete_card_days_to": "До {title}: {count} дн.",
   "athlete_card_not_yours": "Не ваш спортсмен",
   "athlete_card_analyze": "Анализ спортсмена",
-  "athlete_card_ask_ai": "Спросить ИИ о спортсмене",
-  "athlete_card_fitness_tooltip": "Тренированность: {value} CTL"
+  "athlete_card_fitness_tooltip": "Тренированность: {value} CTL",
+  "athlete_detail_unavailable_title": "Этот спортсмен недоступен",
+  "athlete_detail_unavailable_desc": "Вы не связаны с этим спортсменом, или связь завершена.",
+  "athlete_detail_back_to_athletes": "К моим спортсменам",
+  "name_too_short": "Введите название не короче 2 символов.",
+  "calendar_day_note": "Заметка",
+  "join_own_athlete_invite": "Это ваша собственная ссылка-приглашение. Отправьте её спортсмену, которого хотите тренировать.",
+  "join_own_coaching_invite": "Это ваш собственный код приглашения. Передайте его своему тренеру.",
+  "join_own_open_coaching": "Открыть раздел тренерства"
 }

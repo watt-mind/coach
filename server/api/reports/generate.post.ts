@@ -10,6 +10,7 @@ import {
   getUserTimezone,
   isValidCalendarDate
 } from '../../utils/date'
+import { hasReportData } from '../../utils/report-data'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
@@ -173,6 +174,24 @@ export default defineEventHandler(async (event) => {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   } else {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
+  }
+
+  // Reports without a template read one or two kinds of records. Without any there is nothing to
+  // write about, so the athlete is told now instead of finding a failed report later.
+  if (!resolvedTemplateId) {
+    const hasData = await hasReportData(userId, timezone, {
+      ...(isCustomReport
+        ? reportConfig
+        : { dataType: reportType.endsWith('_NUTRITION') ? 'nutrition' : 'workouts' }),
+      dateRangeStart,
+      dateRangeEnd
+    })
+    if (!hasData) {
+      throw createError({
+        statusCode: 400,
+        message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+      })
+    }
   }
 
   // Create report record

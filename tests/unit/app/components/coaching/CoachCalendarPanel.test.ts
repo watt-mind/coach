@@ -37,7 +37,7 @@ const mountPanel = () =>
         USelectMenu: { template: '<div />' },
         UBadge: { template: '<div><slot /></div>' },
         USkeleton: { template: '<div />' },
-        UAlert: { template: '<div />' },
+        UAlert: { props: ['description'], template: '<div>{{ description }}</div>' },
         CoachCalendarDayCard: true
       }
     }
@@ -132,7 +132,7 @@ describe('CoachCalendarPanel timezone-aware bucketing', () => {
           USelectMenu: { template: '<div />' },
           UBadge: { template: '<div><slot /></div>' },
           USkeleton: { template: '<div />' },
-          UAlert: { template: '<div />' },
+          UAlert: { props: ['description'], template: '<div>{{ description }}</div>' },
           CoachCalendarDayCard: true
         }
       }
@@ -147,4 +147,12 @@ describe('CoachCalendarPanel timezone-aware bucketing', () => {
 
     wrapper.unmount()
   })
+})
+
+it('uses a fallback instead of the calendar request line', async () => {
+  const wrapper = mountPanel()
+  await wrapper.setProps({ error: new Error('[GET] "/api/coaching/calendar": 500') })
+  expect(wrapper.text()).toContain('calendar_lane_failed_desc')
+  expect(wrapper.text()).not.toContain('[GET]')
+  wrapper.unmount()
 })

@@ -14,6 +14,10 @@ const coachingInviteFindUnique = vi.fn()
 const userFindUnique = vi.fn()
 const getCoachAthleteInviteByCode = vi.fn()
 
+const getServerSession = vi.fn()
+
+vi.mock('../../../../server/utils/session', () => ({ getServerSession }))
+
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     teamInvite: { findUnique: teamInviteFindUnique },
@@ -110,5 +114,26 @@ describe('join code endpoint', () => {
 
     teamInviteFindUnique.mockResolvedValue({ ...invite, invitedBy: null })
     await expect(get()).resolves.toMatchObject({ type: 'TEAM', invitedByName: null })
+  })
+
+  it('tells a coach who opens their own invite that there is nothing to accept', async () => {
+    getServerSession.mockResolvedValue({ user: { id: 'coach-1' } })
+    getCoachAthleteInviteByCode.mockResolvedValue({
+      id: 'invite-1',
+      coachId: 'coach-1',
+      code: 'ABC12345',
+      status: 'PENDING',
+      expiresAt: new Date(Date.now() + 60_000),
+      coach: { id: 'coach-1', name: 'Coach Jane', email: 'jane@example.com', image: null }
+    })
+    userFindUnique.mockResolvedValue(null)
+
+    const mod = await import('../../../../server/api/join/[code].get')
+    const get = () => mod.default({ context: { params: { code: 'abc12345' } } } as any)
+
+    await expect(get()).resolves.toMatchObject({ isOwnInvite: true })
+
+    getServerSession.mockResolvedValue({ user: { id: 'athlete-1' } })
+    await expect(get()).resolves.toMatchObject({ isOwnInvite: false })
   })
 })

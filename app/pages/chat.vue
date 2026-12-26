@@ -10,6 +10,7 @@
     provide
   } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { chatRoomName } from '~/utils/stored-texts'
   import { Chat } from '@ai-sdk/vue'
   import { DefaultChatTransport } from 'ai'
   import ChatSidebar from '~/components/chat/ChatSidebar.vue'
@@ -41,6 +42,7 @@
   const { serverError, errorText, serverText } = useServerMessage()
 
   const { t } = useTranslate('chat')
+  const { formatLocalizedDate } = useLocalizedDate()
 
   const DashboardTriggerMonitorButton = defineAsyncComponent(
     () => import('~/components/dashboard/TriggerMonitorButton.vue')
@@ -1636,7 +1638,7 @@
   const isCurrentRoomReadOnly = computed(() => currentRoom.value?.isReadOnly || false)
 
   const currentRoomName = computed(() => {
-    return currentRoom.value?.roomName || t.value('chat_title')
+    return chatRoomName(currentRoom.value?.roomName, t.value) || t.value('chat_title')
   })
 
   // Share current chat room
@@ -1782,7 +1784,7 @@
 
   const formatDateTime = (value?: string | Date | null) => {
     if (!value) return ''
-    return new Date(value).toLocaleString(undefined, {
+    return formatLocalizedDate(value, {
       month: 'short',
       day: 'numeric',
       year: 'numeric',

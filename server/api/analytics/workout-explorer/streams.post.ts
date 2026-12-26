@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import type { ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import {
   attachStreamToWorkout,
@@ -184,16 +185,20 @@ export default defineEventHandler(async (event) => {
     requestedFields.includes('w_balance')
 
   // 1. Fetch Workout and Streams
-  const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
-    select: {
-      id: true,
-      userId: true,
-      title: true,
-      date: true,
-      type: true,
-      user: { select: { name: true, timezone: true } }
+  const workoutRecord = await getAccessibleWorkout(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId,
+    {
+      select: {
+        id: true,
+        userId: true,
+        title: true,
+        date: true,
+        type: true,
+        user: { select: { name: true, timezone: true } }
+      }
     }
-  })
+  )
 
   if (!workoutRecord) {
     throw createError({ statusCode: 404, statusMessage: 'Workout streams not found' })

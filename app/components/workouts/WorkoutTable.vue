@@ -147,7 +147,7 @@
             </td>
             <td class="hidden lg:table-cell px-4 py-4 whitespace-nowrap text-sm">
               <span :class="getSourceBadgeClass()">
-                {{ getWorkoutCredit(workout) }}
+                {{ getWorkoutCredit(workout, t) }}
               </span>
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap text-right text-sm">

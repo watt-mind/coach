@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import {
   attachStreamToWorkout,
@@ -68,9 +69,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const { analysis } = result.data
-  const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
-    select: { id: true, type: true }
-  })
+  const workoutRecord = await getAccessibleWorkout(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId,
+    {
+      select: { id: true, type: true }
+    }
+  )
 
   const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts', analysis.xField])
   if (analysis.yField === 'torque') requiredSeries.add('cadence')

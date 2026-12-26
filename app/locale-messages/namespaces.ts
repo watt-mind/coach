@@ -9,6 +9,7 @@ export const I18N_NAMESPACES = [
   'changelog',
   'chat',
   'coaching',
+  'coaching-requests',
   'common',
   'cookies',
   'dashboard',
