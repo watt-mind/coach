@@ -80,7 +80,8 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
   }
 }))
 
-vi.mock('../../../../server/utils/zones', () => ({
+vi.mock('../../../../server/utils/zones', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../server/utils/zones')>()),
   calculatePowerZones: vi.fn(() => [{ name: 'Z1', min: 0, max: 100 }]),
   calculateHrZones: vi.fn(() => [{ name: 'HRZ1', min: 0, max: 120 }]),
   calculatePaceZones: vi.fn(() => [{ name: 'PZ1', min: 0, max: 4 }]),

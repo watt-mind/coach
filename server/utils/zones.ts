@@ -83,6 +83,15 @@ export function calculatePowerZones(ftp: number, model: PowerZoneModel = 'coggan
  */
 export function calculateHrZones(lthr: number | null, maxHr: number | null): Zone[] {
   if (maxHr && maxHr < (lthr ? 6 : 4)) return []
+  return buildHrZones(lthr, maxHr, maxHr || 220)
+}
+
+/** Reproduce stored Friel zones for matching only. */
+export function legacyHrZones(lthr: number | null, maxHr: number | null): Zone[] {
+  return buildHrZones(lthr, maxHr, Infinity)
+}
+
+function buildHrZones(lthr: number | null, maxHr: number | null, ceiling: number): Zone[] {
   // Prefer LTHR if available (Friel for Cycling)
   if (lthr) {
     return buildZones(
@@ -99,7 +108,7 @@ export function calculateHrZones(lthr: number | null, maxHr: number | null): Zon
         { name: 'Z5c Anaerobic', upper: maxHr || 220, color: 'purple' }
       ],
       1,
-      maxHr || 220
+      ceiling
     )
   }
 

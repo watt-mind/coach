@@ -47,6 +47,17 @@ export function buildPowerZonesFromFtp(ftp: number) {
   return zones
 }
 
+/** Reproduce the settings page's previous bounds for matching stored zones only. */
+export function legacySettingsHrZones(lthr?: number | null, maxHr?: number | null) {
+  const threshold = lthr || (maxHr ? Math.round(maxHr * 0.85) : null)
+  if (!threshold) return []
+  return HR_PCT.map((pct, i) => ({
+    name: HR_NAMES[i]!,
+    min: i === 0 ? 0 : Math.round(threshold * HR_PCT[i - 1]!) + 1,
+    max: i === HR_PCT.length - 1 && maxHr ? maxHr : Math.round(threshold * pct)
+  }))
+}
+
 export function buildHrZonesFromThreshold(lthr?: number | null, maxHrInput?: number | null) {
   const threshold = lthr || (maxHrInput ? Math.round(maxHrInput * 0.85) : null)
   if (!threshold) return []
