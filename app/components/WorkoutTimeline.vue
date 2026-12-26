@@ -38,7 +38,7 @@
     <div v-else :class="executionMetric ? 'space-y-4' : 'space-y-10'">
       <ExecutionChart
         v-if="executionMetric"
-        :streams="streamData"
+        :streams="(!publicToken && recording) || streamData"
         :metric="executionMetric"
         :planned-blocks="plannedBlocks"
         :format-value="formatValue"
@@ -111,6 +111,7 @@
 
 <script setup lang="ts">
   import { sampleTimeline } from './workouts/detail/sampleTimeline'
+  import { localizeStream } from '~/utils/display-units'
   import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
   import { toStreamReadings } from '#shared/stream-readings'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
@@ -288,7 +289,7 @@
         key: 'temp',
         label: t.value('timeline_temp'),
         color: chartColors.cyan,
-        unit: 'deg'
+        unit: userStore.temperatureUnitLabel
       })
     }
     if (streamData.value.respiration && streamData.value.respiration.length > 0) {
@@ -440,6 +441,10 @@
           ? convertElevation(value, distanceUnits.value)
           : value
       )
+    }
+    if (metricKey === 'temp') {
+      const { temperatureUnits } = userStore.profile ?? {}
+      return localizeStream('temp', streamData.value.temp || [], '', null, temperatureUnits).data
     }
     if (metricKey === 'targetPower') {
       return streamData.value.target_power || streamData.value.targetPower || []

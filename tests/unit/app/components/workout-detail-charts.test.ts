@@ -6,6 +6,7 @@ import { defineComponent, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import AdvancedWorkoutMetrics from '../../../../app/components/AdvancedWorkoutMetrics.vue'
+import ExecutionChart from '../../../../app/components/workouts/detail/ExecutionChart.vue'
 import IntervalsAnalysis from '../../../../app/components/IntervalsAnalysis.vue'
 import PacingAnalysis from '../../../../app/components/PacingAnalysis.vue'
 import PowerCurveChart from '../../../../app/components/PowerCurveChart.vue'
@@ -194,6 +195,63 @@ describe('stream dialog', () => {
     await flushPromises()
 
     expect((wrapper.vm as any).displayStreamData).toEqual([250])
+  })
+})
+
+describe('route in the stream dialog', () => {
+  it('keeps a sample without a position in its place', async () => {
+    const latlng = [[47, 19], null, [47.1, 19.1], [47.2, 19.2]]
+    respond(() => ({ streams: { time: [0, 1, 2, 3], latlng } }))
+    const wrapper = await mountSuspended(StreamChartModal, {
+      props: { open: true, workoutId: 'w1', title: 'Route', streamKey: 'latlng' } as any,
+      global: { stubs: { UModal: true } }
+    })
+    await flushPromises()
+
+    expect((wrapper.vm as any).routeSamples).toEqual(latlng)
+    expect((wrapper.vm as any).gpsCoordinates).toHaveLength(3)
+  })
+})
+
+describe('open power curve', () => {
+  it('loads again when the recording of the workout is replaced', async () => {
+    const fetch = respond(() => ({ hasPowerData: false }))
+    const wrapper = await mountSuspended(PowerCurveChart, {
+      props: { workoutId: 'w1', recordingVersion: 'first' }
+    })
+    await flushPromises()
+    await wrapper.setProps({ recordingVersion: 'second' })
+    await flushPromises()
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('execution chart of a long recording', () => {
+  it('keeps a short effort and a short planned step', async () => {
+    const time = Array.from({ length: 50400 }, (_, i) => i)
+    const watts = time.map((t) => (t >= 100 && t < 140 ? 500 : 150))
+    const wrapper = await mountSuspended(ExecutionChart, {
+      props: {
+        streams: { time, watts },
+        metric: 'power',
+        plannedBlocks: [
+          { start: 0, end: 1003, from: 150, to: 150 },
+          { start: 1003, end: 1008, from: 400, to: 400 },
+          { start: 1008, end: 50400, from: 150, to: 150 }
+        ],
+        formatValue: (value: number) => String(value)
+      } as any
+    })
+    const [recorded, planned] = (wrapper.vm as any).chartData.datasets
+
+    expect(Math.max(...recorded.data.map(({ y }: any) => y))).toBe(500)
+    expect(planned.data).toContainEqual({ x: 1003, y: 400 })
+    // The tooltip pairs the lines by position; only the plan goes on past the recording
+    expect(planned.data.slice(0, recorded.data.length).map(({ x }: any) => x)).toEqual(
+      recorded.data.map(({ x }: any) => x)
+    )
+    expect(recorded.data.length).toBeLessThan(3000)
   })
 })
 

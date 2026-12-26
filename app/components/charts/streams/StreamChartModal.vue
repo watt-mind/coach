@@ -14,7 +14,7 @@
       </div>
       <div v-else-if="isGpsStream && gpsCoordinates.length > 1" class="space-y-4">
         <UiWorkoutMap
-          :coordinates="gpsCoordinates"
+          :coordinates="routeSamples"
           :streams="workoutStreams || undefined"
           :workout-id="workoutId"
           map-height="h-[22rem] sm:h-[28rem]"
@@ -178,8 +178,9 @@
   const readings = computed(() =>
     displayStreamData.value.filter((value): value is number => value !== null)
   )
-  const gpsCoordinates = computed<[number, number][]>(() =>
-    streamData.value.flatMap((point) => {
+  // One entry per sample, null without a position, because laps and colors go by sample
+  const routeSamples = computed<([number, number] | null)[]>(() =>
+    streamData.value.map((point) => {
       if (
         Array.isArray(point) &&
         point.length >= 2 &&
@@ -188,7 +189,7 @@
         typeof point[1] === 'number' &&
         Number.isFinite(point[1])
       ) {
-        return [[point[0], point[1]] as [number, number]]
+        return [point[0], point[1]]
       }
 
       if (
@@ -201,11 +202,14 @@
         typeof point.lng === 'number' &&
         Number.isFinite(point.lng)
       ) {
-        return [[point.lat, point.lng] as [number, number]]
+        return [point.lat, point.lng]
       }
 
-      return []
+      return null
     })
+  )
+  const gpsCoordinates = computed(() =>
+    routeSamples.value.filter((point): point is [number, number] => point !== null)
   )
 
   function formatCoordinate(value?: [number, number]) {

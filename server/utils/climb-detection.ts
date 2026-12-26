@@ -1,3 +1,5 @@
+import { measuredAltitude } from '../../shared/altitude-gaps'
+
 export interface Climb {
   start_index: number
   end_index: number
@@ -19,8 +21,12 @@ export interface Climb {
  * @param distance - Distance stream (meters)
  * @returns Array of detected climbs
  */
-export function detectClimbs(time: number[], altitude: number[], distance: number[]): Climb[] {
-  if (!altitude || altitude.length < 10) return []
+export function detectClimbs(time: number[], recorded: number[], distance: number[]): Climb[] {
+  if (!recorded || recorded.length < 10) return []
+  // Across missing samples the last reading stays, so that they make no climb
+  const readings = measuredAltitude(recorded)
+  let last = readings.find((value) => value !== null) ?? 0
+  const altitude = readings.map((value) => (last = value ?? last))
 
   const climbs: Climb[] = []
 

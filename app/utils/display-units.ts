@@ -114,8 +114,14 @@ export function localizeStream<T>(
   key: string,
   data: T,
   unit: string,
-  units: Units
+  units: Units,
+  temperatureUnits?: string | null
 ): { data: T; unit: string } {
+  if (key === 'temp' && temperatureUnits === 'Fahrenheit') {
+    const fahrenheit = (point: unknown) =>
+      typeof point === 'number' ? round((point * 9) / 5 + 32, 1) : point
+    return { data: (Array.isArray(data) ? data.map(fahrenheit) : data) as T, unit: '°F' }
+  }
   if (!usesImperialDistance(units) || (key !== 'altitude' && key !== 'distance')) {
     return { data, unit }
   }
