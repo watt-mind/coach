@@ -2,6 +2,7 @@ import { formatSleepQuality } from '../../../shared/sleep-quality'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
+import { getEndOfDayUTC } from '../../utils/date'
 import { normalizeStressScore } from '../../utils/wellness'
 
 defineRouteMeta({
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
   const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
 
   // Get date range for the past 5 days
-  const endDate = new Date()
+  const endDate = getEndOfDayUTC(timezone)
   // For timestamped columns (Workout)
   const rangeStart = new Date()
   rangeStart.setDate(rangeStart.getDate() - 5)
