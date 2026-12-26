@@ -1,4 +1,8 @@
-import { findHandSetLoad, isTemplateSessionEdited, markHandSetLoad } from '../server/utils/template-load'
+import {
+  findHandSetLoad,
+  isTemplateSessionEdited,
+  markHandSetLoad
+} from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
