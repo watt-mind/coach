@@ -592,21 +592,14 @@
       wellness.value?.sleepLightSecs
     )
 
-    // Fallback to generic fields. Without stages there is nothing to show beside the duration.
+    // Without stages there is nothing to show beside the duration.
     if (hasStageBreakdown) {
-      const computedAwake = Math.max(
-        0,
-        (wellness.value.sleepSecs || 0) -
-          ((wellness.value.sleepDeepSecs || 0) +
-            (wellness.value.sleepRemSecs || 0) +
-            (wellness.value.sleepLightSecs || 0))
-      )
       return {
         totalSecs: wellness.value.sleepSecs,
         deepSecs: wellness.value.sleepDeepSecs,
         remSecs: wellness.value.sleepRemSecs,
         lightSecs: wellness.value.sleepLightSecs,
-        awakeSecs: wellness.value.sleepAwakeSecs ?? computedAwake
+        awakeSecs: wellness.value.sleepAwakeSecs
       }
     }
 

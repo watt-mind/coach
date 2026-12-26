@@ -1,10 +1,12 @@
 import {
   buildHrZonesFromThreshold,
+  legacySettingsHrZones,
   buildPaceZonesFromThreshold,
   buildPowerZonesFromFtp
 } from '../../shared/sport-zones'
 import {
   calculateHrZones,
+  legacyHrZones,
   calculatePaceZones,
   calculatePowerZones,
   calculateProfileHrZones
@@ -17,17 +19,22 @@ const sameZones = (a: any, b: any) =>
   a.every((zone, i) => zone?.min === b[i]?.min && zone?.max === b[i]?.max)
 
 type ZoneList = { name: string; min: number; max: number }[]
-type ZoneModel = (setting: any) => ZoneList
+type ZoneModel = (setting: any, legacy?: boolean) => ZoneList
 
 const POWER_ZONE_MODELS: ZoneModel[] = [
   ({ ftp }) => (ftp ? calculatePowerZones(ftp) : []),
   ({ ftp }) => (ftp ? buildPowerZonesFromFtp(ftp) : [])
 ]
 const HR_ZONE_MODELS: ZoneModel[] = [
-  ({ lthr, maxHr }) => calculateProfileHrZones(lthr, maxHr),
+  ({ lthr, maxHr }, legacy) =>
+    legacy
+      ? legacyHrZones(lthr || (maxHr ? Math.round(maxHr * 0.9) : null), maxHr)
+      : calculateProfileHrZones(lthr, maxHr),
   // The max HR model, stored for profiles without a threshold heart rate
-  ({ lthr, maxHr }) => calculateHrZones(lthr ?? null, maxHr ?? null),
-  ({ lthr, maxHr }) => (lthr || maxHr ? buildHrZonesFromThreshold(lthr, maxHr) : [])
+  ({ lthr, maxHr }, legacy) =>
+    (legacy ? legacyHrZones : calculateHrZones)(lthr ?? null, maxHr ?? null),
+  ({ lthr, maxHr }, legacy) =>
+    (legacy ? legacySettingsHrZones : buildHrZonesFromThreshold)(lthr, maxHr)
 ]
 
 /**
@@ -36,8 +43,12 @@ const HR_ZONE_MODELS: ZoneModel[] = [
  */
 const IMPORTED_POWER_BOUNDS = ({ ftp }: any): number[] =>
   ftp ? [55, 75, 90, 105, 120, 150, 999].map((percent) => Math.round((percent / 100) * ftp)) : []
-const IMPORTED_HR_BOUNDS = ({ lthr, maxHr }: any): number[] =>
-  lthr ? buildHrZonesFromThreshold(lthr, maxHr).map((zone) => zone.max) : []
+const IMPORTED_HR_BOUNDS = ({ lthr, maxHr }: any, legacy = false): number[] =>
+  lthr
+    ? (legacy ? legacySettingsHrZones : buildHrZonesFromThreshold)(lthr, maxHr).map(
+        (zone) => zone.max
+      )
+    : []
 
 /** In m/s; the tolerance is how far stored bounds may be from the calculated ones. */
 const PACE_ZONE_MODELS: { build: (pace: number) => ZoneList; tolerance: number }[] = [
@@ -58,13 +69,15 @@ function moveCalculatedZones(models: ZoneModel[], stored: any, existing: any, th
     if (stored.length !== old.length) continue
     const isRenamed: boolean[] = stored.map((zone, i) => zone?.name !== old[i]!.name)
     // Zones saved with older rounding can be off by one. In a renamed set that may be a typed bound.
-    const tolerance: number = isRenamed.includes(true) ? 0 : 1
+    const clearingPower = models === POWER_ZONE_MODELS && thresholds.ftp == null
+    const tolerance: number = clearingPower || isRenamed.includes(true) ? 0 : 1
     const isCalculated = stored.every(
       (zone, i) =>
         Math.abs(Number(zone?.min) - old[i]!.min) <= tolerance &&
         Math.abs(Number(zone?.max) - old[i]!.max) <= tolerance
     )
-    if (!isCalculated) continue
+    if (!isCalculated && !(models === HR_ZONE_MODELS && sameZones(stored, model(existing, true))))
+      continue
     const moved = model(thresholds)
     if (tolerance === 1 || moved.length === 0) return moved
     // With another number of zones the names would belong to other efforts.
@@ -89,13 +102,19 @@ function moveImportedZones(
 ) {
   if (!Array.isArray(stored) || stored.length === 0) return undefined
   const old = bounds(existing)
-  const isImported =
-    stored.length === old.length &&
+  const tolerance = bounds === IMPORTED_POWER_BOUNDS && thresholds.ftp == null ? 0 : 1
+  const matches = (expected: number[], margin: number) =>
+    stored.length === expected.length &&
     stored.every(
       (zone, i) =>
-        zone?.min === (i === 0 ? 0 : stored[i - 1].max) && Math.abs(zone.max - old[i]!) <= 1
+        zone?.min === (i === 0 ? 0 : stored[i - 1].max) &&
+        Math.abs(zone.max - expected[i]!) <= margin
     )
-  if (!isImported) return undefined
+  if (
+    !matches(old, tolerance) &&
+    !(bounds === IMPORTED_HR_BOUNDS && matches(IMPORTED_HR_BOUNDS(existing, true), 0))
+  )
+    return undefined
   const moved = bounds(thresholds)
   if (moved.length === 0) return []
   let min = 0

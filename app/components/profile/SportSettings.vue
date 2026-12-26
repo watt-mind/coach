@@ -1848,6 +1848,8 @@
     })
   }
 
+  const generatedFtp = new WeakMap<object, number>()
+
   function focusSportSection(sectionId: string) {
     if (!props.settings?.length) return
 
@@ -1936,6 +1938,7 @@
     editingIndex.value = index
     // Clone content to editForm to avoid direct mutation
     editForm.value = JSON.parse(JSON.stringify(content))
+    if (content.ftp) generatedFtp.set(editForm.value, content.ftp)
 
     // Ensure zones exist
     if (!editForm.value.powerZones) editForm.value.powerZones = []
@@ -2289,8 +2292,24 @@
   function recalculateZones(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
     const form = mode === 'add' ? addForm.value : editForm.value
 
-    if (type === 'power' && form.ftp) {
-      form.powerZones = buildPowerZonesFromFtp(form.ftp)
+    if (type === 'power') {
+      if (form.ftp) {
+        generatedFtp.set(form, form.ftp)
+        form.powerZones = buildPowerZonesFromFtp(form.ftp)
+      } else {
+        const previous = generatedFtp.get(form)
+        if (previous) {
+          const calculated = buildPowerZonesFromFtp(previous)
+          if (
+            form.powerZones?.length === calculated.length &&
+            calculated.every(
+              (zone, i) =>
+                zone.min === form.powerZones[i].min && zone.max === form.powerZones[i].max
+            )
+          )
+            form.powerZones = []
+        }
+      }
     }
 
     if (type === 'hr' && (form.lthr || form.maxHr)) {

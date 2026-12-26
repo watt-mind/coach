@@ -13,6 +13,7 @@ import {
   getEndOfLocalDateUTC
 } from '../../utils/date'
 import { calculateProjectedPMC, getInitialPMCValues } from '../../utils/training-stress'
+import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
 
@@ -22,36 +23,6 @@ const roundToOne = (value: number) => Math.round(value * 10) / 10
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 const addUtcDays = (date: Date, days: number) => new Date(date.getTime() + days * 86_400_000)
-
-const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | null) => {
-  const normalizedType = (type || '').toLowerCase()
-  const hourlyTss =
-    normalizedType.includes('recovery') || normalizedType.includes('easy')
-      ? 30
-      : normalizedType.includes('vo2') || normalizedType.includes('anaerobic')
-        ? 85
-        : normalizedType.includes('threshold') || normalizedType.includes('tempo')
-          ? 70
-          : 50
-  return roundToOne((durationMinutes / 60) * hourlyTss)
-}
-
-/** Only for planned workouts: a completed one without a load counts as 0, as in the app. */
-const resolvePlannedTss = (workout: {
-  tss?: number | null
-  durationSec?: number | null
-  type?: string | null
-}) => {
-  if (typeof workout.tss === 'number' && Number.isFinite(workout.tss)) {
-    return workout.tss
-  }
-
-  if (typeof workout.durationSec === 'number' && workout.durationSec > 0) {
-    return estimateTssFromWorkoutType(workout.durationSec / 60, workout.type)
-  }
-
-  return 0
-}
 
 const buildForecastSummary = ({
   endDate,
@@ -238,7 +209,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
               })
             ).map((workout) => ({
               date: workout.date,
-              tss: resolvePlannedTss(workout)
+              tss: plannedTss(workout)
             }))
           : []
 

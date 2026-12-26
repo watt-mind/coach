@@ -8,7 +8,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      updateMany: vi.fn()
     }
   }
 }))
@@ -44,3 +45,34 @@ describe('dailyCheckinRepository', () => {
     })
   })
 })
+
+it.each(['PROCESSING', 'COMPLETED', 'FAILED'])(
+  'only replaces unchanged questions when %s',
+  async (status) => {
+    const previous = [{ id: 'q', answer: null }]
+    let questions: any = [{ id: 'q', answer: 'YES' }]
+    vi.mocked(prisma.dailyCheckin.updateMany).mockImplementation((async ({ where, data }: any) => {
+      const matches = (condition: any): boolean =>
+        (!condition.OR || condition.OR.some(matches)) &&
+        (!condition.status ||
+          condition.status === status ||
+          condition.status.in?.includes(status)) &&
+        (!condition.questions ||
+          JSON.stringify(condition.questions.equals) === JSON.stringify(questions))
+      if (!matches(where)) return { count: 0 }
+      questions = data.questions
+      return { count: 1 }
+    }) as any)
+    const replace = () =>
+      dailyCheckinRepository.updateIfStatus(
+        'c1',
+        ['PROCESSING', 'FAILED'],
+        { questions: [{ id: 'new' }] },
+        previous
+      )
+    expect(await replace()).toBe(false)
+    expect(questions[0].answer).toBe('YES')
+    questions = previous
+    expect(await replace()).toBe(true)
+  }
+)

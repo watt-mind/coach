@@ -762,9 +762,9 @@ export const GarminService = {
           : null,
         sleepScore: record.overallSleepScore?.value || null,
         spO2: extractGarminSpO2Percentage(record),
-        sleepDeepSecs: record.deepSleepDurationInSeconds || null,
-        sleepRemSecs: record.remSleepInSeconds || null,
-        sleepLightSecs: record.lightSleepDurationInSeconds || null,
+        sleepDeepSecs: record.deepSleepDurationInSeconds ?? null,
+        sleepRemSecs: record.remSleepInSeconds ?? null,
+        sleepLightSecs: record.lightSleepDurationInSeconds ?? null,
         rawJson: record
       }
 

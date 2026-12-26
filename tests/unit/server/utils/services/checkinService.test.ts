@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/repositories/dailyCheckinRepository', () =>
     findById: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    claimRegeneration: vi.fn(),
     updateIfStatus: vi.fn().mockResolvedValue(true)
   }
 }))
@@ -131,6 +132,9 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { getByDate: vi.fn() }
 }))
+vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: { resolveEffectiveWeight: async () => ({ value: 71.5 }) }
+}))
 vi.mock('../../../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: vi.fn().mockResolvedValue({})
 }))
@@ -140,7 +144,9 @@ vi.mock('../../../../../server/utils/training-stress', async (importOriginal) =>
   calculateProjectedPMC: vi.fn().mockReturnValue([])
 }))
 vi.mock('../../../../../server/utils/gemini', () => ({
-  generateStructuredAnalysis: vi.fn().mockResolvedValue({ questions: [] }),
+  generateStructuredAnalysis: vi
+    .fn()
+    .mockResolvedValue({ questions: [{ id: 'q1', text: 'Rested?' }] }),
   buildWorkoutSummary: vi.fn()
 }))
 
@@ -165,7 +171,9 @@ describe('check-in stream context', () => {
       { id: 'ride', date: new Date() }
     ] as any)
     const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      questions: [{ id: 'q1', text: 'Rested?' }]
+    } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
 
     const result = await runGenerateDailyCheckin({
@@ -180,12 +188,40 @@ describe('check-in stream context', () => {
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
+    // Sessions that are done or skipped no longer count towards the projected load.
+    const planned = vi.mocked(prisma.plannedWorkout.findMany).mock.calls.map(([arg]) => arg!.where)
+    expect(planned).toHaveLength(2)
+    for (const where of planned) {
+      expect(where).toMatchObject({
+        completed: { not: true },
+        completionStatus: { not: 'SKIPPED' }
+      })
+    }
     expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
     expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
   })
 })
 
 describe('a second generation request for the same day', () => {
+  it('skips a regeneration when an athlete saved after it was queued', async () => {
+    vi.clearAllMocks()
+    vi.mocked(dailyCheckinRepository.claimRegeneration).mockResolvedValueOnce(null)
+    const expectedUpdatedAt = '2026-03-15T10:00:00.000Z'
+    const result = runGenerateDailyCheckin({
+      userId: 'u123',
+      date: '2026-03-15',
+      checkinId: 'c1',
+      force: true,
+      expectedUpdatedAt
+    })
+    await expect(result).resolves.toMatchObject({ skipped: true, reason: 'SUPERSEDED' })
+    expect(dailyCheckinRepository.claimRegeneration).toHaveBeenCalledWith(
+      'c1',
+      new Date(expectedUpdatedAt)
+    )
+    expect(dailyCheckinRepository.updateIfStatus).not.toHaveBeenCalled()
+  })
+
   it('leaves a completed check-in and its answers alone', async () => {
     vi.clearAllMocks()
     vi.mocked(dailyCheckinRepository.getByDate).mockResolvedValue({
@@ -220,7 +256,9 @@ describe('logged symptoms in the check-in prompt', () => {
     }
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
     vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      questions: [{ id: 'q1', text: 'Rested?' }]
+    } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
     vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([
       {
@@ -265,7 +303,9 @@ describe('logged symptoms in the check-in prompt', () => {
       { timestamp, category: 'FATIGUE', eventType: 'SYMPTOM', severity: 8 }
     ] as any)
     vi.mocked(dailyCheckinRepository.getHistory).mockResolvedValue([])
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      questions: [{ id: 'q1', text: 'Rested?' }]
+    } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
 
     await runGenerateDailyCheckin({
@@ -308,7 +348,9 @@ describe('days in the check-in prompt', () => {
     ] as any)
     vi.mocked(wellnessRepository.getByDate).mockResolvedValue({ readiness: 0 } as any)
     vi.mocked(formatUserDate).mockReturnValue('2026-03-14')
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      questions: [{ id: 'q1', text: 'Rested?' }]
+    } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
 
     await runGenerateDailyCheckin({
@@ -334,5 +376,25 @@ describe('days in the check-in prompt', () => {
     const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
     expect(prompt).toContain('- 2026-03-14: Recovery spin (0 TSS)')
     expect(prompt).toContain('- Readiness Score: 0/10')
+    // The weight the athlete has now, not the one in the profile
+    expect(prompt).toContain('- Weight: 71.5')
   })
+})
+
+it('fails a check-in that came back without questions, so that it can be asked for again', async () => {
+  const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+  vi.mocked(dailyCheckinRepository.updateIfStatus).mockClear()
+  vi.mocked(generateStructuredAnalysis).mockResolvedValueOnce({ questions: [] } as any)
+
+  await expect(
+    runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source: 'auto',
+      date: new Date('2026-03-15')
+    })
+  ).rejects.toThrow('without questions')
+  expect(vi.mocked(dailyCheckinRepository.updateIfStatus).mock.calls.map((c) => c[2])).toEqual([
+    { status: 'FAILED' }
+  ])
 })
