@@ -164,7 +164,22 @@ describe('ingest-yazio empty days', () => {
           product_name: 'Unknown Product',
           unresolved_product: true
         }
-      ]
+      ],
+      rawJson: {
+        summary: { water_intake: 0, meals: {} },
+        items: {
+          products: [
+            {
+              id: 'y1',
+              product_id: 'p1',
+              daytime: 'lunch',
+              amount: 1,
+              product_name: 'Unknown Product',
+              unresolved_product: true
+            }
+          ]
+        }
+      }
     })
     mocks.items.mockResolvedValue({
       products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }]
@@ -174,9 +189,25 @@ describe('ingest-yazio empty days', () => {
     await run()
     expect(mocks.save).not.toHaveBeenCalled()
 
-    mocks.product.mockResolvedValue({ name: 'Rice', nutrients: { 'energy.energy': 320 } })
+    // Other changes of the day do not wait for the lookup
+    mocks.summary.mockResolvedValue({ water_intake: 750, meals: {} })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }],
+      simple_products: [
+        { id: 's1', name: 'Stew', daytime: 'dinner', nutrients: { 'energy.energy': 600 } }
+      ]
+    })
     await run()
     expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save.mock.calls[0]![3]).toMatchObject({
+      waterMl: 750,
+      lunch: [{ unresolved_product: true }],
+      dinner: [{ name: 'Stew' }]
+    })
+
+    mocks.product.mockResolvedValue({ name: 'Rice', nutrients: { 'energy.energy': 320 } })
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(2)
   })
 
   it("takes Yazio's day figures when a new product cannot be looked up", async () => {

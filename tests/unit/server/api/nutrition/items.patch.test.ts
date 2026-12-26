@@ -89,6 +89,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('refuses a day that is not in the calendar', async () => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: '2026-02-29' },
+        body: { action: 'add', mealType: 'breakfast', item: { name: 'Eggs', calories: 100 } }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.create).not.toHaveBeenCalled()
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   describe('cross-meal move (action: update)', () => {
     it('commits the source-meal removal and target-meal addition as a single atomic write', async () => {
       const nutrition = baseNutrition()

@@ -428,8 +428,7 @@ describe('mergeYazioNutritionWithExisting water total', () => {
 
   it('lets a total set by hand win', () => {
     const set = drink(800, { setsHydrationTotal: true })
-    // 800 set plus the meal-linked water of the Yazio lunch
-    expect(merge(3000, [set])).toBe(1200)
+    expect(merge(3000, [set])).toBe(800)
   })
 })
 

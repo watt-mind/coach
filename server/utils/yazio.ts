@@ -8,6 +8,12 @@ import {
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
 import {
+  isImportReplaced,
+  keepIndependentTotals,
+  withoutReplacedFoods
+} from './nutrition/synced-day'
+import {
+  hasAssumedWater,
   isHydrationLikeItem,
   mergeSyncedWaterMl,
   recalculateNutritionTotals
@@ -107,7 +113,7 @@ function hasOwn<T extends string>(value: unknown, key: T): value is Record<T, un
 }
 
 function isLikelyYazioItem(item: any, incomingIdentities: Set<string>): boolean {
-  if (!item || typeof item !== 'object') return false
+  if (!item || typeof item !== 'object' || isImportReplaced(item)) return false
   if (item.source === 'yazio') return true
 
   const identity = getYazioIdentity(item)
@@ -292,10 +298,16 @@ export async function fetchYazioProductDetails(
 }
 
 export function mergeYazioNutritionWithExisting(
-  incomingNutrition: any,
+  syncedNutrition: any,
   existingNutrition: any | null
 ) {
-  if (!existingNutrition) return incomingNutrition
+  if (!existingNutrition) return syncedNutrition
+
+  const incomingNutrition = withoutReplacedFoods(
+    syncedNutrition,
+    existingNutrition,
+    getYazioIdentity
+  )
 
   const incomingIdentities = new Set<string>()
   for (const mealKey of MEAL_KEYS) {
@@ -441,6 +453,15 @@ export function mergeYazioNutritionWithExisting(
     }
   }
 
+  Object.assign(
+    totals,
+    keepIndependentTotals(totals, {
+      stored: existingNutrition,
+      lastSync: lastYazioImport(existingNutrition.rawJson),
+      isSynced: (item) => isLikelyYazioItem(item, incomingIdentities)
+    })
+  )
+
   return {
     ...mergedNutrition,
     calories: roundOptionalInt(totals.calories),
@@ -453,13 +474,21 @@ export function mergeYazioNutritionWithExisting(
   }
 }
 
-// Without any fluid logged, Yazio's total is taken as it is
+function lastYazioImport(rawJson: any) {
+  return rawJson?.summary && Array.isArray(rawJson.items?.products)
+    ? normalizeYazioData(rawJson.summary, rawJson.items, '', '1970-01-01')
+    : null
+}
+
+// Without any fluid or food logged here, Yazio's total is taken as it is
 function mergeWaterMl(
   yazioWaterMl: number | null,
   meals: Record<MealGroupKey, any[] | null>
 ): number | null {
-  const hasFluid = Object.values(meals).some((meal) => meal?.some(isHydrationLikeItem))
-  return hasFluid ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
+  const hasOwnWater = Object.values(meals).some((meal) =>
+    meal?.some((item) => isHydrationLikeItem(item) || hasAssumedWater(item))
+  )
+  return hasOwnWater ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
 }
 
 export function hasStoredYazioData(nutrition: any): boolean {
@@ -541,6 +570,7 @@ export function normalizeYazioData(
     // Add calculated nutrients to the item
     const enrichedItem = {
       ...item,
+      name: (item as any).product_name,
       logged_at: item.date, // Preserve Yazio's original timestamp
       source: 'yazio',
       yazioTimeDerived: true,
@@ -572,6 +602,7 @@ export function normalizeYazioData(
       logged_at: item.date, // Preserve Yazio's original timestamp
       type: item.type,
       daytime: item.daytime,
+      name: item.name,
       product_name: item.name, // Already has the name!
       product_brand: null,
       is_ai_generated: item.is_ai_generated,
@@ -598,13 +629,16 @@ export function normalizeYazioData(
     const nutrients = item.nutrients || item.recipe?.nutrients || null
     const { calories, protein, carbs, fat, fiber, sugar } = extractMacroFields(nutrients)
 
+    const name = item.name || item.recipe_name || item.recipe?.name || item.title || 'Recipe'
+
     const transformedItem = {
       id: item.id,
       date: item.date,
       logged_at: item.date,
       type: item.type || 'recipe_portion',
       daytime: item.daytime,
-      product_name: item.name || item.recipe_name || item.recipe?.name || item.title || 'Recipe',
+      name,
+      product_name: name,
       product_brand: null,
       serving: item.serving ?? null,
       amount: item.amount ?? item.serving_quantity ?? null,

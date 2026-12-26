@@ -3,7 +3,8 @@ import {
   parseQuantity,
   portionFactor,
   portionOf,
-  scaleNutrient
+  scaleNutrient,
+  volumeOfUnit
 } from '../../../shared/food-portion'
 import { normalizeFluidFields } from './totals'
 
@@ -43,7 +44,19 @@ const REPLACED_FIELDS = [
   'quantity',
   'entryType',
   'setsHydrationTotal',
-  'addsToSyncedTotal'
+  'addsToSyncedTotal',
+  // The product of an import. Its identity stays, so that the next sync knows what was replaced.
+  'product_id',
+  'product_name',
+  'product_brand',
+  'product_nutrients',
+  'unresolved_product',
+  'nutrients',
+  'brand',
+  'serving',
+  'serving_quantity',
+  'is_ai_generated',
+  'raw'
 ]
 
 /**
@@ -135,7 +148,15 @@ function applyFields(
     const kept = Object.fromEntries(
       Object.entries(stored).filter(([field]) => !REPLACED_FIELDS.includes(field))
     )
-    return normalizeFluidFields({ calories: 0, protein: 0, carbs: 0, fat: 0, ...kept, ...edit })
+    return normalizeFluidFields({
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      ...kept,
+      ...edit,
+      ...(stored.source === 'fitbit' || stored.source === 'yazio' ? { importReplaced: true } : {})
+    })
   }
 
   const scaled = scaledToAmount(stored, edit)
@@ -157,8 +178,8 @@ function applyFields(
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =
     merged.amount != null &&
-    // Asked about the unit alone, so as a drink: whether this item is one is decided on re-derive
-    normalizeFluidFields({ name: 'water', amount: 1, unit: merged.unit }).fluidMl > 0
+    // Asked about the unit alone: whether this item is a drink is decided on re-derive
+    volumeOfUnit(String(merged.unit || '')) !== null
 
   if (waterChanged) {
     const { fluidMl, waterMl, noFluid, ...rest } = merged

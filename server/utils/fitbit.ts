@@ -2,6 +2,12 @@ import type { Integration } from '@prisma/client'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
 import {
+  isImportReplaced,
+  keepIndependentTotals,
+  withoutReplacedFoods
+} from './nutrition/synced-day'
+import {
+  hasAssumedWater,
   isHydrationLikeItem,
   mergeSyncedWaterMl,
   recalculateNutritionTotals
@@ -935,7 +941,7 @@ function getFitbitIdentity(item: any): string | null {
 }
 
 function isFitbitItem(item: any): boolean {
-  if (!item || typeof item !== 'object') return false
+  if (!item || typeof item !== 'object' || isImportReplaced(item)) return false
   if (item.source === 'fitbit') return true
   if (item.fitbitLogId != null || item.logId != null) return true
   return typeof item.id === 'string' && item.id.startsWith('fitbit:')
@@ -974,10 +980,16 @@ function toScheduledLoggedAt(
 }
 
 export function mergeFitbitNutritionWithExisting(
-  incomingNutrition: any,
+  syncedNutrition: any,
   existingNutrition: any | null
 ): any {
-  if (!existingNutrition) return incomingNutrition
+  if (!existingNutrition) return syncedNutrition
+
+  const incomingNutrition = withoutReplacedFoods(
+    syncedNutrition,
+    existingNutrition,
+    getFitbitIdentity
+  )
 
   const mealKeys = MEAL_KEYS
   const existingFitbitByIdentity = new Map<string, any>()
@@ -1076,10 +1088,19 @@ export function mergeFitbitNutritionWithExisting(
     snacks: mergedMealItems.snacks.length ? mergedMealItems.snacks : null
   }
 
-  return {
+  const merged = {
     ...incomingNutrition,
     ...mergedMeals,
-    ...addOtherItemTotals(incomingNutrition, mergedMeals),
+    ...addOtherItemTotals(incomingNutrition, mergedMeals)
+  }
+  const { foodLog } = existingNutrition.rawJson ?? {}
+  return {
+    ...merged,
+    ...keepIndependentTotals(merged, {
+      stored: existingNutrition,
+      lastSync: foodLog ? normalizeFitbitNutrition(foodLog, null, null, '', '1970-01-01') : null,
+      isSynced: isFitbitItem
+    }),
     ...keepHandLoggedWater(incomingNutrition.waterMl, mergedMeals)
   }
 }
@@ -1117,10 +1138,12 @@ function addOtherItemTotals(incoming: any, meals: Record<MealKey, any[] | null>)
   }
 }
 
-// Without a drink added here, Fitbit's water total is taken as it is
+// Without a drink or food added here, Fitbit's water total is taken as it is
 function keepHandLoggedWater(fitbitWaterMl: number | null, meals: Record<string, any[] | null>) {
   const handLogged = Object.values(meals).some((meal) =>
-    meal?.some((item) => item && !isFitbitItem(item) && isHydrationLikeItem(item))
+    meal?.some(
+      (item) => item && !isFitbitItem(item) && (isHydrationLikeItem(item) || hasAssumedWater(item))
+    )
   )
   return handLogged ? { waterMl: mergeSyncedWaterMl(fitbitWaterMl, meals) } : {}
 }
@@ -1188,6 +1211,11 @@ export function normalizeFitbitNutrition(
   }
 
   const summary = foodLog?.summary || {}
+  const foods = Object.values(mealGroups).flat()
+  const itemTotals = recalculateNutritionTotals(mealGroups)
+  // The figure of the day, or else what the foods add up to where they have it
+  const dayTotal = (key: 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sugar') =>
+    summary[key] ?? (foods.some((food) => food[key] != null) ? itemTotals[key] : null)
   const waterMl = waterLog?.summary?.water ?? null
   const caloriesGoalRaw = foodGoals?.goals?.calories ?? foodLog?.goals?.calories ?? null
   const roundInt = (value: unknown): number | null =>
@@ -1196,12 +1224,12 @@ export function normalizeFitbitNutrition(
   return {
     userId,
     date: dateObj,
-    calories: roundInt(summary.calories),
-    protein: summary.protein ?? null,
-    carbs: summary.carbs ?? null,
-    fat: summary.fat ?? null,
-    fiber: summary.fiber ?? null,
-    sugar: summary.sugar ?? null,
+    calories: roundInt(dayTotal('calories')),
+    protein: dayTotal('protein'),
+    carbs: dayTotal('carbs'),
+    fat: dayTotal('fat'),
+    fiber: dayTotal('fiber'),
+    sugar: dayTotal('sugar'),
     waterMl: roundInt(waterMl),
     caloriesGoal: roundInt(caloriesGoalRaw),
     proteinGoal: null,
