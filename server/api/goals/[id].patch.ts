@@ -11,6 +11,7 @@ import {
   measuresSomethingElse
 } from '../../../shared/goal-current-value'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { sportForRaceType } from '../../../shared/race-types'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
@@ -240,11 +241,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (body.raceTypeEventId && !nextEventIds.includes(body.raceTypeEventId)) {
+  const assertRaceStillLinked = (eventIds: string[]) => {
+    if (!body.raceTypeEventId || eventIds.includes(body.raceTypeEventId)) return
     const message =
       'The race of this goal has changed since you opened it. Reload the page and choose the race type again.'
     throw createError({ statusCode: 409, statusMessage: 'Conflict', message })
   }
+  assertRaceStillLinked(nextEventIds)
 
   const nextGoal = {
     type: body.type ?? existingGoal.type,
@@ -400,30 +403,55 @@ export default defineEventHandler(async (event) => {
       ]
     : []
 
-  try {
-    // Other races can bring another last day: the deadline and the plan follow, as when a race is
-    // linked or moved on its own page. A deadline sent along is the athlete's own.
-    const goal = data.events
-      ? await prisma.$transaction(async (tx) => {
-          await lockUser(tx, userId)
-          await eventRepository.markGoalsChanged(changedLinks, userId, tx)
-          await keepGoalDeadlines(userId, null, () => tx.goal.update({ where: { id }, data }), tx, [
-            id
-          ])
-          const { targetDate, eventDate } = data
-          return tx.goal.update({ where: { id }, data: { targetDate, eventDate } })
-        }, USER_LOCK_TRANSACTION)
-      : await prisma.goal.update({ where: { id }, data })
+  const raceType =
+    (data.type ?? existingGoal.type) === 'EVENT' && !eventData && sportForRaceType(data.eventType)
+      ? data.eventType
+      : null
 
-    if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {
-      await applyGoalRaceType({
-        userId,
-        raceType: data.eventType,
-        isChosen: body.raceTypeChosen,
-        linkedEventIds: nextEventIds,
-        eventId: body.raceTypeEventId ?? eventId
-      })
-    }
+  try {
+    let publishRace: (() => Promise<unknown>) | undefined
+    const goal =
+      data.events || raceType
+        ? await prisma.$transaction(async (tx) => {
+            await lockUser(tx, userId)
+            if (raceType) {
+              let raceIds = nextEventIds
+              if (!requestedEventIds) {
+                // Another request may have relinked the goal since it was read.
+                const current = await tx.goal.findUnique({
+                  where: { id },
+                  select: { events: { where: { userId }, select: { id: true } } }
+                })
+                raceIds = current?.events.map((e) => e.id) ?? []
+                assertRaceStillLinked(raceIds)
+              }
+              // Before the goal writes: it locks the workout of the race ahead of the race.
+              publishRace = await applyGoalRaceType({
+                userId,
+                raceType,
+                isChosen: body.raceTypeChosen,
+                linkedEventIds: raceIds,
+                eventId: body.raceTypeEventId ?? eventId,
+                tx
+              })
+            }
+            if (!data.events) return tx.goal.update({ where: { id }, data })
+
+            // Other races can bring another last day: the deadline and the plan follow, as when a
+            // race is linked or moved on its own page. A deadline sent along is the athlete's own.
+            await eventRepository.markGoalsChanged(changedLinks, userId, tx)
+            await keepGoalDeadlines(
+              userId,
+              null,
+              () => tx.goal.update({ where: { id }, data }),
+              tx,
+              [id]
+            )
+            const { targetDate, eventDate } = data
+            return tx.goal.update({ where: { id }, data: { targetDate, eventDate } })
+          }, USER_LOCK_TRANSACTION)
+        : await prisma.goal.update({ where: { id }, data })
+    await publishRace?.()
 
     return {
       success: true,
