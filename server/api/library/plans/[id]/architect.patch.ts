@@ -449,7 +449,8 @@ export default defineEventHandler(async (event) => {
                     profiles,
                     woData.type || ''
                   ),
-                  preservePlannedDuration: woData.durationSec
+                  preservePlannedDuration: woData.durationSec,
+                  workoutType: woData.type
                 })
               : null
             // An explicit null clears the saved prescription; an omitted structure keeps it

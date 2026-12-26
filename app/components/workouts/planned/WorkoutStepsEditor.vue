@@ -16,11 +16,7 @@
           <USelect
             :aria-label="t('steps_editing')"
             :model-value="activeMetric"
-            :items="[
-              { label: t('steps_metric_power_ftp'), value: 'power' },
-              { label: t('steps_metric_hr_lthr'), value: 'hr' },
-              { label: t('steps_metric_pace_threshold'), value: 'pace' }
-            ]"
+            :items="metricOptions"
             size="xs"
             class="w-36"
             @update:model-value="requestMetricChange"
@@ -185,6 +181,7 @@
   import { estimateDistanceStepSeconds, markImportedLengths } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
   import { expandWallRests } from '#shared/planned-wall-rests'
+  import { getSupportLevel, normalizeWorkoutSport } from '#shared/workout-support-matrix'
 
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
@@ -215,8 +212,30 @@
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
 
+  const METRICS = [
+    { value: 'power', target: 'power', label: 'steps_metric_power_ftp' },
+    { value: 'hr', target: 'heartRate', label: 'steps_metric_hr_lthr' },
+    { value: 'pace', target: 'pace', label: 'steps_metric_pace_threshold' }
+  ] as const
+  /** Whether steps of this sport can have the metric as a target, such as no power on a swim. */
+  const isSupportedMetric = ({ target }: (typeof METRICS)[number]) =>
+    getSupportLevel(normalizeWorkoutSport(props.workoutType), target, 'editor') !== 'rejected'
+  const supportedMetrics = METRICS.filter(isSupportedMetric).map(({ value }) => value)
+  const supportedPreference = () =>
+    props.preference && supportedMetrics.includes(props.preference) ? props.preference : null
+
   const activeMetric = ref<'power' | 'hr' | 'pace'>(
-    chosenMetric(props.steps) || props.preference || detectBestMetric(props.steps)
+    chosenMetric(props.steps) ||
+      supportedPreference() ||
+      detectBestMetric(props.steps) ||
+      (['power', 'pace', 'hr'] as const).find((metric) => supportedMetrics.includes(metric)) ||
+      'power'
+  )
+  // The metric of the stored targets stays in the list, also where the sport does not support it.
+  const metricOptions = computed(() =>
+    METRICS.filter(
+      ({ value }) => supportedMetrics.includes(value) || value === activeMetric.value
+    ).map(({ value, label }) => ({ value, label: t.value(label) }))
   )
   const targetPolicyChangeNotice = ref('')
   const showMetricConfirm = ref(false)
@@ -337,7 +356,7 @@
     return found.size === 1 ? [...found][0]! : null
   }
 
-  function detectBestMetric(steps: any[]): 'power' | 'hr' | 'pace' {
+  function detectBestMetric(steps: any[]): 'power' | 'hr' | 'pace' | null {
     for (const step of steps) {
       if (step.heartRate) return 'hr'
       if (step.power) return 'power'
@@ -347,7 +366,7 @@
         if (nested) return nested
       }
     }
-    return 'power'
+    return null
   }
 
   const durationFactor = ref(1)
@@ -494,7 +513,8 @@
   // Re-initialize steps when external preference changes
   watch(
     () => props.preference,
-    (newPref) => {
+    () => {
+      const newPref = supportedPreference()
       if (newPref && newPref !== activeMetric.value) applyMetricChange(newPref, '')
     }
   )

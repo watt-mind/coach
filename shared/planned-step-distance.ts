@@ -206,6 +206,24 @@ export function splitPaceTarget(step: any) {
   }
 }
 
+/** The CSS percentage of a swim step as its pace target, or null when it has a pace or split. */
+export function cssPaceTarget(step: any, thresholdPace?: number | null) {
+  if (step?.steps?.length || hasPaceValue(step?.pace) || splitSpeeds(step?.targetSplit)) return null
+  const css = Number(step?.cssPercent)
+  const threshold = Number(thresholdPace)
+  if (!(css > 0 && threshold > 0)) return null
+  const share = css > 3 ? css / 100 : css
+  const speed = share * threshold
+  return {
+    metric: 'pace' as const,
+    kind: 'relative' as const,
+    relativeToThreshold: { min: share, max: share },
+    rangeMps: { min: speed, max: speed },
+    range: { start: speed, end: speed },
+    units: 'm/s'
+  }
+}
+
 /** Whether the pace of a step says the same as its written split; null when one of them is missing. */
 export function matchesSplit(step: any): boolean | null {
   const split = splitSpeeds(step?.targetSplit)
@@ -217,8 +235,9 @@ export function matchesSplit(step: any): boolean | null {
 }
 
 /**
- * Speed that the pace target or the split of a swim step says, or null when it has neither. A pace
- * known in m/s goes before the split, and the split before a share of the threshold pace.
+ * Speed that the pace target, the split or the CSS percentage of a swim step says, or null when it
+ * has none. A pace known in m/s goes before the split, and the split before a share of the
+ * threshold pace.
  */
 function swimTargetSpeedMps(
   step: any,
@@ -237,7 +256,8 @@ function swimTargetSpeedMps(
       .toLowerCase()
     if (value !== null && ['', 'pace'].includes(units) && value >= 0.2 && value <= 3) return value
   }
-  return split ? (split.min + split.max) / 2 : null
+  if (split) return (split.min + split.max) / 2
+  return cssPaceTarget(step, refs.thresholdPace)?.rangeMps.min ?? null
 }
 
 type EstimateContext = {

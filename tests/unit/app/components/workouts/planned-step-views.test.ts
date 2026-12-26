@@ -291,6 +291,15 @@ describe('the pace of a swim step', () => {
     expect(text.match(/2:00/g)).toHaveLength(1)
   })
 
+  it('is that of its CSS percentage, with the stroke and the equipment', async () => {
+    const step = { cssPercent: 1, stroke: 'Back', equipment: ['Fins'] }
+    const text = await show(step, { thresholdPace: 1 })
+    expect(text).toContain('1:40/100m')
+    expect(text).toContain('Back, Fins')
+    expect(text).not.toContain('view_steady')
+    expect(await show(step, {})).toContain('100% CSS')
+  })
+
   it('leaves a step without one as steady', async () => {
     expect(await show({})).toContain('view_steady')
   })
@@ -422,4 +431,60 @@ describe('a steady target range in the editor', () => {
     state.handleIntensityStartChange()
     expect(last(wrapper).power.range).toEqual({ start: 0.75, end: 0.8 })
   })
+})
+
+describe('the metric of the step editor', () => {
+  const open = async (workoutType: string, steps: any[], props: any = {}) =>
+    (await mount(WorkoutStepsEditor, { steps, workoutType, ...props })).state
+  const metricsOf = (state: any) => state.metricOptions.map(({ value }: any) => value)
+
+  it('is never power on a swim without targets', async () => {
+    const steps = [{ type: 'Active', name: 'Easy', distance: 400 }]
+    const state = await open('Swim', steps, { preference: 'power', sportSettings })
+    expect(state.activeMetric).toBe('pace')
+    expect(metricsOf(state)).toEqual(['hr', 'pace'])
+    state.addStep()
+    expect(state.editedSteps[1]).toMatchObject({ primaryTarget: 'pace' })
+    expect(state.editedSteps[1]).not.toHaveProperty('power')
+  })
+
+  it('adds an open step without a threshold pace', async () => {
+    const state = await open('Swim', [{ type: 'Active', distance: 400 }])
+    state.addStep()
+    for (const key of ['power', 'pace', 'primaryTarget']) {
+      expect(state.editedSteps[1]).not.toHaveProperty(key)
+    }
+  })
+
+  it('is found behind a set without targets', async () => {
+    const heartRate = { value: 1, units: 'LTHR' }
+    const steps = [
+      { reps: 2, steps: [{ distance: 50 }] },
+      { distance: 50, heartRate }
+    ]
+    expect((await open('Swim', steps)).activeMetric).toBe('hr')
+  })
+
+  it('can be any for a run, and power where it is stored', async () => {
+    const power = { value: 0.7, units: '%' }
+    const steps = [{ durationSeconds: 60, power, primaryTarget: 'power' }]
+    expect(metricsOf(await open('Run', steps))).toEqual(['power', 'hr', 'pace'])
+    expect(metricsOf(await open('Swim', steps))).toEqual(['power', 'hr', 'pace'])
+  })
+})
+
+it('names every zone of a pace target in the run chart', async () => {
+  const paceZones = [
+    { min: 1.8, max: 2.5 },
+    { min: 2.5, max: 3 },
+    { min: 3, max: 3.5 }
+  ]
+  const label = async (min: number, max: number) => {
+    const pace = { rangeMps: { min, max }, range: { start: min, end: max }, units: 'm/s' }
+    const steps = [{ type: 'Active', durationSeconds: 600, pace }]
+    const { state } = await runChart(steps, { ...sportSettings, paceZones })
+    return state.getPaceLabel(state.normalizedSteps[0])
+  }
+  expect(await label(2.5, 3.5)).toBe('Z2-3 chart_pace')
+  expect(await label(2.5, 3)).toBe('Z2 chart_pace')
 })

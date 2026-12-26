@@ -3,6 +3,7 @@
  * infers pace units from numeric magnitude.
  */
 import { heartRateShareOfThreshold } from './heart-rate-units'
+import { powerZoneTargetWatts, zoneTargetBounds } from './step-zone-targets'
 import { paceToMps, type ZoneProfileSnapshot } from './structured-workout-contract'
 
 export type ChartMetric = 'power' | 'hr' | 'pace'
@@ -50,26 +51,6 @@ export function resolvePaceZoneBounds(
   return { start: zone.min, end: zone.max }
 }
 
-export function resolveHrZoneBounds(
-  zoneIndex: number,
-  snapshot?: ZoneProfileSnapshot
-): { start: number; end: number } | null {
-  const index = Math.max(1, Math.round(zoneIndex))
-  const zone = snapshot?.heartRate?.ranges?.[index - 1]
-  if (!zone || !Number.isFinite(zone.min) || !Number.isFinite(zone.max)) return null
-  return { start: zone.min, end: zone.max }
-}
-
-export function resolvePowerZoneBounds(
-  zoneIndex: number,
-  snapshot?: ZoneProfileSnapshot
-): { start: number; end: number } | null {
-  const index = Math.max(1, Math.round(zoneIndex))
-  const zone = snapshot?.power?.ranges?.[index - 1]
-  if (!zone || !Number.isFinite(zone.min) || !Number.isFinite(zone.max)) return null
-  return { start: zone.min, end: zone.max }
-}
-
 /** Relative intensity (0–1.5) for chart bars; 0 when target is unresolved. */
 export function resolveStepChartIntensity(
   step: any,
@@ -96,9 +77,9 @@ export function resolveStepChartIntensity(
     if (isUnresolvedTarget(hr)) return 0
     const units = String(hr?.units || '').toLowerCase()
     if (units.includes('zone')) {
-      const bounds = resolveHrZoneBounds(Number(hr.value), snapshot)
+      const bounds = zoneTargetBounds(hr, snapshot?.heartRate?.ranges)
       const lthr = Number(refs.lthr || 0)
-      if (bounds && lthr > 0) return (bounds.start + bounds.end) / 2 / lthr
+      if (bounds && lthr > 0) return (bounds.low + bounds.high) / 2 / lthr
       return 0
     }
     const mid = finiteMidpoint(hr?.value, hr?.range)
@@ -114,9 +95,9 @@ export function resolveStepChartIntensity(
   if (isUnresolvedTarget(power)) return 0
   const units = String(power?.units || '').toLowerCase()
   if (units.includes('zone')) {
-    const bounds = resolvePowerZoneBounds(Number(power.value), snapshot)
+    const bounds = powerZoneTargetWatts(power, snapshot?.power?.ranges)
     const ftp = Number(refs.ftp || 0)
-    if (bounds && ftp > 0) return (bounds.start + bounds.end) / 2 / ftp
+    if (bounds && ftp > 0) return (bounds.low + bounds.high) / 2 / ftp
     return 0
   }
   const mid = finiteMidpoint(power?.value, power?.range)
@@ -126,6 +107,14 @@ export function resolveStepChartIntensity(
     return ftp > 0 ? mid / ftp : 0
   }
   return mid > 3 ? mid / 100 : mid
+}
+
+/** "Z2", or "Z2-3" for a target across zones. */
+function zoneLabel(target: any): string {
+  const [low, high] = [target.range?.start ?? target.value, target.range?.end ?? target.value]
+    .map((zone) => Math.round(Number(zone)))
+    .sort((a, b) => a - b)
+  return low === high ? `Z${low}` : `Z${low}-${high}`
 }
 
 export function formatStepTargetLabel(
@@ -148,14 +137,14 @@ export function formatStepTargetLabel(
     const hr = step?.heartRate
     if (isUnresolvedTarget(hr)) return 'Unresolved HR'
     const units = String(hr?.units || '').toLowerCase()
-    if (units.includes('zone')) return `Z${Math.round(Number(hr.value))}`
+    if (units.includes('zone')) return zoneLabel(hr)
     const mid = finiteMidpoint(hr?.value, hr?.range)
     return mid !== null ? `${Math.round(mid)}% LTHR` : 'Unresolved HR'
   }
   const power = step?.power
   if (isUnresolvedTarget(power)) return 'Unresolved power'
   const units = String(power?.units || '').toLowerCase()
-  if (units.includes('zone')) return `Z${Math.round(Number(power.value))}`
+  if (units.includes('zone')) return zoneLabel(power)
   const mid = finiteMidpoint(power?.value, power?.range)
   return mid !== null ? `${Math.round(mid > 3 ? mid : mid * 100)}% FTP` : 'Unresolved power'
 }

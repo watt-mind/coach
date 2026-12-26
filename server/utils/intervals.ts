@@ -13,6 +13,9 @@ import {
   createZoneProfileSnapshot,
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
+import { getTargetMidpoint } from '../../shared/planned-step-distance'
+import { paceToMps } from '../../shared/pace-units'
+import { zoneTargetBounds } from '../../shared/step-zone-targets'
 import {
   getSwimStructureStats,
   normalizeSwimStructure,
@@ -1348,7 +1351,27 @@ export function cleanIntervalsDescription(description: string): string {
   return cleanDesc
 }
 
-function normalizeWorkoutSteps(steps: any[]): any[] {
+/** A pace target as a share of the threshold pace; null when that is not known. */
+function paceShareOfThreshold(pace: any, profile?: ZoneProfileSnapshot['pace']): number | null {
+  const units = String(pace?.units || '')
+    .trim()
+    .toLowerCase()
+  const value = getTargetMidpoint(pace)
+  if (value === null) return null
+  if (units === 'pace' || units.includes('%')) return value > 3 ? value / 100 : value
+  const bounds = units.includes('zone') ? zoneTargetBounds(pace, profile?.ranges) : null
+  const speed = bounds ? (bounds.low + bounds.high) / 2 : paceToMps(value, units)
+  return speed && profile?.thresholdMps ? speed / profile.thresholdMps : null
+}
+
+/** Whether a step with only a pace target is a rest: its text says so, or the pace is very slow. */
+function isPacedRest(step: any, profile?: ZoneProfileSnapshot['pace']): boolean {
+  if (/\b(rest|recover(y|ies)?)\b/i.test(`${step.name || ''} ${step.intensity || ''}`)) return true
+  const share = paceShareOfThreshold(step.pace, profile)
+  return share !== null && share < 0.6
+}
+
+function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['pace']): any[] {
   if (!Array.isArray(steps)) return []
 
   return steps.map((step: any) => {
@@ -1440,7 +1463,7 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
 
     // 1. Recurse for nested steps (repeats)
     if (step.steps && Array.isArray(step.steps)) {
-      step.steps = normalizeWorkoutSteps(step.steps)
+      step.steps = normalizeWorkoutSteps(step.steps, paceProfile)
     }
 
     // Map legacy/short field names
@@ -1566,7 +1589,7 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         step.type = 'Cooldown'
       } else {
         // Heuristic: Low intensity (< 60%) is likely Rest/Recovery
-        // Check power first, then HR
+        // Check power first, then HR, then pace
         let intensity = 0
 
         if (step.power?.value) intensity = step.power.value
@@ -1578,6 +1601,8 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         // If we have nested steps, assume it's Active (container) unless explicitly Rest
         if (step.steps && step.steps.length > 0) {
           step.type = 'Active'
+        } else if (!intensity && Number(getTargetMidpoint(step.pace)) > 0) {
+          step.type = isPacedRest(step, paceProfile) ? 'Rest' : 'Active'
         } else {
           step.type = intensity < 0.6 ? 'Rest' : 'Active'
         }
@@ -1613,7 +1638,10 @@ export function normalizeIntervalsPlannedWorkout(
 
   // Normalize steps recursively
   if (structuredWorkout && Array.isArray(structuredWorkout.steps)) {
-    structuredWorkout.steps = normalizeWorkoutSteps(structuredWorkout.steps)
+    structuredWorkout.steps = normalizeWorkoutSteps(
+      structuredWorkout.steps,
+      zoneProfileSnapshot?.pace
+    )
   }
   if (event.type === 'Swim' && structuredWorkout) {
     normalizeSwimStructure(structuredWorkout)
