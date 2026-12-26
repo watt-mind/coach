@@ -5,6 +5,8 @@ import { it, expect, vi } from 'vitest'
 import Single from '../../../../app/pages/training-plans/[slug].vue'
 import Nested from '../../../../app/pages/training-plans/[sport]/[slug].vue'
 import Detail from '../../../../app/components/plans/PublicPlanDetailPage.vue'
+
+import { buildPublicPlanPath } from '../../../../shared/public-plans'
 const state = vi.hoisted(() => ({ route: null as any, url: null as any }))
 mockNuxtImport('useRoute', () => () => state.route)
 mockNuxtImport('useFetch', () => (url: any) => {
@@ -29,4 +31,9 @@ it('refetches the new detail URL', async () => {
   state.route.params.slug = 'second'
   await w.vm.$nextTick()
   expect(toValue(state.url)).toBe('/api/public/plans/second')
+})
+it('routes a legacy plan away from the subtype catalog', () => {
+  expect(buildPublicPlanPath({ primarySport: 'RUNNING', slug: 'marathon' })).toBe(
+    '/training-plans/marathon'
+  )
 })
