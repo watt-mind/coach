@@ -254,6 +254,55 @@ describe('analysis emails that must not be sent', () => {
     )
   })
 
+  it('skips workout insight and threshold emails when the user is deactivated', async () => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueWorkoutInsightEmail, queueThresholdUpdateEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'UTC',
+      deactivatedAt: new Date('2026-01-01T00:00:00Z')
+    } as any)
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce({
+      workoutAnalysis: true
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'ride',
+      userId: 'user',
+      type: 'Ride',
+      date: new Date(),
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await expect(
+      queueWorkoutInsightEmail({ workoutId: 'ride', triggerType: 'on-analysis-ready' })
+    ).resolves.toEqual({ queued: false, reason: 'user_deactivated' })
+
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ title: 'Threshold Ride' } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      name: 'Athlete',
+      deactivatedAt: new Date('2026-01-01T00:00:00Z')
+    } as any)
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce({
+      thresholdUpdates: true
+    } as any)
+
+    await expect(
+      queueThresholdUpdateEmail({
+        userId: 'user',
+        workoutId: 'ride',
+        metric: 'FTP',
+        oldValue: 250,
+        newValue: 265,
+        unit: 'W',
+        peakValue: 265
+      })
+    ).resolves.toEqual({ queued: false, reason: 'user_deactivated' })
+  })
+
   async function expectSkipped(
     triggerType: 'on-analysis-ready' | 'on-adherence-ready',
     overrides: object,
