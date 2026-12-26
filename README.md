@@ -77,7 +77,6 @@ Coach Watts connects with your favorite endurance and wellness platforms:
 | **Polar**         | Training Sessions, Wellness, Recovery              |
 | **Yazio**         | Nutrition Logs, Macros, Hydration                  |
 | **Hevy**          | Strength Training, Exercises, Sets & Reps          |
-| **Fitbit**        | Steps, Sleep, Activity, Heart Rate                 |
 | **Rouvy**         | Indoor Cycling Workouts                            |
 | **Ultrahuman**    | CGM Data, Glucose Monitoring                       |
 | **Telegram**      | AI Coaching via Chat, Notifications                |

@@ -1,35 +1,16 @@
 ---
 title: Fitbit Integration
-description: Sync your Fitbit activities, steps, and sleep data with Coach Watts.
+description: Why Fitbit can no longer be connected to Coach Watts, and what happens to your data.
 ---
 
-[Fitbit](https://www.fitbit.com) provides a wide range of wearables for tracking your daily activity, heart rate, and sleep. Connecting Fitbit to Coach Watts ensures your general activity and recovery metrics are accounted for in your AI coaching.
+Fitbit can no longer be connected to Coach Watts. Google [turned off the Fitbit connection](https://developers.google.com/health/about) that apps like ours used on November 2, 2026.
 
-## Setup Guide
+## If You Had Connected Fitbit
 
-1. Go to **Settings → Apps** on the Dashboard.
-2. Click **Connect with Fitbit**.
-3. Log in to your Fitbit account and authorize the requested permissions.
+- **Your data stays.** Sleep, heart rate, weight, and food that synced before are still in your account.
+- **No new data arrives.** You can remove the connection under **Settings → Apps**. This does not delete any data.
 
-## What Syncs?
+## What You Can Use Instead
 
-- **Activities**: Walking, running, and other recorded exercises.
-- **Daily Steps**: Overall physical activity outside of structured workouts.
-- **Sleep**: Sleep duration and stages (if supported by your device).
-- **Heart Rate**: 24/7 resting heart rate trends.
-
-::alert{type="info"}
-Note: Fitbit data syncs periodically throughout the day as your device syncs with the Fitbit app.
-::
-
-## Troubleshooting
-
-### Sleep data missing
-
-- Confirm your Fitbit model supports sleep tracking
-- Sync your device with the Fitbit app first, then click **Sync** in Coach Watts
-
-### Activities not appearing
-
-- Structured workouts must be recorded and saved in the Fitbit app
-- Daily step counts sync separately from formal activities
+- Connect another source of sleep and recovery data, such as [Garmin](/documentation/athletes/integrations/garmin), [Oura](/documentation/athletes/integrations/oura), or [Polar](/documentation/athletes/integrations/polar).
+- Enter sleep, weight, and how you feel by hand on the **Wellness** page.

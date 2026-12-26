@@ -17,7 +17,6 @@ const INITIAL_INGEST_WINDOWS: Record<string, number> = {
   whoop: FIRST_IMPORT_DAYS.whoop!,
   withings: FIRST_IMPORT_DAYS.withings!,
   rouvy: FIRST_IMPORT_DAYS.rouvy!,
-  fitbit: 7,
   ultrahuman: 7,
   yazio: 5
 }

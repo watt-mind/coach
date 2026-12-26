@@ -24,7 +24,7 @@ describe('isIntegrationConnected', () => {
 })
 
 describe('getRateLimitedIntegrations', () => {
-  it('returns every rate limited provider, not only Fitbit', () => {
+  it('returns every rate limited provider except the ended Fitbit connection', () => {
     const integrations = [
       { provider: 'withings', syncStatus: 'RATE_LIMITED' },
       { provider: 'strava', syncStatus: 'SUCCESS' },
@@ -32,8 +32,7 @@ describe('getRateLimitedIntegrations', () => {
     ]
 
     expect(getRateLimitedIntegrations(integrations).map((entry) => entry.provider)).toEqual([
-      'withings',
-      'fitbit'
+      'withings'
     ])
     expect(getRateLimitedIntegrations(undefined)).toEqual([])
   })
