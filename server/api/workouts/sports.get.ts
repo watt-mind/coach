@@ -1,4 +1,4 @@
-import { defineEventHandler, createError } from 'h3'
+import { defineEventHandler, createError, getQuery } from 'h3'
 import { prisma } from '../../utils/db'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { requireAuth } from '../../utils/auth-guard'
@@ -13,6 +13,15 @@ export default defineEventHandler(async (event) => {
       statusCode: 401,
       statusMessage: 'Unauthorized'
     })
+  }
+
+  if (getQuery(event).history === 'all') {
+    const sports = await prisma.workout.groupBy({
+      by: ['type'],
+      where: { userId, isDuplicate: false, type: { not: null } },
+      orderBy: { type: 'asc' }
+    })
+    return sports.map((s) => s.type)
   }
 
   // Only show sports from the last 90 days to keep it relevant
