@@ -96,30 +96,52 @@ export const useUserStore = defineStore('user', () => {
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
+  function restoreFailedKeys(
+    current: Record<string, any>,
+    previous: Record<string, any>,
+    optimistic: Record<string, any>,
+    patch: Record<string, any>
+  ) {
+    for (const key of Object.keys(patch)) {
+      if (current[key] !== optimistic[key]) continue
+      if (Object.hasOwn(previous, key)) current[key] = previous[key]
+      else Reflect.deleteProperty(current, key)
+    }
+  }
+
   // Update dashboard settings
   async function updateDashboardSettings(settings: any) {
     if (!user.value) return
 
-    const previousDashboardSettings = cloneSerializable(user.value.dashboardSettings || {})
+    const owner = user.value
+    const previous = owner.dashboardSettings || {}
     const serializableSettings = cloneSerializable(settings)
 
     // Optimistic update
-    if (!user.value.dashboardSettings) {
-      user.value.dashboardSettings = {}
-    }
-
-    user.value.dashboardSettings = mergeDashboardSettings(
-      user.value.dashboardSettings,
-      serializableSettings
-    )
-
+    owner.dashboardSettings = mergeDashboardSettings(previous, serializableSettings)
+    const optimistic = owner.dashboardSettings
     try {
       await ($fetch as any)('/api/user/settings', {
         method: 'PATCH',
         body: { dashboardSettings: serializableSettings }
       })
     } catch (error) {
-      user.value.dashboardSettings = previousDashboardSettings
+      const current = owner.dashboardSettings
+      if (current && owner === user.value) {
+        if (
+          serializableSettings.fitnessCharts &&
+          current.fitnessCharts &&
+          current.fitnessCharts !== optimistic.fitnessCharts
+        ) {
+          restoreFailedKeys(
+            current.fitnessCharts,
+            previous.fitnessCharts || {},
+            optimistic.fitnessCharts,
+            serializableSettings.fitnessCharts
+          )
+        }
+        restoreFailedKeys(current, previous, optimistic, serializableSettings)
+      }
       console.error('Failed to update settings:', error)
       toast.add({
         title: t('store_save_failed'),

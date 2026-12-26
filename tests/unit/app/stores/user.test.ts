@@ -21,6 +21,51 @@ describe('useUserStore Pinia Store', () => {
     vi.stubGlobal('$fetch', vi.fn())
   })
 
+  it('preserves later map saves when an earlier request fails', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { mapLayoutMode: 'default' } } as any
+    let fail!: (error: Error) => void
+    vi.stubGlobal(
+      '$fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise((_, reject) => {
+            fail = reject
+          })
+        )
+        .mockResolvedValue({})
+    )
+    const first = store.updateDashboardSettings({ mapSelectedStreams: ['hr'] })
+    await store.updateDashboardSettings({ mapLayoutMode: 'chart-focus' })
+    fail(new Error('offline'))
+    await expect(first).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings).toEqual({ mapLayoutMode: 'chart-focus' })
+  })
+  it('rolls back only the failed fitness chart after another chart saves', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { fitnessCharts: { sleep: { max: 7 } } } } as any
+    let fail!: (error: Error) => void
+    vi.stubGlobal(
+      '$fetch',
+      vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise((_, reject) => {
+            fail = reject
+          })
+        )
+        .mockResolvedValue({})
+    )
+    const first = store.updateDashboardSettings({ fitnessCharts: { sleep: { max: 8 } } })
+    await store.updateDashboardSettings({ fitnessCharts: { hr: { max: 190 } } })
+    fail(new Error('offline'))
+    await expect(first).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings.fitnessCharts).toEqual({
+      sleep: { max: 7 },
+      hr: { max: 190 }
+    })
+  })
   it('initializes with default empty state', () => {
     const store = useUserStore()
     expect(store.user).toBeNull()
