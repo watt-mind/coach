@@ -10,6 +10,34 @@ import {
   buildWorkoutAnalysisFactsV2
 } from '../../utils/workout-analysis-facts'
 
+defineRouteMeta({
+  openAPI: {
+    tags: ['Workouts'],
+    summary: 'Get workout details',
+    description: 'Returns the full details for a specific workout.',
+    inputSchema: [
+      {
+        name: 'id',
+        in: 'path',
+        required: true,
+        schema: { type: 'string' }
+      }
+    ],
+    responses: {
+      200: {
+        description: 'Success',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/Workout' }
+          }
+        }
+      },
+      404: { description: 'Workout not found' },
+      401: { description: 'Unauthorized' }
+    }
+  }
+})
+
 const OAUTH_APP_SELECT = {
   id: true,
   name: true,
@@ -94,34 +122,6 @@ const WORKOUT_DETAIL_INCLUDE = {
     }
   }
 } as const
-
-defineRouteMeta({
-  openAPI: {
-    tags: ['Workouts'],
-    summary: 'Get workout details',
-    description: 'Returns the full details for a specific workout.',
-    inputSchema: [
-      {
-        name: 'id',
-        in: 'path',
-        required: true,
-        schema: { type: 'string' }
-      }
-    ],
-    responses: {
-      200: {
-        description: 'Success',
-        content: {
-          'application/json': {
-            schema: { $ref: '#/components/schemas/Workout' }
-          }
-        }
-      },
-      404: { description: 'Workout not found' },
-      401: { description: 'Unauthorized' }
-    }
-  }
-})
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:read'])
