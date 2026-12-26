@@ -27,7 +27,6 @@
   "athletes_no_group": "В этой группе пока нет спортсменов.",
   "athletes_pending_invites_title": "Ожидающие приглашения",
   "athletes_pending_invites_desc": "Управляйте личными приглашениями и общими ссылками в одном месте.",
-  "athlete_detail_message": "Спросить ИИ",
   "athlete_detail_act_as": "Действовать от имени",
   "athlete_detail_remove": "Удалить спортсмена",
   "athlete_detail_error_title": "Ошибка загрузки спортсмена",
@@ -516,6 +515,5 @@
   "athlete_card_days_to": "До {title}: {count} дн.",
   "athlete_card_not_yours": "Не ваш спортсмен",
   "athlete_card_analyze": "Анализ спортсмена",
-  "athlete_card_ask_ai": "Спросить ИИ о спортсмене",
   "athlete_card_fitness_tooltip": "Тренированность: {value} CTL"
 }

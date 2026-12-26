@@ -27,7 +27,6 @@
   "athletes_no_group": "No athletes assigned to this group yet.",
   "athletes_pending_invites_title": "Pending invitations",
   "athletes_pending_invites_desc": "Manage private email invites and public share links from one place.",
-  "athlete_detail_message": "Ask AI",
   "athlete_detail_act_as": "Act as",
   "athlete_detail_remove": "Remove athlete",
   "athlete_detail_error_title": "Error loading athlete",
@@ -516,6 +515,5 @@
   "athlete_card_days_to": "{count} days to {title}",
   "athlete_card_not_yours": "Not your athlete",
   "athlete_card_analyze": "Analyze athlete",
-  "athlete_card_ask_ai": "Ask AI about athlete",
   "athlete_card_fitness_tooltip": "Fitness: {value} CTL"
 }

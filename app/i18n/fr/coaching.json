@@ -27,7 +27,6 @@
   "athletes_no_group": "Aucun athlète dans ce groupe pour l'instant.",
   "athletes_pending_invites_title": "Invitations en attente",
   "athletes_pending_invites_desc": "Gérez au même endroit les invitations par e-mail et les liens publics.",
-  "athlete_detail_message": "Demander à l'IA",
   "athlete_detail_act_as": "Agir en tant que",
   "athlete_detail_remove": "Retirer l'athlète",
   "athlete_detail_error_title": "Erreur de chargement de l'athlète",
@@ -516,6 +515,5 @@
   "athlete_card_days_to": "J-{count} : {title}",
   "athlete_card_not_yours": "Pas votre athlète",
   "athlete_card_analyze": "Analyser l'athlète",
-  "athlete_card_ask_ai": "Interroger l'IA sur l'athlète",
   "athlete_card_fitness_tooltip": "Condition : {value} CTL"
 }

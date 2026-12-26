@@ -187,7 +187,6 @@
                   :key="rel.id"
                   :athlete="rel.athlete"
                   @view="viewAthlete"
-                  @message="messageAthlete"
                   @act-as="actAsAthlete"
                 >
                   <template v-if="canManageMembers && rel.athlete?.id" #actions>
@@ -887,7 +886,6 @@
   const router = useRouter()
   const toast = useToast()
   const coachingStore = useCoachingStore()
-  const { messageAthlete } = useCoachingMessageAthlete()
   const currentUserId = computed(() => useUserStore().user?.id)
 
   const team = ref<any>(null)

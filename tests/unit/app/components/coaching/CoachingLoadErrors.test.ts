@@ -20,7 +20,6 @@ mockNuxtImport('useRoute', () => () => ({ params: { id: 'team-1' }, query: {} })
 mockNuxtImport('useUserStore', () => () => ({ user: { id: 'coach-1' } }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({ formatRelative: () => '', formatDate: () => '' }))
-mockNuxtImport('useCoachingMessageAthlete', () => () => ({ messageAthlete: vi.fn() }))
 
 const slots = (names: string[]) =>
   defineComponent({ template: names.map((name) => `<slot name="${name}" />`).join('') })
