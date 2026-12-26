@@ -11,6 +11,7 @@ import { profileUpdateService } from '../services/profileUpdateService'
 import { findUnmovedZones, movePaceZones, resolveZonesForUpdate } from '../sport-zone-update'
 import type { AiSettings } from '../ai-user-settings'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
+import type { McpToolRuntimeContext } from '../mcp/types'
 
 /** Tells the coach which zones did not follow a new threshold. */
 function unmovedZonesNote(before: any, after: any) {
@@ -22,7 +23,34 @@ function unmovedZonesNote(before: any, after: any) {
   }
 }
 
-export const profileTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
+/**
+ * The preferred units can change while an approval is open, so the chat model has to name the unit.
+ * MCP clients may not send it yet.
+ */
+const requiresUnits = <T extends z.ZodTypeAny>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  schema: T
+) =>
+  (mcpContext
+    ? schema
+    : schema.superRefine((input, ctx) => {
+        for (const field of ['weight', 'height'] as const) {
+          const unitField = `${field}_unit`
+          if (input[field] === undefined || input[unitField] !== undefined) continue
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [unitField],
+            message: `${field} needs ${unitField}: the unit of the number you pass`
+          })
+        }
+      })) as unknown as T
+
+export const profileTools = (
+  userId: string,
+  timezone: string,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_user_profile: tool({
     description:
       'Get user profile details like FTP, Max HR, Weight, Age. `weight` is always in kilograms and `height` always in centimeters; `weightUnits` and `heightUnits` are only the units the athlete prefers to read. Quote `weight_display` and `height_display` to the athlete.',
@@ -128,47 +156,60 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
   update_user_profile: tool({
     description:
       'Update user profile details like weight, height, FTP, resting HR, max HR, and location settings. Use this when the user says "Change my weight to X" or "Update my FTP". Pass a `warning` in the result on to the athlete.',
-    inputSchema: z.object({
-      weight: z
-        .number()
-        .optional()
-        .describe(
-          'Weight in the `weightUnits` of this call or, without them, in the preferred `weightUnits` of the profile. Not always kilograms: convert a stored `weight` first if the athlete prefers Pounds.'
-        ),
-      height: z
-        .number()
-        .optional()
-        .describe(
-          'Height in centimeters, or in total inches (5 ft 11 in = 71) if the preferred `heightUnits` of the profile are ft/in'
-        ),
-      ftp: z.number().optional().describe('Functional Threshold Power in Watts'),
-      maxHr: z.number().optional().describe('Maximum Heart Rate in bpm'),
-      restingHr: z.number().optional().describe('Resting Heart Rate in bpm'),
-      lthr: z.number().optional().describe('Lactate Threshold Heart Rate in bpm'),
-      city: z.string().optional(),
-      state: z.string().optional(),
-      country: z.string().optional(),
-      language: z.string().optional(),
-      sex: z
-        .enum(['Male', 'Female', 'Other', 'M', 'F'])
-        .optional()
-        .describe('Sex assigned at birth / profile sex value'),
-      gender: z
-        .enum(['Male', 'Female', 'Other', 'M', 'F'])
-        .optional()
-        .describe('Alias for sex to support natural user wording'),
-      aiPersona: z
-        .string()
-        .optional()
-        .describe('Desired personality of the AI (e.g. Supportive, Aggressive, Professional)'),
-      distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
-      weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
-      temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional()
-    }),
+    inputSchema: requiresUnits(
+      mcpContext,
+      z.object({
+        weight: z
+          .number()
+          .optional()
+          .describe(
+            'Weight in `weight_unit`. Without that, it is read in the `weightUnits` of this call or else in the preferred `weightUnits` of the profile.'
+          ),
+        weight_unit: z
+          .enum(['kg', 'lb'])
+          .optional()
+          .describe(
+            'The unit of `weight`: always pass it with `weight`. If the athlete named no unit, it is the preferred one of the profile. It does not change the preferred unit.'
+          ),
+        height: z
+          .number()
+          .optional()
+          .describe(
+            'Height in `height_unit`, feet as total inches (5 ft 11 in = 71). Without that, it is read in inches if the preferred `heightUnits` of the profile are ft/in, else in centimeters.'
+          ),
+        height_unit: z
+          .enum(['cm', 'in'])
+          .optional()
+          .describe('The unit of `height`: always pass it with `height`'),
+        ftp: z.number().optional().describe('Functional Threshold Power in Watts'),
+        maxHr: z.number().optional().describe('Maximum Heart Rate in bpm'),
+        restingHr: z.number().optional().describe('Resting Heart Rate in bpm'),
+        lthr: z.number().optional().describe('Lactate Threshold Heart Rate in bpm'),
+        city: z.string().optional(),
+        state: z.string().optional(),
+        country: z.string().optional(),
+        language: z.string().optional(),
+        sex: z
+          .enum(['Male', 'Female', 'Other', 'M', 'F'])
+          .optional()
+          .describe('Sex assigned at birth / profile sex value'),
+        gender: z
+          .enum(['Male', 'Female', 'Other', 'M', 'F'])
+          .optional()
+          .describe('Alias for sex to support natural user wording'),
+        aiPersona: z
+          .string()
+          .optional()
+          .describe('Desired personality of the AI (e.g. Supportive, Aggressive, Professional)'),
+        distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
+        weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
+        temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional()
+      })
+    ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (data) => {
       try {
-        const { gender, sex, ...rest } = data
+        const { gender, sex, weight_unit, height_unit, ...rest } = data
         const normalizedSex = sex ?? gender
         const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : { ...rest }
 
@@ -184,16 +225,15 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
           // Convert Weight to KG if provided in Pounds
           if (payload.weight !== undefined) {
-            const weightUnits = payload.weightUnits || user?.weightUnits || 'Kilograms'
-            if (weightUnits === 'Pounds') {
+            const preferred = payload.weightUnits || user?.weightUnits
+            if (weight_unit ? weight_unit === 'lb' : preferred === 'Pounds') {
               payload.weight = payload.weight * LBS_TO_KG
             }
           }
 
           // Convert Height to CM if provided in Feet
           if (payload.height !== undefined) {
-            const heightUnits = payload.heightUnits || user?.heightUnits || 'cm'
-            if (heightUnits === 'ft/in') {
+            if (height_unit ? height_unit === 'in' : user?.heightUnits === 'ft/in') {
               payload.height = payload.height * 2.54
             }
           }

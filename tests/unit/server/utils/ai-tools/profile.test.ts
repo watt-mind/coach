@@ -1,3 +1,4 @@
+import { asSchema } from 'ai'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { profileTools } from '../../../../../server/utils/ai-tools/profile'
 import { calculatePaceZones } from '../../../../../server/utils/zones'
@@ -256,6 +257,47 @@ describe('profileTools', () => {
       expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight })
       expect(userRepository.update).toHaveBeenCalledWith(userId, { city: 'Boulder' })
       expect(result).toMatchObject({ updated_fields: ['ftp', 'weight', 'city'] })
+    })
+
+    it('keeps the unit of an approved value when the preference changed (CW-1437)', async () => {
+      vi.mocked(userRepository.getById).mockResolvedValue({
+        id: userId,
+        weightUnits: 'Kilograms',
+        heightUnits: 'cm'
+      } as any)
+      findUser.mockResolvedValue({ weight: 80, height: 180 })
+
+      const result = await tools.update_user_profile.execute!(
+        { weight: 160, weight_unit: 'lb', height: 70, height_unit: 'in' },
+        { toolCallId: '6c', messages: [], context: {} }
+      )
+
+      expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight: 160 * 0.45359237 })
+      expect(userRepository.update).toHaveBeenCalledWith(userId, { height: 178 })
+      expect(result).toMatchObject({ updated_fields: ['weight', 'height'] })
+
+      vi.mocked(userRepository.getById).mockResolvedValue({ weightUnits: 'Pounds' } as any)
+      await tools.update_user_profile.execute!(
+        { weight: 72, weight_unit: 'kg' },
+        { toolCallId: '6d', messages: [], context: {} }
+      )
+      expect(recordProfileMetrics).toHaveBeenLastCalledWith(userId, { weight: 72 })
+    })
+
+    it('needs the unit from the chat model, not from MCP clients (CW-1437)', async () => {
+      const validate = async (built: any, value: any) =>
+        (await asSchema(built.update_user_profile.inputSchema).validate!(value)).success
+      const mcpTools = profileTools(userId, timezone, aiSettings, {} as any)
+
+      expect(await validate(tools, { weight: 160 })).toBe(false)
+      expect(await validate(tools, { height: 70 })).toBe(false)
+      expect(await validate(tools, { weight: 160, weight_unit: 'lb' })).toBe(true)
+      expect(await validate(tools, { ftp: 250 })).toBe(true)
+      expect(await validate(mcpTools, { weight: 160 })).toBe(true)
+      expect(await asSchema(tools.update_user_profile.inputSchema).jsonSchema).toMatchObject({
+        type: 'object',
+        properties: { weight_unit: { enum: ['kg', 'lb'] } }
+      })
     })
 
     it('rounds fractional integer physiology metrics before saving', async () => {

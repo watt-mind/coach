@@ -1641,6 +1641,34 @@ describe('planningTools', () => {
       }
     )
 
+    it.each([
+      ['an unknown block', { type: 'DELETE', block_id: 'x' }, '"x"'],
+      ['a missing block_id', { type: 'UPDATE', name: 'New' }, 'needs a block_id'],
+      ['a move', { type: 'UPDATE', block_id: 'b', order: 1 }, 'moves a block'],
+      ['an update without a change', { type: 'UPDATE', block_id: 'b' }, 'nothing to change'],
+      ['a position before the first', { type: 'ADD', name: 'Prep', order: 0 }, 'invalid order']
+    ])('changes nothing when one operation has %s (CW-1437)', async (_name, invalid, reason) => {
+      vi.mocked(trainingPlanRepository.getById).mockResolvedValue({
+        id: 'plan-1',
+        blocks: [
+          { id: 'a', name: 'Base', durationWeeks: 4, order: 1 },
+          { id: 'b', name: 'Build', durationWeeks: 4, order: 2 }
+        ]
+      } as any)
+
+      const result = await tools.modify_training_plan_structure.execute!(
+        {
+          plan_id: 'plan-1',
+          operations: [{ type: 'UPDATE', block_id: 'b', duration_weeks: 1, order: 2 }, invalid]
+        } as any,
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining(reason) })
+      expect(result).toMatchObject({ error: expect.stringContaining('Operation 2') })
+      expect(planService.replanStructure).not.toHaveBeenCalled()
+    })
+
     it('returns an error when the plan is not found', async () => {
       vi.mocked(trainingPlanRepository.getById).mockResolvedValue(null as any)
 

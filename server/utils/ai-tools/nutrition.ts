@@ -37,7 +37,11 @@ import {
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { knownIntake } from '../../../shared/nutrition-intake'
-import { pickMealScheduledTime, pickSlotScheduledTime } from '../nutrition/meal-pattern'
+import {
+  mealTypeForSlotName,
+  pickMealScheduledTime,
+  pickSlotScheduledTime
+} from '../nutrition/meal-pattern'
 import {
   nutritionDatabaseService,
   calculatePortionNutrients
@@ -160,6 +164,29 @@ const EMPTY_PORTION_MESSAGE =
 const isEmptyPortion = (item: { amount?: number; quantity?: string }) =>
   (item.amount !== undefined && !(item.amount > 0)) ||
   /^-\s*\d|^0+([.,]0+)?(?![\d.,%])/.test(item.quantity?.trim() ?? '')
+
+const NEGATIVE_VALUE_MESSAGE =
+  'Calories, macros and fluid cannot be negative. Nothing was saved. To take food off the log, use delete_nutrition_item; to correct a logged item, use patch_nutrition_items with its right values.'
+
+const NUTRIENT_FIELDS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'fiber',
+  'sugar',
+  'water_ml'
+] as const
+
+const hasNegativeValue = (item: Partial<Record<(typeof NUTRIENT_FIELDS)[number], number>>) =>
+  NUTRIENT_FIELDS.some((field) => (item[field] ?? 0) < 0)
+
+/** Water and meals of the athlete's own slots are stored under snacks, but are no snacks. */
+const isOrdinarySnack = (item: any) => {
+  if (item?.entryType === 'HYDRATION') return false
+  const slot = /^\[(.+?)\]/.exec(String(item?.name || ''))?.[1]
+  return !slot || mealTypeForSlotName(slot) === 'snacks'
+}
 
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
@@ -297,6 +324,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       if (items.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
+      if (items.some(hasNegativeValue)) return { error: NEGATIVE_VALUE_MESSAGE }
 
       const dateUtc = parsedDate.date
       const settings = await getUserNutritionSettings(userId)
@@ -537,6 +565,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     execute: async ({ date, item_id, volume_ml }) => {
       const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
+      if (item_id !== undefined && !item_id.trim() && volume_ml === undefined) {
+        return refused(
+          'item_id is empty. Nothing was deleted. Pass the ID of the entry to remove, or leave item_id out to clear all hydration of the day.'
+        )
+      }
       if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
         return refused(
           'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
@@ -632,7 +665,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   delete_nutrition_item: tool({
     description:
-      'Delete a specific food item from a meal or clear an entire meal. Use when user says "Remove the apple", "Delete item ID xyz", or "Clear breakfast".',
+      'Delete a specific food item from a meal or clear an entire meal. Use when user says "Remove the apple", "Delete item ID xyz", or "Clear breakfast". Clearing snacks keeps water and the meals of custom slots such as "[Sport] ...", which are stored under snacks too: delete those by item_id.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).describe('The meal category'),
@@ -656,6 +689,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         item_id
       })
       if ('error' in parsedDate) return parsedDate.error
+
+      const selectors = [item_id, item_name].filter((value) => value !== undefined)
+      if (selectors.length > 0 && !selectors.some((value) => value?.trim())) {
+        return refused(
+          'The given item_id or item_name is empty. Nothing was deleted. Pass the ID or name of the item to remove, or leave both out to clear the whole meal.'
+        )
+      }
 
       const dateUtc = parsedDate.date
       let updatedItems: any[] = []
@@ -717,8 +757,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           message = `Removed "${item_name}" from ${meal_type}.`
         } else {
           // Clear entire meal
-          updatedItems = []
-          message = `Cleared all items from ${meal_type}.`
+          updatedItems =
+            meal_type === 'snacks' ? currentItems.filter((item) => !isOrdinarySnack(item)) : []
+          const kept = updatedItems.map((item) => `${itemLabel(item)} (${item?.id})`).join(', ')
+          if (kept && updatedItems.length === currentItems.length) {
+            return {
+              message: `There are no snacks to clear. Nothing was deleted. Also stored here, but not snacks: ${kept}. To remove one of these, pass its item_id.`
+            }
+          }
+          message = kept
+            ? `Cleared the snacks. Kept, because they are not snacks: ${kept}. To remove one of these, pass its item_id.`
+            : `Cleared all items from ${meal_type}.`
         }
 
         const meals = { [meal_type]: updatedItems }
@@ -815,6 +864,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
       }
       if (updates.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
+      if (updates.some(hasNegativeValue)) return { error: NEGATIVE_VALUE_MESSAGE }
 
       let updatedCount = 0
       let separatedMessage = ''
