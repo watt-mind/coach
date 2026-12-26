@@ -114,7 +114,7 @@ function isForwarder(source: string) {
 }
 
 function sleepDuration(values: Record<string, any>): number | null {
-  return values.sleepSecs || (values.sleepHours ?? 0) * 3600 || null
+  return values.sleepSecs ?? (values.sleepHours == null ? null : values.sleepHours * 3600)
 }
 
 /** The source of the stored night, or null when no device recorded one. */

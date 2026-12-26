@@ -499,6 +499,13 @@ describe('wellnessRepository', () => {
       expect(row.hrv).toBe(55)
     })
 
+    it('drops stale stage and score details when sleep is corrected to zero', async () => {
+      await save('healthkit', oura)
+      await save('healthkit', sleep(0))
+      expect(row.sleepScore).toBeNull()
+      expect(row.sleepDeepSecs).toBeNull()
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })
