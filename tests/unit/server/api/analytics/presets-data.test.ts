@@ -207,11 +207,16 @@ describe('analytics presets data', () => {
       { id: 'large', userId: 'a', date: new Date('2026-11-07T00:00:00Z'), readiness: 80 }
     ])
     mocks.readinessHistory.mockResolvedValue([{ id: 'small', history }])
-    mocks.workouts.mockResolvedValue([workout('one', { tss: 50 })])
+    mocks.workouts.mockResolvedValue([
+      workout('one', { tss: 50, overallScore: 8 }),
+      workout('not analyzed', { tss: 150, overallScore: null })
+    ])
 
     const chart = await run('correlation', { mode: 'readiness-performance' })
 
-    expect(chart.datasets[0].data.map((point: any) => point.x)).toEqual([8])
+    // A load is not a score, so a workout without one has no place on this axis.
+    expect(chart.datasets[0].data).toMatchObject([{ x: 8, y: 8 }])
+    expect(chart.datasets[0].data).toHaveLength(1)
     // A year of whole histories is tens of megabytes, so only the needed part is read.
     expect(mocks.wellness.mock.calls[0]![0].select.history).toBeUndefined()
     expect(mocks.readinessHistory.mock.calls[0]!.slice(1)).toEqual([['small']])

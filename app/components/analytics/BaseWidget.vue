@@ -9,14 +9,15 @@
     resolveAnalyticsTimeRange,
     resolvePreviousTimeRange
   } from '~/utils/analytics-time-range'
-  import type { WellnessOverlayEvent } from '~/utils/wellness-events'
+  import { withEventDays, type WellnessOverlayEvent } from '~/utils/wellness-events'
   import ChartRenderer from './ChartRenderer.vue'
   import HeatmapGrid from './HeatmapGrid.vue'
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
 
   const { errorText, serverText } = useServerMessage()
-  const { getUserLocalDate } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
+  const withRecoveryLabels = useRecoveryContextLabels()
 
   interface WidgetDataset {
     label: string
@@ -252,13 +253,6 @@
     return Boolean(dataset?.overlayMeta)
   }
 
-  function getDateRangeDays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!timeRange.startDate || !timeRange.endDate) return 30
-    const start = new Date(timeRange.startDate)
-    const end = new Date(timeRange.endDate)
-    return Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)))
-  }
-
   async function fetchWellnessEventOverlays(timeRange: { startDate?: string; endDate?: string }) {
     if (!resolveOverlayTypeIds('wellnessEvents').length) {
       wellnessEvents.value = []
@@ -270,12 +264,16 @@
       return
     }
 
-    const days = getDateRangeDays(timeRange)
-
     try {
-      wellnessEvents.value = await ($fetch as any)('/api/wellness/events', {
-        query: { days }
+      const { startDate, endDate } = timeRange
+      const items: WellnessOverlayEvent[] = await ($fetch as any)('/api/recovery-context', {
+        query: { startDate, endDate }
       })
+      wellnessEvents.value = withEventDays(
+        // A check-in every day would cover the whole chart.
+        withRecoveryLabels(items.filter(({ kind }) => kind !== 'daily_checkin')),
+        (item) => recoveryItemDay(item, timezone.value)
+      )
     } catch {
       wellnessEvents.value = []
     }
@@ -677,7 +675,9 @@
     if (import.meta.server) return
 
     const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined })
-    if (lastFetchedConfig.value === currentConfigStr) return
+    // While another request runs, or after it failed, the chart is not the one of the last config.
+    const isShown = !loading.value && !error.value
+    if (isShown && lastFetchedConfig.value === currentConfigStr) return
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId

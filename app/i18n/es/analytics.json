@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Línea de tendencia",
   "preset_regression-line_desc": "Añade una recta de ajuste para mostrar la relación general.",
   "preset_system-readiness-performance_name": "Disposición frente a rendimiento",
-  "preset_system-readiness-performance_desc": "Compara la disposición del día con el rendimiento o la carga que el atleta logró.",
+  "preset_system-readiness-performance_desc": "Compara la disposición del día con el rendimiento que el atleta logró.",
   "preset_system-sleep-recovery_name": "Sueño frente a recuperación",
   "preset_system-sleep-recovery_desc": "Comprueba si dormir más se traduce en mejor recuperación para este atleta.",
   "preset_system-wellness-load-correlation_name": "Bienestar frente a carga",

@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Trendvonal",
   "preset_regression-line_desc": "Legjobban illeszkedő egyenes az összefüggés megmutatásához.",
   "preset_system-readiness-performance_name": "Készenlét és teljesítmény",
-  "preset_system-readiness-performance_desc": "Vesd össze az aznapi készenlétet az elért teljesítménnyel vagy terheléssel.",
+  "preset_system-readiness-performance_desc": "Vesd össze az aznapi készenlétet az elért teljesítménnyel.",
   "preset_system-sleep-recovery_name": "Alvás és regeneráció",
   "preset_system-sleep-recovery_desc": "Nézd meg, hogy a több alvás valóban jobb regenerációt ad-e.",
   "preset_system-wellness-load-correlation_name": "Közérzet és terhelés",

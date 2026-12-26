@@ -489,7 +489,7 @@
                   <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'recovery'">
-                  <template v-if="userStore.profile.recentRecoveryScore">
+                  <template v-if="userStore.profile.recentRecoveryScore != null">
                     {{ userStore.profile.recentRecoveryScore }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
