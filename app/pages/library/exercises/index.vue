@@ -1021,6 +1021,7 @@
 </template>
 
 <script setup lang="ts">
+  import { libraryDefaultRest } from '~/utils/strengthExerciseLibrary'
   import { useTranslate } from '@tolgee/vue'
   import {
     getYouTubeEmbedUrl,
@@ -1603,7 +1604,7 @@
       ownerScope: exercise.ownerScope === 'coach' && isCoachingMode.value ? 'coach' : 'athlete',
       prescriptionMode: exercise.prescriptionMode || DEFAULT_PRESCRIPTION_MODE,
       loadMode: exercise.loadMode || DEFAULT_LOAD_MODE,
-      defaultRest: exercise.defaultRest || exercise.rest || '',
+      defaultRest: libraryDefaultRest(exercise),
       showRestColumn: Boolean(
         exercise.setRows?.some((row) => String(row.restOverride || '').trim())
       ),
