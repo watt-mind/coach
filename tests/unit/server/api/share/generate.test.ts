@@ -103,6 +103,26 @@ describe('POST /api/share/generate scopes', () => {
     expect(shareToken.create).not.toHaveBeenCalled()
   })
 
+  it('links the own template of a coach who acts as an athlete, in the name of the coach', async () => {
+    const plans = vi.fn(async ({ where }: any) =>
+      where.userId === 'coach' && where.isTemplate ? { id: 'resource-1' } : null
+    )
+    vi.stubGlobal('prisma', {
+      ...db.prisma,
+      trainingPlan: { findFirst: plans }
+    })
+    const acting = { id: 'user-1', originalUserId: 'coach', isCoaching: true }
+    getServerSession.mockResolvedValue({ user: acting })
+    await expect(share('TRAINING_PLAN')).resolves.toMatchObject({ token: 'share-1' })
+    // The public page loads the plan by the owner stored with the link
+    expect(shareToken.findFirst.mock.calls[0]![0].where.userId).toBe('coach')
+    expect(shareToken.create.mock.calls[0]![0].data.userId).toBe('coach')
+
+    getServerSession.mockResolvedValue({ user: { ...acting, isCoaching: false } })
+    await expect(share('TRAINING_PLAN')).rejects.toMatchObject({ statusCode: 404 })
+    vi.stubGlobal('prisma', db.prisma)
+  })
+
   it.each(['TELEGRAM_LINK', 'constructor', ['WORKOUT']])(
     'answers 400 for the unknown type %j',
     async (resourceType) => {

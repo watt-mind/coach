@@ -32,7 +32,26 @@ export default defineEventHandler(async (event) => {
 
   const plans = await prisma.trainingPlan.findMany({
     where,
-    include: {
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      publicHeadline: true,
+      publicDescription: true,
+      primarySport: true,
+      sportSubtype: true,
+      skillLevel: true,
+      planLanguage: true,
+      daysPerWeek: true,
+      weeklyVolumeBand: true,
+      goalLabel: true,
+      difficulty: true,
+      accessState: true,
+      visibility: true,
+      isFeatured: true,
+      equipmentTags: true,
+      updatedAt: true,
+      createdAt: true,
       user: {
         select: {
           name: true,
@@ -52,10 +71,7 @@ export default defineEventHandler(async (event) => {
       },
       blocks: {
         select: {
-          id: true,
-          weeks: {
-            select: { id: true }
-          }
+          _count: { select: { weeks: true } }
         }
       }
     },

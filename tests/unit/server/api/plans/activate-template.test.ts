@@ -133,6 +133,44 @@ describe('activating a template', () => {
     expect(activePlans()).toHaveLength(1)
   })
 
+  describe('a template of the coach who acts as the athlete', () => {
+    const session = (user: object) => ({ ...event, context: { session: { user } } })
+    const acting = { id: 'user-1', originalUserId: 'coach', isCoaching: true }
+    const ownedByCoach = (extra: object = {}) => {
+      template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }])
+      const load = db.prisma.trainingPlan.findFirst.getMockImplementation()!
+      db.prisma.trainingPlan.findFirst.mockImplementation(async (args: any) =>
+        args.where.userId === 'coach'
+          ? {
+              ...(await load(args)),
+              goalId: 'goal-of-coach',
+              targetDate: new Date('2025-01-01'),
+              ...extra
+            }
+          : null
+      )
+    }
+
+    it('starts for the athlete, without the goal of the coach', async () => {
+      ownedByCoach()
+      await activate(session(acting))
+      expect(db.state.created).toHaveLength(1)
+      expect(db.state.created[0].userId).not.toBe('coach')
+      expect(db.state.created[0].goalId).toBeNull()
+      expect(db.state.created[0].targetDate).toBeNull()
+      const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+      expect(workout.syncStatus).toBe('LOCAL_ONLY')
+    })
+
+    it('stays closed to others, and so do the own plans of the coach', async () => {
+      ownedByCoach()
+      await expect(activate(session({ id: 'user-1' }))).rejects.toMatchObject({ statusCode: 404 })
+      ownedByCoach({ isTemplate: false, status: 'DRAFT' })
+      await expect(activate(session(acting))).rejects.toMatchObject({ statusCode: 404 })
+      expect(db.state.created).toEqual([])
+    })
+  })
+
   it('copies the load of each workout', async () => {
     const load = { durationSec: 3600, distanceMeters: 30000, tss: 85 }
     template([

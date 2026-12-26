@@ -102,6 +102,7 @@
   "acting_not_available": "Ez nem lehetséges, amíg egy sportoló nevében jársz el.",
   "athlete_slug_taken": "Ez a sportolói URL-név már foglalt.",
   "coach_slug_taken": "Ez az edzői URL-név már foglalt.",
+  "plan_public_access": "Nyilvános tervhez válassz ingyenes vagy korlátozott hozzáférést.",
   "plan_slug_taken": "Ez a tervhez tartozó URL-név már foglalt.",
   "plan_preview_only": "Ez a terv csak előnézet. Kérd meg a szerzőjét, hogy ossza meg veled a teljes tervet.",
   "team_plan_needs_team": "A csapattervhez csapatot kell megadni.",

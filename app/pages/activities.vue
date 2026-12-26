@@ -277,7 +277,7 @@
                     :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
                     :is-past="Boolean(week[6] && isPastDate(week[6].date))"
                     :summary="summary"
-                    @open="openWeekZoneDetail(week)"
+                    @open="openWeekZoneDetail(week, summary)"
                   />
 
                   <!-- Day Cells -->
@@ -317,7 +317,7 @@
               <!-- Mobile List View for Calendar (simplified) -->
               <div class="lg:hidden space-y-4">
                 <div
-                  v-for="(week, weekIdx) in orderedCalendarWeeks"
+                  v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
                   :key="'mob-week-' + weekIdx"
                   class="space-y-2"
                 >
@@ -335,15 +335,15 @@
                     <div class="flex items-center gap-3 text-xs text-muted">
                       <span>{{
                         formatDuration(
-                          getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
+                          summary.hasCompleted ? summary.duration : summary.targetDuration
                         )
                       }}</span>
-                      <span v-if="getWeekSummary(week).distance">{{
-                        formatWeekDistance(getWeekSummary(week).distance)
+                      <span v-if="summary.distance">{{
+                        formatWeekDistance(summary.distance)
                       }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
+                          formatNumber(summary.hasCompleted ? summary.tss : summary.targetTss)
                         }}
                         TSS</span
                       >
@@ -1637,15 +1637,8 @@
   const calendarWeeksWithSummary = computed(() => {
     return calendarWeeks.value.map((week) => ({
       week,
-      summary: getWeekSummary(week)
+      summary: getWeekSummary(week, activities.value)
     }))
-  })
-
-  const orderedCalendarWeeks = computed(() => {
-    if (calendarSettings.value.reverseWeekOrder) {
-      return [...calendarWeeks.value].reverse()
-    }
-    return calendarWeeks.value
   })
 
   const orderedCalendarWeeksWithSummary = computed(() => {
@@ -1748,7 +1741,7 @@
   )
 
   watch(
-    [status, orderedCalendarWeeks, isCurrentMonth],
+    [status, orderedCalendarWeeksWithSummary, isCurrentMonth],
     () => {
       void scrollMobileTodayIntoView()
     },
@@ -2700,8 +2693,7 @@
     return ids.map((id) => streamsMap.value[id]).filter(Boolean)
   }
 
-  function openWeekZoneDetail(week: any[]) {
-    const summary = getWeekSummary(week)
+  function openWeekZoneDetail(week: any[], summary: ReturnType<typeof getWeekSummary>) {
     const completedActivities: CalendarActivity[] = []
     const allPlannedActivities: CalendarActivity[] = []
 
@@ -2723,9 +2715,9 @@
       totalDuration: summary.duration,
       totalDistance: summary.distance,
       totalTSS: summary.tss,
-      plannedDuration: summary.plannedDuration,
-      plannedDistance: summary.plannedDistance,
-      plannedTss: summary.plannedTss,
+      plannedDuration: summary.targetDuration,
+      plannedDistance: summary.targetDistance,
+      plannedTss: summary.targetTss,
       fitness: summary.ctl,
       form: summary.tsb,
       formStatus: getFormStatusText(summary.tsb),

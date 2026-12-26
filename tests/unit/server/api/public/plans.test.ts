@@ -107,6 +107,18 @@ describe('public plan APIs', () => {
     vi.clearAllMocks()
   })
 
+  it('counts weeks without loading week rows or private plan fields', async () => {
+    findMany.mockResolvedValue([
+      makePlan({ blocks: [{ _count: { weeks: 3 } }, { _count: { weeks: 2 } }] })
+    ])
+    const mod = await import('../../../../../server/api/public/plans/index.get')
+    const result = await mod.default({} as any)
+    const query = findMany.mock.calls[0]![0]
+    expect.soft(result.plans[0].lengthWeeks).toBe(5)
+    expect(query.select.blocks).toEqual({ select: { _count: { select: { weeks: true } } } })
+    expect(query.select).not.toHaveProperty('coachNotes')
+  })
+
   it('lists only mapped public plan summaries', async () => {
     findMany.mockResolvedValue([makePlan()])
     const mod = await import('../../../../../server/api/public/plans/index.get')

@@ -224,5 +224,6 @@
   "metric_pace_10k": "Темп на 10 км (мин/км)",
   "metric_vo2max": "VO2 Max",
   "metric_workouts": "Тренировки",
-  "card_running": "Идёт"
+  "card_running": "Идёт",
+  "wizard_save_failed": "Не удалось сохранить цель"
 }

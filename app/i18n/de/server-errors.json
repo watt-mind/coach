@@ -102,6 +102,7 @@
   "acting_not_available": "Das geht nicht, während du als Athlet handelst.",
   "athlete_slug_taken": "Diese Athletenadresse ist bereits vergeben.",
   "coach_slug_taken": "Diese Coach-Adresse ist bereits vergeben.",
+  "plan_public_access": "Wähle für einen öffentlichen Plan „Kostenlos“ oder „Eingeschränkt“.",
   "plan_slug_taken": "Diese Planadresse ist bereits vergeben.",
   "plan_preview_only": "Dieser Plan ist nur eine Vorschau. Bitte den Autor, den ganzen Plan mit dir zu teilen.",
   "team_plan_needs_team": "Wähle für einen Teamplan ein Team aus.",

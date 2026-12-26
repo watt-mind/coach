@@ -274,6 +274,7 @@ export function usePlanArchitect(planId: string) {
 
     return {
       visibility: plan.visibility,
+      teamId: plan.visibility === 'TEAM' ? (plan.teamId ?? null) : null,
       accessState: plan.accessState,
       slug: plan.slug || null,
       primarySport: plan.primarySport || null,
@@ -736,14 +737,17 @@ export function usePlanArchitect(planId: string) {
       })
       applyPersistedIds(result?.idMap || {}, sent)
       // The architecture is committed from here on, even if publication fails
+      const previousPublication = JSON.parse(lastSavedSnapshot.value).publication
       lastSavedSnapshot.value = JSON.stringify({
         architect: sent.architect,
-        publication: JSON.parse(lastSavedSnapshot.value).publication
+        publication: previousPublication
       })
-      await fetchAny(`/api/library/plans/${planId}/publication`, {
-        method: 'PATCH',
-        body: sent.publication
-      })
+      if (JSON.stringify(previousPublication) !== JSON.stringify(sent.publication)) {
+        await fetchAny(`/api/library/plans/${planId}/publication`, {
+          method: 'PATCH',
+          body: sent.publication
+        })
+      }
       lastSavedSnapshot.value = JSON.stringify(sent)
       toast.add({ title: t.value('architect_draft_saved'), color: 'success' })
       await refresh()

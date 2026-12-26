@@ -1,0 +1,15 @@
+{
+  "SubscriptionStarted": "Добро пожаловать в Coach Watts {value}!",
+  "CoachInvite": "{value} приглашает вас в Coach Watts",
+  "TeamInvite": "Присоединяйтесь к команде {value} в Coach Watts",
+  "WorkoutReceived": "Тренировка записана — {value}",
+  "WorkoutAnalysisReady": "Анализ тренировки «{value}» готов",
+  "ThresholdUpdateDetected": "Обнаружен новый порог — {value}",
+  "DailyRecommendation": "Тренировка на сегодня — {value}",
+  "decision_proceed": "Тренируйтесь по плану",
+  "decision_modify": "Изменить тренировку",
+  "decision_reduce": "Снизьте интенсивность",
+  "decision_rest": "День отдыха",
+  "decision_optional": "Необязательная тренировка",
+  "threshold_pace": "Пороговый темп"
+}

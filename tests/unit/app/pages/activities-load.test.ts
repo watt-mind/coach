@@ -10,6 +10,14 @@ const calendarText = readFileSync(
 )
 
 describe('activity load in the list and table (CW-1221)', () => {
+  it('uses the same completion check for both mobile week totals, including zero', () => {
+    expect(page.replace(/\s+/g, ' ')).toContain(
+      'summary.hasCompleted ? summary.duration : summary.targetDuration'
+    )
+    expect(page.replace(/\s+/g, ' ')).toContain(
+      'summary.hasCompleted ? summary.tss : summary.targetTss'
+    )
+  })
   it('counts the same load as the calendar cells and week totals', () => {
     expect(calendarText).toContain('getStressScore(activity) || activity.plannedTss')
     expect(page).toContain('calendarText.loadText(activity)')
