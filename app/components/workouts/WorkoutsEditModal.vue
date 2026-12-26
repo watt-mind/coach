@@ -433,8 +433,8 @@
     const meters = (distanceInputToKm(state.distanceKm, units.value) ?? 0) * 1000
     if (
       !errors.length &&
-      !(isDistanceKept && enteredDurationSec.value === (workout?.durationSec || 0)) &&
-      !isPossibleSpeed(state.type, meters, enteredDurationSec.value)
+      !(isDistanceKept && enteredSeconds() === (workout?.durationSec || 0)) &&
+      !isPossibleSpeed(state.type, meters, enteredSeconds())
     ) {
       errors.push({ name: 'distanceKm', message: t.value('editor_error_speed') })
     }
