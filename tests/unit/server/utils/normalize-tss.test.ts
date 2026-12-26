@@ -92,6 +92,13 @@ describe('normalizeTSS heart-rate load', () => {
     expect(await hrLoad([150, 0, 0, 150])).toBe(complete)
   })
 
+  it('counts a heart rate for the time until the next sample', async () => {
+    const steady = await hrLoad([150, 150])
+    state.time = [0, 50]
+    expect(await hrLoad([150, 100])).toBeGreaterThan(steady! * 0.95)
+    state.time = null
+  })
+
   it('has no negative or unknown load for unusual heart rates', async () => {
     expect(await hrLoad([40, 40, 40, 40])).toBe(0)
 

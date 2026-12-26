@@ -23,6 +23,7 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
+import { measuredPower } from '../../../shared/power-gaps'
 import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   getSessionRpe,
@@ -210,7 +211,7 @@ async function withCurrentZoneTimes(userId: string, workout: Record<string, any>
     streams: {
       ...stream,
       hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, true),
-      powerZoneTimes: count(stream.watts, settings?.powerZones, stream.powerZoneTimes)
+      powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
     }
   }
 }

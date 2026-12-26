@@ -169,3 +169,49 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
     await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 413 })
   })
 })
+
+describe('POST /api/workouts/upload-fit for a file that was sent before', () => {
+  const send = async (authType: string) => {
+    parts.mockResolvedValue([{ name: 'file', filename: 'race.fit', data: Buffer.from('race') }])
+    const handler = (await import('../../../../../server/api/workouts/upload-fit.post')).default
+    return (await handler({ context: { authType } } as any)) as any
+  }
+  const file = (workoutId: string | null, workout: object | null) =>
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f1', workoutId, workout } as any)
+  const linked = { source: 'fit_file', externalId: 'fit_1_race_fit' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.fitFile.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
+  })
+
+  it('does not call a file already there whose import failed', async () => {
+    file(null, null)
+    await expect(send('session')).resolves.toMatchObject({
+      results: { processed: 1, duplicates: 0, items: [{ state: 'queued' }] }
+    })
+  })
+
+  it('looks for deleted sessions when the athlete uploads it', async () => {
+    file('w1', linked)
+    await expect(send('session')).resolves.toMatchObject({
+      results: { processed: 0, duplicates: 1, items: [{ state: 'stored', workoutId: 'w1' }] }
+    })
+    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({
+      fitFileId: 'f1',
+      restoreDeleted: true
+    })
+  })
+
+  it.each([
+    ['an app sends it', 'oauth', linked],
+    ['a script sends it', 'api_key', linked],
+    ['another source has it', 'session', { source: 'garmin', externalId: '1' }],
+    ['a health app has it', 'session', { source: 'fit_file', externalId: 'health_healthkit_1' }]
+  ])('leaves deleted sessions alone when %s', async (_name, authType, workout) => {
+    file('w1', workout)
+    await send(authType)
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+})

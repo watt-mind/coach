@@ -44,6 +44,7 @@ let files = 0
 const records = (samples: number, values: object = {}) =>
   Array.from({ length: samples }, (_, i) => ({
     timestamp: new Date(start + i * 1000),
+    elapsed_time: i,
     heart_rate: 140,
     power: 200,
     cadence: 85,
@@ -101,6 +102,28 @@ describe('a recording that arrives again under another name', () => {
     expect(await stored()).toHaveLength(1)
   })
 
+  it('is recognized in another encoding, with rounded samples', async () => {
+    const full = { avg_heart_rate: 140 }
+    await upload([session(full)], {}, records(60, { altitude: 100.4, speed: 3.04 }))
+    const rounded = records(60, { altitude: 100, speed: undefined, enhanced_speed: 3 })
+    await upload([session(full)], {}, rounded)
+    expect(await stored()).toHaveLength(1)
+  })
+
+  it('is recognized when we worked out what the file does not state', async () => {
+    const minute = session({ total_timer_time: 60 })
+    const { workoutId } = (await upload([minute], {}, records(60))) as any
+    await upload([minute], {}, records(60))
+    expect(await stored()).toMatchObject([{ id: workoutId, averageHr: 140, averageWatts: 200 }])
+    // An import from before that has none of them
+    await prisma.workout.update({
+      where: { id: workoutId },
+      data: { averageHr: null, averageWatts: null, normalizedPower: null, maxWatts: null }
+    })
+    await upload([minute], {}, records(60))
+    expect(await stored()).toHaveLength(1)
+  })
+
   it('is recognized when both arrive at once', async () => {
     await Promise.all([upload([session()]), upload([session()])])
     expect(await stored()).toHaveLength(1)
@@ -150,6 +173,15 @@ describe('another recording with the same start', () => {
   ])('is stored when it has %s', async (_name, before, after) => {
     await upload([session()], {}, before)
     await upload([session()], {}, after)
+    expect(await stored()).toHaveLength(2)
+  })
+
+  it('is stored when its samples differ, also with the same averages', async () => {
+    const swapped = (first: number, second: number) =>
+      records(60).map((record, i) => ({ ...record, power: i < 30 ? first : second }))
+    const summary = session({ avg_power: 200, max_power: 300 })
+    await upload([summary], {}, swapped(100, 300))
+    await upload([summary], {}, swapped(300, 100))
     expect(await stored()).toHaveLength(2)
   })
 
