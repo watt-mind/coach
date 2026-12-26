@@ -1,20 +1,22 @@
-import { prisma } from './db'
-import { pbDetectionService } from './services/pbDetectionService'
+import { pbDetectionService, type RecordRebuild } from './services/pbDetectionService'
 import { dispatchTask } from './task-dispatcher'
 
-/** Has the records that the visible workout cannot show worked out again, outside the request. */
-export async function queueUnsupportedRecords(userId: string, primaryId: string) {
-  const types = await pbDetectionService.removeUnsupported(userId, primaryId)
-  if (types.length === 0) return
+/**
+ * Has records worked out again outside the request. The transaction that changed them cleared the
+ * backfill marker, so without this job the next visit of the records rebuilds them all.
+ */
+export async function queueRecordRebuild(userId: string, rebuild: RecordRebuild) {
   await dispatchTask(
     'rebuild-personal-bests',
-    { userId, mode: 'rebuild', types },
+    { userId, mode: 'rebuild', ...rebuild },
     { concurrencyKey: userId, tags: [`user:${userId}`] }
-  ).catch(async (error) => {
-    console.error('[MergedRecords] Failed to enqueue personal best rebuild:', error)
-    // The next visit of the records then rebuilds them all.
-    await prisma.user
-      .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
-      .catch(() => {})
+  ).catch((error) => {
+    console.error('[RecordRebuild] Failed to enqueue personal best rebuild:', error)
   })
+}
+
+/** Has the records that the visible workout cannot show worked out again. */
+export async function queueUnsupportedRecords(userId: string, primaryId: string) {
+  const rebuild = await pbDetectionService.removeUnsupported(userId, primaryId)
+  if (rebuild.types.length > 0) await queueRecordRebuild(userId, rebuild)
 }

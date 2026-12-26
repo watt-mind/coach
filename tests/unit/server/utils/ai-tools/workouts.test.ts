@@ -1022,7 +1022,8 @@ describe('workoutTools', () => {
           feel: 4,
           manuallyEditedFields: ['title', 'distanceMeters', 'feel']
         },
-        { manuallyEditedFields: { equals: ['title'] } }
+        { manuallyEditedFields: { equals: ['title'] } },
+        undefined
       )
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
       expect(result).toMatchObject({ success: true, analysis_outdated: true })
@@ -1083,7 +1084,8 @@ describe('workoutTools', () => {
           date: new Date('2026-12-20T17:00:00Z'),
           manuallyEditedFields: ['date']
         },
-        { manuallyEditedFields: { equals: [] } }
+        { manuallyEditedFields: { equals: [] } },
+        expect.any(Function)
       )
     })
 
@@ -1126,7 +1128,8 @@ describe('workoutTools', () => {
           tss: 70,
           manuallyEditedFields: ['tss', 'trainingLoad']
         },
-        { manuallyEditedFields: { equals: [] } }
+        { manuallyEditedFields: { equals: [] } },
+        undefined
       )
       expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
 
@@ -1140,7 +1143,8 @@ describe('workoutTools', () => {
           tss: null,
           manuallyEditedFields: []
         },
-        { manuallyEditedFields: { equals: ['tss', 'trainingLoad'] } }
+        { manuallyEditedFields: { equals: ['tss', 'trainingLoad'] } },
+        undefined
       )
     })
 

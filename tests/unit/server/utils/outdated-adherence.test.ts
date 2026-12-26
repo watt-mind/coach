@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
+import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import { editWorkout } from '../../../../server/utils/services/workoutEditService'
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -12,7 +13,10 @@ vi.mock('../../../../server/utils/db', () => ({
       upsert: vi.fn(),
       updateManyAndReturn: vi.fn()
     },
-    planAdherence: { deleteMany: vi.fn() }
+    planAdherence: { deleteMany: vi.fn() },
+    $transaction: vi.fn(async (run: any) =>
+      run((await import('../../../../server/utils/db')).prisma)
+    )
   }
 }))
 vi.mock('../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
@@ -25,6 +29,10 @@ vi.mock('../../../../server/utils/calculate-workout-stress', () => ({
 }))
 vi.mock('../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn().mockResolvedValue(false)
+}))
+
+vi.mock('../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({}))
 }))
 
 const stored: any = {
@@ -62,12 +70,24 @@ describe('the comparison with the plan', () => {
   })
 
   it('moves the records of a workout moved to another date', async () => {
-    const reconcile = vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue()
+    const date = new Date('2026-06-20T08:00:00Z')
+    const rebuild = { types: ['POWER_5S'], detectWorkoutId: 'w1' }
+    const update = vi
+      .spyOn(pbDetectionService, 'updateForEdit')
+      .mockImplementation(async (_before, updated) => {
+        expect(updated.date).toEqual(date)
+        return rebuild
+      })
 
-    await editWorkout('u1', stored, { date: new Date('2026-06-20T08:00:00Z') })
+    await editWorkout('u1', stored, { date })
 
-    expect(reconcile).toHaveBeenCalledWith('u1', 'w1')
-    reconcile.mockRestore()
+    expect(update).toHaveBeenCalledWith(stored, expect.objectContaining({ id: 'w1' }), prisma)
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'rebuild-personal-bests',
+      { userId: 'u1', mode: 'rebuild', ...rebuild },
+      expect.objectContaining({ concurrencyKey: 'u1' })
+    )
+    update.mockRestore()
   })
 
   it.each([

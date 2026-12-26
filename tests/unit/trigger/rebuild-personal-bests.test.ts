@@ -15,6 +15,7 @@ vi.mock('../../../server/utils/services/pbDetectionService', () => ({
     backfillUserPBs: vi.fn(async () => 5),
     rebuildPBs: vi.fn(async () => true),
     detectPBs: vi.fn(),
+    reconcileWorkout: vi.fn(async () => true),
     restoreBackfillMarker: vi.fn()
   }
 }))
@@ -43,6 +44,13 @@ it('puts the backfill marker back only after a rebuild that worked', async () =>
     'user-1',
     clearedMarker
   )
+
+  const reconcile = { ...payload, mode: 'reconcile', reconcileWorkoutId: 'primary' }
+  vi.mocked(pbDetectionService.reconcileWorkout).mockResolvedValueOnce(false)
+  await run(reconcile)
+  expect(pbDetectionService.restoreBackfillMarker).toHaveBeenCalledOnce()
+  await run(reconcile)
+  expect(pbDetectionService.restoreBackfillMarker).toHaveBeenCalledTimes(2)
 })
 
 it('skips a queued backfill when the marker is back (CW-1458)', async () => {
