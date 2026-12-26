@@ -273,6 +273,41 @@ describe('recommendTodayActivityTask', () => {
     expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('Profile: Nordic profile')
   })
 
+  it.each(['run', 'unknown', undefined])(
+    'uses only a named candidate on a two-session day (%s)',
+    async (id) => {
+      const { prisma } = await import('../../../server/utils/db')
+      const date = new Date('2026-03-10')
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { id: 'ride', title: 'Long', tss: 110, date },
+        { id: 'run', title: 'Easy', durationSec: 1800, tss: 25, date }
+      ] as any)
+      vi.mocked(prisma.plannedWorkout.findFirst).mockImplementation((async ({ where }: any) => ({
+        id: where.id
+      })) as any)
+      generateStructuredAnalysis.mockResolvedValue({
+        recommendation: 'modify',
+        confidence: 0.9,
+        reasoning: 'Shorten',
+        planned_workout: { id, original_title: 'Wrong' },
+        suggested_modifications: { new_duration_min: 20 }
+      })
+      activityRecommendationCreate.mockResolvedValue({ id: 'r' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any).run({ userId: 'user-1', date })
+      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('- ID: run')
+      const data = activityRecommendationCreate.mock.calls[0]![0]
+      if (id === 'run') {
+        expect(data.plannedWorkout.connect.id).toBe('run')
+        expect(data.analysisJson.planned_workout.original_title).toBe('Easy')
+        expect(data.analysisJson.guardrails.targetPlannedWorkout.id).toBe('run')
+      } else {
+        expect(data.plannedWorkout).toBeUndefined()
+        expect(data.analysisJson.suggested_modifications).toBeUndefined()
+      }
+    }
+  )
   describe('a renewal by a sync (CW-1349)', () => {
     async function run(state: { earlier: boolean; notified: boolean }, isRenewal = true) {
       const { prisma } = await import('../../../server/utils/db')

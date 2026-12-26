@@ -96,6 +96,7 @@ interface RecommendationAnalysis {
   confidence: number
   reasoning: string
   planned_workout?: {
+    id?: string
     original_title: string
     original_tss: number
     original_duration_min: number
@@ -137,6 +138,7 @@ const recommendationSchema = {
     planned_workout: {
       type: 'object',
       properties: {
+        id: { type: 'string' },
         original_title: { type: 'string' },
         original_tss: { type: 'number' },
         original_duration_min: { type: 'number' }
@@ -937,6 +939,7 @@ ${
         .map(
           (pw, i) => `
 WORKOUT ${i + 1}${i === 0 ? ' (Primary)' : ''}:
+- ID: ${pw.id}
 - Title: ${pw.title}
 - Duration: ${pw.durationSec ? Math.round(pw.durationSec / 60) : 'Unknown'} minutes
 - TSS: ${pw.tss || 'Unknown'}
@@ -1019,7 +1022,7 @@ When suggesting modifications (e.g. "Ride in Zone 2"), target ONLY the user's de
 TASK:
 ${
   primaryPlannedWorkout
-    ? "Analyze whether the athlete should proceed with today's planned workout or modify it"
+    ? "Return planned_workout.id exactly as listed for the workout you are discussing. Analyze whether the athlete should proceed with today's planned workout or modify it"
     : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
 } based on their current recovery state, recent training load, AND FUTURE PLANS. 
 
@@ -1135,14 +1138,27 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     const analysis: RecommendationAnalysis = primaryPlannedWorkout
       ? generated
       : withoutPlannedWorkout(generated)
+    const target =
+      plannedWorkouts.find((w) => w.id === analysis.planned_workout?.id) ??
+      (plannedWorkouts.length === 1 ? primaryPlannedWorkout : null)
+    if (target) {
+      analysis.planned_workout = {
+        id: target.id,
+        original_title: target.title,
+        original_tss: target.tss ?? 0,
+        original_duration_min: Math.round((target.durationSec ?? 0) / 60)
+      }
+    } else if (plannedWorkouts.length) {
+      delete analysis.suggested_modifications
+    }
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
     // The planned workout may have been deleted while the model ran (CW-1062)
-    const linkedWorkout = primaryPlannedWorkout?.id
+    const linkedWorkout = target?.id
       ? await prisma.plannedWorkout.findFirst({
-          where: { id: primaryPlannedWorkout.id, userId },
+          where: { id: target.id, userId },
           select: { id: true }
         })
       : null
@@ -1167,7 +1183,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reasoning: analysis.reasoning,
         analysisJson: attachRecommendationGuardrails(
           analysis as any,
-          primaryPlannedWorkout,
+          target,
           plannedWorkouts
         ) as any,
         plannedWorkout: plannedWorkoutLink,
@@ -1184,7 +1200,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reasoning: analysis.reasoning,
         analysisJson: attachRecommendationGuardrails(
           analysis as any,
-          primaryPlannedWorkout,
+          target,
           plannedWorkouts
         ) as any,
         plannedWorkout: plannedWorkoutLink,
