@@ -37,3 +37,13 @@ describe('DELETE /api/profile/ai-analysis', () => {
     expect(result.counts.workouts).toBe(3)
   })
 })
+
+it('deletes every report except the separate athlete profile', async () => {
+  const { prisma } = await import('../../../../../server/utils/db')
+  await (
+    await getHandler()
+  )({} as any)
+  expect(prisma.report.deleteMany).toHaveBeenCalledWith({
+    where: { userId: 'user-1', type: { not: 'ATHLETE_PROFILE' } }
+  })
+})
