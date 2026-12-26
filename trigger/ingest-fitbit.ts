@@ -444,14 +444,16 @@ export const ingestFitbitTask = task({
               wellness as any,
               'fitbit'
             )
-            if (wellness.weight != null || wellness.bodyFat != null) {
+            const weight = record.weight === wellness.weight ? wellness.weight : null
+            const bodyFat = record.bodyFat === wellness.bodyFat ? wellness.bodyFat : null
+            if (weight != null || bodyFat != null) {
               await bodyMeasurementService.recordWellnessMetrics(
                 userId,
                 {
                   id: record.id,
                   date: record.date,
-                  weight: wellness.weight,
-                  bodyFat: wellness.bodyFat,
+                  weight,
+                  bodyFat,
                   stored: record
                 },
                 'fitbit'

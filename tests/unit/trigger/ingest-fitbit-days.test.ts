@@ -47,7 +47,15 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
 vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
     getByDate,
-    upsert: vi.fn(async (_user: string, date: Date) => ({ record: { id: 'day', date } }))
+    upsert: vi.fn(
+      async (
+        _user: string,
+        date: Date,
+        { weight, bodyFat }: { weight: number | null; bodyFat: number | null }
+      ) => ({
+        record: { id: 'day', date, weight, bodyFat }
+      })
+    )
   }
 }))
 vi.mock('../../../server/utils/services/bodyMeasurementService', () => ({
@@ -201,6 +209,40 @@ describe('Fitbit days to sync', () => {
     }
   })
 
+  it.each([
+    [70, 15, null, 15],
+    [72, 12, 72, null],
+    [70, 12, null, null]
+  ])(
+    'records only the Fitbit measurements retained after corrections to %i kg and %i%%',
+    async (weight, bodyFat, keptWeight, keptFat) => {
+      const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+      const { fetchFitbitWeightLog } = await import('../../../server/utils/fitbit')
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      const { bodyMeasurementService } =
+        await import('../../../server/utils/services/bodyMeasurementService')
+      shouldIngestNutrition.mockReturnValue(false)
+      vi.mocked(fetchFitbitWeightLog).mockResolvedValueOnce({ weight: [{ weight: 72, fat: 15 }] })
+      const record = { id: 'day', date: new Date('2026-07-21'), weight, bodyFat }
+      vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({ record } as any)
+      await (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+      if (keptWeight == null && keptFat == null) {
+        expect(bodyMeasurementService.recordWellnessMetrics).not.toHaveBeenCalled()
+      } else {
+        expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledWith(
+          'u1',
+          expect.objectContaining({ weight: keptWeight, bodyFat: keptFat, stored: record }),
+          'fitbit'
+        )
+      }
+    }
+  )
+
   it('records Fitbit body metrics against the saved wellness day', async () => {
     const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
     const { fetchFitbitWeightLog } = await import('../../../server/utils/fitbit')
@@ -221,7 +263,7 @@ describe('Fitbit days to sync', () => {
         date,
         weight: 71.4,
         bodyFat: 15,
-        stored: { id: 'day', date }
+        stored: { id: 'day', date, weight: 71.4, bodyFat: 15 }
       }),
       'fitbit'
     )
