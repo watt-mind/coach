@@ -800,8 +800,6 @@
   "task_graph_task_ingest-whoop_desc": "Importa recupero, sonno e strain da Whoop",
   "task_graph_task_ingest-yazio": "Sincronizza Yazio",
   "task_graph_task_ingest-yazio_desc": "Importa dati nutrizionali e pasti da Yazio",
-  "task_graph_task_ingest-fitbit": "Sincronizza Fitbit",
-  "task_graph_task_ingest-fitbit_desc": "Importa lo storico nutrizionale e i pasti da Fitbit",
   "task_graph_task_ingest-strava": "Sincronizza Strava",
   "task_graph_task_ingest-strava_desc": "Importa le attività da Strava",
   "task_graph_task_ingest-liftosaur": "Sincronizza Liftosaur",

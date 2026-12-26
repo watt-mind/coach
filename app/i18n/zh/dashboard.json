@@ -786,8 +786,6 @@
   "task_graph_task_ingest-whoop_desc": "从 Whoop 导入恢复指标、睡眠和负荷数据",
   "task_graph_task_ingest-yazio": "同步 Yazio",
   "task_graph_task_ingest-yazio_desc": "从 Yazio 导入营养数据和饮食记录",
-  "task_graph_task_ingest-fitbit": "同步 Fitbit",
-  "task_graph_task_ingest-fitbit_desc": "从 Fitbit 导入营养历史和饮食记录",
   "task_graph_task_ingest-strava": "同步 Strava",
   "task_graph_task_ingest-strava_desc": "从 Strava 导入活动",
   "task_graph_task_ingest-liftosaur": "同步 Liftosaur",

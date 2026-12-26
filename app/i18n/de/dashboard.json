@@ -800,8 +800,6 @@
   "task_graph_task_ingest-whoop_desc": "Erholungswerte, Schlafdaten und Belastung aus Whoop importieren",
   "task_graph_task_ingest-yazio": "Yazio synchronisieren",
   "task_graph_task_ingest-yazio_desc": "Ernährungsdaten und Mahlzeiten aus Yazio importieren",
-  "task_graph_task_ingest-fitbit": "Fitbit synchronisieren",
-  "task_graph_task_ingest-fitbit_desc": "Ernährungsverlauf und Mahlzeiten aus Fitbit importieren",
   "task_graph_task_ingest-strava": "Strava synchronisieren",
   "task_graph_task_ingest-strava_desc": "Aktivitäten aus Strava importieren",
   "task_graph_task_ingest-liftosaur": "Liftosaur synchronisieren",

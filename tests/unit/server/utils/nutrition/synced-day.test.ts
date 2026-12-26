@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  mergeFitbitNutritionWithExisting,
-  normalizeFitbitNutrition
-} from '../../../../../server/utils/fitbit'
-import {
   mergeYazioNutritionWithExisting,
   normalizeYazioData
 } from '../../../../../server/utils/yazio'
@@ -34,22 +30,6 @@ const yazioDay = (water: number, foods: Array<[string, number]> = []) =>
     DAY
   )
 
-const fitbitDay = (foods: Array<[number, string, number, number]>, summary: any = {}) =>
-  normalizeFitbitNutrition(
-    {
-      foods: foods.map(([logId, name, calories, carbs]) => ({
-        logId,
-        loggedFood: { name, mealTypeId: 1, amount: 1, unit: { name: 'slice' } },
-        nutritionalValues: { calories, carbs }
-      })),
-      summary
-    } as any,
-    null,
-    null,
-    'u1',
-    DAY
-  )
-
 describe('uploaded day totals and a sync', () => {
   const upload = { calories: 1600, carbs: 200, protein: 100, fat: 44 }
 
@@ -60,11 +40,6 @@ describe('uploaded day totals and a sync', () => {
 
     const uploadedLater = { ...yazioDay(750), ...upload }
     expect(mergeYazioNutritionWithExisting(yazioDay(750), uploadedLater)).toMatchObject(upload)
-
-    const fitbit = mergeFitbitNutritionWithExisting(fitbitDay([], { calories: 0 }), upload)
-    expect(mergeFitbitNutritionWithExisting(fitbitDay([], { calories: 0 }), fitbit)).toMatchObject(
-      upload
-    )
   })
 
   it('are a floor for synced food, which may be the same', () => {
@@ -83,40 +58,11 @@ describe('uploaded day totals and a sync', () => {
       ['Stew', 700]
     ])
     expect(mergeYazioNutritionWithExisting(yazioDay(0, [['Rice', 500]]), synced).calories).toBe(500)
-
-    // Fitbit's day figure is above its foods here
-    const fitbit = fitbitDay([[1, 'Toast', 100, 20]], { calories: 400 })
-    expect(mergeFitbitNutritionWithExisting(fitbitDay([]), fitbit).calories ?? 0).toBe(0)
   })
 })
 
 describe('an imported food replaced by another one', () => {
   const banana = { name: 'Banana', calories: 90, carbs: 23, amount: 1, unit: 'piece' }
-
-  it('stays replaced when Fitbit syncs the old food again', () => {
-    const synced = fitbitDay(
-      [
-        [1, 'Toast', 150, 30],
-        [2, 'Egg', 80, 1]
-      ],
-      { calories: 230, carbs: 31 }
-    )
-    const [toast, egg] = synced.breakfast!
-    const stored = {
-      ...synced,
-      calories: 170,
-      carbs: 24,
-      breakfast: [egg, applyItemEdit(toast, banana, { replaced: true })]
-    }
-
-    const first = mergeFitbitNutritionWithExisting(synced, stored)
-    const second = mergeFitbitNutritionWithExisting(synced, first)
-    expect(second.breakfast.map((item: any) => item.name).sort()).toEqual(['Banana', 'Egg'])
-    expect(second).toMatchObject({ calories: 170, carbs: 24 })
-    expect(second.breakfast.find((item: any) => item.name === 'Banana')).not.toHaveProperty(
-      'product_name'
-    )
-  })
 
   it('stays replaced when Yazio syncs, also after the old food was deleted there', () => {
     const synced = yazioDay(0, [['Toast', 150]])
@@ -144,10 +90,4 @@ it('keeps quick-added water as it is next to imported meals without water', () =
 
 it('names a simple Yazio product like other food', () => {
   expect(yazioDay(0, [['Banana', 90]]).lunch![0]).toMatchObject({ name: 'Banana' })
-})
-
-it('adds up the foods where the Fitbit summary has no figure', () => {
-  const foods: Array<[number, string, number, number]> = [[1, 'Oats', 350, 60]]
-  expect(fitbitDay(foods)).toMatchObject({ calories: 350, carbs: 60, protein: null })
-  expect(fitbitDay(foods, { calories: 400 })).toMatchObject({ calories: 400, carbs: 60 })
 })

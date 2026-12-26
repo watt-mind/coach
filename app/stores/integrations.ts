@@ -64,10 +64,6 @@ export const useIntegrationStore = defineStore('integration', () => {
     () => integrationStatus.value?.integrations?.some((i) => i.provider === 'whoop') ?? false
   )
 
-  const fitbitConnected = computed(
-    () => integrationStatus.value?.integrations?.some((i) => i.provider === 'fitbit') ?? false
-  )
-
   const oauthAppCount = computed(
     () => integrationStatus.value?.integrations?.filter((i: any) => i.isOAuthApp).length ?? 0
   )
@@ -169,7 +165,6 @@ export const useIntegrationStore = defineStore('integration', () => {
     syncingData,
     intervalsConnected,
     whoopConnected,
-    fitbitConnected,
     oauthAppCount,
     lastSyncTime,
     fetchStatus,

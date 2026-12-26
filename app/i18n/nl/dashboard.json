@@ -800,8 +800,6 @@
   "task_graph_task_ingest-whoop_desc": "Herstel-, slaap- en belastingsgegevens uit Whoop importeren",
   "task_graph_task_ingest-yazio": "Yazio synchroniseren",
   "task_graph_task_ingest-yazio_desc": "Voedingsgegevens en maaltijden uit Yazio importeren",
-  "task_graph_task_ingest-fitbit": "Fitbit synchroniseren",
-  "task_graph_task_ingest-fitbit_desc": "Voedingsgeschiedenis en maaltijden uit Fitbit importeren",
   "task_graph_task_ingest-strava": "Strava synchroniseren",
   "task_graph_task_ingest-strava_desc": "Activiteiten uit Strava importeren",
   "task_graph_task_ingest-liftosaur": "Liftosaur synchroniseren",

@@ -62,7 +62,6 @@
       :withings-connected="withingsConnected"
       :withings-ingest-workouts="withingsIngestWorkouts"
       :yazio-connected="yazioConnected"
-      :fitbit-connected="fitbitConnected"
       :strava-connected="stravaConnected"
       :strava-ingest-workouts="stravaIngestWorkouts"
       :rouvy-connected="rouvyConnected"
@@ -331,7 +330,7 @@
           name: 'description',
           content: tr(
             'apps_meta_description',
-            'Manage your connected apps and integrations (Intervals.icu, Garmin Connect, WHOOP, Withings, Strava, Liftosaur, Yazio, Fitbit).'
+            'Manage your connected apps and integrations (Intervals.icu, Garmin Connect, WHOOP, Withings, Strava, Liftosaur, Yazio).'
           )
         }
       ]
@@ -393,8 +392,6 @@
 
   const yazioConnected = computed(() => isIntegrationConnected(integrations.value, 'yazio'))
 
-  const fitbitConnected = computed(() => isIntegrationConnected(integrations.value, 'fitbit'))
-
   const stravaConnected = computed(() => isIntegrationConnected(integrations.value, 'strava'))
 
   const stravaIngestWorkouts = computed(() => isActivityIngestionEnabled('strava'))
@@ -438,7 +435,6 @@
       'oura',
       'withings',
       'yazio',
-      'fitbit',
       'hevy',
       'liftosaur',
       'polar',
@@ -898,7 +894,6 @@
       route.query.withings_success ||
       route.query.strava_success ||
       route.query.rouvy_success ||
-      route.query.fitbit_success ||
       route.query.polar_success ||
       route.query.garmin_success ||
       route.query.wahoo_success ||
@@ -951,16 +946,6 @@
           title: tr('apps_toast_connected', 'Connected!'),
           description: tr('apps_toast_connected_desc', 'Successfully connected to ROUVY', {
             provider: 'ROUVY'
-          }),
-          color: 'success'
-        })
-        refreshIntegrations()
-      } else if (route.query.fitbit_success) {
-        trackIntegrationConnectSuccess('fitbit')
-        toast.add({
-          title: tr('apps_toast_connected', 'Connected!'),
-          description: tr('apps_toast_connected_desc', 'Successfully connected to Fitbit', {
-            provider: 'Fitbit'
           }),
           color: 'success'
         })
@@ -1025,7 +1010,6 @@
       route.query.withings_error ||
       route.query.strava_error ||
       route.query.rouvy_error ||
-      route.query.fitbit_error ||
       route.query.garmin_error ||
       route.query.wahoo_error ||
       route.query.ultrahuman_error ||
@@ -1036,7 +1020,6 @@
         route.query.withings_error ||
         route.query.strava_error ||
         route.query.rouvy_error ||
-        route.query.fitbit_error ||
         route.query.garmin_error ||
         route.query.wahoo_error ||
         route.query.ultrahuman_error ||
@@ -1051,17 +1034,15 @@
               ? 'Strava'
               : route.query.rouvy_error
                 ? 'ROUVY'
-                : route.query.fitbit_error
-                  ? 'Fitbit'
-                  : route.query.polar_error
-                    ? 'Polar'
-                    : route.query.garmin_error
-                      ? 'Garmin'
-                      : route.query.wahoo_error
-                        ? 'Wahoo'
-                        : route.query.ultrahuman_error
-                          ? 'Ultrahuman'
-                          : 'Strava'
+                : route.query.polar_error
+                  ? 'Polar'
+                  : route.query.garmin_error
+                    ? 'Garmin'
+                    : route.query.wahoo_error
+                      ? 'Wahoo'
+                      : route.query.ultrahuman_error
+                        ? 'Ultrahuman'
+                        : 'Strava'
       const description =
         errorMsg === 'no_code'
           ? tr('apps_toast_auth_cancelled', 'Authorization was cancelled or no code was received')

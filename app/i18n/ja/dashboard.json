@@ -786,8 +786,6 @@
   "task_graph_task_ingest-whoop_desc": "Whoopから回復指標、睡眠、ストレインを取り込み",
   "task_graph_task_ingest-yazio": "Yazioを同期",
   "task_graph_task_ingest-yazio_desc": "Yazioから栄養データと食事記録を取り込み",
-  "task_graph_task_ingest-fitbit": "Fitbitを同期",
-  "task_graph_task_ingest-fitbit_desc": "Fitbitから栄養履歴と食事記録を取り込み",
   "task_graph_task_ingest-strava": "Stravaを同期",
   "task_graph_task_ingest-strava_desc": "Stravaからアクティビティを取り込み",
   "task_graph_task_ingest-liftosaur": "Liftosaurを同期",

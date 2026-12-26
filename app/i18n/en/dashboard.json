@@ -800,8 +800,6 @@
   "task_graph_task_ingest-whoop_desc": "Import recovery metrics, sleep data, and strain from Whoop",
   "task_graph_task_ingest-yazio": "Sync Yazio",
   "task_graph_task_ingest-yazio_desc": "Import nutrition data and meal logs from Yazio",
-  "task_graph_task_ingest-fitbit": "Sync Fitbit",
-  "task_graph_task_ingest-fitbit_desc": "Import nutrition history and meal logs from Fitbit",
   "task_graph_task_ingest-strava": "Sync Strava",
   "task_graph_task_ingest-strava_desc": "Import activities from Strava",
   "task_graph_task_ingest-liftosaur": "Sync Liftosaur",

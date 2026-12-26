@@ -132,10 +132,8 @@ export const ingestAllTask = task({
           })
           break
         case 'fitbit':
-          tasksTrigger.push({
-            taskId: 'ingest-fitbit',
-            payload: taskPayload
-          })
+          // Google turned the Fitbit API off on 2 November 2026. Old connections stay until the
+          // athlete removes them.
           break
         case 'hevy':
           tasksTrigger.push({
@@ -211,7 +209,6 @@ export const ingestAllTask = task({
         if (item.taskId === 'ingest-withings' && i.provider === 'withings') return true
         if (item.taskId === 'ingest-intervals' && i.provider === 'intervals') return true
         if (item.taskId === 'ingest-yazio' && i.provider === 'yazio') return true
-        if (item.taskId === 'ingest-fitbit' && i.provider === 'fitbit') return true
         if (item.taskId === 'ingest-hevy' && i.provider === 'hevy') return true
         if (item.taskId === 'ingest-liftosaur' && i.provider === 'liftosaur') return true
         if (item.taskId === 'ingest-polar' && i.provider === 'polar') return true

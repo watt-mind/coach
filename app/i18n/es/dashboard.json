@@ -800,8 +800,6 @@
   "task_graph_task_ingest-whoop_desc": "Importar recuperación, sueño y esfuerzo de Whoop",
   "task_graph_task_ingest-yazio": "Sincronizar Yazio",
   "task_graph_task_ingest-yazio_desc": "Importar datos de nutrición y comidas de Yazio",
-  "task_graph_task_ingest-fitbit": "Sincronizar Fitbit",
-  "task_graph_task_ingest-fitbit_desc": "Importar el historial de nutrición y comidas de Fitbit",
   "task_graph_task_ingest-strava": "Sincronizar Strava",
   "task_graph_task_ingest-strava_desc": "Importar actividades de Strava",
   "task_graph_task_ingest-liftosaur": "Sincronizar Liftosaur",
