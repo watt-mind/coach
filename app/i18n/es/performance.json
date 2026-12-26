@@ -90,6 +90,7 @@
   "toast_generation_started_desc": "La IA está generando análisis para todas las métricas. Esto puede tardar unos minutos.",
   "toast_generation_started_title": "Generación de análisis iniciada",
   "toast_generation_failed_title": "Error en la generación",
+  "toast_insights_partial": "Algunos análisis están listos. No se pudieron generar los demás.",
   "toast_insights_ready_desc": "Se han generado los análisis de rendimiento.",
   "toast_insights_ready_title": "Análisis listos",
   "trajectory_nutrition_title": "Tendencia de la nutrición",

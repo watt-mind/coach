@@ -89,6 +89,7 @@
   "toast_generation_started_desc": "AI is generating insights for all metrics. This may take a few minutes.",
   "toast_generation_started_title": "Insights generation started",
   "toast_generation_failed_title": "Generation failed",
+  "toast_insights_partial": "Some insights are ready. Others could not be generated.",
   "toast_insights_ready_desc": "Performance insights have been generated.",
   "toast_insights_ready_title": "Insights ready",
   "trajectory_nutrition_title": "Fueling trend",

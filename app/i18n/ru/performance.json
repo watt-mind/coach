@@ -90,6 +90,7 @@
   "toast_generation_started_desc": "ИИ формирует выводы по всем показателям. Это может занять несколько минут.",
   "toast_generation_started_title": "Начато формирование выводов",
   "toast_generation_failed_title": "Не удалось создать",
+  "toast_insights_partial": "Часть аналитики готова. Остальные данные обработать не удалось.",
   "toast_insights_ready_desc": "Выводы о результатах готовы.",
   "toast_insights_ready_title": "Выводы готовы",
   "trajectory_nutrition_title": "Динамика питания",

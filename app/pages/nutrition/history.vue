@@ -662,33 +662,34 @@
     })
   })
 
-  onTaskCompleted('generate-score-explanations', async () => {
-    await refreshNuxtData('nutrition-history-trends')
-    await fetchAllRecommendations()
-    generatingExplanations.value = false
-    nutritionExplanations.value = {}
-    toast.add({
-      title: t.value('history_insights_ready_title'),
-      description: t.value('history_insights_ready_desc'),
-      color: 'success',
-      icon: 'i-ph-sparkle-bold'
-    })
+  useScoreExplanationResults({
+    async refresh() {
+      generatingExplanations.value = false
+      nutritionExplanations.value = {}
+      await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
+    },
+    ready() {
+      toast.add({
+        title: t.value('history_insights_ready_title'),
+        description: t.value('history_insights_ready_desc'),
+        color: 'success',
+        icon: 'i-ph-sparkle-bold'
+      })
+    },
+    failed(run) {
+      toast.add({
+        title: t.value('history_insights_failed_title'),
+        description: run.error?.message || t.value('detail_analyze_error_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    }
   })
 
   onTaskFailed('analyze-nutrition', async (run) => {
     analyzingNutrition.value = false
     toast.add({
       title: t.value('history_analysis_failed_title'),
-      description: run.error?.message || t.value('detail_analyze_error_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
-  onTaskFailed('generate-score-explanations', async (run) => {
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('history_insights_failed_title'),
       description: run.error?.message || t.value('detail_analyze_error_desc'),
       color: 'error',
       icon: 'i-ph-warning-circle-bold'
