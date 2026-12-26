@@ -16,7 +16,7 @@
   import DensityHeatmap from './DensityHeatmap.vue'
 
   const { errorText, serverText } = useServerMessage()
-  const { getUserLocalDate } = useFormat()
+  const { localDay } = useAthleteDay()
 
   interface WidgetDataset {
     label: string
@@ -233,7 +233,7 @@
   }
 
   function resolveTimeRange() {
-    return resolveAnalyticsTimeRange(props.config.timeRange, getUserLocalDate())
+    return resolveAnalyticsTimeRange(props.config.timeRange, localDay.value)
   }
 
   function resolveOverlayTypeIds(type: AnalyticsOverlayType) {
@@ -669,7 +669,8 @@
   async function fetchData() {
     if (import.meta.server) return
 
-    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined })
+    const timeRange = resolveTimeRange()
+    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined, timeRange })
     if (!loading.value && !error.value && lastFetchedConfig.value === currentConfigStr) return
 
     const requestId = activeRequestId.value + 1
@@ -714,7 +715,6 @@
 
     try {
       const endpoint = props.config.endpoint || '/api/analytics/query'
-      const timeRange = resolveTimeRange()
       const { _meta, instanceId, ...requestConfig } = props.config
       const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
       if (requestId !== activeRequestId.value) return
@@ -806,6 +806,9 @@
     }
   }
 
+  watch(localDay, () => {
+    if (props.config.timeRange?.type !== 'fixed') void fetchData()
+  })
   watch(() => props.config, fetchData, { deep: true })
   // Series labels are built when the data arrives, so a new language needs a new build
   watch(

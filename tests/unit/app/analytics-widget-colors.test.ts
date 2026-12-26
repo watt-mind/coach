@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import tokens from '#shared/colors/tokens.json'
 import BaseWidget from '~/components/analytics/BaseWidget.vue'
 import { setDarkChartColors } from '~/utils/chart-colors'
+
+import { ref } from 'vue'
 
 vi.mock('@tolgee/vue', async () => {
   const { ref } = await import('vue')
@@ -16,6 +18,7 @@ vi.mock('~/composables/useFormat', () => ({
   useFormat: () => ({ getUserLocalDate: () => new Date('2026-06-15T00:00:00.000Z') })
 }))
 
+enableAutoUnmount(afterEach)
 afterEach(() => setDarkChartColors(false))
 
 describe('custom chart', () => {
@@ -222,5 +225,32 @@ it('requests event markers for the selected historical dates', async () => {
   expect(fetch).toHaveBeenCalledWith('/api/wellness/events', {
     query: { startDate: timeRange.startDate, endDate: timeRange.endDate }
   })
+  wrapper.unmount()
+})
+const localDay = ref(new Date('2026-06-15'))
+vi.mock('~/composables/useAthleteDay', () => ({ useAthleteDay: () => ({ localDay }) }))
+it('refreshes rolling widgets when the athlete day advances', async () => {
+  const fetch = vi.fn().mockResolvedValue({ labels: [], datasets: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = mount(BaseWidget, {
+    shallow: true,
+    props: { config: { type: 'line', timeRange: { type: 'rolling', value: '30d' } } }
+  })
+  await flushPromises()
+  localDay.value = new Date('2026-06-16')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch.mock.calls[1]?.[1].body.timeRange.endDate).toBe('2026-06-16T23:59:59.999Z')
+  await wrapper.setProps({
+    config: {
+      type: 'line',
+      timeRange: { type: 'fixed', startDate: '2026-03-01', endDate: '2026-03-07' }
+    }
+  })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(3)
+  localDay.value = new Date('2026-06-17')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(3)
   wrapper.unmount()
 })

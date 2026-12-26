@@ -13,6 +13,7 @@
   const { t: tc } = useTranslate('common')
   const { t: tp } = useTranslate('performance')
   const { formatDateUTC } = useFormat()
+  const { localDay } = useAthleteDay()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -806,9 +807,9 @@
   }
 
   function activateCustomRange() {
-    const now = new Date()
-    const start = new Date()
-    start.setDate(now.getDate() - 89)
+    const now = localDay.value
+    const start = new Date(now)
+    start.setUTCDate(now.getUTCDate() - 89)
     customStartDate.value ||= start.toISOString().slice(0, 10)
     customEndDate.value ||= now.toISOString().slice(0, 10)
     selectedRangeKey.value = 'custom'
