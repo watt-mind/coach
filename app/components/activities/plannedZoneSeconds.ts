@@ -1,3 +1,5 @@
+import { powerZoneTargetWatts } from '../../../shared/step-zone-targets'
+import { isUnresolvedTarget } from '../../../shared/workout-render-model'
 import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
@@ -10,22 +12,41 @@ export function plannedPowerZone(watts: number, zones: { max: number }[] | undef
   return index < 0 ? zones.length - 1 : index
 }
 
+type PowerZones = { min: number; max: number }[]
+
+function plannedWatts(power: any, ftp?: number, zones?: PowerZones) {
+  if (!power || isUnresolvedTarget(power)) return null
+  const units = String(power.units ?? power.unit ?? '')
+    .trim()
+    .toLowerCase()
+  if (units.includes('zone')) {
+    const bounds = powerZoneTargetWatts(power, zones)
+    return bounds ? (bounds.low + bounds.high) / 2 : null
+  }
+  const target = power.range
+    ? (Number(power.range.start) + Number(power.range.end)) / 2
+    : Number(power.value)
+  if (!Number.isFinite(target) || target <= 0) return null
+  if (units === 'w' || units === 'watt' || units === 'watts') return target
+  if (!ftp || !['', '%', 'ftp', '%ftp', 'percentftp'].includes(units)) return null
+  return (target > 3 ? target / 100 : target) * ftp
+}
+
 export function plannedZoneSeconds(
   workouts: { status?: string; structuredWorkout?: { steps?: unknown } }[],
   ftp: number | undefined,
-  zoneIndex: (watts: number) => number
+  zoneIndex: (watts: number) => number,
+  zones?: PowerZones
 ) {
   const result = new Array<number>(8).fill(0)
-  if (!ftp) return result
   for (const workout of workouts) {
     if (workout.status === 'skipped') continue
     for (const { step } of listExecutablePlannedSteps(workout.structuredWorkout?.steps)) {
       const duration = plannedStepDurationSeconds(step)
-      const power = step.power
-      if (!power || duration <= 0) continue
-      const target = power.value || (power.range ? (power.range.start + power.range.end) / 2 : 0)
-      if (!(target > 0)) continue
-      const zone = zoneIndex(target * ftp)
+      if (duration <= 0) continue
+      const watts = plannedWatts(step.power, ftp, zones)
+      if (watts === null) continue
+      const zone = zoneIndex(watts)
       if (zone >= 0 && zone < result.length) result[zone] = result[zone]! + duration
     }
   }

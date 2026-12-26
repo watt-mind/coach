@@ -39,3 +39,30 @@ it('counts fractional FTP targets and clamps planned power at both limits', () =
   expect(totals).toEqual([30, 70, 0, 0, 0, 0, 0, 0])
   expect(plannedPowerZone(187.5, [])).toBe(-1)
 })
+
+it('resolves watts, zone numbers and FTP fractions in the units of each step', () => {
+  const zones = [
+    { min: 0, max: 187 },
+    { min: 188, max: 225 },
+    { min: 226, max: 2000 }
+  ]
+  const steps = [
+    { duration: 60, power: { value: 180, units: 'W' } },
+    { duration: 30, power: { range: { start: 190, end: 210 }, units: 'watts' } },
+    { duration: 10, power: { value: 1, units: 'power_zone' } },
+    { duration: 15, power: { value: 80, units: '%ftp' } },
+    { duration: 20, power: { value: 0.72, units: '%' } },
+    { duration: 25, power: { value: 1 } },
+    { duration: 30, power: { value: 210, units: 'w', unresolved: true } },
+    { duration: 90, heartRate: { value: 145, units: 'bpm' }, pace: { value: 4, units: 'm/s' } }
+  ]
+  const totals = (ftp?: number) =>
+    plannedZoneSeconds(
+      [{ structuredWorkout: { steps } }],
+      ftp,
+      (w) => plannedPowerZone(w, zones),
+      zones
+    )
+  expect(totals(250)).toEqual([90, 45, 25, 0, 0, 0, 0, 0])
+  expect(totals()).toEqual([70, 30, 0, 0, 0, 0, 0, 0])
+})

@@ -288,8 +288,12 @@
   }
 
   function calculatePlannedZones() {
-    return plannedZoneSeconds(props.weekData?.plannedActivities ?? [], props.ftp, (watts) =>
-      plannedPowerZone(watts, props.userZones.powerZones)
+    const zones = props.userZones.powerZones
+    return plannedZoneSeconds(
+      props.weekData?.plannedActivities ?? [],
+      props.ftp,
+      (watts) => plannedPowerZone(watts, zones),
+      zones
     )
   }
   function sampleDuration(stream: any, index: number) {
