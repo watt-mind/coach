@@ -212,5 +212,6 @@
   "food_kcal_limit": "Un alimento non può superare 20.000 kcal.",
   "food_grams_limit": "Un alimento non può contenere più di 5.000 g di proteine, carboidrati, grassi, fibre o zuccheri.",
   "day_kcal_limit": "Un giorno non può superare 50.000 kcal.",
-  "day_grams_limit": "Un giorno non può contenere più di 10.000 g di proteine, carboidrati o grassi."
+  "day_grams_limit": "Un giorno non può contenere più di 10.000 g di proteine, carboidrati o grassi.",
+  "coasting_data_missing": "Per la ruota libera servono i dati di potenza, oppure di cadenza e velocità."
 }

@@ -212,5 +212,6 @@
   "food_kcal_limit": "Ein Lebensmittel kann nicht mehr als 20.000 kcal haben.",
   "food_grams_limit": "Ein Lebensmittel kann nicht mehr als 5.000 g Eiweiß, Kohlenhydrate, Fett, Ballaststoffe oder Zucker enthalten.",
   "day_kcal_limit": "Ein Tag kann nicht mehr als 50.000 kcal haben.",
-  "day_grams_limit": "Ein Tag kann nicht mehr als 10.000 g Eiweiß, Kohlenhydrate oder Fett haben."
+  "day_grams_limit": "Ein Tag kann nicht mehr als 10.000 g Eiweiß, Kohlenhydrate oder Fett haben.",
+  "coasting_data_missing": "Für die Rollphasen sind Leistungsdaten oder Trittfrequenz- und Geschwindigkeitsdaten nötig."
 }

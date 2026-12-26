@@ -3277,13 +3277,14 @@ export function calculateCoastingStats(
   cadenceValues: number[],
   velocityValues?: number[]
 ): { totalTime: number; percentTime: number; eventCount: number } {
-  if (!powerValues || powerValues.length === 0) {
+  const hasCadence = cadenceValues?.some((value) => value > 0)
+  const length = powerValues?.length || (hasCadence ? cadenceValues.length : 0)
+  if (length === 0) {
     return { totalTime: 0, percentTime: 0, eventCount: 0 }
   }
 
   const covered = sampleCoverageSeconds(times)
   const pauseAfter = estimatePauseGapSeconds(times)
-  const hasCadence = cadenceValues?.some((value) => value > 0)
   const hasVelocity = velocityValues && velocityValues.length > 0
 
   let coastingTime = 0
@@ -3296,8 +3297,8 @@ export function calculateCoastingStats(
   const minCadence = 20
   const minVelocity = 2.0 // m/s (~7.2 km/h) - ensuring we are moving, not stopped
 
-  for (let i = 0; i < powerValues.length; i++) {
-    const p = powerValues[i]
+  for (let i = 0; i < length; i++) {
+    const p = powerValues?.[i]
     const c = hasCadence ? cadenceValues[i] : undefined
     const v = hasVelocity ? velocityValues[i] : 5 // Assume moving if no velocity stream
     const seconds = covered[i] ?? 0

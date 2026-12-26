@@ -212,5 +212,6 @@
   "food_kcal_limit": "Un alimento no puede tener más de 20.000 kcal.",
   "food_grams_limit": "Un alimento no puede tener más de 5.000 g de proteína, carbohidratos, grasa, fibra o azúcar.",
   "day_kcal_limit": "Un día no puede tener más de 50.000 kcal.",
-  "day_grams_limit": "Un día no puede tener más de 10.000 g de proteína, carbohidratos o grasa."
+  "day_grams_limit": "Un día no puede tener más de 10.000 g de proteína, carbohidratos o grasa.",
+  "coasting_data_missing": "Para calcular el tiempo sin pedalear se necesitan datos de potencia, o de cadencia y velocidad."
 }

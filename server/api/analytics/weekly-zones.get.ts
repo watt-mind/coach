@@ -16,7 +16,7 @@ import {
   getEndOfDayUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { sportProfileTypes } from '../../../shared/ski-types'
+import { findSportProfile } from '../../../shared/sport-family'
 
 defineRouteMeta({
   openAPI: {
@@ -98,13 +98,8 @@ export default defineEventHandler(async (event) => {
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
-  const matchingTypes = sport ? sportProfileTypes(sport) : []
-  const displaySettings = sport
-    ? allSportSettings.find(
-        (setting: any) =>
-          !setting.isDefault && setting.types?.some((type: string) => matchingTypes.includes(type))
-      ) || defaultSettings
-    : defaultSettings
+  const displaySettings =
+    (sport && findSportProfile<any>(allSportSettings, sport)) || defaultSettings
   const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
   // 2. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),
@@ -186,15 +181,16 @@ export default defineEventHandler(async (event) => {
   }
 
   // 5. Finalize results
-  const result = Array.from(weeklyData.values())
-    .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
-    .map((w) => ({
-      ...w,
-      // Not rounded: short times would vanish and shares would shift. Charts round their labels.
-      powerZones: w.powerZones.map((s) => s / 3600),
-      hrZones: w.hrZones.map((s) => s / 3600),
-      totalDuration: Math.round((w.totalDuration / 3600) * 10) / 10
-    }))
+  const weeks = Array.from(weeklyData.values()).sort((a, b) =>
+    a.weekStart.localeCompare(b.weekStart)
+  )
+  const result = (allTime ? withoutLongGaps(weeks) : weeks).map((w) => ({
+    ...w,
+    // Not rounded: short times would vanish and shares would shift. Charts round their labels.
+    powerZones: w.powerZones.map((s) => s / 3600),
+    hrZones: w.hrZones.map((s) => s / 3600),
+    totalDuration: Math.round((w.totalDuration / 3600) * 10) / 10
+  }))
 
   return {
     weeks: result,
@@ -204,6 +200,28 @@ export default defineEventHandler(async (event) => {
     }
   }
 })
+
+const MAX_EMPTY_WEEKS = 104
+
+/**
+ * All time starts with the first recording and skips breaks of more than two years, so that one
+ * badly dated import does not add decades of empty weeks.
+ */
+function withoutLongGaps<T extends { totalDuration: number }>(weeks: T[]) {
+  const kept: T[] = []
+  let empty: T[] = []
+  for (const week of weeks) {
+    if (week.totalDuration <= 0) {
+      empty.push(week)
+      continue
+    }
+    if (kept.length && empty.length <= MAX_EMPTY_WEEKS) kept.push(...empty)
+    kept.push(week)
+    empty = []
+  }
+  if (kept.length && empty.length <= MAX_EMPTY_WEEKS) kept.push(...empty)
+  return kept
+}
 
 function getWeekStart(d: Date) {
   const date = new Date(d)

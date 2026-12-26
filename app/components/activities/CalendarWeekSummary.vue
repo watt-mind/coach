@@ -57,7 +57,7 @@
   const totalDuration = computed(() => props.summary.targetDuration || props.summary.duration)
   const hasPlan = computed(() => props.summary.targetDuration > 0)
   /** Nothing done yet: the plan is the number to show, not a zero. */
-  const isAhead = computed(() => hasPlan.value && !props.isPast && !props.summary.duration)
+  const isAhead = computed(() => hasPlan.value && !props.isPast && !props.summary.hasCompleted)
   const progress = computed(() =>
     totalDuration.value
       ? Math.min(100, Math.round((props.summary.duration / totalDuration.value) * 100))

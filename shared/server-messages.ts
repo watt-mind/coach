@@ -264,7 +264,8 @@ export const SERVER_MESSAGES = {
   food_grams_limit:
     'One food cannot have more than 5,000 g of protein, carbs, fat, fiber or sugar.',
   day_kcal_limit: 'One day cannot have more than 50,000 kcal.',
-  day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.'
+  day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.',
+  coasting_data_missing: 'Coasting needs power data, or cadence and speed data.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

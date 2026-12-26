@@ -212,5 +212,6 @@
   "food_kcal_limit": "Un aliment ne peut pas dépasser 20 000 kcal.",
   "food_grams_limit": "Un aliment ne peut pas contenir plus de 5 000 g de protéines, glucides, lipides, fibres ou sucres.",
   "day_kcal_limit": "Une journée ne peut pas dépasser 50 000 kcal.",
-  "day_grams_limit": "Une journée ne peut pas contenir plus de 10 000 g de protéines, glucides ou lipides."
+  "day_grams_limit": "Une journée ne peut pas contenir plus de 10 000 g de protéines, glucides ou lipides.",
+  "coasting_data_missing": "La roue libre nécessite des données de puissance, ou de cadence et de vitesse."
 }

@@ -49,7 +49,7 @@
 
   interface ActivityHighlightsResponse {
     period: { totalDuration: number; totalDistance: number; totalTSS: number }
-    load: { workloadRatio: number; hasEnoughHistory: boolean }
+    load: { chronicLoad: number; workloadRatio: number; hasEnoughHistory: boolean }
   }
 
   const props = defineProps<{
@@ -78,8 +78,9 @@
   }
 
   // After one or two weeks the long-term load is still near zero, and any session looks risky.
+  // A ratio of 0 is a week off; it is unknown only without any long-term load.
   const hasRatio = computed(() =>
-    Boolean(data.value?.load.workloadRatio && data.value.load.hasEnoughHistory)
+    Boolean(data.value?.load.chronicLoad && data.value.load.hasEnoughHistory)
   )
 
   const ratio = computed(() => {
