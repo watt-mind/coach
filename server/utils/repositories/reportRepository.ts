@@ -52,14 +52,8 @@ export const reportRepository = {
     })
   },
 
-  async deleteMany(userId: string, types?: string[]) {
-    const where: Prisma.ReportWhereInput = { userId }
-    if (types && types.length > 0) {
-      where.type = { in: types }
-    }
-    return prisma.report.deleteMany({
-      where
-    })
+  async deleteNonProfileReports(userId: string) {
+    return prisma.report.deleteMany({ where: { userId, type: { not: 'ATHLETE_PROFILE' } } })
   },
 
   async syncFeedback(entityId: string, feedback: string | null, feedbackText: string | null) {

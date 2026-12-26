@@ -16,6 +16,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       trialEndsAt: string
       usageHighlights?: Array<{ operation: string; count: number }>
@@ -34,7 +36,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -47,9 +49,10 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview
-      >Your performance trial ends on {{ trialEndsAt }}. Keep Supporter-level AI access.</EPreview
-    >
+    <EPreview>{{
+      copy?.preview ??
+      `Your performance trial ends on ${trialEndsAt}. Keep Supporter-level AI access.`
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -108,17 +111,19 @@
               margin-bottom: 16px;
               letter-spacing: -0.025em;
             "
-            >Your performance trial ends soon</EHeading
+            >{{ copy?.heading ?? `Your performance trial ends soon` }}</EHeading
           >
 
-          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px"
-            >Hi {{ name || 'Athlete' }},</EText
-          >
+          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">{{
+            copy?.greeting ?? `Hi ${name || 'Athlete'},`
+          }}</EText>
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 20px"
-            >Your Supporter-level performance trial ends on
-            <strong style="color: #09090b">{{ trialEndsAt }}</strong>. After that, your account
-            returns to Free-tier AI limits unless you upgrade.</EText
+            >{{ copy?.intro ?? `Your Supporter-level performance trial ends on` }}
+            <strong style="color: #09090b">{{ trialEndsAt }}</strong>{{
+              copy?.afterTrial ??
+              `. After that, your account returns to Free-tier AI limits unless you upgrade.`
+            }}</EText
           >
 
           <EContainer
@@ -140,7 +145,7 @@
                 letter-spacing: 0.2em;
                 text-transform: uppercase;
               "
-              >What you've used this week</EText
+              >{{ copy?.usage ?? `What you've used this week` }}</EText
             >
             <ul
               style="
@@ -153,7 +158,7 @@
             >
               <li v-for="item in usageHighlights" :key="item.operation" style="margin-bottom: 6px">
                 {{ item.operation }} — {{ item.count }}
-                {{ item.count === 1 ? 'use' : 'uses' }}
+                {{ copy ? '' : item.count === 1 ? 'use' : 'uses' }}
               </li>
             </ul>
           </EContainer>
@@ -177,7 +182,7 @@
                 letter-spacing: 0.2em;
                 text-transform: uppercase;
               "
-              >What Supporter keeps unlocked</EText
+              >{{ copy?.benefits ?? `What Supporter keeps unlocked` }}</EText
             >
             <ul
               style="
@@ -209,7 +214,7 @@
                 text-align: center;
               "
             >
-              View plans and pricing
+              {{ copy?.action ?? `View plans and pricing` }}
             </EButton>
           </div>
         </ESection>
@@ -218,13 +223,15 @@
           style="background-color: #fafafa; padding: 32px 40px; border-top: 1px solid #e4e4e7"
         >
           <EText style="font-size: 12px; color: #a1a1aa; line-height: 1.6; margin: 0">
-            You're receiving this because your performance trial is ending soon.
+            {{
+              copy?.reason ?? `You're receiving this because your performance trial is ending soon.`
+            }}
             <br />
             <ELink
               :href="unsubscribeUrl || siteUrl + '/profile/settings?tab=communication'"
               style="color: #00c16a; text-decoration: underline"
             >
-              Manage email preferences
+              {{ copy?.settings ?? `Manage email preferences` }}
             </ELink>
           </EText>
         </ESection>

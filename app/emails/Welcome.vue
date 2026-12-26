@@ -18,6 +18,8 @@
 
   const props = withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       siteUrl?: string
       logoUrl?: string
@@ -34,7 +36,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -47,9 +49,10 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview
-      >Step 1 complete. Connect your first data source and join the Coach Watts community.</EPreview
-    >
+    <EPreview>{{
+      copy?.preview ??
+      `Step 1 complete. Connect your first data source and join the Coach Watts community.`
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -111,17 +114,17 @@
               margin-bottom: 20px;
               letter-spacing: -0.025em;
             "
-            >You're in. Ready to train smarter?</EHeading
+            >{{ copy?.heading ?? `You're in. Ready to train smarter?` }}</EHeading
           >
 
-          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px"
-            >Hi {{ name || 'Athlete' }},</EText
-          >
+          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">{{
+            copy?.greeting ?? `Hi ${name || 'Athlete'},`
+          }}</EText>
 
-          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 16px"
-            >Welcome to Coach Watts. Your account is ready, and we're excited to help you optimize
-            your training with AI-driven insights tailored specifically for you.</EText
-          >
+          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 16px">{{
+            copy?.intro ??
+            `Welcome to Coach Watts. Your account is ready, and we're excited to help you optimize your training with AI-driven insights tailored specifically for you.`
+          }}</EText>
 
           <EContainer
             style="
@@ -141,17 +144,17 @@
                 letter-spacing: 0.2em;
                 text-transform: uppercase;
               "
-              >Next Step</EText
+              >{{ copy?.next ?? `Next Step` }}</EText
             >
-            <EText style="font-size: 15px; color: #52525b; font-weight: 600; margin: 0"
-              >Connect your first training source to unlock your dashboard (takes about 2
-              minutes).</EText
-            >
+            <EText style="font-size: 15px; color: #52525b; font-weight: 600; margin: 0">{{
+              copy?.connect ??
+              `Connect your first training source to unlock your dashboard (takes about 2 minutes).`
+            }}</EText>
           </EContainer>
 
-          <EText style="font-size: 16px; font-weight: 600; color: #09090b; margin-bottom: 12px"
-            >Why connect your data?</EText
-          >
+          <EText style="font-size: 16px; font-weight: 600; color: #09090b; margin-bottom: 12px">{{
+            copy?.why ?? `Why connect your data?`
+          }}</EText>
 
           <ul
             style="
@@ -163,20 +166,22 @@
             "
           >
             <li style="margin-bottom: 8px">
-              <strong style="color: #09090b">Automated Tracking:</strong> No more manual entry. Your
-              workouts sync instantly.
+              <strong style="color: #09090b">{{ copy?.tracking ?? `Automated Tracking:` }}</strong>
+              {{ copy?.trackingText ?? `No more manual entry. Your workouts sync instantly. ` }}
             </li>
             <li style="margin-bottom: 8px">
-              <strong style="color: #09090b">Deep AI Analysis:</strong> Get expert-level feedback on
-              every session.
+              <strong style="color: #09090b">{{ copy?.analysis ?? `Deep AI Analysis:` }}</strong>
+              {{ copy?.analysisText ?? `Get expert-level feedback on every session. ` }}
             </li>
             <li style="margin-bottom: 8px">
-              <strong style="color: #09090b">Personalized Guidance:</strong> Recommendations that
-              adapt to your fatigue and goals.
+              <strong style="color: #09090b">{{
+                copy?.guidance ?? `Personalized Guidance:`
+              }}</strong>
+              {{ copy?.guidanceText ?? `Recommendations that adapt to your fatigue and goals. ` }}
             </li>
             <li>
-              <strong style="color: #09090b">Smart Predictions:</strong> See how your fitness
-              evolves over time.
+              <strong style="color: #09090b">{{ copy?.prediction ?? `Smart Predictions:` }}</strong>
+              {{ copy?.predictionText ?? `See how your fitness evolves over time. ` }}
             </li>
           </ul>
 
@@ -195,11 +200,11 @@
                 text-align: center;
               "
             >
-              Connect Your First Data Source
+              {{ copy?.action ?? ` Connect Your First Data Source ` }}
             </EButton>
           </div>
           <EText style="font-size: 13px; color: #71717a; line-height: 1.6; margin: 0 0 22px">
-            If the button does not work, copy and paste this link:
+            {{ copy?.paste ?? ` If the button does not work, copy and paste this link:` }}
             <ELink
               :href="connectSourceUrl + (utmQuery || '') + '&utm_content=cta_connect_first_source'"
               style="color: #00c16a; text-decoration: underline"
@@ -225,15 +230,18 @@
                 letter-spacing: 0.2em;
                 text-transform: uppercase;
               "
-              >Community</EText
+              >{{ copy?.community ?? `Community` }}</EText
             >
             <EText style="font-size: 15px; line-height: 1.6; color: #52525b; margin: 0">
-              Questions or feedback? Join our Discord community and connect with other athletes:
+              {{
+                copy?.join ??
+                ` Questions or feedback? Join our Discord community and connect with other athletes:`
+              }}
               <ELink
                 :href="discordUrl + (utmQuery || '') + '&utm_content=join_discord'"
                 style="color: #00c16a; text-decoration: underline"
               >
-                Join Coach Watts on Discord
+                {{ copy?.discord ?? ` Join Coach Watts on Discord ` }}
               </ELink>
             </EText>
           </EContainer>
@@ -247,19 +255,21 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0 0 16px">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? ` AI-powered endurance coaching that adapts to you. ` }}
           </EText>
           <EText style="font-size: 12px; color: #a1a1aa; line-height: 1.6; margin: 0">
-            You're receiving this because you registered at Coach Watts.
+            {{
+              copy?.registered ?? ` You're receiving this because you registered at Coach Watts.`
+            }}
             <br />
-            You can
+            {{ copy?.before ?? `You can` }}
             <ELink
               :href="unsubscribeUrl || siteUrl + '/profile/settings?tab=communication'"
               style="color: #00c16a; text-decoration: underline"
             >
-              manage your email preferences
+              {{ copy?.preferences ?? ` manage your email preferences ` }}
             </ELink>
-            at any time.
+            {{ copy?.after ?? `at any time. ` }}
           </EText>
         </ESection>
       </EContainer>

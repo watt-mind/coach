@@ -104,6 +104,20 @@ describe('recover-stale-email-deliveries-cron (CW-1021)', () => {
     expect(row).toMatchObject({ status: 'SENT', providerMessageId: 'provider-0' })
   })
 
+  it('suppresses yesterday’s advice on recovery without a failed send', async () => {
+    const row = Object.assign(seed(13 * HOUR), {
+      templateKey: 'DailyRecommendation',
+      audience: 'ENGAGEMENT',
+      metadata: { localDay: '2026-12-22' }
+    })
+    await expect(run()).resolves.toMatchObject({ sent: 0, failed: 0 })
+    expect(send).not.toHaveBeenCalled()
+    expect(row).toMatchObject({
+      status: 'SUPPRESSED',
+      errorMessage: 'Daily recommendation expired'
+    })
+  })
+
   it('does not send again to an address that has since been suppressed', async () => {
     const row = seed(15 * MINUTE)
     db.suppressed = true
