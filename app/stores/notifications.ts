@@ -62,6 +62,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     // navigating still see the optimistic UI update right away, while the
     // actual API call below is guaranteed to complete (or fail) before that
     // await resolves - it is never left dangling/cancelled by a route change.
+    const interrupted = loading.value && wasUnread
     if (n && wasUnread) {
       invalidate()
       n.read = true
@@ -82,11 +83,12 @@ export const useNotificationStore = defineStore('notifications', () => {
         unreadCount.value++
       }
     } finally {
-      if (version !== request) await fetchNotifications(currentPage, currentLimit)
+      if (interrupted || version !== request) await fetchNotifications(currentPage, currentLimit)
     }
   }
 
   const markAllAsRead = async () => {
+    const interrupted = loading.value
     invalidate()
     const version = request
     try {
@@ -94,16 +96,19 @@ export const useNotificationStore = defineStore('notifications', () => {
         method: 'PATCH',
         body: { all: true }
       })
-      if (version !== request) return await fetchNotifications(currentPage, currentLimit)
+      if (version !== request) return
       notifications.value.forEach((n) => (n.read = true))
       unreadCount.value = 0
     } catch (error) {
       console.error('Failed to mark all notifications as read:', error)
+    } finally {
+      if (interrupted || version !== request) await fetchNotifications(currentPage, currentLimit)
     }
   }
 
   const addNotification = (notification: UserNotification) => {
-    invalidate()
+    if (loading.value) void fetchNotifications(currentPage, currentLimit)
+    else invalidate()
     const existingIndex = notifications.value.findIndex((item) => item.id === notification.id)
 
     if (existingIndex !== -1) {
