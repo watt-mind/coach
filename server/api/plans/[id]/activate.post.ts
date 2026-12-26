@@ -29,6 +29,10 @@ import {
   clearFuturePlanWorkouts,
   processQueuedRemovals
 } from '../../../utils/planned-workout-service'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../../utils/nutrition/refresh-stored-fueling'
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
@@ -176,6 +180,14 @@ export default defineEventHandler(async (event) => {
     }
     return queued
   }
+  // Days that lose a session and get no new one keep their old fueling targets otherwise.
+  const findClearedDates = () =>
+    findPlannedWorkoutDates({
+      userId,
+      trainingWeek: { block: { plan: { userId, isTemplate: false, id: { not: planId } } } },
+      managedBy: { not: 'USER' },
+      date: { gte: clearFrom }
+    })
 
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
@@ -345,6 +357,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const clearedDates = await findClearedDates()
     // The clone and the archiving succeed or fail together.
     const { newPlan, queuedRemovals } = await prisma.$transaction(
       async (tx) => {
@@ -359,6 +372,7 @@ export default defineEventHandler(async (event) => {
     )
 
     await processQueuedRemovals(queuedRemovals)
+    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }
@@ -445,6 +459,7 @@ export default defineEventHandler(async (event) => {
 
   // The new plan is under way, so a failure here must not report the activation as failed.
   try {
+    const clearedDates = await findClearedDates()
     const archivedIds = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
@@ -458,6 +473,7 @@ export default defineEventHandler(async (event) => {
         timeout: 60_000
       })
     )
+    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

@@ -122,6 +122,13 @@ export const planService = {
           tx
         )
         if (!plan) throw new Error('Plan not found')
+        // Its last sessions stay until the next plan starts, so they must not move into that one.
+        if (hasPlanEnded(plan.status)) {
+          throw createError({
+            statusCode: 409,
+            message: 'This plan has ended, so its settings can no longer be changed.'
+          })
+        }
 
         const isCurrent =
           !baseBlocks ||

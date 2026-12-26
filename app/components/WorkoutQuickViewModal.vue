@@ -462,13 +462,18 @@
       emit('updated', id)
       // The athlete may be looking at another workout by now
       if (props.workout?.id === id) closeModal()
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to unlink workout:', error)
       toast.add({
         title: t.value('quick_error'),
         description: serverError(error) || t.value('quick_unlink_failed'),
         color: 'error'
       })
+      // It is linked to another plan by now, which this window does not show
+      if (error?.statusCode === 409) {
+        emit('updated', id)
+        if (props.workout?.id === id) closeModal()
+      }
     } finally {
       isUnlinking.value = false
       if (props.workout?.id === id) showUnlinkConfirm.value = false

@@ -2102,6 +2102,8 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
+      // It is linked to another plan by now
+      if (e?.statusCode === 409) await fetchWorkout()
     } finally {
       unlinkingPlannedWorkout.value = false
     }

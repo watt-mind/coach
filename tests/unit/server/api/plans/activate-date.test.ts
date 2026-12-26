@@ -50,6 +50,15 @@ vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   getUserTimezone
 }))
 
+const { findPlannedWorkoutDates, refreshStoredFuelingPlans } = vi.hoisted(() => ({
+  findPlannedWorkoutDates: vi.fn(),
+  refreshStoredFuelingPlans: vi.fn()
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+}))
+
 const handler = (await import('../../../../../server/api/plans/[id]/activate.post')).default as any
 
 const template = {
@@ -133,6 +142,18 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
     )
     expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'old-plan', start)
     expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'replaced-earlier', start)
+  })
+
+  it('refreshes the fueling of the days that the replaced plan leaves (CW-1430)', async () => {
+    const dates = [new Date('2026-01-07')]
+    findPlannedWorkoutDates.mockResolvedValue(dates)
+
+    await activate('2026-01-01')
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', dates, 'PlanActivate')
+    const [cleared] = clearPlan.mock.invocationCallOrder
+    expect(findPlannedWorkoutDates.mock.invocationCallOrder[0]).toBeLessThan(cleared!)
+    expect(refreshStoredFuelingPlans.mock.invocationCallOrder[0]).toBeGreaterThan(cleared!)
   })
 
   it('falls back to the user-local today when startDate is omitted', async () => {

@@ -365,6 +365,16 @@ describe('planService.replanStructure', () => {
       expect(removeGeneratedPlannedWorkouts).not.toHaveBeenCalled()
     })
 
+    it.each(['ARCHIVED', 'ABANDONED'])('is refused when the plan is %s by now', async (status) => {
+      seedPlan({ a: 2, b: 2 })
+      db.plan.status = status
+
+      await expect(
+        planService.replanStructure('user-1', 'plan-1', [config('a'), config('b')])
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(db.blocks.map((b) => b.name)).not.toContain('Renamed')
+    })
+
     it('does not stop an edit of the current one', async () => {
       seedPlan({ a: 2, b: 2 })
       await planService.replanStructure('user-1', 'plan-1', [config('a')], [base('a'), base('b')])
