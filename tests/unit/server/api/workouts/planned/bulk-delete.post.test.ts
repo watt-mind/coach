@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
 import { prisma } from '../../../../../../server/utils/db'
+import { dispatchTask } from '../../../../../../server/utils/task-dispatcher'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('eventHandler', (fn: any) => fn)
@@ -658,6 +659,24 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(vi.mocked(prisma.syncQueue.createMany).mock.calls[0]![0]!.data).toEqual([
       expect.objectContaining({ entityId: 'pw-synced', payload: { externalId: '99999' } })
     ])
+  })
+
+  it('queues the removal of imported races, so that the next import leaves them out', async () => {
+    Object.assign(db.events[0]!, { externalId: '55' })
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    expect(queued.filter(({ operation }: any) => operation === 'DELETE')).toEqual([
+      expect.objectContaining({
+        entityType: 'racing_event',
+        entityId: 'ev-int-1',
+        operation: 'DELETE',
+        payload: { id: 'ev-int-1', externalId: '55' },
+        status: 'PENDING'
+      })
+    ])
+    expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
   })
 
   it('remembers imported notes, so that the next import leaves them out', async () => {

@@ -114,12 +114,14 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
 /**
  * Changes an event together with everything that follows it: the goal and plan deadlines, and the
  * workout on the calendar of an imported race. With `seenAt`, an event changed since is refused.
+ * Without `publish`, Intervals.icu does not hear of the change.
  */
 export async function updateEventForUser(
   userId: string,
   id: string,
   input: Partial<EventInput>,
-  seenAt?: Date
+  seenAt?: Date,
+  { publish = true }: { publish?: boolean } = {}
 ) {
   const isConnected = await hasIntervals(userId)
   const { updated, changedDays } = await prisma.$transaction(async (tx) => {
@@ -129,7 +131,10 @@ export async function updateEventForUser(
     // A race from another source, such as the public catalog, keeps its identity there. One from
     // Intervals.icu waits also without a connection: importing it again must not undo the edit.
     const isPublishable = before?.source ? before.source === 'intervals' : isConnected
-    const data = { ...input, syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' }
+    const data = {
+      ...input,
+      ...(publish && { syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' })
+    }
     const updated = await keepGoalDeadlines(
       userId,
       { id },
@@ -144,6 +149,7 @@ export async function updateEventForUser(
   })
   await calendarChanged(userId, changedDays)
 
+  if (!publish) return updated
   return publishEvent(userId, updated, isIntervalsEventId(updated.externalId) ? 'UPDATE' : 'CREATE')
 }
 

@@ -1246,7 +1246,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
-  import { sportForRaceType } from '#shared/race-types'
+  import { raceTypesOfGoal, sportForRaceType } from '#shared/race-types'
   import { namedWorkoutSport } from '#shared/workout-support-matrix'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
@@ -1611,7 +1611,7 @@
           sportForRaceType(event.subType) ||
           event.type
       ),
-      sportForRaceType(goal.eventType),
+      ...raceTypesOfGoal(goal).map(sportForRaceType),
       /\bpace\b/i.test(goal.metric ?? '') ? 'Run' : undefined
     ]
     const types = availableActivityTypes.value

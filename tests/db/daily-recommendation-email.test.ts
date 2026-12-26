@@ -2,7 +2,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { emailNewRecommendation } from '../../server/utils/daily-recommendation-email'
 import { prisma } from '../../server/utils/db'
 import { EmailDeliveryService } from '../../server/utils/services/emailDeliveryService'
-import { findTodaysRecommendationRun } from '../../server/utils/recommendation-inputs'
+import {
+  findTodaysRecommendationRun,
+  logManualRecommendation
+} from '../../server/utils/recommendation-inputs'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { dailyRecommendationEmailCron } from '../../trigger/daily-recommendation-email'
 
@@ -14,7 +17,10 @@ vi.mock('@trigger.dev/sdk/v3', async (original) => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
   task: (definition: any) => definition
 }))
-vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(),
+  isTaskRunningForUser: vi.fn(async () => false)
+}))
 vi.mock('../../server/utils/email', () => ({ getResend: () => ({ emails: { send: h.send } }) }))
 
 const prefix = 'daily-email-'
@@ -381,6 +387,49 @@ describe('what the job sends or starts', () => {
       data: { userId, startDate: today, title: 'Sick', category: 'SICK', externalId: 'sick' }
     })
     expect(await isCurrent()).toBe(false)
+  })
+
+  it.each([
+    ['renews', true],
+    ['does not send', false]
+  ])('%s advice for a race that was deleted (CW-1451)', async (_name, aiAutoAnalyzeReadiness) => {
+    const id = await athlete('cancelled', { user: { aiAutoAnalyzeReadiness } })
+    const race = { userId: id, title: 'Race', date: new Date('2026-11-12') }
+    await prisma.event.create({ data: race })
+    await logManualRecommendation(id, today)
+    // The database sets the time of the audit entry.
+    await prisma.auditLog.updateMany({
+      where: { userId: id },
+      data: { createdAt: new Date('2026-11-09T05:00:00Z') }
+    })
+    await recommend(id, { createdAt: new Date('2026-11-09T05:05:00Z'), reasoning: 'Taper' })
+    await prisma.event.deleteMany({ where: { userId: id } })
+
+    await tick()
+
+    expect(names('send-email')).toEqual([])
+    expect(dispatched('recommend-today-activity')).toEqual(
+      aiAutoAnalyzeReadiness
+        ? [expect.objectContaining({ userId: id, isRenewal: true, emailForDay: '2026-11-09' })]
+        : []
+    )
+  })
+
+  it('still sends advice after a race was added (CW-1451)', async () => {
+    const id = await athlete('entered')
+    await logManualRecommendation(id, today)
+    await prisma.auditLog.updateMany({
+      where: { userId: id },
+      data: { createdAt: new Date('2026-11-09T05:00:00Z') }
+    })
+    await recommend(id, { createdAt: new Date('2026-11-09T05:05:00Z') })
+    await prisma.event.create({
+      data: { userId: id, title: 'Race', date: new Date('2026-11-12') }
+    })
+
+    await tick()
+
+    expect(names('send-email')).toEqual(['entered'])
   })
 
   it('goes on after an athlete that fails, and spreads the starts', async () => {

@@ -36,6 +36,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { recommendTodayActivityTask } from './recommend-today-activity'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { raceTypesOfGoal } from '../shared/race-types'
 import { LBS_TO_KG } from '../server/utils/number'
 import {
   formatPromptWeight,
@@ -794,7 +795,7 @@ Recent sleep: ${recentWellness
               }
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
-                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
+                goalInfo += `\n  Event: ${raceTypesOfGoal(g).join(', ') || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
               goalInfo += describeGoalRaces(g, '\n  ', timezone)
               const goalContext = goalContextText(g)
               if (goalContext) goalInfo += `\n  Context: ${goalContext}`

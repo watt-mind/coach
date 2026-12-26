@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
+import { isIntervalsEventId } from '../../../utils/intervals'
 import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
@@ -209,18 +210,38 @@ export default defineEventHandler(async (event) => {
 
     const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
 
-    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(async (tx) => {
-      const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
-      const events = await keepGoalDeadlines(
-        userId,
-        eventWhere,
-        () => tx.event.deleteMany({ where: eventWhere }),
-        tx
-      )
-      await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
-      return [workouts, events, await tx.calendarNote.deleteMany({ where: noteWhere })] as const
-    })
-    await processQueuedRemovals(deletedWorkouts.queued)
+    const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces] = await prisma.$transaction(
+      async (tx) => {
+        const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
+        // As when a race is deleted on its own, or the next import would bring it back.
+        const importedRaces = await tx.event.findMany({
+          where: { AND: [eventWhere, { source: 'intervals' }] },
+          select: { id: true, externalId: true }
+        })
+        const raceRemovals = importedRaces
+          .filter(({ externalId }) => isIntervalsEventId(externalId))
+          .map(({ id, externalId }) => ({
+            userId,
+            entityType: 'racing_event',
+            entityId: id,
+            operation: 'DELETE',
+            payload: { id, externalId },
+            status: 'PENDING',
+            attempts: 0
+          }))
+        if (raceRemovals.length > 0) await tx.syncQueue.createMany({ data: raceRemovals })
+        const events = await keepGoalDeadlines(
+          userId,
+          eventWhere,
+          () => tx.event.deleteMany({ where: eventWhere }),
+          tx
+        )
+        await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
+        const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
+        return [workouts, events, notes, raceRemovals.length] as const
+      }
+    )
+    await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 
     await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 

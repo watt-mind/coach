@@ -269,6 +269,20 @@ describe('generateWeeklyPlan task', () => {
         )
       })
 
+      it('gives no advice for a race type that the race of the goal no longer has', async () => {
+        const generate = await answer()
+        const goal = { type: 'EVENT', priority: 'HIGH', title: 'Season', eventType: 'Criterium' }
+        const race = { title: 'City', type: 'Run', date: new Date('2026-05-02') }
+        const promptFor = async (events: object[]) => {
+          vi.mocked(prisma.goal.findMany).mockResolvedValue([{ ...goal, events }] as any)
+          await run()
+          return generate.mock.calls.at(-1)![0]
+        }
+
+        expect(await promptFor([{ ...race, subType: 'Marathon' }])).not.toContain('**Criterium**')
+        expect(await promptFor([])).toContain('**Criterium**')
+      })
+
       it('describes every race of a goal as it is now, not as the goal stored it', async () => {
         const generate = await answer()
         const race = { type: 'Run', distance: null, elevation: null, expectedDuration: null }
