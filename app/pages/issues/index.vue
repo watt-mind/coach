@@ -50,6 +50,7 @@
   const {
     data: reportsData,
     pending,
+    error,
     refresh
   } = (await useAsyncData<IssuesResponse>(
     'user-issues',
@@ -211,6 +212,23 @@
             <USkeleton v-for="i in 4" :key="i" class="h-48 w-full rounded-xl" />
           </div>
         </div>
+
+        <UAlert
+          v-else-if="error"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="tr('issues_load_failed', 'Your issues could not be loaded')"
+          :description="tr('please_try_again', 'Please try again.')"
+          :actions="[
+            {
+              label: tr('retry', 'Retry'),
+              color: 'error',
+              variant: 'outline',
+              onClick: () => void refresh()
+            }
+          ]"
+        />
 
         <UiEmptyState
           v-else-if="!filteredReports.length"

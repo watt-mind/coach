@@ -27,6 +27,8 @@ export default defineEventHandler(async (event) => {
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { createdAt: 'desc' },
+      // Triage notes of the staff
+      omit: { metadata: true },
       include: {
         chatRoom: {
           select: {

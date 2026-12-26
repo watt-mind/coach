@@ -1,5 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { getQuotaSummary, resolveEffectiveTierForUser } from '../../utils/quotas/engine'
+import { getQuotaSummary } from '../../utils/quotas/engine'
+import { resolveConfiguredEffectiveTier } from '../../utils/entitlements'
+import { getActivePromotionalGrant } from '../../utils/partner-campaigns'
 import {
   getNextTier,
   quotaFeatureCode,
@@ -82,17 +84,42 @@ export default defineEventHandler(async (event) => {
       subscriptionTier: true,
       subscriptionStatus: true,
       subscriptionPeriodEnd: true,
-      trialEndsAt: true
+      trialEndsAt: true,
+      timezone: true
     }
   })
 
-  const effectiveTier = await resolveEffectiveTierForUser(userId)
-  if (!user || !effectiveTier) {
+  if (!user) {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
+  const activeGrant = await getActivePromotionalGrant(userId)
+  const effectiveTier = resolveConfiguredEffectiveTier({
+    subscriptionTier: user.subscriptionTier,
+    subscriptionStatus: user.subscriptionStatus,
+    subscriptionPeriodEnd: user.subscriptionPeriodEnd,
+    trialEndsAt: user.trialEndsAt,
+    promotionalGrantTier: activeGrant?.tier ?? null
+  })
+
   // Clients show every entry as a limit, so allowances that are only measured stay out.
-  const quotas = (await getQuotaSummary(userId)).filter((quota) => quota.enforcement === 'STRICT')
+  let quotas: QuotaStatus[]
+  try {
+    quotas = await getQuotaSummary(userId, {
+      enforcement: 'STRICT',
+      throwOnError: true,
+      preloaded: {
+        effectiveTier,
+        timezone: user.timezone || 'UTC'
+      }
+    })
+  } catch (error: any) {
+    if (error?.statusCode) throw error
+    throw createError({
+      statusCode: 503,
+      message: 'Quota information is temporarily unavailable'
+    })
+  }
   const enrichedQuotas = enrichQuotasWithNextTier(quotas, effectiveTier)
 
   return {

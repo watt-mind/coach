@@ -677,5 +677,11 @@
   "quotas_other_limits": "その他の上限",
   "quotas_none_used": "まだ使用していません。",
   "quotas_row_limit": "{used} / {limit}（{period}）",
-  "dev_section_mcp_desc": "AI アシスタントを Coach Watts アカウントに接続します。"
+  "dev_section_mcp_desc": "AI アシスタントを Coach Watts アカウントに接続します。",
+  "billing_coaching_mode_title": "請求はあなた自身のアカウントに紐づいています",
+  "billing_coaching_mode_desc": "サブスクリプションや請求書を確認・管理するには、コーチングモードを終了してください。",
+  "billing_store_plan_title": "アプリストアで管理されています",
+  "billing_store_plan_desc_apple": "サブスクリプションは App Store を通じて請求されています。Apple ID のサブスクリプション設定から管理または解約してください。",
+  "billing_store_plan_desc_google": "サブスクリプションは Google Play を通じて請求されています。Google Play の定期購入設定から管理または解約してください。",
+  "billing_store_manage_button": "サブスクリプションを管理"
 }

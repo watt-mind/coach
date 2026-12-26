@@ -223,7 +223,6 @@ function primaryTargetKind(step: any): GarminMetricCandidate['kind'] | null {
 function metricPriorityForSport(sport: string): GarminMetricCandidate['kind'][] {
   if (sport === 'RUNNING') return ['PACE', 'HEART_RATE', 'POWER', 'CADENCE']
   if (sport === 'CYCLING') return ['POWER', 'HEART_RATE', 'CADENCE', 'PACE']
-  if (sport === 'LAP_SWIMMING') return ['PACE', 'HEART_RATE', 'CADENCE', 'POWER']
   return ['POWER', 'HEART_RATE', 'PACE', 'CADENCE']
 }
 
@@ -269,8 +268,8 @@ function candidateToFields(
 }
 
 function supportsSecondaryTarget(sport: string): boolean {
-  // Training API V2 documents secondary targets for CYCLING (accessory) and swim.
-  return sport === 'CYCLING' || sport === 'LAP_SWIMMING'
+  // Training API V2 documents secondary targets for CYCLING (accessory).
+  return sport === 'CYCLING'
 }
 
 /** The step's targets in watts, bpm, m/s or rpm. The one the athlete should follow comes first. */
@@ -309,6 +308,26 @@ function getTargets(
   return fields
 }
 
+/** "1:40/100m", "140-150 bpm" or "RPE 6" for the targets of a swim step. */
+function swimTargetText(step: any, thresholds: GarminTargetThresholds): string {
+  const texts = collectMetricCandidates(step, thresholds).flatMap((candidate) => {
+    const low = candidate.targetValueLow ?? candidate.targetValue
+    const high = candidate.targetValueHigh ?? candidate.targetValue
+    if (!low || !high) return []
+    const range = (from: string | number, to: string | number) =>
+      from === to ? `${from}` : `${from}-${to}`
+    if (candidate.kind === 'HEART_RATE') return [`${range(low, high)} bpm`]
+    if (candidate.kind !== 'PACE') return []
+    const clock = (speed: number) => {
+      const seconds = Math.round(100 / speed)
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    }
+    return [`${range(clock(high), clock(low))}/100m`]
+  })
+  if (Number(step?.rpe) > 0) texts.push(`RPE ${step.rpe}`)
+  return texts.join(', ')
+}
+
 function getRepeatCount(step: any): number {
   const repsRaw = Number(step?.reps ?? step?.repeat ?? step?.intervals ?? 1)
   return Number.isFinite(repsRaw) && repsRaw > 0 ? Math.floor(repsRaw) : 1
@@ -323,13 +342,19 @@ function buildWorkoutStep(
   const length = prescribedStepLength(step, sport)
   const durationType = length.type.toUpperCase()
   const durationValue = length.value
-  const targets = getTargets(step, sport, thresholds)
+  // The target fields of a pool swim are not publicly documented, so the athlete reads the target
+  // in the step and the watch gets an open one.
+  const isSwim = sport === 'LAP_SWIMMING'
+  const targets = isSwim ? { targetType: 'OPEN' } : getTargets(step, sport, thresholds)
+  const description = isSwim
+    ? [step.name, swimTargetText(step, thresholds)].filter(Boolean).join(' - ')
+    : step.name
 
   return {
     type: 'WorkoutStep',
     stepOrder,
     intensity: mapStepIntensity(step.type || ''),
-    description: step.name || undefined,
+    description: description || undefined,
     durationType,
     ...(durationValue > 0 ? { durationValue } : {}),
     ...(durationType === 'DISTANCE' ? { durationValueType: 'METER' } : {}),

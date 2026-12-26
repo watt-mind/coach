@@ -85,5 +85,7 @@
   "bullet_nutrition_analysis_1": "Feedback sui tempi dell'alimentazione",
   "bullet_nutrition_analysis_2": "Andamento del rispetto del piano",
   "bullet_wellness_analysis_1": "Spiegazioni sull'andamento del recupero",
-  "bullet_wellness_analysis_2": "Avvisi per valori di benessere insoliti"
+  "bullet_wellness_analysis_2": "Avvisi per valori di benessere insoliti",
+  "paywall_unavailable_title": "Impossibile verificare i limiti di utilizzo",
+  "paywall_unavailable_desc": "Riprova tra un momento."
 }

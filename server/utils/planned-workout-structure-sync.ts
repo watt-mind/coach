@@ -1,4 +1,5 @@
 import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { expandWallRests } from '../../shared/planned-wall-rests'
 import { createHash } from 'node:crypto'
 import { Prisma, type PlannedWorkout } from '@prisma/client'
 import { hasKnownStepDurations } from './structured-workout-persistence'
@@ -20,15 +21,19 @@ type PlannedWorkoutStructureState = {
 function sortJson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortJson)
   if (value && typeof value === 'object') {
-    return Object.keys(value as Record<string, unknown>)
-      .sort()
-      .reduce(
-        (acc, key) => {
-          acc[key] = sortJson((value as Record<string, unknown>)[key])
-          return acc
-        },
-        {} as Record<string, unknown>
-      )
+    return (
+      Object.keys(value as Record<string, unknown>)
+        // Structures hashed before the field existed would otherwise look changed.
+        .filter((key) => key !== 'prescribedBy')
+        .sort()
+        .reduce(
+          (acc, key) => {
+            acc[key] = sortJson((value as Record<string, unknown>)[key])
+            return acc
+          },
+          {} as Record<string, unknown>
+        )
+    )
   }
   return value
 }
@@ -45,7 +50,11 @@ export function hasStructuredWorkoutContent(structuredWorkout: unknown): boolean
   return false
 }
 
-export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown): number | null {
+/** Seconds that the steps take, with the rests that a step carries (`restSeconds`) unless left out. */
+export function getStructuredWorkoutStepDurationSec(
+  structuredWorkout: unknown,
+  { wallRests = true } = {}
+): number | null {
   if (!structuredWorkout || typeof structuredWorkout !== 'object') return null
 
   const readPositiveInt = (value: unknown): number => {
@@ -68,7 +77,8 @@ export function getStructuredWorkoutStepDurationSec(structuredWorkout: unknown):
     }, 0)
   }
 
-  const duration = walk((structuredWorkout as Record<string, unknown>).steps)
+  const { steps } = structuredWorkout as Record<string, unknown>
+  const duration = walk(wallRests ? expandWallRests(steps) : steps)
   return duration > 0 ? duration : null
 }
 
@@ -105,7 +115,13 @@ export function buildStructureEditFields(
   }
 }
 
-const STEP_LENGTHS = ['durationSeconds', 'duration', 'distance'] as const
+const STEP_LENGTHS = [
+  'durationSeconds',
+  'duration',
+  'distance',
+  'restSeconds',
+  'sendoffSeconds'
+] as const
 
 /**
  * Moves the seconds that rounding each step added or lost, so that the steps add up to the session
@@ -308,13 +324,19 @@ export function shouldAcceptRemoteStructure(
   }
 
   const plannedDurationSec = Number(local.durationSec || 0)
-  const localDurationSec = getStructuredWorkoutStepDurationSec(local.structuredWorkout)
+  // Workouts saved by earlier releases have a duration without the rests at the wall.
+  const isLocalDuration = [true, false].some((wallRests) =>
+    durationMatches(
+      plannedDurationSec,
+      getStructuredWorkoutStepDurationSec(local.structuredWorkout, { wallRests })
+    )
+  )
   const remoteDurationSec = getStructuredWorkoutStepDurationSec(remoteStructuredWorkout)
   const isUserManualEdit = local.modifiedLocally && local.lastStructureEditSource === 'USER'
   if (
     !isUserManualEdit &&
     plannedDurationSec > 0 &&
-    !durationMatches(plannedDurationSec, localDurationSec) &&
+    !isLocalDuration &&
     durationMatches(plannedDurationSec, remoteDurationSec)
   ) {
     return { accept: true, reason: 'local_structure_duration_mismatch' as const }

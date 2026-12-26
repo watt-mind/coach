@@ -677,5 +677,11 @@
   "quotas_other_limits": "Overige limieten",
   "quotas_none_used": "Nog niets gebruikt.",
   "quotas_row_limit": "{used} van {limit} {period}",
-  "dev_section_mcp_desc": "Verbind AI-assistenten met je Coach Watts-account."
+  "dev_section_mcp_desc": "Verbind AI-assistenten met je Coach Watts-account.",
+  "billing_coaching_mode_title": "Facturering hoort bij je eigen account",
+  "billing_coaching_mode_desc": "Sluit de coachmodus af om je abonnement en facturen te bekijken of te beheren.",
+  "billing_store_plan_title": "Beheerd via je app store",
+  "billing_store_plan_desc_apple": "Je abonnement wordt via de App Store gefactureerd. Beheer of annuleer het in de abonnementsinstellingen van je Apple ID.",
+  "billing_store_plan_desc_google": "Je abonnement wordt via Google Play gefactureerd. Beheer of annuleer het in de abonnementsinstellingen van Google Play.",
+  "billing_store_manage_button": "Abonnement beheren"
 }

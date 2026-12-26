@@ -6,6 +6,7 @@ import {
   getReadableLibraryOwnerIds,
   parseLibraryScope
 } from '../../../utils/library-access'
+import { resolveTemplateSportSettings } from '../../../utils/template-structure'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -51,6 +52,11 @@ export default defineEventHandler(async (event) => {
   return {
     template: annotateLibraryOwner(context, template),
     userFtp: user?.ftp,
-    userLthr: user?.lthr
+    userLthr: user?.lthr,
+    sportSettings: await resolveTemplateSportSettings(
+      template.userId,
+      template.type,
+      template.structuredWorkout
+    )
   }
 })

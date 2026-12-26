@@ -115,6 +115,21 @@ describe('planned workouts for the watch', () => {
     })
   })
 
+  it('gives a rest that is part of a step a step of its own', () => {
+    const { blocks } = planned('Swim', [
+      { type: 'Active', reps: 4, distance: 100, durationSeconds: 90, restSeconds: 20 }
+    ])
+    expect(blocks).toMatchObject([
+      {
+        iterations: 4,
+        steps: [
+          { purpose: 'work', goal: { type: 'distance', value: 100 } },
+          { purpose: 'recovery', goal: { type: 'time', value: 20 } }
+        ]
+      }
+    ])
+  })
+
   it('names the effort only when the watch has nothing else to follow', () => {
     const name = (extra: object) =>
       planned('Run', [step('Active', { name: 'Tempo', rpe: 7, ...extra })]).blocks[0]!.steps[0]!

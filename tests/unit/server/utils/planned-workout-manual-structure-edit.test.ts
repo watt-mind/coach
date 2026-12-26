@@ -322,6 +322,27 @@ describe('planned-workout-manual-structure-edit', () => {
       ).toBeNull()
     })
 
+    it.each([
+      ['Walk', { distance: 3000, pace: { value: 10, units: '/km' } }],
+      ['Hike', { distance: 3000, pace: { value: 20, units: '/km' } }],
+      ['Swim', { reps: 10, distance: 100, targetSplit: '1:40/100m', restSeconds: 20 }],
+      ['Swim', { reps: 10, distance: 100, sendoffSeconds: 120 }]
+    ])('recomputes a %s from the paces of its distances', (workoutType, step) => {
+      const options = { existingDurationSec: 3600, refs, fallbackOrder, workoutType }
+      expect(
+        resolvePreservedPlannedDurationSec({
+          canonical: { steps: [{ type: 'Active', ...step }] },
+          ...options
+        })
+      ).toBeNull()
+      expect(
+        resolvePreservedPlannedDurationSec({
+          canonical: { steps: [{ type: 'Active', distance: 3000 }] },
+          ...options
+        })
+      ).toBe(3600)
+    })
+
     it('preserves existing duration when steps lack known lengths or for strength structures', () => {
       expect(
         resolvePreservedPlannedDurationSec({

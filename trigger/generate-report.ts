@@ -55,10 +55,21 @@ export async function runGenerateReport(
     throw quotaError
   }
 
-  // Use template from relation or from payload or fallback to a default
+  // Use template from relation or from payload only when it is a system template or owned by the user
+  const accessibleReportTemplate =
+    report.template && (report.template.isSystem || report.template.userId === userId)
+      ? report.template
+      : null
   const template =
-    report.template ||
-    (templateId ? await prisma.reportTemplate.findUnique({ where: { id: templateId } }) : null)
+    accessibleReportTemplate ||
+    (templateId
+      ? await prisma.reportTemplate.findFirst({
+          where: {
+            id: templateId,
+            OR: [{ isSystem: true }, { userId }]
+          }
+        })
+      : null)
 
   if (!template) {
     const error = new AbortTaskRunError(`Report template not found for report ${reportId}`)

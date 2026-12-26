@@ -677,5 +677,11 @@
   "quotas_other_limits": "Other limits",
   "quotas_none_used": "Nothing used yet.",
   "quotas_row_limit": "{used} of {limit} {period}",
-  "dev_section_mcp_desc": "Connect AI assistants to your Coach Watts account."
+  "dev_section_mcp_desc": "Connect AI assistants to your Coach Watts account.",
+  "billing_coaching_mode_title": "Billing belongs to your own account",
+  "billing_coaching_mode_desc": "Exit coaching mode to view or manage your subscription and invoices.",
+  "billing_store_plan_title": "Managed through your app store",
+  "billing_store_plan_desc_apple": "Your subscription is billed through the App Store. Manage or cancel it in your Apple ID subscription settings.",
+  "billing_store_plan_desc_google": "Your subscription is billed through Google Play. Manage or cancel it in your Google Play subscription settings.",
+  "billing_store_manage_button": "Manage subscription"
 }

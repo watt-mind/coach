@@ -51,6 +51,35 @@ describe('issuesRepository.getById comment visibility', () => {
     )
   })
 
+  it('keeps staff emails, triage metadata and AI cost from the reporter', async () => {
+    const stored = {
+      id: 'issue-1',
+      userId: 'user-1',
+      metadata: { area: 'triage' },
+      user: { id: 'user-1' },
+      comments: [
+        {
+          id: 'c-1',
+          isAdmin: true,
+          user: { id: 'staff', name: 'Staff', email: 'staff@example.com' }
+        }
+      ]
+    }
+    vi.mocked(prisma.bugReport.findUnique).mockResolvedValue(stored as any)
+    vi.mocked(prisma.llmUsage.aggregate).mockResolvedValue({ _sum: { estimatedCost: 2 } } as any)
+
+    const own = await issuesRepository.getById('issue-1', 'user-1')
+    expect(own).toEqual({
+      id: 'issue-1',
+      userId: 'user-1',
+      user: { id: 'user-1' },
+      comments: [{ id: 'c-1', isAdmin: true, user: { id: 'staff', name: 'Staff' } }]
+    })
+
+    const forAdmin = await issuesRepository.getById('issue-1', undefined, true)
+    expect(forAdmin).toEqual({ ...stored, user: { id: 'user-1', totalLlmCost: 2 } })
+  })
+
   it('filters internal notes in list() unless admin context is supplied', async () => {
     vi.mocked(prisma.bugReport.count).mockResolvedValue(0)
     vi.mocked(prisma.bugReport.findMany).mockResolvedValue([])
