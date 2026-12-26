@@ -520,6 +520,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
     dismissed_recommendation_ids
   } = response
 
+  const writer = recommendationRepository.generationWriter(activeRecommendations)
   // 6. Process New Recommendations
   if (new_recommendations && new_recommendations.length > 0) {
     const recsWithIds = new_recommendations.map((rec) => ({
@@ -537,7 +538,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
       status: 'ACTIVE'
     }))
 
-    await recommendationRepository.createMany(recsWithIds)
+    await writer.createMany(recsWithIds)
     logger.log(`✅ Created ${recsWithIds.length} new recommendations`)
   }
 
@@ -591,7 +592,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
         })
       }
 
-      await recommendationRepository.update(update.id, userId, {
+      await writer.update(update.id, userId, {
         ...(existing.title !== update.new_title ||
         existing.description !== update.new_description ||
         existing.priority !== update.new_priority
@@ -623,7 +624,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
     )
   })
   if (completedIds.length > 0) {
-    await recommendationRepository.updateMany(userId, completedIds, {
+    await writer.updateMany(userId, completedIds, {
       status: 'COMPLETED',
       completedAt: new Date()
     })
@@ -632,7 +633,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
 
   const dismissedIds = dismissed_recommendation_ids || []
   if (dismissedIds.length > 0) {
-    await recommendationRepository.updateMany(userId, dismissedIds, {
+    await writer.updateMany(userId, dismissedIds, {
       status: 'DISMISSED',
       completedAt: new Date()
     })
@@ -697,10 +698,12 @@ JSON object with 'ids_to_dismiss' array (string IDs). If no duplicates or only p
       ids_to_dismiss = ids_to_dismiss.filter((id) => !pinnedIds.has(id))
 
       if (ids_to_dismiss && ids_to_dismiss.length > 0) {
-        await recommendationRepository.updateMany(userId, ids_to_dismiss, {
-          status: 'DISMISSED',
-          completedAt: new Date()
-        })
+        await recommendationRepository
+          .generationWriter(freshActiveRecs)
+          .updateMany(userId, ids_to_dismiss, {
+            status: 'DISMISSED',
+            completedAt: new Date()
+          })
         logger.log(`Sweep completed: Dismissed ${ids_to_dismiss.length} redundant recommendations`)
       } else {
         logger.log('✨ No redundant items found (or all kept due to focus)')

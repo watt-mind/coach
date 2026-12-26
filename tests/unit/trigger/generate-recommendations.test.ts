@@ -58,7 +58,11 @@ const { getActive, getClosed, createMany, update, updateMany } = vi.hoisted(() =
 }))
 
 vi.mock('../../../server/utils/repositories/recommendationRepository', () => ({
-  recommendationRepository: { getActive, getClosed, createMany, update, updateMany }
+  recommendationRepository: {
+    getActive,
+    getClosed,
+    generationWriter: () => ({ createMany, update, updateMany })
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
@@ -610,4 +614,38 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
     expect(await run({ isFollowUp: true })).toMatchObject({ skipped: true })
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
+})
+
+it('keeps completed, rewritten and newly pinned advice during a sweep', async () => {
+  const { recommendationRepository: repo } = await vi.importActual<
+    typeof import('../../../server/utils/repositories/recommendationRepository')
+  >('../../../server/utils/repositories/recommendationRepository')
+  const seen = ['done', 'pinned', 'changed', 'duplicate'].map((id) => ({
+    ...activeRecommendation(null),
+    id
+  }))
+  const rows = structuredClone(seen)
+  rows[0]!.status = 'COMPLETED'
+  rows[1]!.isPinned = true
+  rows[2]!.generatedAt = new Date(0)
+  const client = {
+    recommendation: {
+      updateMany: ({ where, data }: any) => {
+        for (const row of rows)
+          if (
+            (!where.status || row.status === where.status) &&
+            (where.isPinned === undefined || where.isPinned === row.isPinned) &&
+            (!where.OR ||
+              where.OR.some((v: any) => v.id === row.id && +v.generatedAt === +row.generatedAt))
+          )
+            Object.assign(row, data)
+      }
+    }
+  }
+  await repo.generationWriter(seen, client as any).updateMany(
+    USER_ID,
+    seen.map((s) => s.id),
+    { status: 'DISMISSED' }
+  )
+  expect(rows.map((r) => r.status)).toEqual(['COMPLETED', 'ACTIVE', 'ACTIVE', 'DISMISSED'])
 })
