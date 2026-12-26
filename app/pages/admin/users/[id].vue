@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTimeAgo } from '@vueuse/core'
+  import { KG_TO_LBS } from '~/utils/metrics'
 
   definePageMeta({
     layout: 'admin',
@@ -7,7 +8,7 @@
   })
 
   const route = useRoute()
-  const { formatDate, formatDateTime } = useFormat()
+  const { formatDate, formatDateTime, calculateAge } = useFormat()
   const userId = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const { data: session } = useAuth()
@@ -519,7 +520,9 @@
                       <dd class="font-medium">
                         {{
                           data.profile.weight
-                            ? `${data.profile.weight.toFixed(2)} ${data.profile.weightUnits === 'Pounds' ? 'lbs' : 'kg'}`
+                            ? data.profile.weightUnits === 'Pounds'
+                              ? `${(data.profile.weight * KG_TO_LBS).toFixed(2)} lbs`
+                              : `${data.profile.weight.toFixed(2)} kg`
                             : '--'
                         }}
                       </dd>
@@ -527,11 +530,7 @@
                     <div class="flex justify-between">
                       <dt class="text-gray-500">Age</dt>
                       <dd class="font-medium">
-                        {{
-                          data.profile.dob
-                            ? new Date().getFullYear() - new Date(data.profile.dob).getFullYear()
-                            : '--'
-                        }}
+                        {{ data.profile.dob ? (calculateAge(data.profile.dob) ?? '--') : '--' }}
                       </dd>
                     </div>
                   </dl>
