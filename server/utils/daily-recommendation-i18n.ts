@@ -3,9 +3,9 @@ import { AI_LANGUAGE_TO_UI_LOCALE, normalizeUiLocale } from '../../shared/ui-loc
 export function dailyRecommendationLocale(
   user?: { uiLanguage?: string | null; language?: string | null } | null
 ) {
-  return (
-    normalizeUiLocale(user?.uiLanguage) ?? AI_LANGUAGE_TO_UI_LOCALE[user?.language ?? ''] ?? 'en'
-  )
+  const ui = normalizeUiLocale(user?.uiLanguage)
+  if (ui && ui !== 'en') return ui
+  return AI_LANGUAGE_TO_UI_LOCALE[user?.language ?? ''] ?? 'en'
 }
 
 export const dailyCopy = {

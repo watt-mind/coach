@@ -367,7 +367,7 @@ describe('recommendTodayActivityTask', () => {
       await Promise.all([start(), start()])
       expect(sendExpoPushToUser).toHaveBeenCalledOnce()
     })
-    it.each(['de-AT', null])(
+    it.each(['de-AT', null, 'en', ''])(
       'uses the same German text for inbox and push with UI locale %s',
       async (uiLanguage) => {
         const { prisma } = await import('../../../server/utils/db')
