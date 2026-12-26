@@ -5,6 +5,7 @@ import { flushPromises } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import NutritionFuelingCard from '../../../../app/components/dashboard/NutritionFuelingCard.vue'
 import DashboardPage from '../../../../app/pages/dashboard.vue'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
 import { useUserStore } from '../../../../app/stores/user'
@@ -71,7 +72,8 @@ mockNuxtImport('useUserRunsState', () => () => ({
 mockNuxtImport('useAnalytics', () => () => ({ trackWidgetClick: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: vi.fn(() => ''),
-  formatDateUTC: vi.fn(() => ''),
+  timezone: ref('UTC'),
+  formatDateUTC: (date: string | Date) => new Date(date).toISOString().slice(0, 10),
   getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z')
 }))
 mockNuxtImport('useReleaseNotes', () => () => ({
@@ -92,6 +94,12 @@ const PerformanceScoresCardStub = defineComponent({
   }
 })
 
+const FuelingCard = defineComponent({
+  props: ['nutrition', 'activeFeed', 'settings', 'loading', 'nutritionDate'],
+  emits: ['refresh'],
+  render: () => null
+})
+
 async function mountPage() {
   const wrapper = await mountSuspended(DashboardPage, {
     shallow: true,
@@ -105,6 +113,7 @@ async function mountPage() {
           template:
             '<div><slot name="title" /><slot name="leading" /><slot name="right" /><slot /></div>'
         },
+        DashboardNutritionFuelingCard: FuelingCard,
         DashboardPerformanceScoresCard: PerformanceScoresCardStub
       }
     }
@@ -416,4 +425,118 @@ it('labels today in the coached athlete’s timezone after loading their profile
     vi.unstubAllGlobals()
     vi.useRealTimers()
   }
+})
+
+describe('Dashboard nutrition refresh', () => {
+  const reads: Array<ReturnType<typeof Promise.withResolvers<{ waterMl: number }>>> = []
+  const dates: string[] = []
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(new Date('2026-07-31T09:59:59Z'))
+    setActivePinia(createPinia())
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url === '/api/user/onboarding-status') return { activationComplete: true }
+      if (url === '/api/profile/dashboard') return { profile: { timezone: 'Pacific/Kiritimati' } }
+      if (url === '/api/profile/nutrition') return { settings: { version: reads.length } }
+      if (url === '/api/nutrition/active-feed') return { version: reads.length }
+      if (url.startsWith('/api/nutrition/')) {
+        const read = Promise.withResolvers<{ waterMl: number }>()
+        reads.push(read)
+        dates.push(url.split('/').pop()!)
+        return read.promise
+      }
+      return []
+    })
+  })
+
+  afterEach(() => {
+    reads.length = 0
+    dates.length = 0
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('keeps only the latest nutrition, feed and settings when refreshes overlap', async () => {
+    const wrapper = await mountPage()
+    try {
+      const card = wrapper.getComponent(FuelingCard)
+      card.vm.$emit('refresh')
+      card.vm.$emit('refresh')
+      reads[1]!.resolve({ waterMl: 500 })
+      await flushPromises()
+      expect(card.props('loading')).toBe(true)
+      reads[2]!.resolve({ waterMl: 750 })
+      await flushPromises()
+      reads[0]!.resolve({ waterMl: 250 })
+      await flushPromises()
+      expect(card.props()).toMatchObject({
+        loading: false,
+        nutrition: { waterMl: 750 },
+        activeFeed: { version: 3 },
+        settings: { version: 3 }
+      })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps the new day when yesterday’s nutrition arrives last', async () => {
+    const wrapper = await mountPage()
+    try {
+      const card = wrapper.getComponent(FuelingCard)
+      await vi.advanceTimersByTimeAsync(1000)
+      reads[1]!.resolve({ waterMl: 250 })
+      await flushPromises()
+      reads[0]!.resolve({ waterMl: 2000 })
+      await flushPromises()
+      expect(card.props()).toMatchObject({
+        nutritionDate: '2026-08-01',
+        nutrition: { waterMl: 250 },
+        activeFeed: { version: 2 },
+        settings: { version: 2 }
+      })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('passes the displayed date to quick add even if the record has a different date', async () => {
+    const quickAdd = defineComponent({ props: ['date'], render: () => null })
+    const wrapper = await mountSuspended(NutritionFuelingCard, {
+      shallow: true,
+      props: {
+        nutritionDate: '2026-08-01',
+        nutrition: { date: '2026-07-31', waterMl: 100 },
+        activeFeed: null
+      },
+      global: { stubs: { DashboardHydrationQuickCard: quickAdd } }
+    })
+    try {
+      expect(wrapper.getComponent(quickAdd).props('date')).toBe('2026-08-01')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('rejects a reply after athlete midnight even before the day timer runs', async () => {
+    const wrapper = await mountPage()
+    try {
+      const card = wrapper.getComponent(FuelingCard)
+      vi.setSystemTime(new Date('2026-07-31T10:00:00Z'))
+      reads[0]!.resolve({ waterMl: 2000 })
+      await flushPromises()
+      expect(card.props('nutrition')).toBeNull()
+      expect(card.props('loading')).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(dates).toEqual(['2026-07-31', '2026-08-01'])
+      expect(wrapper.text()).toContain('Saturday, August 1')
+      expect(card.props('nutritionDate')).toBe('2026-08-01')
+      reads[1]!.resolve({ waterMl: 250 })
+      await flushPromises()
+      expect(card.props('nutrition')).toEqual({ waterMl: 250 })
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })

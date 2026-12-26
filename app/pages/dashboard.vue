@@ -138,6 +138,7 @@
                   v-if="nutritionEnabled"
                   class="lg:col-span-2"
                   :nutrition="todayNutrition"
+                  :nutrition-date="nutritionDate"
                   :active-feed="nutritionActiveFeed"
                   :loading-feed="loadingNutrition"
                   :settings="nutritionSettings"
@@ -240,6 +241,7 @@
                 <div class="flex flex-col gap-3 sm:gap-5">
                   <DashboardAthleteProfileCard
                     :today-nutrition="todayNutrition"
+                    :nutrition-date="nutritionDate"
                     :events="dashboardEvents"
                     :pmc-data="dashboardPmcData"
                     :pmc-loading="loadingDashboardPmc"
@@ -339,7 +341,7 @@
   const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
 
-  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDate, timezone, getUserLocalDate } = useFormat()
 
   definePageMeta({
     middleware: 'auth'
@@ -369,10 +371,11 @@
     startFirstInsight
   } = useOnboardingStatus()
   const userStore = useUserStore()
+  const athleteZone = computed<string>(() => userStore.profile?.timezone || timezone.value)
+  const localDay = useLocalDay(athleteZone)
+  const nutritionDate = computed(() => localDay.value.toISOString().slice(0, 10))
   const todayLabel = computed(() => {
-    const zone = userStore.profile?.timezone
-    const day = zone && dashboardDay(zone)
-    return formatLocalizedDate(day || getUserLocalDate(), {
+    return formatLocalizedDate(localDay.value, {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
@@ -598,32 +601,47 @@
     ])
   }
 
+  let nutritionRequest = 0
+
+  watch([nutritionDate, nutritionEnabled], () => {
+    todayNutrition.value = null
+    nutritionActiveFeed.value = null
+    nutritionSettings.value = null
+    if (hasLoadedDashboardWidgets.value) void fetchTodayNutrition()
+  })
+
   async function fetchTodayNutrition() {
+    const request = ++nutritionRequest
+    const date = nutritionDate.value
     if (!nutritionEnabled.value) {
-      todayNutrition.value = null
-      nutritionActiveFeed.value = null
-      nutritionSettings.value = null
       loadingNutrition.value = false
       return
     }
+
+    // A sleeping tab can receive a response before its midnight timer fires.
+    function isCurrent() {
+      if (request !== nutritionRequest || date !== nutritionDate.value) return false
+      return date === (dashboardDay(athleteZone.value) ?? dashboardDay('UTC'))
+    }
+
     loadingNutrition.value = true
     try {
-      const dateStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       const [nData, sData, feedData] = await Promise.all([
-        ($fetch as any)(`/api/nutrition/${dateStr}`),
+        ($fetch as any)(`/api/nutrition/${date}`),
         ($fetch as any)('/api/profile/nutrition'),
         ($fetch as any)('/api/nutrition/active-feed').catch(() => null)
       ])
+      if (!isCurrent()) return
       todayNutrition.value = nData
       nutritionActiveFeed.value = feedData
       nutritionSettings.value = sData.settings
     } catch (error: any) {
-      if (error.statusCode !== 404) {
+      if (!isCurrent()) return
+      if (error?.statusCode !== 404) {
         console.error('Failed to fetch today nutrition:', error)
       }
-    } finally {
-      loadingNutrition.value = false
     }
+    loadingNutrition.value = false
   }
 
   function handleNutritionRefresh() {

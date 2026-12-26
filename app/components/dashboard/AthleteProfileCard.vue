@@ -804,6 +804,7 @@
 
   const props = defineProps<{
     todayNutrition?: any
+    nutritionDate?: string
     events?: any[] | null
     pmcData?: any
     pmcLoading?: boolean
@@ -1039,7 +1040,9 @@
       userStore.profile?.nutritionTrackingEnabled !== false &&
       userStore.user?.nutritionTrackingEnabled !== false
   )
-  const todayNutritionDate = computed(() => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'))
+  const todayNutritionDate = computed(
+    () => props.nutritionDate ?? formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  )
 
   const wKgHistory = computed(() => {
     if (!ftpHistory.value.length || !weightHistory.value.length) return []

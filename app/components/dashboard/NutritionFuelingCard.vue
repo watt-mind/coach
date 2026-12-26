@@ -137,6 +137,7 @@
 
   const props = defineProps<{
     nutrition: any
+    nutritionDate: string
     activeFeed?: any
     loadingFeed?: boolean
     workouts?: any[]
@@ -151,7 +152,6 @@
 
   const { t } = useTranslate('dashboard')
   const userStore = useUserStore()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
   const { windowName } = useFuelingWindowName()
   const toast = useToast()
 
@@ -164,10 +164,6 @@
   const showExplainModal = ref(false)
   const showItemModal = ref(false)
   const itemModalData = ref<any>(null)
-
-  const nutritionDate = computed(() =>
-    formatDateUTC(props.nutrition?.date || getUserLocalDate(), 'yyyy-MM-dd')
-  )
 
   // The same answer as on the nutrition page, asked again whenever the day changes.
   const localFeed = ref<any>(null)
@@ -216,7 +212,7 @@
       {
         label: t.value('nutrition_fueling_open_journal'),
         icon: 'i-ph-arrow-right-bold',
-        to: `/nutrition/${nutritionDate.value}`
+        to: `/nutrition/${props.nutritionDate}`
       },
       {
         label: t.value('nutrition_fueling_regenerate'),
