@@ -243,7 +243,7 @@ export default defineEventHandler(async (event) => {
     string,
     {
       weekId: string
-      dayIndex: number
+      weekdays: number[]
       completed: boolean
       date: Date
       externalId: string
@@ -254,8 +254,12 @@ export default defineEventHandler(async (event) => {
     for (const workout of week.workouts) {
       previousSlots.set(workout.id, {
         weekId: week.id,
-        // Without a revision, the editor still shows the stored weekday.
-        dayIndex: revision === undefined ? templateWeekday(workout) : planWeekday(plan, workout),
+        // A page from before the release sends no revision. It shows the stored weekday, or the one of
+        // the date if it loaded the plan after the release. Neither means that the workout was moved.
+        weekdays: [
+          planWeekday(plan, workout),
+          ...(revision === undefined ? [templateWeekday(workout)] : [])
+        ],
         completed: Boolean(
           workout.completed ||
           workout.completionStatus === 'COMPLETED' ||
@@ -499,7 +503,7 @@ export default defineEventHandler(async (event) => {
               const previous = previousSlots.get(woData.id)
               const slotChanged =
                 isActivePlan &&
-                (previous?.weekId !== weekId || previous?.dayIndex !== woData.dayIndex)
+                (previous?.weekId !== weekId || !previous?.weekdays.includes(woData.dayIndex))
               // A finished session stays on its day; only its other fields follow the editor.
               const keepsSlot = slotChanged && previous?.completed
               const moved = slotChanged && !keepsSlot
