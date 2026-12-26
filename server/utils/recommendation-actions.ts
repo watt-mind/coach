@@ -1,6 +1,5 @@
 import type { PlannedWorkout } from '@prisma/client'
 import { getUserLocalDate } from './date'
-import { SERVER_MESSAGES } from '../../shared/server-messages'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime } from './default-start-time'
 import { pickStartTimeForDay } from './start-time-slots'
@@ -133,7 +132,9 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
             recommendation.date.getTime()) ||
         ['FAILED', 'DISMISSED', 'PROCESSING', 'EXPIRED'].includes(recommendation.status)
       ) {
-        throw new RecommendationChangedError(SERVER_MESSAGES.recommendation_outdated)
+        throw new RecommendationChangedError(
+          'This advice is out of date. Review the latest recommendation before changing your plan.'
+        )
       }
       const activeWorkoutCountForDate = await tx.plannedWorkout.count({
         where: {
