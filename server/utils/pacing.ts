@@ -45,9 +45,11 @@ export function pickProviderSplits(
   raw: { splits_metric?: unknown; splits_standard?: unknown },
   distanceUnits?: string | null
 ): any {
-  return distanceUnits === 'Miles'
-    ? raw.splits_standard || raw.splits_metric
-    : raw.splits_metric || raw.splits_standard
+  const [preferred, alternate] =
+    distanceUnits === 'Miles'
+      ? [raw.splits_standard, raw.splits_metric]
+      : [raw.splits_metric, raw.splits_standard]
+  return Array.isArray(preferred) && preferred.length ? preferred : alternate
 }
 
 interface SplitStreams {
