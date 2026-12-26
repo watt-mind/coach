@@ -10,6 +10,14 @@ function day(date: Date | string): string {
   return new Date(date).toISOString().slice(0, 10)
 }
 
+/**
+ * Whole days from one calendar day to another, read in UTC: the time of day does not count, so
+ * tomorrow is 1 at every hour and across a clock change.
+ */
+export function calendarDaysBetween(from: Date | string, to: Date | string): number {
+  return Math.round((Date.parse(day(to)) - Date.parse(day(from))) / DAY_MS)
+}
+
 /** The last day as YYYY-MM-DD: the first one, unless the event takes several days. */
 export function eventLastDay(event: EventDates): string {
   const first = day(event.date)
@@ -18,7 +26,7 @@ export function eventLastDay(event: EventDates): string {
 }
 
 export function eventDayCount(event: EventDates): number {
-  return Math.round((Date.parse(eventLastDay(event)) - Date.parse(day(event.date))) / DAY_MS) + 1
+  return calendarDaysBetween(event.date, eventLastDay(event)) + 1
 }
 
 /** Whether `today` (YYYY-MM-DD) is one of the days of an event over several days. */

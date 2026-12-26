@@ -3,7 +3,11 @@ import { prisma } from '../../../../utils/db'
 import { workoutStreamRepository } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { formatPromptPace } from '../../../../utils/ai-prompt-format'
-import { analyzePacingStrategy, withLapPaceUnits } from '../../../../utils/pacing'
+import {
+  analyzePacingStrategy,
+  calculateSplitPaceVariability,
+  withLapPaceUnits
+} from '../../../../utils/pacing'
 import {
   buildWorkoutAnalysisFactsV2,
   type WorkoutAnalysisFactsV2
@@ -205,19 +209,7 @@ export default defineEventHandler(async (event) => {
       )
       const avgPaceMinPerKm = totalDistance > 0 ? totalTime / 60 / (totalDistance / 1000) : null
 
-      const paceSeconds = lapSplits.map((s: any) => s.paceSeconds).filter((p: number) => p > 0)
-      const avgPaceSecondsValue = paceSeconds.length
-        ? paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
-        : 0
-      const paceVariability =
-        paceSeconds.length > 1
-          ? Math.sqrt(
-              paceSeconds.reduce(
-                (sum: number, p: number) => sum + Math.pow(p - avgPaceSecondsValue, 2),
-                0
-              ) / paceSeconds.length
-            )
-          : 0
+      const paceVariability = calculateSplitPaceVariability(lapSplits)
 
       // Use the shared utility, exactly as the owner's endpoint does for this same fallback.
       // It applies `resolveSplitPacingVerdictApplicability` internally, so the owner view and

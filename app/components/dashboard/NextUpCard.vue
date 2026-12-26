@@ -69,6 +69,7 @@
 
 <script setup lang="ts">
   import { isPlannedNote } from '~~/shared/planned-note'
+  import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '~~/shared/event-dates'
   import { formatCompactDuration } from '~/utils/duration'
   import { useTranslate } from '@tolgee/vue'
 
@@ -81,15 +82,11 @@
   defineEmits<{ retry: [] }>()
 
   const { t } = useTranslate('dashboard')
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { t: tEvents } = useTranslate('events')
+  const { formatDateUTC } = useFormat()
   const { trackWidgetClick } = useAnalytics()
 
-  const DAY_MS = 86_400_000
-  const { day: localDay } = useLocalDay()
-  const today = computed(() => {
-    void localDay.value
-    return getUserLocalDate().toISOString().slice(0, 10)
-  })
+  const { today } = useLocalDay()
   const dayOf = (date: string) => new Date(date).toISOString().slice(0, 10)
 
   // Today's own workout is already the headline of the page.
@@ -119,14 +116,13 @@
     if (!Array.isArray(list)) return null
     return (
       list
-        .filter((e: any) => dayOf(e.date) >= today.value)
+        .filter((e: any) => eventLastDay(e) >= today.value)
         .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
     )
   })
   const eventCountdown = computed(() => {
-    const days = Math.round(
-      (Date.parse(dayOf(event.value.date)) - Date.parse(today.value)) / DAY_MS
-    )
+    if (isMultiDayEventRunning(event.value, today.value)) return tEvents.value('table_running')
+    const days = calendarDaysBetween(today.value, event.value.date)
     return days === 0
       ? t.value('athlete_profile_date_today_title')
       : t.value('athlete_profile_days_until', { count: days })

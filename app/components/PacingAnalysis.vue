@@ -183,7 +183,7 @@
 
       <!-- Pacing Strategy Details -->
       <div
-        v-if="streams.pacingStrategy && splitVerdictApplicable"
+        v-if="streams.pacingStrategy && splitVerdictApplicable && hasEnoughSplits"
         class="pt-6 border-t border-default"
       >
         <h3 class="text-base font-semibold text-highlighted mb-4">
@@ -235,7 +235,10 @@
         session whose distance splits are not comparable. The split rows above and
         the consistency variance measurement are untouched (CW-436).
       -->
-      <div v-else-if="streams.pacingStrategy" class="pt-6 border-t border-default">
+      <div
+        v-else-if="streams.pacingStrategy && !splitVerdictApplicable"
+        class="pt-6 border-t border-default"
+      >
         <h3 class="text-base font-semibold text-highlighted mb-4">
           {{ t('pacing_split_strategy') }}
         </h3>
@@ -375,7 +378,7 @@
 
   interface PacingStreams {
     avgPacePerKm: number
-    paceVariability: number
+    paceVariability: number | null
     pacingStrategy: {
       strategy: string
       description: string
@@ -459,6 +462,10 @@
    */
   const splitVerdictApplicable = computed(
     () => streams.value?.pacingStrategy?.verdictApplicable !== false
+  )
+
+  const hasEnoughSplits = computed(
+    () => streams.value?.pacingStrategy?.strategy !== 'insufficient_data'
   )
 
   // Calculate surge position as percentage of total workout time

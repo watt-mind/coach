@@ -14,7 +14,8 @@ mockNuxtImport('useLocalizedDate', () => () => ({
   formatLocalizedDate: () => ''
 }))
 mockNuxtImport('useFormat', () => () => ({
-  getUserLocalDate: () => new Date('2026-07-01T00:00:00Z')
+  getUserLocalDate: () => new Date('2026-07-01T00:00:00Z'),
+  formatDateUTC: (date: Date) => date.toISOString().slice(0, 10)
 }))
 
 it("lists today's race first until the athlete's day ends", async () => {
