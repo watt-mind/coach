@@ -774,11 +774,18 @@ describe('POST /api/nutrition/:id/log', () => {
   })
 
   it.each([
-    ['the chosen meal wins over a guessed one', true, false, 'dinner'],
-    ['a meal named in the text wins over the chosen one', true, true, 'breakfast'],
-    ['a guessed meal wins over a default one', false, false, 'breakfast'],
-    ['a guessed meal wins for clients that do not say who chose', undefined, false, 'breakfast']
-  ])('%s', async (_, mealChosen, mealStated, meal) => {
+    ['the chosen meal wins over a guessed one', true, false, 'dinner', true],
+    ['a meal named in the text wins over the chosen one', true, true, 'breakfast', true],
+    ['a meal named in the text counts as chosen (CW-1460)', false, true, 'breakfast', true],
+    ['a guessed meal wins over a default one', false, false, 'breakfast', undefined],
+    [
+      'a guessed meal wins for clients that do not say who chose',
+      undefined,
+      false,
+      'breakfast',
+      undefined
+    ]
+  ])('%s', async (_, mealChosen, mealStated, meal, isChosen) => {
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({
       items: [
         { name: 'Oatmeal', calories: 300, mealType: 'breakfast', mealStated, logged_at: '08:00' }
@@ -797,6 +804,7 @@ describe('POST /api/nutrition/:id/log', () => {
     const data = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
     expect(data[meal]).toHaveLength(1)
     expect(data[meal][0]).not.toHaveProperty('mealStated')
+    expect(data[meal][0].mealChosen).toBe(isChosen)
   })
 
   it('reads and saves an entry that is sent again only once (CW-1428)', async () => {

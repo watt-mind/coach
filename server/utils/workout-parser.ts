@@ -126,6 +126,10 @@ function isUnclearSet(text: string, step: ParsedWorkoutStep, isSwim: boolean) {
   )
 }
 
+/** A word that a number belongs to, or "5 x"; not a unit, nor a word in front of a target. */
+const NAME_BEFORE_NUMBER =
+  /(?:[x×]|(?<![\p{L}\d-]|\d\s)(?!(?:ramp|warm-?up|cool-?down|at|from|power)\s)\p{L}+)\s+$/iu
+
 /**
  * Writes numbers the way the patterns below read them: a point as the decimal sign, and whole
  * numbers for watts, beats and percentages, which the text of a workout has no decimals for.
@@ -153,11 +157,17 @@ function normalizeNumbers(text: string, isSwim: boolean) {
       .replace(/(?<=\bz[1-9])\s*[-–]\s*(?=z[1-9]\b)|(?<=\bz[1-9])–(?=[1-9]\b)/gi, '-')
       .replace(/(?<=\d)\s*–\s*(?=\d+(?:\.\d+)?\s*m\/s\b)/gi, '-')
       .replace(
-        /(?<![\d.:])(\d+(?:\.\d+)?)\s*(%|w(?:atts?)?|bpm)?\s*[-–]\s*(\d+(?:\.\d+)?)\s*(%|(?:w(?:atts?)?|bpm)(?![a-z/]))/gi,
-        (token, start, startUnit, end, endUnit) => {
+        /(?<![\w.:/×])(\d+(?:\.\d+)?)\s*(%|w(?:atts?)?|bpm)?\s*[-–]\s*(\d+(?:\.\d+)?)\s*(%|(?:w(?:atts?)?|bpm)(?![a-z/]))/gi,
+        (token, start, startUnit, end, endUnit, offset: number, line: string) => {
           const unit = /^w/i.test(endUnit) ? 'w' : endUnit
-          // "Set 2 - 90%" is a name and a target, not a range.
-          const isName = Math.min(Number(start), Number(end)) < 20
+          const [low, high] = [Number(start), Number(end)].sort((a, b) => a - b) as [number, number]
+          // "Set 2 - 90%" and "Block 30 - 90%" are a name and a target, not a range.
+          const isName =
+            low < 20 ||
+            (!startUnit &&
+              /\s[-–]\s/.test(token) &&
+              high > low * 2 &&
+              NAME_BEFORE_NUMBER.test(line.slice(0, offset)))
           if (isName || (startUnit && startUnit[0].toLowerCase() !== unit[0].toLowerCase())) {
             return token
           }

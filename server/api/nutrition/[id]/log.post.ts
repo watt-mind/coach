@@ -222,11 +222,10 @@ export default defineEventHandler(async (event) => {
 
   parsedItems.forEach(({ mealStated, ...item }: any) => {
     // The athlete's choice of meal wins over the model's guess; a meal named in the text over both
-    if (mealChosen && mealType) {
-      if (!(mealStated && item.mealType)) item.mealType = mealType
-      // Keeps the food in that meal, also when it was eaten around a session
-      item.mealChosen = true
-    }
+    const isStated = Boolean(mealStated && item.mealType)
+    if (mealChosen && mealType && !isStated) item.mealType = mealType
+    // Keeps the food in that meal, also when it was eaten around a session
+    if (isStated || (mealChosen && mealType)) item.mealChosen = true
 
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at

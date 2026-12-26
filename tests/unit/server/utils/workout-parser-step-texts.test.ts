@@ -49,9 +49,23 @@ describe('a target range written with spaces or a dash', () => {
     expect(parse(`- 10m ${range}`)[0]![target]).toMatchObject({ range: expected })
   })
 
-  it('leaves a number of the name out of the target', () => {
-    expect(parse('- 10m Interval 1 - 90%')[0]!.power).toMatchObject({ value: 0.9 })
+  it.each([
+    ['- 10m Interval 1 - 90%', 0.9],
+    ['- 10m 2x20 - 90%', 0.9],
+    ['- 30/30 - 120% 10m', 1.2],
+    ['- Block 30 - 90% 10m', 0.9],
+    ['- Over 5 x 40 - 95% 10m', 0.95]
+  ])('leaves a number of the name in %j out of the target', (text, value) => {
+    const [step] = parse(text)
+    expect((step!.steps?.[0] ?? step)!.power).toMatchObject({ value })
   })
+
+  it.each(['- 10m 40 - 85%', '- Warm-up 40 - 85% 10m', '- 10m ramp 40 – 85%', '- 5 km 40 - 85%'])(
+    'reads the wide range in %j',
+    (text) => {
+      expect(parse(text)[0]!.power).toMatchObject({ range: { start: 0.4, end: 0.85 } })
+    }
+  )
 })
 
 describe('an easy swim on a send-off', () => {

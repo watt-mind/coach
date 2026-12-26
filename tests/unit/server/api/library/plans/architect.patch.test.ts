@@ -1442,7 +1442,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
 
   describe('a repeated save whose first request ended after its commit (CW-1460)', () => {
     const run = { mode: 'generate', source: 'user', createdAt: new Date(), startedAt: null }
-    const repeat = async (before: object, latestRun: object | null) => {
+    const repeat = async (before: object, latestRun: object | null, dates: object = {}) => {
       const { id: _id, ...week } = { id: '', ...baseBlockPayload.weeks[0]! }
       const workout = { ...stored, dayIndex: 0, ...before }
       vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
@@ -1453,7 +1453,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
           {
             ...baseBlockPayload,
             id: 'block-1',
-            weeks: [{ ...week, id: 'week-1', workouts: [workout] }]
+            weeks: [{ ...week, id: 'week-1', workouts: [workout], ...dates }]
           }
         ]
       } as any)
@@ -1501,6 +1501,12 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
         'PlanArchitect'
       )
       expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it('refreshes the day behind the last workout that it may have moved from', async () => {
+      await repeat({}, null, { endDate: new Date('2027-01-06') })
+      const days: Date[] = refreshFueling.mock.lastCall![1]
+      expect(days.at(-1)).toEqual(new Date('2027-01-06'))
     })
 
     it('queues nothing for a session that is published or queued already', async () => {

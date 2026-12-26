@@ -13,10 +13,12 @@ import { findRunsToRestart } from '../structure-generation-run'
 import { hasRenderableStructure } from '../structured-workout-persistence'
 import { addUtcDays } from './insert-weeks'
 
-/** Every day from today to the last workout, as the days that workouts moved from are not known. */
-async function remainingDays(userId: string, workouts: any[]) {
+/** Every day from today to the end of the plan, as the days that workouts moved from are not known. */
+async function remainingDays(userId: string, plan: any, workouts: any[]) {
   const today = getUserLocalDate(await getUserTimezone(userId))
-  const last = Math.max(...workouts.map((workout) => new Date(workout.date).getTime()))
+  const weeks: any[] = plan.blocks.flatMap((block: any) => block.weeks)
+  const ends = [...workouts.map(({ date }) => date), ...weeks.flatMap((week) => week.endDate ?? [])]
+  const last = Math.max(...ends.map((end) => new Date(end).getTime()))
   const days: Date[] = []
   for (let day = today; day.getTime() <= last; day = addUtcDays(day, 1)) days.push(day)
   return days
@@ -70,6 +72,10 @@ export async function resumeArchitectFollowUp(plan: any, userId: string) {
   }
 
   if (workouts.length) {
-    await refreshStoredFuelingPlans(userId, await remainingDays(userId, workouts), 'PlanArchitect')
+    await refreshStoredFuelingPlans(
+      userId,
+      await remainingDays(userId, plan, workouts),
+      'PlanArchitect'
+    )
   }
 }
