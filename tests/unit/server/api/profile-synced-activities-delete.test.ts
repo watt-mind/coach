@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { tx, prisma, rebuildPBs, recalculate } = vi.hoisted(() => {
   const tx = {
+    $queryRaw: vi.fn(async () => []),
     workout: { findMany: vi.fn(), findFirst: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     plannedWorkout: { updateMany: vi.fn() }
   }

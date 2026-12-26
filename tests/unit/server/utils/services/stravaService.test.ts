@@ -74,6 +74,7 @@ vi.mock('../../../../../server/utils/db', () => ({
         personalBest: { findMany: vi.fn(async () => []) },
         workout: {
           findUnique: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),
+          findFirst: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),
           findMany: vi.fn(async ({ where }: any) => rows.filter((r) => matches(r, where))),
           update: vi.fn(async ({ where, data }: any) => {
             if (state.failAt === 'promotion') throw new Error('injected failure')

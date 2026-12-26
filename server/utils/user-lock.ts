@@ -1,7 +1,8 @@
 import type { Prisma } from '@prisma/client'
 
 /**
- * Lets the calendar, race and plan changes of one athlete take turns. Call it before the
+ * Lets the calendar, race and plan changes of one athlete, and those that
+ * merge, separate or delete workouts, take turns. Call it before the
  * transaction locks anything else: these changes reach workouts, races, goals and plans in
  * different orders and could otherwise block each other. Inserts that reference the user stay free.
  */

@@ -1,6 +1,7 @@
 import { prisma as globalPrisma } from '../db'
 import { findPeakEfforts } from '../interval-detection'
 import { logger } from '@trigger.dev/sdk/v3'
+import { lockUser } from '../user-lock'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { sportFamily } from '../../../shared/sport-family'
 import {
@@ -522,6 +523,7 @@ export const pbDetectionService = {
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
     const { vacated, backfilledAt } = await prisma.$transaction(async (tx: any) => {
+      await lockUser(tx, userId)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
       const records = await tx.personalBest.findMany({
         where: { userId, type: { in: types } },

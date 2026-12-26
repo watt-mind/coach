@@ -82,15 +82,16 @@ export default defineEventHandler(async (event) => {
     let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        promotedId = promoted
+      })
+
       // Delete associated FitFile if it exists to allow re-upload
       // Note: We use deleteMany to avoid errors if no FitFile is associated
       await tx.fitFile.deleteMany({
         where: { workoutId: id }
       })
 
-      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
-        promotedId = promoted
-      })
       pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
 
       const { plannedWorkoutId } = await tx.workout.delete({
