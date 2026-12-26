@@ -1103,7 +1103,7 @@
       await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId.value}`, {
         method: 'DELETE'
       })
-        void useUserStore().fetchUser(true)
+      void useUserStore().fetchUser(true)
       toast.add({ title: t.value('athlete_detail_toast_removed'), color: 'success' })
       await router.push('/coaching/athletes')
     } catch (err: any) {
