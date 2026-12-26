@@ -449,7 +449,7 @@ export async function runRecommendTodayActivity(
           targetDate: true,
           eventDate: true,
           priority: true,
-          events: { where: { userId }, select: { subType: true } }
+          events: { where: { userId }, select: { subType: true, date: true, endDate: true } }
         }
       }),
 
