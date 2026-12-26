@@ -191,38 +191,48 @@ export async function findMatchingPlannedWorkoutForWorkout(
 
   const workoutType = (workout.type || '').toLowerCase()
 
-  const matches = candidates.filter((plan) =>
-    workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
-  )
-  // A short commute must not claim either a hand-completed session or its alternative.
-  const checkFit = matches.some((plan) => plan.completed)
-  const ranked = matches
+  const matches = candidates
+    .filter(
+      (plan) =>
+        plan.completed !== null &&
+        workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
+    )
     .map((plan) => {
       const start = plan.startTime
         ? parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
         : null
-      const startDiff = start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : null
-      const durationDiff = Math.abs((plan.durationSec ?? 0) - workout.durationSec)
-      return { plan, startDiff, durationDiff }
+      return {
+        plan,
+        startDiff: start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : null,
+        durationDiff: Math.abs((plan.durationSec ?? 0) - (workout.durationSec ?? 0))
+      }
     })
-    .filter(
-      ({ plan, startDiff, durationDiff }) =>
-        !checkFit ||
-        (plan.durationSec &&
-          durationDiff <= plan.durationSec * 0.3 &&
-          (startDiff === null || startDiff <= 3 * 3600))
-    )
-  const compareStarts = ranked.every((match) => match.startDiff !== null)
-  const score = (match: (typeof ranked)[number]) =>
-    match.durationDiff + (compareStarts ? match.startDiff! : 0)
-  ranked.sort((a, b) => score(a) - score(b))
-  const best = ranked[0]
-  if (!best) return null
-  const tolerance = Math.min(300, workout.durationSec * 0.1)
-  const open = ranked.find(
-    (match) => !match.plan.completed && score(match) <= score(best) + tolerance
-  )
-  return (open ?? best).plan
+
+  function closestByDuration(options: typeof matches) {
+    options.sort((a, b) => a.durationDiff - b.durationDiff)
+    const best = options[0]
+    if (!best || !options.every((option) => option.startDiff !== null)) return best?.plan ?? null
+
+    const tolerance = Math.min(300, workout.durationSec * 0.1)
+    const tied = options.filter((option) => option.durationDiff <= best.durationDiff + tolerance)
+    return tied.reduce((a, b) => (b.startDiff! < a.startDiff! ? b : a), best).plan
+  }
+
+  const open = matches.filter(({ plan }) => !plan.completed)
+  const bestOpen = closestByDuration(open)
+  const hour = 3600
+  // Only a recording close to a specific completed session can displace an open plan.
+  if (open.some(({ startDiff }) => startDiff === null || startDiff <= 3 * hour)) {
+    return bestOpen
+  }
+
+  const completed = matches.filter(({ plan, durationDiff, startDiff }) => {
+    if (!plan.completed || !plan.durationSec || durationDiff > plan.durationSec * 0.3) return false
+    return open.length
+      ? startDiff !== null && startDiff <= hour
+      : startDiff === null || startDiff <= 3 * hour
+  })
+  return closestByDuration(completed) ?? bestOpen
 }
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {

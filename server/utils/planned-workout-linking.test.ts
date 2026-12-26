@@ -153,18 +153,93 @@ describe('planned workout linking', () => {
     [18, 900, false],
     [8, 900, true]
   ] as const)(
-    'leaves an unrelated ride at %i for %i seconds unlinked (another plan: %s)',
+    'keeps the completed session available after a ride at %i lasting %i seconds (open alternative: %s)',
     async (hour, duration, another) => {
       const plans = another
-        ? [evening, { ...evening, id: 'open', completed: false, startTime: '11:00' }]
+        ? [
+            evening,
+            {
+              ...evening,
+              id: 'open',
+              completed: false,
+              completionStatus: 'PENDING',
+              startTime: '11:00'
+            }
+          ]
         : [evening]
       vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(plans as any)
-      expect(await findMatchingPlannedWorkoutForWorkout(rideAt(hour, duration))).toBeNull()
+      const unrelated = await findMatchingPlannedWorkoutForWorkout(rideAt(hour, duration))
+      if (another) expect(unrelated?.id).toBe('open')
+      else expect(unrelated).toBeNull()
       expect(await findMatchingPlannedWorkoutForWorkout(rideAt(19, 3200))).toMatchObject({
         id: 'evening'
       })
     }
   )
+
+  describe('open and hand-completed rides on the same day', () => {
+    const plan = (
+      id: string,
+      minutes: number | null,
+      startTime: string | null,
+      completed = false
+    ) => ({
+      ...evening,
+      id,
+      durationSec: minutes === null ? null : minutes * 60,
+      startTime,
+      completed,
+      completionStatus: completed ? 'COMPLETED' : 'PENDING'
+    })
+    const morning = plan('done', 60, '07:00', true)
+    const open = plan('open', 60, '18:00')
+    const match = async (time: string, minutes: number, ...plans: ReturnType<typeof plan>[]) => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(plans as any)
+      const ride = { ...rideAt(7, minutes * 60), date: new Date(`2026-04-17T${time}:00+02:00`) }
+      return (await findMatchingPlannedWorkoutForWorkout(ride))?.id ?? null
+    }
+
+    it('does not impose a duration limit on the open plan', async () => {
+      expect(await match('12:00', 60, plan('done', 30, null, true), plan('open', 90, null))).toBe(
+        'open'
+      )
+    })
+    it('matches an open plan even if neither start is close', async () => {
+      expect(await match('12:00', 60, morning, open)).toBe('open')
+    })
+    it('keeps an open plan without a duration eligible', async () => {
+      expect(await match('12:00', 60, plan('done', 30, null, true), plan('open', null, null))).toBe(
+        'open'
+      )
+    })
+    it('prefers the open plan even when a completed duration is closer', async () => {
+      expect(await match('12:00', 55, plan('done', 60, null, true), plan('open', 90, null))).toBe(
+        'open'
+      )
+    })
+    it('ranks open plans by duration before start time', async () => {
+      expect(
+        await match('07:30', 120, plan('short', 60, '07:00'), plan('long', 120, '17:00'))
+      ).toBe('long')
+    })
+    it('uses start times to break a near tie between open durations', async () => {
+      expect(await match('07:30', 60, open, plan('early', 62, '07:00'))).toBe('early')
+    })
+    it('rejects a short commute when only a completed evening session remains', async () => {
+      expect(await match('08:00', 15, evening)).toBeNull()
+    })
+    it('recognizes the morning recording only when all open plans are over three hours away', async () => {
+      expect(await match('07:05', 60, morning, open)).toBe('done')
+      expect(await match('07:05', 60, morning, open, plan('near', 65, '10:05'))).toBe('near')
+      expect(await match('07:05', 60, morning, open, plan('untimed', 90, null))).toBe('open')
+      expect(await match('07:05', 60, plan('done', 60, null, true), open)).toBe('open')
+    })
+    it('applies the one hour and 30 percent limits inclusively', async () => {
+      expect(await match('08:00', 42, morning, open)).toBe('done')
+      expect(await match('08:01', 60, morning, open)).toBe('open')
+      expect(await match('07:05', 41, morning, open)).toBe('open')
+    })
+  })
 
   it('uses duration alone when only one plan has a start time', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
