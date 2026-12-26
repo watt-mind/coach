@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   return {
     create: vi.fn(async ({ data }: any) => data),
     dispatch: vi.fn(),
+    $queryRaw: vi.fn(async (..._args: any[]): Promise<any[]> => []),
     findFirst: vi.fn(),
     findMany: vi.fn(async (_args: any): Promise<any[]> => []),
     updateMany: vi.fn(),
@@ -16,7 +17,11 @@ const mocks = vi.hoisted(() => {
   }
 })
 vi.mock('../../../../server/utils/db', () => ({
-  prisma: { webhookLog: mocks, integration: { findFirst: mocks.lookup } }
+  prisma: {
+    $queryRaw: mocks.$queryRaw,
+    webhookLog: mocks,
+    integration: { findFirst: mocks.lookup }
+  }
 }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
   getTaskDriver: () => 'redis',
@@ -133,6 +138,53 @@ it('renews a live claim and stops renewal when the reply is complete', async () 
     await answering
     await vi.advanceTimersByTimeAsync(60000)
     expect(mocks.updateMany).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('wakes stranded chats with fresh job IDs, closes expired rows only once and skips empty jobs', async () => {
+  vi.clearAllMocks()
+  const { recoverInterruptedTelegramReplies } =
+    await import('../../../../server/utils/telegram-recovery')
+  const { answerNextTelegramMessage } = await import('../../../../server/utils/telegram-coach')
+  vi.useFakeTimers()
+  try {
+    const chats = [
+      { chatId: '42', waiting: true, expired: false },
+      { chatId: '43', waiting: false, expired: true }
+    ]
+    mocks.$queryRaw.mockResolvedValueOnce(chats).mockResolvedValueOnce(chats)
+    mocks.updateMany.mockResolvedValueOnce({ count: 2 }).mockResolvedValueOnce({ count: 0 })
+    for (let i = 0; i < 2; i++) await recoverInterruptedTelegramReplies()
+    expect(mocks.dispatch).toHaveBeenCalledTimes(2)
+    const [first, second] = mocks.dispatch.mock.calls
+    expect(first).toEqual([
+      'telegram-reply',
+      { chatId: '42' },
+      expect.objectContaining({ concurrencyKey: '42', id: expect.any(String) })
+    ])
+    expect(first![2].id).not.toEqual(second![2].id)
+    const expiry = new Date(Date.now() - 3600000)
+    expect(mocks.$queryRaw.mock.calls[0]).toContainEqual(new Date(Date.now() - 120000))
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'TELEGRAM_QUEUED',
+          createdAt: { lt: expiry },
+          payload: { path: ['chatId'], equals: '43' }
+        }),
+        data: expect.objectContaining({ status: 'FAILED' })
+      })
+    )
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith('43', expect.stringContaining('interrupted'))
+    mocks.findFirst.mockResolvedValueOnce(null)
+    await answerNextTelegramMessage('42')
+    expect(mocks.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ createdAt: { gte: expiry } }) })
+    )
+    expect(mocks.lookup).not.toHaveBeenCalled()
+    expect(mocks.dispatch).toHaveBeenCalledTimes(2)
   } finally {
     vi.useRealTimers()
   }

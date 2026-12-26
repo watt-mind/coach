@@ -1,5 +1,5 @@
 import { willRetryTask, type TaskAttemptContext } from './task-retry'
-import { recoverInterruptedTelegramReplies } from './telegram-recovery'
+import { recoverInterruptedTelegramReplies, telegramQueueCutoff } from './telegram-recovery'
 import { prisma } from './db'
 import { chatService } from './services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from './telegram'
@@ -49,6 +49,7 @@ export async function answerNextTelegramMessage(
     where: {
       provider: 'telegram',
       status: 'TELEGRAM_QUEUED',
+      createdAt: { gte: telegramQueueCutoff() },
       payload: { path: ['chatId'], equals: chatId }
     },
     orderBy: { message: 'asc' },
