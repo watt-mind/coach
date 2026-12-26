@@ -216,11 +216,11 @@ export function predictRace(options: {
     confidence = 'high'
   }
 
+  // A marathon is limited by endurance, so easy runs hide less there.
+  const reserve = mayBeFaster && distanceM <= HALF_MARATHON_M ? EASY_RUN_RESERVE : 0
+
   return {
-    fastSec: roundTime(
-      at(BEYOND_HALF.fast) * (1 - spread - (mayBeFaster ? EASY_RUN_RESERVE : 0)),
-      distanceM
-    ),
+    fastSec: roundTime(at(BEYOND_HALF.fast) * (1 - spread - reserve), distanceM),
     middleSec: roundTime(at(BEYOND_HALF.middle) * (1 + climb / 2), distanceM),
     slowSec: roundTime(at(BEYOND_HALF.slow) * (1 + spread + climb), distanceM),
     confidence,
@@ -245,14 +245,23 @@ export function raceTarget(
     return { target: { seconds: likelySec, source: 'prediction' }, unlikelyDuration: null }
   }
 
-  const tolerance = distanceM > HALF_MARATHON_M ? 0.03 : 0.15
-  const isFollowed = expectedSec >= fastSec * (1 - tolerance)
-  const isLikely = expectedSec >= fastSec && expectedSec <= slowSec
+  const { basis, middleSec, shortLongestRunM } = prediction
+  const isBeyondHalf = distanceM > HALF_MARATHON_M
+  let limitSec = isBeyondHalf ? fastSec : Math.min(fastSec, middleSec * 0.85)
+  if (shortLongestRunM) limitSec = middleSec * 0.95
+  // Nobody holds the pace of a shorter run for a longer race.
+  if (distanceM > basis.distanceM * 1.02) {
+    limitSec = Math.max(limitSec, (basis.durationSec * distanceM) / basis.distanceM)
+  }
+
+  const isFollowed = expectedSec >= limitSec
+  const likelyFromSec = shortLongestRunM ? middleSec : fastSec
+  const isLikely = isFollowed && expectedSec >= likelyFromSec && expectedSec <= slowSec
   return {
     target: isFollowed
       ? { seconds: expectedSec, source: 'event' }
       : { seconds: likelySec, source: 'prediction' },
-    unlikelyDuration: isLikely ? null : { seconds: expectedSec, isFaster: expectedSec < fastSec }
+    unlikelyDuration: isLikely ? null : { seconds: expectedSec, isFaster: expectedSec < slowSec }
   }
 }
 

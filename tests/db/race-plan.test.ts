@@ -90,6 +90,29 @@ describe('buildRacePlan', () => {
     expect(plan!.prediction!.middleSec).toBeGreaterThan(3000)
   })
 
+  it('falls back to the stored distance when the recorded one is unusable', async () => {
+    await addRun('race', 5, 10000, 3000, { elapsedTimeSec: 0 })
+    const event = await addEvent()
+    for (const [time, distance] of [
+      [[0], [0]],
+      [
+        [0, 1500, 3000],
+        [0, 0, 0]
+      ]
+    ]) {
+      await workoutStreamRepository.upsert('race', { time, distance } as any)
+      const plan = await buildRacePlan(user, event, now)
+      expect(plan!.prediction!.basis.durationSec).toBe(3000)
+    }
+    // A missing last sample is stored as 0
+    await workoutStreamRepository.upsert('race', {
+      time: [0, 1500, 2990, 3000],
+      distance: [0, 5000, 10000, 0]
+    } as any)
+    const plan = await buildRacePlan(user, event, now)
+    expect(plan!.prediction!.middleSec).toBe(3000)
+  })
+
   it('leaves out rides, duplicates, old runs and runs of others', async () => {
     await prisma.user.create({ data: { id: otherId, email: 'race-plan-other@example.test' } })
     await addRun('foreign', 5, 10000, 2400, { userId: otherId })

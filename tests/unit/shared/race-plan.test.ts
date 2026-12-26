@@ -171,6 +171,24 @@ describe('raceTarget', () => {
     expect(unlikelyDuration).toEqual({ seconds: 9000, isFaster: true })
   })
 
+  it('never paces a longer race as fast as the run it rests on', () => {
+    const goals = [69, 75, 80].map((minutes) => target(HALF, fiveK, minutes * 60, 8000))
+    expect(goals.map(({ target: used }) => used!.source)).toEqual(Array(3).fill('prediction'))
+    expect(target(HALF, fiveK, 80 * 60).target!.source).toBe('prediction')
+  })
+
+  it('warns about a time in the fast half when the long runs are missing', () => {
+    // The middle is 3:20
+    expect(target(MARATHON, fiveK, 195 * 60, 8000)).toMatchObject({
+      target: { source: 'event' },
+      unlikelyDuration: { isFaster: true }
+    })
+    expect(target(MARATHON, fiveK, 167 * 60, 8000)).toMatchObject({
+      target: { source: 'prediction' },
+      unlikelyDuration: { isFaster: true }
+    })
+  })
+
   it('follows a brave time for a short race', () => {
     expect(target(10000, [run('a', 10000, 4200)], 3600).target!.source).toBe('event')
     expect(target(10000, [run('a', 10000, 4200)], 1800).target!.source).toBe('prediction')

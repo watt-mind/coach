@@ -50,7 +50,7 @@
           >
         </p>
         <p class="mt-1 text-sm text-muted">
-          {{ t(prediction.mayBeFaster ? 'race_plan_today_easy' : 'race_plan_today') }}
+          {{ t(isMaybeFaster ? 'race_plan_today_easy' : 'race_plan_today') }}
         </p>
         <p v-if="prediction.shortLongestRunM" class="mt-1 text-sm text-muted">
           {{ t('race_plan_long_run', { distance: distanceLabel(prediction.shortLongestRunM, 0) }) }}
@@ -189,6 +189,11 @@
   const prediction = computed(() => plan.value?.prediction)
   const fueling = computed(() => plan.value?.fueling)
   const hasClimb = computed(() => (props.event.elevation ?? 0) > 0)
+
+  // Next to "the slower end is more likely" it would say the opposite.
+  const isMaybeFaster = computed(
+    () => prediction.value?.mayBeFaster && !prediction.value.shortLongestRunM
+  )
 
   const durationNoteKey = computed(() => {
     if (!plan.value?.unlikelyDuration?.isFaster) return 'race_plan_goal_slow'

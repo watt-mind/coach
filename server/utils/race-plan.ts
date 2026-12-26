@@ -66,17 +66,18 @@ async function recentRunEfforts(userId: string, now: Date) {
     for (const run of batch) {
       const workout = { id: run.id, title: run.title, date: run.date.toISOString() }
       const { time, distance } = streams.get(run.id) ?? {}
-      if (!Array.isArray(time) || !Array.isArray(distance) || !time.length || !distance.length) {
-        const durationSec = run.elapsedTimeSec ?? run.durationSec
+      const samples = Array.isArray(time) && Array.isArray(distance) ? distance.map(Number) : []
+      // By the clock and not by the stored duration, which can leave out rests between intervals.
+      const recorded = {
+        distanceM: samples.reduce((max, meters) => Math.max(max, meters), 0) - (samples[0] ?? 0),
+        durationSec: Number(time?.at(-1)) - Number(time?.[0])
+      }
+      if (!(recorded.distanceM >= MIN_EFFORT_M) || !(recorded.durationSec > 0)) {
+        const durationSec = run.elapsedTimeSec || run.durationSec
         efforts.push({ distanceM: run.distanceMeters!, durationSec, workout })
         continue
       }
-      // By the clock and not by the stored duration, which can leave out rests between intervals.
-      efforts.push({
-        distanceM: Number(distance.at(-1)) - Number(distance[0]),
-        durationSec: Number(time.at(-1)) - Number(time[0]),
-        workout
-      })
+      efforts.push({ ...recorded, workout })
       const stretches = pbDetectionService.findFastestDistanceSegments(
         time as number[],
         distance as number[]
