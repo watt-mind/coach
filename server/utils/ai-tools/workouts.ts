@@ -340,6 +340,9 @@ export const workoutTools = (
         })) as any
 
         if (!workoutRecord) {
+          const canReadPlanned = !mcpContext || mcpContext.scopes.has('planning:read')
+          if (!canReadPlanned) return { error: 'Workout not found' }
+
           const planned = await prisma.plannedWorkout.findFirst({
             where: { id: workout_id, userId },
             include: {
@@ -412,6 +415,9 @@ export const workoutTools = (
           }
         }
 
+        const canReadPlanned = !mcpContext || mcpContext.scopes.has('planning:read')
+        if (!canReadPlanned) return { error: 'Workout not found' }
+
         const planned = await prisma.plannedWorkout.findFirst({
           where: { id: workout_id, userId },
           include: { trainingWeek: true }
@@ -470,6 +476,30 @@ export const workoutTools = (
       const isInterrupted =
         (status === 'PENDING' || status === 'PROCESSING') &&
         !isAnalysisInProgress(status, updatedAt)
+      const canTriggerAsyncAi =
+        !mcpContext ||
+        (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
+
+      const needsQueue =
+        !status ||
+        status === 'NOT_STARTED' ||
+        status === 'FAILED' ||
+        quotaSkipped ||
+        wasDropped ||
+        isInterrupted
+
+      if (needsQueue && !canTriggerAsyncAi) {
+        return {
+          ...analysisResult,
+          ...(hasStructuredAnalysis ? {} : { aiAnalysis }),
+          date: formatUserDate(workout.date, timezone),
+          analysis_queued: false,
+          ...(isOutdated && !wasDropped ? { outdated: true } : {}),
+          message:
+            'Deep analysis is not available yet and was not started because AI generation is not enabled for this connection.'
+        }
+      }
+
       if (quotaSkipped) {
         const quota = await getQuotaStatus(userId, 'workout_analysis')
         if (quota && !quota.allowed) {
@@ -486,14 +516,7 @@ export const workoutTools = (
         }
       }
 
-      if (
-        !status ||
-        status === 'NOT_STARTED' ||
-        status === 'FAILED' ||
-        quotaSkipped ||
-        wasDropped ||
-        isInterrupted
-      ) {
+      if (needsQueue) {
         try {
           queueResult = await enqueueWorkoutAnalysis({
             workoutId: workout_id,
@@ -614,7 +637,10 @@ export const workoutTools = (
           }
         }
 
-        const plannedWorkout = await plannedWorkoutRepository.getById(workout_id, userId)
+        const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
+        const plannedWorkout = canWritePlanned
+          ? await plannedWorkoutRepository.getById(workout_id, userId)
+          : null
         if (plannedWorkout) {
           const existingNotes = (plannedWorkout.description || '').trim()
           const nextNotes =

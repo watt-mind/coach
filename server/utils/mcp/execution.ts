@@ -7,6 +7,7 @@ import type { getEnabledMcpPhases } from './tool-manifest'
 import { mapExecutionError, McpClientError, mcpSuccessResult } from './errors'
 import type { McpAuthContext, McpToolCallResult } from './types'
 import { assertQuotaAllowed } from '../quotas/http'
+import { isQuotaExceededError } from '../quotas/engine'
 import { isMcpToolAvailable } from './tool-availability'
 import { mcpMetrics } from './metrics'
 
@@ -262,11 +263,19 @@ export async function executeMcpTool(
 
     return response
   } catch (error) {
+    const normalizedError = isQuotaExceededError(error)
+      ? (() => {
+          mcpMetrics.recordQuotaDenial()
+          return new McpClientError('Quota exceeded', 'quota_exceeded')
+        })()
+      : error
+
     await prisma.mcpToolExecution.update({
       where: { id: audit.id },
       data: {
         status: 'failed',
-        errorCode: error instanceof McpClientError ? error.code : 'internal_error',
+        errorCode:
+          normalizedError instanceof McpClientError ? normalizedError.code : 'internal_error',
         durationMs: Date.now() - startedAt,
         completedAt: new Date()
       }
@@ -282,7 +291,7 @@ export async function executeMcpTool(
       }).catch(() => undefined)
     }
 
-    return mapExecutionError(error)
+    return mapExecutionError(normalizedError)
   }
 }
 
