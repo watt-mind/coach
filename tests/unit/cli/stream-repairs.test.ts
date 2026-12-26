@@ -14,6 +14,9 @@ const db = vi.hoisted(() => ({
   fitFiles: vi.fn(),
   attach: vi.fn(),
   upsert: vi.fn(),
+  presence: vi.fn(),
+  legacy: vi.fn(),
+  v2: vi.fn(),
   detect: vi.fn(),
   candidates: vi.fn(() => [])
 }))
@@ -21,6 +24,8 @@ vi.mock('@prisma/client', async (original) => ({
   ...(await original<typeof import('@prisma/client')>()),
   PrismaClient: class {
     workout = { update: db.update, findMany: db.workouts, count: async () => 1 }
+    workoutStream = { update: db.legacy }
+    workoutStreamV2 = { update: db.v2 }
     fitFile = { findMany: db.fitFiles }
     $queryRaw = db.query
     $queryRawUnsafe = db.powerQuery
@@ -37,7 +42,7 @@ vi.mock('pg', () => ({
 }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamsToWorkouts: db.attach,
-  workoutStreamRepository: { upsert: db.upsert }
+  workoutStreamRepository: { upsert: db.upsert, findManyByWorkoutIds: db.presence }
 }))
 vi.mock('../../../server/utils/services/pbDetectionService', () => ({
   pbDetectionService: { detectPBs: db.detect, collectCandidates: db.candidates }
@@ -78,16 +83,39 @@ it('includes V2 workouts and only saves PBs on apply', async () => {
   await personalBests.parseAsync(['--apply'], { from: 'user' })
   expect(db.detect).toHaveBeenCalledWith(workout, expect.anything())
 })
-it('keeps already populated metadata and upserts only the missing metadata', async () => {
-  db.fitFiles.mockResolvedValue(
-    ['streamsV2', 'streams', 'missing'].map((key) => ({
-      workoutId: key,
-      workout: { [key]: { extrasMeta: { version: 2 } } },
-      fileData: Buffer.alloc(1)
-    }))
+it('keeps already populated metadata and writes only missing metadata on usable streams', async () => {
+  const existing = { id: 'saved', extrasMeta: { version: 2 } }
+  const rows = [
+    { workoutId: 'streamsV2', workout: { streamsV2: existing } },
+    { workoutId: 'streams', workout: { streams: existing } },
+    { workoutId: 'missing', workout: { streamsV2: { id: 'v2', extrasMeta: null } } },
+    { workoutId: 'old', workout: { streams: { id: 'legacy', extrasMeta: null } } },
+    {
+      workoutId: 'fallback',
+      workout: {
+        streamsV2: { id: 'empty', extrasMeta: { version: 2 } },
+        streams: { id: 'v1', extrasMeta: null }
+      }
+    },
+    { workoutId: 'absent', workout: {} }
+  ]
+  db.fitFiles.mockResolvedValue(rows.map((row) => ({ ...row, fileData: Buffer.alloc(1) })))
+  db.presence.mockResolvedValue(
+    new Map([
+      ['streamsV2', { id: existing.id, workoutId: 'streamsV2' }],
+      ['streams', { id: existing.id, workoutId: 'streams' }],
+      ['missing', { id: 'v2', workoutId: 'missing' }],
+      ['old', { id: 'legacy', workoutId: 'old' }],
+      ['fallback', { id: 'v1', workoutId: 'fallback' }]
+    ])
   )
   await fitExtras.parseAsync([], { from: 'user' })
-  expect(db.upsert.mock.calls).toEqual([['missing', { extrasMeta: { version: 1 } }]])
+  expect(db.upsert).not.toHaveBeenCalled()
+  const write = (id: string, workoutId: string) => [
+    { where: { id, workoutId }, data: { extrasMeta: { version: 1 } }, select: { id: true } }
+  ]
+  expect(db.v2.mock.calls).toEqual([write('v2', 'missing')])
+  expect(db.legacy.mock.calls).toEqual([write('legacy', 'old'), write('v1', 'fallback')])
 })
 
 it('keeps threshold analysis on the same client as stream reads', async () => {
