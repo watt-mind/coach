@@ -3047,6 +3047,15 @@ function getPausedSeconds(times: number[], startIdx: number, endIdx: number): nu
   return gaps.reduce((sum, gap) => (gap > pauseGap ? sum + gap - cadence : sum), 0)
 }
 
+const coverageOf = new WeakMap<number[], number[]>()
+
+/** Kept per recording, because every interval of it asks for the same. */
+function cachedCoverageSeconds(times: number[]): number[] {
+  let seconds = coverageOf.get(times)
+  if (!seconds) coverageOf.set(times, (seconds = sampleCoverageSeconds(times)))
+  return seconds
+}
+
 function createIntervalObj(
   times: number[],
   values: number[],
@@ -3059,6 +3068,7 @@ function createIntervalObj(
   hrRefs?: HrZoneRefs
 ): Interval {
   const end = Math.min(endIdx, values.length - 1)
+  const seconds = cachedCoverageSeconds(times)
   let sum = 0
   let count = 0
   let max = -Infinity
@@ -3068,12 +3078,14 @@ function createIntervalObj(
     // A heart rate of 0 means the sensor sent no reading
     if (isHeartRate && !(raw! > 0)) continue
     const v = raw || 0
-    sum += v
+    const weight = seconds[i] ?? 0
+    sum += v * weight
     if (v > max) max = v
-    count++
+    count += weight
   }
   const isMeasured = count > 0
-  const avg = sum / count
+  // Repeated timestamps cover no time
+  const avg = isMeasured ? sum / count : 0
 
   let avgCadence: number | undefined
   if (cadenceValues) {
@@ -3083,8 +3095,8 @@ function createIntervalObj(
     for (let i = Math.max(0, startIdx); i <= cadEnd; i++) {
       const value = cadenceValues[i]
       if (Number.isFinite(value)) {
-        cadSum += value!
-        cadCount++
+        cadSum += value! * (seconds[i] ?? 0)
+        cadCount += seconds[i] ?? 0
       }
     }
     if (cadCount > 0) avgCadence = cadSum / cadCount

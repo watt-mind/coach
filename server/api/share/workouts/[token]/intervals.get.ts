@@ -215,12 +215,8 @@ export default defineEventHandler(async (event) => {
   let wPrime = null
   if (hasWatts && calculationFtp) {
     try {
-      wPrime = calculateWPrimeBalance(
-        wattsStream!,
-        time,
-        calculationFtp,
-        workout.wPrime || ownerSportSettings?.wPrime || DEFAULT_W_PRIME
-      )
+      // The capacity from the profile stays private. The depletion is the same with any capacity
+      wPrime = calculateWPrimeBalance(wattsStream!, time, calculationFtp, DEFAULT_W_PRIME)
     } catch (e) {
       console.error(`[Intervals API] Error calculating W' Bal:`, e)
     }
@@ -281,7 +277,8 @@ export default defineEventHandler(async (event) => {
   // Sample data for chart (return ~500 points for performance)
   const sampleRate = Math.max(1, Math.floor(time.length / 500))
   const sample = <T>(data: T[]) => data.filter((_, i) => i % sampleRate === 0)
-  const sampleStarts = sample([...time.keys()])
+  // Each point stands for the samples around it. Averaging the ones after it would move the line
+  const sampleStarts = sample([...time.keys()]).map((i) => Math.max(0, i - ((sampleRate - 1) >> 1)))
   const average = (data: number[], options?: Parameters<typeof averageSamples>[3]) =>
     sampleRate === 1 ? data : averageSamples(data, sampleStarts, seconds, options)
   const hasPulse = (hr: number) => hr > 0

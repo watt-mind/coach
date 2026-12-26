@@ -112,9 +112,14 @@ export function calculateSegmentMetricsFromStreams(
 
   const segmentWatts = readingsOf(watts, indices)
   // Normalized power works on seconds
-  const secondWatts = segmentWatts.flatMap((value, i) =>
-    Number.isFinite(value) ? Array<number>(Math.max(1, Math.round(seconds[i]!))).fill(value) : []
-  )
+  const secondWatts: number[] = []
+  let measuredSeconds = 0
+  segmentWatts.forEach((value, i) => {
+    if (!Number.isFinite(value)) return
+    measuredSeconds += seconds[i]!
+    // Counted from the start, so that samples of a part of a second do not each become one
+    while (secondWatts.length < Math.round(measuredSeconds)) secondWatts.push(value)
+  })
   // 0 means the sensor sent no reading
   const segmentHr = readingsOf(heartrate, indices, (hr) => hr > 0)
   const segmentCadence = readingsOf(cadence, indices)
@@ -246,9 +251,7 @@ export async function calculateSegmentSummary(
     { time, distance, watts, heartrate, cadence, altitude },
     startIdx,
     endIdx,
-    range.alignment === 'elapsed_time'
-      ? { startTime: range.start, endTime: range.end }
-      : undefined
+    range.alignment === 'elapsed_time' ? { startTime: range.start, endTime: range.end } : undefined
   )
 
   // Zone Distribution for Segment

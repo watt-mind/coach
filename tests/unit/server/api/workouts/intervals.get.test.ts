@@ -642,4 +642,20 @@ describe('GET /api/workouts/[id]/intervals measurements', () => {
 
     expect(new Set((await load()).chartData.power)).toEqual(new Set([200]))
   })
+
+  it('keeps an effort of a 12-hour ride at its time', async () => {
+    const time = Array.from({ length: 43_200 }, (_, i) => i)
+    const start = 20_000
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, watts: time.map((t) => (t >= start ? 300 : 100)) }
+    })
+
+    const { chartData, sampleRate } = await load()
+    const above = chartData.power.findIndex((watts: number) => watts > 100)
+    const [low, high] = [chartData.power[above - 1], chartData.power[above]]
+    // Where the drawn line passes 200 W
+    const crossing = chartData.time[above - 1] + ((200 - low) / (high - low)) * sampleRate
+    expect(Math.abs(crossing - start)).toBeLessThan(sampleRate / 4)
+  })
 })

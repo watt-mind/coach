@@ -86,19 +86,62 @@ function fastestTimeOver(times: number[], distances: number[], target: number): 
   return best
 }
 
-/** The samples with a time and a distance, which never goes back. */
+/** Faster than any sprinter (m/s): the position jumped. */
+const MAX_RUN_SPEED = 12.5
+/** Nobody starts this fast from standing (m/s): the device only updates the distance now and then. */
+const MAX_START_SPEED = 7
+/** The pace at which a late update was run, when nothing else tells (m/s). */
+const LATE_UPDATE_SPEED = 2.5
+
+/**
+ * The samples with a time and a distance, which never goes back. Distance that arrived late is
+ * spread over the time in which it stood still, and jumps of the position do not count.
+ */
 function cleanTrack(times: number[], distances: number[]): [number[], number[]] {
   const at: number[] = []
   const meters: number[] = []
+  let reference = 0
+  let hasJumped = false
   for (let i = 0; i < distances.length; i++) {
     const time = Number(times[i] ?? NaN)
     const distance = Number(distances[i] ?? NaN)
     if (!Number.isFinite(time) || !Number.isFinite(distance)) continue
-    if (at.length > 0 && time <= at.at(-1)!) continue
+    if (at.length === 0) {
+      at.push(time)
+      meters.push(0)
+      reference = distance
+      continue
+    }
+    if (time <= at.at(-1)!) continue
+
+    const total = meters.at(-1)!
+    const gain = Math.max(0, distance - reference)
+    if (gain / (time - at.at(-1)!) > MAX_START_SPEED) {
+      while (meters.at(-2) === total && time - at.at(-1)! < gain / LATE_UPDATE_SPEED) {
+        at.pop()
+        meters.pop()
+      }
+    }
+    const isJump = gain / (time - at.at(-1)!) > MAX_RUN_SPEED
+    hasJumped ||= isJump
+    // After a single wrong value the distance goes back to where it was
+    if (hasJumped || distance > reference) reference = distance
     at.push(time)
-    meters.push(Math.max(distance, meters.at(-1) ?? distance))
+    meters.push(isJump ? total : total + gain)
   }
   return [at, meters]
+}
+
+function measureRun(type: string, streams: any): number | null {
+  if (!Array.isArray(streams?.time) || !Array.isArray(streams?.distance)) return null
+  const target = RUN_DISTANCES.find((run) => run.type === type)?.dist
+  const time = target && fastestTimeOver(...cleanTrack(streams.time, streams.distance), target)
+  return time ? Math.round(time) : null
+}
+
+/** Whether the missing 0.2% of an earlier measurement can explain why the record is better. */
+function isCloseRun(type: string, recordValue: number, value: number): boolean {
+  return RUN_DISTANCE_TYPE.test(type) && value - recordValue <= Math.max(2, value * 0.01)
 }
 
 /**
@@ -136,8 +179,33 @@ function isOutdatedRecord(
   return (
     candidate.value !== record.value &&
     !isBetter(candidate, record.value) &&
-    !isEarlierMeasurement(record, streams)
+    !(
+      isCloseRun(record.type, record.value, candidate.value) &&
+      isEarlierMeasurement(record, streams)
+    )
   )
+}
+
+/**
+ * A stored time from an earlier version as it would be measured today, so that a new run is
+ * compared with the same distance, and the same run does not count as an improvement on itself.
+ * Null when the stored value counts as it is.
+ */
+async function remeasureRecord(
+  record: { value: number; workoutId: string | null } | null,
+  candidate: PersonalBestCandidate,
+  workoutId: string
+): Promise<number | null> {
+  const { type, value } = candidate
+  if (!record?.workoutId || record.value === value || !RUN_DISTANCE_TYPE.test(type)) return null
+  const isImprovement = isBetter(candidate, record.value)
+  if (record.workoutId === workoutId ? !isImprovement : isImprovement) return null
+  if (!isImprovement && !isCloseRun(type, record.value, value)) return null
+
+  const streams = await workoutStreamRepository.findByWorkoutId(record.workoutId)
+  return isEarlierMeasurement({ type, value: record.value }, streams)
+    ? measureRun(type, streams)
+    : null
 }
 
 /** Whether the streams could hold an effort of this type, so that a missing one is really gone. */
@@ -251,6 +319,7 @@ export const pbDetectionService = {
           record &&
           record.workoutId !== workoutId &&
           !isBetter(candidate, record.value) &&
+          !isCloseRun(candidate.type, record.value, candidate.value) &&
           !(candidate.value === record.value && workout.date < record.date)
         if (cannotChange) continue
         await this.processCandidate(
@@ -737,6 +806,7 @@ export const pbDetectionService = {
    */
   findFastestDistanceSegments(times: number[], distances: number[]): PersonalBestCandidate[] {
     const [at, meters] = cleanTrack(times, distances)
+    if (at.length === 0) return []
     return RUN_DISTANCES.flatMap(({ dist, label, type }) => {
       const time = Math.round(fastestTimeOver(at, meters, dist) ?? 0)
       if (!(time > 0)) return []
@@ -757,20 +827,25 @@ export const pbDetectionService = {
     recordHistory = true
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
-    const check = async (db: any) => {
-      const existing = await db.personalBest.findUnique({
-        where: { userId_type: { userId, type: candidate.type } }
-      })
+    const read = (db: any) =>
+      db.personalBest.findUnique({ where: { userId_type: { userId, type: candidate.type } } })
+    const stored = await read(prisma)
+    const remeasured = await remeasureRecord(stored, candidate, workoutId)
+    const compare = (record: any) => {
+      const isSameRecord =
+        record?.workoutId === stored?.workoutId && record?.value === stored?.value
+      const existing =
+        remeasured !== null && isSameRecord ? { ...record, value: remeasured } : record
       return { existing, ...this.compareWithRecord(candidate, workoutId, date, existing) }
     }
 
     // Most candidates change nothing, so only the others wait for the lock.
-    if (!(await check(prisma)).changesRecord) return false
+    if (!compare(stored).changesRecord) return false
 
     return await prisma.$transaction(async (tx: any) => {
       // Imports run side by side: without the lock, a slower one could replace a better record.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
-      const { existing, isValueImprovement, changesRecord } = await check(tx)
+      const { existing, isValueImprovement, changesRecord } = compare(await read(tx))
       if (!changesRecord) return false
 
       await tx.personalBest.upsert({

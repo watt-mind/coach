@@ -3,7 +3,12 @@ import {
   calculateFatigueSensitivity,
   calculateWPrimeBalance
 } from './performance-metrics'
-import { detectSurgesAndFades, sampleCoverageSeconds } from './interval-detection'
+import {
+  averageByTime,
+  detectSurgesAndFades,
+  halfTimeIndex,
+  sampleCoverageSeconds
+} from './interval-detection'
 
 type StreamInsightsInput = {
   durationSec?: number | null
@@ -62,20 +67,14 @@ function round(value: number, decimals: number = 1) {
   return Math.round(value * factor) / factor
 }
 
-function avg(values: number[]) {
-  if (!values.length) return null
-  return values.reduce((sum, value) => sum + value, 0) / values.length
-}
+function halfDeltaPercent(stream: number[], minValid: number, time: number[] | null) {
+  const seconds = time?.length === stream.length ? sampleCoverageSeconds(time) : stream.map(() => 1)
+  const midpoint = halfTimeIndex(seconds)
+  if (Math.min(midpoint, stream.length - midpoint) < 30) return null
 
-function halfDeltaPercent(stream: number[], minValid: number) {
-  if (!stream.length) return null
-  const midpoint = Math.floor(stream.length / 2)
-  if (midpoint < 30) return null
-
-  const first = stream.slice(0, midpoint).filter((v) => v > minValid)
-  const second = stream.slice(midpoint).filter((v) => v > minValid)
-  const firstAvg = avg(first)
-  const secondAvg = avg(second)
+  const valid = stream.map((v) => (v > minValid ? v : NaN))
+  const firstAvg = averageByTime(valid.slice(0, midpoint), seconds.slice(0, midpoint))
+  const secondAvg = averageByTime(valid.slice(midpoint), seconds.slice(midpoint))
   if (!firstAvg || !secondAvg || firstAvg <= 0) return null
 
   return ((secondAvg - firstAvg) / firstAvg) * 100
@@ -165,8 +164,8 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     bullets.push(`Cardio drift: ${parts.join(', ')} (${tone}).`)
   }
 
-  const powerSplit = watts ? halfDeltaPercent(watts, 0) : null
-  const hrSplit = hr ? halfDeltaPercent(hr, 40) : null
+  const powerSplit = watts ? halfDeltaPercent(watts, 0, time) : null
+  const hrSplit = hr ? halfDeltaPercent(hr, 40, time) : null
   if (powerSplit !== null && hrSplit !== null) {
     const disproportion = hrSplit - powerSplit >= 8 && hrSplit >= 12
     bullets.push(
