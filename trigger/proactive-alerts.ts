@@ -151,6 +151,14 @@ export const proactiveAlertsCron = task({
         id: true,
         timezone: true,
         uiLanguage: true,
+        planProposals: {
+          where: {
+            kind: { in: ['MISSED', 'LOW_WEEK'] },
+            createdAt: { gte: new Date(now.getTime() - REPEAT_DAYS * DAY_MS) }
+          },
+          select: { id: true },
+          take: 1
+        },
         auditLogs: {
           where: {
             action: AUDIT_ACTION,
@@ -163,7 +171,13 @@ export const proactiveAlertsCron = task({
     })
 
     const counts = { checked: 0, sent: 0, failed: 0 }
-    for (const { id: userId, timezone: storedTimezone, uiLanguage, auditLogs } of athletes) {
+    for (const {
+      id: userId,
+      timezone: storedTimezone,
+      uiLanguage,
+      auditLogs,
+      planProposals
+    } of athletes) {
       const timezone = storedTimezone || 'UTC'
       try {
         if (!LOCAL_HOURS.includes(formatUserTime(now, timezone, 'HH'))) continue
@@ -177,6 +191,8 @@ export const proactiveAlertsCron = task({
         counts.checked++
         const recentKinds = new Set(auditLogs.map(({ metadata }) => (metadata as any)?.kind))
         const alerts = findProactiveAlerts(await loadInputs(userId, timezone, now))
+        // The suggestion on Today already is about the missed sessions.
+        if (planProposals.length) recentKinds.add('missed')
         // One a day: the most important one that is new.
         const alert = alerts.find(({ kind }) => !recentKinds.has(kind))
         if (!alert) continue

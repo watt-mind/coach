@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { UI_LOCALES } from '../../../../shared/ui-locale'
 import { coachNotice } from '../../../../server/utils/coach-notices'
-import { findProactiveAlerts, type AlertInputs } from '../../../../server/utils/proactive-alerts'
+import {
+  findProactiveAlerts,
+  isUnwellDay,
+  type AlertInputs
+} from '../../../../server/utils/proactive-alerts'
 
 const today = new Date('2026-06-15T00:00:00Z')
 const daysAgo = (days: number) => new Date(today.getTime() - days * 86_400_000)
@@ -148,5 +152,36 @@ describe('coach notices', () => {
   it('formats numbers for the language and falls back to English', () => {
     expect(coachNotice('de', { kind: 'sleep', hours: 5.2 }).message).toContain('5,2 Stunden')
     expect(coachNotice(null, { kind: 'missed', count: 2 }).title).toBe('2 key sessions missed')
+  })
+})
+
+describe('isUnwellDay', () => {
+  it.each(['SICK', 'INJURED', '3', '4', 'knee pain', 'Zerrung', 'Knieschmerzen', 'nose bleed'])(
+    'reads the injury "%s"',
+    (injury) => {
+      expect(isUnwellDay({ tags: null, injury })).toBe(true)
+    }
+  )
+  it.each([
+    null,
+    '',
+    ' ',
+    'HEALTHY',
+    'none',
+    'No',
+    '-',
+    '0',
+    '1',
+    '2',
+    'No injury',
+    'Not injured',
+    'keine',
+    'Aucune blessure',
+    'nincs',
+    'ninguna',
+    'нет',
+    'なし'
+  ])('reads "%s" as no injury', (injury) => {
+    expect(isUnwellDay({ tags: null, injury })).toBe(false)
   })
 })

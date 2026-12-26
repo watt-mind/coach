@@ -52,7 +52,7 @@ const SHORT_NIGHT_HOURS = 6
 const MIN_SLEEP_LOSS_HOURS = 1
 
 const MIN_MISSED = 2
-const KEY_TSS = 70
+export const KEY_TSS = 70
 const KEY_INTENSITY = 0.85
 const KEY_INTENSITY_MIN_SEC = 30 * 60
 
@@ -110,26 +110,30 @@ function findSleepAlert(inputs: AlertInputs): ProactiveAlert | null {
   return { kind: 'sleep', hours: Math.round(mean(nights.recent) * 10) / 10 }
 }
 
-const isKeySession = ({ type, durationSec, tss, workIntensity }: AlertInputs['openSessions'][0]) =>
+export const isKeySession = ({
+  type,
+  durationSec,
+  tss,
+  workIntensity
+}: Omit<AlertInputs['openSessions'][0], 'date'>) =>
   type !== 'Rest' &&
   ((tss ?? 0) >= KEY_TSS ||
     ((workIntensity ?? 0) >= KEY_INTENSITY && (durationSec ?? 0) >= KEY_INTENSITY_MIN_SEC))
 
-/** As `normalizeInjuryStatus` stores it. */
-const UNWELL = ['SICK', 'INJURED']
+/**
+ * An injury is a grade from Intervals.icu (1 none, 2 niggle, 3 poor, 4 injured), a status or the
+ * athlete's own words, in any language of the app. Only a grade from 3 keeps from training.
+ */
+const NO_INJURY =
+  /^\s*([0-2]|healthy|normal|ok|n\/?a|-+|(none|no|not|nope|nothing|kein\w*|nein|ning\S*|nada|nessun\w*|aucun\w*|non|geen|nee|nincs\w*|nem|нет|без|なし|无|没有)(\s.*)?)?[\s.!]*$/i
+const isInjured = (injury: string | null) => !NO_INJURY.test(injury ?? '')
+const UNWELL_TAGS = /\b(sick|ill|injur)/i
 const SICK_TAGS = /\b(sick|ill|injur|travel|holiday|vacation)/i
 
-function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
-  // Without any workout the athlete has stopped or the sync has. Someone who is ill or away, knows why the sessions are open.
-  if (inputs.trainedDays.size === 0) return null
-  const from = inputs.today.getTime() - SESSION_DAYS * DAY_MS
-  if (inputs.daysOff.size > 0) return null
-  const unwell = inputs.wellness.some(
-    ({ date, tags, injury }) =>
-      date.getTime() >= from && (SICK_TAGS.test(tags ?? '') || UNWELL.includes(injury ?? ''))
-  )
-  if (unwell) return null
-
+/** The days of open key sessions that no workout stands in for, oldest first. */
+export function missedKeySessionDays(
+  inputs: Pick<AlertInputs, 'openSessions' | 'trainedDays' | 'unplannedDays'>
+): Set<string> {
   const missedDays = new Set(
     inputs.openSessions
       .filter(isKeySession)
@@ -148,6 +152,26 @@ function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
     unplanned.delete(moved)
     missedDays.delete(day)
   }
+  return missedDays
+}
+
+/** Whether the athlete logged an illness or injury on this day. */
+export const isUnwellDay = ({ tags, injury }: { tags: string | null; injury: string | null }) =>
+  UNWELL_TAGS.test(tags ?? '') || isInjured(injury)
+
+function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
+  // Without any workout the athlete has stopped, or the sync has. Someone who is ill or away knows
+  // why the sessions are open.
+  if (inputs.trainedDays.size === 0) return null
+  const from = inputs.today.getTime() - SESSION_DAYS * DAY_MS
+  if (inputs.daysOff.size > 0) return null
+  const unwell = inputs.wellness.some(
+    ({ date, tags, injury }) =>
+      date.getTime() >= from && (SICK_TAGS.test(tags ?? '') || isInjured(injury))
+  )
+  if (unwell) return null
+
+  const missedDays = missedKeySessionDays(inputs)
   return missedDays.size >= MIN_MISSED ? { kind: 'missed', count: missedDays.size } : null
 }
 

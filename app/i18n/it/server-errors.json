@@ -8,6 +8,7 @@
   "workout_not_found": "Allenamento non trovato.",
   "planned_workout_not_found": "Allenamento pianificato non trovato.",
   "plan_not_found": "Piano non trovato.",
+  "plan_proposal_stale": "Nel frattempo il piano è cambiato, quindi questo suggerimento non va più bene.",
   "folder_not_found": "Cartella non trovata.",
   "template_not_found": "Modello di allenamento non trovato.",
   "chat_room_not_found": "Chat non trovata o accesso negato.",

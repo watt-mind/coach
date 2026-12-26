@@ -73,7 +73,10 @@ The system utilizes Google Gemini (in background tasks) for two-stage generation
 
 ## 4. Dynamic Adaptation
 
-Only **Recalculate week** is built (`RECALCULATE_WEEK` in `trigger/adapt-training-plan.ts`), started by the athlete. Pushing the schedule forward and marking a sick period are not.
+- **Recalculate week** (`RECALCULATE_WEEK` in `trigger/adapt-training-plan.ts`), started by the athlete.
+- **Plan proposals** (`PlanProposal`): every morning `trigger/plan-proposals.ts` checks for a missed key session, a logged illness or injury, and a week far below the plan. The rules in `server/utils/plan-proposal-rules.ts` are fixed and use no AI. The proposal is a card on Today; nothing changes until the athlete accepts it, and they can undo it for 24 hours (`server/utils/plan-proposals.ts`).
+
+Pushing the whole schedule forward is not built.
 
 ## 5. External Integrations
 
