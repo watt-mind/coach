@@ -140,6 +140,7 @@ export async function loadRaceSessions(
           date: true,
           type: true,
           durationSec: true,
+          startTime: true,
           completionStatus: true
         }
       }),
@@ -163,6 +164,38 @@ export async function loadRaceSessions(
       return time >= start - EARLY_START_MS && time <= start + session.durationSec * 1000
     }
 
+    /** False only when both times are known and the session is over before or begins after it. */
+    const canOverlap = (
+      startsAt: number | null,
+      durationSec: number | null,
+      { session }: (typeof races)[number]
+    ) => {
+      if (!session.startTime || startsAt === null) return true
+      const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
+      const endsAt = startsAt + (durationSec ?? 0) * 1000
+      return endsAt > start && startsAt <= start + session.durationSec * 1000
+    }
+    const plannedStart = (plan: (typeof planned)[number]) =>
+      plan.startTime ? getWorkoutDate({ ...plan, source: 'planned' }, timezone) : null
+    // Midnight UTC is a recording without a time
+    const recordedStart = ({ date }: { date: Date }) =>
+      date.getTime() % DAY_MS === 0 ? null : date.getTime()
+
+    // A session stands for one race only: the one that it has been counted for
+    const taken = new Map<object, (typeof races)[number]>()
+    const isFree = (session: object, race: (typeof races)[number]) => {
+      const owner = taken.get(session)
+      return !owner || isSameRace(owner, race)
+    }
+    const take = (sessions: (Session & object)[], race: (typeof races)[number]) => {
+      let seconds = 0
+      for (const session of sessions) {
+        taken.set(session, race)
+        seconds += session.durationSec || race.session.durationSec
+        if (seconds >= race.session.durationSec / 2) break
+      }
+    }
+
     const open = races.filter((race) => {
       const { event, kind, dateKey, session } = race
       // What was planned or recorded for another race of the day says nothing about this one
@@ -181,24 +214,29 @@ export async function loadRaceSessions(
           plan.completionStatus !== 'SKIPPED' &&
           formatDateUTC(plan.date) === dateKey &&
           !otherRaces.some((other) => plan.externalId && plan.externalId === importedId(other)) &&
-          canBeSport(plan, kind, event.type)
+          canBeSport(plan, kind, event.type) &&
+          canOverlap(plannedStart(plan), plan.durationSec, race) &&
+          isFree(plan, race)
       )
-      if (isLongEnough(plans, session.durationSec)) return false
+      if (isLongEnough(plans, session.durationSec)) {
+        take(plans, race)
+        return false
+      }
 
       const recordings = recorded.filter(
         (workout) =>
           getTimestampDateKey(workout.date, timezone) === dateKey &&
           canBeSport(workout, kind, event.type) &&
-          (startsDuring(workout, race) || !otherRaces.some((other) => startsDuring(workout, other)))
+          (startsDuring(workout, race) ||
+            !otherRaces.some((other) => startsDuring(workout, other))) &&
+          // A warm-up before the start or a session after the finish is not the race
+          canOverlap(recordedStart(workout), workout.durationSec, race) &&
+          isFree(workout, race)
       )
-      const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
-      const startedInRace = recordings.some(
-        (recording) =>
-          startsDuring(recording, race) &&
-          // Not a warm-up that was over before the race began
-          recording.date.getTime() + (recording.durationSec ?? 0) * 1000 > start
-      )
-      return !startedInRace && !isLongEnough(recordings, session.durationSec)
+      const startedInRace = recordings.filter((recording) => startsDuring(recording, race))
+      if (startedInRace.length === 0 && !isLongEnough(recordings, session.durationSec)) return true
+      take(startedInRace.length ? startedInRace : recordings, race)
+      return false
     })
 
     // The same race can be saved twice, from the catalog and by hand: the longer one counts
