@@ -13,6 +13,7 @@ export const I18N_NAMESPACES = [
   'cookies',
   'dashboard',
   'developer',
+  'email-subjects',
   'events',
   'fitness',
   'goals',
