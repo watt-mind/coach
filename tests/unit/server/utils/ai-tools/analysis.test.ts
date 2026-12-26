@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -146,6 +147,19 @@ describe('analysisTools', () => {
   })
 
   describe('generate_report', () => {
+    it('allows retry of an unavailable report type before creation', async () => {
+      const tool = analysisTools(userId, timezone, {
+        ...mockSettings,
+        nutritionTrackingEnabled: false
+      }).generate_report
+      const result = await tool.execute!({ type: 'WEEKLY_NUTRITION' } as any, {
+        toolCallId: '1',
+        messages: [],
+        context: {}
+      })
+      expect(isWriteRefusal(result)).toBe(true)
+      expect(prisma.report.create).not.toHaveBeenCalled()
+    })
     it('marks the report failed when its job cannot be started', async () => {
       vi.mocked(prisma.report.create).mockResolvedValue({ id: 'r1' } as any)
       vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('queue down'))
@@ -155,6 +169,7 @@ describe('analysisTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
+      expect(isWriteRefusal(result)).toBe(false)
       expect(result).toMatchObject({ error: expect.stringContaining('queue down') })
       expect(prisma.report.update).toHaveBeenCalledWith({
         where: { id: 'r1' },

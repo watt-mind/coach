@@ -5,7 +5,6 @@ import backfillPlannedWorkoutsCommand from './planned-workouts'
 import backfillWorkoutsCommand from './workouts'
 import backfillFeelCommand from './feel'
 import backfillWellnessScoresCommand from './wellness-scores'
-import backfillManagedByCommand from './managed-by'
 import backfillKilojoulesCommand from './kilojoules'
 import backfillCalendarNotesCommand from './calendar-notes'
 import backfillSportSettingsCommand from './sport-settings'
@@ -46,7 +45,6 @@ backfill
   .addCommand(backfillWorkoutsCommand)
   .addCommand(backfillFeelCommand)
   .addCommand(backfillWellnessScoresCommand)
-  .addCommand(backfillManagedByCommand)
   .addCommand(backfillKilojoulesCommand)
   .addCommand(backfillCalendarNotesCommand)
   .addCommand(backfillSportSettingsCommand)

@@ -10,7 +10,7 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     workout: { findMany: vi.fn() },
     wellness: { findMany: vi.fn() },
-    plannedWorkout: { findFirst: vi.fn() }
+    plannedWorkout: { findFirst: vi.fn(), count: vi.fn(async () => 1) }
   }
 }))
 

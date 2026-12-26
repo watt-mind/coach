@@ -5,7 +5,10 @@ import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
 import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
@@ -634,6 +637,21 @@ describe('workoutTools', () => {
   })
 
   describe('search_workouts', () => {
+    it('can fetch the last page of a search', async () => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+        { id: 'last', date: new Date() }
+      ] as any)
+      vi.mocked(workoutRepository.count).mockResolvedValue(12)
+      const page = await tools.search_workouts.execute!(
+        { offset: 11, limit: 1 } as any,
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(page).toMatchObject({ total: 12, has_more: false, workouts: [{ id: 'last' }] })
+      expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ offset: 11, limit: 1 })
+      )
+    })
     it('should search across the full local day (UTC timezone) when a date is provided', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([
         {
@@ -657,7 +675,7 @@ describe('workoutTools', () => {
         userId,
         expect.objectContaining({
           limit: 5,
-          orderBy: { date: 'desc' },
+          offset: 0,
           where: expect.objectContaining({
             title: { contains: 'Blur', mode: 'insensitive' },
             date: {
@@ -667,18 +685,23 @@ describe('workoutTools', () => {
           })
         })
       )
-      expect(result).toEqual([
-        {
-          id: 'blur-ride',
-          date: expect.any(String),
-          title: 'Blur',
-          sport: 'Ride',
-          tags: ['outdoor'],
-          duration: 5400,
-          tss: 88,
-          calories: 1200
-        }
-      ])
+      expect(result).toEqual({
+        count: 1,
+        total: 12,
+        has_more: true,
+        workouts: [
+          {
+            id: 'blur-ride',
+            date: expect.any(String),
+            title: 'Blur',
+            sport: 'Ride',
+            tags: ['outdoor'],
+            duration: 5400,
+            tss: 88,
+            calories: 1200
+          }
+        ]
+      })
     })
 
     it('should use the athlete local-day boundaries (not raw UTC) when timezone is behind UTC', async () => {
@@ -1108,6 +1131,23 @@ describe('workoutTools', () => {
   })
 
   describe('create_manual_workout', () => {
+    it('preserves the translated same-day error on a rejected link', async () => {
+      const error = 'Workout and planned workout must be on the same day to link.'
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({ id: 'pw' } as any)
+      vi.mocked(workoutRepository.create).mockRejectedValueOnce({ statusCode: 400, message: error })
+      const result = await tools.create_manual_workout.execute!(
+        {
+          title: 'Run',
+          date: '2026-03-12',
+          type: 'Run',
+          duration_seconds: 900,
+          planned_workout_id: 'pw'
+        },
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(result).toEqual({ error })
+      expect(calculateWorkoutStress).not.toHaveBeenCalled()
+    })
     it('rejects an unowned or missing planned_workout_id before creating a workout', async () => {
       vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
 

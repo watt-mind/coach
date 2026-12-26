@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import {
@@ -387,10 +388,10 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
     execute: async ({ type }) => {
       // Final check in case the model hallucinates a disabled option
       if (type.includes('NUTRITION') && !settings.nutritionTrackingEnabled) {
-        return {
+        return refuseWrite({
           error:
             'Nutrition tracking is currently disabled. Please enable it in your settings to generate nutrition reports.'
-        }
+        })
       }
 
       const TEMPLATE_MAP: Record<string, string> = {
@@ -401,7 +402,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       }
 
       const templateId = TEMPLATE_MAP[type]
-      if (!templateId) return { error: `Invalid report type: ${type}` }
+      if (!templateId) return refuseWrite({ error: `Invalid report type: ${type}` })
 
       // Create report record
       const report = await createReportWithinAllowance(

@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 import { asSchema } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
@@ -18,7 +19,10 @@ import {
   buildPlannedWorkoutOperationalContext,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
-import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
+import {
+  updatePlannedWorkoutForUser,
+  takeOverPlannedWorkout
+} from '../../../../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -28,6 +32,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     integration: { findFirst: async () => null },
     plannedWorkout: {
+      count: vi.fn(async () => 12),
       findUnique: async () => null,
       findMany: vi.fn(async () => []),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -955,6 +960,45 @@ describe('planningTools', () => {
     })
   })
 
+  it.each(['set_planned_workout_structure', 'patch_planned_workout_structure'] as const)(
+    'reports a committed %s when publishing fails',
+    async (name) => {
+      const steps = [{ type: 'Active', durationSeconds: 600 }]
+      const workout = {
+        id: 'w',
+        date: new Date(),
+        type: 'Ride',
+        structureRevision: 1,
+        syncStatus: 'SYNCED',
+        structuredWorkout: { steps },
+        user: { ftp: 250 }
+      }
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce(workout as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({
+        workout: { ...workout, structureRevision: 2 }
+      } as any)
+      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockRejectedValueOnce(
+        new Error('offline')
+      )
+      const result = await tools[name].execute!(
+        {
+          workout_id: 'w',
+          structure_revision: 1,
+          structured_workout: { steps },
+          operations: [{ op: 'add', path: 'steps.1', value: steps[0] }]
+        } as any,
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(result).toMatchObject({
+        success: true,
+        status: 'PENDING',
+        intervals_synced: false,
+        structure_revision: 2,
+        message: expect.stringMatching(/pending/i)
+      })
+      expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledOnce()
+    }
+  )
   describe('patch_planned_workout_structure', () => {
     it('keeps a patched percentage a percentage without an FTP', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
@@ -1374,7 +1418,7 @@ describe('planningTools', () => {
           sourceDate: '2026-02-20',
           sourceStartTime: '08:00'
         },
-        { publishLocal: false }
+        { publishLocal: false, returnPendingOnSyncError: true }
       )
       expect(result).toEqual(
         expect.objectContaining({
@@ -1784,6 +1828,21 @@ describe('changes from the chat (CW-1411)', () => {
       generate_structure: true
     }
 
+    it('reports the saved workout when automatic upload fails', async () => {
+      vi.mocked(autoUploadPlannedWorkoutToIntervalsIfEnabled).mockRejectedValueOnce(
+        new Error('offline')
+      )
+      const result = await tools.create_planned_workout.execute(
+        { ...args, generate_structure: false },
+        call
+      )
+      expect(result).toMatchObject({
+        success: true,
+        status: 'PENDING',
+        intervals_synced: false,
+        message: expect.stringMatching(/pending/i)
+      })
+    })
     it('saves the named steps in the same call and refreshes the fueling targets', async () => {
       const result = await tools.create_planned_workout.execute(
         { ...args, structured_workout: { steps } },
@@ -1889,6 +1948,44 @@ describe('changes from the chat (CW-1411)', () => {
       vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout } as any)
     })
 
+    it.each(['patch_planned_workout_structure', 'set_planned_workout_structure'])(
+      '%s takes ownership together with the steps and preserves the published event',
+      async (name) => {
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({
+          ...workout,
+          externalId: 'local-1',
+          managedBy: 'COACH_WATTS',
+          publishTargets: [{ createdByCoachWatts: true, externalId: '1234' }]
+        } as any)
+        const result = await tools[name].execute(
+          { workout_id: 'pw-1', structure_revision: 4, operations, structured_workout: { steps } },
+          call
+        )
+        expect(result.success).toBe(true)
+        expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith(
+          'pw-1',
+          userId,
+          expect.objectContaining({
+            select: expect.objectContaining({
+              managedBy: true,
+              externalId: true,
+              publishTargets: expect.anything()
+            })
+          })
+        )
+        expect(vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0]).toMatchObject({
+          expectedStructureRevision: 4,
+          extra: {
+            managedBy: 'USER',
+            modifiedLocally: true,
+            publishTargets: {
+              upsert: { create: { externalId: '1234', createdByCoachWatts: true } }
+            }
+          }
+        })
+        expect(takeOverPlannedWorkout).not.toHaveBeenCalled()
+      }
+    )
     it('returns the revision with the steps', async () => {
       const result = await tools.get_planned_workout_structure.execute({ workout_id: 'pw-1' }, call)
       expect(result.structure_revision).toBe(4)
@@ -1933,6 +2030,41 @@ describe('changes from the chat (CW-1411)', () => {
       }
     )
 
+    it.each(['patch_planned_workout_structure', 'set_planned_workout_structure'])(
+      'rolls back %s before allowing a retry on a lost revision',
+      async (name) => {
+        const rollback = vi.fn()
+        const transaction = vi.spyOn(prisma, '$transaction').mockImplementationOnce((async (
+          run: any
+        ) => {
+          try {
+            return await run(prisma)
+          } catch (error) {
+            rollback()
+            throw error
+          }
+        }) as any)
+        try {
+          vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({
+            stale: true
+          } as any)
+          const result = await tools[name].execute(
+            {
+              workout_id: 'pw-1',
+              structure_revision: 4,
+              operations,
+              structured_workout: { steps }
+            },
+            call
+          )
+          expect(result).toMatchObject({ structure_changed: true, structure_revision: 4 })
+          expect(rollback).toHaveBeenCalledOnce()
+          expect(isWriteRefusal(result)).toBe(true)
+        } finally {
+          transaction.mockRestore()
+        }
+      }
+    )
     it('refuses when the steps change while they are saved', async () => {
       vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ stale: true } as any)
       const result = await tools.patch_planned_workout_structure.execute(
@@ -2089,6 +2221,7 @@ describe('changes from the chat (CW-1411)', () => {
         sourceDate: '2027-01-06',
         sourceStartTime: '07:00'
       })
+      expect(isWriteRefusal(result)).toBe(true)
       expect(result).toMatchObject({ success: false, error: expect.stringContaining('meantime') })
     })
 
@@ -2186,6 +2319,29 @@ describe('changes from the chat (CW-1411)', () => {
     })
   })
 
+  it.each(['get_planned_workouts', 'search_planned_workouts'] as const)(
+    'pages %s and counts the same date range',
+    async (name) => {
+      vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([
+        { id: 'next', date: day('2027-01-04') }
+      ] as any)
+      const page = await tools[name].execute!(
+        { query: 'ride', start_date: '2027-01-04', limit: 1, offset: 10 } as any,
+        call
+      )
+      expect(page).toMatchObject({ total: 12, has_more: true, workouts: [{ id: 'next' }] })
+      expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ offset: 10, limit: 1 })
+      )
+      expect(prisma.plannedWorkout.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          userId,
+          date: expect.objectContaining({ gte: day('2027-01-04') })
+        })
+      })
+    }
+  )
   it('names a skipped workout in the list', async () => {
     vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([
       { id: 'a', date: day('2027-01-04'), completionStatus: 'SKIPPED' },

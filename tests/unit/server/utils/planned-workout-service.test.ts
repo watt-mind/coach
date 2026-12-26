@@ -280,6 +280,30 @@ describe('normalizePlannedWorkoutDate', () => {
 })
 
 describe('updatePlannedWorkoutForUser publishing', () => {
+  it('reports pending publication if the sync throws after a local save', async () => {
+    const workout = {
+      id: 'w1',
+      date: new Date('2026-03-12'),
+      externalId: '123',
+      syncStatus: 'SYNCED'
+    }
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(workout as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValueOnce({
+      ...workout,
+      title: 'New'
+    } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockRejectedValueOnce(new Error('offline'))
+    await expect(
+      updatePlannedWorkoutForUser(
+        'user-1',
+        'w1',
+        { title: 'New' },
+        { returnPendingOnSyncError: true }
+      )
+    ).resolves.toMatchObject({ success: true, workout: { title: 'New' }, syncStatus: 'pending' })
+  })
+
   it('takes the event back when the workout is deleted before the save', async () => {
     const { plannedWorkoutRepository } =
       await import('../../../../server/utils/repositories/plannedWorkoutRepository')

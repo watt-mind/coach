@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -51,7 +52,7 @@ import { bodyMetricResolver } from '../services/bodyMetricResolver'
 const parseToolDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
   if (!parsed) {
-    return { error: buildInvalidCalendarDateResult(field, value, input) }
+    return { error: refuseWrite(buildInvalidCalendarDateResult(field, value, input)) }
   }
   return { date: parsed }
 }
@@ -100,7 +101,7 @@ async function changeNutritionDay(
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
     const result = change(day)
-    if (!('data' in result)) return { rejected: refused(result.message) }
+    if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
 
     if (day) {
       const saved = await nutritionRepository.updateWithVersionCheck(
@@ -120,7 +121,7 @@ async function changeNutritionDay(
     }
   }
 
-  return { rejected: SAVE_CONFLICT }
+  return { rejected: refuseWrite(SAVE_CONFLICT) }
 }
 
 /** The average over the days on which this value is known, zeros included. */
@@ -330,8 +331,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, items })
       if ('error' in parsedDate) return parsedDate.error
 
-      if (items.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
-      if (items.some(hasNegativeValue)) return { error: NEGATIVE_VALUE_MESSAGE }
+      if (items.some(isEmptyPortion)) return refuseWrite({ error: EMPTY_PORTION_MESSAGE })
+      if (items.some(hasNegativeValue)) return refuseWrite({ error: NEGATIVE_VALUE_MESSAGE })
 
       const dateUtc = parsedDate.date
       const settings = await getUserNutritionSettings(userId)
@@ -460,11 +461,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const volume = Math.round(volume_ml)
       // A day's total can be zero, a drink can't.
       if (!(volume >= (mode === 'SET' ? 0 : 1))) {
-        return {
+        return refuseWrite({
           success: false,
           error:
             'The amount must be greater than zero. Nothing was saved. To take a drink back, use delete_hydration, or mode="SET" with the right total of the day.'
-        }
+        })
       }
 
       const normalizedLoggedAt = toLoggedInstant(
@@ -573,13 +574,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
       if (item_id !== undefined && !item_id.trim() && volume_ml === undefined) {
-        return refused(
-          'item_id is empty. Nothing was deleted. Pass the ID of the entry to remove, or leave item_id out to clear all hydration of the day.'
+        return refuseWrite(
+          refused(
+            'item_id is empty. Nothing was deleted. Pass the ID of the entry to remove, or leave item_id out to clear all hydration of the day.'
+          )
         )
       }
       if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
-        return refused(
-          'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
+        return refuseWrite(
+          refused(
+            'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
+          )
         )
       }
 
@@ -866,12 +871,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         ({ logged_at }) => logged_at && !passedTime(logged_at, dateUtc, timezone)
       )
       if (unreadable) {
-        return {
+        return refuseWrite({
           error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
-        }
+        })
       }
-      if (updates.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
-      if (updates.some(hasNegativeValue)) return { error: NEGATIVE_VALUE_MESSAGE }
+      if (updates.some(isEmptyPortion)) return refuseWrite({ error: EMPTY_PORTION_MESSAGE })
+      if (updates.some(hasNegativeValue)) return refuseWrite({ error: NEGATIVE_VALUE_MESSAGE })
 
       let updatedCount = 0
       let separatedMessage = ''

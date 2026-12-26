@@ -1,3 +1,5 @@
+import { ofetch } from 'ofetch'
+
 /** Telegram refuses longer messages. */
 const MAX_MESSAGE_LENGTH = 4096
 
@@ -29,8 +31,7 @@ export const sendTelegramMessage = async (
 ) => {
   const token = process.env.TELEGRAM_BOT_TOKEN
   if (!token) {
-    console.error('TELEGRAM_BOT_TOKEN not set')
-    return
+    throw new Error('TELEGRAM_BOT_TOKEN not set')
   }
 
   for (const part of splitTelegramText(text)) await sendPart(token, chatId, part, parseMode)
@@ -44,25 +45,41 @@ async function sendPart(
 ) {
   const url = `https://api.telegram.org/bot${token}/sendMessage`
 
-  let failure: string
-  try {
-    await ($fetch as any)(url, {
-      method: 'POST',
-      body: {
-        chat_id: chatId,
-        text: text,
-        parse_mode: parseMode
+  for (let attempt = 1; ; attempt++) {
+    let failure: string
+    try {
+      await ofetch(url, {
+        method: 'POST',
+        retry: 0,
+        timeout: 15000,
+        body: {
+          chat_id: chatId,
+          text: text,
+          parse_mode: parseMode
+        }
+      })
+      return
+    } catch (error: any) {
+      const status = error.statusCode
+      // A transport timeout can hide a successful send. Only retry an explicit rejection.
+      const wait = Number(error.data?.parameters?.retry_after ?? attempt)
+      if (
+        attempt < 3 &&
+        error.data?.ok === false &&
+        (status === 429 || status >= 500) &&
+        wait >= 0 &&
+        wait <= 30
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, wait * 1000))
+        continue
       }
-    })
-    return
-  } catch (error: any) {
-    const status = error.statusCode
-    const description = error.data?.description ?? error.name
-    console.error('[Telegram] Send failed:', { status, description })
-    failure = `Telegram send failed (${status ?? 'no response'}): ${description}`
+      const description = error.data?.description ?? error.name
+      console.error('[Telegram] Send failed:', { status, description })
+      failure = `Telegram send failed (${status ?? 'no response'}): ${description}`
+    }
+    // Thrown outside the catch so that the request error does not travel with it.
+    throw new Error(failure)
   }
-  // Thrown outside the catch so that the request error does not travel with it.
-  throw new Error(failure)
 }
 
 export const sendTelegramAction = async (chatId: string | number, action: string = 'typing') => {
@@ -71,7 +88,7 @@ export const sendTelegramAction = async (chatId: string | number, action: string
 
   const url = `https://api.telegram.org/bot${token}/sendChatAction`
   try {
-    await ($fetch as any)(url, {
+    await ofetch(url, {
       method: 'POST',
       body: {
         chat_id: chatId,
