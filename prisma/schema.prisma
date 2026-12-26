@@ -26,6 +26,7 @@ model User {
   trainingConsistencyScore           Int?
   profileLastUpdated                 DateTime?
   personalBestsBackfilledAt          DateTime?
+  runningRecordsV1At                 DateTime?
   currentFitnessExplanation          String?
   recoveryCapacityExplanation        String?
   nutritionComplianceExplanation     String?

@@ -3,6 +3,7 @@ import { findPeakEfforts } from '../interval-detection'
 import { logger } from '@trigger.dev/sdk/v3'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import {
+  RUN_DISTANCE_TYPE,
   isMisfiledRecord,
   parseSportRecordType,
   sportRecordType,
@@ -35,8 +36,6 @@ export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'O
   if (/ride|bike|cycl/.test(type)) return 'CYCLE'
   return type.includes('run') ? 'RUN' : 'OTHER'
 }
-
-const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/
 
 function recordSport(type: string) {
   return parseSportRecordType(type)?.sport ?? (RUN_DISTANCE_TYPE.test(type) ? 'RUN' : null)
@@ -692,9 +691,10 @@ export const pbDetectionService = {
       )
     }
 
+    const completedAt = new Date()
     await prisma.user.update({
       where: { id: userId },
-      data: { personalBestsBackfilledAt: new Date() }
+      data: { personalBestsBackfilledAt: completedAt, runningRecordsV1At: completedAt }
     })
 
     return workouts.length
