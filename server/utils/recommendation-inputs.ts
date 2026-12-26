@@ -298,7 +298,15 @@ async function readInputs(userId: string, today: Date) {
       ),
       later: hash(planned.filter((workout) => !isToday(workout))),
       carbs,
-      availability: hash(availability)
+      // Each slot gets a random id when it is added
+      availability: hash(
+        availability && {
+          ...availability,
+          slots:
+            Array.isArray(availability.slots) &&
+            availability.slots.map((slot) => ({ ...(slot as object), id: undefined }))
+        }
+      )
     },
     races: Object.fromEntries(races.map(({ id, ...race }) => [id, hash(race)]))
   }

@@ -1234,6 +1234,11 @@ describe('generateWeeklyPlan task', () => {
         await unavailableTuesday()
         const named = await run([week], { userInstructions: 'I can ride on Tuesday after all' })
         expect(dates(named.created)).toContain('2026-03-17')
+
+        vi.mocked(prisma.plannedWorkout.createMany).mockClear()
+        await unavailableTuesday()
+        const negated = await run([week], { userInstructions: 'Not on Tuesday' })
+        expect(dates(negated.created)).toEqual(['2026-03-16', '2026-03-18'])
       })
 
       it('adds nothing on a sick or injured day and names the holiday', async () => {

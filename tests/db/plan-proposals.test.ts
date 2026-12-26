@@ -289,6 +289,39 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toMatchObject({ kind: 'UNWELL', status: 'OPEN' })
   })
 
+  it('offers a longer illness once, in two tabs, and tells about it once', async () => {
+    const userId = await athlete('two-tabs')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    await prisma.calendarNote.create({
+      data: {
+        userId,
+        externalId: 'two-tabs',
+        source: 'intervals',
+        title: 'Sick',
+        category: 'SICK',
+        startDate: day('2026-06-10'),
+        endDate: day('2026-06-15')
+      }
+    })
+
+    const [one, two] = await Promise.all([current(userId), current(userId)])
+    expect(one).toMatchObject({ kind: 'UNWELL', status: 'OPEN' })
+    expect(two).toEqual(one)
+    expect(await current(userId)).toEqual(one)
+    const statuses = await prisma.planProposal.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      select: { status: true }
+    })
+    expect(statuses.map(({ status }) => status)).toEqual(['EXPIRED', 'OPEN'])
+
+    await tick('2026-06-11T07:15:00Z')
+    expect(await prisma.userNotification.count({ where: { userId } })).toBe(1)
+  })
+
   it('withdraws a move when the day has filled up', async () => {
     const userId = await athlete('filled')
     await planned(userId, '2026-06-09')

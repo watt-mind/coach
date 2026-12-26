@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
@@ -215,11 +216,18 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
 
     // 2026-11-09 is a Monday
     const availability = () =>
-      prisma.trainingAvailability.create({ data: { userId, dayOfWeek: 1, evening: true } })
+      prisma.trainingAvailability.create({
+        data: {
+          userId,
+          dayOfWeek: 1,
+          evening: true,
+          slots: [{ id: randomUUID(), startTime: '18:00', duration: 60 }]
+        }
+      })
     await availability()
     expect(await sync()).toBe('started')
 
-    // Saving the same schedule again writes a new row
+    // Entering the same schedule again writes a new row, with a new id for the slot
     await prisma.trainingAvailability.deleteMany({ where: { userId } })
     await availability()
     expect(await sync()).toBe('current')

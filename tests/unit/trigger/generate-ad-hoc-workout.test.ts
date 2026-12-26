@@ -71,14 +71,20 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
   })
 
-  it('creates nothing on a day of injury', async () => {
+  it('creates an easier workout on a day that a note marks as injured', async () => {
+    const rule = 'The calendar marks the athlete as sick or injured today'
     vi.mocked(prisma.calendarNote.findMany).mockResolvedValueOnce([
       { category: 'INJURED', title: 'Knee', startDate: new Date('2027-01-04') }
     ] as never)
 
-    await expect(run()).resolves.toEqual({ success: false, reason: 'SICK_OR_INJURED' })
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(h.create).toHaveBeenCalledOnce()
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+    expect(prompt).toContain('- INJURED, 2027-01-04: Knee')
+    expect(prompt).toContain(rule)
 
-    expect(h.create).not.toHaveBeenCalled()
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).not.toContain(rule)
   })
 
   it("saves the workout at the athlete's default start time", async () => {

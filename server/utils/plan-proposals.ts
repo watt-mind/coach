@@ -328,17 +328,17 @@ function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
 async function acceptableChanges(userId: string, timezone: string, proposal: PlanProposal) {
   const changes = changesOf(proposal)
   const now = new Date()
-  const inputs = await loadProposalInputs(userId, timezone, now)
   if (proposal.kind === 'UNWELL') {
     // An older one was about another illness.
     if (proposal.createdAt < plusDays(now, -COOLDOWN_DAYS)) return null
-    const current = buildPlanProposal(inputs)
+    const current = buildPlanProposal(await loadProposalInputs(userId, timezone, now))
     return current?.kind === 'UNWELL' ? current.changes : null
   }
-  if (isUnwell(inputs)) return null
-  const today = getTimestampDateKey(now, timezone)
   const workouts = await findWorkouts(userId, changes)
-  if (!stillFits(changes, workouts, today)) return null
+  // First, since an old suggestion that nobody answered is checked each time Today opens.
+  if (!stillFits(changes, workouts, getTimestampDateKey(now, timezone))) return null
+  const inputs = await loadProposalInputs(userId, timezone, now)
+  if (isUnwell(inputs)) return null
   if (await isOnEventDay(userId, changes)) return null
   if (proposal.kind === 'MISSED') {
     // The day may have other training, a race or an illness by now, or too little time left.
