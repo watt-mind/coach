@@ -25,7 +25,7 @@
         </div>
 
         <div
-          v-if="loading || (isPending && localQuestions.length === 0)"
+          v-if="loading || (isPending && !canEdit)"
           class="flex flex-col items-center justify-center py-8 space-y-4"
         >
           <UIcon name="i-ph-circle-notch-bold" class="w-10 h-10 animate-spin text-muted" />
@@ -80,7 +80,7 @@
           />
         </div>
 
-        <div v-else-if="localQuestions.length > 0" class="space-y-4">
+        <div v-else-if="canEdit" class="space-y-4">
           <div
             v-if="viewingHistory || completedAnswersSummary.length || userNotes"
             class="rounded-xl bg-muted p-4"
@@ -369,7 +369,7 @@
               {{ tr('daily_checkin_close', 'Close') }}
             </UButton>
             <UButton
-              v-if="localQuestions.length > 0"
+              v-if="canEdit && !loading && !error"
               :label="tr('daily_checkin_save', 'Save Answers')"
               color="primary"
               :loading="submitting"
@@ -457,6 +457,12 @@
   const isPending = computed(() => {
     return checkin.value?.status === 'PENDING' || checkin.value?.status === 'PROCESSING'
   })
+  const canEdit = computed(() =>
+    Boolean(
+      checkin.value?.id &&
+      (checkin.value.status === 'COMPLETED' || (isPending.value && checkin.value.questions?.length))
+    )
+  )
   const completedAnswersSummary = computed(() =>
     summarizeCheckin({
       questions: localQuestions.value,
@@ -465,7 +471,7 @@
   )
 
   watch(
-    () => loading.value || (isPending.value && localQuestions.value.length === 0),
+    () => loading.value || (isPending.value && !canEdit.value),
     (busy) => {
       if (busy) {
         startMessages()

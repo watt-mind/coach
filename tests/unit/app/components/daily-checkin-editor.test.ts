@@ -63,3 +63,16 @@ it('identifies the historical day before editing or deleting and returns to toda
   await button('Back to today')!.trigger('click')
   await vi.waitFor(() => expect(vm.checkin.id).toBe('current'))
 })
+
+it('keeps the note and Save after removing the last question', async () => {
+  const { vm, wrapper, button, request } = await editor()
+  vm.removeQuestion('q')
+  vm.userNotes = 'Rest day'
+  await nextTick()
+  expect(wrapper.find('textarea').exists()).toBe(true)
+  await button(en.daily_checkin_save)!.trigger('click')
+  expect(request).toHaveBeenCalledWith('/api/checkin/current', {
+    method: 'PATCH',
+    body: { questions: [], userNotes: 'Rest day' }
+  })
+})
