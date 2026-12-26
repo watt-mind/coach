@@ -807,6 +807,7 @@
 </template>
 
 <script setup lang="ts">
+  import { matchesTemplateDuration } from '~/utils/template-steps'
   import { useTranslate } from '@tolgee/vue'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -1001,13 +1002,7 @@
     }
 
     if (selectedDuration.value !== 'all') {
-      result = result.filter((t) => {
-        const mins = (t.durationSec || 0) / 60
-        if (selectedDuration.value === 'short') return mins < 30
-        if (selectedDuration.value === 'medium') return mins >= 30 && mins <= 60
-        if (selectedDuration.value === 'long') return mins > 60
-        return true
-      })
+      result = result.filter((t) => matchesTemplateDuration(t.durationSec, selectedDuration.value))
     }
 
     const query = searchQuery.value.trim().toLowerCase()

@@ -164,11 +164,11 @@
       .toLowerCase()
 
     return (
-      strengthSegments.value.length > 0 &&
       (type.includes('gym') ||
         type.includes('weighttraining') ||
         type.includes('strength') ||
-        chartSteps.value.length === 0)
+        chartSteps.value.length === 0) &&
+      strengthSegments.value.length > 0
     )
   })
 

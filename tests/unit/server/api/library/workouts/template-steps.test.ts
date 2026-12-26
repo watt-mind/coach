@@ -182,3 +182,17 @@ describe('steps of a library template', () => {
     expect(() => canonicalizeForProvider(edited([unresolved]))).toThrow('unresolved targets')
   })
 })
+
+it('refuses to overwrite a template moved by another tab', async () => {
+  h.findFirst.mockResolvedValue(template())
+  h.update.mockImplementationOnce(async ({ where }) => {
+    if (where.updatedAt?.getTime() === 0)
+      throw Object.assign(new Error('changed'), { code: 'P2025' })
+    return template()
+  })
+  await expect(
+    patch({
+      body: { title: 'Renamed', folderId: null, expectedUpdatedAt: new Date(0).toISOString() }
+    })
+  ).rejects.toMatchObject({ statusCode: 409 })
+})

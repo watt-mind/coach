@@ -1980,7 +1980,10 @@
     if (output?.skipped || output?.reason === 'FREE_TIER_LIMIT') {
       toast.add({
         title: t.value('detail_generation_skipped'),
-        description: output?.message || t.value('detail_free_limit'),
+        description:
+          output.reason === 'FREE_TIER_LIMIT'
+            ? t.value('detail_free_limit')
+            : output.message || t.value('detail_free_limit'),
         color: 'warning',
         icon: 'i-ph-warning-bold'
       })

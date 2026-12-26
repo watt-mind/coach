@@ -460,6 +460,62 @@ describe('deduplicationService with two visible workouts that have copies (CW-13
     expect(rootOf('loner')).not.toBe(rootOf('other'))
   })
 
+  describe.each(['first', 'last'])(
+    'two separated workouts and several groups of one run (CW-1397), hidden winners %s',
+    (position) => {
+      const hidden = (id: string, duplicateOf: string, title: string, extra: object) =>
+        hike(id, 'fit_file', 0, { isDuplicate: true, duplicateOf, title, averageHr: 120, ...extra })
+      const main = hike('main', 'fit_file', 0, { averageHr: 120 })
+      const other = hike('other', 'garmin', 4)
+      const loner = hike('loner', 'fit_file', 0, {
+        type: 'Row',
+        durationSec: 5500,
+        separatedFromIds: ['other']
+      })
+      const best = hidden('best', 'main', 'Hike loner', { type: 'Run', durationSec: 7000 })
+      const rootsAfterMerges = (rows: any[]) => {
+        let merged = position === 'first' ? rows : [...rows].reverse()
+        for (let run = 0; run < 4; run++) merged = merge(merged)
+        const rootOf = (id: string): string => {
+          const { duplicateOf } = merged.find((w) => w.id === id)
+          return duplicateOf ? rootOf(duplicateOf) : id
+        }
+        return rootOf
+      }
+
+      it('are not joined when the visible workout changes', () => {
+        const rootOf = rootsAfterMerges([best, loner, main, other])
+        expect(rootOf('other')).toBe(rootOf('main'))
+        expect(rootOf('loner')).toBe('loner')
+      })
+
+      it('are not joined through two hidden winners and a third group', () => {
+        const swim = hike('swim', 'fit_file', 0, { type: 'Swim', durationSec: 4000 })
+        const second = hidden('second', 'other', 'Hike swim', {
+          type: 'Yoga',
+          durationSec: 5000
+        })
+        const rows = [best, second, { ...loner, separatedFromIds: ['swim'] }, swim, main, other]
+        const rootOf = rootsAfterMerges(rows)
+        expect(rootOf('other')).toBe(rootOf('main'))
+        expect(rootOf('loner')).not.toBe(rootOf('swim'))
+      })
+
+      it('are not joined when a link between them moves', () => {
+        const mid = hidden('mid', 'main', 'Hike other', {
+          type: 'Swim',
+          durationSec: 6000,
+          averageHr: null
+        })
+        const paddle = { ...main, type: 'Kayaking', durationSec: 3000 }
+        const rows = [{ ...best, duplicateOf: 'mid' }, loner, mid, paddle, other]
+        const rootOf = rootsAfterMerges(rows)
+        expect(rootOf('mid')).toBe('other')
+        expect(rootOf('loner')).not.toBe(rootOf('other'))
+      })
+    }
+  )
+
   it('keeps visible workouts apart that do not overlap', () => {
     // An hour apart, they could be one workout in a wrong time zone
     const run = hike('run', 'whoop', 0, { type: 'Run', durationSec: 3600 })

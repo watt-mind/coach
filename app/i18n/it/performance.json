@@ -91,6 +91,7 @@
   "toast_generation_started_desc": "L'IA sta generando insight per tutte le metriche. Potrebbe richiedere alcuni minuti.",
   "toast_generation_started_title": "Generazione insight avviata",
   "toast_generation_failed_title": "Generazione non riuscita",
+  "toast_insights_partial": "Alcune analisi sono pronte. Non è stato possibile generare le altre.",
   "toast_insights_ready_desc": "Le analisi delle prestazioni sono state generate.",
   "toast_insights_ready_title": "Insight pronti",
   "trajectory_nutrition_title": "Andamento dell'alimentazione",

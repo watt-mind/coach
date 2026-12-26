@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { config } from '@vue-email/compiler'
+import { dailyEmailProps } from '../../../../server/utils/daily-recommendation-i18n'
+import { resolveEmailSubject } from '../../../../server/utils/email-i18n'
 import { resolve } from 'path'
 
 const emailDir = resolve(process.cwd(), 'app/emails')
@@ -142,4 +144,34 @@ describe('email templates', () => {
     const href = result.html.match(/https:[^"\s]*\/chat\?[^"\s]*/)![0].replaceAll('&amp;', '&')
     expect(new URL(href).searchParams.get('workoutId')).toBe('workout-1')
   })
+})
+
+it.each([
+  ['en', 'REST'],
+  ['de', 'Ruhetag'],
+  ['es', 'Descansar'],
+  ['fr', 'Repos'],
+  ['hu', 'Pihenés'],
+  ['it', 'Riposo'],
+  ['ja', '休養'],
+  ['nl', 'Rust'],
+  ['ru', 'Отдых'],
+  ['zh', '休息']
+])('renders a daily recommendation in %s', async (lang, label) => {
+  const props = dailyEmailProps(lang!, {
+    localDay: '2026-03-08',
+    name: 'Alex',
+    recommendation: 'REST'
+  })
+  const { html } = await render('DailyRecommendation.vue', { ...props, reasoning: '…' })
+  expect(html).toContain(`lang="${lang}"`)
+  expect(html).toContain(label)
+  expect(html).toContain(String(props.date))
+  expect(html).toContain('Alex')
+  expect(html).not.toContain('{time}')
+  if (lang !== 'en') {
+    expect(html).not.toContain('Your plan for today')
+    expect(html).not.toContain('manage your email preferences')
+    expect(resolveEmailSubject('DailyRecommendation', lang)).not.toBe("Today's Training")
+  }
 })

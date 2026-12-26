@@ -32,6 +32,18 @@ describe('useRecommendationStore Pinia Store', () => {
     vi.stubGlobal('$fetch', vi.fn())
   })
 
+  it('reloads advice and sessions on an acceptance conflict', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 409 })
+      .mockResolvedValueOnce({ id: 'new' })
+      .mockResolvedValueOnce([])
+    vi.stubGlobal('$fetch', fetch)
+    const store = useRecommendationStore()
+    await store.acceptRecommendation('old')
+    expect(store.todayRecommendation.id).toBe('new')
+    expect(store.workoutsLoaded).toBe(true)
+  })
   it('initializes with default empty recommendation state', () => {
     const store = useRecommendationStore()
     expect(store.todayRecommendation).toBeNull()

@@ -17,6 +17,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       date: string
       recommendation: string
@@ -34,7 +36,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -47,7 +49,9 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>{{ `Your training focus for ${date} is ready.` }}</EPreview>
+    <EPreview>{{
+      copy ? `${copy.ready} · ${date}` : `Your training focus for ${date} is ready.`
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -109,16 +113,20 @@
               margin-bottom: 18px;
               letter-spacing: -0.025em;
             "
-            >Your plan for today</EHeading
+            >{{ copy?.title || 'Your plan for today' }}</EHeading
           >
 
-          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px"
-            >Hi {{ name || 'Athlete' }},</EText
-          >
+          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">{{
+            copy?.greeting || `Hi ${name || 'Athlete'},`
+          }}</EText>
 
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin: 0 0 20px">
-            For <strong style="color: #09090b">{{ date }}</strong>, here's the highest-value move
-            based on your latest training and recovery signals.
+            {{ copy ? '' : ' For ' }}<strong style="color: #09090b">{{ date }}</strong
+            >{{
+              copy
+                ? ' ' + copy.intro
+                : ", here's the highest-value move based on your latest training and recovery signals. "
+            }}
           </EText>
 
           <EContainer
@@ -139,7 +147,7 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Do This</EText
+              >{{ copy?.action || 'Do This' }}</EText
             >
             <EText
               style="font-size: 24px; font-weight: 700; color: #00c16a; margin: 0; line-height: 1.2"
@@ -165,7 +173,7 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >Why Now</EText
+              >{{ copy?.why || 'Why Now' }}</EText
             >
             <EText style="font-size: 15px; line-height: 1.6; color: #52525b; margin: 0">{{
               reasoning
@@ -190,12 +198,12 @@
                 letter-spacing: 0.2em;
                 margin: 0 0 8px;
               "
-              >If Time Is Tight</EText
+              >{{ copy?.short || 'If Time Is Tight' }}</EText
             >
-            <EText style="font-size: 15px; line-height: 1.6; color: #52525b; margin: 0"
-              >Do a 20-30 minute easy version and keep your routine alive. Consistency beats perfect
-              execution.</EText
-            >
+            <EText style="font-size: 15px; line-height: 1.6; color: #52525b; margin: 0">{{
+              copy?.tip ||
+              'Do a 20-30 minute easy version and keep your routine alive. Consistency beats perfect execution.'
+            }}</EText>
           </EContainer>
 
           <div style="text-align: center; margin-bottom: 18px">
@@ -214,7 +222,7 @@
                 width: auto;
               "
             >
-              See Full Session Options
+              {{ copy?.cta || ' See Full Session Options ' }}
             </EButton>
           </div>
         </ESection>
@@ -227,19 +235,19 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0 0 16px">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline || ' AI-powered endurance coaching that adapts to you. ' }}
           </EText>
           <EText style="font-size: 12px; color: #a1a1aa; line-height: 1.6; margin: 0">
-            You're receiving this because you registered at Coach Watts.
+            {{ copy?.footer || " You're receiving this because you registered at Coach Watts." }}
             <br />
-            You can
+            {{ copy ? '' : 'You can' }}
             <ELink
               :href="unsubscribeUrl || siteUrl + '/profile/settings?tab=communication'"
               style="color: #00c16a; text-decoration: underline"
             >
-              manage your email preferences
+              {{ copy?.manage || ' manage your email preferences ' }}
             </ELink>
-            at any time.
+            {{ copy ? '' : 'at any time. ' }}
           </EText>
         </ESection>
       </EContainer>

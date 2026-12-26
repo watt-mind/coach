@@ -21,6 +21,11 @@ const { userFindUnique, trendFindMany, workoutFindMany, usageCount, usageFindFir
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    auditLog: { findUnique: vi.fn().mockResolvedValue(null) },
+    $transaction: vi.fn(async (run: any) =>
+      run({ auditLog: { createMany: async () => ({ count: 1 }) } })
+    ),
+    recommendation: { updateMany: vi.fn() },
     user: { findUnique: userFindUnique },
     llmUsage: { count: usageCount, findFirst: usageFindFirst },
     scoreTrendExplanation: { findMany: trendFindMany },
@@ -59,7 +64,11 @@ const { getActive, getClosed, createMany, update, updateMany } = vi.hoisted(() =
 }))
 
 vi.mock('../../../server/utils/repositories/recommendationRepository', () => ({
-  recommendationRepository: { getActive, getClosed, createMany, update, updateMany }
+  recommendationRepository: {
+    getActive,
+    getClosed,
+    generationWriter: () => ({ createMany, update, updateMany })
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
@@ -183,6 +192,22 @@ describe('runGenerateRecommendations — history column handling (CW-369)', () =
     vi.resetModules()
   })
 
+  it('removes the previous guide and rejects one written for the old version', async () => {
+    const data = await runUpdateWithHistory(null)
+    const { Prisma } = await import('@prisma/client')
+    expect(data.implementationGuide).toBe(Prisma.DbNull)
+    const { prisma } = await import('../../../server/utils/db')
+    const { recommendationRepository: repo } = await vi.importActual<
+      typeof import('../../../server/utils/repositories/recommendationRepository')
+    >('../../../server/utils/repositories/recommendationRepository')
+    vi.mocked(prisma.recommendation.updateMany).mockImplementation((async ({ where }: any) => ({
+      count: where.generatedAt && where.generatedAt.getTime() !== data.generatedAt.getTime() ? 0 : 1
+    })) as any)
+    expect(await repo.saveGuide(REC_ID, USER_ID, new Date(0), { key_actions: ['old'] })).toBe(false)
+    expect(await repo.saveGuide(REC_ID, USER_ID, data.generatedAt, { key_actions: ['new'] })).toBe(
+      true
+    )
+  })
   it('starts a fresh history when the stored value is null', async () => {
     const history = (await runUpdateWithHistory(null)).history
 
@@ -299,6 +324,60 @@ describe('runGenerateRecommendations — deduplication after the writes (CW-850)
     expect(updateMany).not.toHaveBeenCalled()
   })
 
+  it('leaves a detected FTP change for the athlete to apply', async () => {
+    generateStructuredAnalysis.mockReset().mockResolvedValueOnce({
+      new_recommendations: [],
+      completed_recommendation_ids: [REC_ID, 'normal']
+    })
+    getActive.mockResolvedValue([
+      activeRecommendation({ oldValue: 250, newValue: 262 }),
+      { ...activeRecommendation(null), id: 'normal' }
+    ])
+    await run()
+    expect(updateMany).toHaveBeenCalledWith(
+      USER_ID,
+      ['normal'],
+      expect.objectContaining({ status: 'COMPLETED' })
+    )
+  })
+  it('saves one batch across a failed write, a retry and replay', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { runGenerateRecommendations } = await import('../../../trigger/generate-recommendations')
+    const ids = new Set<string>()
+    const transaction = async (run: any) => {
+      const pending = new Set(ids)
+      const value = await run({
+        auditLog: {
+          createMany: async ({ data, skipDuplicates }: any) => {
+            const key = data[0].id
+            if (skipDuplicates && pending.has(key)) return { count: 0 }
+            pending.add(key)
+            return { count: 1 }
+          }
+        }
+      })
+      for (const id of pending) ids.add(id)
+      return value
+    }
+    const invoke = async () => {
+      vi.mocked(prisma.$transaction).mockImplementationOnce(transaction as any)
+      generateStructuredAnalysis
+        .mockReset()
+        .mockResolvedValueOnce({
+          new_recommendations: [{ title: 'Endurance' }],
+          dismissed_recommendation_ids: ['rec-2']
+        })
+        .mockResolvedValueOnce({ ids_to_dismiss: [] })
+      return runGenerateRecommendations({ userId: USER_ID }, { runId: 'one' })
+    }
+    updateMany.mockRejectedValueOnce(new Error('interrupted'))
+    await expect(invoke()).rejects.toThrow('interrupted')
+    expect(ids.size).toBe(0)
+    await invoke()
+    expect(ids.size).toBe(1)
+    await expect(invoke()).resolves.toMatchObject({ skipped: true })
+    expect(createMany).toHaveBeenCalledTimes(2)
+  })
   it('still dismisses duplicates', async () => {
     generateStructuredAnalysis.mockResolvedValueOnce({ ids_to_dismiss: ['rec-2'] })
 
@@ -534,6 +613,38 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
     usageCount.mockResolvedValue(0)
   })
 
+  it('distinguishes reused job numbers and skips the model for saved retries', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const keys = new Set<string>()
+    const read = vi.mocked(prisma.auditLog.findUnique)
+    const lookup = (async ({ where }: any) => (keys.has(where.id) ? { id: where.id } : null)) as any
+    read
+      .mockImplementationOnce(lookup)
+      .mockImplementationOnce(lookup)
+      .mockImplementationOnce(lookup)
+    const save = (async (fn: any) =>
+      fn({
+        auditLog: {
+          createMany: async ({ data }: any) => {
+            keys.add(data[0].id)
+            return { count: 1 }
+          }
+        }
+      })) as any
+    vi.mocked(prisma.$transaction).mockImplementationOnce(save).mockImplementationOnce(save)
+    await run({})
+    expect(await run({}, 2)).toMatchObject({ success: true, reason: 'ALREADY_SAVED' })
+    expect(generateStructuredAnalysis).toHaveBeenCalledOnce()
+    expect(checkQuota).toHaveBeenCalledOnce()
+    await run({ requestedAt: '2026-08-02T00:00:00.000Z' })
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(2)
+    expect(keys.size).toBe(2)
+    for (const id of keys) {
+      expect(id).not.toContain(USER_ID)
+      expect(id).not.toContain('run-1')
+    }
+  })
+
   it("reads check-ins and workouts by the athlete's day (CW-1361)", async () => {
     vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
     const { nutritionRepository } =
@@ -589,4 +700,38 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
     expect(await run({ isFollowUp: true })).toMatchObject({ skipped: true })
     expect(generateStructuredAnalysis).not.toHaveBeenCalled()
   })
+})
+
+it('keeps completed, rewritten and newly pinned advice during a sweep', async () => {
+  const { recommendationRepository: repo } = await vi.importActual<
+    typeof import('../../../server/utils/repositories/recommendationRepository')
+  >('../../../server/utils/repositories/recommendationRepository')
+  const seen = ['done', 'pinned', 'changed', 'duplicate'].map((id) => ({
+    ...activeRecommendation(null),
+    id
+  }))
+  const rows = structuredClone(seen)
+  rows[0]!.status = 'COMPLETED'
+  rows[1]!.isPinned = true
+  rows[2]!.generatedAt = new Date(0)
+  const client = {
+    recommendation: {
+      updateMany: ({ where, data }: any) => {
+        for (const row of rows)
+          if (
+            (!where.status || row.status === where.status) &&
+            (where.isPinned === undefined || where.isPinned === row.isPinned) &&
+            (!where.OR ||
+              where.OR.some((v: any) => v.id === row.id && +v.generatedAt === +row.generatedAt))
+          )
+            Object.assign(row, data)
+      }
+    }
+  }
+  await repo.generationWriter(seen, client as any).updateMany(
+    USER_ID,
+    seen.map((s) => s.id),
+    { status: 'DISMISSED' }
+  )
+  expect(rows.map((r) => r.status)).toEqual(['COMPLETED', 'ACTIVE', 'ACTIVE', 'DISMISSED'])
 })

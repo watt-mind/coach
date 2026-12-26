@@ -213,6 +213,8 @@
     if (success) {
       emit('accepted')
       isOpen.value = false
+    } else if (recommendationStore.todayRecommendation?.id !== props.recommendation?.id) {
+      isOpen.value = false
     }
   }
 

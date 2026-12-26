@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyStrengthIntensityTargets,
   buildStrengthIntensityReferences,
+  loadStrengthIntensityReferences,
   estimateE1rmRange,
   formatStrengthIntensityReferences
 } from '../../../../server/utils/strength-intensity'
@@ -240,3 +241,45 @@ describe('strength intensity references', () => {
     expect(formatStrengthIntensityReferences([])).toBe('')
   })
 })
+
+it('ignores a heavier duplicate when choosing squat weight', async () => {
+  const sets = [
+    { weight: 80, isDuplicate: false },
+    { weight: 120, isDuplicate: true }
+  ]
+  const refs = await loadStrengthIntensityReferences(
+    {
+      workoutSet: {
+        findMany: ({ where }: any) =>
+          sets
+            .filter(
+              (s) =>
+                where.workoutExercise.workout.isDuplicate === undefined ||
+                s.isDuplicate === where.workoutExercise.workout.isDuplicate
+            )
+            .map((s) => ({
+              ...s,
+              reps: 5,
+              weightUnit: 'kg',
+              workoutExercise: { exercise: { title: 'Squat' }, workout: { date: new Date() } }
+            }))
+      }
+    },
+    'a'
+  )
+  expect(refs[0]?.e1rmKg.minKg).toBe(90)
+})
+it.each(['distance_meters', 'duration', 'distance_miles'])(
+  'does not interpret %s as reps',
+  (prescriptionMode) => {
+    const step = { name: 'Lunge', prescriptionMode, loadMode: 'none', setRows: [{ value: '10' }] }
+    applyStrengthIntensityTargets(
+      { blocks: [{ steps: [step] }] },
+      buildStrengthIntensityReferences([
+        { exerciseName: 'Lunge', weight: 100, weightUnit: 'lb', reps: 5 }
+      ]),
+      'Pounds'
+    )
+    expect(step.setRows).toEqual([{ value: '10' }])
+  }
+)
