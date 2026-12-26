@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "营养摘要",
   "calendar_settings_reset": "恢复默认",
   "calendar_settings_wellness": "健康指标",
+  "errors_recordings_failed": "无法加载训练记录。",
   "errors_load_failed": "活动加载失败，请重试。",
   "header_chat": "聊天",
   "header_menu_deduplicate": "去重",

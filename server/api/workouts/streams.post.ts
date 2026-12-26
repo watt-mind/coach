@@ -1,3 +1,4 @@
+import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
@@ -43,6 +44,10 @@ defineRouteMeta({
                 description:
                   'Target number of points for downsampling (default 2000, at most 10000)'
               },
+              zonesOnly: {
+                type: 'boolean',
+                description: 'Select only zone totals and their fallback series, overriding keys.'
+              },
               keys: {
                 type: 'array',
                 items: { type: 'string' },
@@ -70,7 +75,8 @@ defineRouteMeta({
                   heartrate: { type: 'array' },
                   cadence: { type: 'array' },
                   hrZoneTimes: { type: 'array' },
-                  powerZoneTimes: { type: 'array' }
+                  powerZoneTimes: { type: 'array' },
+                  sampleSeconds: { type: 'array', items: { type: 'number' } }
                 }
               }
             }
@@ -149,17 +155,31 @@ export default defineEventHandler(async (event) => {
   // Default keys if none specified (optimized for bulk fetching)
   const defaultKeys = ['time', 'watts', 'heartrate', 'cadence', 'hrZoneTimes', 'powerZoneTimes']
 
-  const requestedKeys =
-    keys && Array.isArray(keys) ? keys.filter((k) => allowedKeys.includes(k)) : defaultKeys
+  const zoneKeys = ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'] as const
+  const requestedKeys: string[] =
+    body.zonesOnly === true
+      ? [...zoneKeys]
+      : keys && Array.isArray(keys)
+        ? keys.filter((k) => allowedKeys.includes(k))
+        : defaultKeys
 
   const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
   // Tells where the power meter was off
   if (requestedKeys.includes('powerZoneTimes')) optionalFields.push('extrasMeta')
-  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(
-    verifiedIds,
-    // An empty `fields` list would only test for presence.
-    optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
-  )
+  const streamMap =
+    body.zonesOnly === true
+      ? await workoutStreamRepository.findSeriesByWorkoutIds(
+          verifiedIds,
+          [...zoneKeys, 'extrasMeta'],
+          {
+            numericJson: true
+          }
+        )
+      : await workoutStreamRepository.findManyByWorkoutIds(
+          verifiedIds,
+          // An empty `fields` list would only test for presence.
+          optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
+        )
   const wantsZoneTimes = ['hrZoneTimes', 'powerZoneTimes'].some((key) =>
     requestedKeys.includes(key)
   )
@@ -218,6 +238,15 @@ export default defineEventHandler(async (event) => {
     // The last point is the last sample, so the finish is never cut off
     const step = (stream.time.length - 1) / Math.max(1, TARGET_POINTS - 1)
 
+    if (body.zonesOnly === true) {
+      // Weight each displayed point by its original samples, excluding pauses.
+      const seconds = new Array(TARGET_POINTS).fill(0)
+      sampleCoverageSeconds(stream.time).forEach((duration, index) => {
+        const bucket = TARGET_POINTS === 1 ? 0 : Math.round(index / step)
+        seconds[bucket] += duration
+      })
+      processedStream.sampleSeconds = seconds
+    }
     keysToSample.forEach((key) => {
       // Only sample if key was requested
       if (!requestedKeys.includes(key)) return

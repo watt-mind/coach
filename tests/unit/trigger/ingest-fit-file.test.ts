@@ -7,7 +7,12 @@ import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trig
 import { linkWorkoutToMatchingPlannedWorkout } from '../../../server/utils/planned-workout-linking'
 import { calculateWorkoutStress } from '../../../server/utils/calculate-workout-stress'
 import { workoutStreamRepository } from '../../../server/utils/repositories/workoutStreamRepository'
+import { sportSettingsRepository } from '../../../server/utils/repositories/sportSettingsRepository'
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
+
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+}))
 
 const matches = vi.hoisted(
   () =>
@@ -277,7 +282,8 @@ describe('another file for a stored workout', () => {
       hrLoad: null,
       intensity: null
     })
-    expect(db.streams.get('workout-1').powerZoneTimes).toBe(Prisma.DbNull)
+    // Counted again from the new file
+    expect(db.streams.get('workout-1').powerZoneTimes).toEqual([0, 0, 60, 0, 0])
   })
 })
 
@@ -378,7 +384,22 @@ describe('a refresh of a stored workout', () => {
     expect(db.streams.get('workout-1').distance.at(-1)).toBe(90)
   })
 
+  it('stores fresh totals from both the first FIT and the merged replacement', async () => {
+    expect(db.streams.get('workout-1')).toMatchObject({
+      hrZoneTimes: [0, 0, 10, 30, 0],
+      powerZoneTimes: [0, 0, 0, 40, 0]
+    })
+    await refresh()
+    expect(db.streams.get('workout-1')).toMatchObject({
+      hrZoneTimes: [10, 30, 0, 0, 0],
+      powerZoneTimes: [0, 0, 0, 50, 0]
+    })
+  })
   it('drops the zone times of the replaced streams', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce({
+      hrZones: [],
+      powerZones: []
+    } as any)
     Object.assign(db.streams.get('workout-1'), { hrZoneTimes: [1], powerZoneTimes: [1] })
     await refresh()
     expect(vi.mocked(workoutStreamRepository.upsert).mock.calls[0]![1]).toMatchObject({

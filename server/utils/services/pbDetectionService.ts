@@ -47,6 +47,15 @@ const RUN_DISTANCES = [
 
 const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/
 
+function recordSport(type: string) {
+  return parseSportRecordType(type)?.sport ?? (RUN_DISTANCE_TYPE.test(type) ? 'RUN' : null)
+}
+
+function changedSport(type: string, workoutType?: string | null) {
+  const sport = recordSport(type)
+  return Boolean(workoutType && sport && sportCategory(workoutType) !== sport)
+}
+
 /** GPS records a run of the full distance up to this much short. */
 const DISTANCE_TOLERANCE = 0.002
 
@@ -145,8 +154,8 @@ function isCloseRun(type: string, recordValue: number, value: number): boolean {
 }
 
 /**
- * How records were measured before: up to 0.2% of the distance could be missing. Those stay as
- * they are, so a check of the same recording has to recognize them.
+ * How records were measured before: up to 0.2% of the distance could be missing. Until they are
+ * worked out again, a new run must not be compared with them as they are.
  */
 function isEarlierMeasurement(record: { type: string; value: number }, streams: any): boolean {
   const target = RUN_DISTANCES.find(({ type }) => type === record.type)?.dist
@@ -172,18 +181,12 @@ function isEarlierMeasurement(record: { type: string; value: number }, streams: 
 function isOutdatedRecord(
   record: { type: string; value: number },
   candidates: PersonalBestCandidate[],
-  streams: any
+  streams: any,
+  workoutType?: string | null
 ): boolean {
   const candidate = candidates.find((c) => c.type === record.type)
-  if (!candidate) return canSupport(record.type, streams)
-  return (
-    candidate.value !== record.value &&
-    !isBetter(candidate, record.value) &&
-    !(
-      isCloseRun(record.type, record.value, candidate.value) &&
-      isEarlierMeasurement(record, streams)
-    )
-  )
+  if (!candidate) return changedSport(record.type, workoutType) || canSupport(record.type, streams)
+  return candidate.value !== record.value && !isBetter(candidate, record.value)
 }
 
 /**
@@ -266,7 +269,14 @@ export const pbDetectionService = {
         achievements.push(candidate)
       }
     }
-    await this.rebuildOutdated(userId, workout.id, candidates, prisma, workout.streams)
+    await this.rebuildOutdated(
+      userId,
+      workout.id,
+      candidates,
+      prisma,
+      workout.streams,
+      workout.type
+    )
 
     return achievements
   },
@@ -296,7 +306,14 @@ export const pbDetectionService = {
 
       const candidates = this.collectCandidates({ ...workout, streams })
       if (candidates.length === 0) {
-        await this.rebuildOutdated(workout.userId, workoutId, candidates, undefined, streams)
+        await this.rebuildOutdated(
+          workout.userId,
+          workoutId,
+          candidates,
+          undefined,
+          streams,
+          workout.type
+        )
         return
       }
       await this.separateSports(workout.userId, candidates)
@@ -331,7 +348,14 @@ export const pbDetectionService = {
           isHistoryKnown
         )
       }
-      await this.rebuildOutdated(workout.userId, workoutId, candidates, undefined, streams)
+      await this.rebuildOutdated(
+        workout.userId,
+        workoutId,
+        candidates,
+        undefined,
+        streams,
+        workout.type
+      )
     } catch (error) {
       console.error('[PBDetection] Failed to check a saved workout for personal bests', {
         workoutId,
@@ -537,7 +561,8 @@ export const pbDetectionService = {
     workoutId: string,
     candidates: PersonalBestCandidate[],
     prismaOverride?: any,
-    streams?: any
+    streams?: any,
+    workoutType?: string | null
   ): Promise<void> {
     const prisma = prismaOverride || globalPrisma
     const records = await prisma.personalBest.findMany({
@@ -546,7 +571,7 @@ export const pbDetectionService = {
     })
     const outdated = records
       .filter((record: { type: string; value: number }) =>
-        isOutdatedRecord(record, candidates, streams)
+        isOutdatedRecord(record, candidates, streams, workoutType)
       )
       .map((record: { type: string }) => record.type)
     if (outdated.length === 0) return
@@ -620,6 +645,20 @@ export const pbDetectionService = {
   async rebuildPBs(userId: string, types: string[]): Promise<boolean> {
     if (types.length === 0) return true
     try {
+      const needed = new Map<string, Set<'time' | 'watts' | 'distance'>>()
+      for (const type of types) {
+        const sport = recordSport(type)
+        if (!sport) continue
+        const record = parseSportRecordType(type)
+        const pace = !record
+        const fields = needed.get(sport) ?? new Set<'time' | 'watts' | 'distance'>()
+        if (pace || record?.baseType.startsWith('POWER_')) {
+          fields.add('time')
+          fields.add(pace ? 'distance' : 'watts')
+        }
+        needed.set(sport, fields)
+      }
+      if (!needed.size) return true
       const workouts = await globalPrisma.workout.findMany({
         where: { userId, isDuplicate: false },
         orderBy: { date: 'asc' },
@@ -639,33 +678,40 @@ export const pbDetectionService = {
         string,
         { candidate: PersonalBestCandidate; workoutId: string; date: Date }
       >()
-      for (let i = 0; i < workouts.length; i += 100) {
-        const batch = workouts.slice(i, i + 100)
-        const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
-          batch.map((workout) => workout.id),
-          ['time', 'watts', 'distance']
-        )
-        let lastYieldAt = Date.now()
-        for (let idx = 0; idx < batch.length; idx++) {
-          const workout = batch[idx]!
-          const workoutStreams = streams.get(workout.id)
-          if (!workoutStreams) continue
-          for (const candidate of this.collectCandidates({ ...workout, streams: workoutStreams })) {
-            if (!types.includes(candidate.type)) continue
-            const current = best.get(candidate.type)?.candidate
-            if (!current || isBetter(candidate, current.value)) {
-              best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
+      for (const [sport, fields] of needed) {
+        const eligible = workouts.filter((w) => sportCategory(w.type) === sport)
+        for (let i = 0; i < eligible.length; i += 100) {
+          const batch = eligible.slice(i, i + 100)
+          const ids = batch.map((w) => w.id)
+          const streams = fields.size
+            ? await workoutStreamRepository.findSeriesByWorkoutIds(ids, [...fields], {
+                numericJson: true
+              })
+            : await workoutStreamRepository.findManyByWorkoutIds(ids, { fields: [] })
+          let lastYieldAt = Date.now()
+          for (let idx = 0; idx < batch.length; idx++) {
+            const workout = batch[idx]!
+            const workoutStreams = streams.get(workout.id)
+            if (!workoutStreams) continue
+            for (const candidate of this.collectCandidates({
+              ...workout,
+              streams: workoutStreams
+            })) {
+              if (!types.includes(candidate.type)) continue
+              const current = best.get(candidate.type)?.candidate
+              if (!current || isBetter(candidate, current.value)) {
+                best.set(candidate.type, { candidate, workoutId: workout.id, date: workout.date })
+              }
             }
-          }
-          // Yield periodically so long PB rebuilds across hundreds of workouts do not block
-          // heartbeats, health checks, or Redis I/O on the shared worker event loop.
-          if (idx + 1 < batch.length && ((idx + 1) % 5 === 0 || Date.now() - lastYieldAt >= 20)) {
-            await new Promise<void>((resolve) => setImmediate(resolve))
-            lastYieldAt = Date.now()
+            // Yield periodically so long PB rebuilds across hundreds of workouts do not block
+            // heartbeats, health checks, or Redis I/O on the shared worker event loop.
+            if (idx + 1 < batch.length && ((idx + 1) % 5 === 0 || Date.now() - lastYieldAt >= 20)) {
+              await new Promise<void>((resolve) => setImmediate(resolve))
+              lastYieldAt = Date.now()
+            }
           }
         }
       }
-
       for (const { candidate, workoutId, date } of best.values()) {
         // Restoring an older effort is not a new achievement: no history entry.
         await this.processCandidate(userId, workoutId, date, candidate, undefined, false)
@@ -771,7 +817,7 @@ export const pbDetectionService = {
         const existingForWorkout = existingByWorkout.get(workout.id)
         if (existingForWorkout?.length) {
           const outdated = existingForWorkout
-            .filter((record) => isOutdatedRecord(record, candidates, workoutStreams))
+            .filter((record) => isOutdatedRecord(record, candidates, workoutStreams, workout.type))
             .map((record) => record.type)
           if (outdated.length > 0) outdatedByWorkout.set(workout.id, outdated)
         }
@@ -789,8 +835,16 @@ export const pbDetectionService = {
       })
     }
 
+    const restoredTypes = new Set([...outdatedByWorkout.values()].flat())
     for (const { candidate, workoutId, date } of best.values()) {
-      await this.processCandidate(userId, workoutId, date, candidate, prisma)
+      await this.processCandidate(
+        userId,
+        workoutId,
+        date,
+        candidate,
+        prisma,
+        !restoredTypes.has(candidate.type)
+      )
     }
 
     await prisma.user.update({
@@ -877,8 +931,8 @@ export const pbDetectionService = {
 
       // Log achievement to MetricHistory. Checking the same workout again is not one, nor is an
       // old workout.
-      if (!isValueImprovement) return false
-      if (!recordHistory || Date.now() - date.getTime() > NEW_WORKOUT_MS) return true
+      if (!isValueImprovement || existing?.workoutId === workoutId) return false
+      if (!recordHistory || Date.now() - date.getTime() > NEW_WORKOUT_MS) return false
       await tx.metricHistory.create({
         data: {
           userId,

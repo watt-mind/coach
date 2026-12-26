@@ -30,6 +30,8 @@ const cases: Record<
   'v1-gps': { v1: { latlng: [[47.5, 19.1]] }, usable: true },
   'v1-hr-zones': { v1: { hrZoneTimes: zones }, usable: true },
   'v1-empty': { v1: { time: [], watts: Prisma.JsonNull }, usable: false },
+  'v2-one-second': { v2: { time: [0] }, usable: true },
+  'v2-long': { v2: { watts: Array.from({ length: 7200 }, () => 200) }, usable: true },
   'v1-behind-empty-v2': { v2: { time: [] }, v1: { heartrate: [120] }, usable: true }
 }
 const ids = Object.keys(cases)

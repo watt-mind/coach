@@ -132,7 +132,7 @@ function buildCheckinDescription(
 
   if (summary && userNotes) return `${summary} • Notes: ${userNotes}`
   if (summary) return summary
-  return userNotes || 'Submitted via daily check-in'
+  return userNotes || ''
 }
 
 function mapWellnessOverlayToRecoveryItem(event: WellnessEventOverlay): RecoveryContextItem {
@@ -223,6 +223,8 @@ export async function getRecoveryContextItemsForUser(
 
   for (const checkin of checkins) {
     const questionSummary = summarizeCheckinQuestions(checkin.questions)
+    // A check-in is stored as completed once its questions exist, before anyone answers them.
+    if (!questionSummary.some((question) => question.answer) && !checkin.userNotes?.trim()) continue
 
     items.push({
       id: `recovery:checkin:${checkin.id}`,

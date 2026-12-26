@@ -12,6 +12,12 @@ defineRouteMeta({
     security: [{ bearerAuth: [] }],
     inputSchema: [
       {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Return the reduced fields used by the web view.'
+      },
+      {
         name: 'limit',
         in: 'query',
         schema: { type: 'integer', default: 30 }
@@ -88,47 +94,65 @@ export default defineEventHandler(async (event) => {
   const endDate = parseDateQuery(endDateRaw, 'endDate')
 
   try {
+    const compact = query.compact === 'true'
     const nutrition = await nutritionRepository.getForUser(userId, {
       startDate,
       endDate,
       limit,
       orderBy: { date: 'desc' },
-      select: {
-        id: true,
-        userId: true,
-        date: true,
-        calories: true,
-        protein: true,
-        carbs: true,
-        fat: true,
-        fiber: true,
-        sugar: true,
-        breakfast: true,
-        lunch: true,
-        dinner: true,
-        snacks: true,
-        caloriesGoal: true,
-        proteinGoal: true,
-        carbsGoal: true,
-        fatGoal: true,
-        waterMl: true,
-        aiAnalysisStatus: true,
-        aiAnalyzedAt: true,
-        overallScore: true,
-        macroBalanceScore: true,
-        qualityScore: true,
-        adherenceScore: true,
-        hydrationScore: true,
-        fuelingPlan: true,
-        isManualLock: true,
-        sourcePrecedence: true,
-        startingGlycogenPercentage: true,
-        startingFluidDeficit: true,
-        endingGlycogenPercentage: true,
-        endingFluidDeficit: true,
-        createdAt: true,
-        updatedAt: true
-      }
+      select: compact
+        ? {
+            id: true,
+            date: true,
+            calories: true,
+            protein: true,
+            carbs: true,
+            fat: true,
+            waterMl: true,
+            caloriesGoal: true,
+            proteinGoal: true,
+            carbsGoal: true,
+            fatGoal: true,
+            fuelingPlan: true,
+            overallScore: true,
+            aiAnalysisStatus: true
+          }
+        : {
+            id: true,
+            userId: true,
+            date: true,
+            calories: true,
+            protein: true,
+            carbs: true,
+            fat: true,
+            fiber: true,
+            sugar: true,
+            breakfast: true,
+            lunch: true,
+            dinner: true,
+            snacks: true,
+            caloriesGoal: true,
+            proteinGoal: true,
+            carbsGoal: true,
+            fatGoal: true,
+            waterMl: true,
+            aiAnalysisStatus: true,
+            aiAnalyzedAt: true,
+            overallScore: true,
+            macroBalanceScore: true,
+            qualityScore: true,
+            adherenceScore: true,
+            hydrationScore: true,
+            fuelingPlan: true,
+            isManualLock: true,
+            sourcePrecedence: true,
+            startingGlycogenPercentage: true,
+            startingFluidDeficit: true,
+            endingGlycogenPercentage: true,
+            endingFluidDeficit: true,
+            createdAt: true,
+            updatedAt: true
+          }
     })
 
     // Format dates to avoid timezone issues
@@ -136,6 +160,13 @@ export default defineEventHandler(async (event) => {
       ...applyCanonicalNutritionTargets(n),
       date: n.date.toISOString().split('T')[0] // YYYY-MM-DD format
     }))
+
+    if (compact)
+      return {
+        success: true,
+        count: formattedNutrition.length,
+        nutrition: formattedNutrition.map(({ fuelingPlan, ...day }) => day)
+      }
 
     // Fetch LLM usage for these nutrition records
     const nutritionIds = nutrition.map((n) => n.id)

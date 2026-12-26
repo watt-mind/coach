@@ -197,6 +197,21 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     } as any)
   })
 
+  it('omits full advanced arrays only by request and preserves the chart', async () => {
+    const { workout, streams } = mockWorkout({ laps: [] })
+    vi.mocked(attachStreamToWorkout).mockResolvedValue({
+      ...workout,
+      streams: { ...streams, heartrate: streams.time.map(() => 140) }
+    } as any)
+    const handler = await getHandler()
+    const full = JSON.parse(JSON.stringify(await handler(event() as any)))
+    const slim = JSON.parse(JSON.stringify(await handler(event({ includeSeries: 'false' }) as any)))
+    expect(full.advanced.wPrime.wPrimeBalance).toHaveLength(streams.time.length)
+    expect(full.advanced.efDecay.efStream).toBeDefined()
+    delete full.advanced.wPrime.wPrimeBalance
+    delete full.advanced.efDecay.efStream
+    expect(slim).toEqual(full)
+  })
   it('keeps the provider laps when they describe the plan better than our engine does', async () => {
     // The recorded reps contain a mid-rep coast, so the engine splits each of the four reps
     // in two while the provider's laps still match the plan.

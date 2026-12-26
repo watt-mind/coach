@@ -1,4 +1,3 @@
-import { measuredPower } from '../../../../shared/power-gaps'
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import {
@@ -6,12 +5,7 @@ import {
   calculateSplitPaceVariability,
   withLapPaceUnits
 } from '../../../utils/pacing'
-import {
-  calculateZoneSeconds,
-  currentZoneTimes,
-  DEFAULT_HR_ZONES,
-  DEFAULT_POWER_ZONES
-} from '../../../utils/training-metrics'
+import { refreshRecordingZones } from '../../../utils/recording-zones'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { detectClimbs } from '../../../utils/climb-detection'
 import { formatPromptPace } from '../../../utils/ai-prompt-format'
@@ -154,11 +148,6 @@ export default defineEventHandler(async (event) => {
     }
 
     if (workoutStream) {
-      // ON-THE-FLY ZONE CALCULATION (Backfill)
-      let zonesUpdated = false
-      const updates: any = {}
-      const isValidHeartRate = (value: unknown): value is number =>
-        typeof value === 'number' && Number.isFinite(value) && value > 0
       const getSampledIndices = (sourceLength: number, targetPoints: number) => {
         if (sourceLength <= targetPoints) return Array.from({ length: sourceLength }, (_, i) => i)
 
@@ -191,74 +180,14 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // Check if HR zones are missing but we have HR data
-      const hrZones = (sportSettings?.hrZones as any[]) || DEFAULT_HR_ZONES
-      const powerZones = (sportSettings?.powerZones as any[]) || DEFAULT_POWER_ZONES
-
-      // Check if HR zones are missing but we have HR data
-      if (
-        (!workoutStream.hrZoneTimes ||
-          (Array.isArray(workoutStream.hrZoneTimes) && workoutStream.hrZoneTimes.length === 0)) &&
-        workoutStream.heartrate &&
-        Array.isArray(workoutStream.heartrate) &&
-        workoutStream.heartrate.length > 0
-      ) {
-        if (hrZones.length > 0) {
-          const hrZoneTimes = calculateZoneSeconds(
-            workoutStream.time,
-            workoutStream.heartrate as number[],
-            hrZones,
-            isValidHeartRate
-          )
-          workoutStream.hrZoneTimes = hrZoneTimes
-          updates.hrZoneTimes = hrZoneTimes
-          zonesUpdated = true
-        }
-      }
-
-      // Check if Power zones are missing but we have Power data
-      if (
-        (!workoutStream.powerZoneTimes ||
-          (Array.isArray(workoutStream.powerZoneTimes) &&
-            workoutStream.powerZoneTimes.length === 0)) &&
-        workoutStream.watts &&
-        Array.isArray(workoutStream.watts) &&
-        workoutStream.watts.length > 0
-      ) {
-        if (powerZones.length > 0) {
-          const powerZoneTimes = calculateZoneSeconds(
-            workoutStream.time,
-            measuredPower(workoutStream),
-            powerZones
-          )
-          workoutStream.powerZoneTimes = powerZoneTimes
-          updates.powerZoneTimes = powerZoneTimes
-          zonesUpdated = true
-        }
-      }
-
-      const processedStream: any = { ...workoutStream }
-
-      processedStream.hrZones = hrZones
-      processedStream.powerZones = powerZones
-
-      // Always from the current zones: the stored times are from the zones of that time.
-      const current = currentZoneTimes(workoutStream, { hrZones, powerZones })
-      for (const key of ['hrZoneTimes', 'powerZoneTimes'] as const) {
-        processedStream[key] = current[key]
-        if (JSON.stringify(workoutStream[key] || []) !== JSON.stringify(current[key] || [])) {
-          updates[key] = current[key]
-          zonesUpdated = true
-        }
-      }
-
-      // Persist calculated zones if needed
-      if (zonesUpdated) {
-        // Run update in background to not block response
-        workoutStreamRepository
-          .updateMetadata(workout.id, updates)
-          .catch((e) => console.error('Failed to backfill zones:', e))
-      }
+      const { hrZones, powerZones, updates } = refreshRecordingZones(
+        event,
+        authUser.id,
+        workout,
+        workoutStream,
+        sportSettings
+      )
+      const processedStream: any = { ...workoutStream, ...updates, hrZones, powerZones }
 
       if (Array.isArray(workoutStream.lapSplits)) {
         processedStream.pacingStrategy = analyzePacingStrategy(
