@@ -2,6 +2,11 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTranslate } from '@tolgee/vue'
 import { useToast } from '#imports'
+import {
+  getStructuredWorkoutStepDurationSec,
+  hasOnlySteps,
+  scaleStructureToDuration
+} from '#shared/planned-step-scaling'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
@@ -13,6 +18,7 @@ export function usePlanArchitect(planId: string) {
   const { serverError } = useServerMessage()
   const { t: tPlans } = useTranslate('plans')
   const router = useRouter()
+  const { getUserLocalDate, formatDateUTC } = useFormat()
   const { source: librarySource } = useLibrarySource(`plan-architect:${planId}`)
 
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -322,6 +328,8 @@ export function usePlanArchitect(planId: string) {
             tss: Number(workout.tss) || 0,
             category: workout.category || null,
             structuredWorkout: workout.structuredWorkout || null,
+            startTime: workout.startTime || null,
+            fuelingStrategy: workout.fuelingStrategy || null,
             libraryTemplateId: workout.libraryTemplateId
           }))
         }))
@@ -457,26 +465,44 @@ export function usePlanArchitect(planId: string) {
     toast.add({ title: t.value('architect_draft_week_added'), color: 'success' })
   }
 
+  /** A week of an active plan that has begun keeps its place, as on the server. */
+  function hasWeekBegun(week: any) {
+    if (draftPlan.value?.isTemplate !== false || !week.startDate) return false
+    const start = String(week.startDate).slice(0, 10)
+    const today = getUserLocalDate().toISOString().slice(0, 10)
+    return start < today || (start === today && week.workouts?.some((w: any) => w.completed))
+  }
+
   function duplicateWeek(blockId: string, weekId: string) {
     if (!draftPlan.value) return
-    const block = draftPlan.value.blocks.find((entry: any) => entry.id === blockId)
-    const source = block?.weeks.find((entry: any) => entry.id === weekId)
-    if (!block || !source) return
-    const clone = clonePlain(source)
+    const source = draftPlan.value.blocks
+      .find((entry: any) => entry.id === blockId)
+      ?.weeks.find((entry: any) => entry.id === weekId)
+    if (!source) return
+    // The copy is still to be trained, so it comes after the weeks that have begun.
+    const previous = orderedPlanWeeks.value.findLast(
+      (week: any) => week.id === weekId || hasWeekBegun(week)
+    )
+    const block = draftPlan.value.blocks.find((entry: any) =>
+      entry.weeks.some((week: any) => week.id === previous.id)
+    )
+    const { startDate: _startDate, endDate: _endDate, ...clone } = clonePlain(source)
     clone.id = tempId('week')
-    clone.weekNumber = source.weekNumber + 1
+    clone.weekNumber = previous.weekNumber + 1
     clone.focus = source.focus
       ? tPlans.value('architect_default_copy', { name: source.focus })
       : tPlans.value('architect_default_week_copy')
     clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
       id: tempId('workout'),
+      completed: false,
+      completionStatus: 'PENDING',
       weekIndex: clone.weekNumber,
       // A copy within the plan is not another use of the library session
       libraryTemplateId: undefined
     }))
-    const sourceIndex = block.weeks.findIndex((entry: any) => entry.id === weekId)
-    block.weeks.splice(sourceIndex + 1, 0, clone)
+    const previousIndex = block.weeks.findIndex((entry: any) => entry.id === previous.id)
+    block.weeks.splice(previousIndex + 1, 0, clone)
     renumberPlan()
     toast.add({ title: t.value('architect_draft_week_duplicated'), color: 'success' })
   }
@@ -629,6 +655,34 @@ export function usePlanArchitect(planId: string) {
     }
   })
 
+  /** Duration, load and steps of a workout after its edit: another duration changes all three. */
+  function editedSession(original: any, edited: any) {
+    if (edited.category === 'Note' || edited.type === 'Note') {
+      return { durationSec: 0, tss: 0, structuredWorkout: null }
+    }
+    const oldDurationSec = original.durationSec || 0
+    const session = {
+      durationSec: oldDurationSec,
+      tss: Number(edited.tss) || 0,
+      structuredWorkout: original.structuredWorkout ?? null
+    }
+    const minutes = Number(edited.durationMinutes) || 0
+    // The field shows whole minutes, so seconds stay until the minutes are changed.
+    if (minutes === Math.round(oldDurationSec / 60)) return session
+    session.durationSec = minutes * 60
+    if (!session.durationSec || !hasOnlySteps(session.structuredWorkout)) return session
+
+    const steps = clonePlain(session.structuredWorkout)
+    const fromSec = oldDurationSec || getStructuredWorkoutStepDurationSec(steps)
+    session.structuredWorkout =
+      scaleStructureToDuration(steps, oldDurationSec, session.durationSec) ?? steps
+    // A load entered in the same edit counts as it is.
+    if (fromSec && session.tss > 0 && session.tss === (Number(original.tss) || 0)) {
+      session.tss = Math.max(1, Math.round((session.tss * session.durationSec) / fromSec))
+    }
+    return session
+  }
+
   function applyWorkoutEditor() {
     if (!editingWorkout.value || !editingWorkoutTarget.value) return
 
@@ -669,14 +723,57 @@ export function usePlanArchitect(planId: string) {
       workout.type === 'Note' ||
       editingWorkout.value.category === 'Note' ||
       editingWorkout.value.type === 'Note'
-    workout.durationSec = isNote ? 0 : (Number(editingWorkout.value.durationMinutes) || 0) * 60
-    workout.tss = isNote ? 0 : Number(editingWorkout.value.tss) || 0
-    workout.structuredWorkout = isNote ? null : (workout.structuredWorkout ?? null)
+    Object.assign(workout, editedSession(workout, editingWorkout.value))
     closeWorkoutEditor()
     toast.add({
       title: t.value(isNote ? 'architect_draft_note_updated' : 'architect_draft_workout_updated'),
       color: 'success'
     })
+  }
+
+  /** Workouts on their way to the library, so that a second click does not add them again. */
+  const copyingWorkoutIds = ref<string[]>([])
+
+  async function saveToLibrary(workout: any, messages: { saved: string; failed: string }) {
+    const { id } = workout
+    if (copyingWorkoutIds.value.includes(id)) return
+    copyingWorkoutIds.value.push(id)
+    try {
+      await fetchAny('/api/library/workouts', {
+        method: 'POST',
+        body: {
+          title: workout.title,
+          description: workout.description || undefined,
+          type: workout.type,
+          category: workout.category,
+          durationSec: workout.durationSec,
+          tss: workout.tss,
+          structuredWorkout: workout.structuredWorkout || null
+        }
+      })
+      await refreshWorkoutTemplates()
+      toast.add({ title: t.value(messages.saved), color: 'success' })
+    } catch {
+      toast.add({ title: t.value(messages.failed), color: 'error' })
+    } finally {
+      copyingWorkoutIds.value = copyingWorkoutIds.value.filter((entry) => entry !== id)
+    }
+  }
+
+  function copyWorkoutToLibrary(workout: any) {
+    return saveToLibrary(workout, {
+      saved: 'architect_toast_copied',
+      failed: 'architect_toast_copy_failed'
+    })
+  }
+
+  async function saveEditingWorkoutToLibrary() {
+    if (!editingWorkout.value) return
+    const original = workoutEditorSnapshot.value ?? editingWorkout.value
+    await saveToLibrary(
+      { ...editingWorkout.value, ...editedSession(original, editingWorkout.value) },
+      { saved: 'architect_toast_saved', failed: 'architect_toast_save_failed' }
+    )
   }
 
   function findWeek(weekId: string) {
@@ -750,6 +847,15 @@ export function usePlanArchitect(planId: string) {
       }
       lastSavedSnapshot.value = JSON.stringify(sent)
       toast.add({ title: t.value('architect_draft_saved'), color: 'success' })
+      if (result?.raceBeforeLastWeek) {
+        toast.add({
+          title: t.value('architect_race_before_end'),
+          description: t.value('architect_race_before_end_desc', {
+            date: formatDateUTC(result.raceBeforeLastWeek)
+          }),
+          color: 'warning'
+        })
+      }
       await refresh()
     } catch (error: any) {
       toast.add({
@@ -813,6 +919,9 @@ export function usePlanArchitect(planId: string) {
     openWorkoutEditor,
     applyWorkoutEditor,
     cancelWorkoutEditor,
+    copyingWorkoutIds,
+    copyWorkoutToLibrary,
+    saveEditingWorkoutToLibrary,
     workoutEditorMode,
     savePlan,
     findWeek,

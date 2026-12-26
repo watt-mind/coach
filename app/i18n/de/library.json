@@ -506,6 +506,8 @@
   "architect_draft_note_updated": "Notiz aktualisiert",
   "architect_draft_note_from_library": "Notiz aus der Bibliothek hinzugefügt",
   "architect_draft_saved": "Plan gespeichert",
+  "architect_race_before_end": "Rennen vor dem Ende des Plans",
+  "architect_race_before_end_desc": "Dein Rennen am {date} bleibt an seinem Tag, aber der Plan geht jetzt danach weiter. Kürze den Plan, wenn er mit dem Rennen enden soll.",
   "architect_draft_save_failed": "Plan nicht gespeichert",
   "architect_draft_save_failed_desc": "Bitte prüfe den Plan und versuche es erneut.",
   "plans_default_blueprint_name": "Neue Trainingsvorlage",

@@ -11,6 +11,7 @@ import {
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
 import { athleteTakeoverFields } from './planned-workout-takeover'
@@ -185,28 +186,16 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
   ])
 }
 
-/**
- * Throws what `createPlannedWorkoutForUser` would refuse in a new workout, without writing anything.
- * For callers that delete or replace something first.
- */
-export async function assertPlannedWorkoutCanBeCreated(userId: string, body: any) {
-  if (!body.date || !body.title) {
-    throw createError({ statusCode: 400, message: 'Date and title are required' })
-  }
-  if (Number.isNaN(normalizePlannedWorkoutDate(body.date).getTime())) {
-    throw createError({ statusCode: 400, message: 'Invalid date' })
-  }
-  const structureWrite = await buildNewStructureWrite(userId, body)
-  await buildWorkoutDoc(userId, null, {
-    ...body,
-    ...(structureWrite ? structureWrite.data : {})
-  })
-}
+type NewPlannedWorkoutOptions = { publish?: boolean; keepTss?: boolean }
 
-export async function createPlannedWorkoutForUser(
+/**
+ * Checks a new workout and returns the row to create, without writing anything. `publish` tells
+ * whether it goes to Intervals.icu once it is saved.
+ */
+export async function preparePlannedWorkoutForUser(
   userId: string,
   body: any,
-  options: { publish?: boolean; keepTss?: boolean } = {}
+  options: NewPlannedWorkoutOptions = {}
 ) {
   if (!body.date || !body.title) {
     throw createError({ statusCode: 400, message: 'Date and title are required' })
@@ -219,6 +208,9 @@ export async function createPlannedWorkoutForUser(
   }
 
   const forcedDate = normalizePlannedWorkoutDate(body.date)
+  if (Number.isNaN(forcedDate.getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
   const startTime = resolveNewWorkoutStartTime(
     body.startTime,
     body.type,
@@ -243,7 +235,7 @@ export async function createPlannedWorkoutForUser(
   const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
   const publish = Boolean(integration) && importPlannedWorkouts && options.publish !== false
 
-  let plannedWorkout = await plannedWorkoutRepository.create({
+  const data = {
     userId,
     externalId: `adhoc-${randomUUID()}`,
     date: forcedDate,
@@ -263,7 +255,81 @@ export async function createPlannedWorkoutForUser(
     ...(structureWrite ? structureWrite.data : {}),
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
     rawJson: {}
+  } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
+  return { data, publish }
+}
+
+/**
+ * Puts prepared workouts on the calendar, in place of the open ones from the day `replaceFrom` on.
+ * Either all of it is saved or nothing. Intervals.icu gets the changes through the sync queue.
+ */
+export async function schedulePreparedPlannedWorkouts(
+  userId: string,
+  prepared: Array<Awaited<ReturnType<typeof preparePlannedWorkoutForUser>>>,
+  { replaceFrom }: { replaceFrom?: Date } = {}
+) {
+  const rows = prepared.map(({ data, publish }) => ({
+    publish,
+    data: { id: randomUUID(), ...data }
+  }))
+  const published = rows.filter((row) => row.publish)
+
+  const { deletedCount, removedDates, queued } = await prisma.$transaction(
+    async (tx) => {
+      let deletedCount = 0
+      let removedDates: Date[] = []
+      let queued = published.length
+      if (replaceFrom) {
+        const replaced = { userId, date: { gte: replaceFrom }, ...NOT_COMPLETED }
+        const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, tx)
+        removedDates = (
+          await tx.plannedWorkout.findMany({ where: replaced, select: { date: true } })
+        ).map((workout) => workout.date)
+        const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, replaced, {
+          includeImported: importPlannedWorkouts
+        })
+        deletedCount = removal.deleted.count
+        queued += removal.queued
+      }
+
+      await tx.plannedWorkout.createMany({ data: rows.map((row) => row.data) })
+      if (published.length > 0) {
+        await tx.syncQueue.createMany({
+          // The queue reads the workout again when it publishes it.
+          data: published.map(({ data }) => ({
+            userId,
+            entityType: 'planned_workout',
+            entityId: data.id,
+            operation: 'CREATE',
+            payload: { id: data.id, durationSec: data.durationSec },
+            status: 'PENDING',
+            attempts: 0
+          }))
+        })
+      }
+      return { deletedCount, removedDates, queued }
+    },
+    { maxWait: 10_000, timeout: 30_000 }
+  )
+
+  await processQueuedRemovals(queued)
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
   })
+  await refreshFueling(userId, [...removedDates, ...rows.map((row) => row.data.date)], 'Apply')
+
+  return { deletedCount, createdCount: rows.length }
+}
+
+export async function createPlannedWorkoutForUser(
+  userId: string,
+  body: any,
+  options: NewPlannedWorkoutOptions = {}
+) {
+  const { data, publish } = await preparePlannedWorkoutForUser(userId, body, options)
+  let plannedWorkout = await plannedWorkoutRepository.create(data)
 
   if (publish) {
     // The workout is saved, so a failed publication must not fail the request.
@@ -281,7 +347,7 @@ export async function createPlannedWorkoutForUser(
     )
   }
 
-  await refreshFueling(userId, [forcedDate], 'Create')
+  await refreshFueling(userId, [data.date], 'Create')
 
   return {
     success: true,
@@ -545,14 +611,14 @@ export async function clearFuturePlanWorkouts(
   return { deletedWorkouts, queuedRemovals }
 }
 
-/** Starts the removals queued by `removeGeneratedPlannedWorkouts`; it never throws. */
+/** Starts the changes that a transaction queued for Intervals.icu; it never throws. */
 export async function processQueuedRemovals(queued: number) {
   if (queued === 0) return
   try {
     await dispatchTask('process-sync-queue', {})
   } catch (error) {
-    // The periodic sync also processes the queue, so this only delays the removals.
-    console.error('Failed to start the queued Intervals.icu removals:', error)
+    // The periodic sync also processes the queue, so this only delays the changes.
+    console.error('Failed to start the queued Intervals.icu changes:', error)
   }
 }
 

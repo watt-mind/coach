@@ -1,6 +1,6 @@
 import { sportSettingsRepository } from '../../../../../../server/utils/repositories/sportSettingsRepository'
 import { Prisma } from '@prisma/client'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
 import { buildTemplateStructureWriteData } from '../../../../../../server/utils/canonical-planned-workout-write'
@@ -50,6 +50,8 @@ vi.mock('../../../../../../server/utils/db', () => ({
       )
     },
     integration: { findFirst: vi.fn(async (): Promise<any> => null) },
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
+    event: { findMany: vi.fn(async (): Promise<any> => []) },
     syncQueue: { createMany: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn()
@@ -884,5 +886,177 @@ describe('PATCH /api/library/plans/:id/architect dates for active plans vs templ
         })
       })
     )
+  })
+})
+
+describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW-1425)', () => {
+  const day = (key: string) => new Date(`${key}T00:00:00.000Z`)
+  const workout = (id: string, date: string, more = {}) => ({
+    id,
+    date: day(date),
+    dayIndex: 0,
+    externalId: `event-${id}`,
+    category: 'WORKOUT',
+    ...more
+  })
+  const storedWeek = (id: string, start: string, end: string, workouts: any[]) => ({
+    id,
+    startDate: day(start),
+    endDate: day(end),
+    workouts
+  })
+  const sentWorkout = { ...baseBlockPayload.weeks[0]!.workouts[0]!, dayIndex: 0 }
+  const sentWeek = (id: string, weekNumber: number, workouts: any[] = []) => ({
+    ...baseBlockPayload.weeks[0]!,
+    id,
+    weekNumber,
+    workouts: workouts.map((entry) => ({ ...sentWorkout, ...entry }))
+  })
+  const copy = (weekNumber: number) =>
+    sentWeek('temp-week', weekNumber, [
+      { id: 'temp-workout', startTime: '18:00', fuelingStrategy: 'HIGH_CARB' }
+    ])
+  const save = async (blocks: any[]) =>
+    (await getHandler())({ params: { id: 'plan-1' }, body: { blocks } } as any)
+  const written = (model: any, id: string) =>
+    model.update.mock.calls.map(([arg]: any) => arg).find((arg: any) => arg.where.id === id)?.data
+  let plan: any
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ now: day('2027-01-01'), toFake: ['Date'] })
+    markMoved.mockResolvedValue(['w2'])
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
+    vi.mocked(prisma.trainingWeek.create).mockResolvedValue({ id: 'week-new' } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+    plan = {
+      id: 'plan-1',
+      userId: 'coach-1',
+      isTemplate: false,
+      startDate: day('2027-01-04'),
+      targetDate: day('2027-01-24'),
+      goal: null,
+      blocks: [
+        {
+          id: 'b1',
+          startDate: day('2027-01-04'),
+          weeks: [
+            storedWeek('week1', '2027-01-04', '2027-01-10', [workout('w1', '2027-01-04')]),
+            storedWeek('week2', '2027-01-11', '2027-01-17', [workout('w2', '2027-01-11')])
+          ]
+        },
+        {
+          id: 'b2',
+          startDate: day('2027-01-18'),
+          weeks: [storedWeek('week3', '2027-01-18', '2027-01-24', [workout('w3', '2027-01-18')])]
+        }
+      ]
+    }
+    vi.mocked(prisma.trainingPlan.findFirst).mockImplementation((async () => plan) as any)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const withCopyAt = (weekNumber: number) => {
+    const weeks = [sentWeek('week1', 1, [{ id: 'w1' }]), sentWeek('week2', 2, [{ id: 'w2' }])]
+    weeks.splice(weekNumber - 1, 0, copy(weekNumber))
+    return [
+      {
+        ...baseBlockPayload,
+        id: 'b1',
+        order: 1,
+        durationWeeks: 3,
+        weeks: weeks.map((week, index) => ({ ...week, weekNumber: index + 1 }))
+      },
+      {
+        ...baseBlockPayload,
+        id: 'b2',
+        order: 2,
+        weeks: [sentWeek('week3', 1, [{ id: 'w3' }])]
+      }
+    ]
+  }
+
+  it('moves the following weeks, workouts, blocks and the plan end forward', async () => {
+    const result = await save(withCopyAt(2))
+
+    expect(vi.mocked(prisma.trainingWeek.create).mock.calls[0]![0].data).toMatchObject({
+      startDate: day('2027-01-11'),
+      endDate: day('2027-01-17')
+    })
+    expect(vi.mocked(prisma.plannedWorkout.create).mock.calls[0]![0].data).toMatchObject({
+      date: day('2027-01-11'),
+      startTime: '18:00',
+      fuelingStrategy: 'HIGH_CARB'
+    })
+    expect(written(prisma.trainingWeek, 'week1').startDate).toBeUndefined()
+    expect(written(prisma.trainingWeek, 'week2')).toMatchObject({
+      startDate: day('2027-01-18'),
+      endDate: day('2027-01-24')
+    })
+    expect(written(prisma.trainingWeek, 'week3')).toMatchObject({ startDate: day('2027-01-25') })
+    expect(written(prisma.trainingBlock, 'b1').startDate).toBeUndefined()
+    expect(written(prisma.trainingBlock, 'b2').startDate).toEqual(day('2027-01-25'))
+    expect(written(prisma.plannedWorkout, 'w1').date).toBeUndefined()
+    expect(written(prisma.plannedWorkout, 'w2').date).toEqual(day('2027-01-18'))
+    expect(written(prisma.plannedWorkout, 'w3').date).toEqual(day('2027-01-25'))
+    expect(written(prisma.trainingPlan, 'plan-1').targetDate).toEqual(day('2027-01-31'))
+    expect(markMoved).toHaveBeenCalledWith(prisma, 'coach-1', { id: { in: ['w2', 'w3'] } })
+    expect(queueMoved).toHaveBeenCalledWith('coach-1', ['w2'])
+    expect(result).not.toHaveProperty('raceBeforeLastWeek')
+  })
+
+  it('puts the copy after the weeks that have begun and leaves those alone', async () => {
+    vi.setSystemTime(day('2027-01-13'))
+
+    await save(withCopyAt(2))
+
+    expect(written(prisma.trainingWeek, 'week2').startDate).toBeUndefined()
+    expect(written(prisma.plannedWorkout, 'w2').date).toBeUndefined()
+    expect(vi.mocked(prisma.trainingWeek.create).mock.calls[0]![0].data.startDate).toEqual(
+      day('2027-01-18')
+    )
+    expect(written(prisma.plannedWorkout, 'w3').date).toEqual(day('2027-01-25'))
+  })
+
+  it('leaves a race and a completed workout on their day, and tells about the race', async () => {
+    plan.targetDate = day('2027-01-23')
+    plan.goal = { targetDate: null, eventDate: null, events: [{ date: day('2027-01-23') }] }
+    plan.blocks[1].weeks[0].workouts = [
+      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A' }),
+      workout('listed', '2027-01-19', { dayIndex: 1 }),
+      workout('done', '2027-01-20', { dayIndex: 2, completed: true })
+    ]
+    vi.mocked(prisma.event.findMany).mockResolvedValue([{ externalId: 'event-listed' }] as any)
+    const blocks = withCopyAt(2)
+    blocks[1]!.weeks[0]!.workouts = [
+      { ...sentWorkout, id: 'w3', dayIndex: 5 },
+      { ...sentWorkout, id: 'listed', dayIndex: 1 },
+      { ...sentWorkout, id: 'done', dayIndex: 2 }
+    ] as any
+
+    const result = await save(blocks)
+
+    for (const id of ['w3', 'listed', 'done']) {
+      expect(written(prisma.plannedWorkout, id).date).toBeUndefined()
+    }
+    expect(vi.mocked(prisma.$executeRaw).mock.calls[0]).toContainEqual(['w3', 'listed', 'done'])
+    expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
+    expect(result).toMatchObject({ raceBeforeLastWeek: '2027-01-23' })
+  })
+
+  it('keeps all dates when no week was added', async () => {
+    // As plans saved before the fix can have it
+    plan.blocks[0].weeks[1].startDate = day('2027-01-04')
+    const blocks = withCopyAt(2)
+    blocks[0]!.weeks.splice(1, 1)
+
+    await save(blocks)
+
+    expect(written(prisma.trainingWeek, 'week2').startDate).toBeUndefined()
+    expect(written(prisma.plannedWorkout, 'w2').date).toBeUndefined()
+    expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
   })
 })

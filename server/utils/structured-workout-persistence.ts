@@ -23,6 +23,8 @@ import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/hear
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
+export { hasKnownStepDurations } from '../../shared/planned-step-scaling'
+
 type StepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
 const TARGET_METRICS: StepMetric[] = ['power', 'heartRate', 'pace', 'rpe']
 
@@ -337,23 +339,6 @@ export function settleStepLength(
   } else {
     step.distance = estimateStepDistanceMeters(step, context)
   }
-}
-
-/** Whether the duration of a workout follows from its steps, without assumed values. */
-export function hasKnownStepDurations(
-  structuredWorkout: { steps?: any[]; exercises?: any[]; blocks?: any[] },
-  context: Parameters<typeof estimateStepDurationSeconds>[1]
-): boolean {
-  if (structuredWorkout.exercises?.length || structuredWorkout.blocks?.length) return false
-  const isKnown = (step: any): boolean => {
-    if (step?.steps?.length) return step.steps.every(isKnown)
-    if (Number(step?.durationSeconds || step?.duration) > 0) return true
-    return Boolean(targetDistanceStepSeconds(step, context))
-  }
-  const steps = expandWallRests(structuredWorkout.steps, {
-    thresholdPace: context.refs.thresholdPace
-  })
-  return steps.length > 0 && steps.every(isKnown)
 }
 
 /** A run, without the walks and hikes that share its pace targets. */

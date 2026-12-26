@@ -131,7 +131,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { format, addDays } from 'date-fns'
   import { createLatestRequest } from '~/utils/latest-request'
 
   const { t } = useTranslate('workout')
@@ -151,6 +150,7 @@
   })
 
   const toast = useToast()
+  const { getUserLocalDate } = useFormat()
   const step = ref<'filter' | 'confirm'>('filter')
   const previewing = ref(false)
   const deleting = ref(false)
@@ -159,14 +159,18 @@
   /** What the athlete confirms: these items and no others, whatever the form or calendar says. */
   const preview = ref<{ filters: typeof filters; counts: Counts; ids: unknown } | null>(null)
 
-  // Defaults: Tomorrow to Next Week
-  const today = new Date()
-  const tomorrow = addDays(today, 1)
-  const nextWeek = addDays(today, 7)
+  /** Tomorrow to next week, by the athlete's calendar. */
+  function defaultRange() {
+    const daysAhead = (days: number) => {
+      const day = getUserLocalDate()
+      day.setUTCDate(day.getUTCDate() + days)
+      return day.toISOString().slice(0, 10)
+    }
+    return { startDate: daysAhead(1), endDate: daysAhead(7) }
+  }
 
   const filters = reactive({
-    startDate: format(tomorrow, 'yyyy-MM-dd'),
-    endDate: format(nextWeek, 'yyyy-MM-dd'),
+    ...defaultRange(),
     source: 'all',
     keyword: ''
   })
@@ -187,7 +191,11 @@
   }
 
   watch(filters, resetPreview)
-  watch(isOpen, (open) => open && resetPreview())
+  watch(isOpen, (open) => {
+    if (!open) return
+    Object.assign(filters, defaultRange())
+    resetPreview()
+  })
 
   function closeModal() {
     isOpen.value = false
