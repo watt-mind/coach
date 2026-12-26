@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   writeSyncStatus: vi.fn(async () => true)
 }))
 
+vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  refreshImportedStrengthStress: vi.fn()
+}))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: vi.fn((config) => config),

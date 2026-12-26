@@ -290,6 +290,24 @@ export async function calculateWorkoutStress(
   return loads
 }
 
+export async function refreshImportedStrengthStress(
+  userId: string,
+  previous: { date: Date; tss: number | null } | null,
+  saved: { id: string; date: Date; tss: number | null; ctl: number | null; atl: number | null }
+) {
+  if (saved.tss == null) return
+  if (previous && previous.date < saved.date) {
+    await recalculateStressAfterDate(userId, previous.date)
+  } else if (
+    previous?.tss !== saved.tss ||
+    saved.ctl == null ||
+    saved.atl == null ||
+    previous?.date.getTime() !== saved.date.getTime()
+  ) {
+    await calculateWorkoutStress(saved.id, userId)
+  }
+}
+
 /**
  * Derive and store a TSS for a workout that has no stress score yet
  */

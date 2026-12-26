@@ -2,6 +2,7 @@ import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { refreshImportedStrengthStress } from '../server/utils/calculate-workout-stress'
 import { prisma } from '../server/utils/db'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
@@ -169,6 +170,7 @@ export const ingestLiftosaurTask = task({
             },
             select: {
               id: true,
+              date: true,
               manuallyEditedFields: true,
               ...MEASURED_SELECT,
               ...EFFORT_SELECT,
@@ -282,6 +284,7 @@ export const ingestLiftosaurTask = task({
             return workout
           })
           await discardAdherenceIfRemeasured(existing, saved)
+          await refreshImportedStrengthStress(userId, existing, saved)
 
           if (!existing) newWorkouts++
           if (parsed.warnings.length > 0) {

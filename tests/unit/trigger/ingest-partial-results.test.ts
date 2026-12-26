@@ -42,6 +42,7 @@ vi.mock('../../../server/utils/normalize-tss', () => ({
   normalizeTSS: async () => ({ tss: null })
 }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  refreshImportedStrengthStress: vi.fn(),
   calculateWorkoutStress: vi.fn()
 }))
 vi.mock('../../../server/utils/whoop', async (importOriginal) => ({
