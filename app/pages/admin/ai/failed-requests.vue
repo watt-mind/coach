@@ -31,6 +31,14 @@
   // Debounce search
   const searchDebounced = refDebounced(search, 500)
 
+  watch(
+    [searchDebounced, feedback, operation, model, userId],
+    () => {
+      page.value = 1
+    },
+    { flush: 'sync' }
+  )
+
   // Fetch Data - strictly failures
   const { data, pending, refresh } = await useFetch('/api/admin/ai/logs', {
     query: computed(() => ({

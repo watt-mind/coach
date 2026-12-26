@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { watchDebounced } from '@vueuse/core'
+  import { refDebounced } from '@vueuse/core'
 
   definePageMeta({
     layout: 'admin',
@@ -20,36 +20,26 @@
   const limit = ref(20)
   const searchAction = ref('')
   const searchUser = ref('')
+  const debouncedAction = refDebounced(searchAction, 500)
+  const debouncedUser = refDebounced(searchUser, 500)
+
+  watch(
+    [debouncedAction, debouncedUser],
+    () => {
+      page.value = 1
+    },
+    { flush: 'sync' }
+  )
 
   const { data, pending, error, refresh } = await useFetch('/api/admin/audit-logs', {
     query: {
       page,
       limit,
-      action: searchAction,
-      userId: searchUser
+      action: debouncedAction,
+      userId: debouncedUser
     },
-    watch: [page, searchAction]
+    watch: [page, debouncedAction, debouncedUser]
   })
-
-  // Debounce user search
-  watchDebounced(
-    searchUser,
-    () => {
-      page.value = 1
-      refresh()
-    },
-    { debounce: 500, maxWait: 1000 }
-  )
-
-  // Debounce action search
-  watchDebounced(
-    searchAction,
-    () => {
-      page.value = 1
-      refresh()
-    },
-    { debounce: 500, maxWait: 1000 }
-  )
 
   const logs = computed(() => data.value?.logs || [])
   const total = computed(() => data.value?.total || 0)

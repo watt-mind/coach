@@ -3,6 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { webhookQueue, pingQueue } from '../../utils/queue'
 import { countUniqueNearLimitUsers, getAdminQuotaNearLimits } from '../../utils/admin-quota-usage'
+import { getStartOfDaysAgoUTC, getStartOfDayUTC } from '../../utils/date'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -44,10 +45,9 @@ export default defineEventHandler(async (event) => {
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
 
   const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const yesterdayStart = new Date(todayStart)
-  yesterdayStart.setDate(yesterdayStart.getDate() - 1)
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const todayStart = getStartOfDayUTC('UTC', now)
+  const yesterdayStart = getStartOfDaysAgoUTC('UTC', 1)
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 
   // Efficient Aggregation for AI Usage
   const [llmStats, successfulAiCalls, yesterdayStats, todayStats, mtdStats] = await Promise.all([
@@ -82,8 +82,8 @@ export default defineEventHandler(async (event) => {
   const aiCostToday = todayStats._sum.estimatedCost || 0
   const aiCostMTD = mtdStats._sum.estimatedCost || 0
 
-  // Simple forecast for today
-  const hoursPassed = now.getHours() + now.getMinutes() / 60 || 0.1
+  // Simple forecast for today (UTC day)
+  const hoursPassed = now.getUTCHours() + now.getUTCMinutes() / 60 || 0.1
   const aiCostForecastToday = aiCostToday * (24 / hoursPassed)
 
   // --- Subscription Stats ---
