@@ -199,6 +199,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useLocalStorage } from '@vueuse/core'
   import PlanWizard from '~/components/plans/PlanWizard.vue'
   import { firstOpenWeek } from '~/utils/first-open-week'
   import { trackStartedRun } from '~/composables/useUserRuns'
@@ -302,7 +303,11 @@
   const isRetrying = ref(false)
   /** The block of each job this page knows of: a run just started has no tags yet. */
   const jobBlocks = ref<Record<string, string>>({})
-  let chosenWorkoutIds: string[] = []
+  // Kept over a reload: a block that failed to queue is retried with the same choice.
+  const chosenWorkouts = useLocalStorage('plan-chosen-workouts', {
+    planId: '',
+    ids: [] as string[]
+  })
 
   onMounted(loadRuns)
 
@@ -357,13 +362,15 @@
   async function retryBlocks() {
     if (isRetrying.value) return
     isRetrying.value = true
+    const { planId, ids } = chosenWorkouts.value
+    const anchorWorkoutIds = planId === activePlan.value?.id ? ids : []
     let failure: unknown
     try {
       for (const { id: blockId } of [...blocksToRetry.value]) {
         try {
           const { jobId } = await $fetch<any, string & {}>('/api/plans/generate-block', {
             method: 'POST',
-            body: { blockId, anchorWorkoutIds: chosenWorkoutIds }
+            body: { blockId, anchorWorkoutIds }
           })
           followBlockJob(blockId, jobId)
         } catch (error) {
@@ -396,7 +403,7 @@
       anchorWorkoutIds?: string[]
     } = {}
   ) {
-    chosenWorkoutIds = started.anchorWorkoutIds ?? []
+    chosenWorkouts.value = { planId: plan.id, ids: started.anchorWorkoutIds ?? [] }
     for (const { blockId, jobId } of started.blockJobs ?? []) followBlockJob(blockId, jobId)
     hasLoadedRuns.value = false
     void loadRuns()

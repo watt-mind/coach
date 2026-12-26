@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
-import { replacesAnalyzedNote } from '../../../../shared/analysis-status'
+import { noteText, replacesAnalyzedNote } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -92,9 +92,11 @@ export default defineEventHandler(async (event) => {
   // Let's assume full object return is fine or we should modify the repo.
   // The client likely expects just the updated fields or the full object.
   // Given the API contract returns { workout: updatedWorkout }, full object is safe.
+  // Saving the same note again must not date it after the analysis that has read it
+  const isSameNote = noteText(workout.notes) === noteText(notes)
   const updatedWorkout = await workoutRepository.update(workoutId, {
     notes: notes,
-    notesUpdatedAt: new Date()
+    ...(isSameNote ? {} : { notesUpdatedAt: new Date() })
   })
 
   // An analysis can have finished since the workout was read

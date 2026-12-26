@@ -19,8 +19,11 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
 vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: generate }))
-vi.mock('../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../server/utils/db', () => {
+  const prisma: any = {
+    // The claim locks the activity and reads the plan it belongs to.
+    $transaction: vi.fn((work: any) => work(prisma)),
+    $queryRaw: vi.fn().mockResolvedValue([{ plannedWorkoutId: 'p1' }]),
     llmUsage: { findFirst: usageFindFirst },
     workout: {
       findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {}, plannedWorkoutId: 'p1' }),
@@ -28,13 +31,15 @@ vi.mock('../../../server/utils/db', () => ({
     },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
+      findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({ id: 'record-1' }),
       updateManyAndReturn: vi.fn().mockResolvedValue([{ id: 'record-1' }]),
       deleteMany: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 })
     }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: vi.fn(async (workout) => workout)
 }))
@@ -316,4 +321,52 @@ it('passes the athlete references to both interval selectors', async () => {
     expect(selector).toHaveBeenCalledWith(workout, plan, expect.objectContaining(refs))
     selector.mockRestore()
   }
+})
+
+describe('plan adherence that is asked for twice', () => {
+  const requestedAt = '2026-08-01T10:00:00.000Z'
+  const run = () =>
+    (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1', requestedAt })
+  const stored = (record: object) =>
+    vi.mocked(prisma.planAdherence.findUnique).mockResolvedValueOnce({
+      plannedWorkoutId: 'p1',
+      updatedAt: new Date(),
+      ...record
+    } as any)
+
+  it.each([
+    ['is running', { analysisStatus: 'PROCESSING' }],
+    [
+      'has answered since',
+      { analysisStatus: 'COMPLETED', analyzedAt: new Date('2026-08-01T10:01Z') }
+    ]
+  ])('asks no second time while the other run %s', async (_name, record) => {
+    vi.clearAllMocks()
+    stored(record)
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(generate).not.toHaveBeenCalled()
+    expect(prisma.planAdherence.upsert).not.toHaveBeenCalled()
+  })
+
+  it('compares again when the result is older than the request', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+    stored({ analysisStatus: 'COMPLETED', analyzedAt: new Date('2026-08-01T09:00Z') })
+
+    await run()
+
+    expect(generate).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the comparison of the plan the activity moved to meanwhile', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ plannedWorkoutId: 'p2' }])
+
+    await expect(run()).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(prisma.planAdherence.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.planAdherence.upsert).not.toHaveBeenCalled()
+  })
 })
