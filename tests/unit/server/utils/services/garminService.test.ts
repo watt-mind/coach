@@ -1080,6 +1080,45 @@ describe('GarminService activity push stream & file ingestion', () => {
     )
   })
 
+  it('finishes the batch and skips completed files when retrying failed downloads', async () => {
+    const garmin = await import('../../../../../server/utils/garmin')
+    const { workoutStreamRepository } =
+      await import('../../../../../server/utils/repositories/workoutStreamRepository')
+    const completed = new Set<string>()
+    ;(prismaMock as any).workout = {
+      findFirst: vi.fn().mockImplementation(({ where }) => {
+        const id = where.externalId.in[0]
+        return id === '1' ? null : { id, externalId: id }
+      })
+    }
+    ;(prismaMock as any).fitFile = {
+      findUnique: vi
+        .fn()
+        .mockImplementation(({ where }) => (completed.has(where.workoutId) ? { id: 'fit' } : null))
+    }
+    vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockImplementation(async (id) =>
+      completed.has(id)
+    )
+    const download = vi
+      .spyOn(garmin, 'fetchGarminActivityFileByCallbackUrl')
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue(Buffer.from('fit'))
+    const save = vi
+      .spyOn(GarminService, 'ingestFitArtifactsForWorkout')
+      .mockImplementation(async (_, id) => {
+        completed.add(id)
+      })
+    const batch = [1, 2, 3].map((activityId) => ({ activityId, callbackURL: 'url' + activityId }))
+    await expect(GarminService.processActivityFiles('u', batch, {})).rejects.toMatchObject({
+      errors: [expect.any(Error), expect.any(Error)]
+    })
+    expect(completed).toEqual(new Set(['3']))
+    await GarminService.processActivityFiles('u', batch.slice(1), {})
+    expect(download).toHaveBeenCalledTimes(4)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
   it('marks file ingestion expired and requests backfill when activityFiles download token is invalid', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})

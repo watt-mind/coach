@@ -1030,6 +1030,12 @@ export const GarminService = {
   },
 
   async processActivityFiles(userId: string, data: any[], integration: any) {
+    const failures: unknown[] = []
+    const recordFailure = (error: unknown) => {
+      const status = (error as { statusCode?: number })?.statusCode
+      if (status && status >= 400 && status < 500 && ![408, 425, 429].includes(status)) return
+      failures.push(error)
+    }
     let hasMultisportFile = false
     for (const record of data) {
       const callbackUrl =
@@ -1126,8 +1132,9 @@ export const GarminService = {
               startTimeInSeconds:
                 typeof record?.startTimeInSeconds === 'number' ? record.startTimeInSeconds : null,
               error: e
-            })
+            }).catch(recordFailure)
           } else {
+            recordFailure(e)
             console.error(
               `[GarminService] Failed to ingest early activity file for candidate externalIds ${candidateExternalIds.join(', ')}`,
               e
@@ -1162,8 +1169,9 @@ export const GarminService = {
                   ? Math.floor(new Date(workout.date).getTime() / 1000)
                   : null,
             error: e
-          })
+          }).catch(recordFailure)
         } else {
+          recordFailure(e)
           console.error(
             `[GarminService] Failed to ingest activity file for workout ${workout.id} (${workout.externalId})`,
             e
@@ -1177,6 +1185,11 @@ export const GarminService = {
       await this.splitWholeFiles(userId)
       await triggerWorkoutDeduplicationIfEnabled(userId)
     }
+    if (failures.length)
+      throw new AggregateError(
+        failures,
+        `Failed to ingest ${failures.length} Garmin activity files`
+      )
   },
 
   getPrimaryActivityFileExternalId(record: any): string | null {
@@ -1536,6 +1549,7 @@ export const GarminService = {
         `[GarminService] Failed to request activities backfill after download token expiry for ${params.externalId}`,
         backfillError
       )
+      throw backfillError
     }
   },
 
