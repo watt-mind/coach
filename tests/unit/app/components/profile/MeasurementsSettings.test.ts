@@ -143,3 +143,48 @@ it('starts a new history page when filtering for an older measurement', async ()
   })
   wrapper.unmount()
 })
+
+it('does not let Load more replace a refresh after editing a measurement', async () => {
+  const fresh = Promise.withResolvers<any>()
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({
+      items: [],
+      pageInfo: { hasMore: true, nextCursor: { id: 'old', recordedAt: '2026-03-01' } }
+    })
+    .mockReturnValueOnce(fresh.promise)
+    .mockResolvedValue({ items: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  const refresh = vm.refreshMeasurements()
+  await vm.loadMoreMeasurements()
+  fresh.resolve({ items: [{ id: 'fresh', metricKey: 'weight', source: 'manual' }] })
+  await refresh
+  expect(vm.entries[0]?.id).toBe('fresh')
+  expect(fetch).toHaveBeenCalledTimes(2)
+  wrapper.unmount()
+})
+it('keeps loading until the latest filter request settles', async () => {
+  const older = Promise.withResolvers<any>(),
+    newer = Promise.withResolvers<any>()
+  vi.stubGlobal(
+    '$fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce({ items: [] })
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise)
+  )
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  const first = vm.loadHistory(),
+    second = vm.loadHistory()
+  older.resolve({ items: [] })
+  await first
+  expect(vm.loading).toBe(true)
+  newer.resolve({ items: [] })
+  await second
+  expect(vm.loading).toBe(false)
+  wrapper.unmount()
+})
