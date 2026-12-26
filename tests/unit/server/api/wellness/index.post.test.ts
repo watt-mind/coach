@@ -51,6 +51,11 @@ describe('POST /api/wellness measurement attribution', () => {
   })
 
   it.each([
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:00.000Z', '2026-03-10'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:00', '2026-03-10'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T01:00:00', '2026-03-10'],
+    ['healthkit', 'America/Los_Angeles', '2026-03-10T00:00:01Z', '2026-03-09'],
+    ['health_connect', 'America/Los_Angeles', '2026-03-10T00:00:00+02:00', '2026-03-09'],
     ['healthkit', 'Europe/Berlin', '2026-03-29T00:30:00+01:00', '2026-03-29'],
     ['health_connect', 'America/Los_Angeles', '2026-11-01T22:30:00-08:00', '2026-11-01'],
     ['healthkit', 'America/Los_Angeles', '2026-03-29', '2026-03-29'],

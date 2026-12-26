@@ -204,8 +204,14 @@ export default defineEventHandler(async (event) => {
   if (!parsedDate) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
   }
+  // The read API serializes a calendar day as midnight UTC. Offset-free inputs
+  // are wall times, so their date must not depend on the server's time zone.
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(date)
+  const utcMidnight = /[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)$/i.test(date)
   const targetDate =
-    date.length === 10 ? parsedDate : getUserLocalDate(user.timezone || 'UTC', parsedDate)
+    !hasOffset || utcMidnight
+      ? new Date(date.slice(0, 10))
+      : getUserLocalDate(user.timezone || 'UTC', parsedDate)
 
   const { record } = await wellnessRepository.upsert(
     user.id,
