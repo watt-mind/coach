@@ -25,7 +25,8 @@ import { getUserTimezone, getStartOfDayUTC } from '../date'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { pbDetectionService } from './pbDetectionService'
+import { USER_LOCK_TRANSACTION } from '../user-lock'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 
 /** The wellness fields that normalizeWhoopRecovery fills, and the sleep details it can clear. */
 const WHOOP_WELLNESS_FIELDS = [
@@ -121,23 +122,24 @@ export const WhoopService = {
     })
     let recalculateFrom: Date | null = null
     let promotedId: string | undefined
+    let clearedMarker: ClearedBackfillMarker | undefined
     const pbTypes = await prisma.$transaction(async (tx) => {
       if (workout) {
         recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
           promotedId = promoted
         })
       }
-      const types = workout ? await pbDetectionService.removeForWorkout(userId, workout.id, tx) : []
+      const pbTypes = workout
+        ? await pbDetectionService.removeForWorkout(userId, workout.id, tx)
+        : []
       await tx.workout.deleteMany({ where })
       await resetPlanWithoutActivities(tx, workout?.plannedWorkoutId)
-      return types
-    })
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
-    if (promotedId) {
-      await pbDetectionService.detectPBs(promotedId).catch((error) => {
-        console.error('[WhoopService] Failed to check personal bests:', error)
-      })
-    }
+      if (pbTypes.length > 0 || promotedId) {
+        clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
+      return pbTypes
+    }, USER_LOCK_TRANSACTION)
+    await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
     console.log(`[WhoopService] Deleted workout ${workoutId}`)
 
     if (recalculateFrom) {

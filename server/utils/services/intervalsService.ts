@@ -62,7 +62,7 @@ import {
   linkWorkoutToPairedPlannedWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
-import { pbDetectionService } from './pbDetectionService'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
@@ -2079,6 +2079,7 @@ export const IntervalsService = {
     let recalculateFrom: Date | null = null
     let pbTypes: string[] = []
     let promotedId: string | undefined
+    let clearedMarker: ClearedBackfillMarker | undefined
 
     await prisma.$transaction(async (tx) => {
       recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete, (promoted) => {
@@ -2091,14 +2092,12 @@ export const IntervalsService = {
         where: { id: workoutToDelete.id }
       })
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
-    })
+      if (pbTypes.length > 0 || promotedId) {
+        clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
+    }, USER_LOCK_TRANSACTION)
 
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
-    if (promotedId) {
-      await pbDetectionService.detectPBs(promotedId).catch((error) => {
-        console.error('[IntervalsService] Failed to check personal bests:', error)
-      })
-    }
+    await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
 
     if (recalculateFrom) {
       try {

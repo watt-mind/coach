@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
+import { USER_LOCK_TRANSACTION } from '../../../../server/utils/user-lock'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import { editWorkout } from '../../../../server/utils/services/workoutEditService'
 
@@ -13,6 +14,7 @@ vi.mock('../../../../server/utils/db', () => ({
       upsert: vi.fn(),
       updateManyAndReturn: vi.fn()
     },
+    $queryRaw: vi.fn(async () => []),
     planAdherence: { deleteMany: vi.fn() },
     $transaction: vi.fn(async (run: any) =>
       run((await import('../../../../server/utils/db')).prisma)
@@ -87,6 +89,7 @@ describe('the comparison with the plan', () => {
       { userId: 'u1', mode: 'rebuild', ...rebuild },
       expect.objectContaining({ concurrencyKey: 'u1' })
     )
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.anything(), USER_LOCK_TRANSACTION)
     update.mockRestore()
   })
 

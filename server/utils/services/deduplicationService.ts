@@ -1859,10 +1859,23 @@ export const deduplicationService = {
     let clearedMarker: ClearedBackfillMarker | undefined
     let recordHolderId = group.bestWorkoutId
     let hasNewStreams = false
+    let isSeparated = false
     try {
       await retryTransactionStart(() =>
         prisma.$transaction(async (tx) => {
           await lockUser(tx, bestWorkout.userId)
+
+          // The athlete can have separated two of them since the group was computed.
+          const ids = [group.bestWorkoutId, ...group.toDelete]
+          const separated = await tx.workout.findMany({
+            where: { id: { in: ids }, separatedFromIds: { hasSome: ids } },
+            select: { id: true, separatedFromIds: true }
+          })
+          isSeparated = separated.some(({ id, separatedFromIds }) => {
+            const known = group.workouts.find((w) => w.id === id)?.separatedFromIds ?? []
+            return separatedFromIds.some((other) => ids.includes(other) && !known.includes(other))
+          })
+          if (isSeparated) return
 
           // 1. Update primary workout with merged fields and completeness score.
           //    Kept first so a deleted primary surfaces as P2025 here — see above.
@@ -2040,6 +2053,8 @@ export const deduplicationService = {
 
       throw error
     }
+
+    if (isSeparated) return { deletedCount: 0, keptCount: 0, skipped: true }
 
     // No single part completes a planned triathlon, but all of them, visible from now on, do.
     if (group.wholeCopyIds?.length && !isLinked && !autoLinkDisabledAt && !group.keepWinnerHidden) {

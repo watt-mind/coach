@@ -1,7 +1,7 @@
 import { prisma as globalPrisma } from '../db'
 import { findPeakEfforts } from '../interval-detection'
 import { logger } from '@trigger.dev/sdk/v3'
-import { lockUser } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { sportFamily } from '../../../shared/sport-family'
 import {
@@ -639,7 +639,7 @@ export const pbDetectionService = {
       const clearedMarker =
         vacated.length > 0 ? await this.clearBackfillMarker(userId, tx) : undefined
       return { vacated, clearedMarker }
-    })
+    }, USER_LOCK_TRANSACTION)
     return await this.rebuildRemoved(userId, vacated, clearedMarker)
   },
 
@@ -737,12 +737,17 @@ export const pbDetectionService = {
    * Clears the backfill marker in the transaction that removes records, so that the next profile
    * read works them out again if the process stops before the rebuild. Pass the result to
    * `restoreBackfillMarker` after the rebuild; it is undefined when a backfill is due anyway.
+   * `earlier` is a clearing whose rebuild this one belongs to: the result then stands for both.
    */
-  async clearBackfillMarker(userId: string, tx: any): Promise<ClearedBackfillMarker | undefined> {
+  async clearBackfillMarker(
+    userId: string,
+    tx: any,
+    earlier?: ClearedBackfillMarker
+  ): Promise<ClearedBackfillMarker | undefined> {
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
     const user = await tx.user.findUnique({
       where: { id: userId },
-      select: { personalBestsBackfilledAt: true }
+      select: { personalBestsBackfilledAt: true, updatedAt: true }
     })
     // Also when it is empty already: the new `updatedAt` keeps an earlier removal from restoring it.
     const { updatedAt } = await tx.user.update({
@@ -750,7 +755,10 @@ export const pbDetectionService = {
       data: { personalBestsBackfilledAt: null },
       select: { updatedAt: true }
     })
-    const backfilledAt = user?.personalBestsBackfilledAt
+    const isUnchanged =
+      earlier && user?.updatedAt?.getTime() === new Date(earlier.clearedAt).getTime()
+    const backfilledAt =
+      user?.personalBestsBackfilledAt ?? (isUnchanged ? earlier.backfilledAt : undefined)
     return backfilledAt ? { backfilledAt, clearedAt: updatedAt } : undefined
   },
 
@@ -780,6 +788,25 @@ export const pbDetectionService = {
     return isRebuilt
   },
 
+  /**
+   * After a transaction that deleted a workout: works its records out again and checks the copy
+   * that is shown in its place. Never throws: the deletion already happened.
+   */
+  async rebuildAfterDeletion(
+    userId: string,
+    types: string[],
+    promotedId?: string,
+    clearedMarker?: ClearedBackfillMarker
+  ): Promise<void> {
+    const isRebuilt = await this.rebuildPBs(userId, types)
+    try {
+      if (promotedId) await this.detectPBs(promotedId)
+      if (isRebuilt && clearedMarker) await this.restoreBackfillMarker(userId, clearedMarker)
+    } catch (error) {
+      console.error('[PBDetection] Failed to check personal bests after a deletion:', error)
+    }
+  },
+
   /** Remove records of a workout, with the mark that a rebuild is due. */
   async removeTypes(
     userId: string,
@@ -791,7 +818,7 @@ export const pbDetectionService = {
       await lockUser(tx, userId)
       await tx.personalBest.deleteMany({ where: { userId, workoutId, type: { in: types } } })
       return await this.clearBackfillMarker(userId, tx)
-    })
+    }, USER_LOCK_TRANSACTION)
   },
 
   /**
@@ -873,20 +900,31 @@ export const pbDetectionService = {
 
   /**
    * Work the records of a workout out again after a copy was separated from it. The caller cleared
-   * the backfill marker with that change. Returns whether it worked.
+   * the backfill marker with that change. Returns whether it worked, and the marker to put back.
    */
-  async reconcileWorkout(userId: string, workoutId: string): Promise<boolean> {
+  async reconcileWorkout(
+    userId: string,
+    workoutId: string,
+    earlier?: ClearedBackfillMarker
+  ): Promise<{ isRebuilt: boolean; clearedMarker?: ClearedBackfillMarker }> {
     try {
-      const types = await this.removeForWorkout(userId, workoutId, globalPrisma)
+      const { types, clearedMarker } = await globalPrisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        const types = await this.removeForWorkout(userId, workoutId, tx)
+        if (types.length === 0) return { types, clearedMarker: earlier }
+        // A job that stops after this runs again and finds no records to work out. It must not put
+        // the marker back then.
+        return { types, clearedMarker: await this.clearBackfillMarker(userId, tx, earlier) }
+      }, USER_LOCK_TRANSACTION)
       const isRebuilt = await this.rebuildPBs(userId, types)
       await this.detectPBs(workoutId)
-      return isRebuilt
+      return { isRebuilt, clearedMarker }
     } catch (error) {
       console.error('[PBDetection] Failed to work the records of a workout out again', {
         workoutId,
         error
       })
-      return false
+      return { isRebuilt: false }
     }
   },
 
