@@ -12,7 +12,7 @@ const updateAppSchema = z.object({
   name: z.string().min(3).max(50).optional(),
   sourceName: z.string().min(1).max(30).optional().nullable().or(z.literal('')),
   description: z.string().max(500).optional(),
-  homepageUrl: z.string().max(2048).optional().or(z.literal('')),
+  homepageUrl: z.string().max(2048).optional().nullable().or(z.literal('')),
   redirectUris: z.array(z.string().url()).min(1).max(10).optional(),
   webhookSecret: z.string().max(100).optional().nullable(),
   isPublic: z.boolean().optional()
@@ -94,7 +94,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing app ID' })
   }
 
-  const validatedData = updateAppSchema.parse(body)
+  const parsed = updateAppSchema.safeParse(body)
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: parsed.error.issues[0]?.message || 'Invalid application input',
+      data: parsed.error.flatten()
+    })
+  }
+  const validatedData = parsed.data
   const existingApp = await oauthRepository.getApp(id)
 
   if (!existingApp) {
@@ -137,7 +145,7 @@ export default defineEventHandler(async (event) => {
       name: validatedData.name,
       sourceName: validatedData.sourceName === '' ? null : validatedData.sourceName,
       description: validatedData.description,
-      homepageUrl: validatedData.homepageUrl || undefined,
+      homepageUrl: validatedData.homepageUrl === '' ? null : validatedData.homepageUrl,
       redirectUris: validatedData.redirectUris,
       webhookSecret: validatedData.webhookSecret,
       isPublic: isAdmin ? validatedData.isPublic : undefined

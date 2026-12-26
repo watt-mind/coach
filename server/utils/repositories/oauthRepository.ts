@@ -169,7 +169,7 @@ export const oauthRepository = {
       name?: string
       sourceName?: string | null
       description?: string
-      homepageUrl?: string
+      homepageUrl?: string | null
       logoUrl?: string
       redirectUris?: string[]
       webhookSecret?: string | null

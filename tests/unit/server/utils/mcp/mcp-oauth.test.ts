@@ -87,6 +87,8 @@ describe('mcp/tool-manifest', () => {
     expect(MCP_TOOL_POLICY_BY_NAME.has('generate_planned_workout_structure')).toBe(true)
     expect(MCP_TOOL_POLICY_BY_NAME.has('get_async_job_status')).toBe(true)
     expect(MCP_TOOL_POLICY_BY_NAME.has('list_pending_recommendations')).toBe(true)
+    expect(MCP_TOOL_POLICY_BY_NAME.get('generate_report')?.mutates).toBe(true)
+    expect(MCP_TOOL_POLICY_BY_NAME.get('sync_data')?.mutates).toBe(true)
   })
 
   it('allows chat-disabled async tools when async phase is enabled', () => {
