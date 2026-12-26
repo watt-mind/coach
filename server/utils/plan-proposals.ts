@@ -394,7 +394,6 @@ async function setSkipped(
     data: { completionStatus: skipped ? 'SKIPPED' : 'PENDING' }
   })
   if (count === 0) throw new OutdatedProposal()
-  await refreshStoredFuelingPlans(userId, [new Date(date)], 'PlanProposal')
 }
 
 /** A workout that was never published stays in Coach Watts only. */
@@ -496,6 +495,7 @@ async function claim(proposal: PlanProposal, status: string, answeredAt: Date | 
  * so that the plan is never left half changed.
  */
 async function runChanges(
+  userId: string,
   changes: PlanChange[],
   run: (change: PlanChange) => Promise<unknown>,
   revert: (change: PlanChange) => Promise<unknown>
@@ -515,6 +515,11 @@ async function runChanges(
       )
     }
     throw error
+  } finally {
+    const skippedDates = started.flatMap((change) =>
+      change.action === 'SKIP' ? [new Date(change.date)] : []
+    )
+    if (skippedDates.length) await refreshStoredFuelingPlans(userId, skippedDates, 'PlanProposal')
   }
 }
 
@@ -555,6 +560,7 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
   try {
     await save(before)
     await runChanges(
+      userId,
       changes,
       (change) => applyChange(userId, change),
       (change) => undoChange(userId, change, before)
@@ -585,6 +591,7 @@ async function undoProposal(userId: string, proposal: PlanProposal) {
   await claim(proposal, 'UNDONE')
   try {
     await runChanges(
+      userId,
       changes,
       (change) => undoChange(userId, change, shortened),
       (change) => applyChange(userId, change)

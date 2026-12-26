@@ -253,7 +253,9 @@ export const athleteMetricsService = {
       const today = getUserLocalDate(timezone)
       await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
       if (includeDaysAhead) {
-        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
+        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService', {
+          alreadyCalculated: today
+        })
       }
     } catch (err) {
       console.error('[MetricsService] Failed to update metabolic plan:', err)

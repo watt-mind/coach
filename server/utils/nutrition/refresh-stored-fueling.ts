@@ -37,7 +37,10 @@ export async function refreshStoredFuelingPlans(
   userId: string,
   dates: Array<Date | null | undefined>,
   action: string,
-  { includePast = false }: { includePast?: boolean } = {}
+  {
+    includePast = false,
+    alreadyCalculated
+  }: { includePast?: boolean; alreadyCalculated?: Date } = {}
 ) {
   try {
     if (dates.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
@@ -55,6 +58,7 @@ export async function refreshStoredFuelingPlans(
       ...changedDays.map((day) => formatDateUTC(day)).filter((day) => day >= firstDay),
       ...loadingDays.map((day) => formatDateUTC(day)).filter((day) => day >= today)
     ])
+    if (alreadyCalculated) days.delete(formatDateUTC(alreadyCalculated))
     if (days.size === 0) return
 
     const sorted = [...days].sort()

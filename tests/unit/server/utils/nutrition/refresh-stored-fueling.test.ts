@@ -37,6 +37,20 @@ describe('refreshStoredFuelingPlans', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('does not rebuild a day already calculated during the settings refresh', async () => {
+    const today = day('2026-07-21')
+    const tomorrow = day('2026-07-22')
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      { date: today },
+      { date: tomorrow }
+    ] as any)
+    await refreshStoredFuelingPlans('u', upcomingFuelingDays(today, 1), 'MetricsService', {
+      alreadyCalculated: today
+    })
+    expect(
+      vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls.map((call) => call[1])
+    ).toEqual([tomorrow])
+  })
   it('refreshes stored, unlocked days from today on, with those that load for them, and survives a failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
