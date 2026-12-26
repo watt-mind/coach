@@ -176,3 +176,36 @@ it('compares visible workouts once more only when they are recent (CW-1389)', as
   const days = (Date.now() - compareAgainSince.getTime()) / (24 * 60 * 60 * 1000)
   expect(days).toBeCloseTo(30, 1)
 })
+
+it('merges only groups with exactly the members the athlete reviewed (CW-1441)', async () => {
+  const row = (id: string, duplicateOf: string | null = null) => ({
+    id,
+    source: 'strava',
+    date: new Date('2026-01-01'),
+    isDuplicate: Boolean(duplicateOf),
+    duplicateOf
+  })
+  const groupOf = (...ids: string[]) => ({
+    bestWorkoutId: ids[0],
+    toDelete: ids.slice(1),
+    workouts: ids.map((id) => row(id))
+  })
+  const same = groupOf('a', 'a2')
+  mocks.getForUser.mockResolvedValue([row('d'), row('d2', 'd')])
+  mocks.groups.mockReturnValue([same, groupOf('b', 'b2', 'new'), groupOf('other', 'other2')])
+  mocks.merge.mockResolvedValue({ deletedCount: 1, keptCount: 1 })
+
+  const result = await run({
+    reviewedGroups: [
+      { bestWorkoutId: 'a', workoutIds: ['a2', 'a'] },
+      { bestWorkoutId: 'b', workoutIds: ['b', 'b2'] },
+      // Another workout is the one to keep now, or the group is gone
+      { bestWorkoutId: 'other2', workoutIds: ['other', 'other2'] },
+      { bestWorkoutId: 'gone', workoutIds: ['gone', 'gone2'] },
+      // Merged by another run in the meantime
+      { bestWorkoutId: 'd', workoutIds: ['d', 'd2'] }
+    ]
+  })
+  expect(mocks.merge).toHaveBeenCalledExactlyOnceWith(same)
+  expect(result).toMatchObject({ groupsSkipped: 3, workoutsDeleted: 1, workoutsKept: 1 })
+})

@@ -542,7 +542,13 @@
         method: 'POST',
         body: {
           dryRun: false,
-          targetBestWorkoutIds: Array.from(selectedGroups.value)
+          // The worker compares again: it may only merge what is on the screen.
+          reviewedGroups: duplicateGroups.value
+            .filter((g) => selectedGroups.value.has(g.bestWorkout.id))
+            .map((g) => ({
+              bestWorkoutId: g.bestWorkout.id,
+              workoutIds: [g.bestWorkout, ...g.others].map((w: any) => w.id)
+            }))
         }
       })
 
