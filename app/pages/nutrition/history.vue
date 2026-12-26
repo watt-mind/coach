@@ -637,7 +637,7 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Period selection for nutrition scores
   const selectedPeriod = ref<number | string>(30)

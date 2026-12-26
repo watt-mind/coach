@@ -1826,6 +1826,15 @@
   onTaskCompleted('generate-workout-messages', async (run) => {
     if (!isRunForWorkout(run, workout.value?.id)) return
 
+    if (run.output?.success === false) {
+      generatingMessages.value = false
+      toast.add({
+        title: t.value('detail_generation_failed'),
+        description: t.value('detail_toast_messages_failed'),
+        color: 'error'
+      })
+      return
+    }
     await fetchWorkout({ silent: true })
     generatingMessages.value = false
     toast.add({
@@ -1839,6 +1848,11 @@
   onTaskCompleted('adjust-structured-workout', async (run) => {
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
+    if (run.output?.success === false) {
+      stopStructurePolling()
+      handleStructureRunFailure(run)
+      return
+    }
     await fetchWorkout({ silent: true })
     adjusting.value = false
     stopStructurePolling()

@@ -308,7 +308,7 @@
     }
   })
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
   const { runs, refresh: refreshRuns } = useUserRuns()
 
   async function fetchTemplate() {

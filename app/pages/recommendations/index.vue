@@ -246,7 +246,7 @@
   const showClearModal = ref(false)
   const selectedCategory = ref<string | undefined>(undefined)
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
   const { refresh: refreshUserRuns } = useUserRuns()
 
   // Global listener for ANY recommendation generation completing
@@ -270,6 +270,10 @@
 
   onTaskFailed('generate-recommendations', async (run) => {
     refreshingAdvice.value = false
+    if (run.output?.reason === 'QUOTA_EXCEEDED') {
+      await showQuotaPaywall({ operation: 'generate_recommendations', reason: 'quota_exceeded' })
+      return
+    }
     toast.add({
       title: t.value('page_toast_update_failed'),
       description: run.error?.message || t.value('page_toast_generate_failed'),

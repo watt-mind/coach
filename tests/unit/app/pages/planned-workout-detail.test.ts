@@ -30,7 +30,8 @@ const activeRuns = ref<any[]>([])
 const completed: Record<string, (run: any) => Promise<void>> = {}
 
 mockNuxtImport('useRoute', () => () => ({ params: { id: 'workout-1' }, query: {} }))
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: addToast }))
 mockNuxtImport('useFormat', () => () => ({
   formatDateUTC: (_date: unknown, formatStr?: string) => formatStr || '',
   getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z'),
@@ -329,6 +330,22 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       await page.handleSaveStructure([])
       expect(patches()).toHaveLength(2)
     })
+
+    it.each(['generate-workout-messages', 'adjust-structured-workout'])(
+      'reports unsuccessful %s output',
+      async (taskIdentifier) => {
+        respond({ [url]: () => structured(4) })
+        await mountState()
+        addToast.mockClear()
+        await completed[taskIdentifier]!({
+          taskIdentifier,
+          tags: [`planned-workout:${WORKOUT_ID}`],
+          output: { success: false, reason: 'QUOTA_EXCEEDED' }
+        })
+        expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+        expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
+      }
+    )
 
     it('keeps open edits when messages are ready or the fueling strategy changes', async () => {
       let revision = 4
