@@ -2871,3 +2871,40 @@ describe('manual saves and review', () => {
     expect(match(first, other, false)).toHaveLength(1)
   })
 })
+
+it.each([
+  [null, 1800, 'Commute', 'short'],
+  [null, 3600, 'Commute', 'long'],
+  [null, 2700, 'Lunch ride', 'long'],
+  ['plan-short', 3600, 'Lunch ride', 'short']
+])(
+  'matches a recording by plan %s then duration %i then title %s',
+  (plannedWorkoutId, durationSec, title, winner) => {
+    const base = { type: 'Ride', date: new Date('2026-01-02T12:00Z'), source: 'manual' }
+    const short = {
+      ...base,
+      id: 'short',
+      title: 'Commute',
+      durationSec: 1800,
+      plannedWorkoutId: 'plan-short'
+    }
+    const long = {
+      ...base,
+      id: 'long',
+      title: 'Lunch ride',
+      durationSec: 3600,
+      plannedWorkoutId: 'plan-long'
+    }
+    const recording = { ...base, id: 'rec', source: 'strava', plannedWorkoutId, durationSec, title }
+    for (const logs of [
+      [short, long],
+      [long, short]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups([...logs, recording], {
+        automatic: true
+      })
+      expect(groups).toHaveLength(1)
+      expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual([winner, 'rec'].sort())
+    }
+  }
+)

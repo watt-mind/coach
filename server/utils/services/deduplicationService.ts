@@ -348,6 +348,10 @@ function countsTwice(w1: any, w2: any, workouts: any[]): boolean {
   if (haveDistances) {
     return isClose(w1.distanceMeters, w2.distanceMeters, 20)
   }
+  return sameTitle(w1, w2)
+}
+
+function sameTitle(w1: any, w2: any) {
   const title = (w: any) => w.title?.trim().toLowerCase()
   return Boolean(title(w1)) && title(w1) === title(w2)
 }
@@ -631,15 +635,10 @@ export const deduplicationService = {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
     const separateLogs = separateManualLogs(allWorkouts, automatic)
-    // These come last, so that the recordings of one session find each other before a log joins them,
-    // and first the log whose plan a recording has too.
+    // Match recordings with each other before assigning competing manual logs.
     const logIds = new Set(separateLogs.flat().map((w) => w.id))
     const recordings = allWorkouts.filter((w) => !logIds.has(w.id))
-    const recordedPlanIds = new Set(recordings.map((w) => w.plannedWorkoutId))
-    const isRecorded = (log: any) => Number(recordedPlanIds.has(log.plannedWorkoutId))
-    const logs = allWorkouts
-      .filter((w) => logIds.has(w.id))
-      .sort((a, b) => isRecorded(b) - isRecorded(a))
+    const logs = allWorkouts.filter((w) => logIds.has(w.id))
     const workouts = [...recordings, ...logs]
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
     const areSeparated = separationCheck(workouts, workoutsById, separateLogs)
@@ -663,20 +662,15 @@ export const deduplicationService = {
         const duplicates = [workout]
         processed.add(workout.id)
 
-        for (let j = i + 1; j < rows.length; j++) {
-          if (Math.abs(starts[i]! - starts[j]!) > MAX_COPY_START_GAP_MS) continue
-          if (processed.has(rows[j].id)) continue
-
-          const other = rows[j]
-
+        const tryJoin = (other: any) => {
           // Different legs of one file, or their copies, never share a group.
           const otherLeg = legs.get(other.id)
           const isOtherLeg = duplicates.some((member) => {
             const memberLeg = legs.get(member.id)
             return otherLeg && memberLeg && areSameActivityParts(otherLeg, memberLeg)
           })
-          if (isOtherLeg) continue
-          if (duplicates.some((member) => areSeparated(member, other))) continue
+          if (isOtherLeg) return
+          if (duplicates.some((member) => areSeparated(member, other))) return
 
           if (
             this.areDuplicates(workout, other) &&
@@ -687,6 +681,28 @@ export const deduplicationService = {
             processed.add(other.id)
           }
         }
+
+        const candidates: any[] = []
+        for (let j = i + 1; j < rows.length; j++) {
+          if (Math.abs(starts[i]! - starts[j]!) > MAX_COPY_START_GAP_MS) continue
+          const other = rows[j]
+          if (processed.has(other.id)) continue
+          if (logIds.has(other.id)) candidates.push(other)
+          else tryJoin(other)
+        }
+
+        if (candidates.length > 1) {
+          const plans = new Set(duplicates.map((w) => w.plannedWorkoutId).filter(Boolean))
+          const gap = (log: any) => Math.abs(log.durationSec - workout.durationSec)
+          candidates.sort(
+            (a, b) =>
+              Number(plans.has(b.plannedWorkoutId)) - Number(plans.has(a.plannedWorkoutId)) ||
+              gap(a) - gap(b) ||
+              Number(sameTitle(workout, b)) - Number(sameTitle(workout, a)) ||
+              a.id.localeCompare(b.id)
+          )
+        }
+        for (const candidate of candidates) tryJoin(candidate)
 
         const wholeCopies = duplicates.flatMap((w) => copiesByLeg.get(w.id) ?? [])
         const isWholeCopy = (w: any) => wholeCopies.some((copy) => copy.id === w.id)
