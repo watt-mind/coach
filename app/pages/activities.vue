@@ -1059,6 +1059,7 @@
   import CalendarSettingsModal from '~/components/activities/CalendarSettingsModal.vue'
   import MilestoneModal from '~/components/activities/MilestoneModal.vue'
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
+  import { useCalendarListDates } from '~/composables/useCalendarActivity'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
   import { resolveCalendarSettings } from '~/utils/calendar-settings'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
@@ -1109,15 +1110,8 @@
   )
 
   const showCalendarSettingsModal = ref(false)
-  const {
-    formatDate,
-    formatDateUTC,
-    formatDateTime,
-    formatTime,
-    getUserLocalDate,
-    getUserDateFromLocal,
-    timezone
-  } = useFormat()
+  const { formatDate, formatDateUTC, formatDateTime, getUserLocalDate, timezone } = useFormat()
+  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates()
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -2570,22 +2564,6 @@
     }))
   })
 
-  /**
-   * When an entry takes place. The date of a planned workout, goal or note is a day and not a
-   * moment; a planned workout keeps its local time apart from it.
-   */
-  function getActivityTimestamp(activity: CalendarActivity) {
-    if (['planned', 'goal', 'event', 'note'].includes(activity.source)) {
-      const day = getCalendarActivityDateKey(activity, timezone.value)
-      const time = (activity.source === 'planned' && activity.startTime) || '00:00'
-      const local = getUserDateFromLocal(day, time)
-      if (!isNaN(local.getTime())) return local.getTime()
-    }
-
-    const date = new Date(activity.date)
-    return isNaN(date.getTime()) ? 0 : date.getTime()
-  }
-
   const sortedActivities = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
     if (list.length === 0) return []
@@ -2610,37 +2588,6 @@
 
   function formatDayMonth(date: string | Date) {
     return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-  }
-
-  function formatListDay(date: string | Date) {
-    return formatLocalizedDate(date, {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-      timeZone: 'UTC'
-    })
-  }
-
-  function formatDateForList(dateStr: string) {
-    return formatLocalizedDate(dateStr, {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: timezone.value
-    })
-  }
-
-  function formatActivityDateForList(activity: CalendarActivity) {
-    if (['goal', 'event', 'note'].includes(activity.source)) return formatListDay(activity.date)
-    if (activity.source === 'planned') {
-      const dateLabel = formatListDay(activity.date)
-      const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''
-      return timeLabel ? `${dateLabel} ${timeLabel}` : dateLabel
-    }
-
-    return formatDateForList(activity.date)
   }
 
   function formatDateSafe(dateStr: string) {
