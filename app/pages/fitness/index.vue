@@ -412,6 +412,7 @@
   ] = (await Promise.all([
     (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
+        includeEstimates: false,
         months:
           selectedPeriod.value === 'YTD'
             ? 'YTD'
@@ -527,6 +528,7 @@
       earliest.setUTCDate(endDate.getUTCDate() - 3660)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
+          compact: true,
           startDate: (baselineStart < earliest ? earliest : baselineStart).toISOString(),
           endDate: endDate.toISOString()
         }

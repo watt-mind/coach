@@ -218,6 +218,28 @@ describe('providers with rotating refresh tokens', () => {
     })
   })
 
+  it('sends a rejected refresh token once, until the athlete reconnects or time has passed', async () => {
+    const refreshes = rotatingProvider(() => json([]))
+    db.row.refreshToken = 'rejected-before'
+    const url = 'https://apis.garmin.com/wellness-api/rest/dailies'
+    const request = () => fetchGarminData(stale(), url)
+
+    // Several webhooks of one connection at a time, and a later one.
+    const results = await Promise.allSettled([request(), request(), request()])
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected'])
+    await expect(request()).rejects.toBeInstanceOf(GarminAuthorizationRejectedError)
+    expect(refreshes).toEqual(['rejected-before'])
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 })
+    await expect(request()).rejects.toBeInstanceOf(GarminAuthorizationRejectedError)
+    vi.useRealTimers()
+    expect(refreshes).toHaveLength(2)
+
+    db.row.refreshToken = 'refresh-0'
+    await request()
+    expect(refreshes).toEqual(['rejected-before', 'rejected-before', 'refresh-0'])
+  })
+
   it('imports the recovery of a WHOOP sleep after the token expired', async () => {
     rotatingProvider((url) =>
       url.pathname.includes('/sleep/')

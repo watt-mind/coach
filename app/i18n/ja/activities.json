@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "栄養の概要",
   "calendar_settings_reset": "初期設定に戻す",
   "calendar_settings_wellness": "ウェルネス指標",
+  "errors_recordings_failed": "ワークアウトの記録を読み込めませんでした。",
   "errors_load_failed": "アクティビティの読み込みに失敗しました。もう一度お試しください。",
   "header_chat": "チャット",
   "header_menu_deduplicate": "重複排除",

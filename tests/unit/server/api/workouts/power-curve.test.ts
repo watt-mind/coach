@@ -104,10 +104,10 @@ describe('GET /api/workouts/power-curve', () => {
 
     expect(workoutRepository.getForUser).toHaveBeenCalledTimes(1)
     expect(workoutStreamRepository.findWattsByWorkoutIds).toHaveBeenCalledTimes(1)
-    expect(workoutStreamRepository.findWattsByWorkoutIds).toHaveBeenCalledWith([
-      'workout-recent',
-      'workout-old'
-    ])
+    expect(workoutStreamRepository.findWattsByWorkoutIds).toHaveBeenCalledWith(
+      ['workout-recent', 'workout-old'],
+      { numericJson: true }
+    )
   })
 
   it('returns empty curves when the athlete has no power data at all', async () => {

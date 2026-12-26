@@ -44,11 +44,13 @@ defineRouteMeta({
         schema: { type: 'string' }
       },
       {
-        name: 'debug',
+        name: 'includeSeries',
         in: 'query',
-        required: false,
-        schema: { type: 'boolean' }
-      }
+        schema: { type: 'boolean', default: true },
+        description:
+          'Include full W prime balance and efficiency factor series alongside the chart samples.'
+      },
+      { name: 'debug', in: 'query', required: false, schema: { type: 'boolean' } }
     ],
     responses: {
       200: {
@@ -528,8 +530,12 @@ export default defineEventHandler(async (event) => {
       decoupling,
       coasting,
       surges,
-      wPrime,
-      efDecay,
+      wPrime:
+        query.includeSeries === 'false' && wPrime
+          ? { ...wPrime, wPrimeBalance: undefined }
+          : wPrime,
+      efDecay:
+        query.includeSeries === 'false' && efDecay ? { ...efDecay, efStream: undefined } : efDecay,
       quadrants,
       ftpUsed: calculationFtp,
       fatigueSensitivity,

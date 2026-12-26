@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Сводка по питанию",
   "calendar_settings_reset": "Сбросить",
   "calendar_settings_wellness": "Показатели самочувствия",
+  "errors_recordings_failed": "Не удалось загрузить записи тренировок.",
   "errors_load_failed": "Не удалось загрузить активности. Пожалуйста, попробуйте еще раз.",
   "header_chat": "Чат",
   "header_menu_deduplicate": "Удалить дубликаты",

@@ -46,6 +46,19 @@ describe('GET /api/wellness', () => {
     vi.mocked(prisma.llmUsage.findMany).mockResolvedValue([] as any)
   })
 
+  it('projects Fitness readings and skips feedback only on request', async () => {
+    const handler = await getHandler()
+    await handler({ query: { compact: 'true' } } as any)
+    const select = vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]!.select
+    expect(select).toMatchObject({ hrv: true, readiness: true, sleepHours: true, restingHr: true })
+    expect(select).not.toHaveProperty('customMetrics')
+    expect(prisma.llmUsage.findMany).not.toHaveBeenCalled()
+    await handler({ query: {} } as any)
+    expect(vi.mocked(wellnessRepository.getForUser).mock.calls[1]![1]!.select?.customMetrics).toBe(
+      true
+    )
+    expect(prisma.llmUsage.findMany).toHaveBeenCalledOnce()
+  })
   it('defaults to the last 90 days when startDate/endDate are omitted', async () => {
     const handler = await getHandler()
     const before = Date.now()
