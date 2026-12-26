@@ -1,5 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
-import { formatStressScore } from '../shared/training-load'
+import { formatStressScore, getStressScore, getStressScoreUnit } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -77,6 +77,20 @@ USER INFO:
 `
 }
 
+/** The load of all sessions of a day. TRIMP and TSS are not added to each other. */
+function formatDayLoad(workouts: Parameters<typeof formatStressScore>[0][]): string {
+  if (workouts.length === 0) return '0 TSS'
+  const known = workouts.filter((w) => formatStressScore(w) !== null)
+  const totals = (['TSS', 'TRIMP'] as const).flatMap((unit) => {
+    const ofUnit = known.filter((w) => getStressScoreUnit(w) === unit)
+    if (ofUnit.length === 0) return []
+    return [`${Math.round(ofUnit.reduce((sum, w) => sum + getStressScore(w), 0))} ${unit}`]
+  })
+  const unknown = workouts.length - known.length
+  if (unknown > 0) totals.push(`an unknown load from ${unknown} session(s)`)
+  return totals.join(' plus ')
+}
+
 export const dailyCoachTask = task({
   id: 'daily-coach',
   queue: userReportsQueue,
@@ -95,7 +109,7 @@ export const dailyCoachTask = task({
 
     // Fetch data including email preferences
     const [
-      yesterdayWorkout,
+      yesterdayWorkouts,
       todayMetric,
       recentWellness,
       currentFitness,
@@ -104,15 +118,12 @@ export const dailyCoachTask = task({
       rawActiveGoals,
       emailPrefs
     ] = await Promise.all([
-      workoutRepository
-        .getForUser(userId, {
-          startDate: yesterdayStart,
-          endDate: yesterdayEnd,
-          limit: 1,
-          orderBy: { date: 'desc' },
-          includeDuplicates: false
-        })
-        .then((workouts) => workouts[0]),
+      workoutRepository.getForUser(userId, {
+        startDate: yesterdayStart,
+        endDate: yesterdayEnd,
+        orderBy: { date: 'asc' },
+        includeDuplicates: false
+      }),
       wellnessRepository.getByDate(userId, todayDateOnly),
       wellnessRepository.getForUser(userId, {
         // Stored by calendar day: the 14 days before today
@@ -201,7 +212,7 @@ export const dailyCoachTask = task({
     })
 
     logger.log('Data fetched', {
-      hasYesterdayWorkout: !!yesterdayWorkout,
+      yesterdayWorkoutsCount: yesterdayWorkouts.length,
       hasTodayMetric: !!todayMetric,
       hasAthleteProfile: !!athleteProfile,
       activeGoals: activeGoals.length,
@@ -285,8 +296,13 @@ ${formattedContext}
 
 YESTERDAY'S TRAINING:
 ${
-  yesterdayWorkout
-    ? `${yesterdayWorkout.title} - ${formatStressScore(yesterdayWorkout) ?? 'TSS: N/A'}, Duration: ${Math.round(yesterdayWorkout.durationSec / 60)} min, Avg Power: ${yesterdayWorkout.averageWatts || 'N/A'}W`
+  yesterdayWorkouts.length > 0
+    ? yesterdayWorkouts
+        .map(
+          (w) =>
+            `- ${w.title} - ${formatStressScore(w) ?? 'TSS: N/A'}, Duration: ${Math.round(w.durationSec / 60)} min, Avg Power: ${w.averageWatts || 'N/A'}W`
+        )
+        .join('\n')
     : 'Rest day or no data'
 }
 
@@ -320,7 +336,7 @@ Also consider:
 - Recovery 50-67%: Proceed with caution, modify as needed
 - Recovery 67-80%: Proceed as planned
 - Recovery > 80%: Good day for high intensity
-- Yesterday's training load was ${(yesterdayWorkout && formatStressScore(yesterdayWorkout)) || '0 TSS'}
+- Yesterday's training load was ${formatDayLoad(yesterdayWorkouts)}
 - Multiple high-load days increase fatigue risk
 - Low HRV combined with high HR indicates stress
 - Poor sleep (<7h) reduces training capacity

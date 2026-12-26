@@ -132,11 +132,11 @@ async function generateUnifiedNutritionAnalysis(
 
 SUMMARY STATS:
 - Total Logged Days: ${summary.total}
-- Overall Score: ${summary.avgOverall?.toFixed(1)}/10
-- Macro Balance: ${summary.avgMacroBalance?.toFixed(1)}/10
-- Quality: ${summary.avgQuality?.toFixed(1)}/10
-- Adherence: ${summary.avgAdherence?.toFixed(1)}/10
-- Hydration: ${summary.avgHydration?.toFixed(1)}/10
+- Overall Score: ${formatScore(summary.avgOverall)}
+- Macro Balance: ${formatScore(summary.avgMacroBalance)}
+- Quality: ${formatScore(summary.avgQuality)}
+- Adherence: ${formatScore(summary.avgAdherence)}
+- Hydration: ${formatScore(summary.avgHydration)}
 ${formatAthleteIdentity(user)}
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis and text responses MUST be in this language)
 
@@ -193,11 +193,11 @@ async function generateUnifiedWorkoutAnalysis(
 
 SUMMARY STATS:
 - Total Workouts: ${summary.total}
-- Overall Score: ${summary.avgOverall?.toFixed(1)}/10
-- Technical: ${summary.avgTechnical?.toFixed(1)}/10
-- Effort: ${summary.avgEffort?.toFixed(1)}/10
-- Pacing: ${summary.avgPacing?.toFixed(1)}/10
-- Execution: ${summary.avgExecution?.toFixed(1)}/10
+- Overall Score: ${formatScore(summary.avgOverall)}
+- Technical: ${formatScore(summary.avgTechnical)}
+- Effort: ${formatScore(summary.avgEffort)}
+- Pacing: ${formatScore(summary.avgPacing)}
+- Execution: ${formatScore(summary.avgExecution)}
 ${formatAthleteIdentity(user)}
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis and text responses MUST be in this language)
 
@@ -242,32 +242,41 @@ function firstNutritionDay(timezone: string, period: number) {
   return getUserLocalDate(timezone, getStartOfDaysAgoUTC(timezone, period - 1))
 }
 
+/** Over the items that have the score, as the trend charts average it: a missing one is not 0. */
+function averageScore(items: any[], key: string): number | null {
+  const scores = items.map((item) => item[key]).filter((score) => typeof score === 'number')
+  if (scores.length === 0) return null
+  return scores.reduce((sum, score) => sum + score, 0) / scores.length
+}
+
+const formatScore = (score: number | null | undefined) =>
+  score == null ? 'N/A' : `${score.toFixed(1)}/10`
+
 function summarizeNutrition(allNutrition: any[]) {
-  const nutrition = allNutrition.filter((n: any) => n.overallScore != null)
-  if (nutrition.length === 0) return null
+  const total = allNutrition.filter((n: any) => n.overallScore != null).length
+  if (total === 0) return null
 
   return {
-    total: nutrition.length,
-    avgOverall: nutrition.reduce((sum, n) => sum + (n.overallScore || 0), 0) / nutrition.length,
-    avgMacroBalance:
-      nutrition.reduce((sum, n) => sum + (n.macroBalanceScore || 0), 0) / nutrition.length,
-    avgQuality: nutrition.reduce((sum, n) => sum + (n.qualityScore || 0), 0) / nutrition.length,
-    avgAdherence: nutrition.reduce((sum, n) => sum + (n.adherenceScore || 0), 0) / nutrition.length,
-    avgHydration: nutrition.reduce((sum, n) => sum + (n.hydrationScore || 0), 0) / nutrition.length
+    total,
+    avgOverall: averageScore(allNutrition, 'overallScore'),
+    avgMacroBalance: averageScore(allNutrition, 'macroBalanceScore'),
+    avgQuality: averageScore(allNutrition, 'qualityScore'),
+    avgAdherence: averageScore(allNutrition, 'adherenceScore'),
+    avgHydration: averageScore(allNutrition, 'hydrationScore')
   }
 }
 
 function summarizeWorkouts(allWorkouts: any[]) {
-  const workouts = allWorkouts.filter((w: any) => w.overallScore != null)
-  if (workouts.length === 0) return null
+  const total = allWorkouts.filter((w: any) => w.overallScore != null).length
+  if (total === 0) return null
 
   return {
-    total: workouts.length,
-    avgOverall: workouts.reduce((sum, w) => sum + (w.overallScore || 0), 0) / workouts.length,
-    avgTechnical: workouts.reduce((sum, w) => sum + (w.technicalScore || 0), 0) / workouts.length,
-    avgEffort: workouts.reduce((sum, w) => sum + (w.effortScore || 0), 0) / workouts.length,
-    avgPacing: workouts.reduce((sum, w) => sum + (w.pacingScore || 0), 0) / workouts.length,
-    avgExecution: workouts.reduce((sum, w) => sum + (w.executionScore || 0), 0) / workouts.length
+    total,
+    avgOverall: averageScore(allWorkouts, 'overallScore'),
+    avgTechnical: averageScore(allWorkouts, 'technicalScore'),
+    avgEffort: averageScore(allWorkouts, 'effortScore'),
+    avgPacing: averageScore(allWorkouts, 'pacingScore'),
+    avgExecution: averageScore(allWorkouts, 'executionScore')
   }
 }
 
@@ -279,7 +288,7 @@ type RunUnit = { runId?: string; isTaken: boolean }
 type PendingPeriodTask = {
   type: 'nutrition' | 'workout'
   period: number
-  summary: Record<string, number>
+  summary: Record<string, number | null>
   recentItems: any[]
   metrics: string[]
 }
@@ -484,7 +493,7 @@ export async function runGenerateScoreExplanations(
       const metricsToSave = taskItem.metrics.filter((metric) => Boolean(analysis[metric]))
       await Promise.all(
         metricsToSave.map((metric) => {
-          const score = taskItem.summary[`avg${metric.charAt(0).toUpperCase() + metric.slice(1)}`]!
+          const score = taskItem.summary[`avg${metric.charAt(0).toUpperCase() + metric.slice(1)}`]
 
           return prisma.scoreTrendExplanation.upsert({
             where: {

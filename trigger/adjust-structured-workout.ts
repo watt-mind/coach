@@ -14,6 +14,7 @@ import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../server/utils/workout-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
@@ -892,7 +893,8 @@ export async function runAdjustStructuredWorkout(
 
     // Resolve Metrics
     // 0 means unknown: never invent an FTP.
-    const ftp: number = sportSettings?.ftp || workout.user.ftp || 0
+    const ftp: number =
+      (await findShownFtp(workout.userId, workout, sportSettings?.ftp || workout.user.ftp)) || 0
     const targetFormatPolicy = ftp
       ? configuredFormatPolicy
       : {

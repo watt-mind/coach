@@ -51,7 +51,10 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: mocks.sportSettings }
+  sportSettingsRepository: {
+    getForActivityType: mocks.sportSettings,
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({

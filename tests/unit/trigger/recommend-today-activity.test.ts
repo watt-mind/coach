@@ -79,7 +79,11 @@ vi.mock('../../../server/utils/repositories/recommendationRepository', () => ({
 }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]) }
+  sportSettingsRepository: {
+    getByUserId: vi.fn().mockResolvedValue([]),
+    getForActivityType: vi.fn().mockResolvedValue(null),
+    getDefault: vi.fn().mockResolvedValue(null)
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/availabilityRepository', () => ({
@@ -593,5 +597,64 @@ describe('recommendTodayActivityTask', () => {
       const data = await saveWith(true)
       expect(data.plannedWorkout).toEqual({ connect: { id: 'planned-1' } })
     })
+  })
+
+  it('gives the zones of the sport of every session and sorts an unknown load last', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { sportSettingsRepository } =
+      await import('../../../server/utils/repositories/sportSettingsRepository')
+    const zone = (min: number, max: number) => [{ name: 'Z2', min, max }]
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValueOnce([
+      { isDefault: true, name: 'Default', types: [], ftp: 250, hrZones: zone(110, 125) },
+      { isDefault: false, name: 'Running', types: ['Run'], hrZones: zone(135, 150) },
+      { isDefault: false, name: 'Swimming', types: ['Swim'], hrZones: zone(115, 130) }
+    ] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'run', date: new Date('2026-03-10'), title: 'Trail', type: 'TrailRun' },
+      { id: 'swim', date: new Date('2026-03-10'), title: 'Laps', type: 'Swim' }
+    ] as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+
+    await expect(
+      (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10'),
+        recommendationId: 'rec-1'
+      })
+    ).rejects.toThrow('Gemini unavailable')
+
+    const prompt = generateStructuredAnalysis.mock.calls[0]![0] as string
+    expect(prompt).toContain('TrailRun (Profile: Running)')
+    expect(prompt).toContain('135-150 bpm')
+    expect(prompt).toContain('Swim (Profile: Swimming)')
+    expect(prompt).toContain('115-130 bpm')
+    expect(prompt).toContain('No threshold power for TrailRun')
+    expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.orderBy).toEqual({
+      tss: { sort: 'desc', nulls: 'last' }
+    })
+  })
+
+  it('names the type of each wellness recommendation', async () => {
+    const { wellnessRepository } =
+      await import('../../../server/utils/repositories/wellnessRepository')
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
+      id: 'wellness-1',
+      aiAnalysisStatus: 'COMPLETED',
+      aiAnalysisJson: {
+        status: 'READY',
+        recommendations: [{ title: 'Spin', description: 'Easy', type: 'TRAINING' }]
+      }
+    } as any)
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+
+    await expect(
+      (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10'),
+        recommendationId: 'rec-1'
+      })
+    ).rejects.toThrow('Gemini unavailable')
+
+    expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('* Spin: Easy (TRAINING)')
   })
 })
