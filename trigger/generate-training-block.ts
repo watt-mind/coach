@@ -49,8 +49,10 @@ import {
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { findRaceIds, RACE_CATEGORIES } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
+import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -193,7 +195,8 @@ export async function runGenerateTrainingBlock(
           tssTarget: true,
           isRecovery: true,
           focusKey: true,
-          focusLabel: true
+          focusLabel: true,
+          workouts: { select: { id: true, date: true } }
         },
         orderBy: { weekNumber: 'asc' }
       }
@@ -206,6 +209,10 @@ export async function runGenerateTrainingBlock(
   }
   if (hasPlanEnded(block.plan.status)) {
     logger.log('[GenerateBlock] The plan has ended, skipping generation', { blockId })
+    return { success: true, blockId, skipped: true }
+  }
+  if (isPreviewOnlyPlan(block.plan)) {
+    logger.log('[GenerateBlock] The plan is not active, skipping generation', { blockId })
     return { success: true, blockId, skipped: true }
   }
   // Plans from the library have no goal.
@@ -364,8 +371,8 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   // Nor on a day of illness or injury, or one without training time that the athlete did not name.
   const interruptions = await loadInterruptions(prisma, userId, currentCursor, blockEnd)
   const namingInstructions = (block.plan as any).customInstructions
-  const isUnavailable = (day: Date) =>
-    isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day.getUTCDay())) &&
+  const isUnavailable = (day: Date, schedule = availability) =>
+    isMarkedUnavailable(schedule.find((a: any) => a.dayOfWeek === day.getUTCDay())) &&
     !namesDay(namingInstructions, formatDateUTC(day))
   const isFree = (day: Date) =>
     isRaceFree(day) && !isIllOrInjured(formatDateUTC(day), interruptions) && !isUnavailable(day)
@@ -808,13 +815,16 @@ Return valid JSON matching the schema provided.`
 
         // Ending a plan clears its future workouts, so nothing may be added to it afterwards.
         // The lock makes a plan that is being ended right now wait for this save, or the reverse.
-        const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
-          SELECT "status" FROM "TrainingPlan"
+        const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
+          SELECT "status", "isTemplate" FROM "TrainingPlan"
           WHERE "id" = ${currentBlock.trainingPlanId} FOR SHARE`
-        if (!plan || hasPlanEnded(plan.status)) {
-          logger.warn('[GenerateBlock] The plan ended during generation, skipping persistence', {
-            blockId
-          })
+        if (!plan || hasPlanEnded(plan.status) || isPreviewOnlyPlan(plan)) {
+          logger.warn(
+            '[GenerateBlock] The plan is no longer active after generation, skipping persistence',
+            {
+              blockId
+            }
+          )
           return false
         }
 
@@ -864,6 +874,9 @@ Return valid JSON matching the schema provided.`
         const weeksToSave = clampGeneratedBlockWeeks(generatedWeeks, changedTargets).weeks
 
         const weekIds = existingWeeks.map((w) => w.id)
+        // The day can have changed while the model answered. What is past by now stays.
+        const currentDay = getUserLocalDate(timezone)
+        const keptIds = [...anchoredIds]
 
         if (weekIds.length > 0) {
           // What the athlete completes or takes over from here on waits for this save, so the
@@ -873,6 +886,35 @@ Return valid JSON matching the schema provided.`
             WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
             ORDER BY "id" FOR UPDATE`
 
+          // Races stay, and so does what the athlete moved to another day in the meantime.
+          const seenDates = new Map(
+            block.weeks.flatMap((week) =>
+              (week.workouts ?? []).map((w) => [w.id, w.date.getTime()] as const)
+            )
+          )
+          const seenWorkouts =
+            seenDates.size > 0
+              ? await tx.plannedWorkout.findMany({
+                  where: { id: { in: [...seenDates.keys()] }, userId, managedBy: { not: 'USER' } },
+                  select: { id: true, date: true, externalId: true, category: true }
+                })
+              : []
+          const raceIds = await findRaceIds(
+            tx,
+            userId,
+            seenWorkouts.map((w) => w.externalId)
+          )
+          keptIds.push(
+            ...seenWorkouts
+              .filter(
+                (w) =>
+                  w.date.getTime() !== seenDates.get(w.id) ||
+                  raceIds.has(w.externalId) ||
+                  RACE_CATEGORIES.includes(w.category ?? '')
+              )
+              .map((w) => w.id)
+          )
+
           keptWorkouts = await tx.plannedWorkout.findMany({
             where: {
               trainingWeekId: { in: weekIds },
@@ -880,7 +922,7 @@ Return valid JSON matching the schema provided.`
                 { completed: true },
                 { completionStatus: { in: ['COMPLETED', 'SKIPPED'] } },
                 { completedWorkouts: { some: { isDuplicate: false } } },
-                { date: { lt: userLocalToday } }
+                { date: { lt: currentDay } }
               ]
             },
             select: {
@@ -895,14 +937,14 @@ Return valid JSON matching the schema provided.`
 
           const replacementWhere = {
             trainingWeekId: { in: weekIds },
-            id: { notIn: anchorWorkoutIds || [] },
+            id: { notIn: [...(anchorWorkoutIds || []), ...keptIds] },
             managedBy: { not: 'USER' },
             // The opposite of the kept rows above, checked again by the delete itself.
             AND: [
               { OR: [{ completed: false }, { completed: null }] },
               { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
               { completedWorkouts: { none: { isDuplicate: false } } },
-              { date: { gte: userLocalToday } }
+              { date: { gte: currentDay } }
             ]
           }
           const replacedWorkouts = await tx.plannedWorkout.findMany({
@@ -940,7 +982,9 @@ Return valid JSON matching the schema provided.`
 
           await tx.plannedWorkout.updateMany({
             where: {
-              id: { in: [...(anchorWorkoutIds || []), ...keptWorkouts.map((w) => w.id)] },
+              id: {
+                in: [...(anchorWorkoutIds || []), ...keptIds, ...keptWorkouts.map((w) => w.id)]
+              },
               trainingWeekId: { in: weekIds }
             },
             data: { trainingWeekId: null }
@@ -960,9 +1004,9 @@ Return valid JSON matching the schema provided.`
         }
 
         // The athlete can move a kept workout to another day while the model answers.
-        const currentAnchors = anchoredIds.length
+        const currentAnchors = keptIds.length
           ? await tx.plannedWorkout.findMany({
-              where: { id: { in: anchoredIds }, userId },
+              where: { id: { in: keptIds }, userId },
               select: { id: true, date: true }
             })
           : []
@@ -970,14 +1014,16 @@ Return valid JSON matching the schema provided.`
         // What stays on these days keeps its time; new workouts go around it.
         const firstDay = weekSchedules[0]?.startDate
         const lastDay = weekSchedules.at(-1)?.endDate
-        const booked = hasTimeSlots(availability)
+        // They can also change when they can train.
+        const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
+        const booked = hasTimeSlots(currentAvailability)
           ? await tx.plannedWorkout.findMany({
               where: { userId, date: { gte: firstDay, lte: lastDay } },
               select: { date: true, startTime: true, durationSec: true }
             })
           : []
         const pickStartTime = createStartTimePicker({
-          availability,
+          availability: currentAvailability,
           defaultStartTime: user?.defaultWorkoutStartTime,
           booked
         })
@@ -1091,10 +1137,10 @@ Return valid JSON matching the schema provided.`
                 const targetDate = schedule.validDays.find(
                   (d) => d.getUTCDay() === workout.dayOfWeek
                 )
-                if (!targetDate) return null
+                if (!targetDate || targetDate < currentDay) return null
                 if (currentEventDays.has(formatDateUTC(targetDate))) return null
                 if (isIllOrInjured(formatDateUTC(targetDate), currentNotes)) return null
-                if (isUnavailable(targetDate)) return null
+                if (isUnavailable(targetDate, currentAvailability)) return null
 
                 const targetDateStr = formatDateUTC(targetDate)
                 const hasAnchor = currentAnchors.some(

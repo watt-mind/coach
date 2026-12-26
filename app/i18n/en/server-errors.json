@@ -192,6 +192,7 @@
   "plan_delete_active": "Only drafts or templates can be permanently deleted. Active plans should be abandoned or archived.",
   "plan_already_active": "Plan is already active or archived",
   "plan_ended_settings": "This plan has ended, so its settings can no longer be changed.",
+  "plan_draft_generate": "Activate this plan before you generate its workouts.",
   "plan_ended_generate": "This plan has ended, so no workouts can be generated for it.",
   "plan_adapt_unavailable": "This plan adjustment is not available yet. Your plan was not changed.",
   "plan_move_past": "This change would move upcoming workouts into the past.",

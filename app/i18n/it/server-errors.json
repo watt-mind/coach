@@ -192,6 +192,7 @@
   "plan_delete_active": "Si possono eliminare definitivamente solo bozze o modelli. I piani attivi vanno abbandonati o archiviati.",
   "plan_already_active": "Il piano è già attivo o archiviato.",
   "plan_ended_settings": "Questo piano è terminato, le impostazioni non si possono più modificare.",
+  "plan_draft_generate": "Attiva questo piano prima di generarne gli allenamenti.",
   "plan_ended_generate": "Questo piano è terminato, non si possono più generare allenamenti.",
   "plan_adapt_unavailable": "Questa modifica del piano non è ancora disponibile. Il piano non è cambiato.",
   "plan_move_past": "Questa modifica sposterebbe nel passato allenamenti futuri.",

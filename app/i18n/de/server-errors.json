@@ -192,6 +192,7 @@
   "plan_delete_active": "Nur Entwürfe und Vorlagen lassen sich endgültig löschen. Aktive Pläne bitte abbrechen oder archivieren.",
   "plan_already_active": "Der Plan ist bereits aktiv oder archiviert.",
   "plan_ended_settings": "Dieser Plan ist beendet, seine Einstellungen lassen sich nicht mehr ändern.",
+  "plan_draft_generate": "Aktiviere diesen Plan, bevor du seine Workouts erstellst.",
   "plan_ended_generate": "Dieser Plan ist beendet, dafür lassen sich keine Workouts mehr erstellen.",
   "plan_adapt_unavailable": "Diese Plananpassung ist noch nicht verfügbar. Dein Plan wurde nicht geändert.",
   "plan_move_past": "Durch diese Änderung würden anstehende Workouts in die Vergangenheit rutschen.",

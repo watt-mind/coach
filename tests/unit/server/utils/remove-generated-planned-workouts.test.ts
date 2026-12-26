@@ -8,18 +8,30 @@ import {
 vi.mock('../../../../server/utils/db', () => ({ prisma: {} }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
-const db = { workouts: [] as any[], queue: [] as any[], settings: {} as any, completeLate: '' }
+const db = {
+  workouts: [] as any[],
+  queue: [] as any[],
+  races: [] as string[],
+  settings: {} as any,
+  completeLate: ''
+}
 
-const matches = (w: any, where: any) =>
+const matches = (w: any, where: any): boolean =>
+  (where.AND ?? []).every((part: any) => matches(w, part)) &&
+  !where.externalId?.notIn.includes(w.externalId) &&
   (!where.id || where.id.in.includes(w.id)) &&
   (!where.trainingWeekId || where.trainingWeekId.in.includes(w.trainingWeekId)) &&
   (!where.date || w.date >= where.date.gte) &&
   (!where.managedBy || w.managedBy !== where.managedBy.not) &&
-  (!where.OR || !w.completed) &&
+  (!where.OR ||
+    ('category' in where.OR[0]
+      ? !where.OR[1].category.notIn.includes(w.category)
+      : !w.completed)) &&
   (!where.completionStatus || w.completionStatus !== where.completionStatus.not) &&
   (!where.completedWorkouts || w.completedWorkouts.length === 0)
 
 const tx: any = {
+  event: { findMany: async () => db.races.map((externalId) => ({ externalId })) },
   integration: { findFirst: async () => db.settings && { settings: db.settings } },
   plannedWorkout: {
     findMany: async ({ where }: any) => db.workouts.filter((w) => matches(w, where)),
@@ -50,7 +62,7 @@ const keptIds = () => db.workouts.map((w) => w.id)
 describe('removeGeneratedPlannedWorkouts', () => {
   beforeEach(() => {
     vi.mocked(dispatchTask).mockReset()
-    Object.assign(db, { workouts: [], queue: [], settings: {}, completeLate: '' })
+    Object.assign(db, { workouts: [], queue: [], races: [], settings: {}, completeLate: '' })
   })
 
   it('keeps completed workouts and those of the athlete, without touching their events', async () => {
@@ -75,6 +87,16 @@ describe('removeGeneratedPlannedWorkouts', () => {
         payload: { externalId: '101' }
       })
     ])
+  })
+
+  it('keeps races, known by their category or their event', async () => {
+    db.races = ['102']
+    db.workouts = [workout('1'), workout('2'), workout('3', { category: 'RACE_A' })]
+
+    await remove()
+
+    expect(keptIds()).toEqual(['2', '3'])
+    expect(db.queue.map((item) => item.entityId)).toEqual(['1'])
   })
 
   it('leaves workouts before the given day', async () => {

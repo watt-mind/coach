@@ -47,6 +47,7 @@ vi.mock('../../../server/utils/db', () => ({
     },
 
     report: { findFirst: vi.fn() },
+    syncQueue: { createMany: vi.fn() },
     bodyMeasurementEntry: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     event: { findMany: vi.fn() },
@@ -62,9 +63,9 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/intervals-sync', () => ({
-  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn(),
-  removeReplacedPlannedWorkoutsFromIntervals: vi.fn()
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: vi.fn()
 }))
+vi.mock('../../../server/utils/planned-workout-service', () => ({ processQueuedRemovals: vi.fn() }))
 
 vi.mock('../../../server/utils/repositories/availabilityRepository', () => ({
   availabilityRepository: {
@@ -379,9 +380,10 @@ describe('generateWeeklyPlan task', () => {
         const { availabilityRepository } =
           await import('../../../server/utils/repositories/availabilityRepository')
         // 2026-03-16 is a Monday
-        vi.mocked(availabilityRepository.getFullSchedule).mockResolvedValueOnce([
-          { dayOfWeek: 1, slots: [{ startTime: '18:00', duration: 180 }] }
-        ] as any)
+        const schedule = [{ dayOfWeek: 1, slots: [{ startTime: '18:00', duration: 180 }] }] as any
+        vi.mocked(availabilityRepository.getFullSchedule)
+          .mockResolvedValueOnce(schedule)
+          .mockResolvedValueOnce(schedule)
 
         await run()
 
@@ -1107,6 +1109,126 @@ describe('generateWeeklyPlan task', () => {
         expect(saved).toMatchObject({ workoutCount: 2, totalTSS: 90 })
       })
 
+      const createdDays = () =>
+        (vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any).data.map((w: any) =>
+          w.date.toISOString().slice(0, 10)
+        )
+
+      it('keeps races, by category or event, and adds nothing to their day', async () => {
+        vi.mocked(prisma.event.findMany).mockImplementation((async ({ where }: any) =>
+          where.externalId ? [{ externalId: '9001' }] : []) as any)
+        onCalendar([
+          session('race', '2026-03-16', { externalId: '9000', category: 'RACE_A' }),
+          session('imported-race', '2026-03-17', { externalId: '9001' }),
+          session('ride', '2026-03-19', { externalId: '9002' })
+        ])
+        const { deletes } = await run(() => {})
+
+        expect(['race', 'imported-race', 'ride'].filter(deletes)).toEqual(['ride'])
+        expect(createdDays()).toEqual(['2026-03-18'])
+      })
+
+      it('keeps a session the athlete moved to another day', async () => {
+        const moved = session('moved', '2026-03-17')
+        onCalendar([moved])
+        const { deletes, days } = await run(() => {
+          moved.date = new Date('2026-03-19')
+        })
+
+        expect(deletes('moved')).toBe(false)
+        expect(days).toContainEqual(['2026-03-19', 'moved'])
+      })
+
+      it('fits the new sessions next to one that was completed meanwhile', async () => {
+        const open = session('open', '2026-03-17', { durationSec: 200 * 60 })
+        onCalendar([open])
+        const { saved } = await run(() => {
+          open.completionStatus = 'COMPLETED'
+        })
+
+        expect(saved.planJson.days).toHaveLength(3)
+        expect(saved.totalDuration).toBeLessThanOrEqual(300 * 1.2 * 60)
+        const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
+        const minutes = data.reduce((sum: number, w: any) => sum + w.durationSec / 60, 0)
+        expect(minutes).toBeLessThanOrEqual(160)
+      })
+
+      it('starts around a workout the athlete adds, in the times saved by then', async () => {
+        const { availabilityRepository } =
+          await import('../../../server/utils/repositories/availabilityRepository')
+        const monday = (startTime: string) =>
+          [{ dayOfWeek: 1, slots: [{ startTime, duration: 300 }] }] as any
+        vi.mocked(availabilityRepository.getFullSchedule)
+          .mockResolvedValueOnce(monday('07:00'))
+          .mockResolvedValueOnce(monday('08:00'))
+        const rows: any[] = []
+        onCalendar(rows)
+        await run(() => {
+          rows.push(session('own', '2026-03-16', { managedBy: 'USER', startTime: '08:00' }))
+        })
+
+        const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
+        expect(data[0].startTime).toBe('09:00')
+      })
+
+      it('adds nothing on a day that was closed meanwhile', async () => {
+        const { availabilityRepository } =
+          await import('../../../server/utils/repositories/availabilityRepository')
+        vi.mocked(availabilityRepository.getFullSchedule)
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            { dayOfWeek: 1, slots: [], morning: false, afternoon: false, evening: false }
+          ] as any)
+        const { days } = await run(() => {})
+
+        expect(createdDays()).toEqual(['2026-03-18'])
+        expect(days).toEqual([['2026-03-18', 'Ride']])
+      })
+
+      it('keeps yesterday when it runs past midnight', async () => {
+        vi.setSystemTime(new Date('2026-03-16T23:59:00Z'))
+        onCalendar([session('monday', '2026-03-16'), session('tuesday', '2026-03-17')])
+        const { deletes } = await run(() => vi.setSystemTime(new Date('2026-03-17T00:01:00Z')))
+
+        expect(['monday', 'tuesday'].filter(deletes)).toEqual(['tuesday'])
+        expect(createdDays()).toEqual(['2026-03-18'])
+      })
+
+      it('saves nothing when the last day of the week ends meanwhile', async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.setSystemTime(new Date('2026-03-22T23:59:00Z'))
+        onCalendar([session('sunday', '2026-03-22')])
+        vi.mocked(generateStructuredAnalysis).mockImplementation(async () => {
+          vi.setSystemTime(new Date('2026-03-23T00:01:00Z'))
+          return { days: [day('2026-03-22', 60)], weekSummary: 's', totalTSS: 50 } as any
+        })
+
+        await expect(
+          runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        ).resolves.toMatchObject({ success: false, reason: 'NO_DAYS_LEFT' })
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+        expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      })
+
+      it('counts every recording of a session, also one added meanwhile', async () => {
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        const first = { id: 'a', title: 'Ride', type: 'Run', durationSec: 1800, tss: 30 }
+        const brick = session('brick', '2026-03-16', { completedWorkouts: [first] })
+        onCalendar([brick])
+        vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+          { ...first, date: new Date('2026-03-16T08:00:00Z'), plannedWorkoutId: 'brick' }
+        ] as any)
+        const { saved } = await run(() => {
+          brick.completedWorkouts = [
+            first,
+            { ...first, id: 'b', durationSec: 2700, tss: 45 }
+          ] as any
+        })
+
+        expect(saved.planJson.days[0]).toMatchObject({ durationMinutes: 75, targetTSS: 75 })
+      })
+
       it('counts a session that was recorded meanwhile with its recording', async () => {
         const done = session('done', '2026-03-16')
         onCalendar([done])
@@ -1125,6 +1247,14 @@ describe('generateWeeklyPlan task', () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       const { workoutRepository } =
         await import('../../../server/utils/repositories/workoutRepository')
+      const recorded = {
+        title: 'Recorded',
+        date: new Date('2026-03-16T08:00:00Z'),
+        durationSec: 3600,
+        tss: null,
+        trainingLoad: 80,
+        plannedWorkoutId: 'done'
+      }
       onCalendar([
         {
           id: 'done',
@@ -1133,19 +1263,11 @@ describe('generateWeeklyPlan task', () => {
           type: 'Ride',
           durationSec: 3600,
           tss: 30,
-          completed: true
+          completed: true,
+          completedWorkouts: [recorded]
         }
       ])
-      vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
-        {
-          title: 'Recorded',
-          date: new Date('2026-03-16T08:00:00Z'),
-          durationSec: 3600,
-          tss: null,
-          trainingLoad: 80,
-          plannedWorkoutId: 'done'
-        }
-      ] as any)
+      vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([recorded] as any)
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({
         days: [day('2026-03-18', 60, 20)],
         weekSummary: 's',
@@ -1450,10 +1572,38 @@ describe('generateWeeklyPlan task', () => {
       })
     })
 
+    /** Saved in the same transaction as the delete, so that a crash afterwards loses none. */
+    const queuedRemovals = () =>
+      vi
+        .mocked(prisma.syncQueue.createMany)
+        .mock.calls.flatMap(([args]: any) =>
+          args.data.map((item: any) => [item.entityId, item.payload.externalId])
+        )
+
+    it('loses no removal when the run stops after the save', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { processQueuedRemovals } =
+        await import('../../../server/utils/planned-workout-service')
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        where.managedBy === 'COACH_WATTS' ? [{ id: 'gone', externalId: '101' }] : []) as any)
+      vi.mocked(prisma.$transaction).mockImplementationOnce((async (callback: any) => {
+        await callback(prisma)
+        throw new Error('stopped')
+      }) as any)
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      ).rejects.toThrow('stopped')
+
+      expect(queuedRemovals()).toEqual([['gone', '101']])
+      expect(processQueuedRemovals).not.toHaveBeenCalled()
+    })
+
     it('hands only the workouts it replaced to the Intervals.icu removal', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
-      const { removeReplacedPlannedWorkoutsFromIntervals } =
-        await import('../../../server/utils/intervals-sync')
+      const { processQueuedRemovals } =
+        await import('../../../server/utils/planned-workout-service')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({
         days: compliantDays,
         weekSummary: 's',
@@ -1471,13 +1621,14 @@ describe('generateWeeklyPlan task', () => {
 
       await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
 
-      expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [own[0]])
+      expect(queuedRemovals()).toEqual([['gone', '101']])
+      expect(processQueuedRemovals).toHaveBeenCalledWith(1)
     })
 
     it('removes the event recorded only on the publish target of a replaced workout', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
-      const { removeReplacedPlannedWorkoutsFromIntervals } =
-        await import('../../../server/utils/intervals-sync')
+      const { processQueuedRemovals } =
+        await import('../../../server/utils/planned-workout-service')
       vi.mocked(generateStructuredAnalysis).mockResolvedValue({
         days: compliantDays,
         weekSummary: 's',
@@ -1490,9 +1641,8 @@ describe('generateWeeklyPlan task', () => {
 
       await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
 
-      expect(removeReplacedPlannedWorkoutsFromIntervals).toHaveBeenCalledWith('user-1', [
-        { id: 'gone', externalId: '456' }
-      ])
+      expect(queuedRemovals()).toEqual([['gone', '456']])
+      expect(processQueuedRemovals).toHaveBeenCalledWith(1)
     })
 
     it('retries once with corrective feedback when the generated week exceeds the volume budget', async () => {
@@ -1596,7 +1746,7 @@ describe('generateWeeklyPlan task', () => {
         expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
         expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
         expect(prisma.weeklyTrainingPlan.update).not.toHaveBeenCalled()
-        expect(intervals.removeReplacedPlannedWorkoutsFromIntervals).not.toHaveBeenCalled()
+        expect(prisma.syncQueue.createMany).not.toHaveBeenCalled()
         expect(intervals.autoUploadPlannedWorkoutToIntervalsIfEnabled).not.toHaveBeenCalled()
         expect(refreshStoredFuelingPlans).not.toHaveBeenCalled()
       }
@@ -1863,14 +2013,17 @@ describe('generateWeeklyPlan task', () => {
           plannedWorkoutId: null,
           ...values
         })
+        const recorded = done('Recorded run', '2026-03-17T08:00:00Z', {
+          plannedWorkoutId: 'tuesday'
+        })
         vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
           done('Commute', '2026-03-18T08:00:00Z', { tss: 31 }),
-          done('Recorded run', '2026-03-17T08:00:00Z', { plannedWorkoutId: 'tuesday' }),
+          recorded,
           done('Sunday ride', '2026-03-15T08:00:00Z')
         ] as any)
 
         const { prompt } = await generate([
-          session('tuesday', '2026-03-17', { completedWorkouts: [{ id: 'activity' }] })
+          session('tuesday', '2026-03-17', { completedWorkouts: [recorded] })
         ])
 
         expect(prompt).toContain('tuesday (Run, 50min, 72 TSS) - KEEP THIS.')
@@ -1887,16 +2040,17 @@ describe('generateWeeklyPlan task', () => {
         const { workoutRepository } =
           await import('../../../server/utils/repositories/workoutRepository')
         const done = { date: new Date('2026-03-17T08:00:00Z'), durationSec: 3000 }
+        const recorded = { ...done, title: 'Recorded', tss: 0, plannedWorkoutId: 'tuesday' }
+        const unknown = { ...done, title: 'Unknown', tss: null, plannedWorkoutId: 'monday' }
         vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
-          { ...done, title: 'Recorded', tss: 0, plannedWorkoutId: 'tuesday' },
-          { ...done, title: 'Unknown', tss: null, plannedWorkoutId: 'monday' },
+          recorded,
+          unknown,
           { ...done, title: 'Walk', tss: 0, plannedWorkoutId: null }
         ] as any)
-        const completed = { tss: 80, completedWorkouts: [{ id: 'activity' }] }
 
         const { prompt } = await generate([
-          session('monday', '2026-03-16', completed),
-          session('tuesday', '2026-03-17', completed)
+          session('monday', '2026-03-16', { tss: 80, completedWorkouts: [unknown] }),
+          session('tuesday', '2026-03-17', { tss: 80, completedWorkouts: [recorded] })
         ])
 
         expect(prompt).toContain('tuesday (Run, 50min, 0 TSS) - KEEP THIS.')

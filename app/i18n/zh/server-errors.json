@@ -192,6 +192,7 @@
   "plan_delete_active": "只有草稿或模板可以永久删除。进行中的计划请放弃或归档。",
   "plan_already_active": "该计划已启用或已归档。",
   "plan_ended_settings": "该计划已结束,无法再更改设置。",
+  "plan_draft_generate": "请先激活该计划,再生成训练。",
   "plan_ended_generate": "该计划已结束,无法再生成训练。",
   "plan_adapt_unavailable": "此计划调整尚不可用。你的计划未被更改。",
   "plan_move_past": "此更改会把即将进行的训练移到过去。",

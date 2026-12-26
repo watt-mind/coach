@@ -24,6 +24,7 @@ vi.mock('../../../../../server/utils/db', () => {
         return { count: 1 }
       }
     },
+    event: { findMany: async () => [] },
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {
