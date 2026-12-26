@@ -4,6 +4,7 @@ import { logger } from '@trigger.dev/sdk/v3'
 import {
   completeLinkedPlan,
   findMatchingPlannedWorkoutForWorkout,
+  linkLegsToMultisportPlan,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
 import { normalizeTSS } from '../normalize-tss'
@@ -118,6 +119,23 @@ function splitActivityId(workout: any): string {
 /** Whether Garmin names the workout as the whole of this multisport activity. */
 function isGarminParent(workout: any, activityId: string): boolean {
   return workout.source === 'garmin' && activityId === `garmin:${workout.externalId}`
+}
+
+/**
+ * Whether the parts that arrived cover the whole that Garmin sent. Without a leg there is a gap: at
+ * the start, where none belongs, or one longer than any transition.
+ */
+function coverGarminParent(legs: any[], parent: any): boolean {
+  if (!(parent.durationSec > 0)) return true
+  const startOf = (w: any) => new Date(w.date).getTime() / 1000
+  const start = startOf(parent)
+  const maxGap = Math.max(10 * 60, parent.durationSec * 0.1)
+  let coveredUntil = start
+  for (const [index, leg] of legs.entries()) {
+    if (startOf(leg) - coveredUntil > (index === 0 ? 5 * 60 : maxGap)) return false
+    coveredUntil = Math.max(coveredUntil, startOf(leg) + (leg.durationSec || 0))
+  }
+  return start + parent.durationSec - coveredUntil <= maxGap
 }
 
 /** Parts of one multisport activity (swim, bike, run) are separate workouts, however close. */
@@ -623,11 +641,17 @@ export const deduplicationService = {
     const areSeparated = separationCheck(workouts, workoutsById, logsOfDifferentPlans)
     const areOfSeparateRecordings = this.separateRecordingsCheck(workouts)
     const legs = this.assignFitLegs(workouts)
+    const incomplete = this.findIncompleteGarminActivities(workouts, legs, areSeparated)
     const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(
       workouts,
       legs,
-      areSeparated
+      areSeparated,
+      new Set(incomplete.keys())
     )
+    for (const group of incomplete.values()) {
+      for (const id of group.wholeCopyIds ?? []) processed.add(id)
+      if (group.toDelete.length > 0) groups.push(group)
+    }
     // A copy of the whole file is not a copy of any one leg, so it is never matched below.
     for (const id of wholeCopyIds) processed.add(id)
     const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
@@ -1079,6 +1103,54 @@ export const deduplicationService = {
   },
 
   /**
+   * Garmin activities of several sports whose parts did not all arrive yet. The whole stays visible
+   * and hides the parts, which count again once they cover it (see `legsToShow`). The parts are
+   * whole copies here in the sense that no value of theirs may go to the whole.
+   */
+  findIncompleteGarminActivities(
+    workouts: any[],
+    legByWorkout: Map<string, any>,
+    areSeparated: SeparationCheck
+  ): Map<string, DuplicateGroup> {
+    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
+    const groups = new Map<string, DuplicateGroup>()
+    for (const activityId of findSplitActivities(workouts)) {
+      const parent = workouts.find((w) => isGarminParent(w, activityId))
+      if (!parent) continue
+      const legs = workouts
+        .filter((w) => splitActivityId(w) === activityId)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      if (legs.length < 2 || coverGarminParent(legs, parent)) continue
+
+      const legIds = new Set(legs.map((leg) => leg.id))
+      const members = workouts.filter(
+        (w) =>
+          w !== parent &&
+          legIds.has(legByWorkout.get(w.id)?.id) &&
+          !this.isCopyOfWhole(w, parent, legs)
+      )
+      const primary = findVisiblePrimary(parent, workoutsById)
+      // Merged into one of its parts before, or kept apart by the athlete
+      if (parent.isDuplicate && (!primary || members.includes(primary))) continue
+      if (members.some((w) => areSeparated(parent, w))) continue
+
+      const toDelete = members
+        .filter(
+          (w) => !w.isDuplicate || findVisiblePrimary(w, workoutsById) !== (primary ?? parent)
+        )
+        .map((w) => w.id)
+      groups.set(activityId, {
+        workouts: [parent, ...members],
+        bestWorkoutId: parent.id,
+        toDelete,
+        wholeCopyIds: members.map((w) => w.id),
+        ...(parent.isDuplicate ? { keepWinnerHidden: true } : {})
+      })
+    }
+    return groups
+  },
+
+  /**
    * Finds workouts that cover all legs of a multisport activity at once. `copiesByLeg` attaches them to
    * the first leg, so that they get hidden while the legs stay. `legsToShow` lists, under the same
    * leg, the legs that are hidden behind one of those copies. It has no entry for a file whose legs
@@ -1087,7 +1159,8 @@ export const deduplicationService = {
   findWholeCopies(
     workouts: any[],
     legByWorkout: Map<string, any>,
-    areSeparated: SeparationCheck = () => false
+    areSeparated: SeparationCheck = () => false,
+    incompleteActivities = new Set<string>()
   ) {
     const wholeCopyIds = new Set<string>()
     const copiesByLeg = new Map<string, any[]>()
@@ -1098,6 +1171,7 @@ export const deduplicationService = {
     const allLegIds = new Set(allLegs.map((leg) => leg.id))
 
     for (const activityId of splitActivities) {
+      if (incompleteActivities.has(activityId)) continue
       const legs = allLegs
         .filter((leg) => splitActivityId(leg) === activityId)
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
@@ -1939,6 +2013,11 @@ export const deduplicationService = {
       }
 
       throw error
+    }
+
+    // No single part completes a planned triathlon, but all of them, visible from now on, do.
+    if (group.wholeCopyIds?.length && !isLinked && !autoLinkDisabledAt && !group.keepWinnerHidden) {
+      await linkLegsToMultisportPlan({ ...bestWorkout, plannedWorkoutId: null })
     }
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
