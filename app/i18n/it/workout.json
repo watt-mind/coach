@@ -1104,6 +1104,7 @@
   "template_title_required": "Titolo obbligatorio",
   "template_type": "Tipo",
   "template_category": "Categoria",
+  "template_confirm_drop_structure": "Cambiando sport la struttura attuale dell’allenamento viene rimossa. Continuare?",
   "template_category_placeholder": "es. Soglia, VO2max",
   "template_cancel": "Annulla",
   "template_created": "Modello creato",

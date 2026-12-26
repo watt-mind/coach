@@ -22,7 +22,11 @@ import {
 import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
-import { estimateStrengthExerciseDurationSec, toPositiveInt } from '../../shared/strength-duration'
+import {
+  estimateStrengthBlockDurationSec,
+  estimateStrengthExerciseDurationSec,
+  toPositiveInt
+} from '../../shared/strength-duration'
 import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
@@ -622,7 +626,14 @@ export { isStrengthRoutine }
 /** Blocks hold every set; the flat exercises next to them only have a summary. */
 export function collectStrengthExercises(structuredWorkout: any) {
   if (Array.isArray(structuredWorkout?.blocks) && structuredWorkout.blocks.length > 0) {
-    return structuredWorkout.blocks.flatMap((block: any) => block?.steps || [])
+    return structuredWorkout.blocks.flatMap((block: any) => {
+      const steps: any[] = block?.steps || []
+      // What a block states beyond the time of its sets counts like a timed exercise.
+      const extraSec =
+        estimateStrengthBlockDurationSec(block) -
+        estimateStrengthBlockDurationSec({ steps: block?.steps })
+      return extraSec > 0 ? [...steps, { duration: extraSec }] : steps
+    })
   }
 
   return structuredWorkout?.exercises || []

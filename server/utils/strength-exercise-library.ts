@@ -876,8 +876,10 @@ function formatSetAmount(value: unknown, prescriptionMode: string) {
   if (prescriptionMode === 'reps_per_side') return `${amount}/side reps`
   const unit = PRESCRIPTION_UNITS[prescriptionMode] || 'reps'
   // In repetitions a comma separates a list.
-  const isMeasure = prescriptionMode.startsWith('distance_') && PLAIN_NUMBER.test(amount)
-  return `${isMeasure ? withDecimalPoint(amount) : amount} ${unit}`
+  if (!prescriptionMode.startsWith('distance_')) return `${amount} ${unit}`
+  // "30 m" already has its unit, and a second one would not be read back.
+  if (/\d\s*[a-z]+$/i.test(amount)) return withDecimalPoint(amount)
+  return `${PLAIN_NUMBER.test(amount) ? withDecimalPoint(amount) : amount} ${unit}`
 }
 
 function readExerciseSets(exercise: any) {
@@ -906,12 +908,14 @@ const toOneLine = (value: unknown) =>
     .trim()
 
 /** Lines starting with ">" are read back neither as exercises nor as their sets. */
-function formatBlockHeader(block: any): string {
+function formatBlockHeader(block: any, durationSec = 0): string {
   const group = GROUP_TITLES[block?.type]
   const title = toOneLine(block?.title)
-  const heading = group
+  const name = group
     ? `> ${group}${title && title !== group ? `: ${title}` : ''}`
     : `> Block${title ? `: ${title}` : ''}`
+  const length = durationSec % 60 ? `${durationSec} s` : `${durationSec / 60} min`
+  const heading = durationSec ? `${name} | ${length}` : name
   const notes = toOneLine(block?.notes)
   return notes ? `${heading}\n> ${notes}` : heading
 }
@@ -955,9 +959,13 @@ export function formatStrengthWorkoutText(structuredWorkout: any): string {
   let followsHeading = false
   for (const block of blocks) {
     const exercises = (block?.steps || []).map(formatExerciseText)
-    const hasHeading = Boolean(GROUP_TITLES[block?.type] || toOneLine(block?.notes))
+    // A block without exercises, such as a timed warm-up, is only its heading.
+    const standaloneSec = exercises.length ? 0 : normalizePositiveInt(block?.durationSec) || 0
+    const hasHeading = Boolean(
+      GROUP_TITLES[block?.type] || toOneLine(block?.notes) || standaloneSec
+    )
     if (hasHeading || (followsHeading && exercises.length)) {
-      const header = formatBlockHeader(block)
+      const header = formatBlockHeader(block, standaloneSec)
       if (exercises.length) exercises[0] = `${header}\n${exercises[0]}`
       else exercises.push(header)
     }

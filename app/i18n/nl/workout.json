@@ -1104,6 +1104,7 @@
   "template_title_required": "Titel verplicht",
   "template_type": "Type",
   "template_category": "Categorie",
+  "template_confirm_drop_structure": "Als je de sport wijzigt, wordt de huidige opbouw van de training verwijderd. Doorgaan?",
   "template_category_placeholder": "bijv. Drempel, VO2max",
   "template_cancel": "Annuleren",
   "template_created": "Sjabloon gemaakt",

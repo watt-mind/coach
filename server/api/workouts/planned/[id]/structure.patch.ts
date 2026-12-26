@@ -163,6 +163,11 @@ export default defineEventHandler(async (event) => {
   const isStrengthEdit = Array.isArray(providedExercises) || Array.isArray(providedBlocks)
   // Exercises replace the steps of an older structure, which would otherwise count a second time.
   const { steps: replacedSteps, ...storedStructure } = (workout.structuredWorkout || {}) as any
+  // Blocks and exercises say the same, so a request with one of them replaces the stored other one.
+  if (isStrengthEdit) {
+    delete storedStructure.blocks
+    delete storedStructure.exercises
+  }
   const rawStrengthStructure = isStrengthEdit
     ? {
         ...storedStructure,

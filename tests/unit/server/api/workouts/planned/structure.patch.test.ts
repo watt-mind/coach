@@ -116,6 +116,38 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
   })
 
   it.each([
+    ['exercises', { exercises: [{ name: 'Bench Press', sets: 3, reps: '8' }] }, ['Bench Press']],
+    ['blocks', { blocks: [] }, []]
+  ])('replaces the stored exercises with the sent %s', async (_name, body, names) => {
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'WeightTraining',
+      durationSec: 600,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: {
+        blocks: strengthBlocksPayload,
+        exercises: [{ name: 'Back Squat', sets: 2, reps: '5' }]
+      },
+      user: { ftp: 250 }
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+      workout: { id: 'workout-1', date: new Date() }
+    } as any)
+    vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockResolvedValue({
+      synced: false,
+      sync_status: 'LOCAL_ONLY'
+    })
+
+    await (
+      await getHandler()
+    )({ params: { id: 'workout-1' }, body } as any)
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+    expect(written.structure.exercises.map((exercise: any) => exercise.name)).toEqual(names)
+  })
+
+  it.each([
     ['12345', 1, 'pending'],
     ['12345', 0, 'local'],
     ['adhoc-1', 1, 'local']
