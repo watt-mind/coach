@@ -173,6 +173,22 @@ describe('POST /api/chat/messages for an approval that is already saved (CW-1437
     }
   )
 
+  it('keeps a saved denial that an approval follows', async () => {
+    saved({ type: 'tool-approval-response', approved: false })
+    await send(answer(true))
+
+    expect(updateMany).not.toHaveBeenCalled()
+    expect(saveUserMessage).not.toHaveBeenCalled()
+    expect(createTurnOnce).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userMessageId: 'tool-0',
+        messageMetadata: {
+          toolResponse: [expect.objectContaining({ approved: false })]
+        }
+      })
+    )
+  })
+
   it('takes a changed answer that is sent again under the same message ID', async () => {
     findExistingApproval.mockResolvedValueOnce({
       id: 'tool-1',

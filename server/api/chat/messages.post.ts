@@ -9,6 +9,7 @@ import { chatTurnService } from '../../utils/services/chatTurnService'
 import {
   extractApprovalIdFromToolMessage,
   findExistingApprovalResponseMessage,
+  isDeclinedResponse,
   findTurnForApprovalResponseMessage,
   isUnansweredApprovalResponse,
   resolveApprovalOriginLineageId,
@@ -201,15 +202,24 @@ export default defineEventHandler(async (event) => {
 
       // Nothing was done with the saved answer yet, so this newer one takes its place, also
       // when it comes with the same message ID.
+      // A saved denial is never replaced: it is carried out now.
       if (!isAnswered) {
-        const metadata = {
-          ...((existingApprovalResponse.metadata as Record<string, any> | null) || {}),
-          toolResponse: [await buildApprovalResponse(approvalIdForContinuation)]
+        let metadata = (existingApprovalResponse.metadata as Record<string, any> | null) || {}
+        if (!isDeclinedResponse(metadata, approvalIdForContinuation)) {
+          const response = await buildApprovalResponse(approvalIdForContinuation)
+          metadata = { ...metadata, toolResponse: [response] }
+          await prisma.chatMessage.updateMany({
+            where: {
+              id: existingApprovalResponse.id,
+              turnId: null,
+              // A denial saved in the meantime stays.
+              ...(response.approved
+                ? { metadata: { path: ['toolResponse', '0', 'approved'], equals: true } }
+                : {})
+            },
+            data: { metadata }
+          })
         }
-        await prisma.chatMessage.updateMany({
-          where: { id: existingApprovalResponse.id, turnId: null },
-          data: { metadata }
-        })
         persistedMessage = {
           id: existingApprovalResponse.id,
           roomId,
