@@ -43,6 +43,17 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
     vi.mocked(wellnessRepository.getByDate).mockResolvedValue({ rawJson: imported } as any)
   })
 
+  it('keeps the wellness revision when only fitness load arrives', async () => {
+    await IntervalsService.ingestWebhookWellnessRecords('user-1', [{ ...imported, ctl: 45 }], {
+      mode: 'fitness'
+    })
+    const [, , create, update] = vi.mocked(wellnessRepository.upsert).mock.calls[0]!
+    for (const patch of [create, update]) {
+      expect(patch.ctl).toBe(45)
+      expect(patch.rawJson).not.toHaveProperty('updated')
+    }
+  })
+
   it('does not import a day again when only its nutrition changed', async () => {
     await ingest({
       ...imported,

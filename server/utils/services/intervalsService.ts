@@ -548,7 +548,6 @@ async function upsertIntervalsFitnessSnapshot(
   const rawJsonPatch: Record<string, any> = {
     id: record.id
   }
-  if (record.updated !== undefined) rawJsonPatch.updated = record.updated
   if (record.sportInfo !== undefined) rawJsonPatch.sportInfo = record.sportInfo
   if (record.atlLoad !== undefined) rawJsonPatch.atlLoad = record.atlLoad
   if (record.ctlLoad !== undefined) rawJsonPatch.ctlLoad = record.ctlLoad
