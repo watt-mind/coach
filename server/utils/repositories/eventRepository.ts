@@ -208,16 +208,20 @@ export const eventRepository = {
   /**
    * Upsert an external event (from Intervals/Strava). An unpublished edit of the athlete stays, and
    * an import without news leaves the event untouched, so that `updatedAt` only tells of changes.
+   * With `seen`, the version from before the import's data was read, nothing is written to an event
+   * that was saved, created or deleted here since.
    */
   async upsertExternal(
     userId: string,
     source: string,
     externalId: string,
     data: any,
-    tx: Prisma.TransactionClient = prisma
+    tx: Prisma.TransactionClient = prisma,
+    seen?: { updatedAt: number | undefined }
   ) {
     const where = { userId_source_externalId: { userId, source, externalId } }
     const existing = await tx.event.findUnique({ where })
+    if (seen && existing?.updatedAt.getTime() !== seen.updatedAt) return existing
     if (!existing) {
       return tx.event.upsert({
         where,
