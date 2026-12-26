@@ -205,6 +205,43 @@ describe('custom chart', () => {
     ])
   })
 
+  it('keeps the recovery events of the period on screen when older ones arrive late', async () => {
+    const answers: Array<(items: unknown[]) => void> = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) =>
+        url === '/api/recovery-context'
+          ? new Promise((resolve) => answers.push(resolve))
+          : Promise.resolve({ labels: ['Mon'], datasets: [{ label: 'HRV', data: [50] }] })
+      )
+    )
+    const config = (month: string) => ({
+      type: 'line',
+      source: 'wellness',
+      scope: { target: 'self' },
+      timeRange: {
+        type: 'fixed',
+        startDate: `2026-${month}-01T00:00:00.000Z`,
+        endDate: `2026-${month}-28T23:59:59.999Z`
+      },
+      availableOverlays: [{ id: 'events', label: 'Context events', type: 'wellnessEvents' }],
+      defaultOverlays: ['events']
+    })
+    const event = (month: string) => ({ kind: 'wellness', startAt: `2026-${month}-05` })
+    const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('01') } })
+    await flushPromises()
+    await wrapper.setProps({ config: config('02') })
+    await flushPromises()
+    answers[1]!([event('02')])
+    await flushPromises()
+    answers[0]!([event('01')])
+    await flushPromises()
+
+    const events = wrapper.findComponent({ name: 'ChartRenderer' }).props('wellnessEvents')
+    expect(events).toHaveLength(1)
+    expect(events![0]!.startAt).toContain('2026-02-05')
+  })
+
   it('returns to the first period while another one is loading', async () => {
     const answers: Array<(points: number[]) => void> = []
     vi.stubGlobal(

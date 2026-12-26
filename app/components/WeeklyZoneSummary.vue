@@ -210,6 +210,10 @@
         }
       })
 
+      // A channel of zero samples gives zones without any time in them
+      hasHrData &&= hrZoneTimes.some((duration) => duration > 0)
+      hasPowerData &&= powerZoneTimes.some((duration) => duration > 0)
+
       // Auto-select zone type: respect preference
       if (hasHrData || hasPowerData) {
         zoneType.value = getPreferredMetric(props.userZones, {
