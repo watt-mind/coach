@@ -17,6 +17,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: { findUnique: vi.fn() },
     goal: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
     event: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
