@@ -216,7 +216,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: models.map((model) => {
         return {
@@ -242,7 +246,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: models.map((model) => {
         return {
@@ -268,7 +276,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: tools.map((tool) => {
         return {
@@ -292,7 +304,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: models.map((model) => ({
         label: model,
@@ -314,7 +330,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: operations.map((op) => ({
         label: op.replace(/_/g, ' '),
@@ -336,7 +356,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: operations.map((op) => ({
         label: op.replace(/_/g, ' '),
@@ -358,7 +382,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: operations.map((op) => ({
         label: op.replace(/_/g, ' '),
@@ -379,7 +407,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: [
         {
@@ -405,7 +437,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: [
         {
@@ -431,7 +467,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: [
         {

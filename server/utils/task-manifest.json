@@ -165,6 +165,22 @@
     }
   },
   {
+    "id": "proactive-alerts-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "25 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
+    "id": "weekly-summary-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "20 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "adapt-training-plan",
     "maxDuration": 1200,
     "queue": {

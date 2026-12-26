@@ -91,7 +91,11 @@
 
     return {
       labels: dates.map((d: any) =>
-        new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: types.map((type: any) => {
         return {

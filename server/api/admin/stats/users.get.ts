@@ -55,14 +55,12 @@ export default defineEventHandler(async (event) => {
 
   // 3. User Activity / Churn
   // Active in last 30 days (logged a workout)
-  const activeUsersCount = await prisma.workout
-    .groupBy({
-      by: ['userId'],
-      where: {
-        date: { gte: thirtyDaysAgo }
-      }
-    })
-    .then((res) => res.length)
+  const activeUsersCountRaw = await prisma.$queryRaw<{ count: bigint }[]>`
+    SELECT COUNT(DISTINCT "userId")::bigint as count
+    FROM "Workout"
+    WHERE "date" >= ${thirtyDaysAgo}
+  `
+  const activeUsersCount = Number(activeUsersCountRaw[0]?.count || 0)
 
   const totalUsers = await prisma.user.count()
   const inactiveUsers = totalUsers - activeUsersCount

@@ -28,7 +28,7 @@
     >
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 lg:justify-start">
         <span class="whitespace-nowrap text-muted"
-          >© {{ new Date().getFullYear() }} Coach Watts</span
+          >© {{ new Date().getUTCFullYear() }} Coach Watts</span
         >
         <LanguageSwitcher class="ring ring-accented" />
       </div>

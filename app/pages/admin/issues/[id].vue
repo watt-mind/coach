@@ -17,10 +17,14 @@
   const toast = useToast()
   const supportActionLoading = ref<'deactivate' | 'reactivate' | 'delete' | null>(null)
 
-  const { data: report, refresh: refreshReport } = await useFetch(
-    () => `/api/admin/issues/${id.value}`,
-    { key: () => `admin-issue-${id.value}` }
-  )
+  const {
+    data: report,
+    pending: reportPending,
+    error: reportError,
+    refresh: refreshReport
+  } = await useFetch(() => `/api/admin/issues/${id.value}`, {
+    key: () => `admin-issue-${id.value}`
+  })
   const { data: comments, refresh: refreshComments } = await useFetch(
     () => `/api/admin/issues/${id.value}/comments`,
     { key: () => `admin-issue-comments-${id.value}` }
@@ -582,7 +586,18 @@
 
     <template #body>
       <div class="w-full p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div v-if="reportPending" class="flex items-center justify-center p-12">
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+        </div>
+        <div v-else-if="reportError || !report" class="p-12 text-center space-y-4">
+          <UIcon name="i-ph-warning-circle-bold" class="h-12 w-12 text-red-500 mx-auto" />
+          <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Issue not found</h2>
+          <p class="text-sm text-gray-500">
+            {{ reportError?.statusMessage || 'This issue could not be loaded.' }}
+          </p>
+          <UButton to="/admin/issues" color="neutral" variant="outline">Back to Issues</UButton>
+        </div>
+        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           <!-- Main Content (2/3) -->
           <div class="lg:col-span-2 space-y-6">
             <!-- Issue Title Section -->
@@ -1194,19 +1209,19 @@
                   <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
                     <p class="text-[9px] font-black text-gray-400 uppercase">Workouts</p>
                     <p class="text-xs font-bold">
-                      {{ (report?.user as any)._count?.workouts || 0 }}
+                      {{ (report?.user as any)?._count?.workouts || 0 }}
                     </p>
                   </div>
                   <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
                     <p class="text-[9px] font-black text-gray-400 uppercase">Planned</p>
                     <p class="text-xs font-bold">
-                      {{ (report?.user as any)._count?.plannedWorkouts || 0 }}
+                      {{ (report?.user as any)?._count?.plannedWorkouts || 0 }}
                     </p>
                   </div>
                   <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
                     <p class="text-[9px] font-black text-gray-400 uppercase">Wellness</p>
                     <p class="text-xs font-bold">
-                      {{ (report?.user as any)._count?.wellness || 0 }}
+                      {{ (report?.user as any)?._count?.wellness || 0 }}
                     </p>
                   </div>
                 </div>
@@ -1220,7 +1235,7 @@
                       >Total LLM Cost</span
                     >
                     <span class="text-sm font-black text-primary-700 dark:text-primary-300">
-                      ${{ (report?.user as any).totalLlmCost?.toFixed(4) || '0.0000' }}
+                      ${{ (report?.user as any)?.totalLlmCost?.toFixed(4) || '0.0000' }}
                     </span>
                   </div>
                 </div>

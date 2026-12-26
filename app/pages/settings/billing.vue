@@ -1,10 +1,12 @@
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { PLAN_LIMITS } from '~/utils/plan-limits'
   import type { SubscriptionStatus, SubscriptionTier } from '@prisma/client'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
 
   const { t } = useTranslate('settings')
+  const { t: tPricing } = useTranslate('pricing')
   const { formatDate } = useFormat()
   const coachingStore = useCoachingStore()
   const isCoachingMode = computed(() => coachingStore.isCoachingMode)
@@ -278,7 +280,9 @@
 
   const entitlements = computed(() => userStore.entitlements)
 
-  /** `true` shows a check mark, `false` reads as "No". */
+  const yesOrNo = (included?: boolean | null) =>
+    t.value(included ? 'billing_feature_yes' : 'billing_feature_no')
+
   const planContents = computed(() => {
     const plan = entitlements.value
     return [
@@ -302,12 +306,12 @@
             : t.value('billing_feature_standard')
       },
       {
-        label: t.value('billing_entitlements_priority'),
-        value: Boolean(plan?.priorityProcessing)
+        label: t.value('automation_weekly_label'),
+        value: yesOrNo(plan && plan.tier !== 'FREE')
       },
       {
-        label: t.value('billing_entitlements_proactive_ai'),
-        value: Boolean(plan?.proactivity)
+        label: t.value('automation_proactive_label'),
+        value: yesOrNo(plan?.proactivity)
       }
     ]
   })
@@ -349,17 +353,21 @@
           pro: t.value('billing_compare_row_analysis_pro')
         },
         {
-          feature: t.value('billing_compare_row_planning_feature'),
-          free: t.value('billing_compare_row_planning_free'),
-          supporter: t.value('billing_compare_row_planning_supporter'),
-          pro: t.value('billing_compare_row_planning_pro')
+          feature: t.value('automation_weekly_label'),
+          free: yesOrNo(false),
+          supporter: yesOrNo(true),
+          pro: yesOrNo(true)
         },
         {
-          feature: t.value('billing_compare_row_insights_feature'),
-          free: t.value('billing_compare_row_insights_free'),
-          supporter: t.value('billing_compare_row_insights_supporter'),
-          pro: t.value('billing_compare_row_insights_pro')
-        }
+          feature: t.value('automation_proactive_label'),
+          free: yesOrNo(false),
+          supporter: yesOrNo(false),
+          pro: yesOrNo(true)
+        },
+        ...(['chat', 'weekly_plan_generation'] as const).map((operation) => ({
+          feature: tPricing.value(`limits.${operation}`),
+          ...PLAN_LIMITS[operation]
+        }))
       ] as const
   )
 
@@ -659,7 +667,10 @@
               />
             </div>
 
-            <div class="grid gap-2 sm:grid-cols-3">
+            <div
+              class="grid gap-2"
+              :class="entitlements?.proactivity ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
+            >
               <div class="rounded-lg bg-muted p-3">
                 <div class="text-xs text-success">
                   {{ t('billing_success_card_automations') }}
@@ -676,12 +687,12 @@
                   {{ t('billing_success_card_models_desc') }}
                 </div>
               </div>
-              <div class="rounded-lg bg-muted p-3">
+              <div v-if="entitlements?.proactivity" class="rounded-lg bg-muted p-3">
                 <div class="text-xs text-success">
-                  {{ t('billing_success_card_proactive') }}
+                  {{ t('automation_proactive_label') }}
                 </div>
                 <div class="text-sm font-semibold">
-                  {{ t('billing_success_card_proactive_desc') }}
+                  {{ t('billing_success_card_alerts_desc') }}
                 </div>
               </div>
             </div>
@@ -1037,11 +1048,7 @@
               >
                 <dt class="text-sm">{{ row.label }}</dt>
                 <dd class="text-right text-sm font-medium text-highlighted">
-                  <template v-if="row.value === true">
-                    <UIcon name="i-ph-check-bold" class="size-4 align-middle text-success" />
-                    <span class="sr-only">{{ t('billing_feature_yes') }}</span>
-                  </template>
-                  <template v-else>{{ row.value || t('billing_feature_no') }}</template>
+                  {{ row.value }}
                 </dd>
               </div>
             </dl>

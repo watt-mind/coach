@@ -72,7 +72,15 @@ export default defineEventHandler(async (event) => {
   const userId = await getEffectiveUserId(event)
   const body = await readBody(event)
 
-  const validatedData = createAppSchema.parse(body)
+  const parsed = createAppSchema.safeParse(body)
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: parsed.error.issues[0]?.message || 'Invalid application input',
+      data: parsed.error.flatten()
+    })
+  }
+  const validatedData = parsed.data
   if (validatedData.homepageUrl && !isSafeLinkUrl(validatedData.homepageUrl)) {
     throw createError({
       statusCode: 400,

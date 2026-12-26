@@ -90,18 +90,16 @@
   })
 
   const activeSubscribersCount = computed(() => {
-    const active = stats.value?.statusCounts.find((s: any) => s.subscriptionStatus === 'ACTIVE')
-    return active ? active._count.id : 0
+    if (!stats.value?.activeTierCounts) return 0
+    return stats.value.activeTierCounts.reduce((sum: number, t: any) => sum + t._count.id, 0)
   })
 
-  const sortedUsers = computed(() => {
-    if (!stats.value?.recentPremiumUsers) return []
-    return [...stats.value.recentPremiumUsers].sort((a: any, b: any) => {
-      const dateA = a.subscriptionStartedAt ? new Date(a.subscriptionStartedAt).getTime() : 0
-      const dateB = b.subscriptionStartedAt ? new Date(b.subscriptionStartedAt).getTime() : 0
-      return dateB - dateA
-    })
+  const totalPremiumUsersCount = computed(() => {
+    if (!stats.value?.tierCounts) return 0
+    return stats.value.tierCounts.reduce((sum: number, t: any) => sum + t._count.id, 0)
   })
+
+  const recentPremiumUsers = computed(() => stats.value?.recentPremiumUsers || [])
 
   const impersonating = ref<string | null>(null)
   const toast = useToast()
@@ -195,10 +193,10 @@
             <UCard>
               <div class="text-center">
                 <div class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                  Recent Premium Users
+                  Total Premium Users
                 </div>
                 <div class="text-3xl font-bold text-purple-600 dark:text-purple-400">
-                  {{ stats?.recentPremiumUsers.length }}
+                  {{ totalPremiumUsersCount }}
                 </div>
               </div>
             </UCard>
@@ -250,7 +248,7 @@
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                   <tr
-                    v-for="user in sortedUsers"
+                    v-for="user in recentPremiumUsers"
                     :key="user.id"
                     class="hover:bg-gray-50 dark:hover:bg-gray-800/50"
                   >

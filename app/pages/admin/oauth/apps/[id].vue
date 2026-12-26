@@ -7,9 +7,20 @@
   const route = useRoute()
   const { formatDate, formatDateTime } = useFormat()
   const appId = computed(() => String(route.params.id || ''))
+  const page = ref(1)
+  const limit = 50
+
+  watch(appId, () => {
+    page.value = 1
+  })
 
   const { data, pending, error } = await useFetch(() => `/api/admin/oauth/apps/${appId.value}`, {
-    key: () => `admin-oauth-app-${appId.value}`
+    key: () => `admin-oauth-app-${appId.value}-${page.value}`,
+    query: {
+      page,
+      limit
+    },
+    watch: [page]
   })
 
   useHead({
@@ -150,9 +161,7 @@
                 <div class="text-4xl font-bold text-blue-500">
                   {{ data.app._count.tokens }}
                 </div>
-                <div class="text-sm text-gray-500 uppercase tracking-wider mt-1">
-                  Total Active Tokens
-                </div>
+                <div class="text-sm text-gray-500 uppercase tracking-wider mt-1">Total Tokens</div>
               </div>
             </div>
           </UCard>
@@ -163,7 +172,9 @@
           <template #header>
             <div class="flex items-center justify-between">
               <h3 class="font-semibold">Authorized Users</h3>
-              <UBadge color="neutral" variant="soft">{{ data.users.length }} users</UBadge>
+              <UBadge color="neutral" variant="soft"
+                >{{ data.pagination?.total ?? data.users.length }} users</UBadge
+              >
             </div>
           </template>
 
@@ -236,6 +247,20 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          <div
+            v-if="data.pagination && data.pagination.totalPages > 1"
+            class="mt-4 flex items-center justify-between border-t border-gray-200 pt-4 dark:border-gray-700"
+          >
+            <p class="text-sm text-gray-500">
+              Page {{ data.pagination.page }} of {{ data.pagination.totalPages }}
+            </p>
+            <UPagination
+              v-model:page="page"
+              :total="data.pagination.total"
+              :items-per-page="data.pagination.limit"
+            />
           </div>
         </UCard>
       </div>

@@ -64,7 +64,7 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Alertes et plans de course",
+      "description": "Analyses approfondies, limites maximales",
       "feature_1": "Jusqu’à 20 suggestions par jour",
       "feature_2": "Tout ce que contient Supporter",
       "feature_3": "Alertes quand vous risquez d’en faire trop",
@@ -100,7 +100,7 @@
   "limits": {
     "title": "Limites de chaque forfait",
     "activity_recommendation": "Suggestions par jour",
-    "chat": "Messages de chat par 4 heures",
+    "chat": "Messages au coach par 4 heures",
     "workout_analysis": "Analyses de séances par semaine",
     "generate_structured_workout": "Séances générées par semaine",
     "weekly_plan_generation": "Plans hebdomadaires générés par semaine",

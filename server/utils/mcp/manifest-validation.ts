@@ -87,6 +87,7 @@ export function sampleRegistryToolNames(): string[] {
     aiAutoAnalyzeReadiness: false,
     aiRequireToolApproval: false,
     aiProactivityEnabled: false,
+    aiWeeklySummaryEnabled: false,
     aiConversationalEngagement: true,
     aiMemoryEnabled: true,
     aiContext: null,

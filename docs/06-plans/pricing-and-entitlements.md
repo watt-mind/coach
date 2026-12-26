@@ -14,14 +14,15 @@ This document defines the subscription tiers, entitlements, and technical implem
 
 ## 3. Entitlements Matrix
 
-| Feature             | Free               | Supporter             | Pro                   |
-| :------------------ | :----------------- | :-------------------- | :-------------------- |
-| Data History        | Unlimited          | Unlimited             | Unlimited             |
-| Sync Mode           | Manual             | Automatic             | Automatic             |
-| Workout Analysis    | On-Demand (Manual) | Automatic (Always-On) | Automatic (Always-On) |
-| AI Engine           | Standard (Fast)    | Standard (Fast)       | Deep Reasoning        |
-| Priority Processing | No                 | Yes                   | Yes                   |
-| Proactivity         | No                 | No                    | Yes                   |
+| Feature                    | Free               | Supporter             | Pro                   |
+| :------------------------- | :----------------- | :-------------------- | :-------------------- |
+| Data History               | Unlimited          | Unlimited             | Unlimited             |
+| Sync Mode                  | Manual             | Automatic             | Automatic             |
+| Workout Analysis           | On-Demand (Manual) | Automatic (Always-On) | Automatic (Always-On) |
+| AI Engine                  | Standard (Fast)    | Standard (Fast)       | Deep Reasoning        |
+| Priority Processing        | No                 | Not built             | Not built             |
+| Weekly summary             | No                 | Yes                   | Yes                   |
+| Proactivity (coach alerts) | No                 | No                    | Yes                   |
 
 ## 4. Technical Entitlement Object
 
@@ -60,7 +61,8 @@ These IDs must be configured in the `.env` file.
 ### 6.1 Feature Gating (The "Lock")
 
 - **Deep Analysis:** When a Free/Supporter user views a workout, the "Deep Analysis" tab or section should be visible but blurred or locked with a "Pro Feature" badge. Clicking it opens the Upgrade Modal.
-- **Proactivity:** Free/Supporter users do not see unsolicited messages. A setting toggle for "Proactive AI Tips" should be disabled (grayed out) with a Pro badge in the Settings page.
+- **Proactivity (coach alerts):** only Pro gets them (`trigger/proactive-alerts.ts`). For other tiers the switch on the AI settings page is disabled and shows a Pro badge.
+- **Weekly summary:** Supporter and Pro (`trigger/weekly-summary.ts`).
 
 ### 6.2 Sync Status
 
@@ -273,4 +275,4 @@ Do not set `subscriptionTier: PRO` with `subscriptionStatus: ACTIVE` manually â€
 - [ ] **Sync:** Update `ingest` triggers to check `entitlements.autoSync`.
 - [ ] **Analysis:** Update `analyze` triggers to check `entitlements.autoAnalysis` and `entitlements.aiModel`.
 - [ ] **Chat:** Update chat logic to check `entitlements.aiModel` (Flash vs Pro).
-- [ ] **Proactivity:** Implement "Proactive" check in scheduled jobs.
+- [x] **Proactivity:** Check the tier in the scheduled jobs.

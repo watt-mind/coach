@@ -14,6 +14,13 @@
       ? route.query.userId
       : undefined
   )
+  watch(
+    userIdFilter,
+    () => {
+      page.value = 1
+    },
+    { flush: 'sync' }
+  )
   const { data, error, refresh, status } = await useFetch('/api/admin/emails', {
     query: { page, limit, userId: userIdFilter },
     watch: [page, userIdFilter]
@@ -30,10 +37,29 @@
 
   const selectedEmail = ref<any>(null)
   const isPreviewOpen = ref(false)
+  const isPreviewLoading = ref(false)
+  const previewError = ref<string | null>(null)
 
-  const openPreview = (email: any) => {
+  const openPreview = async (email: any) => {
     selectedEmail.value = email
+    previewError.value = null
     isPreviewOpen.value = true
+    isPreviewLoading.value = true
+
+    try {
+      const detail = await $fetch<any>(`/api/admin/emails/${email.id}`)
+      if (selectedEmail.value?.id === email.id) {
+        selectedEmail.value = detail
+      }
+    } catch (err: any) {
+      if (selectedEmail.value?.id === email.id) {
+        previewError.value = err.data?.message || err.message || 'Failed to load email body'
+      }
+    } finally {
+      if (selectedEmail.value?.id === email.id) {
+        isPreviewLoading.value = false
+      }
+    }
   }
 
   const isSending = ref(false)
@@ -304,7 +330,20 @@
             <div
               class="bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden"
             >
+              <div
+                v-if="isPreviewLoading"
+                class="h-[500px] flex items-center justify-center text-sm text-gray-500"
+              >
+                Loading email preview...
+              </div>
+              <div
+                v-else-if="previewError"
+                class="h-[500px] flex items-center justify-center text-sm text-error"
+              >
+                {{ previewError }}
+              </div>
               <iframe
+                v-else
                 sandbox="allow-popups allow-popups-to-escape-sandbox"
                 :srcdoc="selectedEmail.htmlBody || ''"
                 title="Email preview"

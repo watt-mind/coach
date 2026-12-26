@@ -64,10 +64,10 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Figyelmeztetések és versenyterv",
+      "description": "Alaposabb elemzés, legmagasabb keretek",
       "feature_1": "Naponta legfeljebb 20 javaslat",
       "feature_2": "Minden, ami a Supporterben van",
-      "feature_3": "Jelez túlterhelésnél",
+      "feature_3": "Figyelmeztet túlterhelésnél",
       "feature_4": "Részletes edzéselemzés"
     },
     "supporter": {
