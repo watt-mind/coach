@@ -41,13 +41,14 @@
           <span class="block text-xs text-muted">{{ t('tab_carbs') }}</span>
         </component>
 
-        <div v-if="!isLocked" class="-mt-1 flex shrink-0">
+        <div v-if="!isLocked" class="-mt-1 flex shrink-0 max-sm:-mt-3 max-sm:-me-2">
           <UButton
             :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
             icon="i-ph-plus-bold"
             variant="ghost"
             color="neutral"
             size="sm"
+            class="max-sm:size-11 max-sm:justify-center"
             @click="emit('add', { type, meals })"
           />
           <UButton
@@ -57,6 +58,7 @@
             variant="ghost"
             color="neutral"
             size="sm"
+            class="max-sm:size-11 max-sm:justify-center"
             @click="emit('addAi', { type, meals })"
           />
         </div>
@@ -124,7 +126,7 @@
           >
             <span class="min-w-0">
               <span class="line-clamp-2 text-sm font-medium text-default">
-                {{ item.name || item.product_name }}
+                {{ itemName(item) }}
               </span>
               <span class="block text-xs tabular-nums text-muted">{{ itemDetails(item) }}</span>
             </span>
@@ -437,10 +439,20 @@
     return formatTime(date)
   }
 
+  /** Quick-added water is stored under its English name. */
+  function itemName(item: any) {
+    if (item.entryType === 'HYDRATION' && item.name === 'Water') {
+      return t.value('history_table_water')
+    }
+    return item.name || item.product_name
+  }
+
   function itemDetails(item: any) {
     const unit = item.unit || 'g'
     const amount = !item.amount
-      ? ''
+      ? item.entryType === 'HYDRATION' && item.water_ml
+        ? `${item.water_ml} ml`
+        : ''
       : /^servings?$/i.test(unit)
         ? t.value('servings', { count: Number(item.amount) })
         : `${item.amount} ${unit}`

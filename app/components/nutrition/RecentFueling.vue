@@ -21,7 +21,13 @@
         class="size-5 shrink-0 text-dimmed"
       />
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium text-highlighted">{{ item.name }}</p>
+        <p class="truncate text-sm font-medium text-highlighted">
+          {{
+            item.entryType === 'HYDRATION' && item.name === 'Water'
+              ? t('history_table_water')
+              : item.name
+          }}
+        </p>
         <p class="text-xs text-muted">{{ formatRelative(new Date(item.loggedAt)) }}</p>
       </div>
       <div class="text-right">

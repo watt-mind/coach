@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "BMR kiszámítva",
   "nutrition_toast_missing_data_desc": "Ellenőrizd, hogy az Alapbeállításokban meg van-e adva a testsúlyod, a magasságod, a születési dátumod és a nemed.",
   "nutrition_toast_missing_data_title": "Hiányzó profiladatok",
+  "nutrition_toast_quick_add_range": "Minden kulacsméretnek 50 és 2000 ml között kell lennie.",
   "nutrition_toast_save_failed_title": "Nem sikerült menteni a táplálkozási beállításokat",
   "nutrition_toast_saved_desc": "A táplálkozási beállításaid frissültek.",
   "nutrition_toast_saved_title": "Táplálkozási beállítások mentve",

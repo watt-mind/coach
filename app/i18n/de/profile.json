@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "BMR berechnet",
   "nutrition_toast_missing_data_desc": "Bitte stelle sicher, dass Gewicht, Körpergröße, Geburtsdatum und Geschlecht in den Grundeinstellungen festgelegt sind.",
   "nutrition_toast_missing_data_title": "Fehlende Profildaten",
+  "nutrition_toast_quick_add_range": "Jede Flaschengröße muss zwischen 50 und 2000 ml liegen.",
   "nutrition_toast_save_failed_title": "Speichern der Ernährungseinstellungen fehlgeschlagen",
   "nutrition_toast_saved_desc": "Deine Ernährungseinstellungen wurden aktualisiert.",
   "nutrition_toast_saved_title": "Ernährungseinstellungen gespeichert",

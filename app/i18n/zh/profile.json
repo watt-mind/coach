@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "基础代谢率计算",
   "nutrition_toast_missing_data_desc": "请确保在基本设置中设置体重、身高、出生日期和性别。",
   "nutrition_toast_missing_data_title": "缺少个人资料数据",
+  "nutrition_toast_quick_add_range": "每个水瓶容量必须在 50 到 2000 毫升之间。",
   "nutrition_toast_save_failed_title": "营养设置保存失败",
   "nutrition_toast_saved_desc": "你的营养设置已更新。",
   "nutrition_toast_saved_title": "营养设置已保存",

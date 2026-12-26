@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "BMR calculated",
   "nutrition_toast_missing_data_desc": "Please ensure weight, height, date of birth, and sex are set in Basic Settings.",
   "nutrition_toast_missing_data_title": "Missing profile data",
+  "nutrition_toast_quick_add_range": "Each bottle size must be between 50 and 2000 ml.",
   "nutrition_toast_save_failed_title": "Failed to save nutrition settings",
   "nutrition_toast_saved_desc": "Your nutrition settings have been updated.",
   "nutrition_toast_saved_title": "Nutrition settings saved",
