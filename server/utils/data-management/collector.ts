@@ -220,6 +220,23 @@ export class UserUniverseCollector {
       ),
       // The token is what opens the link.
       shareTokens: shareTokens.map(({ token, ...share }: Record<string, unknown>) => share),
+      // Tickets and contact form messages, as the athlete sees them: without the staff's triage
+      // data and internal notes.
+      bugReports: await this.prisma.bugReport.findMany({
+        where: { userId: this.userId },
+        omit: { metadata: true },
+        include: {
+          comments: {
+            where: { type: 'MESSAGE' },
+            select: { id: true, content: true, isAdmin: true, createdAt: true, updatedAt: true },
+            orderBy: { createdAt: 'asc' }
+          }
+        }
+      }),
+      supportMessages: await this.prisma.supportMessage.findMany({
+        where: { userId: this.userId },
+        omit: { autotaskTicketId: true, autotaskTicketNumber: true }
+      }),
       notifications: this.rows('userNotification'),
       syncQueue: this.rows('syncQueue', DOCUMENT_BATCH_SIZE),
       auditLogs: this.rows('auditLog')
