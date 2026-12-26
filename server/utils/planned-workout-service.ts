@@ -419,7 +419,13 @@ export async function markMovedPlannedWorkouts(
   const published = workouts.filter((w) => isIntervalsEventId(w.externalId))
   const publishedIds = published.map((w) => w.id)
   if (publishedIds.length === 0) return []
+  // A shifted plan moves many workouts, few of which are races.
+  const races = await tx.event.findMany({
+    where: { userId, source: 'intervals', externalId: { in: published.map((w) => w.externalId) } },
+    select: { externalId: true }
+  })
   for (const { externalId, date } of published) {
+    if (!races.some((race) => race.externalId === externalId)) continue
     await updateRaceOfWorkout(tx, userId, externalId, { date })
   }
 

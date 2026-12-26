@@ -108,6 +108,22 @@ describe('races in AI contexts', () => {
   })
 })
 
+describe('events of more than three weeks', () => {
+  const date = new Date('2026-05-01')
+  const load = (event: object) =>
+    loadEventDays({ event: { findMany: async () => [event] } } as any, 'user', date, date)
+
+  it.each([
+    ['a holiday without a priority', '2026-05-22', null, 0],
+    ['a stage race of 21 days', '2026-05-21', null, 21],
+    ['a long race with a priority', '2026-05-30', 'A', 30]
+  ])('keep training out of %s only when it is a race', async (_name, end, priority, days) => {
+    const event = { date, endDate: new Date(end), priority }
+    expect((await load(event)).size).toBe(days)
+    expect(multiDayEventGuidance([event]) === '').toBe(days === 0)
+  })
+})
+
 describe('calendar days between', () => {
   it('counts calendar days whatever the time of day or a clock change', () => {
     expect(calendarDaysBetween('2026-09-26', '2026-09-27T12:00:00Z')).toBe(1)

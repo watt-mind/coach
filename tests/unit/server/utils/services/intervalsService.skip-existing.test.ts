@@ -246,6 +246,23 @@ describe('calendar reconciliation with skipExisting', () => {
     }
   )
 
+  it('stops asking about missing races when Intervals.icu does not answer', async () => {
+    const ids = Array.from({ length: 10 }, (_, index) => ({ externalId: String(200 + index) }))
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany)
+      .mockResolvedValueOnce(ids as any)
+      .mockResolvedValue([])
+    vi.mocked(prisma.syncQueue.findMany).mockResolvedValue([])
+    vi.mocked(fetchIntervalsEvent).mockRejectedValue(new Error('Intervals API error: 503'))
+
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+
+    expect(fetchIntervalsEvent).toHaveBeenCalledTimes(3)
+    expect(prisma.event.deleteMany).not.toHaveBeenCalled()
+  })
+
   it.each([
     { skipExisting: true, withNew: true },
     { skipExisting: true, withNew: false },

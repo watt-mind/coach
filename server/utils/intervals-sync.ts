@@ -19,6 +19,9 @@ import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 
+/** Why a queued change failed while the athlete was disconnected. */
+export const NO_INTEGRATION_ERROR = 'No Intervals.icu integration found'
+
 function isIntervalsMissingEventError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return message.includes('Intervals API error: 404') || message.includes('Event not found')
@@ -732,7 +735,7 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
         where: claimWhere,
         data: {
           status: 'FAILED',
-          error: 'No Intervals.icu integration found',
+          error: NO_INTEGRATION_ERROR,
           attempts: queueItem.attempts + 1,
           lastAttempt: new Date()
         }
