@@ -187,3 +187,93 @@ describe('PlanWizard existing workouts and instructions (CW-1413)', () => {
     expect(vm.selectedActivityTypes).toEqual(['Ride', 'Swim'])
   })
 })
+
+describe('PlanWizard goals and late answers (CW-1428)', () => {
+  const fetchMock = vi.fn()
+  const goalA = { id: 'goal-a', title: 'A' }
+  const goalB = { id: 'goal-b', title: 'B' }
+  let answerGoals: () => Promise<unknown>
+  let initializations: Array<{ resolve: (value: unknown) => void; reject: (e: unknown) => void }>
+
+  beforeEach(() => {
+    initializations = []
+    answerGoals = async () => ({ goals: [goalA, goalB] })
+    fetchMock.mockReset().mockImplementation((url: string) => {
+      if (url === '/api/goals') return answerGoals()
+      if (url === '/api/plans/initialize') {
+        return new Promise((resolve, reject) => initializations.push({ resolve, reject }))
+      }
+      if (url === '/api/planned-workouts') {
+        return Promise.resolve([
+          { id: 'open', completionStatus: 'PENDING' },
+          { id: 'skipped', completionStatus: 'SKIPPED' }
+        ])
+      }
+      return Promise.resolve({ blockJobs: [{ blockId: 'b1', jobId: 'j1' }] })
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('drops the plan of a goal that is no longer selected', async () => {
+    const vm = await mountWizard(null)
+    vm.selectGoal(goalA)
+    vm.step = 2
+    const first = vm.initializePlan()
+    vm.step = 1
+    vm.selectGoal(goalB)
+    expect(vm.initializing).toBe(false)
+    vm.step = 2
+    const second = vm.initializePlan()
+
+    initializations[0]!.resolve({ plan: { id: 'plan-a', blocks: [] } })
+    await first
+    expect(vm.step).toBe(2)
+    expect(vm.generatedPlan).toBeNull()
+    expect(vm.initializing).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/plans/plan-a/abandon',
+      expect.objectContaining({ body: { draftOnly: true } })
+    )
+
+    initializations[1]!.resolve({ plan: { id: 'plan-b', blocks: [] } })
+    await second
+    expect(vm.step).toBe(3)
+    expect(vm.generatedPlan.id).toBe('plan-b')
+  })
+
+  it('offers no skipped workout to keep', async () => {
+    const vm = await mountWizard(null)
+    vm.generatedPlan = { id: 'p', blocks: [{ startDate: '2026-03-02', durationWeeks: 4 }] }
+    await vm.fetchIndependentWorkouts()
+    expect(vm.anchorWorkoutIds).toEqual(['open'])
+    expect(vm.independentWorkouts).toHaveLength(1)
+  })
+
+  it('tells a failed lookup from no goals, and selects the created goal after a retry', async () => {
+    const vm = await mountWizard(null)
+    await vi.waitFor(() => expect(vm.goals).toHaveLength(2))
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const answer = answerGoals
+    answerGoals = () => Promise.reject(new Error('offline'))
+    vm.onGoalCreated({ id: 'goal-b' })
+    await vi.waitFor(() => expect(vm.goalsFailed).toBe(true))
+
+    answerGoals = answer
+    await vm.fetchGoals()
+    expect(vm.goalsFailed).toBe(false)
+    expect(vm.selectedGoal.id).toBe('goal-b')
+  })
+
+  it('hands over the jobs of the blocks', async () => {
+    const wrapper = await mountSuspended(PlanWizard, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.generatedPlan = { id: 'plan-1', blocks: [] }
+    vm.anchorWorkoutIds = ['open']
+    await vm.confirmPlan()
+    expect(wrapper.emitted('plan-created')![0]![1]).toEqual({
+      blockJobs: [{ blockId: 'b1', jobId: 'j1' }],
+      anchorWorkoutIds: ['open']
+    })
+  })
+})

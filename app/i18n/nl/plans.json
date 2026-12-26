@@ -695,5 +695,9 @@
   "architect_summary": "Samenvatting",
   "architect_open": "Openen",
   "dashboard_keep_plan": "Plan behouden",
-  "page_load_failed": "Je trainingsplan kon niet worden geladen."
+  "page_load_failed": "Je trainingsplan kon niet worden geladen.",
+  "page_blocks_missing_title": "Sommige fasen hebben nog geen trainingen",
+  "page_blocks_missing_description": "Er zijn nog geen trainingen gemaakt voor: {blocks}.",
+  "page_first_workouts_ready": "Je eerste trainingen staan klaar. Andere fasen van het plan hebben nog geen trainingen.",
+  "wizard_goals_failed": "Je doelen konden niet worden geladen."
 }

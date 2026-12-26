@@ -695,5 +695,9 @@
   "architect_summary": "汇总",
   "architect_open": "展开",
   "dashboard_keep_plan": "保留计划",
-  "page_load_failed": "无法加载你的训练计划。"
+  "page_load_failed": "无法加载你的训练计划。",
+  "page_blocks_missing_title": "部分阶段还没有训练",
+  "page_blocks_missing_description": "以下阶段尚未生成训练：{blocks}。",
+  "page_first_workouts_ready": "你的首批训练已准备就绪。计划的其他阶段还没有训练。",
+  "wizard_goals_failed": "无法加载你的目标。"
 }

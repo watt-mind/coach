@@ -20,7 +20,9 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     goal: {
-      create: vi.fn()
+      create: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn()
     },
     user: {
       findUnique: vi.fn().mockResolvedValue({ timezone: 'America/New_York' })
@@ -184,5 +186,49 @@ describe('POST /api/goals event IDOR', () => {
         eventDate: new Date('2026-09-01T00:00:00.000Z')
       })
     })
+  })
+})
+
+describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
+  const id = '3f1c7f0e-6a63-4b0e-9d0c-2f8a5b1f7c11'
+  const body = { id, type: 'CONSISTENCY', title: 'Routine', metric: 'Workouts', targetValue: 3 }
+  const post = async () => (await getHandler())({ body } as any)
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(prisma.goal.create).mockResolvedValue({ id, title: 'Routine' } as any)
+    vi.mocked(prisma.goal.update).mockResolvedValue({ id, title: 'Routine' } as any)
+  })
+
+  it('creates the goal under that id', async () => {
+    await expect(post()).resolves.toMatchObject({ goal: { id } })
+    expect(vi.mocked(prisma.goal.create).mock.calls[0]![0].data).toMatchObject({ id })
+  })
+
+  it('finds the goal again when the request is repeated', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({ userId: 'user-1', events: [] } as any)
+    await expect(post()).resolves.toMatchObject({ goal: { id } })
+    expect(prisma.goal.create).not.toHaveBeenCalled()
+    expect(prisma.goal.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id, userId: 'user-1' } })
+    )
+  })
+
+  it('creates one goal when the request arrives twice at once', async () => {
+    vi.mocked(prisma.goal.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: 'user-1', events: [] } as any)
+    vi.mocked(prisma.goal.create).mockRejectedValue(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+    )
+    await expect(post()).resolves.toMatchObject({ goal: { id } })
+  })
+
+  it('refuses the id of a goal of another athlete', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({ userId: 'user-2', events: [] } as any)
+    await expect(post()).rejects.toMatchObject({ statusCode: 403 })
+    expect(prisma.goal.create).not.toHaveBeenCalled()
+    expect(prisma.goal.update).not.toHaveBeenCalled()
   })
 })

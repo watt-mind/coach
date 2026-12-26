@@ -230,6 +230,24 @@ describe('EventGoalWizard', () => {
       expect(sentBody('PATCH').targetValue).toBeCloseTo(74.8427, 3)
     })
 
+    it('retries a failed creation under the same id (CW-1428)', async () => {
+      const wrapper = mount(EventGoalWizard, { global: { stubs } })
+      const vm = wrapper.vm as any
+      vm.selectType('CONSISTENCY')
+      vm.form.title = 'Routine'
+      fetchMock.mockRejectedValueOnce(new Error('offline'))
+      await vm.saveGoal()
+      fetchMock.mockResolvedValue({ goal: { id: 'saved' } })
+      await vm.saveGoal()
+      await vm.saveGoal()
+
+      const ids = fetchMock.mock.calls.map(([, options]) => options.body.id)
+      expect(ids[0]).toEqual(expect.any(String))
+      expect(ids[1]).toBe(ids[0])
+      expect(ids[2]).not.toBe(ids[0])
+      expect(wrapper.emitted('created')![0]).toEqual([{ id: 'saved' }])
+    })
+
     it('preserves saved wording when changing events', async () => {
       const vm = (await editGoal({ events: [event], title: 'Personal', description: 'Mine' }))
         .vm as any

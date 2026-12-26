@@ -999,6 +999,9 @@
     window.open(`/events/${eventId}`, '_blank')
   }
 
+  // Kept until the goal is saved, so that a retry after a lost answer does not create a second one.
+  let newGoalId = safeRandomUUID()
+
   async function saveGoal() {
     if (isEditMode.value && selectedType.value === 'EVENT' && missingRequiredEvent.value) {
       step.value = 2
@@ -1096,8 +1099,12 @@
         })
         emit('updated')
       } else {
-        await $fetch<any, string & {}>('/api/goals', { method: 'POST', body: payload })
-        emit('created')
+        const answer = await $fetch<any, string & {}>('/api/goals', {
+          method: 'POST',
+          body: { ...payload, id: newGoalId }
+        })
+        newGoalId = safeRandomUUID()
+        emit('created', answer?.goal)
       }
       emit('close')
     } catch {
