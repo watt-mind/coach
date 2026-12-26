@@ -117,8 +117,12 @@ export default defineEventHandler(async (event) => {
   // and against the *effective* settings: this endpoint accepts partial updates, so a request can
   // invert a pair by moving only one half of it.
   const stored = await nutritionSettingsRepository.getByUserId(userId)
+  // Clients that send every setting back must not be refused for a list that was stored empty.
+  const sentMeals = result.data.mealPattern
+  const mealsStayEmpty =
+    sentMeals?.length === 0 && Array.isArray(stored?.mealPattern) && stored.mealPattern.length === 0
   const relationalIssues: SettingsIssue[] = [
-    ...(result.data.mealPattern ? validateMealPattern(result.data.mealPattern) : []),
+    ...(sentMeals && !mealsStayEmpty ? validateMealPattern(sentMeals) : []),
     ...validateFuelStates({
       fuelState1Trigger: result.data.fuelState1Trigger ?? stored?.fuelState1Trigger,
       fuelState2Trigger: result.data.fuelState2Trigger ?? stored?.fuelState2Trigger,

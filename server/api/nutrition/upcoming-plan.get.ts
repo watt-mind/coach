@@ -8,16 +8,18 @@ function summariseDays(windows: any[]) {
   const counted = new Set<string>()
 
   for (const window of windows) {
-    let day = days.get(window.dateKey)
+    // The day it is eaten on, as the feed lists it, which can be the evening before its workout.
+    const dateKey = window.eatingDateKey || window.dateKey
+    let day = days.get(dateKey)
     if (!day) {
       day = {
-        dateKey: window.dateKey,
+        dateKey,
         totalCarbs: 0,
         totalProtein: 0,
         plannedCarbs: 0,
         plannedProtein: 0
       }
-      days.set(window.dateKey, day)
+      days.set(dateKey, day)
     }
     day.totalCarbs += Number(window.targetCarbs || 0)
     day.totalProtein += Number(window.targetProtein || 0)

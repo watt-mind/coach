@@ -157,6 +157,19 @@ describe('nutrition page', () => {
     wrapper.unmount()
   })
 
+  it('does not call the planned carbs zero when the upcoming plan failed to load', async () => {
+    const wrapper = await mount()
+    const vm = wrapper.vm as any
+    vm.upcomingPlan = null
+
+    vm.openAiHelper({ type: 'DAILY_BASE', targetCarbs: 57 })
+    await flushPromises()
+
+    const modal = wrapper.findComponent({ name: 'NutritionMealRecommendationModal' })
+    expect(modal.props('dayPlannedCarbs')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it("asks for meal ideas on the athlete's day, not the browser's", async () => {
     mocks.date = '2026-07-22'
     const wrapper = await mount()

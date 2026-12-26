@@ -1296,10 +1296,14 @@
     return normalized
   }
 
-  // Reset adjustment when profile changes
+  // Reset adjustment when the athlete changes the profile. One from the server has its own.
   watch(
     () => localSettings.value.goalProfile,
     (newProfile) => {
+      if (newProfile === goalProfileFromServer) {
+        goalProfileFromServer = null
+        return
+      }
       if (newProfile === 'MAINTAIN') {
         localSettings.value.targetAdjustmentPercent = 0
       } else if (newProfile === 'LOSE') {
@@ -1392,19 +1396,10 @@
     })
   }
 
-  watch(
-    () => props.profile,
-    (newVal) => {
-      if (newVal) {
-        localSettings.value.nutritionTrackingEnabled = newVal.nutritionTrackingEnabled
-      }
-    },
-    { immediate: true }
-  )
-
   // Per setting, the value last taken from or sent to the server: the form differs from it
   // where the athlete has changed something since.
   const serverValues: Record<string, string> = {}
+  let goalProfileFromServer: string | null = null
 
   function applyServerSettings(values: Record<string, any>) {
     const local = localSettings.value as Record<string, any>
@@ -1414,6 +1409,7 @@
       if (incoming !== current) {
         if (key in serverValues && current !== serverValues[key]) continue
         local[key] = JSON.parse(incoming)
+        if (key === 'goalProfile') goalProfileFromServer = local[key]
       }
       if (key === 'quickAddVolumes') local[key] = normalizeQuickAddVolumes(local[key])
       // A value the list does not know counts as `ACTIVE` on the server.
@@ -1421,6 +1417,14 @@
       serverValues[key] = JSON.stringify(local[key])
     }
   }
+
+  watch(
+    () => props.profile?.nutritionTrackingEnabled,
+    (nutritionTrackingEnabled) => {
+      if (nutritionTrackingEnabled !== undefined) applyServerSettings({ nutritionTrackingEnabled })
+    },
+    { immediate: true }
+  )
 
   watch(
     () => props.settings,
@@ -1503,7 +1507,10 @@
       return
     }
 
-    if (!localSettings.value.mealPattern?.length) {
+    // A list that is stored empty must not keep the athlete from changing anything else
+    const { mealPattern } = localSettings.value
+    const mealsChanged = JSON.stringify(mealPattern) !== serverValues.mealPattern
+    if (!mealPattern?.length && mealsChanged) {
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
         description: t.value('nutrition_meal_required'),
@@ -1512,13 +1519,13 @@
       return
     }
 
-    const previousNutritionTrackingEnabled = localSettings.value.nutritionTrackingEnabled
     loading.value = true
     try {
       const sent = JSON.parse(JSON.stringify(localSettings.value))
       const payload = {
         ...sent,
-        quickAddVolumes: normalizeQuickAddVolumes(sent.quickAddVolumes)
+        quickAddVolumes: normalizeQuickAddVolumes(sent.quickAddVolumes),
+        mealPattern: sent.mealPattern?.length ? sent.mealPattern : undefined
       }
       const response = (await ($fetch as any)('/api/profile/nutrition', {
         method: 'POST',
@@ -1545,7 +1552,6 @@
       emit('update:settings', response?.settings || localSettings.value)
       emit('saved')
     } catch (err: any) {
-      localSettings.value.nutritionTrackingEnabled = previousNutritionTrackingEnabled
       const label = fieldLabels[err?.data?.data?.[0]?.path?.[0]]
       const reason = errorText(err) || tCommon.value('please_try_again')
       toast.add({

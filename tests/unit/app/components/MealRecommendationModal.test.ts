@@ -348,6 +348,32 @@ describe('MealRecommendationModal saving', () => {
   })
 })
 
+it('stays open for another window when an earlier save ends', async () => {
+  let saved: (value: unknown) => void = () => {}
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn((url: string) =>
+      url === '/api/nutrition/plan/meal'
+        ? new Promise((resolve) => (saved = resolve))
+        : new Promise(() => {})
+    )
+  )
+  const wrapper = await mountModal({ windowKey: 'A' })
+  await wrapper.setProps({ open: true })
+  const vm = wrapper.vm as any
+  vm.selectedOption = { title: 'Bagel' }
+  const saving = vm.confirmSelection()
+  await wrapper.setProps({ open: false })
+  await wrapper.setProps({ open: true, windowKey: 'B' })
+  saved({})
+  await saving
+
+  expect(wrapper.emitted('update:open')).toBeUndefined()
+  expect(wrapper.emitted('updated')).toHaveLength(1)
+  wrapper.unmount()
+  vi.unstubAllGlobals()
+})
+
 describe('MealRecommendationModal answers (CW-1420)', () => {
   type Answer = { options?: string[]; source?: string; output?: object; error?: boolean }
   let bodies: any[]
@@ -452,6 +478,26 @@ describe('MealRecommendationModal answers (CW-1420)', () => {
     expect(toastAddMock).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Recommendation failed' })
     )
+  })
+
+  it('keeps the choice when the end of the run is reported a second time', async () => {
+    const output = { recommendations: [{ id: 'Rice', title: 'Rice' }], source: 'llm' }
+    const { wrapper, button, click } = await open({ options: ['Bagel'] }, { output })
+    await click('Ask')
+    await wrapper.find('.meal-option-card').trigger('click')
+
+    for (const done of completions) await done({ id: 'run-1', status: 'COMPLETED', output })
+    await flushPromises()
+
+    expect(canApply(button)).toBe(true)
+  })
+
+  it('shows the effect on the day only when its figures are known', async () => {
+    const { wrapper } = await open({ options: ['Bagel'] })
+    expect(wrapper.text()).not.toContain('Daily impact')
+
+    await wrapper.setProps({ dayTargetCarbs: 200, dayPlannedCarbs: 0 })
+    expect(wrapper.text()).toContain('Daily impact')
   })
 
   it('offers a retry after a failure, which is not shown as no matches', async () => {

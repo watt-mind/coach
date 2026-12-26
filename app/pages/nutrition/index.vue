@@ -558,7 +558,7 @@
     planMealId: null as string | null,
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
-    dayPlannedCarbs: 0,
+    dayPlannedCarbs: 0 as number | undefined,
     currentAssignedCarbs: 0
   })
   const baseDate = ref(parseISO(today.value))
@@ -795,7 +795,9 @@
       activeFeed.value?.dateKey === date ? activeFeed.value?.dailyCarbStatus?.target : 0
     return {
       dayTargetCarbs: context.dayTargetCarbs ?? day?.totalCarbs ?? feedTarget ?? 0,
-      dayPlannedCarbs: context.dayPlannedCarbs ?? day?.plannedCarbs ?? 0,
+      // Unknown, not zero, while the upcoming plan is missing
+      dayPlannedCarbs:
+        context.dayPlannedCarbs ?? day?.plannedCarbs ?? (upcomingPlan.value ? 0 : undefined),
       currentAssignedCarbs: context.currentAssignedCarbs ?? context.lockedMeal?.totals?.carbs ?? 0
     }
   }
