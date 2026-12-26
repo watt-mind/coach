@@ -1239,6 +1239,7 @@ export const planningTools = (
         const shouldGenerate = args.generate_structure !== false
         let structureStatus: StructureGenerationStatus = 'skipped'
         let runId: string | undefined
+        let generationRunId: string | undefined
         let structureError: string | undefined
 
         if (shouldGenerate) {
@@ -1263,6 +1264,7 @@ export const planningTools = (
               if (enqueue.status !== 'queued') throw new Error(enqueue.error)
               structureStatus = 'queued'
               runId = enqueue.runId
+              generationRunId = enqueue.generationRunId
             } catch (e) {
               structureStatus = 'failed'
               structureError = e instanceof Error ? e.message : String(e)
@@ -1276,6 +1278,7 @@ export const planningTools = (
           outcome: 'already_exists',
           ...(shouldGenerate ? { structure_generation: structureStatus } : {}),
           ...(runId ? { run_id: runId } : {}),
+          ...(generationRunId ? { generation_run_id: generationRunId } : {}),
           ...(structureError ? { structure_error: structureError } : {}),
           message: buildStructureGenerationMessage({
             outcome: 'already_exists',
@@ -1323,6 +1326,7 @@ export const planningTools = (
       const shouldGenerate = args.generate_structure !== false
       let structureStatus: StructureGenerationStatus = shouldGenerate ? 'failed' : 'skipped'
       let runId: string | undefined
+      let generationRunId: string | undefined
       let structureError: string | undefined
       if (args.generate_structure !== false) {
         try {
@@ -1336,6 +1340,7 @@ export const planningTools = (
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
           runId = queued.runId
+          generationRunId = queued.generationRunId
         } catch (e) {
           console.error('Failed to trigger structured workout generation:', e)
           structureStatus = 'failed'
@@ -1349,6 +1354,7 @@ export const planningTools = (
         outcome: 'created',
         ...(shouldGenerate ? { structure_generation: structureStatus } : {}),
         ...(runId ? { run_id: runId } : {}),
+        ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
         message: buildStructureGenerationMessage({
           outcome: 'created',
@@ -1419,6 +1425,7 @@ export const planningTools = (
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
       let runId: string | undefined
+      let generationRunId: string | undefined
       if (shouldRegenerateStructure) {
         try {
           const queued = await enqueuePlannedWorkoutStructureGeneration({
@@ -1431,6 +1438,7 @@ export const planningTools = (
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
           runId = queued.runId
+          generationRunId = queued.generationRunId
         } catch (e) {
           console.error('Failed to trigger structured workout regeneration:', e)
           structureStatus = 'failed'
@@ -1443,6 +1451,7 @@ export const planningTools = (
         workout_id: workout.id,
         ...(shouldRegenerateStructure ? { structure_generation: structureStatus } : {}),
         ...(runId ? { run_id: runId } : {}),
+        ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
         status: toolSyncStatus[syncStatus]
       }
@@ -1655,6 +1664,7 @@ export const planningTools = (
           success: true,
           workout_id,
           run_id: queued.runId,
+          generation_run_id: queued.generationRunId,
           message: 'Structure regeneration started.'
         }
       } catch (e) {

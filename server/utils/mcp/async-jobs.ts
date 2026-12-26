@@ -39,7 +39,7 @@ async function getStructureGenerationStatus(
   runId: string
 ): Promise<AsyncJobStatus | null> {
   const run = await prisma.workoutStructureGenerationRun.findFirst({
-    where: { id: runId, userId },
+    where: { userId, OR: [{ id: runId }, { triggerRunId: runId }] },
     select: {
       id: true,
       status: true,
