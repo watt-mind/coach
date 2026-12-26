@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { recordedByNow } from '../recorded-measurements'
 import { bodyMeasurementRepository } from '../repositories/bodyMeasurementRepository'
 
 type WeightSourceInfo = {
@@ -72,7 +73,7 @@ async function getLatestMeasurementEntry(userId: string, metricKey: string) {
   if (!latest || isUsableValue(metricKey, latest.value)) return latest
 
   return prisma.bodyMeasurementEntry.findFirst({
-    where: { userId, metricKey, isDeleted: false, value: { gt: 0 } },
+    where: { userId, metricKey, isDeleted: false, value: { gt: 0 }, ...recordedByNow() },
     orderBy: { recordedAt: 'desc' }
   })
 }
@@ -104,6 +105,7 @@ async function getPreferredMeasurementEntry(
       metricKey,
       isDeleted: false,
       source: buildSourceWhereFilter(preferredSource),
+      ...recordedByNow(),
       ...(metricKey === 'weight' ? { value: { gt: 0 } } : {})
     },
     orderBy: { recordedAt: 'desc' }

@@ -39,7 +39,9 @@ export const profileUpdateService = {
       select: {
         name: true,
         weight: true,
-        height: true
+        height: true,
+        timezone: true,
+        weightSourceMode: true
       }
     })
 
@@ -74,7 +76,16 @@ export const profileUpdateService = {
           : null
       }
 
-      await userRepository.update(userId, data)
+      const save = () => userRepository.update(userId, data)
+      // Locking or unlocking the profile weight can change the weight in use
+      if (
+        data.weightSourceMode !== undefined &&
+        data.weightSourceMode !== currentUser?.weightSourceMode
+      ) {
+        await athleteMetricsService.withFuelingFollowingWeight(userId, save)
+      } else {
+        await save()
+      }
     }
 
     const measurementWrites: Promise<unknown>[] = []
@@ -104,6 +115,11 @@ export const profileUpdateService = {
       },
       { weightUpdateSource: 'manual' }
     )
+
+    // Stored meal windows are instants, placed in the zone the athlete had then
+    if (fields.timezone !== undefined && fields.timezone !== currentUser?.timezone) {
+      await athleteMetricsService.updateFuelingPlans(userId, true)
+    }
   },
 
   /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */

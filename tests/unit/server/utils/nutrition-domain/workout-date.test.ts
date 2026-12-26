@@ -21,8 +21,14 @@ describe.each([
     }
   })
 
-  it('does not read a date without a time as midnight', () => {
+  it('keeps a workout recorded at midnight at midnight', () => {
     expect(resolve({ source: 'strava', date: '2026-07-21T00:00:00Z' }, 'UTC')).toBe(
+      Date.parse('2026-07-21T00:00:00.000Z')
+    )
+  })
+
+  it('does not read a planned date without a time as midnight', () => {
+    expect(resolve({ completed: false, date: '2026-07-21T00:00:00Z' }, 'UTC')).toBe(
       Date.parse('2026-07-21T10:00:00.000Z')
     )
   })

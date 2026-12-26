@@ -1,0 +1,24 @@
+// A wellness record names a day at UTC midnight, which starts up to 14 hours early east of UTC.
+const WELLNESS_DAY_LEAD_MS = 14 * 60 * 60 * 1000
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+
+/** Leaves out measurements dated ahead: they are not the current value until their time. */
+export function recordedByNow(now: Date = new Date()) {
+  return {
+    OR: [
+      { recordedAt: { lte: new Date(now.getTime() + CLOCK_SKEW_MS) } },
+      {
+        sourceRefType: 'wellness',
+        recordedAt: { lte: new Date(now.getTime() + WELLNESS_DAY_LEAD_MS) }
+      }
+    ]
+  }
+}
+
+export function isRecordedByNow(
+  entry: { recordedAt: Date; sourceRefType?: string | null },
+  now: Date = new Date()
+) {
+  const lead = entry.sourceRefType === 'wellness' ? WELLNESS_DAY_LEAD_MS : CLOCK_SKEW_MS
+  return entry.recordedAt.getTime() <= now.getTime() + lead
+}

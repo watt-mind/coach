@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { mergeDashboardSettings } from '../../../shared/dashboard-settings'
 
 const updateSettingsSchema = z.object({
@@ -47,13 +48,19 @@ export default defineEventHandler(async (event) => {
     )
   }
 
-  const updatedUser = await prisma.user.update({
-    where: { id: session.user.id },
-    data: updateData,
-    select: {
-      dashboardSettings: true
-    }
-  })
+  const save = () =>
+    prisma.user.update({
+      where: { id: session.user.id },
+      data: updateData,
+      select: {
+        dashboardSettings: true
+      }
+    })
+  // The preferred weight source is stored here, so this can change the weight in use.
+  const updatedUser =
+    validBody.dashboardSettings && 'bodyMetrics' in validBody.dashboardSettings
+      ? await athleteMetricsService.withFuelingFollowingWeight(session.user.id, save)
+      : await save()
 
   return {
     success: true,

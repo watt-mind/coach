@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { recordedByNow } from '../recorded-measurements'
 
 export const bodyMeasurementRepository = {
   async listForUser(
@@ -64,7 +65,8 @@ export const bodyMeasurementRepository = {
       where: {
         userId,
         metricKey,
-        isDeleted: false
+        isDeleted: false,
+        ...recordedByNow()
       },
       orderBy: { recordedAt: 'desc' }
     })
@@ -76,7 +78,8 @@ export const bodyMeasurementRepository = {
       where: {
         userId,
         metricKey: { in: metricKeys },
-        isDeleted: false
+        isDeleted: false,
+        ...recordedByNow()
       },
       distinct: ['metricKey'],
       orderBy: [{ metricKey: 'asc' }, { recordedAt: 'desc' }]
