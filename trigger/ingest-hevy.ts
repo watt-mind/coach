@@ -156,7 +156,10 @@ export const ingestHevyTask = task({
             create: normalized
           })
           await discardAdherenceIfRemeasured(existingWorkout, workout)
-          const storedSets = existingWorkout ? await readRecordedSets(existingWorkout.id) : null
+          // Only a workout with a plan has a comparison that new sets can outdate
+          const storedSets = existingWorkout?.plannedWorkoutId
+            ? await readRecordedSets(existingWorkout.id)
+            : null
 
           if (!existingWorkout) newWorkouts++
 

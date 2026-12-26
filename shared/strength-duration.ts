@@ -43,7 +43,8 @@ const parseSeconds = (raw: any, fallbackSeconds: number) => {
   if (!restText) return fallbackSeconds
   const mmss = parseMmSsToSeconds(restText)
   if (mmss !== null) return mmss
-  if (restText.includes('m') && !restText.includes('ms')) {
+  // The unit follows the number: "30 s max" is no time in minutes.
+  if (/^[\d.]+(\s*[-–]\s*[\d.]+)?\s*m(?!s)/.test(restText)) {
     return (parseFloat(restText) || 0) * 60
   }
   const seconds = parseFloat(restText)

@@ -67,3 +67,9 @@ it('drops the exercises for another sport only once that is confirmed', async ()
     vi.unstubAllGlobals()
   }
 })
+it('keeps the steps of an older strength template for a sport with intervals', async () => {
+  const steps = [{ type: 'Active', name: 'Circuit', durationSeconds: 600 }]
+  const vm = (await mountEditor({ structuredWorkout: { steps } })).vm as any
+  vm.changeType('Ride')
+  expect(vm.localTemplate.structuredWorkout.steps).toMatchObject(steps)
+})

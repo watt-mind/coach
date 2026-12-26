@@ -67,8 +67,8 @@ export function architectWorkoutWrite(
   if (!write) return { fields, structureChanged: false }
   const data: Record<string, any> = { ...write.data }
   // A TSS the coach entered stands over the structure's estimate. The editor sends 0 for a library
-  // session that has none.
-  if ((tss ?? 0) > 0) data.tss = tss
+  // session that has none, also when it repeats the save that calculated one. A stored 0 stays.
+  if ((tss ?? 0) > 0 || (tss === 0 && stored?.tss === 0 && stored.structuredWorkout)) data.tss = tss
 
   if (hasSameSteps(stored?.structuredWorkout, structuredWorkout)) {
     const isSameSession =
