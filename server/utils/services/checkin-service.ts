@@ -375,7 +375,9 @@ export async function runGenerateDailyCheckin(
           date: {
             gt: today,
             lte: new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
-          }
+          },
+          // A session already done or skipped adds no load any more.
+          ...OPEN_PLANNED_WORKOUT_WHERE
         },
         orderBy: { date: 'asc' }
       }),

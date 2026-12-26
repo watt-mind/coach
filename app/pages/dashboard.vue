@@ -279,6 +279,7 @@
     v-if="hasWellnessModalOpened"
     v-model:open="showWellnessModal"
     :date="wellnessModalDate"
+    @saved="() => userStore.fetchProfile(true)"
   />
 
   <!-- Recommendation Modal -->

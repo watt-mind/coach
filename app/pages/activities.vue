@@ -845,6 +845,7 @@
     v-if="showWellnessModal"
     v-model:open="showWellnessModal"
     :date="selectedWellnessDate"
+    @saved="() => refresh()"
   />
 
   <WeeklyZoneDetailModal

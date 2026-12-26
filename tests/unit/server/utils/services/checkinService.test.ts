@@ -176,6 +176,15 @@ describe('check-in stream context', () => {
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
+    // Sessions that are done or skipped no longer count towards the projected load.
+    const planned = vi.mocked(prisma.plannedWorkout.findMany).mock.calls.map(([arg]) => arg!.where)
+    expect(planned).toHaveLength(2)
+    for (const where of planned) {
+      expect(where).toMatchObject({
+        completed: { not: true },
+        completionStatus: { not: 'SKIPPED' }
+      })
+    }
     expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
     expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
   })
