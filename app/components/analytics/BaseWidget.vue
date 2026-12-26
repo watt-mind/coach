@@ -677,7 +677,7 @@
     if (import.meta.server) return
 
     const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined })
-    if (lastFetchedConfig.value === currentConfigStr) return
+    if (!loading.value && !error.value && lastFetchedConfig.value === currentConfigStr) return
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId

@@ -166,3 +166,28 @@ describe('custom chart', () => {
     expect(datasets.map((dataset: { yAxisID: string }) => dataset.yAxisID)).toEqual(axes)
   })
 })
+
+it('discards the pending shorter range when returning to the displayed range', async () => {
+  const result = (label: string) => ({ labels: [label], datasets: [{ label: 'Form', data: [1] }] })
+  const pending = Promise.withResolvers<ReturnType<typeof result>>()
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(result('90'))
+    .mockResolvedValueOnce(result('90'))
+    .mockReturnValueOnce(pending.promise)
+  vi.stubGlobal('$fetch', fetch)
+  const config = (value: string) => ({
+    name: 'Form',
+    type: 'line',
+    metrics: [{ field: 'tsb' }],
+    timeRange: { type: 'rolling', value }
+  })
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('90d') } })
+  await flushPromises()
+  await wrapper.setProps({ config: config('30d') })
+  await wrapper.setProps({ config: config('90d') })
+  pending.resolve(result('30'))
+  await flushPromises()
+  expect(wrapper.findComponent({ name: 'ChartRenderer' }).props('data').labels).toEqual(['90'])
+  wrapper.unmount()
+})
