@@ -220,6 +220,7 @@
   import RecoveryContextTimeline from '~/components/recovery/RecoveryContextTimeline.vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { LBS_TO_KG } from '~/utils/metrics'
+  import { inWeightUnit } from '~/utils/weight-chart-units'
   import { trailingDayWindows } from '~/utils/wellness'
   import { calendarDaysBetween } from '#shared/event-dates'
   import {
@@ -373,6 +374,7 @@
         merged[key].showTarget = true
       }
     }
+    merged.weight = inWeightUnit(merged.weight, userStore.profile?.weightUnits)
     return merged
   })
 

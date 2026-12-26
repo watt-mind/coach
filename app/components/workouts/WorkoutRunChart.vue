@@ -352,7 +352,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
-  import { paceToMps } from '#shared/pace-units'
+  import { isSpeedUnit, paceToMps } from '#shared/pace-units'
   import { findZoneIndex, getStepZones } from '~/utils/step-zones'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { secondsFromDistance, isIntervalsImport } from '#shared/planned-step-distance'
@@ -585,7 +585,9 @@
     if (!props.allowEdit) return false
     const drag = getDragTarget(step)
     const target = drag && step[drag.metric]
-    return !target || !(isZoneTarget(target) || String(target.units).includes('/km'))
+    const units = String(target?.units)
+    // Dragging scales the value up to go faster, which a time per distance does the other way.
+    return !target || !(isZoneTarget(target) || (units.includes('/') && !isSpeedUnit(units)))
   }
 
   function handleHandleMouseDown(event: MouseEvent, step: any) {
@@ -1067,12 +1069,8 @@
       .toLowerCase()
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
 
-    if (normalizedUnits.includes('/km')) {
-      const secondsPerKm = value * 60
-      return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-    }
-
-    if (normalizedUnits === 'm/s') return value
+    const absolute = paceToMps(value, normalizedUnits)
+    if (absolute !== null) return absolute
 
     if ((normalizedUnits === 'pace' || normalizedUnits === 'relative') && thresholdPace > 0)
       return value * thresholdPace

@@ -2,6 +2,7 @@ import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
+import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
@@ -40,6 +41,7 @@ export const profileUpdateService = {
         name: true,
         weight: true,
         height: true,
+        language: true,
         timezone: true,
         weightSourceMode: true
       }
@@ -85,6 +87,11 @@ export const profileUpdateService = {
         await athleteMetricsService.withFuelingFollowingWeight(userId, save)
       } else {
         await save()
+      }
+
+      // Cached explanations are written in one language and are not stored by it
+      if (data.language !== undefined && data.language !== currentUser?.language) {
+        await scoreTrendExplanationRepository.expireAll(userId)
       }
     }
 

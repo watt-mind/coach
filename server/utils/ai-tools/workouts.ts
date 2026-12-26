@@ -240,7 +240,9 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
     return {
       intervals: actual.map((interval, index) => ({
         index: index + 1,
-        workRep: interval.classification === 'work' ? ++workRep : null,
+        // A steady block is not a repetition
+        workRep:
+          interval.classification === 'work' && interval.type !== 'STEADY' ? ++workRep : null,
         type: interval.type,
         classification: interval.classification,
         startIndex: interval.startIndex,
