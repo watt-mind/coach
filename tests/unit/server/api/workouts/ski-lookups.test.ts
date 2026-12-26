@@ -125,4 +125,28 @@ describe('thresholds detected from workouts', () => {
     expect(thresholdPace).toMatchObject({ newValue: 4, detected: true })
     expect(lthr).toMatchObject({ newValue: 171, detected: true })
   })
+
+  it('lets other requests in between the activities', async () => {
+    let otherRequestRan = false
+    let ranBeforeSecond = false
+    const activity = (id: string, onRead: () => void) => ({
+      id,
+      type: 'Ride',
+      durationSec: 60,
+      get streams() {
+        onRead()
+        return { time: [0, 1], watts: [100, 100] }
+      }
+    })
+    mocks.profile.mockResolvedValue({ id: 'id-1', types: ['Ride'] })
+    mocks.workouts.mockResolvedValueOnce([
+      activity('first', () => setImmediate(() => (otherRequestRan = true))),
+      activity('second', () => (ranBeforeSecond = otherRequestRan))
+    ])
+    const { default: handler } =
+      await import('../../../../../server/api/profile/sport-settings/[id]/detect-from-workouts.post')
+    await handler(event)
+
+    expect(ranBeforeSecond).toBe(true)
+  })
 })

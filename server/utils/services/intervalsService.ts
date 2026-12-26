@@ -1877,9 +1877,12 @@ export const IntervalsService = {
 
     let recalculateFrom: Date | null = null
     let pbTypes: string[] = []
+    let promotedId: string | undefined
 
     await prisma.$transaction(async (tx) => {
-      recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete)
+      recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete, (promoted) => {
+        promotedId = promoted
+      })
       pbTypes = await pbDetectionService.removeForWorkout(userId, workoutToDelete.id, tx)
 
       // Finally, delete the workout
@@ -1890,6 +1893,11 @@ export const IntervalsService = {
     })
 
     await pbDetectionService.rebuildPBs(userId, pbTypes)
+    if (promotedId) {
+      await pbDetectionService.detectPBs(promotedId).catch((error) => {
+        console.error('[IntervalsService] Failed to check personal bests:', error)
+      })
+    }
 
     if (recalculateFrom) {
       try {

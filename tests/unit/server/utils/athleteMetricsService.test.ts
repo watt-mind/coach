@@ -24,7 +24,8 @@ const {
   findManyRecommendationMock,
   upsertWellnessMock,
   updateManyMock,
-  createHistoryMock
+  createHistoryMock,
+  createHistoriesMock
 } = vi.hoisted(() => ({
   findUniqueUserMock: vi.fn(),
   updateUserMock: vi.fn(),
@@ -36,7 +37,8 @@ const {
   findManyRecommendationMock: vi.fn(),
   upsertWellnessMock: vi.fn(),
   updateManyMock: vi.fn(),
-  createHistoryMock: vi.fn()
+  createHistoryMock: vi.fn(),
+  createHistoriesMock: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -61,7 +63,7 @@ vi.mock('../../../../server/utils/db', () => ({
     },
     metricHistory: {
       create: createHistoryMock,
-      createMany: vi.fn()
+      createMany: createHistoriesMock
     },
     recommendation: {
       findMany: findManyRecommendationMock,
@@ -391,6 +393,19 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
       })
     }
   )
+
+  it('logs the FTP that rides had, when their profile differs from the general one', async () => {
+    setUp(
+      [
+        { ...profile.default, ftp: 240 },
+        { ...profile.ride, ftp: 250 }
+      ],
+      { ftp: 240 }
+    )
+    await apply('FTP', { oldValue: 250, newValue: 262, sportProfileId: 'ride' })
+
+    expect(createHistoryMock.mock.calls[0]![0].data).toMatchObject({ value: 262, oldValue: 250 })
+  })
 
   it('logs no change of the general values for a value of one sport', async () => {
     await apply('LTHR', { oldValue: 170, newValue: 178, sportProfileId: 'run' })
@@ -744,6 +759,26 @@ describe('athleteMetricsService.applySportThresholdChanges', () => {
     ])
 
     expect(updateManyMock.mock.calls[0]![0].where.id).toEqual({ in: ['rec-default'] })
+  })
+
+  it('logs changes of the Default profile, so that earlier activities keep their FTP', async () => {
+    await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
+      { ...stored[0], ftp: 250 },
+      { ...stored[1], lthr: 172 }
+    ])
+
+    expect(createHistoriesMock).toHaveBeenCalledExactlyOnceWith({
+      data: [
+        {
+          userId: 'user-1',
+          type: 'FTP',
+          value: 250,
+          oldValue: 220,
+          source: 'MANUAL',
+          date: expect.any(Date)
+        }
+      ]
+    })
   })
 
   it('moves goal progress with the FTP of the Default profile', async () => {

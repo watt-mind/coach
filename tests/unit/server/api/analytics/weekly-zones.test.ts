@@ -399,4 +399,21 @@ describe('weekly zones sport profile and all time (CW-1431)', () => {
       '2026-11-09'
     ])
   })
+
+  it('never holds the samples of thousands of activities at once', async () => {
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue(
+      Array.from({ length: 1050 }, (_, i) => ({
+        id: String(i),
+        date: new Date('2026-11-09T10:00Z')
+      }))
+    )
+
+    const response = await handler(event)
+
+    const batches = mocks.findSeries.mock.calls.map(([ids]) => ids)
+    expect(Math.max(...batches.map((ids) => ids.length))).toBeLessThanOrEqual(100)
+    expect(new Set(batches.flat()).size).toBe(1050)
+    expect(response.weeks[0]!.powerZones[0]).toBeCloseTo((1050 * 361) / 3600)
+  })
 })
