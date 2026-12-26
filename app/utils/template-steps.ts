@@ -226,3 +226,10 @@ export function setStepPercent(
     units
   )
 }
+
+export function matchesTemplateDuration(seconds: number | null, range: string) {
+  const minutes = (seconds || 0) / 60
+  if (range === 'short') return minutes < 30
+  if (range === 'medium') return minutes >= 30 && minutes < 60
+  return range !== 'long' || minutes >= 60
+}

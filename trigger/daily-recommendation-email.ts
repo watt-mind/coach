@@ -7,7 +7,7 @@ import {
   queueDailyRecommendationEmail,
   wantsDailyEmail
 } from '../server/utils/daily-recommendation-email'
-import { formatDateUTC, getUserLocalDate } from '../server/utils/date'
+import { formatDateUTC, getUserLocalDate, getEndOfLocalDateUTC } from '../server/utils/date'
 import { prisma } from '../server/utils/db'
 import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import {
@@ -57,6 +57,10 @@ const MEASURED_WELLNESS = {
     { motivation: { not: null } },
     { steps: { gt: 0 } }
   ]
+}
+
+export function dailyEmailDeadline(timezone: string, today: Date) {
+  return getEndOfLocalDateUTC(timezone, formatDateUTC(today)).getTime() + 1
 }
 
 async function findDueAthletes(now: Date) {
@@ -112,7 +116,8 @@ async function findDueAthletes(now: Date) {
         now: new Date(now.getTime() + RUN_INTERVAL_MS),
         leadMinutes: LEAD_MINUTES
       })
-      return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd'), isLastRun }]
+      const deadline = dailyEmailDeadline(timezone, today)
+      return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd'), isLastRun, deadline }]
     } catch (error) {
       logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })
       return []
@@ -197,12 +202,30 @@ async function loadToday(athletes: DueAthlete[], now: Date) {
   }
 }
 
+/** Spread only the starts that would otherwise fall after midnight. */
+export function dailyStartDelays(now: Date, deadlines: number[], interval: number) {
+  const delays = new Array<number>(deadlines.length).fill(0)
+  for (let i = deadlines.length - 1; i > 0; i--) {
+    const budget = Math.max(0, deadlines[i]! - now.getTime() - 60_000)
+    interval = Math.min(interval, budget / i)
+    delays[i] = Math.round(i * interval)
+  }
+  return delays
+}
+
+export function remainingDelay(deadline: number, delay: number) {
+  const remaining = deadline - Date.now()
+  return remaining <= 0 ? null : Math.min(delay, Math.max(0, remaining - 60_000))
+}
+
 async function startRecommendation(
-  { id: userId, today, day }: DueAthlete,
+  { id: userId, today, day, deadline }: DueAthlete,
   now: Date,
-  delay: number
+  scheduledDelay: number
 ) {
   const inputs = await recommendationInputs(userId, today)
+  const delay = remainingDelay(deadline, scheduledDelay)
+  if (delay === null) return false
   await dispatchTask(
     'recommend-today-activity',
     { userId, date: now, source: 'AUTOMATIC', emailForDay: day },
@@ -221,6 +244,7 @@ async function startRecommendation(
     resourceType: 'ActivityRecommendation',
     metadata: { date: now.toISOString(), day, source: AUDIT_SOURCE, ...inputs }
   })
+  return true
 }
 
 // A plain `task()`: cw:worker schedules it from the `schedule.cron` entry in
@@ -243,11 +267,13 @@ export const dailyRecommendationEmailCron = task({
       due,
       now
     )
-    const open = due.filter(
-      (athlete) =>
-        !sentKeys.has(dailyRecommendationEmailKey(athlete.id, athlete.today)) &&
-        !suppressed.has(athlete.email)
-    )
+    const open = due
+      .filter(
+        (athlete) =>
+          !sentKeys.has(dailyRecommendationEmailKey(athlete.id, athlete.today)) &&
+          !suppressed.has(athlete.email)
+      )
+      .sort((a, b) => a.deadline - b.deadline)
 
     const emails = open.flatMap((athlete) => {
       const recommendation = recommendations.get(`${athlete.id}:${athlete.day}`)
@@ -265,14 +291,25 @@ export const dailyRecommendationEmailCron = task({
         !ownRuns.has(`${athlete.id}:${athlete.day}`) &&
         !runningSince.has(athlete.id)
     )
-    const startInterval = Math.min(AI_START_INTERVAL_MS, AI_START_SPREAD_MS / starts.length)
+    const startDelays = dailyStartDelays(
+      now,
+      starts.map((a) => a.deadline),
+      Math.min(AI_START_INTERVAL_MS, AI_START_SPREAD_MS / starts.length)
+    )
+    const emailDelays = dailyStartDelays(
+      now,
+      emails.map(({ athlete }) => athlete.deadline),
+      EMAIL_INTERVAL_MS
+    )
 
     const jobs = [
       ...emails.map(({ athlete, recommendation }, index) => ({
         userId: athlete.id,
         kind: 'emailed' as const,
-        run: () =>
-          queueDailyRecommendationEmail({
+        run: async () => {
+          const delay = remainingDelay(athlete.deadline, emailDelays[index]!)
+          if (delay === null) return false
+          await queueDailyRecommendationEmail({
             userId: athlete.id,
             name: athlete.name,
             today: athlete.today,
@@ -282,13 +319,15 @@ export const dailyRecommendationEmailCron = task({
               !!(recommendation.analysisJson as any)?.guardrails?.targetPlannedWorkout
             ),
             reasoning: recommendation.reasoning,
-            delay: index * EMAIL_INTERVAL_MS
+            delay
           })
+          return true
+        }
       })),
       ...starts.map((athlete, index) => ({
         userId: athlete.id,
         kind: 'started' as const,
-        run: () => startRecommendation(athlete, now, Math.round(index * startInterval))
+        run: () => startRecommendation(athlete, now, startDelays[index]!)
       }))
     ]
 
@@ -296,8 +335,7 @@ export const dailyRecommendationEmailCron = task({
       await Promise.all(
         jobs.slice(i, i + BATCH_SIZE).map(async ({ userId, kind, run }) => {
           try {
-            await run()
-            counts[kind]++
+            if (await run()) counts[kind]++
           } catch (error) {
             counts.failed++
             logger.error('Daily recommendation email failed for athlete', { userId, kind, error })

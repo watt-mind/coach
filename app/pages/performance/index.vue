@@ -730,7 +730,6 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   // Generate explanations function
   const generateExplanations = async () => {
@@ -793,31 +792,29 @@
   }
 
   // Listen for completion
-  onTaskCompleted('generate-score-explanations', async () => {
-    generatingExplanations.value = false
-    workoutExplanations.value = {}
-    nutritionExplanations.value = {}
-
-    toast.add({
-      title: t.value('toast_insights_ready_title'),
-      description: t.value('toast_insights_ready_desc'),
-      color: 'success',
-      icon: 'i-ph-seal-check-bold'
-    })
-
-    if (showModal.value) {
-      await refreshCurrentModal()
+  useScoreExplanationResults({
+    async refresh() {
+      generatingExplanations.value = false
+      workoutExplanations.value = {}
+      nutritionExplanations.value = {}
+      if (showModal.value) await refreshCurrentModal()
+    },
+    ready() {
+      toast.add({
+        title: t.value('toast_insights_ready_title'),
+        description: t.value('toast_insights_ready_desc'),
+        color: 'success',
+        icon: 'i-ph-seal-check-bold'
+      })
+    },
+    failed(run) {
+      toast.add({
+        title: t.value('toast_generation_failed_title'),
+        description: run.error?.message || tCommon.value('please_try_again'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
     }
-  })
-
-  onTaskFailed('generate-score-explanations', async (run) => {
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('toast_generation_failed_title'),
-      description: run.error?.message || tCommon.value('please_try_again'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
   })
 
   type ScoreColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'cyan'

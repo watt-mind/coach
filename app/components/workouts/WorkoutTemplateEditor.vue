@@ -41,9 +41,9 @@
       />
     </UFormField>
 
-    <USeparator />
+    <USeparator v-if="showIntervals" />
 
-    <div class="space-y-4">
+    <div v-if="showIntervals" class="space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-semibold text-highlighted">
           {{ t('template_structure') }}
@@ -289,9 +289,18 @@
     void ensureFoldersLoaded()
   })
 
-  const storedSteps = JSON.stringify(props.template?.structuredWorkout?.steps)
+  const version = props.template?.updatedAt
   convertOldTemplateSteps(localTemplate.value.structuredWorkout?.steps)
 
+  const initial = JSON.parse(JSON.stringify(localTemplate.value))
+  const showIntervals = computed(
+    () =>
+      !['gym', 'weighttraining', 'strength'].includes(
+        String(localTemplate.value.type).toLowerCase()
+      ) &&
+      !localTemplate.value.structuredWorkout?.blocks?.length &&
+      !localTemplate.value.structuredWorkout?.exercises?.length
+  )
   function addStep() {
     if (!localTemplate.value.structuredWorkout) {
       localTemplate.value.structuredWorkout = { steps: [] }
@@ -382,12 +391,16 @@
       await $fetch<any, string & {}>(url, {
         method,
         body: {
-          ...localTemplate.value,
-          // The server adds up the duration again when the steps are not the stored ones.
-          durationSec:
-            JSON.stringify(localTemplate.value.structuredWorkout?.steps) === storedSteps
-              ? localTemplate.value.durationSec
-              : undefined,
+          ...(isNew
+            ? localTemplate.value
+            : {
+                ...Object.fromEntries(
+                  Object.entries(localTemplate.value).filter(
+                    ([key, value]) => JSON.stringify(initial[key]) !== JSON.stringify(value)
+                  )
+                ),
+                expectedUpdatedAt: version
+              }),
           ownerScope: activeOwnerScope.value
         }
       })

@@ -68,11 +68,15 @@ const endpoints: Record<string, [() => Promise<any>, unknown, (raw: string) => o
   Resend: [
     () => import('../../../../../server/api/webhooks/resend.post'),
     { type: 'email.complained' },
-    (raw) => ({
-      'svix-id': 'msg_1',
-      'svix-timestamp': String(Math.floor(Date.now() / 1000)),
-      'svix-signature': new Webhook('whsec_c2VjcmV0').sign('msg_1', new Date(), raw)
-    })
+    (raw) => {
+      // One time for both, or a second that ends in between makes the signature wrong
+      const sentAt = new Date()
+      return {
+        'svix-id': 'msg_1',
+        'svix-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
+        'svix-signature': new Webhook('whsec_c2VjcmV0').sign('msg_1', sentAt, raw)
+      }
+    }
   ],
   'a connected app': [
     () => import('../../../../../server/api/webhooks/oauth/[clientId].post'),

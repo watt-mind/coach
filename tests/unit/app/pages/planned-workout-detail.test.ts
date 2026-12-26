@@ -558,6 +558,17 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       expect(addToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ color }))
     })
 
+    it('explains the free plan limit in the language of the athlete', async () => {
+      await open()
+      await completed['adjust-structured-workout']!({
+        ...run({ success: false, reason: 'FREE_TIER_LIMIT', message: 'English worker text' }),
+        taskIdentifier: 'adjust-structured-workout'
+      })
+      expect(addToast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ description: expect.stringContaining('4 weeks') })
+      )
+    })
+
     it('ends the wait for messages that failed', async () => {
       const { page } = await open()
       page.generatingMessages = true

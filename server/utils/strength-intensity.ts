@@ -166,7 +166,7 @@ export async function loadStrengthIntensityReferences(
     where: {
       reps: { gte: 1, lte: 8 },
       weight: { gt: 0 },
-      workoutExercise: { workout: { userId } }
+      workoutExercise: { workout: { userId, isDuplicate: false } }
     },
     select: {
       reps: true,
@@ -254,6 +254,8 @@ export function applyStrengthIntensityTargets(
       const reference = referenceByName.get(normalizeExerciseName(step?.name))
       if (!reference || !Array.isArray(step?.setRows)) continue
 
+      if (step.prescriptionMode && !['reps', 'reps_per_side'].includes(step.prescriptionMode))
+        continue
       const existingLoadMode = String(step?.loadMode || '')
       const hasExplicitLoads = step.setRows.some((row: any) =>
         Boolean(String(row?.loadValue || '').trim())
