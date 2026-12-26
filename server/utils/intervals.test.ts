@@ -180,6 +180,25 @@ It has multiple lines.
       expect(result.date.toISOString()).toBe('2026-01-15T14:30:00.000Z')
     })
 
+    it.each([
+      ['Asia/Tokyo', 'America/New_York'],
+      [undefined, 'Asia/Tokyo'],
+      ['Invalid/Zone', 'Asia/Tokyo']
+    ])(
+      'places a local evening run in the recording zone %s then athlete zone %s',
+      (timezone, athleteZone) => {
+        const activity = {
+          id: 'run',
+          type: 'Run',
+          start_date_local: '2026-03-08T22:15:00',
+          timezone
+        } as any
+        const start = new Date('2026-03-08T13:15:00Z')
+        expect(normalizeIntervalsWorkout(activity, USER_ID, athleteZone).date).toEqual(start)
+        expect(buildIntervalsWorkoutUpdate(activity, USER_ID, {}, athleteZone).date).toEqual(start)
+      }
+    )
+
     it('falls back to start_date_local if start_date is missing (legacy)', () => {
       const input = {
         id: 'activity-124',
