@@ -1845,7 +1845,9 @@
     intervalAnalysis.value = null
     if (!id || !shouldShowDetailedPacing(workout.value)) return
     try {
-      const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`)
+      const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`, {
+        query: { includeSeries: false }
+      })
       if (isPageActive.value && workout.value?.id === id) intervalAnalysis.value = result
     } catch (e) {
       console.error('Error fetching interval analysis:', e)
