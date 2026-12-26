@@ -2380,7 +2380,10 @@ export const metabolicService = {
     lastDateEnd.setUTCHours(23, 59, 59, 999)
 
     const existingNutrition = await nutritionRepository.getByDate(userId, targetDateStart)
-    if ((persist && existingNutrition?.isManualLock) || hasLockedPlan(existingNutrition)) {
+    if (
+      existingNutrition &&
+      ((persist && existingNutrition.isManualLock) || hasLockedPlan(existingNutrition))
+    ) {
       return {
         success: true,
         skipped: true,
