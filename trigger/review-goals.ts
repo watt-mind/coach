@@ -3,7 +3,7 @@ import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../server/utils/event-schedule'
 import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -311,7 +311,7 @@ export const reviewGoalsTask = task({
               priority: true,
               createdAt: true,
               aiContext: true,
-              events: multiDayGoalEvents(userId)
+              events: goalRaces(userId)
             }
           }),
           workoutRepository.getForUser(userId, {
@@ -423,7 +423,7 @@ export const reviewGoalsTask = task({
 
           return `
 Goal ID: ${g.id}
-Title: ${g.title}${describeMultiDayGoalEvents(g, '\n')}
+Title: ${g.title}${describeGoalRaces(g, '\n', timezone)}
 Type: ${g.type}
 Description: ${g.description || 'N/A'}
 Priority: ${g.priority}
@@ -435,7 +435,7 @@ Progress: ${progressPct !== null ? progressPct + '%' : 'N/A'}
 Target Date: ${g.targetDate ? formatStoredDay(g.targetDate, timezone) : 'N/A'}
 Days to Target: ${daysToTarget !== null ? daysToTarget : 'N/A'}
 Days Active: ${daysActive}
-AI Context: ${g.aiContext || 'N/A'}`
+AI Context: ${goalContextText(g) || 'N/A'}`
         })
         .join('\n\n---\n\n')
 

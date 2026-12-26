@@ -3,7 +3,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { describeEventDates, multiDayEventGuidance } from '../server/utils/event-schedule'
+import { describeRace, loadEventDays, multiDayEventGuidance } from '../server/utils/event-schedule'
 import {
   formatPromptDistanceUnitRule,
   formatPromptHeight,
@@ -323,6 +323,13 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   )
   let calendarContext = ''
 
+  // Nothing new goes on the days of a race. A locked workout there stays in the plan.
+  const anchoredDays = new Set(anchoredWorkouts.map((w) => formatDateUTC(w.date)))
+  const blockEnd = new Date(currentCursor.getTime() + (block.durationWeeks * 7 - 1) * 86400000)
+  const eventDays = await loadEventDays(prisma, userId, currentCursor, blockEnd)
+  const isFree = (day: Date) =>
+    !eventDays.has(formatDateUTC(day)) || anchoredDays.has(formatDateUTC(day))
+
   for (let i = 0; i < block.durationWeeks; i++) {
     const weekStart = new Date(currentCursor)
 
@@ -354,7 +361,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
 
     // Format for Prompt
     const storedWeek = block.weeks.find((w) => w.weekNumber === i + 1)
-    const plannableDays = storedWeek && isRestWeek(storedWeek) ? [] : validDays
+    const plannableDays = storedWeek && isRestWeek(storedWeek) ? [] : validDays.filter(isFree)
     const daysText = plannableDays
       .map((d) => {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
@@ -363,9 +370,12 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       })
       .join(', ')
 
-    const noDaysText =
-      validDays.length === 0 ? 'All days in this week are in the past.' : 'The week is off.'
-    calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || `${noDaysText} Provide focus/explanation but NO workouts.`}\n`
+    let noDaysText = 'The week is off.'
+    if (validDays.length === 0) noDaysText = 'All days in this week are in the past.'
+    else if (!validDays.some(isFree)) noDaysText = 'The athlete races on every day left.'
+    const raceDays = validDays.filter((d) => !isFree(d)).map((d) => formatDateUTC(d))
+    const raceText = raceDays.length ? ` (race days, NO workouts: ${raceDays.join(', ')})` : ''
+    calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || `${noDaysText} Provide focus/explanation but NO workouts.`}${raceText}\n`
 
     // Next week starts next day
     currentCursor = new Date(weekEnd)
@@ -379,7 +389,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     weekSchedules.find(
       (s) =>
         s.weekNumber >= triggerStructureForWeekNumber &&
-        s.validDays.length > 0 &&
+        s.validDays.some(isFree) &&
         !block.weeks.some((w) => w.weekNumber === s.weekNumber && isRestWeek(w))
     )?.weekNumber
 
@@ -395,12 +405,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const events = goal?.events ?? []
   const eventsList =
     events.length > 0
-      ? events
-          .map(
-            (e: any) =>
-              `- [Priority ${e.priority || 'B'}] ${e.title}: ${describeEventDates(e)} (${e.type || 'Race'})`
-          )
-          .join('\n')
+      ? events.map((e) => `- ${describeRace(e)}`).join('\n')
       : `- Primary Event Date: ${formatStoredDay(goal?.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
 
   const goalContext = goal
@@ -418,7 +423,7 @@ ${multiDayEventGuidance(events)}`
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
   const bRaceTapers = events.flatMap((e: any) => {
-    if ((e.priority || 'B') !== 'B') return []
+    if (e.priority !== 'B') return []
     const taperDays = [2, 1]
       .map((back) =>
         formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
@@ -614,7 +619,9 @@ Return valid JSON matching the schema provided.`
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek:
-        original && isRestWeek(original) ? [] : schedule.validDays.map((d) => d.getUTCDay())
+        original && isRestWeek(original)
+          ? []
+          : schedule.validDays.filter(isFree).map((d) => d.getUTCDay())
     }
   })
 
@@ -871,6 +878,14 @@ Return valid JSON matching the schema provided.`
           booked
         })
 
+        // The athlete can move a race into the block while the model answers.
+        const currentEventDays = await loadEventDays(
+          tx,
+          userId,
+          weekSchedules[0]!.startDate,
+          blockEnd
+        )
+
         // 5. Create New Weeks
         for (let i = 0; i < weekSchedules.length; i++) {
           const schedule = weekSchedules[i]
@@ -965,6 +980,7 @@ Return valid JSON matching the schema provided.`
                   (d) => d.getUTCDay() === workout.dayOfWeek
                 )
                 if (!targetDate) return null
+                if (currentEventDays.has(formatDateUTC(targetDate))) return null
 
                 if (anchorWorkoutIds?.length) {
                   const targetDateStr = formatDateUTC(targetDate)

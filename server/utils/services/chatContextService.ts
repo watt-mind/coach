@@ -6,7 +6,7 @@ import {
   getStressScoreUnit,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../event-schedule'
 import { prisma } from '../db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -117,7 +117,7 @@ export async function buildAthleteContext(
         priority: true,
         aiContext: true,
         createdAt: true,
-        events: multiDayGoalEvents(userId)
+        events: goalRaces(userId)
       }
     }),
     sportSettingsRepository.getByUserId(userId),
@@ -498,12 +498,11 @@ export async function buildAthleteContext(
         athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
-      const eventDays = describeMultiDayGoalEvents(goal, '\n- ').trim()
-      if (eventDays) athleteContext += `${eventDays}\n`
+      const races = describeGoalRaces(goal, '\n- ', userTimezone).trim()
+      if (races) athleteContext += `${races}\n`
 
-      if (goal.aiContext) {
-        athleteContext += `- **Context**: ${goal.aiContext}\n`
-      }
+      const goalContext = goalContextText(goal)
+      if (goalContext) athleteContext += `- **Context**: ${goalContext}\n`
 
       athleteContext += `- **Created**: ${formatUserDate(goal.createdAt, userTimezone)}\n`
     }

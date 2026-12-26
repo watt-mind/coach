@@ -17,7 +17,7 @@ import {
 import { fitBlocksToWeeks, linearBlocks, type BlockConfig } from '../../utils/plans/block-durations'
 import { isGoalDay } from '../../utils/plans/goal-days'
 import { eventLastDay } from '../../../shared/event-dates'
-import { describeEventDates, multiDayEventGuidance } from '../../utils/event-schedule'
+import { describeRace, multiDayEventGuidance } from '../../utils/event-schedule'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
 import {
   findPlannedWorkoutDates,
@@ -135,11 +135,7 @@ export default defineEventHandler(async (event) => {
   // We ask Gemini to determine the macro-structure details based on the user context.
   const allEventsContext =
     goal.events.length > 0
-      ? goal.events
-          .map((e) => {
-            return `- [Priority ${e.priority || 'B'}] ${e.title} (${e.subType || e.type || 'General'}) on ${describeEventDates(e)}. Distance: ${e.distance || 'N/A'}`
-          })
-          .join('\n    ')
+      ? goal.events.map((e) => `- ${describeRace(e)}`).join('\n    ')
       : 'No specific events linked (General Fitness Goal).'
 
   const structurePrompt = `

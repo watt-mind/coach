@@ -205,6 +205,7 @@
   "wizard_type": "種類",
   "wizard_update": "目標を更新",
   "wizard_upcoming_events": "今後のイベント",
+  "wizard_past_events": "過去のイベント",
   "wizard_weekly_target": "週間目標",
   "wizard_weekly_hint": "1週間あたりの取り組み量",
   "wizard_weekly_commitment": "週間の取り組み",
