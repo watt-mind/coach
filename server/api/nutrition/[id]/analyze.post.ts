@@ -4,7 +4,8 @@ import { dispatchTask } from '../../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
 import { buildUserRunTags } from '../../../utils/trigger-run-tags'
-import { isAnalysisProcessing } from '../../../../shared/analysis-status'
+import { parseCalendarDate } from '../../../utils/date'
+import { isAnalysisInProgress, isAnalysisProcessing } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -57,16 +58,19 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const isDate = /^\d{4}-\d{2}-\d{2}$/.test(id)
+  const dateObj = isDate ? parseCalendarDate(id) : null
+  if (isDate && !dateObj) {
+    throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+  }
+
   await assertQuotaAllowed(userId, 'nutrition_analysis', undefined, event)
 
   let nutrition: any = null
 
   // Check if ID is a date string (YYYY-MM-DD)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
-    const dateObj = new Date(`${id}T00:00:00Z`)
-    if (!isNaN(dateObj.getTime())) {
-      nutrition = await nutritionRepository.getByDate(userId, dateObj)
-    }
+  if (dateObj) {
+    nutrition = await nutritionRepository.getByDate(userId, dateObj)
   }
 
   // Fallback to searching by UUID if not found by date or if not a date string
@@ -74,22 +78,19 @@ export default defineEventHandler(async (event) => {
     nutrition = await nutritionRepository.getById(id, userId)
   }
 
-  if (!nutrition && /^\d{4}-\d{2}-\d{2}$/.test(id)) {
-    const dateObj = new Date(`${id}T00:00:00Z`)
-    if (!isNaN(dateObj.getTime())) {
-      nutrition = await nutritionRepository.create({
-        userId,
-        date: dateObj,
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        breakfast: [],
-        lunch: [],
-        dinner: [],
-        snacks: []
-      })
-    }
+  if (!nutrition && dateObj) {
+    nutrition = await nutritionRepository.create({
+      userId,
+      date: dateObj,
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      breakfast: [],
+      lunch: [],
+      dinner: [],
+      snacks: []
+    })
   }
 
   if (!nutrition) {
@@ -106,22 +107,35 @@ export default defineEventHandler(async (event) => {
     console.log('Re-analyzing nutrition even though analysis exists')
   }
 
-  // Check if already processing
-  if (isAnalysisProcessing(nutrition.aiAnalysisStatus, nutrition.updatedAt)) {
-    return {
-      success: true,
-      nutritionId,
-      status: 'PROCESSING',
-      message: 'Analysis is currently being generated'
+  // A claim fails when the row changed since it was read. Only an analysis that now owns it may be
+  // reported; after an edit of the food the row is claimed as it is now.
+  for (let attempt = 1; ; attempt++) {
+    if (isAnalysisProcessing(nutrition.aiAnalysisStatus, nutrition.updatedAt)) {
+      return {
+        success: true,
+        nutritionId,
+        status: 'PROCESSING',
+        message: 'Analysis is currently being generated'
+      }
     }
-  }
 
-  if (!(await nutritionRepository.claimAnalysis(nutrition))) {
-    return {
-      success: true,
-      nutritionId,
-      status: 'PENDING',
-      message: 'Nutrition analysis started'
+    if (await nutritionRepository.claimAnalysis(nutrition)) break
+
+    if (isAnalysisInProgress(nutrition.aiAnalysisStatus, nutrition.updatedAt)) {
+      return {
+        success: true,
+        nutritionId,
+        status: 'PENDING',
+        message: 'Nutrition analysis started'
+      }
+    }
+
+    nutrition = await nutritionRepository.getById(nutritionId, userId)
+    if (!nutrition || attempt === 3) {
+      throw createError({
+        statusCode: 409,
+        message: 'This nutrition entry was updated elsewhere. Please refresh and try again.'
+      })
     }
   }
 

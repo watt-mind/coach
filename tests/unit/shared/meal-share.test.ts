@@ -42,6 +42,12 @@ describe('parseQuantity', () => {
     expect(parseQuantity('1,250', 'l')).toBe(1.25)
   })
 
+  it('reads a dot between thousands of a small unit (CW-1460)', () => {
+    expect(parseQuantity('1.000', 'g')).toBe(1000)
+    const half = { allocation: { ratio: 0.5 } }
+    expect(mealIngredientQuantity(half, { quantity: '1.000', unit: 'g' })).toBe(500)
+  })
+
   it('takes a share of a fraction without losing small amounts', () => {
     const tenth = { allocation: { ratio: 0.1 } }
     expect(mealIngredientQuantity(tenth, { quantity: '1/2' })).toBe(0.05)

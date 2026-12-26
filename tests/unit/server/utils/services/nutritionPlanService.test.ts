@@ -900,6 +900,45 @@ describe('nutritionPlanService', () => {
   })
 
   describe('reconciliation matching', () => {
+    it('gives food eaten in a session to the meal of the session, unless a meal was chosen', () => {
+      const windows = [
+        {
+          type: 'DAILY_BASE',
+          windowKey: 'DAILY_BASE:breakfast',
+          slotName: 'Breakfast',
+          startTime: '2026-02-15T08:00:00.000Z',
+          endTime: '2026-02-15T09:00:00.000Z'
+        },
+        {
+          type: 'INTRA_WORKOUT',
+          windowKey: 'INTRA_WORKOUT',
+          startTime: '2026-02-15T10:00:00.000Z',
+          endTime: '2026-02-15T11:00:00.000Z'
+        }
+      ]
+      const item = {
+        id: 'gel',
+        name: 'Gel',
+        mealType: 'breakfast',
+        carbs: 40,
+        at: new Date('2026-02-15T10:30:00.000Z')
+      }
+      const takenBy = (logged: any) =>
+        windows
+          .filter((window) =>
+            nutritionPlanService.matchLoggedItemToPlanMeal(
+              { windowType: window.windowKey },
+              windows,
+              [logged],
+              new Set()
+            )
+          )
+          .map((window) => window.type)
+
+      expect(takenBy(item)).toEqual(['INTRA_WORKOUT'])
+      expect(takenBy({ ...item, mealChosen: true })).toEqual(['DAILY_BASE'])
+    })
+
     const snackWindow = {
       type: 'DAILY_BASE',
       windowKey: 'DAILY_BASE:snack',
