@@ -530,3 +530,12 @@ describe('fitbit totals next to food from elsewhere', () => {
     expect(normalized.caloriesGoal).toBe(2200)
   })
 })
+
+it('keeps the fluid of a drink logged as food when Fitbit reports no water (CW-1391)', () => {
+  const juice = { id: 'j', name: 'Juice', source: 'ai', amount: 500, unit: 'ml', calories: 220 }
+  const merged = mergeFitbitNutritionWithExisting(
+    { waterMl: 0, breakfast: null, lunch: null, dinner: null, snacks: null },
+    { snacks: [juice] }
+  )
+  expect(merged.waterMl).toBe(500)
+})

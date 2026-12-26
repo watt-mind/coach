@@ -1,6 +1,7 @@
 import { task, logger } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { GarminService } from '../server/utils/services/garminService'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import { userIngestionQueue } from './queues'
 
 // CW-90: Garmin partner guidance treats Push/Ping as the primary realtime
@@ -71,7 +72,9 @@ export const ingestGarminTask = task({
     }
 
     logger.log('Starting Garmin ingestion via Trigger.dev', { userId: payload.userId })
-    return await GarminService.runIngestGarmin({
+    return await withFuelingRefresh('IngestGarmin', (window: typeof payload) =>
+      GarminService.runIngestGarmin(window)
+    )({
       ...payload,
       startDate,
       startTimestamp

@@ -180,6 +180,7 @@
     type ChartOptions
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
+  import { estimatePauseGapSeconds } from '../../shared/sample-clock'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
   const { serverError } = useServerMessage()
@@ -196,9 +197,6 @@
   }
 
   const props = defineProps<Props>()
-
-  // As in the weekly zone aggregation
-  const MAX_SAMPLE_GAP_SEC = 10
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -398,34 +396,30 @@
     () => {
       if (!localStreamData.value) return
 
-      // The server's zone times cover the whole activity, so they win
-      const stored =
-        selectedZoneType.value === 'hr'
-          ? localStreamData.value.hrZoneTimes
-          : localStreamData.value.powerZoneTimes
-      if (stored?.length > 0) {
-        timeInZones.value = stored
-        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
-        return
-      }
-
       const time = localStreamData.value.time || []
       const values =
         selectedZoneType.value === 'hr'
           ? localStreamData.value.heartrate
           : localStreamData.value.watts
 
-      if (!values || values.length === 0) {
-        timeInZones.value = []
-        totalTime.value = 0
+      // Stored zone times are from the boundaries of their day, so they only stand in without
+      // the readings to count against the boundaries shown here.
+      if (!values?.length || !time.length) {
+        const stored =
+          selectedZoneType.value === 'hr'
+            ? localStreamData.value.hrZoneTimes
+            : localStreamData.value.powerZoneTimes
+        timeInZones.value = stored || []
+        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
         return
       }
 
       const timeInZonesCalc = new Array(currentZones.value.length).fill(0)
 
+      const pauseAfter = estimatePauseGapSeconds(time)
       for (let i = 1; i < values.length; i++) {
         const delta = time[i] - time[i - 1]
-        if (!(delta > 0) || delta > MAX_SAMPLE_GAP_SEC) continue // Skip pauses
+        if (!(delta > 0) || delta > pauseAfter) continue // Skip pauses
         // 0 bpm is a sensor gap
         if (values[i] == null || (selectedZoneType.value === 'hr' && values[i] <= 0)) continue
         const zoneIndex = getZoneIndex(values[i])

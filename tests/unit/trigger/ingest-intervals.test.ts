@@ -25,7 +25,8 @@ const {
   registerTaskHandler,
   loggerError,
   plannedFindMany,
-  refreshStoredFuelingPlans
+  refreshStoredFuelingPlans,
+  refreshFuelingAfterImport
 } = vi.hoisted(() => ({
   integrationFindUnique: vi.fn(),
   integrationUpdate: vi.fn(),
@@ -41,7 +42,10 @@ const {
   registerTaskHandler: vi.fn(),
   loggerError: vi.fn(),
   plannedFindMany: vi.fn(async (): Promise<any[]> => []),
-  refreshStoredFuelingPlans: vi.fn()
+  refreshStoredFuelingPlans: vi.fn(),
+  refreshFuelingAfterImport: vi.fn((_userId: string, _action: string, runImport: () => unknown) =>
+    runImport()
+  )
 }))
 
 vi.mock('../../../trigger/init', () => ({}))
@@ -89,7 +93,8 @@ vi.mock('../../../server/utils/integration-settings', () => ({ shouldIngestWelln
 vi.mock('../../../server/utils/nutrition/feature', () => ({ isNutritionTrackingEnabled }))
 
 vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
-  refreshStoredFuelingPlans
+  refreshStoredFuelingPlans,
+  refreshFuelingAfterImport
 }))
 
 vi.mock('../../../server/utils/task-runtime', () => ({ yieldTaskHeartbeat }))
@@ -233,6 +238,12 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const { runIngestIntervals } = await importTask()
     await runIngestIntervals(PAYLOAD)
 
+    // The import of completed workouts refreshes their days (CW-1391)
+    expect(refreshFuelingAfterImport).toHaveBeenCalledWith(
+      PAYLOAD.userId,
+      'IngestIntervals',
+      expect.any(Function)
+    )
     const [, dates] = refreshStoredFuelingPlans.mock.calls[0]!
     expect([...new Set(dates.map((d: Date) => d.getUTCDate()))].sort()).toEqual([17, 18, 19, 20])
   })

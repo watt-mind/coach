@@ -21,14 +21,15 @@ import {
 import { getUserLocalDate } from './date'
 import { normalizeTSS } from './normalize-tss'
 import { readIntervalsFitness } from './intervals-loads'
-import { hasEditedTss } from './workout-edits'
+import { hasEditedTss, isEstimatedTSS } from './workout-edits'
 import { findWorkoutFtp, usesGeneralFtp } from './workout-ftp'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
   isImplausibleLoad,
-  refusedEffortFields,
-  resampleToSeconds
+  missingPowerValues,
+  powerPerSecond,
+  refusedEffortFields
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
@@ -260,6 +261,8 @@ export async function calculateWorkoutStress(
       rawJson: true,
       isDuplicate: true,
       durationSec: true,
+      tssEstimate: true,
+      intensity: true,
       normalizedPower: true,
       manuallyEditedFields: true
     }
@@ -300,6 +303,8 @@ async function ensureStressScore(
     source: string
     durationSec: number
     normalizedPower: number | null
+    tssEstimate: number | null
+    intensity: number | null
     manuallyEditedFields: string[]
   },
   userId: string,
@@ -318,7 +323,8 @@ async function ensureStressScore(
     refusedEffortFields(workout).length === 0
       ? workout.trimp
       : 0
-  let tss = workout.tss ?? trimp
+  // An estimate from before the streams arrived gives way to a better source
+  let tss = isEstimatedTSS(workout) ? 0 : (workout.tss ?? trimp)
   if (verboseWorkoutStressLogs) {
     console.log(
       `[calculateWorkoutStress] Workout ${workout.id}: Initial TSS=${tss} (from DB=${workout.tss}, TRIMP=${workout.trimp})`
@@ -346,7 +352,7 @@ async function ensureStressScore(
         coversWorkoutWithPower(streams, workout.durationSec)
       ) {
         // TSS = (sec * NP * IF) / (FTP * 3600) * 100
-        const watts = resampleToSeconds(streams.watts, streams.time)
+        const watts = powerPerSecond(streams.watts, streams.time)
         const np = workout.normalizedPower || calculateNormalizedPower(watts)
 
         const intensity = np / ftp
@@ -365,8 +371,12 @@ async function ensureStressScore(
             where: { id: workoutId },
             data: {
               tss: Math.round(calculatedTss * 10) / 10,
-              // Later rides take it over, so only one for cycling is stored
-              ...(usesGeneralFtp(workout.type) && { ftp })
+              ...missingPowerValues(workout, {
+                normalizedPower: np,
+                intensity,
+                // Later rides take it over, so only one for cycling is stored.
+                ftp: usesGeneralFtp(workout.type) ? ftp : null
+              })
             }
           })
           // Use this new TSS for CTL/ATL

@@ -3,11 +3,12 @@ import type { Integration } from '@prisma/client'
 import { registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
-import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { normalizeTSS } from '../normalize-tss'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, hasEditedTss, keepManualEdits } from '../workout-edits'
+import { EFFORT_SELECT, hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
+import { refreshFuelingAfterImport, withFuelingRefresh } from '../nutrition/refresh-stored-fueling'
 import { toPrismaInputJsonValue } from '../prisma-json'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -569,11 +570,15 @@ export const GarminService = {
     if (wellnessEnabled && sleeps.length > 0) await this.processSleep(userId, sleeps)
     if (wellnessEnabled && hrv.length > 0) await this.processHRV(userId, hrv)
     if (wellnessEnabled && stress.length > 0) await this.processStressDetails(userId, stress)
-    if (activitiesEnabled && activities.length > 0) {
-      await this.processActivities(userId, activities, integration, pullToken)
-    }
-    if (activitiesEnabled && activityFiles.length > 0) {
-      await this.processActivityFiles(userId, activityFiles, integration)
+    if (activitiesEnabled && (activities.length > 0 || activityFiles.length > 0)) {
+      await refreshFuelingAfterImport(userId, 'GarminWebhook', async () => {
+        if (activities.length > 0) {
+          await this.processActivities(userId, activities, integration, pullToken)
+        }
+        if (activityFiles.length > 0) {
+          await this.processActivityFiles(userId, activityFiles, integration)
+        }
+      })
     }
     if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
     if (wellnessEnabled && userMetrics.length > 0) {
@@ -1434,6 +1439,7 @@ export const GarminService = {
           averageWatts: null,
           maxWatts: null,
           normalizedPower: null,
+          intensity: null,
           tss: fitMetrics?.tss ?? null,
           hrLoad: null
         }),
@@ -1828,4 +1834,11 @@ export const GarminService = {
   }
 }
 
-registerTaskHandler('ingest-garmin', (payload) => GarminService.runIngestGarmin(payload))
+registerTaskHandler(
+  'ingest-garmin',
+  withFuelingRefresh(
+    'IngestGarmin',
+    (payload: Parameters<typeof GarminService.runIngestGarmin>[0]) =>
+      GarminService.runIngestGarmin(payload)
+  )
+)

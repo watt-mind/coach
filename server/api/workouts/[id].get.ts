@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { getUserTimezone, getStartOfLocalDateUTC, getEndOfLocalDateUTC } from '../../utils/date'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
@@ -141,13 +142,14 @@ export default defineEventHandler(async (event) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
     const dateObj = new Date(`${id}T00:00:00Z`)
     if (!isNaN(dateObj.getTime())) {
+      const timezone = await getUserTimezone(user.id)
       // Find workouts for this date. If there are multiple, get the most recent one (non-duplicate).
       workout = await prisma.workout.findFirst({
         where: {
           userId: user.id,
           date: {
-            gte: new Date(`${id}T00:00:00Z`),
-            lte: new Date(`${id}T23:59:59Z`)
+            gte: getStartOfLocalDateUTC(timezone, id),
+            lte: getEndOfLocalDateUTC(timezone, id)
           },
           isDuplicate: false
         },
