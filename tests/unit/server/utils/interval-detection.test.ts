@@ -1826,3 +1826,16 @@ it('uses power alone to detect coasting without cadence or velocity samples', as
   const { calculateCoastingStats } = await import('../../../../server/utils/interval-detection')
   expect(calculateCoastingStats([0, 1, 2, 3], [180, 0, 0, 180], [], []).totalTime).toBe(2)
 })
+
+describe('recordings with a changing sample rate', () => {
+  it('averages an interval over its time, not over its samples', () => {
+    const time: number[] = []
+    for (let t = 0; t < 1800; t += t >= 900 && t < 1200 ? 5 : 1) time.push(t)
+    const watts = time.map((t) => (t < 600 || t >= 1200 ? 100 : t < 900 ? 320 : 280))
+    const work = detectIntervals(time, watts, 'power', 250).find((i) => i.type === 'WORK')!
+
+    expect(work.end_time - work.start_time).toBeGreaterThan(570)
+    // Over the samples it would be 313 W
+    expect(Math.abs(work.avg_power! - 300)).toBeLessThan(4)
+  })
+})

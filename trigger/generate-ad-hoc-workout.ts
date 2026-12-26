@@ -5,6 +5,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
+import { describeGoalTarget } from '../server/utils/goal-target'
 import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
@@ -157,6 +158,8 @@ export async function runGenerateAdHocWorkout(
           title: true,
           type: true,
           description: true,
+          metric: true,
+          targetValue: true,
           targetDate: true,
           eventDate: true,
           priority: true,
@@ -206,8 +209,10 @@ export async function runGenerateAdHocWorkout(
         const daysToTarget = g.targetDate
           ? daysUntilStoredDay(new Date(g.targetDate), timezone)
           : null
-        let goalLine = `- ${g.title}`
+        let goalLine = `- ${g.title} (${g.type})`
         if (daysToTarget !== null) goalLine += ` (${daysToTarget} days left)`
+        const goalTarget = describeGoalTarget(g)
+        if (goalTarget) goalLine += ` | ${goalTarget}`
         goalLine += describeGoalRaces(g, ' | ', timezone)
         return goalLine
       })

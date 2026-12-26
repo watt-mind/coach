@@ -517,10 +517,24 @@
   // that a device synced in the meantime is neither overwritten nor marked as a manual one.
   let openedBody: ReturnType<typeof formBody> | null = null
 
+  // The record in the form, and what its fields were filled with
+  let openedId: string | undefined
+  let openedState: typeof state | null = null
+
   watch(
     [isOpen, () => props.wellness, units],
-    ([open]) => {
+    ([open], [wasOpen, , openedUnits]) => {
       if (!open || !props.wellness) return
+
+      // A reload of the record that is being edited keeps what the athlete typed
+      const unsaved =
+        wasOpen && props.wellness.id === openedId
+          ? Object.fromEntries(
+              Object.entries(state).filter(
+                ([key, value]) => value !== openedState?.[key as keyof typeof state]
+              )
+            )
+          : {}
 
       state.date = formatDateUTC(props.wellness.date, 'yyyy-MM-dd')
       state.comments = stringOrEmpty(props.wellness.comments)
@@ -559,6 +573,18 @@
       state.systolic = numberOrEmpty(props.wellness.systolic)
       state.vo2max = numberOrEmpty(props.wellness.vo2max)
       openedBody = formBody()
+      openedId = props.wellness.id
+      openedState = { ...state }
+      // Units that arrive late change the fields, not what the athlete measured
+      for (const key of ['weight', 'abdomen'] as const) {
+        if (!openedUnits || !(key in unsaved)) continue
+        if (openedUnits[key].factor === units.value[key].factor) continue
+        unsaved[key] = measurementOrEmpty(
+          parseMeasurement(unsaved[key], openedUnits[key]),
+          units.value[key]
+        )
+      }
+      Object.assign(state, unsaved)
     },
     { immediate: true }
   )

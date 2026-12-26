@@ -8,10 +8,11 @@ export const STALE_PROCESSING_MS = 15 * 60 * 1000
 /** Whether a stored PROCESSING status still belongs to a live run. */
 export function isAnalysisProcessing(
   status: string | null | undefined,
-  updatedAt?: string | Date | null
+  updatedAt?: string | Date | null,
+  now = Date.now()
 ): boolean {
   if (status !== 'PROCESSING') return false
-  return !(updatedAt && Date.now() - new Date(updatedAt).getTime() >= STALE_PROCESSING_MS)
+  return !(updatedAt && now - new Date(updatedAt).getTime() >= STALE_PROCESSING_MS)
 }
 
 /** A queued analysis only blocks a new request for a while, as its job may have been lost. */
@@ -20,10 +21,11 @@ const STALE_PENDING_MS = 5 * 60 * 1000
 /** Whether a stored analysis is queued or running, so that a new request would duplicate it. */
 export function isAnalysisInProgress(
   status: string | null | undefined,
-  updatedAt?: string | Date | null
+  updatedAt?: string | Date | null,
+  now = Date.now()
 ): boolean {
-  if (status !== 'PENDING') return isAnalysisProcessing(status, updatedAt)
-  return !(updatedAt && Date.now() - new Date(updatedAt).getTime() >= STALE_PENDING_MS)
+  if (status !== 'PENDING') return isAnalysisProcessing(status, updatedAt, now)
+  return !(updatedAt && now - new Date(updatedAt).getTime() >= STALE_PENDING_MS)
 }
 
 /** What a run writes to a workout together with its analysis, and an invalidation takes away. */
@@ -53,5 +55,42 @@ export function isAnalysisOutdated(
   return (
     keys.some((key) => typeof scores[key] === 'number') &&
     keys.every((key) => workout[SCORES[key]] == null)
+  )
+}
+
+/** Takes the scores of an analysis off its workout, as an invalidation does. */
+export const WITHOUT_ANALYSIS_SCORES = {
+  overallScore: null,
+  technicalScore: null,
+  effortScore: null,
+  pacingScore: null,
+  executionScore: null,
+  overallQualityExplanation: null,
+  technicalExecutionExplanation: null,
+  effortManagementExplanation: null,
+  pacingStrategyExplanation: null,
+  executionConsistencyExplanation: null
+}
+
+/** A note as the analysis reads it: spacing changes nothing about it. */
+export const noteText = (notes?: string | null) => (notes ?? '').replace(/\s+/g, ' ').trim()
+
+/**
+ * Whether new notes replace a note that the stored analysis of the workout has read. A note that was
+ * written after the analysis changes nothing about it. A run that is still working compares the note
+ * it read by itself when it saves its result.
+ */
+export function replacesAnalyzedNote(
+  workout: {
+    notes?: string | null
+    notesUpdatedAt?: string | Date | null
+    aiAnalyzedAt?: string | Date | null
+  },
+  notes: string | null
+): boolean {
+  if (!noteText(workout.notes) || noteText(workout.notes) === noteText(notes)) return false
+  if (!workout.aiAnalyzedAt) return false
+  return !(
+    workout.notesUpdatedAt && new Date(workout.notesUpdatedAt) > new Date(workout.aiAnalyzedAt)
   )
 }

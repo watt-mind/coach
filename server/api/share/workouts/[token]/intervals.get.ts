@@ -4,6 +4,7 @@ import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStr
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../../../../utils/workout-ftp'
 import { analyzeWorkoutIntervals } from '../../../../utils/workout-interval-analysis'
+import { resolveIntervalRefs } from '../../../../utils/workout-intervals'
 
 defineRouteMeta({
   openAPI: {
@@ -81,7 +82,8 @@ export default defineEventHandler(async (event) => {
       id: shareToken.resourceId
     },
     include: {
-      plannedWorkout: true,
+      // Only to choose between the laps and the detected intervals. It is not returned.
+      plannedWorkout: { select: { structuredWorkout: true } },
       user: {
         select: {
           id: true,
@@ -108,22 +110,19 @@ export default defineEventHandler(async (event) => {
     ownerId ? sportSettingsRepository.getForActivityType(ownerId, workoutRecord.type || '') : null
   ])
 
-  const owner = workoutRecord.user
-  const shownFtp = await findShownFtp(
-    ownerId,
-    workoutRecord,
-    workoutRecord.ftp || sportSettings?.ftp || owner?.ftp
-  )
+  const owner = workoutRecord.user ?? {}
+  const { ftp } = resolveIntervalRefs(workout, sportSettings, owner)
+  const shownFtp = await findShownFtp(ownerId, workoutRecord, ftp)
 
-  const { audit: _audit, ...analysis } = analyzeWorkoutIntervals(
-    workout,
-    sportSettings,
-    owner ?? {},
-    { shownFtp }
-  )
+  const { audit: _audit, ...analysis } = analyzeWorkoutIntervals(workout, sportSettings, owner, {
+    shownFtp,
+    isShared: true
+  })
   return {
     ...analysis,
-    // The names of laps are the athlete's own notes
-    intervals: analysis.intervals.map(({ label: _label, ...interval }: any) => interval)
+    // The texts of the laps and of the plan are the athlete's own
+    intervals: analysis.intervals.map(
+      ({ label: _label, planned_step_id: _stepId, ambiguity_note: _note, ...interval }) => interval
+    )
   }
 })

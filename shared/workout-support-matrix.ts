@@ -287,7 +287,7 @@ export type DestinationValidationIssue = {
   level: SupportLevel
   message: string
   /** A refusal that the export explains in its own words. */
-  reason?: 'ride_only' | 'garmin_strength' | 'open_step'
+  reason?: 'ride_only' | 'garmin_strength' | 'open_step' | 'heart_rate_step'
   stepName?: string
 }
 
@@ -311,6 +311,12 @@ export function hasFtpOfItsSport(workout: { type?: string | null; source?: strin
 
 const hasStepLength = (step: any) =>
   [step?.durationSeconds, step?.duration, step?.distance].some((value) => Number(value) > 0)
+
+/** ROUVY takes a ZWO file. */
+const ZWO_FILE_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy'])
+
+const hasTargetAmount = (target: any) =>
+  [target?.value, target?.range?.start, target?.range?.end].some((value) => Number(value) > 0)
 
 /** Formats that need a power for every step. */
 const POWER_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['mrc', 'erg'])
@@ -385,13 +391,13 @@ export function validateCanonicalForDestination(
     return []
   }
 
-  const visit = (steps: any[] | undefined, path: string) => {
+  const visit = (steps: any[] | undefined, path: string, inheritsPower = false) => {
     if (!Array.isArray(steps)) return
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index]
       const stepPath = `${path}[${index}]`
       if (Array.isArray(step?.steps) && step.steps.length > 0) {
-        visit(step.steps, `${stepPath}.steps`)
+        visit(step.steps, `${stepPath}.steps`, inheritsPower || Boolean(step.power))
         continue
       }
       const targets = detectStepTargetKinds(step)
@@ -407,6 +413,25 @@ export function validateCanonicalForDestination(
             message: `An open step cannot be exported to ${destination}`
           })
         }
+        continue
+      }
+      // ZWO holds no heart rate, so such a step would be ridden without any target.
+      if (
+        ZWO_FILE_DESTINATIONS.has(destination) &&
+        sport === 'ride' &&
+        !inheritsPower &&
+        targets.includes('heartRate') &&
+        !targets.includes('power') &&
+        hasTargetAmount(step.heartRate || step.hr)
+      ) {
+        issues.push({
+          path: stepPath,
+          target: 'heartRate',
+          level: 'rejected',
+          reason: 'heart_rate_step',
+          stepName: step.name || step.type || String(index + 1),
+          message: `A heart rate step cannot be exported to ${destination}`
+        })
         continue
       }
       const hasSupportedTarget = targets.some((target) =>

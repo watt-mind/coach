@@ -55,7 +55,63 @@ function runMeters(token: string, hasPace: boolean): number | null {
   return amount > 600 || (isEven && (hasPace || amount > 180)) ? amount : null
 }
 
+const SECTION_HEADER = /^(?:Warmup|Cooldown|Main Set|Intervls|Workout)$/i
+const REPEAT_LINE = /^(?:-\s*)?\d+\s*x$/i
+
+const AMOUNT =
+  /(?<![\w.,:/])(?:\d{1,2}:\d{2}(?::\d{2})?(?![\d:]|\s*(?:-\s*\d{1,2}:\d{2}\s*)?(?:min\s*)?(?:\/|per\b))|(?:\d+(?:[.,]\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|kilomet(?:er|re)s?|km|met(?:er|re)s?|mtrs?|miles?|mi|yards?|yr?ds?|m)(?![a-z])\s*)+|(?:\d+\s*['′’](?:\s*\d+\s*(?:"|″|''))?|\d+\s*(?:"|″)))/giu
+const TARGET =
+  /(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?\d+(?:[.,]\d+)?\s*(?:%|w(?:atts?)?\b|bpm\b|rpm\b|m\/s\b)|\bz(?:one\s*)?[1-9](?:\s*[-–]\s*z?[1-9])?\b|\brpe\s*\d+(?:[.,]\d+)?|\d{1,2}:\d{2}(?:\s*[-–]\s*\d{1,2}:\d{2})?\s*(?:min\s*)?(?:\/|per\b)\s*\d*\s*(?:km|mi(?:les?)?|m|yd)\b/giu
+const STEP_WORDS =
+  /\b(?:at|in|of|to|ramp|ftp|lthr|hr|max|pace|power|cadence|warm(?:[ -]?up)?|cool(?:[ -]?down)?|rest|recover(?:y)?|easy|steady|endurance|tempo|threshold|hard|jog|float|on|off)\b/giu
+
+/** Whether a line is about a duration or a distance, with little else than a target next to it. */
+function looksLikeInterval(line: string) {
+  if (line.length > 200) return false
+  const text = line.replace(/^(?:[-*•–—·+]|\d+[.)](?=\s))\s*/u, '').replace(/^\d+\s*[x×]\s*/iu, '')
+  const withoutTargets = text.replace(TARGET, ' ')
+  const rest = withoutTargets.replace(AMOUNT, ' ')
+  if (rest === withoutTargets) return false
+  const words = rest.replace(STEP_WORDS, ' ').match(/[\p{L}\p{N}]+/gu) || []
+  return words.length === 0 || (withoutTargets !== text && words.length <= 2)
+}
+
 export const WorkoutParser = {
+  /**
+   * The numbers, from 1, of the lines that look like an interval but give no step with a length.
+   * `knownText` is free text that was there before, which stays free text whatever it looks like.
+   * With `savesFreeText`, so does a line that takes the place of a known one.
+   */
+  findUnreadIntervalLines(
+    text: string,
+    options?: { workoutType?: string | null; knownText?: string | null; savesFreeText?: boolean }
+  ): number[] {
+    const known = new Set((options?.knownText || '').split('\n').map((line) => line.trim()))
+    const lines = text.split('\n')
+    const current = new Set(lines.map((line) => line.trim()))
+    let replaceable = options?.savesFreeText
+      ? [...known].filter(
+          (line) => !line.startsWith('-') && !current.has(line) && looksLikeInterval(line)
+        ).length
+      : 0
+    let isPreamble = true
+    return lines.flatMap((line, index) => {
+      const trimmed = line.trim()
+      if (!trimmed || SECTION_HEADER.test(trimmed)) return []
+      if (REPEAT_LINE.test(trimmed)) {
+        isPreamble = false
+        return []
+      }
+      if (trimmed.startsWith('-')) {
+        isPreamble = false
+        const step = this.parseStepLine(trimmed.substring(1).trim(), 'Active', options)
+        if (step.durationSeconds || step.distance) return []
+      } else if (isPreamble && known.has(trimmed)) return []
+      if (!looksLikeInterval(trimmed)) return []
+      return isPreamble && replaceable-- > 0 ? [] : [index + 1]
+    })
+  },
+
   parseIntervalsICU(text: string, options?: { workoutType?: string | null }): ParsedWorkoutStep[] {
     const lines = text.split('\n')
     const rootSteps: ParsedWorkoutStep[] = []

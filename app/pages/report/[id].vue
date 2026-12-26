@@ -934,43 +934,40 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const {
-    data: report,
-    pending,
-    refresh: refreshReport
-  } = (await useAsyncData<Report>(
+  const { data: report, pending } = (await useAsyncData<Report>(
     () => `report-${reportId.value}`,
     () => requestFetch(`/api/reports/${reportId.value}`),
     { watch: [reportId] }
   )) as any
 
-  // Poll for updates if report is processing or pending
-  let pollInterval: NodeJS.Timeout | null = null
+  const isUnfinished = computed(() =>
+    ['QUEUED', 'PENDING', 'PROCESSING'].includes(report.value?.status)
+  )
+  let pollInterval: ReturnType<typeof setInterval> | undefined
+
+  async function pollReport() {
+    const id = reportId.value
+    try {
+      // Not the refresh above: when that fails, the report disappears from the page
+      const latest = await requestFetch(`/api/reports/${id}`)
+      if (id === reportId.value) report.value = latest
+    } catch (error) {
+      console.error('Failed to check the report, trying again:', error)
+    }
+  }
 
   onMounted(() => {
-    if (report.value?.status === 'PROCESSING' || report.value?.status === 'PENDING') {
-      pollInterval = setInterval(async () => {
-        await refreshReport()
-        if (
-          report.value &&
-          report.value.status !== 'PROCESSING' &&
-          report.value.status !== 'PENDING'
-        ) {
-          if (pollInterval) {
-            clearInterval(pollInterval)
-            pollInterval = null
-          }
-        }
-      }, 3000) // Poll every 3 seconds
-    }
+    watch(
+      isUnfinished,
+      (unfinished) => {
+        clearInterval(pollInterval)
+        if (unfinished) pollInterval = setInterval(pollReport, 3000)
+      },
+      { immediate: true }
+    )
   })
 
-  onUnmounted(() => {
-    if (pollInterval) {
-      clearInterval(pollInterval)
-      pollInterval = null
-    }
-  })
+  onUnmounted(() => clearInterval(pollInterval))
 
   definePageMeta({
     middleware: 'auth'
@@ -1031,6 +1028,7 @@
    * colour is the whole signal.
    */
   const LIFECYCLE_CHIP_CLASSES: Readonly<Record<string, string>> = Object.freeze({
+    QUEUED: 'bg-warning/10 text-warning',
     PENDING: 'bg-warning/10 text-warning',
     PROCESSING: 'bg-elevated text-default',
     COMPLETED: 'bg-elevated text-default',
@@ -1040,6 +1038,7 @@
   const LIFECYCLE_CHIP_FALLBACK_CLASS = 'bg-elevated text-default'
 
   const LIFECYCLE_ICONS: Readonly<Record<string, string>> = Object.freeze({
+    QUEUED: 'i-ph-clock-bold',
     PENDING: 'i-ph-clock-bold',
     PROCESSING: 'i-ph-arrows-clockwise-bold',
     COMPLETED: 'i-ph-check-circle-bold',
@@ -1058,6 +1057,7 @@
     const status = report.value?.status
     if (!status) return ''
     const labels: Record<string, string> = {
+      QUEUED: tr('lifecycle_pending', 'Pending'),
       PENDING: tr('lifecycle_pending', 'Pending'),
       PROCESSING: tr('lifecycle_processing', 'Processing'),
       COMPLETED: tr('lifecycle_completed', 'Completed'),

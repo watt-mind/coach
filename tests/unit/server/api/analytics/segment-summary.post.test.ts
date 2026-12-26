@@ -84,6 +84,7 @@ describe('workout explorer summary of an empty selection', () => {
       range: { start: 5, end: 90, alignment: 'elapsed_time' }
     })
 
-    expect(result.datasets[0].data).toEqual([250])
+    // 5 s at 200 W, then 10 s at 300 W
+    expect(result.datasets[0].data).toEqual([expect.closeTo(266.67)])
   })
 })

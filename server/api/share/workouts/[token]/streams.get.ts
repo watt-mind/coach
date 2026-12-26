@@ -153,8 +153,9 @@ export default defineEventHandler(async (event) => {
   }
 
   if (workoutStream) {
-    // The shared page draws no map, so the coordinates stay out.
-    const { latlng: _latlng, ...publicStream } = workoutStream
+    // The shared page draws no map, so the coordinates stay out. The file details hold the serial
+    // numbers of the athlete's devices.
+    const { latlng: _latlng, extrasMeta: _extrasMeta, ...publicStream } = workoutStream
 
     // Return actual time-series stream data, with the split-strategy verdict re-graded on the
     // shared gate and the split pace text in the owner's unit. The split values and the raw

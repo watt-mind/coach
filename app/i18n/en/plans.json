@@ -700,5 +700,9 @@
   "architect_summary": "Summary",
   "architect_open": "Open",
   "dashboard_keep_plan": "Keep plan",
-  "page_load_failed": "Your training plan could not be loaded."
+  "page_load_failed": "Your training plan could not be loaded.",
+  "page_blocks_missing_title": "Some phases have no workouts yet",
+  "page_blocks_missing_description": "No workouts have been generated for: {blocks}.",
+  "page_first_workouts_ready": "Your first workouts are ready. Other phases of the plan have no workouts yet.",
+  "wizard_goals_failed": "Your goals could not be loaded."
 }

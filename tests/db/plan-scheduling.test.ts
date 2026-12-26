@@ -1,0 +1,224 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import {
+  preparePlannedWorkoutForUser,
+  schedulePreparedPlannedWorkouts
+} from '../../server/utils/planned-workout-service'
+import { getServerSession } from '../../server/utils/session'
+import { dispatchTask } from '../../server/utils/task-dispatcher'
+
+vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
+vi.mock('../../server/utils/session', () => ({ getServerSession: vi.fn() }))
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('getRouterParam', (event: any) => event.id)
+vi.stubGlobal('readBody', async (event: any) => event.body)
+
+const userId = 'plan-scheduling-user'
+const DAY_MS = 24 * 60 * 60 * 1000
+const today = new Date(new Date().toISOString().slice(0, 10))
+const inDays = (days: number) => new Date(today.getTime() + days * DAY_MS)
+const clear = async () => {
+  await prisma.syncQueue.deleteMany({ where: { userId } })
+  await prisma.user.deleteMany({ where: { id: userId } })
+}
+const planned = (id: string, days: number, values: object = {}) => ({
+  id,
+  userId,
+  externalId: `local-${id}`,
+  date: inDays(days),
+  title: id,
+  type: 'Ride',
+  durationSec: 3600,
+  managedBy: 'COACH_WATTS',
+  ...values
+})
+const calendar = async () =>
+  (await prisma.plannedWorkout.findMany({ where: { userId }, orderBy: { date: 'asc' } })).map(
+    (workout) => [workout.title, (workout.date.getTime() - today.getTime()) / DAY_MS]
+  )
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  await clear()
+  await prisma.user.create({ data: { id: userId, email: 'plan-scheduling@example.test' } })
+  await prisma.integration.create({
+    data: { userId, provider: 'intervals', accessToken: 'token', externalUserId: 'i1' }
+  })
+})
+afterAll(async () => {
+  await clear()
+  await prisma.$disconnect()
+})
+
+describe('replacing the calendar with a library plan (CW-1425)', () => {
+  const prepare = () =>
+    Promise.all(
+      [1, 2, 3].map((days) =>
+        preparePlannedWorkoutForUser(userId, {
+          date: inDays(days).toISOString(),
+          title: `new-${days}`,
+          type: 'Ride',
+          durationSec: 1800,
+          structuredWorkout: {
+            steps: [{ type: 'Active', durationSeconds: 1800, power: { value: 0.8, units: '%' } }]
+          }
+        })
+      )
+    )
+
+  beforeEach(async () => {
+    await prisma.plannedWorkout.createMany({
+      data: [
+        planned('past', -1),
+        planned('done', 1, { completed: true, completionStatus: 'COMPLETED' }),
+        planned('published', 1, { externalId: '101' }),
+        planned('imported', 2, { externalId: '102', managedBy: 'USER' }),
+        planned('race', 3, { externalId: '103', managedBy: 'USER', category: 'RACE_A' }),
+        planned('listed race', 4, { externalId: '104', managedBy: 'USER' })
+      ]
+    })
+    await prisma.event.create({
+      data: {
+        userId,
+        source: 'intervals',
+        externalId: '104',
+        title: 'listed race',
+        type: 'Ride',
+        date: inDays(4)
+      }
+    })
+  })
+
+  it('swaps the open workouts and queues the changes for Intervals.icu', async () => {
+    const result = await schedulePreparedPlannedWorkouts(userId, await prepare(), {
+      replaceFrom: today
+    })
+
+    expect(result).toEqual({ deletedCount: 2, createdCount: 3 })
+    expect((await calendar()).map(([title]) => title).sort()).toEqual(
+      ['done', 'listed race', 'new-1', 'new-2', 'new-3', 'past', 'race'].sort()
+    )
+    const queue = await prisma.syncQueue.findMany({ where: { userId } })
+    expect(queue.filter((item) => item.operation === 'CREATE')).toHaveLength(3)
+    expect(
+      queue
+        .filter((item) => item.operation === 'DELETE')
+        .map((item: any) => item.payload.externalId)
+        .sort()
+    ).toEqual(['101', '102'])
+    expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it('leaves the calendar as it was when a new workout cannot be saved', async () => {
+    const before = await calendar()
+    const prepared = await prepare()
+    prepared[1]!.data.externalId = prepared[0]!.data.externalId
+
+    await expect(
+      schedulePreparedPlannedWorkouts(userId, prepared, { replaceFrom: today })
+    ).rejects.toThrow()
+
+    expect(await calendar()).toEqual(before)
+    expect(await prisma.syncQueue.count({ where: { userId } })).toBe(0)
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+})
+
+it('makes room for a copied week in an active plan (CW-1425)', async () => {
+  vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
+  const week = (id: string, weekNumber: number, days: number) => ({
+    id,
+    weekNumber,
+    startDate: inDays(days),
+    endDate: inDays(days + 6),
+    volumeTargetMinutes: 60,
+    tssTarget: 50
+  })
+  await prisma.trainingPlan.create({
+    data: {
+      id: 'plan-scheduling-plan',
+      userId,
+      startDate: inDays(7),
+      targetDate: inDays(20),
+      blocks: {
+        create: {
+          id: 'plan-scheduling-block',
+          order: 1,
+          name: 'Base',
+          type: 'BASE',
+          primaryFocus: 'AEROBIC_ENDURANCE',
+          startDate: inDays(7),
+          durationWeeks: 2,
+          weeks: { create: [week('ps-week-1', 1, 7), week('ps-week-2', 2, 14)] }
+        }
+      }
+    }
+  })
+  const dayIndex = (inDays(14).getUTCDay() + 6) % 7
+  await prisma.plannedWorkout.createMany({
+    data: [
+      planned('open', 14, { trainingWeekId: 'ps-week-2', dayIndex, externalId: '201' }),
+      planned('done', 14, { trainingWeekId: 'ps-week-2', dayIndex, completed: true })
+    ]
+  })
+  const sent = (id: string) => ({
+    id,
+    dayIndex,
+    weekIndex: 2,
+    title: id,
+    type: 'Ride',
+    durationSec: 3600,
+    tss: 40,
+    category: 'Workout',
+    structuredWorkout: null
+  })
+  const sentWeek = (id: string, weekNumber: number, workouts: object[] = []) => ({
+    id,
+    weekNumber,
+    volumeTargetMinutes: 60,
+    tssTarget: 50,
+    workouts
+  })
+
+  const handler = (await import('../../server/api/library/plans/[id]/architect.patch'))
+    .default as any
+  const { idMap } = await handler({
+    id: 'plan-scheduling-plan',
+    body: {
+      blocks: [
+        {
+          id: 'plan-scheduling-block',
+          name: 'Base',
+          type: 'BASE',
+          primaryFocus: 'AEROBIC_ENDURANCE',
+          durationWeeks: 3,
+          order: 1,
+          weeks: [
+            sentWeek('ps-week-1', 1),
+            sentWeek('temp-week', 2, [sent('temp-copy')]),
+            sentWeek('ps-week-2', 3, [sent('open'), sent('done')])
+          ]
+        }
+      ]
+    }
+  })
+
+  expect((await calendar()).sort()).toEqual([
+    ['done', 14],
+    ['open', 21],
+    ['temp-copy', 14]
+  ])
+  // The finished workout belongs to the week that has its day now.
+  expect(await prisma.plannedWorkout.findUnique({ where: { id: 'done' } })).toMatchObject({
+    trainingWeekId: idMap['temp-week']
+  })
+  expect(
+    await prisma.trainingPlan.findUnique({ where: { id: 'plan-scheduling-plan' } })
+  ).toMatchObject({ targetDate: inDays(27) })
+  expect(
+    await prisma.syncQueue.findMany({
+      where: { userId },
+      select: { operation: true, entityId: true }
+    })
+  ).toEqual([{ operation: 'UPDATE', entityId: 'open' }])
+})

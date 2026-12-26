@@ -1228,6 +1228,7 @@ export const planningTools = (
           fallbackOrder,
           workoutType: existing.type,
           preservePlannedDuration,
+          handSetLoad: 'scale',
           ...(structure_revision !== undefined && {
             expectedStructureRevision: structure_revision
           }),
@@ -1349,6 +1350,7 @@ export const planningTools = (
           fallbackOrder,
           workoutType: existing.type,
           preservePlannedDuration,
+          handSetLoad: 'scale',
           expectedStructureRevision: existing.structureRevision
         })
         if (write.stale) return await readStructureChangedResult(userId, workout_id)

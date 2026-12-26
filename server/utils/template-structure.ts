@@ -10,6 +10,7 @@ import {
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
 import { validateCanonicalSemantics } from '../../shared/workout-canonical-validation'
+import { moveMessagesWithSteps } from './planned-workout-structure-sync'
 import { nameStepsOutOfRange, unresolvedPaceMessage } from './step-issue-message'
 
 /**
@@ -107,7 +108,7 @@ export async function prepareTemplateSteps(
   ])
   // The canonical fields replace their old values; the description and coach texts stay.
   const { diagnostics: _diagnostics, ...kept } = normalized
-  return { ...kept, ...canonical }
+  return moveMessagesWithSteps(previous, { ...kept, ...canonical })
 }
 
 /** Whether two structures have the same steps, apart from the ids that the editor and charts add. */

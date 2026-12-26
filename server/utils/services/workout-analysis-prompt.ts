@@ -9,6 +9,7 @@
  */
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
+import { getWorkoutFamily } from '../../../shared/cadence'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { formatUserDate } from '../date'
@@ -661,11 +662,11 @@ Instead, analyze heart rate in the context of training intensity zones for resis
   }
 
   if (isCardio) {
-    if (workoutType.toLowerCase().includes('run')) {
+    if (getWorkoutFamily(workoutType) === 'run') {
       return `This is a running workout. Focus on running-specific metrics like pace, cadence (steps per minute), and heart rate zones.
 Power metrics may not be available and that's normal for running workouts.`
     }
-    if (workoutType.toLowerCase().includes('ride') || workoutType.toLowerCase().includes('bike')) {
+    if (getWorkoutFamily(workoutType) === 'ride') {
       return `This is a cycling workout. Analyze power metrics, pacing, cadence (RPM), and pedaling efficiency where available.`
     }
     return `This is a cardio workout. Focus on pacing, effort distribution, and aerobic efficiency.
@@ -709,7 +710,8 @@ export function getAnalysisSectionsGuidance(
    - Each point should be 1-2 sentences maximum`
   }
 
-  if (isCardio && workoutType.toLowerCase().includes('run')) {
+  const family = getWorkoutFamily(workoutType)
+  if (isCardio && family === 'run') {
     return `Provide a structured analysis with these sections:
 
 1. **Executive Summary**: Write 2-3 friendly, encouraging sentences highlighting the most important findings. Keep it conversational and positive.
@@ -735,7 +737,27 @@ export function getAnalysisSectionsGuidance(
    - Each point should be 1-2 sentences maximum`
   }
 
-  // Default to cycling/bike-focused sections
+  if (family !== 'ride') {
+    return `Provide a structured analysis with these sections:
+
+1. **Executive Summary**: Write 2-3 friendly, encouraging sentences highlighting the most important findings. Keep it conversational and positive.
+
+2. **Pacing Strategy**: Analyze how evenly the effort was distributed, using pace or speed where it was recorded
+   - Assign status: excellent/good/moderate/needs_improvement/poor
+   - Provide 3-5 separate, concise bullet points (each as a separate array item, not paragraphs)
+   - Each point should be 1-2 sentences maximum
+
+3. **Effort Management**: Assess heart rate zones and perceived exertion where available
+   - Assign status: excellent/good/moderate/needs_improvement/poor
+   - Provide 3-5 separate, concise bullet points (each as a separate array item)
+   - Each point should be 1-2 sentences maximum
+
+4. **Workout Execution**: Evaluate target achievement and overall session quality
+   - Assign status: excellent/good/moderate/needs_improvement/poor
+   - Provide 3-5 separate, concise bullet points (each as a separate array item)
+   - Each point should be 1-2 sentences maximum`
+  }
+
   return `Provide a structured analysis with these sections:
 
 1. **Executive Summary**: Write 2-3 friendly, encouraging sentences highlighting the most important findings. Keep it conversational and positive.
@@ -1246,23 +1268,25 @@ export function buildWorkoutAnalysisPrompt(
 
   const workoutType = workoutData.type || 'Unknown'
 
-  const isCardio = [
-    'Ride',
-    'Run',
-    'Swim',
-    'VirtualRide',
-    'VirtualRun',
-    'Ski',
-    'NordicSki',
-    'Snowboard',
-    'Row'
-  ].some((t) => workoutType.toLowerCase().includes(t.toLowerCase()))
+  const family = getWorkoutFamily(workoutType)
+  const isCadenceRelevant = family === 'ride' || family === 'run'
+
+  const isCardio =
+    isCadenceRelevant ||
+    [
+      'Ride',
+      'Run',
+      'Swim',
+      'VirtualRide',
+      'VirtualRun',
+      'Ski',
+      'NordicSki',
+      'Snowboard',
+      'Row'
+    ].some((t) => workoutType.toLowerCase().includes(t.toLowerCase()))
 
   const isStrength = ['Gym', 'WeightTraining', 'Strength', 'CrossFit'].some((t) =>
     workoutType.toLowerCase().includes(t.toLowerCase())
-  )
-  const isCadenceRelevant = ['run', 'ride', 'bike', 'cycle'].some((t) =>
-    workoutType.toLowerCase().includes(t)
   )
   // The V2 facts get a vote here so the "## Metric Priority Rules" block cannot
   // name a primary metric the facts block in this same prompt reports as unusable
@@ -1280,9 +1304,9 @@ export function buildWorkoutAnalysisPrompt(
 
   let coachType = 'fitness coach'
 
-  if (isCardio && workoutType.toLowerCase().includes('ride')) {
+  if (family === 'ride') {
     coachType = 'cycling coach'
-  } else if (isCardio && workoutType.toLowerCase().includes('run')) {
+  } else if (family === 'run') {
     coachType = 'running coach'
   } else if (isStrength) {
     coachType = 'strength and conditioning coach'
@@ -1461,17 +1485,18 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   }
 
   // Only include power metrics for cardio workouts where they're relevant
-  if (isCardio) {
+  const hasPower =
+    workoutData.avg_power ||
+    workoutData.max_power ||
+    workoutData.normalized_power ||
+    workoutData.weighted_avg_power ||
+    workoutData.has_power_stream ||
+    (Array.isArray(workoutData.power_zone_times) &&
+      workoutData.power_zone_times.some((value: number) => value > 0))
+  // Swims and the like have no power to miss
+  if (isCardio && (hasPower || isCadenceRelevant)) {
     prompt += '\n## Power Metrics\n'
-    if (
-      workoutData.avg_power ||
-      workoutData.max_power ||
-      workoutData.normalized_power ||
-      workoutData.weighted_avg_power ||
-      workoutData.has_power_stream ||
-      (Array.isArray(workoutData.power_zone_times) &&
-        workoutData.power_zone_times.some((value: number) => value > 0))
-    ) {
+    if (hasPower) {
       if (workoutData.avg_power) prompt += `- Average Power: ${workoutData.avg_power}W\n`
       if (workoutData.max_power) prompt += `- Max Power: ${workoutData.max_power}W\n`
       if (workoutData.normalized_power)

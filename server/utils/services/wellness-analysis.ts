@@ -23,6 +23,8 @@ import {
   normalizeStressScore,
   getCanonicalWellnessStress,
   getWellnessAnalysisInputs,
+  getWellnessEventInputs,
+  hasWellnessAnalysisData,
   WELLNESS_ANALYSIS_INPUT_FIELDS
 } from '../wellness'
 import {
@@ -32,6 +34,8 @@ import {
 } from './wellnessEventService'
 import { formatReadiness } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
+import { isAthleteEntry } from '../wellness-edits'
+import { applyMeasurementCorrections } from './bodyMeasurementService'
 
 // Define the schema for the AI analysis
 const wellnessAnalysisSchema = {
@@ -109,14 +113,28 @@ async function saveAnalysisOutcome(
   const current = await prisma.wellness.findUnique({ where: { id: snapshot.id } })
   if (!current) return false
 
-  const isCurrent = getWellnessAnalysisInputs(current) === getWellnessAnalysisInputs(snapshot)
+  const newEntries = ((current.history as any[]) || []).slice(
+    ((snapshot.history as any[]) || []).length
+  )
+  const eventsChanged = getWellnessEventInputs(current) !== getWellnessEventInputs(snapshot)
+  const isEventEdited =
+    eventsChanged &&
+    newEntries.some(
+      (entry) =>
+        isAthleteEntry(entry) &&
+        ['tags', 'comments'].some(
+          (field) => entry.changedFields?.includes(field) || entry.changes?.[field]
+        )
+    )
+  const isCurrent =
+    !isEventEdited && getWellnessAnalysisInputs(current) === getWellnessAnalysisInputs(snapshot)
   let write = data
 
   if (!isCurrent) {
     // A user edit already reset the status, so PROCESSING would then belong to a newer run.
-    const resetByEdit = ((current.history as any[]) || [])
-      .slice(((snapshot.history as any[]) || []).length)
-      .some(
+    const resetByEdit =
+      isEventEdited ||
+      newEntries.some(
         (entry) =>
           entry.source === 'manual_edit' &&
           entry.changedFields?.some((field: string) =>
@@ -189,15 +207,8 @@ export async function analyzeWellness(
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
-    // 2. Check for data presence (HRV, RHR, Sleep, or Readiness)
-    const hasData =
-      wellness.hrv !== null ||
-      wellness.restingHr !== null ||
-      sleepHours !== null ||
-      wellness.recoveryScore !== null ||
-      wellness.readiness !== null
-
-    if (!hasData) {
+    // 2. Check for data presence
+    if (!hasWellnessAnalysisData(wellness)) {
       console.log(
         `[WellnessAnalysis] Skipping analysis for empty record on ${wellness.date.toISOString()}`
       )
@@ -241,6 +252,8 @@ export async function analyzeWellness(
       }
       throw quotaError
     }
+
+    const [measured] = await applyMeasurementCorrections(userId, [wellness])
 
     const activeWellnessEvents = getActiveWellnessEventsForDate(wellnessEvents, wellness.date)
     const activeWellnessEventsContext =
@@ -395,7 +408,7 @@ ${formatAthleteIdentity(aiSettings)}
 
                 * Injury: ${wellness.injury || 'None'} (${getInjuryLabel(wellness.injury)})
 
-              - Vitals: SpO2 ${wellness.spO2}%, Weight ${formatPromptWeight(wellness.weight, user?.weightUnits)}
+              - Vitals: SpO2 ${wellness.spO2}%, Weight ${formatPromptWeight(measured!.weight, user?.weightUnits)}
 
         ${sleepDetails}
 

@@ -787,7 +787,8 @@
     getMoodLabel,
     getStressLabel,
     normalizeStressScore,
-    withSleepHours
+    withSleepHours,
+    isRunForOtherWellness
   } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
@@ -915,6 +916,7 @@
 
   // Listeners
   onTaskCompleted('analyze-wellness', async (run) => {
+    if (isRunForOtherWellness(run, wellnessData.value?.id)) return
     if (props.date) {
       await fetchWellnessData(props.date, { background: true })
     }
@@ -926,7 +928,8 @@
     })
   })
 
-  onTaskFailed('analyze-wellness', async () => {
+  onTaskFailed('analyze-wellness', async (run) => {
+    if (isRunForOtherWellness(run, wellnessData.value?.id)) return
     if (props.date) {
       await fetchWellnessData(props.date, { background: true })
     }

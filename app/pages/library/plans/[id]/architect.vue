@@ -348,6 +348,7 @@
                 :collapsed-ids="collapsedBlockIds"
                 :drag-over-key="dragOverDayKey"
                 :is-workout-in-library="isWorkoutInLibrary"
+                :copying-workout-ids="copyingWorkoutIds"
                 @toggle-collapsed="toggleBlockCollapsed"
                 @edit-block="openBlockEditor"
                 @remove-block="removeBlock"
@@ -666,6 +667,7 @@
             v-if="workoutEditorMode === 'edit'"
             color="neutral"
             variant="ghost"
+            :disabled="copyingWorkoutIds.includes(editingWorkout?.id)"
             @click="
               () => {
                 void saveEditingWorkoutToLibrary()
@@ -822,6 +824,9 @@
     removeWorkout,
     openWorkoutEditor,
     applyWorkoutEditor,
+    copyingWorkoutIds,
+    copyWorkoutToLibrary,
+    saveEditingWorkoutToLibrary,
     workoutEditorMode,
     savePlan,
     showPublicationErrors,
@@ -1177,56 +1182,6 @@
       (t: any) =>
         t.title === workout.title && String(t.category || '') === String(workout.category || '')
     )
-  }
-
-  async function copyWorkoutToLibrary(workout: any) {
-    try {
-      await $fetch<any, string & {}>('/api/library/workouts', {
-        method: 'POST',
-        body: {
-          title: workout.title,
-          description: workout.description || undefined,
-          type: workout.type,
-          category: workout.category,
-          durationSec: workout.durationSec,
-          tss: workout.tss,
-          structuredWorkout: workout.structuredWorkout || null
-        }
-      })
-      await refreshWorkoutTemplates()
-      toast.add({ title: t.value('architect_toast_copied'), color: 'success' })
-    } catch (e) {
-      toast.add({ title: t.value('architect_toast_copy_failed'), color: 'error' })
-    }
-  }
-
-  async function saveEditingWorkoutToLibrary() {
-    if (!editingWorkout.value) return
-
-    try {
-      await $fetch<any, string & {}>('/api/library/workouts', {
-        method: 'POST',
-        body: {
-          title: editingWorkout.value.title,
-          description: editingWorkout.value.description || undefined,
-          type: editingWorkout.value.type,
-          category: editingWorkout.value.category,
-          durationSec:
-            editingWorkout.value.category === 'Note'
-              ? 0
-              : (Number(editingWorkout.value.durationMinutes) || 0) * 60,
-          tss: editingWorkout.value.category === 'Note' ? 0 : Number(editingWorkout.value.tss) || 0,
-          structuredWorkout:
-            editingWorkout.value.category === 'Note'
-              ? null
-              : editingWorkout.value.structuredWorkout || null
-        }
-      })
-      await refreshWorkoutTemplates()
-      toast.add({ title: t.value('architect_toast_saved'), color: 'success' })
-    } catch (error) {
-      toast.add({ title: t.value('architect_toast_save_failed'), color: 'error' })
-    }
   }
 
   // Drag and Drop

@@ -11,6 +11,22 @@ function toDateKey(value: string | Date | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10)
 }
 
+/** Journey events have a time of day; the charts need the athlete's day of it. */
+export function withEventDays(
+  events: RecoveryContextItem[],
+  dayOf: (event: Pick<RecoveryContextItem, 'kind' | 'startAt'>) => string
+) {
+  return events.map((event) =>
+    event.kind === 'journey_event'
+      ? {
+          ...event,
+          startAt: dayOf(event),
+          endAt: dayOf({ kind: event.kind, startAt: event.endAt })
+        }
+      : event
+  )
+}
+
 function getVisibleRangeIndices(
   dateKeys: string[],
   event: RecoveryContextItem

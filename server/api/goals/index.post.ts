@@ -20,6 +20,12 @@ defineRouteMeta({
             type: 'object',
             required: ['type', 'title'],
             properties: {
+              id: {
+                type: 'string',
+                format: 'uuid',
+                description:
+                  'Optional id chosen by the client. Sending the same one again updates the goal instead of creating another one.'
+              },
               type: {
                 type: 'string',
                 enum: ['BODY_COMPOSITION', 'EVENT', 'PERFORMANCE', 'CONSISTENCY']
@@ -72,12 +78,15 @@ defineRouteMeta({
         }
       },
       400: { description: 'Invalid input' },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      403: { description: 'The id belongs to a goal of another athlete' }
     }
   }
 })
 
 const goalSchema = z.object({
+  // Chosen by the client, so that a repeated request finds the goal it has already created.
+  id: z.string().uuid().optional().catch(undefined),
   type: z.enum(['BODY_COMPOSITION', 'EVENT', 'PERFORMANCE', 'CONSISTENCY']),
   title: z.string().trim(),
   description: z.string().optional(),
@@ -148,7 +157,26 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const findCreatedGoal = async (id: string) => {
+    const goal = await prisma.goal.findUnique({
+      where: { id },
+      select: { userId: true }
+    })
+    if (goal && goal.userId !== user.id) {
+      const message = 'Not authorized to edit this goal'
+      throw createError({ statusCode: 403, statusMessage: message, message })
+    }
+    return goal
+  }
+
+  // An event created with the goal has the goal's id, so a repeated request finds this one and
+  // not a race of the athlete that is linked to the goal.
+  const findCreatedEvent = (id: string) =>
+    prisma.event.findFirst({ where: { id, userId: user.id }, select: { id: true } })
+
   try {
+    const createdGoal = data.id ? await findCreatedGoal(data.id) : null
+
     // Handle Event creation/linkage
     const eventsToConnect: { id: string }[] = []
 
@@ -186,6 +214,7 @@ export default defineEventHandler(async (event) => {
     if (data.eventData) {
       const { externalId, source, title, date, ...details } = data.eventData
       let newEventId: string
+      const createdEvent = data.id ? await findCreatedEvent(data.id) : null
 
       if (externalId && source) {
         const where = { userId_source_externalId: { userId: user.id, source, externalId } }
@@ -199,21 +228,33 @@ export default defineEventHandler(async (event) => {
               create: { ...fields, userId: user.id, externalId, source }
             })
         newEventId = eventRecord.id
+      } else if (createdEvent) {
+        newEventId = createdEvent.id
+        await updateEventForUser(user.id, newEventId, { ...details, title, date: new Date(date) })
       } else {
-        const eventRecord = await prisma.event.create({
-          data: {
-            userId: user.id,
-            title,
-            date: new Date(date),
-            type: details.type,
-            subType: details.subType,
-            distance: details.distance,
-            elevation: details.elevation,
-            expectedDuration: details.expectedDuration,
-            terrain: details.terrain
-          }
-        })
-        newEventId = eventRecord.id
+        try {
+          const eventRecord = await prisma.event.create({
+            data: {
+              ...(data.id && { id: data.id }),
+              userId: user.id,
+              title,
+              date: new Date(date),
+              type: details.type,
+              subType: details.subType,
+              distance: details.distance,
+              elevation: details.elevation,
+              expectedDuration: details.expectedDuration,
+              terrain: details.terrain
+            }
+          })
+          newEventId = eventRecord.id
+        } catch (error: any) {
+          // The same request arrived twice at once.
+          if (!data.id || error?.code !== 'P2002') throw error
+          const existing = await findCreatedEvent(data.id)
+          if (!existing) throw error
+          newEventId = existing.id
+        }
       }
 
       if (!eventsToConnect.some((e) => e.id === newEventId)) {
@@ -242,35 +283,57 @@ export default defineEventHandler(async (event) => {
     // We strictly avoid duplicating event data for EVENT goals
     const isEventGoal = data.type === 'EVENT'
 
-    const goal = await prisma.goal.create({
-      data: {
-        userId: user.id,
-        type: data.type,
-        title: data.title,
-        description: data.description,
-        targetDate: finalTargetDate,
+    const goalData = {
+      type: data.type,
+      title: data.title,
+      // null, so that a repeated request clears what the athlete has taken out since
+      description: data.description ?? null,
+      targetDate: finalTargetDate,
 
-        // For EVENT goals, we do NOT set these redundant fields
-        // For other goals, we allow them
-        eventDate:
-          isEventGoal || !data.eventDate ? null : toStoredDay(new Date(data.eventDate), timezone),
-        eventType: isEventGoal ? null : data.eventType || null,
-        distance: isEventGoal ? null : data.distance || null,
-        elevation: isEventGoal ? null : data.elevation || null,
-        duration: isEventGoal ? null : data.duration || null,
-        terrain: isEventGoal ? null : data.terrain || null,
+      // For EVENT goals, we do NOT set these redundant fields
+      // For other goals, we allow them
+      eventDate:
+        isEventGoal || !data.eventDate ? null : toStoredDay(new Date(data.eventDate), timezone),
+      eventType: isEventGoal ? null : data.eventType || null,
+      distance: isEventGoal ? null : data.distance || null,
+      elevation: isEventGoal ? null : data.elevation || null,
+      duration: isEventGoal ? null : data.duration || null,
+      terrain: isEventGoal ? null : data.terrain || null,
 
-        metric: data.metric,
-        targetValue: data.targetValue,
-        startValue: data.startValue,
-        currentValue: data.currentValue ?? data.startValue,
-        priority: data.priority,
-        aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
-        phase: data.phase,
+      metric: data.metric ?? null,
+      targetValue: data.targetValue ?? null,
+      startValue: data.startValue ?? null,
+      currentValue: data.currentValue ?? data.startValue ?? null,
+      priority: data.priority,
+      aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
+      phase: data.phase ?? null
+    }
+    const updateCreatedGoal = (id: string) =>
+      prisma.goal.update({
+        where: { id, userId: user.id },
+        data: { ...goalData, events: { set: eventsToConnect } }
+      })
 
-        events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
+    let goal: { id: string; title: string }
+    if (data.id && createdGoal) {
+      goal = await updateCreatedGoal(data.id)
+    } else {
+      try {
+        goal = await prisma.goal.create({
+          data: {
+            ...(data.id && { id: data.id }),
+            userId: user.id,
+            ...goalData,
+            events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
+          }
+        })
+      } catch (error: any) {
+        // The same request arrived twice at once.
+        if (!data.id || error?.code !== 'P2002') throw error
+        await findCreatedGoal(data.id)
+        goal = await updateCreatedGoal(data.id)
       }
-    })
+    }
 
     if (isEventGoal && !data.eventData) {
       await applyGoalRaceType({

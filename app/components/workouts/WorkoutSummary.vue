@@ -92,8 +92,7 @@
     const value = metricValue(key)
     if (value === null) return '-'
     if (key === 'avgScore') return formatNumber(value, Number.isInteger(value) ? 0 : 1)
-    // Under ten hours a whole number hides most of the training: 32 minutes read "1 h".
-    if (key === 'totalHours') return formatNumber(value, value < 10 ? 1 : 0)
+    if (key === 'totalHours') return formatVolumeHours(value)
     return formatNumber(value)
   }
 

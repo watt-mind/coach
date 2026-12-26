@@ -16,7 +16,13 @@ import {
   queueMovedPlannedWorkouts,
   processQueuedRemovals
 } from '../../../../utils/planned-workout-service'
+import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
+import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
+import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
+import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
+import { RACE_CATEGORIES } from '../../../../utils/planned-sessions'
 
 const architectPatchSchema = z.object({
   name: z.string().optional(),
@@ -56,6 +62,8 @@ const architectPatchSchema = z.object({
               tss: z.number().nullable(),
               category: z.string().nullable(),
               structuredWorkout: z.any().nullable(),
+              startTime: z.string().nullable().optional(),
+              fuelingStrategy: z.string().nullable().optional(),
               libraryTemplateId: z.string().optional()
             })
           )
@@ -84,6 +92,7 @@ export default defineEventHandler(async (event) => {
   const plan = await (prisma as any).trainingPlan.findFirst({
     where: { id, userId: { in: ownerIds } },
     include: {
+      goal: { include: { events: true } },
       blocks: {
         include: {
           weeks: {
@@ -195,7 +204,8 @@ export default defineEventHandler(async (event) => {
     const parsed = new Date(value)
     return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()))
   }
-  const addUtcDays = (base: Date, days: number) => new Date(base.getTime() + days * DAY_MS)
+  const storedDay = (value?: Date | string | null) =>
+    value && new Date(value).getTime() > 0 ? toUtcMidnight(value) : undefined
   const existingBlocksById = new Map<string, any>(
     (plan.blocks || []).map((b: any) => [b.id as string, b])
   )
@@ -211,7 +221,17 @@ export default defineEventHandler(async (event) => {
     return firstBlockStart ? toUtcMidnight(firstBlockStart) : toUtcMidnight(new Date())
   })()
 
-  const previousSlots = new Map<string, { weekId: string; dayIndex: number; completed: boolean }>()
+  const previousSlots = new Map<
+    string,
+    {
+      weekId: string
+      dayIndex: number
+      completed: boolean
+      date: Date
+      externalId: string
+      category: string | null
+    }
+  >()
   for (const week of existingWeeksById.values()) {
     for (const workout of week.workouts) {
       previousSlots.set(workout.id, {
@@ -221,22 +241,99 @@ export default defineEventHandler(async (event) => {
           workout.completed ||
           workout.completionStatus === 'COMPLETED' ||
           workout._count?.completedWorkouts
-        )
+        ),
+        date: workout.date,
+        externalId: workout.externalId,
+        category: workout.category
       })
     }
   }
+
+  const hasNewWeeks =
+    isActivePlan &&
+    incomingBlocks.some((block) => block.weeks.some((week) => !isPersistedId(week.id)))
+  const timezone = hasNewWeeks ? await getUserTimezone(planOwnerId) : 'UTC'
+  const today = getUserLocalDate(timezone)
+  const plannedBlocks = incomingBlocks.map((block) => ({
+    order: block.order,
+    durationWeeks: block.durationWeeks,
+    startDate: storedDay(existingBlocksById.get(block.id ?? '')?.startDate),
+    weeks: block.weeks.map((week) => {
+      const existing = existingWeeksById.get(week.id ?? '')
+      const start = storedDay(existing?.startDate)
+      return {
+        weekNumber: week.weekNumber,
+        isNew: !existing,
+        dates: start && { start, end: storedDay(existing.endDate) ?? addUtcDays(start, 6) },
+        hasCompletedWorkout: existing?.workouts.some(
+          (workout: any) => previousSlots.get(workout.id)?.completed
+        )
+      }
+    })
+  }))
+  const { weekSlots, blockStarts } = placePlanWeeks(activePlanBaseStart, plannedBlocks, today)
+  const slotOf = (blockIndex: number, weekIndex: number) =>
+    weekSlots.get(plannedBlocks[blockIndex]!.weeks[weekIndex]!)!
+  const shiftedWeekIds = new Set(
+    incomingBlocks.flatMap((block, blockIndex) =>
+      block.weeks.flatMap((week, weekIndex) =>
+        slotOf(blockIndex, weekIndex).shiftDays ? [week.id!] : []
+      )
+    )
+  )
+
+  const lastWeek = (weeks: Array<{ start: Date; end: Date }>) =>
+    weeks.reduce<{ start: Date; end: Date } | null>(
+      (last, week) => (!last || week.end > last.end ? week : last),
+      null
+    )
+  const previousLastWeek = lastWeek(
+    plannedBlocks.flatMap((block) => block.weeks.flatMap((week) => week.dates ?? []))
+  )
+  const newLastWeek = lastWeek([...weekSlots.values()])
+  const addedDays =
+    hasNewWeeks && previousLastWeek && newLastWeek
+      ? (newLastWeek.end.getTime() - previousLastWeek.end.getTime()) / DAY_MS
+      : 0
+  const goal = plan.goal as GoalDates | null
+  // The race of a plan stays where it is. The athlete is told when the plan now ends after it.
+  const endsOnGoalDay =
+    addedDays > 0 && goal && plan.targetDate && isGoalDay(plan.targetDate, goal, timezone)
+  const goalDay = addedDays > 0 && goal ? findLastGoalDay(goal, timezone) : null
+  const raceBeforeLastWeek =
+    goalDay && previousLastWeek!.end >= goalDay && newLastWeek!.start > goalDay
+      ? goalDay.toISOString().slice(0, 10)
+      : null
   const hasStructures = incomingBlocks.some((block) =>
     block.weeks.some((week) => week.workouts.some((workout) => workout.structuredWorkout))
   )
   const profiles = hasStructures ? await sportSettingsRepository.getByUserId(planOwnerId) : []
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
+  let movedDates: Date[] = []
   const result = await prisma.$transaction(
     async (tx) => {
       // Client temp ID -> database ID, so the editor can keep referring to new rows
       const idMap: Record<string, string> = {}
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
+      movedDates = []
+      // Workouts of shifted weeks that keep their day, and so may belong to another week now
+      const keptInPlaceIds: string[] = []
+      const shiftedEventIds = [...previousSlots.values()]
+        .filter((workout) => shiftedWeekIds.has(workout.weekId))
+        .map((workout) => workout.externalId)
+      const raceEvents = shiftedEventIds.length
+        ? await tx.event.findMany({
+            where: {
+              userId: planOwnerId,
+              source: 'intervals',
+              externalId: { in: shiftedEventIds }
+            },
+            select: { externalId: true }
+          })
+        : []
+      const raceIds = new Set(raceEvents.map((race) => race.externalId))
 
       // 1. Update Plan Level Meta
       await tx.trainingPlan.update({
@@ -249,26 +346,24 @@ export default defineEventHandler(async (event) => {
           difficulty: difficulty !== undefined ? difficulty : undefined,
           strategy: strategy !== undefined ? strategy : undefined,
           recoveryRhythm: recoveryRhythm !== undefined ? recoveryRhythm : undefined,
-          isPublic: isPublic !== undefined ? isPublic : undefined
+          isPublic: isPublic !== undefined ? isPublic : undefined,
+          ...(addedDays > 0 && plan.targetDate && !endsOnGoalDay
+            ? { targetDate: addUtcDays(new Date(plan.targetDate), addedDays) }
+            : {})
         }
       })
 
       // 2. Iterate Blocks
-      for (const bData of incomingBlocks) {
+      for (const [blockIndex, bData] of incomingBlocks.entries()) {
         let blockId = bData.id
-        const weeksBefore = incomingBlocks
-          .filter((candidate) => candidate.order < bData.order)
-          .reduce((sum, candidate) => sum + Math.max(0, candidate.durationWeeks || 0), 0)
-        const computedBlockStart = isActivePlan
-          ? addUtcDays(activePlanBaseStart, weeksBefore * 7)
+        const blockStartDate = isActivePlan
+          ? blockStarts.get(plannedBlocks[blockIndex]!)!
           : new Date(0)
-        const existingBlock = blockId ? existingBlocksById.get(blockId) : null
-        const blockStartDate =
+        const previousBlockStart = plannedBlocks[blockIndex]!.startDate
+        const isBlockShifted =
           isActivePlan &&
-          existingBlock?.startDate &&
-          new Date(existingBlock.startDate).getTime() > 0
-            ? toUtcMidnight(existingBlock.startDate)
-            : computedBlockStart
+          previousBlockStart !== undefined &&
+          previousBlockStart.getTime() !== blockStartDate.getTime()
 
         if (blockId && !blockId.startsWith('temp-')) {
           // Update existing block (id already verified against this plan)
@@ -279,7 +374,8 @@ export default defineEventHandler(async (event) => {
               type: bData.type,
               primaryFocus: bData.primaryFocus,
               durationWeeks: bData.durationWeeks,
-              order: bData.order
+              order: bData.order,
+              ...(isBlockShifted ? { startDate: blockStartDate } : {})
             }
           })
         } else {
@@ -300,19 +396,13 @@ export default defineEventHandler(async (event) => {
         }
 
         // 3. Iterate Weeks
-        for (const wData of bData.weeks) {
+        for (const [weekIndex, wData] of bData.weeks.entries()) {
           let weekId = wData.id
-          const computedWeekStart = isActivePlan
-            ? addUtcDays(blockStartDate, Math.max(0, wData.weekNumber - 1) * 7)
-            : new Date(0)
-          const computedWeekEnd = isActivePlan ? addUtcDays(computedWeekStart, 6) : new Date(0)
           const existingWeek = weekId ? existingWeeksById.get(weekId) : null
-          const weekStartDate =
-            isActivePlan &&
-            existingWeek?.startDate &&
-            new Date(existingWeek.startDate).getTime() > 0
-              ? toUtcMidnight(existingWeek.startDate)
-              : computedWeekStart
+          const slot = slotOf(blockIndex, weekIndex)
+          const weekStartDate = isActivePlan ? slot.start : new Date(0)
+          const weekEndDate = isActivePlan ? slot.end : new Date(0)
+          const shiftDays = isActivePlan ? slot.shiftDays : 0
 
           if (weekId && !weekId.startsWith('temp-')) {
             // id already verified against this plan's weeks
@@ -324,6 +414,7 @@ export default defineEventHandler(async (event) => {
                 weekNumber: wData.weekNumber,
                 volumeTargetMinutes: wData.volumeTargetMinutes,
                 tssTarget: wData.tssTarget,
+                ...(shiftDays ? { startDate: weekStartDate, endDate: weekEndDate } : {}),
                 focus: wData.focus,
                 focusKey:
                   wData.focusKey !== undefined ? wData.focusKey : clearFocus ? null : undefined,
@@ -341,8 +432,8 @@ export default defineEventHandler(async (event) => {
                 focus: wData.focus,
                 focusKey: wData.focusKey,
                 focusLabel: wData.focusLabel,
-                startDate: computedWeekStart,
-                endDate: computedWeekEnd
+                startDate: weekStartDate,
+                endDate: weekEndDate
               }
             })
             weekId = newWeek.id
@@ -386,13 +477,31 @@ export default defineEventHandler(async (event) => {
               // A finished session stays on its day; only its other fields follow the editor.
               const keepsSlot = slotChanged && previous?.completed
               const moved = slotChanged && !keepsSlot
-              if (moved) movedIds.push(woData.id)
+              // An unfinished session goes along with its week. A race has its own date.
+              const isInShiftedWeek = isActivePlan && shiftedWeekIds.has(previous?.weekId ?? '')
+              const shifts =
+                isInShiftedWeek &&
+                !slotChanged &&
+                !previous!.completed &&
+                toUtcMidnight(previous!.date) >= today &&
+                !RACE_CATEGORIES.includes(previous!.category ?? '') &&
+                !raceIds.has(previous!.externalId)
+              if (isInShiftedWeek && !moved && !shifts) keptInPlaceIds.push(woData.id)
+              const newDate = moved
+                ? templateWorkoutDate(weekStartDate, woData.dayIndex)
+                : shifts
+                  ? addUtcDays(new Date(previous!.date), shiftDays)
+                  : null
+              if (newDate) {
+                movedIds.push(woData.id)
+                movedDates.push(new Date(previous!.date), newDate)
+              }
               await tx.plannedWorkout.update({
                 where: { id: woData.id },
                 data: {
                   trainingWeekId:
                     keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId,
-                  ...(moved ? { date: templateWorkoutDate(weekStartDate, woData.dayIndex) } : {}),
+                  ...(newDate ? { date: newDate } : {}),
                   ...(keepsSlot ? {} : { dayIndex: woData.dayIndex, weekIndex: woData.weekIndex }),
                   title: woData.title,
                   description: woData.description,
@@ -426,6 +535,8 @@ export default defineEventHandler(async (event) => {
                   durationSec: woData.durationSec,
                   tss: woData.tss,
                   category: woData.category,
+                  startTime: woData.startTime,
+                  fuelingStrategy: woData.fuelingStrategy,
                   ...structureFields,
                   managedBy: 'COACH_WATTS',
                   modifiedLocally: true
@@ -458,6 +569,8 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      await relinkPlanWorkouts(tx, id!, keptInPlaceIds)
+
       if (movedIds.length) {
         movedPublishedIds = await markMovedPlannedWorkouts(tx, planOwnerId, {
           id: { in: movedIds }
@@ -467,11 +580,12 @@ export default defineEventHandler(async (event) => {
       // Last, so that the library sessions are locked only briefly
       await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
-      return { success: true, idMap }
+      return { success: true, idMap, ...(raceBeforeLastWeek ? { raceBeforeLastWeek } : {}) }
     },
     { timeout: 30_000 }
   )
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
+  await refreshStoredFuelingPlans(planOwnerId, movedDates, 'PlanArchitect')
   return result
 })

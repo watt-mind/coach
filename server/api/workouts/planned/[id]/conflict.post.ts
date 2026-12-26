@@ -6,7 +6,7 @@ import { computeStructuredWorkoutHash } from '../../../../utils/planned-workout-
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { requeuePendingPublication } from '../../../../utils/planned-workout-manual-structure-edit'
-import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
+import { resolveSportLoadTargeting } from '../../../../utils/sport-load-targeting'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
 import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
@@ -102,13 +102,6 @@ export default defineEventHandler(async (event) => {
     session.user.id,
     workout.type || ''
   )
-  const { targetPolicy } = resolveWorkoutTargeting(sportSettings)
-  const refs = {
-    ftp: Number(sportSettings?.ftp || 0),
-    lthr: Number(sportSettings?.lthr || 0),
-    maxHr: Number(sportSettings?.maxHr || 0),
-    thresholdPace: Number(sportSettings?.thresholdPace || 0)
-  }
 
   const write = await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: id,
@@ -118,8 +111,7 @@ export default defineEventHandler(async (event) => {
     structure: remote,
     zoneProfileSnapshot: remote.zoneProfileSnapshot,
     syncStatus: 'SYNCED',
-    refs,
-    fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+    ...resolveSportLoadTargeting(sportSettings),
     // The accepted version brings its own duration, or else that of its steps.
     preservePlannedDuration:
       Number((workout.pendingRemoteStructuredWorkout as any)?.duration) || null,

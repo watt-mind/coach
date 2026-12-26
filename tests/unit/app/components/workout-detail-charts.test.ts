@@ -1,0 +1,279 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { defineComponent, ref } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import AdvancedWorkoutMetrics from '../../../../app/components/AdvancedWorkoutMetrics.vue'
+import IntervalsAnalysis from '../../../../app/components/IntervalsAnalysis.vue'
+import PacingAnalysis from '../../../../app/components/PacingAnalysis.vue'
+import PowerCurveChart from '../../../../app/components/PowerCurveChart.vue'
+import StreamChartModal from '../../../../app/components/charts/streams/StreamChartModal.vue'
+import WorkoutVerdict from '../../../../app/components/workouts/detail/WorkoutVerdict.vue'
+import ZoneChart from '../../../../app/components/ZoneChart.vue'
+
+const { profile } = vi.hoisted(() => ({ profile: { distanceUnits: 'Kilometers' } as any }))
+mockNuxtImport('useUserStore', () => () => ({ profile, user: null }))
+
+vi.mock('vue-chartjs', () => {
+  const chart = (name: string) =>
+    defineComponent({ name, props: ['data', 'options'], template: '<canvas />' })
+  return { Line: chart('Line'), Bar: chart('Bar'), Scatter: chart('Scatter') }
+})
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tolgee/vue')>()),
+  useTranslate: () => ({ t: ref((key: string) => `[${key}]`) }),
+  useTolgee: () => ref({ getLanguage: () => 'en' })
+}))
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  profile.distanceUnits = 'Kilometers'
+})
+
+const respond = (answer: (url: string) => unknown) => {
+  const fetch = vi.fn(async (url: string) => answer(url))
+  vi.stubGlobal('$fetch', fetch)
+  return fetch
+}
+
+describe('failed charts', () => {
+  it.each([
+    ['power curve', PowerCurveChart, '[chart_load_failed]', '[chart_empty]'],
+    ['advanced metrics', AdvancedWorkoutMetrics, '[advanced_load_failed]', '[zone_no_streams]']
+  ])(
+    'the %s offers a retry, and says so when there is no data',
+    async (_n, chart, failed, none) => {
+      let isDown = true
+      respond(() => {
+        if (isDown) throw new Error('down')
+        return { current: [], allTime: [] }
+      })
+      const wrapper = await mountSuspended(chart as any, { props: { workoutId: 'w1' } })
+      await flushPromises()
+      expect(wrapper.text()).toContain(failed)
+      expect(wrapper.text()).not.toContain(none)
+
+      isDown = false
+      await wrapper.get('button').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain(none)
+    }
+  )
+})
+
+describe('advanced metrics per sport', () => {
+  const analysis = (power: number[]) => ({
+    chartData: { time: [0, 1], power, heartrate: [120, 121], pace: [3, 3] },
+    advanced: {
+      ftpUsed: 250,
+      surges: [],
+      quadrants: null,
+      coasting: null,
+      wPrime: null,
+      decoupling: null
+    }
+  })
+  const open = async (activityType: string, power: number[] = []) =>
+    (
+      await mountSuspended(AdvancedWorkoutMetrics, {
+        props: { workoutId: 'w1', activityType, analysis: analysis(power) }
+      })
+    ).text()
+
+  it('has the pedaling and coasting cards only on a ride', async () => {
+    const [ride, run] = [await open('Ride', [200, 210]), await open('Run', [200, 210])]
+    for (const card of ['[advanced_quadrant_title]', '[advanced_coasting_title]']) {
+      expect(ride).toContain(card)
+      expect(run).not.toContain(card)
+    }
+  })
+
+  it('has no pedaling card on a ride without power', async () => {
+    expect(await open('Ride')).not.toContain('[advanced_quadrant_title]')
+  })
+
+  it('claims no zero surges without power', async () => {
+    expect(await open('Run')).not.toContain('[advanced_surges_matches]')
+  })
+})
+
+describe('intervals chart', () => {
+  const analysis = (extra: object) => ({
+    intervals: [],
+    chartData: { time: [0, 1], power: [], heartrate: [120, 121], pace: [3.21, 3.3] },
+    peaks: { power: [], heartrate: [], pace: [{ duration: 60, value: 4, metric: 'pace' }] },
+    ...extra
+  })
+  const open = async (extra: object) => {
+    const wrapper = await mountSuspended(IntervalsAnalysis, {
+      props: { workoutId: 'w1', analysis: analysis(extra) }
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('draws the metric the intervals were found in', async () => {
+    const wrapper = await open({ detectionMetric: 'pace' })
+    const { data, options } = wrapper.findComponent({ name: 'Line' }).props() as any
+
+    expect(data.datasets[0].label).toBe('[intervals_card_pace]')
+    const label = options.plugins.tooltip.callbacks.label
+    expect(label({ dataset: { label: 'Pace' }, parsed: { y: 3.21 } })).toBe('Pace: 5:12/km')
+  })
+
+  it('names no five-minute peak that the recording does not have', async () => {
+    expect((await open({ detectionMetric: 'pace' })).text()).not.toContain(
+      '[intervals_card_peak_5min]'
+    )
+  })
+})
+
+describe('splits of a shared run', () => {
+  it('are in the unit of the viewer', async () => {
+    profile.distanceUnits = 'Miles'
+    const wrapper = await mountSuspended(PacingAnalysis, {
+      props: {
+        workoutId: 'w1',
+        activityType: 'Run',
+        streamData: {
+          avgPacePerKm: 5,
+          lapSplits: [{ lap: 1, distance: 1000, time: 300, pace: '5:00/km', paceSeconds: 300 }]
+        }
+      }
+    })
+
+    const table = async () => {
+      if (!wrapper.find('table').exists()) {
+        await wrapper.get('button[aria-expanded]').trigger('click')
+      }
+      return wrapper.get('table').text()
+    }
+    expect(await table()).toContain('8:03')
+  })
+})
+
+describe('stream dialog', () => {
+  const stubs = { UModal: { template: '<div><slot name="body" /></div>' }, BaseStreamChart: true }
+  const open = (props: object) =>
+    mountSuspended(StreamChartModal, {
+      props: { open: true, workoutId: 'w1', title: 'Stream', activityType: 'Run', ...props } as any,
+      global: { stubs }
+    })
+
+  it('loads when it is mounted open and keeps every value beside its time', async () => {
+    respond(() => ({ streams: { time: [0, 1, 2, 3], heartrate: [120, null, 0, 140] } }))
+    const wrapper = await open({ streamKey: 'heartrate' })
+    await flushPromises()
+
+    expect((wrapper.vm as any).displayStreamData).toEqual([120, null, null, 140])
+    expect((wrapper.vm as any).average).toMatch(/^130/)
+  })
+
+  it('shows whether the athlete was moving', async () => {
+    respond(() => ({ streams: { time: [0, 1], moving: [true, false] } }))
+    const wrapper = await open({ streamKey: 'moving' })
+    await flushPromises()
+
+    expect((wrapper.vm as any).displayStreamData).toEqual([1, 0])
+  })
+
+  it('ignores the late answer for the stream chosen before', async () => {
+    const answers: ((value: unknown) => void)[] = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => new Promise((resolve) => answers.push(resolve)))
+    )
+    const wrapper = await open({ streamKey: 'heartrate' })
+    await wrapper.setProps({ streamKey: 'watts' })
+    const streams = { time: [0], heartrate: [120], watts: [250] }
+    answers[1]!({ streams })
+    await flushPromises()
+    answers[0]!({ streams: { time: [0], watts: [1] } })
+    await flushPromises()
+
+    expect((wrapper.vm as any).displayStreamData).toEqual([250])
+  })
+})
+
+describe('zone chart', () => {
+  const zones = [100, 120, 140, 160, 170, 180, 220].map((max, i, all) => ({
+    name: `Z${i + 1}`,
+    min: i ? all[i - 1]! + 1 : 0,
+    max
+  }))
+  const open = async (heartrate: number[]) => {
+    respond(() => ({
+      profile: { sportSettings: [{ isDefault: true, types: [], hrZones: zones }] }
+    }))
+    const wrapper = await mountSuspended(ZoneChart, {
+      props: {
+        workoutId: 'w1',
+        activityType: 'Ride',
+        streamData: { time: heartrate.map((_, i) => i), heartrate }
+      }
+    })
+    await flushPromises()
+    await vi.waitFor(() => expect((wrapper.vm as any).totalTime).toBeGreaterThan(0))
+    return wrapper
+  }
+
+  it('counts the zones above the fifth as hard', async () => {
+    const session = (hard: number) => Array.from({ length: 20 }, (_, i) => (i < 15 ? 90 : hard))
+    const profileOf = async (hard: number) =>
+      ((await open(session(hard))).vm as any).trainingProfile
+
+    expect((await profileOf(200)).type).toBe('Polarized')
+    expect((await profileOf(165)).type).toBe('Polarized')
+  })
+
+  it('reads the workout again when the page has a new one', async () => {
+    const wrapper = await open([90, 90])
+    await wrapper.setProps({ streamData: { time: [0, 1, 2, 3], heartrate: [90, 90, 90, 90] } })
+    await flushPromises()
+
+    expect((wrapper.vm as any).totalTime).toBe(3)
+  })
+})
+
+describe('verdict on a workout', () => {
+  const open = async (workout: object) =>
+    (
+      await mountSuspended(WorkoutVerdict, {
+        props: {
+          workout: { id: 'w1', type: 'Ride', date: '2026-03-01T08:00:00Z', ...workout },
+          numbers: [],
+          analyzing: false,
+          comparing: false,
+          unlinking: false,
+          publishing: false,
+          canPublish: false,
+          canAnalyzeAgain: false
+        }
+      })
+    ).text()
+
+  it('says that the comparison failed instead of showing the stored error', async () => {
+    const text = await open({
+      plannedWorkout: { id: 'p1', title: 'Easy' },
+      planAdherence: {
+        plannedWorkoutId: 'p1',
+        analysisStatus: 'FAILED',
+        summary: 'Analysis failed: connection refused',
+        overallScore: 90
+      }
+    })
+
+    expect(text).toContain('[detail_adherence_failed]')
+    expect(text).toContain('[verdict_compare_again]')
+    expect(text).not.toContain('connection refused')
+  })
+
+  it('does not call an analysis pending that was skipped for lack of data', async () => {
+    const text = await open({ aiAnalysisStatus: 'SKIPPED_EMPTY' })
+
+    expect(text).toContain('[analysis_empty_title]')
+    expect(text).not.toContain('[detail_audit_pending]')
+  })
+})

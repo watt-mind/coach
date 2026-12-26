@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   computeStructuredWorkoutDurationSec,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics,
   isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
@@ -147,7 +148,7 @@ export default defineEventHandler(async (event) => {
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(
-      data.structuredWorkout.exercises,
+      collectStrengthExercises(data.structuredWorkout),
       isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
     // An emptied load is calculated again; one that was not sent stays.

@@ -214,6 +214,58 @@ describe('workoutTools', () => {
       if (type === 'Ride') expect(result).not.toHaveProperty('cadenceUnit')
     })
 
+    it('withholds the pacing verdict on an interval session, as the workout page does', async () => {
+      const time = Array.from({ length: 3600 }, (_, i) => i)
+      const isRep = (t: number) => t >= 600 && t < 3000 && Math.floor(t / 300) % 2 === 0
+      const velocity = time.map((t) => (isRep(t) ? 4.5 : 2.5))
+      const steps = [
+        { type: 'Warmup', durationSeconds: 600, pace: { value: 0.65 } },
+        ...Array.from({ length: 4 }, () => [
+          { type: 'Active', durationSeconds: 300, pace: { value: 1.1 } },
+          { type: 'Rest', durationSeconds: 300, pace: { value: 0.6 } }
+        ]).flat(),
+        { type: 'Cooldown', durationSeconds: 600, pace: { value: 0.6 } }
+      ]
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        thresholdPace: 4
+      } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        durationSec: 3600,
+        plannedWorkout: { id: 'p1', type: 'Run', structuredWorkout: { steps } }
+      } as any)
+      vi.mocked(attachStreamToWorkout).mockImplementationOnce(
+        async (workout: any) =>
+          ({
+            ...workout,
+            streams: {
+              time,
+              velocity,
+              lapSplits: [300, 240, 310, 250].map((paceSeconds, i) => ({
+                lap: i + 1,
+                distance: 1000,
+                paceSeconds
+              })),
+              pacingStrategy: { strategy: 'even', evenness: 95 }
+            }
+          }) as any
+      )
+
+      const result: any = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.streams.pacingStrategy).toMatchObject({
+        strategy: 'not_graded',
+        verdictApplicable: false
+      })
+      expect(result.streams.pacingStrategy).not.toHaveProperty('evenness')
+    })
+
     it('should return planned workout when completed workout not found but planned exists', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue(null)
       const mockPlanned = {

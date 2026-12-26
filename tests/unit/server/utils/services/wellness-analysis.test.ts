@@ -30,6 +30,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: {
       findUnique: prismaUserFindUnique
     },
+    bodyMeasurementEntry: { findMany: vi.fn().mockResolvedValue([]) },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
     plannedWorkout: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -491,6 +492,38 @@ describe('analyzeWellness publication of superseded runs', () => {
       })
     )
     expect(await checkin()).toHaveBeenCalled()
+  })
+
+  it('leaves the newer run alone when a tag was added during the model call', async () => {
+    prismaWellnessFindUnique.mockResolvedValue({
+      ...snapshot,
+      tags: 'Sick',
+      history: [{ source: 'manual_edit', changedFields: ['tags'] }]
+    })
+
+    expect(await run()).toMatchObject({ success: false, reason: 'INPUTS_CHANGED' })
+    expect(prismaWellnessUpdate).not.toHaveBeenCalled()
+  })
+
+  it('drops the answer when the athlete changed the note of a tag during the model call', async () => {
+    const sick = { ...snapshot, tags: 'Sick', comments: 'A cold' }
+    prismaWellnessFindUnique
+      .mockReset()
+      .mockResolvedValueOnce(sick)
+      .mockResolvedValue({
+        ...sick,
+        comments: 'Fever',
+        history: [{ source: 'manual_edit', changedFields: ['comments'] }]
+      })
+
+    expect(await run()).toMatchObject({ success: false, reason: 'INPUTS_CHANGED' })
+  })
+
+  it('analyzes a day that only has an SDNN reading', async () => {
+    const day = { ...snapshot, sleepHours: null, hrvSdnn: 55 }
+    prismaWellnessFindUnique.mockReset().mockResolvedValue(day)
+
+    expect(await run()).toMatchObject({ success: true, analysis: { status: 'READY' } })
   })
 
   it('leaves a record edited during the model call alone', async () => {

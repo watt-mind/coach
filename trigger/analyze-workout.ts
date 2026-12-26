@@ -15,7 +15,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { publishWorkoutSummaryToIntervals } from '../server/utils/services/workout-summary-publish'
 import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
-import { createUserNotification } from '../server/utils/notifications'
+import { announceWorkoutAnalysis } from '../server/utils/workout-analysis-notification'
 import { thresholdDetectionService } from '../server/utils/services/thresholdDetectionService'
 import { pbDetectionService } from '../server/utils/services/pbDetectionService'
 import { isWorkoutEligibleForAutomaticInsights } from '../server/utils/automatic-workout-insights'
@@ -26,10 +26,10 @@ import {
   clampAnalysisScore
 } from '../server/utils/services/workout-analysis-prompt'
 import { generateWorkoutAnalysis } from '../server/utils/services/workout-analysis-generation'
+import { saveWorkoutAnalysis } from '../server/utils/workout-analysis-result'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
-  ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
@@ -80,6 +80,7 @@ export const analyzeWorkoutTask = task({
         return SUPERSEDED_RUN_RESULT
       }
 
+      const readAt = new Date()
       const workoutRecord = await prisma.workout.findUnique({
         where: { id: workoutId },
         include: {
@@ -330,14 +331,12 @@ export const analyzeWorkoutTask = task({
 
       // Clamp 1-10 (and normalize 0-100 style values) so DB check constraints hold.
       // Save both formats to the database, including scores and explanations
-      const saved = await workoutRepository.updateAnalysis(
-        workoutId,
-        ANALYSIS_RESULT_STATUSES,
+      const saved = await saveWorkoutAnalysis(
+        workout,
+        readAt,
         {
           aiAnalysis: markdownAnalysis,
           aiAnalysisJson: structuredAnalysis as any,
-          aiAnalysisStatus: 'COMPLETED',
-          aiAnalyzedAt: new Date(),
           // Store scores for easy querying and tracking
           overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
           technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
@@ -351,7 +350,7 @@ export const analyzeWorkoutTask = task({
           pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
           executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
         },
-        source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+        source
       )
       if (!saved) {
         if (source === 'AUTOMATIC') {
@@ -383,22 +382,13 @@ export const analyzeWorkoutTask = task({
         logger.warn('PB detection failed', { workoutId, error: pbError })
       }
 
-      if (source === 'AUTOMATIC') {
-        try {
-          await createUserNotification(workout.userId, {
-            title: 'Workout Analysis Ready',
-            message: `Your workout "${workout.title || 'Untitled workout'}" has a new AI analysis.`,
-            icon: 'i-lucide-chart-column',
-            link: `/activities/${workoutId}`
-          })
-        } catch (notificationError) {
-          logger.warn('Failed to create workout analysis notification', {
-            workoutId,
-            userId: workout.userId,
-            error: notificationError
-          })
-        }
+      if (saved === 'OUTDATED') {
+        logger.log('The workout changed during its analysis', { workoutId })
+        // Not announced as a new analysis, here or on the open page
+        return { success: true, skipped: true, reason: 'OUTDATED', workoutId, outdated: true }
       }
+
+      if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout, user?.language)
 
       try {
         const publishResult = await publishWorkoutSummaryToIntervals(workoutId, workout.userId)

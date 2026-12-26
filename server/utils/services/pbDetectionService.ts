@@ -36,6 +36,16 @@ export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'O
   return type.includes('run') ? 'RUN' : 'OTHER'
 }
 
+const RUN_DISTANCES = [
+  { dist: 400, label: '400m', type: 'RUN_400M' },
+  { dist: 1000, label: '1km', type: 'RUN_1K' },
+  { dist: 1609, label: '1mi', type: 'RUN_1MI' },
+  { dist: 5000, label: '5km', type: 'RUN_5K' },
+  { dist: 10000, label: '10km', type: 'RUN_10K' },
+  { dist: 21097, label: 'Half Marathon', type: 'RUN_HM' },
+  { dist: 42195, label: 'Marathon', type: 'RUN_MARATHON' }
+]
+
 const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/
 
 function recordSport(type: string) {
@@ -45,6 +55,161 @@ function recordSport(type: string) {
 function changedSport(type: string, workoutType?: string | null) {
   const sport = recordSport(type)
   return Boolean(workoutType && sport && sportCategory(workoutType) !== sport)
+}
+
+/** GPS records a run of the full distance up to this much short. */
+const DISTANCE_TOLERANCE = 0.002
+
+/**
+ * The shortest time over exactly `target` meters, with the start or the finish between two samples.
+ * A recording that ends slightly short counts as the full distance at the pace it was run in.
+ */
+function fastestTimeOver(times: number[], distances: number[], target: number): number | null {
+  const last = distances.length - 1
+  const total = distances[last]! - distances[0]!
+  if (!(total >= target * (1 - DISTANCE_TOLERANCE)) || total <= 0) return null
+  if (total < target) {
+    // Standing before the start and after the finish is not part of the run
+    const start = distances.findLastIndex((meters) => meters === distances[0])
+    const end = distances.indexOf(distances[last]!)
+    return ((times[end]! - times[start]!) * target) / total
+  }
+
+  const timeBetween = (i: number, meters: number) =>
+    times[i]! +
+    ((meters - distances[i]!) / (distances[i + 1]! - distances[i]!)) * (times[i + 1]! - times[i]!)
+
+  // The fastest stretch starts or finishes on a sample
+  let best = Infinity
+  for (let start = 0, end = 0; start <= last; start++) {
+    const finish = distances[start]! + target
+    while (end <= last && distances[end]! < finish) end++
+    if (end > last) break
+    best = Math.min(best, timeBetween(end - 1, finish) - times[start]!)
+  }
+  for (let end = 0, start = 0; end <= last; end++) {
+    const from = distances[end]! - target
+    if (from < distances[0]!) continue
+    while (distances[start + 1]! <= from) start++
+    best = Math.min(best, times[end]! - timeBetween(start, from))
+  }
+  return best
+}
+
+/** Faster than any sprinter (m/s): the position jumped. */
+const MAX_RUN_SPEED = 12.5
+/** Nobody starts this fast from standing (m/s): the device only updates the distance now and then. */
+const MAX_START_SPEED = 7
+/** The pace at which a late update was run, when nothing else tells (m/s). */
+const LATE_UPDATE_SPEED = 2.5
+
+/**
+ * The samples with a time and a distance, which never goes back. Distance that arrived late is
+ * spread over the time in which it stood still, and jumps of the position do not count.
+ */
+function cleanTrack(times: number[], distances: number[]): [number[], number[]] {
+  const at: number[] = []
+  const meters: number[] = []
+  let reference = 0
+  let hasJumped = false
+  for (let i = 0; i < distances.length; i++) {
+    const time = Number(times[i] ?? NaN)
+    const distance = Number(distances[i] ?? NaN)
+    if (!Number.isFinite(time) || !Number.isFinite(distance)) continue
+    if (at.length === 0) {
+      at.push(time)
+      meters.push(0)
+      reference = distance
+      continue
+    }
+    if (time <= at.at(-1)!) continue
+
+    const total = meters.at(-1)!
+    const gain = Math.max(0, distance - reference)
+    if (gain / (time - at.at(-1)!) > MAX_START_SPEED) {
+      while (meters.at(-2) === total && time - at.at(-1)! < gain / LATE_UPDATE_SPEED) {
+        at.pop()
+        meters.pop()
+      }
+    }
+    const isJump = gain / (time - at.at(-1)!) > MAX_RUN_SPEED
+    hasJumped ||= isJump
+    // After a single wrong value the distance goes back to where it was
+    if (hasJumped || distance > reference) reference = distance
+    at.push(time)
+    meters.push(isJump ? total : total + gain)
+  }
+  return [at, meters]
+}
+
+function measureRun(type: string, streams: any): number | null {
+  if (!Array.isArray(streams?.time) || !Array.isArray(streams?.distance)) return null
+  const target = RUN_DISTANCES.find((run) => run.type === type)?.dist
+  const time = target && fastestTimeOver(...cleanTrack(streams.time, streams.distance), target)
+  return time ? Math.round(time) : null
+}
+
+/** Whether the missing 0.2% of an earlier measurement can explain why the record is better. */
+function isCloseRun(type: string, recordValue: number, value: number): boolean {
+  return RUN_DISTANCE_TYPE.test(type) && value - recordValue <= Math.max(2, value * 0.01)
+}
+
+/**
+ * How records were measured before: up to 0.2% of the distance could be missing. Until they are
+ * worked out again, a new run must not be compared with them as they are.
+ */
+function isEarlierMeasurement(record: { type: string; value: number }, streams: any): boolean {
+  const target = RUN_DISTANCES.find(({ type }) => type === record.type)?.dist
+  const times = streams?.time
+  const distances = streams?.distance
+  if (!target || !Array.isArray(times) || !Array.isArray(distances)) return false
+
+  let minTime = Infinity
+  let start = 0
+  for (let end = 0; end < distances.length; end++) {
+    while (distances[end]! - distances[start]! > target) {
+      minTime = Math.min(minTime, times[end]! - times[start]!)
+      start++
+    }
+    if (distances[end]! - distances[start]! >= target * (1 - DISTANCE_TOLERANCE)) {
+      minTime = Math.min(minTime, times[end]! - times[start]!)
+    }
+  }
+  return minTime === record.value
+}
+
+/** Whether a workout no longer has the effort that its record names. */
+function isOutdatedRecord(
+  record: { type: string; value: number },
+  candidates: PersonalBestCandidate[],
+  streams: any,
+  workoutType?: string | null
+): boolean {
+  const candidate = candidates.find((c) => c.type === record.type)
+  if (!candidate) return changedSport(record.type, workoutType) || canSupport(record.type, streams)
+  return candidate.value !== record.value && !isBetter(candidate, record.value)
+}
+
+/**
+ * A stored time from an earlier version as it would be measured today, so that a new run is
+ * compared with the same distance, and the same run does not count as an improvement on itself.
+ * Null when the stored value counts as it is.
+ */
+async function remeasureRecord(
+  record: { value: number; workoutId: string | null } | null,
+  candidate: PersonalBestCandidate,
+  workoutId: string
+): Promise<number | null> {
+  const { type, value } = candidate
+  if (!record?.workoutId || record.value === value || !RUN_DISTANCE_TYPE.test(type)) return null
+  const isImprovement = isBetter(candidate, record.value)
+  if (record.workoutId === workoutId ? !isImprovement : isImprovement) return null
+  if (!isImprovement && !isCloseRun(type, record.value, value)) return null
+
+  const streams = await workoutStreamRepository.findByWorkoutId(record.workoutId)
+  return isEarlierMeasurement({ type, value: record.value }, streams)
+    ? measureRun(type, streams)
+    : null
 }
 
 /** Whether the streams could hold an effort of this type, so that a missing one is really gone. */
@@ -172,6 +337,7 @@ export const pbDetectionService = {
           record &&
           record.workoutId !== workoutId &&
           !isBetter(candidate, record.value) &&
+          !isCloseRun(candidate.type, record.value, candidate.value) &&
           !(candidate.value === record.value && workout.date < record.date)
         if (cannotChange) continue
         await this.processCandidate(
@@ -405,12 +571,9 @@ export const pbDetectionService = {
       select: { type: true, value: true }
     })
     const outdated = records
-      .filter((record: { type: string; value: number }) => {
-        const candidate = candidates.find((c) => c.type === record.type)
-        if (!candidate)
-          return changedSport(record.type, workoutType) || canSupport(record.type, streams)
-        return candidate.value !== record.value && !isBetter(candidate, record.value)
-      })
+      .filter((record: { type: string; value: number }) =>
+        isOutdatedRecord(record, candidates, streams, workoutType)
+      )
       .map((record: { type: string }) => record.type)
     if (outdated.length === 0) return
 
@@ -655,14 +818,7 @@ export const pbDetectionService = {
         const existingForWorkout = existingByWorkout.get(workout.id)
         if (existingForWorkout?.length) {
           const outdated = existingForWorkout
-            .filter((record) => {
-              const candidate = candidates.find((c) => c.type === record.type)
-              if (!candidate)
-                return (
-                  changedSport(record.type, workout.type) || canSupport(record.type, workoutStreams)
-                )
-              return candidate.value !== record.value && !isBetter(candidate, record.value)
-            })
+            .filter((record) => isOutdatedRecord(record, candidates, workoutStreams, workout.type))
             .map((record) => record.type)
           if (outdated.length > 0) outdatedByWorkout.set(workout.id, outdated)
         }
@@ -704,66 +860,14 @@ export const pbDetectionService = {
    * Find fastest time for standard distances (m)
    */
   findFastestDistanceSegments(times: number[], distances: number[]): PersonalBestCandidate[] {
-    const targets = [
-      { dist: 400, label: '400m', type: 'RUN_400M' },
-      { dist: 1000, label: '1km', type: 'RUN_1K' },
-      { dist: 1609, label: '1mi', type: 'RUN_1MI' },
-      { dist: 5000, label: '5km', type: 'RUN_5K' },
-      { dist: 10000, label: '10km', type: 'RUN_10K' },
-      { dist: 21097, label: 'Half Marathon', type: 'RUN_HM' },
-      { dist: 42195, label: 'Marathon', type: 'RUN_MARATHON' }
-    ]
-
-    const results: PersonalBestCandidate[] = []
-    const last = distances.length - 1
-    if (last < 1 || distances.length !== times.length) return results
-    const span = distances[last]! - distances[0]!
-
-    for (const target of targets) {
-      let minTime = Infinity
-      if (span < target.dist) {
-        // Only a recording that ends short may use the GPS tolerance.
-        if (span < target.dist * 0.998) continue
-        minTime = ((times[last]! - times[0]!) * target.dist) / span
-      } else {
-        // Between samples the time is linear, so a fastest segment starts or ends on a sample.
-        let start = 0
-        for (let end = 1; end <= last; end++) {
-          const finish = distances[end]!
-          while (start < end && finish - distances[start]! >= target.dist) {
-            const extra = finish - distances[start]! - target.dist
-            const step = finish - distances[end - 1]!
-            if (step > 0 && extra <= step) {
-              const duration =
-                times[end]! - times[start]! - (extra / step) * (times[end]! - times[end - 1]!)
-              if (duration > 0 && duration < minTime) minTime = duration
-            }
-            start++
-          }
-          if (start === 0) continue
-          const extra = finish - distances[start - 1]! - target.dist
-          const step = distances[start]! - distances[start - 1]!
-          if (extra > 0 && extra < step) {
-            const duration =
-              times[end]! - times[start - 1]! - (extra / step) * (times[start]! - times[start - 1]!)
-            if (duration > 0 && duration < minTime) minTime = duration
-          }
-        }
-      }
-
-      if (Number.isFinite(minTime) && minTime > 0) {
-        results.push({
-          type: target.type,
-          category: 'RUN',
-          // Whole seconds, as they are shown: a fraction is no new record.
-          value: Math.round(minTime),
-          unit: 's',
-          label: `Fastest ${target.label}`
-        })
-      }
-    }
-
-    return results
+    const [at, meters] = cleanTrack(times, distances)
+    if (at.length === 0) return []
+    return RUN_DISTANCES.flatMap(({ dist, label, type }) => {
+      const time = Math.round(fastestTimeOver(at, meters, dist) ?? 0)
+      if (!(time > 0)) return []
+      // We store time (s) for pace PBs
+      return { type, category: 'RUN' as const, value: time, unit: 's', label: `Fastest ${label}` }
+    })
   },
 
   /**
@@ -778,20 +882,25 @@ export const pbDetectionService = {
     recordHistory = true
   ): Promise<boolean> {
     const prisma = prismaOverride || globalPrisma
-    const check = async (db: any) => {
-      const existing = await db.personalBest.findUnique({
-        where: { userId_type: { userId, type: candidate.type } }
-      })
+    const read = (db: any) =>
+      db.personalBest.findUnique({ where: { userId_type: { userId, type: candidate.type } } })
+    const stored = await read(prisma)
+    const remeasured = await remeasureRecord(stored, candidate, workoutId)
+    const compare = (record: any) => {
+      const isSameRecord =
+        record?.workoutId === stored?.workoutId && record?.value === stored?.value
+      const existing =
+        remeasured !== null && isSameRecord ? { ...record, value: remeasured } : record
       return { existing, ...this.compareWithRecord(candidate, workoutId, date, existing) }
     }
 
     // Most candidates change nothing, so only the others wait for the lock.
-    if (!(await check(prisma)).changesRecord) return false
+    if (!compare(stored).changesRecord) return false
 
     return await prisma.$transaction(async (tx: any) => {
       // Imports run side by side: without the lock, a slower one could replace a better record.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
-      const { existing, isValueImprovement, changesRecord } = await check(tx)
+      const { existing, isValueImprovement, changesRecord } = compare(await read(tx))
       if (!changesRecord) return false
 
       await tx.personalBest.upsert({

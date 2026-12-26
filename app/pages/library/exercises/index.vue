@@ -171,6 +171,30 @@
           </div>
         </div>
 
+        <UAlert
+          v-if="loadError"
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="t('exercises_load_failed')"
+        >
+          <template #actions>
+            <UButton
+              color="error"
+              variant="soft"
+              size="xs"
+              icon="i-ph-arrows-clockwise-bold"
+              @click="
+                () => {
+                  void refresh()
+                }
+              "
+            >
+              {{ t('exercises_retry') }}
+            </UButton>
+          </template>
+        </UAlert>
+
         <div
           v-if="loading && !exerciseItems.length"
           class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
@@ -182,6 +206,9 @@
             <USkeleton class="h-10 w-full" />
           </UCard>
         </div>
+
+        <!-- A failed load is not an empty library. -->
+        <template v-else-if="loadError && !exerciseItems.length" />
 
         <UiEmptyState
           v-else-if="filteredExercises.length === 0"
@@ -1130,7 +1157,8 @@
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
   const {
-    data: exercises,
+    data: loadedExercises,
+    error: loadError,
     refresh,
     status
   } = (await useAsyncData<StrengthLibraryExercise[]>(
@@ -1147,6 +1175,10 @@
       watch: [librarySource, searchQuery]
     }
   )) as any
+  const exercises = useLastLoaded<StrengthLibraryExercise[]>(
+    loadedExercises,
+    () => librarySource.value
+  )
   const loading = computed(() => status.value === 'pending')
 
   const sortOptions = computed(() => [

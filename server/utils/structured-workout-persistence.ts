@@ -24,6 +24,8 @@ import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/hear
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
+export { hasKnownStepDurations } from '../../shared/planned-step-scaling'
+
 type StepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
 const TARGET_METRICS: StepMetric[] = ['power', 'heartRate', 'pace', 'rpe']
 
@@ -340,23 +342,6 @@ export function settleStepLength(
   }
 }
 
-/** Whether the duration of a workout follows from its steps, without assumed values. */
-export function hasKnownStepDurations(
-  structuredWorkout: { steps?: any[]; exercises?: any[]; blocks?: any[] },
-  context: Parameters<typeof estimateStepDurationSeconds>[1]
-): boolean {
-  if (structuredWorkout.exercises?.length || structuredWorkout.blocks?.length) return false
-  const isKnown = (step: any): boolean => {
-    if (step?.steps?.length) return step.steps.every(isKnown)
-    if (Number(step?.durationSeconds || step?.duration) > 0) return true
-    return Boolean(targetDistanceStepSeconds(step, context))
-  }
-  const steps = expandWallRests(structuredWorkout.steps, {
-    thresholdPace: context.refs.thresholdPace
-  })
-  return steps.length > 0 && steps.every(isKnown)
-}
-
 /** A run, without the walks and hikes that share its pace targets. */
 const isRunType = (workoutType?: string | null) =>
   String(workoutType || '')
@@ -617,6 +602,10 @@ export function normalizeStructuredWorkoutForPersistence(
   return normalized
 }
 
+// Conservative default: a loaded carry / sled / farmer walk tends to be slow.
+// This is only used to avoid treating distance as "reps" (which explodes duration).
+const ASSUMED_DISTANCE_SPEED_MPS = 1.5
+
 export function estimateStrengthExerciseDurationSec(exercise: any) {
   const parseMmSsToSeconds = (text: string): number | null => {
     const parts = text
@@ -639,7 +628,7 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   }
 
   const parseRestSeconds = (raw: any, fallbackSeconds: number) => {
-    const restText = String(raw || '')
+    const restText = String(raw ?? '')
       .trim()
       .toLowerCase()
       .replace(',', '.')
@@ -649,7 +638,8 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     if (restText.includes('m') && !restText.includes('ms')) {
       return (parseFloat(restText) || 0) * 60
     }
-    return parseFloat(restText) || fallbackSeconds
+    const seconds = parseFloat(restText)
+    return Number.isFinite(seconds) ? seconds : fallbackSeconds
   }
 
   const distanceToMeters = (value: any, prescriptionMode: any): number | null => {
@@ -671,10 +661,6 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     const prescriptionMode = String(exercise?.prescriptionMode || '').trim()
     const isDurationMode = prescriptionMode === 'duration'
     const isDistanceMode = prescriptionMode.startsWith('distance_')
-
-    // Conservative default: a loaded carry / sled / farmer walk tends to be slow.
-    // This is only used to avoid treating distance as "reps" (which explodes duration).
-    const ASSUMED_DISTANCE_SPEED_MPS = 1.5
     for (const row of exercise.setRows) {
       if (isDurationMode) {
         const duration = toPositiveInt(row?.value)
@@ -704,7 +690,7 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
       }
 
       const restDurationSec = parseRestSeconds(
-        row?.restOverride || exercise?.defaultRest || '',
+        [row?.restOverride, exercise?.defaultRest].find((rest) => String(rest ?? '').trim()),
         isDurationMode ? 0 : 90
       )
       total += restDurationSec
@@ -753,10 +739,13 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   const repDurationSec = 5
   const workDurationSec = sets * reps * (perSide ? 2 : 1) * repDurationSec
 
-  let restDurationSec = 90
-  if (typeof exercise?.rest === 'string' && exercise.rest.trim()) {
-    restDurationSec = parseRestSeconds(exercise.rest, 90)
-  }
+  const restDurationSec = parseRestSeconds(exercise?.rest, 90)
+
+  const meters = distanceToMeters(
+    exercise?.value || exercise?.reps,
+    exercise?.prescriptionType || exercise?.prescriptionMode
+  )
+  if (meters) return Math.round(sets * (meters / ASSUMED_DISTANCE_SPEED_MPS + restDurationSec))
 
   return Math.round(workDurationSec + sets * restDurationSec)
 }
@@ -790,7 +779,8 @@ export function isStrengthRoutine(structuredWorkout: any): boolean {
   return Array.isArray(structuredWorkout?.exercises) || Array.isArray(structuredWorkout?.blocks)
 }
 
-function collectStrengthExercises(structuredWorkout: any) {
+/** Blocks hold every set; the flat exercises next to them only have a summary. */
+export function collectStrengthExercises(structuredWorkout: any) {
   if (Array.isArray(structuredWorkout?.blocks) && structuredWorkout.blocks.length > 0) {
     return structuredWorkout.blocks.flatMap((block: any) => block?.steps || [])
   }

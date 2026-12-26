@@ -31,6 +31,9 @@ vi.mock('../../../server/utils/intervals-sync', () => ({
 
 vi.mock('../../../trigger/init', () => ({}))
 
+const dispatchTask = vi.hoisted(() => vi.fn(async () => ({ id: 'run' })))
+vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
+
 vi.mock('@trigger.dev/sdk/v3', async () => {
   const actual = await vi.importActual('@trigger.dev/sdk/v3')
   return {
@@ -206,5 +209,41 @@ describe('processSyncQueueTask', () => {
     await (processSyncQueueTask as any).run({})
     expect(row.status).toBe('PROCESSING')
     expect(row.attempts).toBe(0)
+  })
+
+  describe('with more changes than one run takes', () => {
+    const createdAt = new Date('2027-01-01T10:00:00.123Z')
+    const load = async (count: number, isDown = false) => {
+      syncQueueFindMany.mockResolvedValue(
+        Array.from({ length: count }, (_, index) => ({
+          id: `queue-${index}`,
+          status: 'PENDING',
+          attempts: 0,
+          createdAt
+        }))
+      )
+      syncQueueUpdateMany.mockResolvedValue({ count: 1 })
+      processSyncQueueItem.mockResolvedValue(!isDown)
+      const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
+      return processSyncQueueTask as any
+    }
+
+    it('starts the next run behind the last item', async () => {
+      const task = await load(50)
+      await task.run({})
+      const after = { createdAt: createdAt.toISOString(), id: 'queue-49' }
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith('process-sync-queue', { after })
+
+      await task.run({ after })
+      expect(syncQueueFindMany.mock.lastCall![0].where.AND).toEqual({
+        OR: [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: 'queue-49' } }]
+      })
+    })
+
+    it('stops when nothing is left or nothing gets through', async () => {
+      await (await load(49)).run({})
+      await (await load(50, true)).run({})
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
   })
 })

@@ -47,6 +47,7 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { metabolicService } from '../server/utils/services/metabolicService'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { userReportsQueue } from './queues'
+import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import {
@@ -760,7 +761,8 @@ ${futureWorkouts
 
     // Build Projected Metrics Context
     let metricsContext = ''
-    if (projectedMetrics.length > 0) {
+    // Without any training on record it would start from a fitness of zero, which is not known.
+    if (projectedMetrics.length > 0 && currentFitness.day !== null) {
       metricsContext = `
 PROJECTED FITNESS TRENDS (Next 14 Days based on plan):
 ${projectedMetrics
@@ -921,10 +923,14 @@ ${focusedRecommendations.map((r) => `- [${r.priority.toUpperCase()}] ${r.title}:
     // Build current fitness context
     const currentStatusContext = `
 CURRENT ATHLETE STATUS (Source of Truth):
-- Chronic Training Load (CTL/Fitness): ${currentFitness.ctl.toFixed(1)}
+${
+  currentFitness.day === null
+    ? NO_TRAINING_HISTORY
+    : `- Chronic Training Load (CTL/Fitness): ${currentFitness.ctl.toFixed(1)}
 - Acute Training Load (ATL/Fatigue): ${currentFitness.atl.toFixed(1)}
 - Training Stress Balance (TSB/Form): ${currentFitness.tsb.toFixed(1)} (${currentFitness.formStatus.status})
-- Status Description: ${currentFitness.formStatus.description}
+- Status Description: ${currentFitness.formStatus.description}`
+}
 - Metrics Last Updated: ${currentFitness.lastUpdated ? formatUserDate(currentFitness.lastUpdated, userTimezone, 'MMM dd, HH:mm') : 'Unknown'}
 `
 

@@ -700,5 +700,9 @@
   "architect_summary": "Übersicht",
   "architect_open": "Öffnen",
   "dashboard_keep_plan": "Plan behalten",
-  "page_load_failed": "Dein Trainingsplan konnte nicht geladen werden."
+  "page_load_failed": "Dein Trainingsplan konnte nicht geladen werden.",
+  "page_blocks_missing_title": "Einige Phasen haben noch keine Workouts",
+  "page_blocks_missing_description": "Noch keine Workouts erstellt für: {blocks}.",
+  "page_first_workouts_ready": "Deine ersten Workouts sind bereit. Andere Phasen des Plans haben noch keine Workouts.",
+  "wizard_goals_failed": "Deine Ziele konnten nicht geladen werden."
 }

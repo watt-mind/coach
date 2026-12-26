@@ -446,11 +446,15 @@
   const history = ref<{
     activityType: string | null
     currentDate: string | null
+    /** The latest activities, for the list and the chart. */
     points: HistoryPoint[]
+    /** All activities of the last 45 days, for the averages. */
+    periodPoints: Pick<HistoryPoint, 'date' | 'value'>[]
   }>({
     activityType: null,
     currentDate: null,
-    points: []
+    points: [],
+    periodPoints: []
   })
 
   const comparisonStats = computed(() => [
@@ -499,7 +503,7 @@
     const anchor = history.value.currentDate ? new Date(history.value.currentDate) : new Date()
     const from = new Date(anchor)
     from.setDate(anchor.getDate() - days)
-    const values = history.value.points
+    const values = history.value.periodPoints
       .filter((point) => {
         const d = new Date(point.date)
         return d >= from && d < anchor
@@ -515,7 +519,7 @@
     const anchor = history.value.currentDate ? new Date(history.value.currentDate) : new Date()
     const from = new Date(anchor)
     from.setDate(anchor.getDate() - days)
-    return history.value.points
+    return history.value.periodPoints
       .filter((point) => {
         const d = new Date(point.date)
         return d >= from && d < anchor
@@ -570,9 +574,20 @@
     return `${formatNumber(Math.abs(value), 1)}%`
   }
 
-  const emptyHistory = () => ({ activityType: null, currentDate: null, points: [] })
+  const emptyHistory = () => ({
+    activityType: null,
+    currentDate: null,
+    points: [],
+    periodPoints: []
+  })
   // Only the answer asked for last may fill the modal
   let latestFetch = 0
+
+  function withCanonicalCadence<T extends { value: number }>(points: T[]): T[] {
+    if (streamKey.value !== 'cadence') return points
+    const isRunning = isRunningCadenceFamily(props.activityType)
+    return points.map((point) => ({ ...point, value: toCanonicalCadence(point.value, isRunning)! }))
+  }
 
   async function fetchMetricHistory() {
     const request = ++latestFetch
@@ -593,14 +608,8 @@
       history.value = {
         activityType: (result as any)?.activityType || null,
         currentDate: (result as any)?.currentDate || null,
-        points: (((result as any)?.points || []) as HistoryPoint[]).map((point) =>
-          streamKey.value === 'cadence'
-            ? {
-                ...point,
-                value: toCanonicalCadence(point.value, isRunningCadenceFamily(props.activityType))!
-              }
-            : point
-        )
+        points: withCanonicalCadence((result as any)?.points || []),
+        periodPoints: withCanonicalCadence((result as any)?.periodPoints || [])
       }
     } catch (e: any) {
       if (request === latestFetch) history.value = emptyHistory()

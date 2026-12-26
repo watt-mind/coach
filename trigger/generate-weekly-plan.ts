@@ -44,6 +44,7 @@ import {
   formatPromptDistance,
   formatPromptDistanceUnitRule
 } from '../server/utils/ai-prompt-format'
+import { describeGoalTarget } from '../server/utils/goal-target'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { buildWorkoutCleanupQuery } from '../server/utils/plans/cleanup'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -757,10 +758,8 @@ ${activeGoals
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += `\n  ${g.description}`
-    if (g.metric && g.targetValue) {
-      goalInfo += `\n  Target: ${g.metric} = ${g.targetValue}`
-      if (g.currentValue) goalInfo += ` (Current: ${g.currentValue})`
-    }
+    const goalTarget = describeGoalTarget(g, { availability, profile: user })
+    if (goalTarget) goalInfo += `\n  ${goalTarget}`
     if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
     if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`

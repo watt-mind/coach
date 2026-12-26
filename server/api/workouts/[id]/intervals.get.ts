@@ -5,6 +5,7 @@ import { attachStreamToWorkout } from '../../../utils/repositories/workoutStream
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../../../utils/workout-ftp'
 import { analyzeWorkoutIntervals } from '../../../utils/workout-interval-analysis'
+import { resolveIntervalRefs } from '../../../utils/workout-intervals'
 
 defineRouteMeta({
   openAPI: {
@@ -113,6 +114,7 @@ export default defineEventHandler(async (event) => {
       normalizedPower: true,
       durationSec: true,
       decoupling: true,
+      wPrime: true,
       rawJson: true,
       plannedWorkout: {
         select: {
@@ -139,11 +141,8 @@ export default defineEventHandler(async (event) => {
     sportSettingsRepository.getForActivityType(user.id, workoutRecord.type || '')
   ])
 
-  const shownFtp = await findShownFtp(
-    user.id,
-    workoutRecord,
-    workoutRecord.ftp || sportSettings?.ftp || user.ftp
-  )
+  const { ftp } = resolveIntervalRefs(workout, sportSettings, user)
+  const shownFtp = await findShownFtp(user.id, workoutRecord, ftp)
 
   const analysis = analyzeWorkoutIntervals(workout, sportSettings, user, { shownFtp, isDebug })
   if (query.includeSeries !== 'false' || !analysis.advanced) return analysis

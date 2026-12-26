@@ -244,6 +244,160 @@ describe('efforts that replaced streams no longer cover', () => {
   })
 })
 
+describe('fastest times over a distance', () => {
+  const fiveK = (time: number[], distance: number[]) =>
+    pbDetectionService.findFastestDistanceSegments(time, distance).find((c) => c.type === 'RUN_5K')
+      ?.value
+  const seconds = (count: number) => Array.from({ length: count + 1 }, (_, i) => i)
+
+  it('measures the full distance', () => {
+    const time = seconds(2100)
+    expect(
+      fiveK(
+        time,
+        time.map((t) => t * 2.5)
+      )
+    ).toBe(2000)
+  })
+
+  it('finds the finish between two samples', () => {
+    // 5 km after 1,250 of the 1,300 s
+    expect(fiveK([0, 1200, 1300], [0, 4800, 5200])).toBe(1250)
+    expect(fiveK([0, 100, 1300], [0, 200, 5200])).toBe(1200)
+  })
+
+  it('scales a run that GPS recorded slightly short', () => {
+    // 4,995 m in 1,998 s, then a minute of standing
+    const time = seconds(2058)
+    const distance = time.map((t) => Math.min(4995, t * 2.5))
+    expect(fiveK(time, distance)).toBe(2000)
+    expect(
+      fiveK(
+        time,
+        distance.map((meters) => meters * 0.99)
+      )
+    ).toBeUndefined()
+  })
+})
+
+describe('recorded distances that do not follow the runner', () => {
+  const time = Array.from({ length: 1501 }, (_, i) => i)
+  const best = (distance: number[], type: string) =>
+    pbDetectionService.findFastestDistanceSegments(time, distance).find((c) => c.type === type)
+      ?.value
+
+  it('measures a treadmill that reports the distance every 100 m', () => {
+    // 30 s for each 100 m
+    const distance = time.map((t) => Math.floor(t / 30) * 100)
+    expect(best(distance, 'RUN_400M')).toBeGreaterThanOrEqual(119)
+    expect(best(distance, 'RUN_400M')).toBeLessThanOrEqual(121)
+  })
+
+  it('takes no record from a jump of the position', () => {
+    const distance = time.map((t) => t * 3 + (t >= 700 ? 500 : 0))
+    expect(best(distance, 'RUN_400M')).toBe(133)
+    // 4,500 m were run
+    expect(best(distance, 'RUN_5K')).toBeUndefined()
+  })
+
+  it('spreads the distance that arrives after a tunnel over the time in it', () => {
+    const distance = time.map((t) => (t >= 600 && t < 700 ? 1800 : t * 3))
+    expect(best(distance, 'RUN_1K')).toBe(333)
+  })
+
+  it('reads on after a single wrong value', () => {
+    const distance = time.map((t) => (t === 100 ? 90_000 : t * 4))
+    expect(best(distance, 'RUN_5K')).toBe(1250)
+    expect(best(distance, 'RUN_400M')).toBe(100)
+  })
+})
+
+describe('records that an earlier version measured over a shorter distance', () => {
+  const time = Array.from({ length: 2101 }, (_, i) => i)
+  const running = (secondsFor5K: number) => ({
+    time,
+    distance: time.map((t) => (t * 5000) / secondsFor5K)
+  })
+  const candidateFor = (streams: any) =>
+    pbDetectionService.collectCandidates({ type: 'Run', streams }).find((c) => c.type === 'RUN_5K')!
+  const old = running(2000)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // 1,996 s is the time over 4,990 m
+    db.records = [
+      { type: 'RUN_5K', value: 1996, unit: 's', workoutId: 'old', date: new Date('2026-01-01') }
+    ]
+  })
+
+  it('gives way to a run that is faster over the full distance', async () => {
+    const find = vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValue(old as any)
+    const process = (seconds: number) =>
+      pbDetectionService.processCandidate(
+        'user-1',
+        'new',
+        new Date(),
+        candidateFor(running(seconds))
+      )
+
+    expect(await process(2001)).toBe(false)
+    expect(db.records[0]).toMatchObject({ value: 1996, workoutId: 'old' })
+
+    expect(await process(1998)).toBe(true)
+    expect(db.records[0]).toMatchObject({ value: 1998, workoutId: 'new' })
+    expect(vi.mocked(prisma.metricHistory.create).mock.calls[0]![0].data).toMatchObject({
+      oldValue: 2000
+    })
+    find.mockRestore()
+  })
+
+  it('gives way when the faster run is imported', async () => {
+    const find = vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValue(old as any)
+    db.workout = { userId: 'user-1', type: 'Run', date: new Date() }
+    db.backfilledAt = new Date()
+
+    await pbDetectionService.detectFromSavedStreams('new', running(1998))
+
+    expect(db.records.find((r) => r.type === 'RUN_5K')).toMatchObject({
+      value: 1998,
+      workoutId: 'new'
+    })
+    find.mockRestore()
+  })
+
+  it('is not beaten by the same recording', async () => {
+    // Read every 8 s, the old way counted up to 8 s too much
+    const at = time.filter((t) => t % 8 === 0)
+    const streams = { time: at, distance: at.map((t) => t * 3.5) }
+    const find = vi
+      .spyOn(workoutStreamRepository, 'findByWorkoutId')
+      .mockResolvedValue(streams as any)
+    const candidate = candidateFor(streams)
+    expect(candidate.value).toBe(1429)
+    db.records[0].value = 1432
+
+    expect(await pbDetectionService.processCandidate('user-1', 'old', new Date(), candidate)).toBe(
+      false
+    )
+    expect(db.records[0].value).toBe(1429)
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
+    find.mockRestore()
+  })
+
+  it('is worked out again when it came from a jump of the position', async () => {
+    const at = time.slice(0, 1501)
+    const streams = { time: at, distance: at.map((t) => t * 3 + (t >= 700 ? 500 : 0)) }
+    db.records = [{ type: 'RUN_400M', value: 1, unit: 's', workoutId: 'old' }]
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
+    const candidates = pbDetectionService.collectCandidates({ type: 'Run', streams })
+
+    await pbDetectionService.rebuildOutdated('user-1', 'old', candidates, undefined, streams)
+
+    expect(rebuild).toHaveBeenCalledWith('user-1', ['RUN_400M'])
+    rebuild.mockRestore()
+  })
+})
+
 describe('batched backfillUserPBs parity with sequential detectPBs', () => {
   const createInMemoryPrisma = (workouts: any[], initialRecords: any[] = []) => {
     const state = {
@@ -500,6 +654,9 @@ describe('full-distance running records', () => {
       const read = vi
         .spyOn(workoutStreamRepository, 'findSeriesByWorkoutIds')
         .mockResolvedValue(new Map([['w1', workout.streams as any]]))
+      const readOne = vi
+        .spyOn(workoutStreamRepository, 'findByWorkoutId')
+        .mockResolvedValue(workout.streams as any)
       try {
         expect(await pbDetectionService.detectPBs(workout)).toEqual([])
         expect(db.records.find((r) => r.type === 'RUN_5K')).toMatchObject({
@@ -510,6 +667,7 @@ describe('full-distance running records', () => {
         expect(prisma.metricHistory.create).not.toHaveBeenCalled()
       } finally {
         read.mockRestore()
+        readOne.mockRestore()
       }
     }
   )

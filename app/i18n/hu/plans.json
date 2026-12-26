@@ -700,5 +700,9 @@
   "architect_summary": "Összegzés",
   "architect_open": "Megnyitás",
   "dashboard_keep_plan": "Terv megtartása",
-  "page_load_failed": "Az edzéstervedet nem sikerült betölteni."
+  "page_load_failed": "Az edzéstervedet nem sikerült betölteni.",
+  "page_blocks_missing_title": "Néhány szakaszban még nincsenek edzések",
+  "page_blocks_missing_description": "Még nem készültek edzések ezekhez: {blocks}.",
+  "page_first_workouts_ready": "Az első edzéseid elkészültek. A terv más szakaszaiban még nincsenek edzések.",
+  "wizard_goals_failed": "A céljaidat nem sikerült betölteni."
 }

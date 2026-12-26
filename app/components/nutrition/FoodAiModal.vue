@@ -89,6 +89,8 @@
   const error = ref<string | null>(null)
   const mealType = ref('breakfast')
   const mealChosen = ref(false)
+  // Sending the same entry again after a lost answer must not log it twice
+  let entryId = ''
 
   watch(isOpen, (newValue) => {
     if (newValue) {
@@ -112,6 +114,14 @@
     }
   })
 
+  watch(
+    [isOpen, query, mealType, mealChosen],
+    () => {
+      entryId = crypto.randomUUID()
+    },
+    { flush: 'sync' }
+  )
+
   const mealTypes = computed(() => [
     { label: t.value('meal_breakfast'), value: 'breakfast' },
     { label: t.value('meal_lunch'), value: 'lunch' },
@@ -130,7 +140,8 @@
         body: {
           query: query.value,
           mealType: mealType.value,
-          mealChosen: mealChosen.value
+          mealChosen: mealChosen.value,
+          entryId
         }
       })
 

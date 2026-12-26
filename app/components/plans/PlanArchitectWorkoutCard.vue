@@ -16,7 +16,7 @@
           size="xs"
           class="p-1"
           icon="i-ph-file-plus-bold"
-          :disabled="inLibrary"
+          :disabled="inLibrary || copying"
           :title="inLibrary ? t('architect_in_library') : t('architect_copy_to_library')"
           @click.stop="$emit('copy-to-library', workout)"
         />
@@ -100,6 +100,7 @@
   const props = defineProps<{
     workout: any
     inLibrary?: boolean
+    copying?: boolean
   }>()
 
   const { workout, inLibrary } = toRefs(props)

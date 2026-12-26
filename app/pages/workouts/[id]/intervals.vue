@@ -243,6 +243,15 @@
       })
     }
 
+    if (data.value.chartData.pace?.length > 0) {
+      datasets.push({
+        label: t.value('detail_velocity'),
+        data: data.value.chartData.pace,
+        color: chartColors.blue,
+        unit: 'm/s'
+      })
+    }
+
     return datasets
   })
 
@@ -265,6 +274,7 @@
 
     // Convert stream indices to chart indices
     const sampleRate = data.value.sampleRate
+    if (interval.start_index == null || interval.end_index == null) return
 
     const startIdx = Math.floor(interval.start_index / sampleRate)
     const endIdx = Math.floor(interval.end_index / sampleRate)

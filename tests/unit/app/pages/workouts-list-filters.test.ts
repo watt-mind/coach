@@ -59,6 +59,27 @@ describe('activity list filters', () => {
     expect(vm.workoutsInPreviousPeriod).toHaveLength(0)
   })
 
+  it('compares short workouts by their real length (CW-1428)', async () => {
+    const day = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString()
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/workouts'
+        ? [
+            { ...workout('now', 'Ride', day(2)), durationSec: 20 * 60 },
+            { ...workout('before', 'Ride', day(40)), durationSec: 40 * 60 }
+          ]
+        : []
+    )
+    const vm = await mount()
+    vm.selectedPeriod = 30
+
+    expect(vm.summaryTrends.totalHours.previous / vm.totalHours).toBeCloseTo(2)
+    expect(vm.summaryComparisons.totalHours).toMatchObject({
+      currentLabel: '0.33 h',
+      previousLabel: '0.67 h',
+      percentDeltaLabel: 'index_percent_vs_previous'
+    })
+  })
+
   it('drops the rows of the old tags when the new ones cannot be loaded', async () => {
     const vm = await mount()
     expect(vm.allWorkouts).toHaveLength(3)

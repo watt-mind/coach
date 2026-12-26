@@ -67,6 +67,39 @@ describe('DashboardHydrationQuickCard', () => {
     expect(wrapper.text()).toContain('+750 ml')
   })
 
+  it('sends a drink again under the same id until it is known to be saved (CW-1428)', async () => {
+    const wrapper = mount(DashboardHydrationQuickCard, {
+      props: { settings: {}, date: '2026-03-31', nutrition: { waterMl: 500 } },
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /></div>' },
+          UBadge: true,
+          UButton: { template: `<button @click="$emit('click')"><slot /></button>` },
+          UIcon: true,
+          USkeleton: true
+        }
+      }
+    })
+    const add = async (label: string) => {
+      const button = wrapper.findAll('button').find((b) => b.text().includes(label))
+      await button!.trigger('click')
+      await flushPromises()
+      return fetchMock.mock.lastCall![1].body.id
+    }
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    const first = await add('+250 ml')
+    expect(await add('+250 ml')).toBe(first)
+    expect(await add('+500 ml')).not.toBe(first)
+
+    // The page has loaded a total with the lost drink, so the next one is another drink
+    const lost = await add('+250 ml')
+    await wrapper.setProps({ nutrition: { waterMl: 750 } })
+    fetchMock.mockResolvedValue({ success: true, totalWaterMl: 1000 })
+    const next = await add('+250 ml')
+    expect(next).not.toBe(lost)
+    expect(await add('+250 ml')).not.toBe(next)
+  })
+
   it('quick-adds hydration and emits refresh after success', async () => {
     fetchMock.mockResolvedValue({
       success: true,
@@ -111,6 +144,7 @@ describe('DashboardHydrationQuickCard', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/nutrition/hydration-quick-add', {
       method: 'POST',
       body: {
+        id: expect.any(String),
         date: '2026-03-31',
         volumeMl: 250
       }
@@ -207,7 +241,7 @@ describe('DashboardHydrationQuickCard', () => {
 
     expect(fetchMock).toHaveBeenLastCalledWith('/api/nutrition/hydration-quick-add', {
       method: 'POST',
-      body: { date: '2026-04-01', volumeMl: 250 }
+      body: { id: expect.any(String), date: '2026-04-01', volumeMl: 250 }
     })
     expect(wrapper.text()).toContain('0.3 L')
     expect(wrapper.emitted('refresh')).toHaveLength(1)

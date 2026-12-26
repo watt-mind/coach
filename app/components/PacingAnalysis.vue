@@ -558,8 +558,11 @@
     distance: number
     time: number
     pace: string
+    paceSeconds?: number
   }): string {
-    if (!isRideWorkout.value) return split.pace
+    // The stored text is in the unit of the owner, who may not be the one looking
+    if (!isRideWorkout.value)
+      return split.paceSeconds ? formatPaceSeconds(split.paceSeconds) : split.pace
     return formatSpeedFromMps(resolveSplitSpeedMps(split))
   }
 

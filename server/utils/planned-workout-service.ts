@@ -11,8 +11,10 @@ import {
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
+import { RACE_CATEGORIES } from './planned-sessions'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
   deletePlannedWorkoutsAndQueueRemovals,
@@ -49,7 +51,7 @@ import {
   buildCanonicalPlannedWorkoutWriteData,
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
-import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { resolveSportLoadTargeting } from './sport-load-targeting'
 import { isHandSetLoad } from './template-load'
 import { workoutValueError } from './workout-values'
 
@@ -165,14 +167,7 @@ async function buildNewStructureWrite(userId: string, body: any) {
         structure: body.structuredWorkout,
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
-        refs: {
-          ftp: Number(structureSettings?.ftp || 0),
-          lthr: Number(structureSettings?.lthr || 0),
-          maxHr: Number(structureSettings?.maxHr || 0),
-          thresholdPace: Number(structureSettings?.thresholdPace || 0)
-        },
-        fallbackOrder: resolveWorkoutTargeting(structureSettings).targetPolicy
-          .fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+        ...resolveSportLoadTargeting(structureSettings),
         preservePlannedDuration: body.durationSec,
         workoutType: body.type || 'Ride',
         incrementRevision: false
@@ -208,28 +203,16 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
   )
 }
 
-/**
- * Throws what `createPlannedWorkoutForUser` would refuse in a new workout, without writing anything.
- * For callers that delete or replace something first.
- */
-export async function assertPlannedWorkoutCanBeCreated(userId: string, body: any) {
-  if (!body.date || !body.title) {
-    throw createError({ statusCode: 400, message: 'Date and title are required' })
-  }
-  if (Number.isNaN(normalizePlannedWorkoutDate(body.date).getTime())) {
-    throw createError({ statusCode: 400, message: 'Invalid date' })
-  }
-  const structureWrite = await buildNewStructureWrite(userId, body)
-  await buildWorkoutDoc(userId, null, {
-    ...body,
-    ...(structureWrite ? structureWrite.data : {})
-  })
-}
+type NewPlannedWorkoutOptions = { publish?: boolean; keepTss?: boolean }
 
-export async function createPlannedWorkoutForUser(
+/**
+ * Checks a new workout and returns the row to create, without writing anything. `publish` tells
+ * whether it goes to Intervals.icu once it is saved.
+ */
+export async function preparePlannedWorkoutForUser(
   userId: string,
   body: any,
-  options: { publish?: boolean; keepTss?: boolean } = {}
+  options: NewPlannedWorkoutOptions = {}
 ) {
   if (!body.date || !body.title) {
     throw createError({ statusCode: 400, message: 'Date and title are required' })
@@ -242,6 +225,9 @@ export async function createPlannedWorkoutForUser(
   }
 
   const forcedDate = normalizePlannedWorkoutDate(body.date)
+  if (Number.isNaN(forcedDate.getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
   const startTime = resolveNewWorkoutStartTime(
     body.startTime,
     body.type,
@@ -266,7 +252,7 @@ export async function createPlannedWorkoutForUser(
   const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
   const publish = Boolean(integration) && importPlannedWorkouts && options.publish !== false
 
-  let plannedWorkout = await plannedWorkoutRepository.create({
+  const data = {
     userId,
     externalId: `adhoc-${randomUUID()}`,
     date: forcedDate,
@@ -286,7 +272,95 @@ export async function createPlannedWorkoutForUser(
     ...(structureWrite ? structureWrite.data : {}),
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
     rawJson: {}
+  } satisfies Prisma.PlannedWorkoutUncheckedCreateInput
+  return { data, publish }
+}
+
+/**
+ * Puts prepared workouts on the calendar, in place of the open ones from the day `replaceFrom` on,
+ * other than races.
+ * Either all of it is saved or nothing. Intervals.icu gets the changes through the sync queue.
+ */
+export async function schedulePreparedPlannedWorkouts(
+  userId: string,
+  prepared: Array<Awaited<ReturnType<typeof preparePlannedWorkoutForUser>>>,
+  { replaceFrom }: { replaceFrom?: Date } = {}
+) {
+  const rows = prepared.map(({ data, publish }) => ({
+    publish,
+    data: { id: randomUUID(), ...data }
+  }))
+  const published = rows.filter((row) => row.publish)
+
+  const { deletedCount, removedDates, queued } = await prisma.$transaction(
+    async (tx) => {
+      let deletedCount = 0
+      let removedDates: Date[] = []
+      let queued = published.length
+      if (replaceFrom) {
+        // A race is no session of a plan. Deleting it on Intervals.icu would also cost its goal.
+        const races = await tx.event.findMany({
+          where: { userId, source: 'intervals', externalId: { not: null } },
+          select: { externalId: true }
+        })
+        const replaced = {
+          userId,
+          date: { gte: replaceFrom },
+          externalId: { notIn: races.map((race) => race.externalId!) },
+          AND: [
+            NOT_COMPLETED,
+            { OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }] }
+          ]
+        } satisfies Prisma.PlannedWorkoutWhereInput
+        const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, tx)
+        removedDates = (
+          await tx.plannedWorkout.findMany({ where: replaced, select: { date: true } })
+        ).map((workout) => workout.date)
+        const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, replaced, {
+          includeImported: importPlannedWorkouts
+        })
+        deletedCount = removal.deleted.count
+        queued += removal.queued
+      }
+
+      await tx.plannedWorkout.createMany({ data: rows.map((row) => row.data) })
+      if (published.length > 0) {
+        await tx.syncQueue.createMany({
+          // The queue reads the workout again when it publishes it.
+          data: published.map(({ data }) => ({
+            userId,
+            entityType: 'planned_workout',
+            entityId: data.id,
+            operation: 'CREATE',
+            payload: { id: data.id, durationSec: data.durationSec },
+            status: 'PENDING',
+            attempts: 0
+          }))
+        })
+      }
+      return { deletedCount, removedDates, queued }
+    },
+    { maxWait: 10_000, timeout: 30_000 }
+  )
+
+  await processQueuedRemovals(queued)
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
   })
+  await refreshFueling(userId, [...removedDates, ...rows.map((row) => row.data.date)], 'Apply')
+
+  return { deletedCount, createdCount: rows.length }
+}
+
+export async function createPlannedWorkoutForUser(
+  userId: string,
+  body: any,
+  options: NewPlannedWorkoutOptions = {}
+) {
+  const { data, publish } = await preparePlannedWorkoutForUser(userId, body, options)
+  let plannedWorkout = await plannedWorkoutRepository.create(data)
 
   if (publish) {
     // The workout is saved, so a failed publication must not fail the request.
@@ -304,7 +378,7 @@ export async function createPlannedWorkoutForUser(
     )
   }
 
-  await refreshFueling(userId, [forcedDate], 'Create')
+  await refreshFueling(userId, [data.date], 'Create')
 
   return {
     success: true,
@@ -568,14 +642,14 @@ export async function clearFuturePlanWorkouts(
   return { deletedWorkouts, queuedRemovals }
 }
 
-/** Starts the removals queued by `removeGeneratedPlannedWorkouts`; it never throws. */
+/** Starts the changes that a transaction queued for Intervals.icu; it never throws. */
 export async function processQueuedRemovals(queued: number) {
   if (queued === 0) return
   try {
     await dispatchTask('process-sync-queue', {})
   } catch (error) {
-    // The periodic sync also processes the queue, so this only delays the removals.
-    console.error('Failed to start the queued Intervals.icu removals:', error)
+    // The periodic sync also processes the queue, so this only delays the changes.
+    console.error('Failed to start the queued Intervals.icu changes:', error)
   }
 }
 
@@ -723,13 +797,7 @@ export async function updatePlannedWorkoutForUser(
           body.type || existing.type || 'Ride'
         )
       : null
-  const { targetPolicy } = resolveWorkoutTargeting(structureSettings || {})
-  const refs = {
-    ftp: Number(structureSettings?.ftp || 0),
-    lthr: Number(structureSettings?.lthr || 0),
-    maxHr: Number(structureSettings?.maxHr || 0),
-    thresholdPace: Number(structureSettings?.thresholdPace || 0)
-  }
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(structureSettings)
 
   // Content edits (not date-only moves) re-tag AI-managed sessions as athlete-owned
   // so RECALCULATE_WEEK / plan cleanup preserve them instead of silently deleting.
@@ -795,14 +863,14 @@ export async function updatePlannedWorkoutForUser(
         createZoneProfileSnapshot(structureSettings),
       syncStatus: importPlannedWorkouts ? 'PENDING' : existing.syncStatus,
       refs,
-      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+      fallbackOrder,
       workoutType: body.type || existing.type,
       preservePlannedDuration: resolvePreservedPlannedDurationSec({
         canonical: body.structuredWorkout || {},
         existingDurationSec: existing.durationSec,
         providedDurationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec,
         refs,
-        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+        fallbackOrder,
         workoutType: body.type || existing.type
       })
     })

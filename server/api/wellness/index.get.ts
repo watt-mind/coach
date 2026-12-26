@@ -2,6 +2,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 /** Default lookback when startDate/endDate are omitted (preserves prior API behavior). */
@@ -145,7 +146,7 @@ export default defineEventHandler(async (event) => {
     const userId = user.id
 
     const compact = query.compact === 'true'
-    const wellness = await wellnessRepository.getForUser(userId, {
+    const stored = await wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
       orderBy: { date: 'desc' },
@@ -226,6 +227,7 @@ export default defineEventHandler(async (event) => {
           }
     })
 
+    const wellness = await applyMeasurementCorrections(userId, stored)
     const wellnessIds = wellness.map((w) => w.id)
     const rowsNeedingHistory = wellness.filter((w: any) => w.readiness != null && w.readiness <= 10)
     const [llmUsages, readinessScale, readinessHistories] = await Promise.all([

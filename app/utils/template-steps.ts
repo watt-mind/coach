@@ -6,6 +6,7 @@ import {
   getSupportLevel,
   normalizeWorkoutSport
 } from '#shared/workout-support-matrix'
+import { getCanonicalActivityType } from '~/utils/activity-types'
 import {
   getStepMetric,
   getTargetForMetric,
@@ -315,6 +316,27 @@ export function setStepPercent(
     edge === 'end' ? current.start : percent,
     edge === 'start' ? current.end : percent,
     units
+  )
+}
+
+/** A type saved as "Gym" or "Cycling" is found under Weight Training or Ride. */
+export function matchesTemplateType(type: string | null | undefined, selected: string) {
+  return getCanonicalActivityType(type || '') === selected
+}
+
+/** `query` is in lower case. `label` is the name that the list shows for the type. */
+export function matchesTemplateSearch(
+  template: {
+    title?: string | null
+    type?: string | null
+    category?: string | null
+    tags?: string[] | null
+  },
+  query: string,
+  label?: string
+) {
+  return [template.title, template.type, template.category, label, ...(template.tags || [])].some(
+    (text) => text?.toLowerCase().includes(query)
   )
 }
 

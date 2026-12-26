@@ -2522,21 +2522,34 @@ function hasUsableClock(times: number[]): boolean {
 
 /**
  * The seconds each sample stands for, by the same rules as `findBestWindows`: the time since the
- * previous sample, one normal step for the first and for the one that ends a pause.
+ * previous sample, one normal step for the first and for the one that ends a pause. `pauses` holds
+ * the rest of the pause that ends at a sample, 0 for the others.
  */
-export function sampleCoverageSeconds(times: number[]): number[] {
-  if (!hasUsableClock(times)) return times.map(() => 1)
+export function sampleClock(times: number[]): { seconds: number[]; pauses: number[] } {
+  const pauses = times.map(() => 0)
+  const step = sampleCadenceSeconds(times)
+  if (!hasUsableClock(times) || (step === 0 && times.length > 1)) {
+    return { seconds: times.map(() => 1), pauses }
+  }
 
-  const step = sampleCadenceSeconds(times) || 1
+  const first = step || 1
   const pauseAfter = estimatePauseGapSeconds(times)
   let previous: number | null = null
 
-  return times.map((time) => {
+  const seconds = times.map((time, i) => {
     if (!Number.isFinite(time) || (previous !== null && time <= previous)) return 0
-    const gap: number = previous === null ? step : time - previous
+    const gap: number = previous === null ? first : time - previous
     previous = time
-    return gap > pauseAfter ? step : gap
+    if (gap <= pauseAfter) return gap
+    pauses[i] = gap - first
+    return first
   })
+  return { seconds, pauses }
+}
+
+/** The seconds each sample stands for, see `sampleClock`. */
+export function sampleCoverageSeconds(times: number[]): number[] {
+  return sampleClock(times).seconds
 }
 
 /** The index at which the second half of the recorded time starts. */
@@ -3034,6 +3047,15 @@ function getPausedSeconds(times: number[], startIdx: number, endIdx: number): nu
   return gaps.reduce((sum, gap) => (gap > pauseGap ? sum + gap - cadence : sum), 0)
 }
 
+const coverageOf = new WeakMap<number[], number[]>()
+
+/** Kept per recording, because every interval of it asks for the same. */
+function cachedCoverageSeconds(times: number[]): number[] {
+  let seconds = coverageOf.get(times)
+  if (!seconds) coverageOf.set(times, (seconds = sampleCoverageSeconds(times)))
+  return seconds
+}
+
 function createIntervalObj(
   times: number[],
   values: number[],
@@ -3046,6 +3068,7 @@ function createIntervalObj(
   hrRefs?: HrZoneRefs
 ): Interval {
   const end = Math.min(endIdx, values.length - 1)
+  const seconds = cachedCoverageSeconds(times)
   let sum = 0
   let count = 0
   let max = -Infinity
@@ -3055,12 +3078,14 @@ function createIntervalObj(
     // A heart rate of 0 means the sensor sent no reading
     if (isHeartRate && !(raw! > 0)) continue
     const v = raw || 0
-    sum += v
+    const weight = seconds[i] ?? 0
+    sum += v * weight
     if (v > max) max = v
-    count++
+    count += weight
   }
   const isMeasured = count > 0
-  const avg = sum / count
+  // Repeated timestamps cover no time
+  const avg = isMeasured ? sum / count : 0
 
   let avgCadence: number | undefined
   if (cadenceValues) {
@@ -3070,8 +3095,8 @@ function createIntervalObj(
     for (let i = Math.max(0, startIdx); i <= cadEnd; i++) {
       const value = cadenceValues[i]
       if (Number.isFinite(value)) {
-        cadSum += value!
-        cadCount++
+        cadSum += value! * (seconds[i] ?? 0)
+        cadCount += seconds[i] ?? 0
       }
     }
     if (cadCount > 0) avgCadence = cadSum / cadCount
@@ -3147,38 +3172,41 @@ export function calculateHeartRateRecovery(
 
   if (maxIdx === -1) return null
 
-  // Look ahead 60 seconds (or closest available)
   const peakTime = times[maxIdx]
   if (peakTime === undefined) return null
 
-  const targetTime = peakTime + 60
+  const recoveryHr = heartRateAfter(times, hrValues, maxIdx, 60, estimatePauseGapSeconds(times))
+  if (recoveryHr === null) return null
+  return { peakHr: maxHr, peakTime, recoveryHr, drops: maxHr - recoveryHr }
+}
 
-  let recoveryIdx = -1
+/**
+ * The reading closest to `offset` seconds after a sample. Null when there is none near that time,
+ * or when the recording paused in between.
+ */
+function heartRateAfter(
+  times: number[],
+  hrValues: number[],
+  fromIndex: number,
+  offset: number,
+  pauseAfter: number
+): number | null {
+  const target = times[fromIndex]! + offset
+  const tolerance = Math.min(10, offset / 4)
+  let closest: number | null = null
+  let distance = Infinity
 
-  for (let i = maxIdx + 1; i < times.length; i++) {
+  for (let i = fromIndex + 1; i < times.length; i++) {
+    const time = times[i]!
+    if (time > target + tolerance || time - times[i - 1]! > pauseAfter) break
     // 0 means the sensor sent no reading
-    if (!(hrValues[i]! > 0)) continue
-    // If the readings end before 60s, this stays the last one
-    const currentTime = times[i]
-    // A reading long after the minute (sensor gap) is not a one-minute recovery
-    if (currentTime !== undefined && currentTime > targetTime + 15) break
-    recoveryIdx = i
-    if (currentTime !== undefined && currentTime >= targetTime) break
-  }
-
-  if (recoveryIdx !== -1) {
-    const recoveryHr = hrValues[recoveryIdx]
-    if (recoveryHr !== undefined) {
-      return {
-        peakHr: maxHr,
-        peakTime,
-        recoveryHr,
-        drops: maxHr - recoveryHr
-      }
+    if (!(hrValues[i]! > 0) || time < target - tolerance) continue
+    if (Math.abs(time - target) < distance) {
+      distance = Math.abs(time - target)
+      closest = hrValues[i]!
     }
   }
-
-  return null
+  return closest
 }
 
 /**
@@ -3302,7 +3330,8 @@ export interface Surge {
   duration: number
   avg_power: number
   max_power: number
-  cost_avg_power: number // Avg power in the 60s AFTER the surge
+  /** Average power in the 60 s after the surge, null when the recording does not cover them. */
+  cost_avg_power: number | null
 }
 
 /**
@@ -3316,97 +3345,57 @@ export function detectSurgesAndFades(times: number[], powerValues: number[], ftp
   const minSurgeDuration = 10 // seconds
   const recoveryWindow = 60 // seconds to analyze after surge
 
+  const { seconds, pauses } =
+    times.length === powerValues.length ? sampleClock(times) : sampleClock(powerValues.map(() => 0))
   const surges: Surge[] = []
-  let inSurge = false
-  let startIndex = 0
+  let startIndex = -1
 
-  // 1. Detect candidate segments
-  const candidates: { start: number; end: number }[] = []
-
-  for (let i = 0; i < powerValues.length; i++) {
-    const p = powerValues[i]
-    if (p === undefined) continue
-
-    if (p >= surgeThreshold) {
-      if (!inSurge) {
-        inSurge = true
-        startIndex = i
-      }
-    } else {
-      if (inSurge) {
-        inSurge = false
-        // Check duration (assuming 1s intervals for simplicity, or use times)
-        const tStart = times[startIndex]
-        const tCurrent = times[i]
-
-        if (tStart !== undefined && tCurrent !== undefined) {
-          const duration = tCurrent - tStart
-          if (duration >= minSurgeDuration) {
-            candidates.push({ start: startIndex, end: i })
-          }
-        }
-      }
-    }
-  }
-
-  // Handle surge at end of workout
-  if (inSurge) {
-    const tStart = times[startIndex]
-    const tLast = times[times.length - 1]
-
-    if (tStart !== undefined && tLast !== undefined) {
-      const duration = tLast - tStart
-      if (duration >= minSurgeDuration) {
-        candidates.push({ start: startIndex, end: times.length - 1 })
-      }
-    }
-  }
-
-  // 2. Process Surges
-  // Merge close surges? For now, keep distinct to see repeated attacks.
-
-  candidates.forEach((cand) => {
-    const end = Math.min(cand.end, powerValues.length - 1)
+  const averageAfter = (endIndex: number): number | null => {
+    let elapsed = 0
+    let covered = 0
     let sum = 0
-    let count = 0
-    let max = -Infinity
-    for (let i = Math.max(0, cand.start); i <= end; i++) {
-      const v = powerValues[i] || 0
-      sum += v
-      if (v > max) max = v
-      count++
+    for (let i = endIndex + 1; i < powerValues.length && elapsed < recoveryWindow; i++) {
+      elapsed += pauses[i]!
+      const weight = Math.min(seconds[i]!, recoveryWindow - elapsed)
+      if (weight <= 0) continue
+      elapsed += weight
+      covered += weight
+      sum += (powerValues[i] || 0) * weight
     }
-    const avg = sum / count
+    return covered >= recoveryWindow * 0.9 ? Math.round(sum / covered) : null
+  }
 
-    // Calculate "Cost" - power in the recovery window
-    // Look ahead 60s
-    let costSum = 0
-    let costCount = 0
-    const recoveryEndIndex = Math.min(powerValues.length - 1, cand.end + recoveryWindow)
-
-    for (let k = cand.end + 1; k <= recoveryEndIndex; k++) {
-      const val = powerValues[k]
-      if (val !== undefined) {
-        costSum += val
-        costCount++
-      }
+  const endSurge = (endIndex: number) => {
+    if (startIndex < 0) return
+    let duration = 0
+    let sum = 0
+    let max = 0
+    for (let i = startIndex; i <= endIndex; i++) {
+      duration += seconds[i]!
+      sum += powerValues[i]! * seconds[i]!
+      max = Math.max(max, powerValues[i]!)
     }
-
-    const costAvg = costCount > 0 ? costSum / costCount : 0
-
-    const tStart = times[cand.start]
-    const tEnd = times[cand.end]
-
-    if (tStart !== undefined && tEnd !== undefined) {
+    if (duration >= minSurgeDuration) {
       surges.push({
-        start_time: tStart,
-        duration: tEnd - tStart,
-        avg_power: Math.round(avg),
+        start_time: times[startIndex] ?? startIndex,
+        duration: Math.round(duration),
+        avg_power: Math.round(sum / duration),
         max_power: Math.round(max),
-        cost_avg_power: Math.round(costAvg)
+        cost_avg_power: averageAfter(endIndex)
       })
     }
-  })
+    startIndex = -1
+  }
+
+  for (let i = 0; i < powerValues.length; i++) {
+    if (pauses[i]! > 0) endSurge(i - 1)
+    if (powerValues[i]! >= surgeThreshold) {
+      if (startIndex < 0) startIndex = i
+    } else {
+      endSurge(i - 1)
+    }
+  }
+  endSurge(powerValues.length - 1)
 
   return surges
 }
@@ -3435,37 +3424,29 @@ export function calculateRecoveryRateTrend(
 
   const workIntervals = intervals.filter((i) => i.type === 'WORK')
   const results: RecoveryRate[] = []
+  const pauseAfter = estimatePauseGapSeconds(times)
 
   workIntervals.forEach((interval, idx) => {
     const endIdx = interval.end_index
     const peakHr = hrStream[endIdx]
     const endTime = times[endIdx]
 
-    if (peakHr === undefined || endTime === undefined) return
+    if (!(peakHr! > 0) || endTime === undefined) return
 
-    const getHrAtOffset = (offset: number) => {
-      const targetTime = endTime + offset
-      for (let i = endIdx; i < times.length; i++) {
-        const t = times[i]
-        if (t !== undefined && t >= targetTime) return hrStream[i] || null
-      }
-      return null
-    }
-
-    const hr30s = getHrAtOffset(30)
-    const hr60s = getHrAtOffset(60)
-    const hr90s = getHrAtOffset(90)
+    const [hr30s, hr60s, hr90s] = [30, 60, 90].map((offset) =>
+      heartRateAfter(times, hrStream, endIdx, offset, pauseAfter)
+    ) as [number | null, number | null, number | null]
 
     results.push({
       intervalIndex: idx,
       startTime: endTime,
-      peakHr,
+      peakHr: peakHr!,
       hr30s,
       hr60s,
       hr90s,
-      drop30s: hr30s !== null ? peakHr - hr30s : null,
-      drop60s: hr60s !== null ? peakHr - hr60s : null,
-      drop90s: hr90s !== null ? peakHr - hr90s : null
+      drop30s: hr30s !== null ? peakHr! - hr30s : null,
+      drop60s: hr60s !== null ? peakHr! - hr60s : null,
+      drop90s: hr90s !== null ? peakHr! - hr90s : null
     })
   })
 

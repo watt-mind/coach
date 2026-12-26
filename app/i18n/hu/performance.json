@@ -203,6 +203,7 @@
   "bests_summary_running": "Futás",
   "bests_summary_cycling": "Kerékpározás",
   "bests_summary_swimming": "Úszás",
+  "chart_load_failed": "A teljesítménygörbe betöltése nem sikerült",
   "chart_empty": "Még nincs adat",
   "chart_power": "Teljesítmény",
   "chart_heart_rate": "Pulzus",

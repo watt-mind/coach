@@ -49,3 +49,34 @@ it('counts both endpoints of the selected period', async () => {
   const { startDate, endDate } = vm.getSelectedPeriodRange()
   expect((+endDate - +startDate) / 86400000).toBe(6)
 })
+
+const day = (offset: number) => new Date(Date.UTC(2026, 4, 1 + offset)).toISOString()
+
+it('takes the baseline from the first seven days, not the first seven readings', async () => {
+  const { vm } = await page()
+  const { startDate } = vm.getSelectedPeriodRange()
+  const at = (offset: number, hrv: number) => ({
+    date: new Date(+startDate + offset * 86400000).toISOString(),
+    hrv
+  })
+  vm.allWellness = [at(20, 80), at(10, 80), at(1, 40), at(0, 40)]
+  expect(vm.hrvTrend).toBe(50)
+})
+
+it('averages calendar days and keeps a recovery of 0%', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: { fitnessCharts: { recovery: { show7dAvg: true } } }
+  } as any
+  vm.selectedPeriod = 3650
+  vm.allWellness = [
+    { date: day(19), recoveryScore: 80 },
+    { date: day(0), recoveryScore: 20 },
+    { date: day(20), recoveryScore: 0 }
+  ]
+  const [readings, average] = vm.chartDataByKey.recovery.datasets
+  expect(readings.data).toEqual([20, 80, 0])
+  expect(average.data).toEqual([20, 80, 40])
+  vm.filterRecovery = 'poor'
+  expect(vm.tableWellness.map((w: any) => w.recoveryScore)).toEqual([20, 0])
+})

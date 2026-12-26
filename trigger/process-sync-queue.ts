@@ -1,9 +1,12 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { dispatchTask } from '../server/utils/task-dispatcher'
 
 // Twice the 300-second task duration, allowing conservative recovery after interruption.
 export const SYNC_CLAIM_LEASE_MS = 10 * 60 * 1000
+
+const BATCH_SIZE = 50
 
 /**
  * Workouts whose publication waits until the athlete has resolved a conflict. Left in the query,
@@ -39,7 +42,7 @@ async function findConflictedWorkoutIds(): Promise<string[]> {
 export const processSyncQueueTask = task({
   id: 'process-sync-queue',
   maxDuration: 300, // 5 minutes max
-  run: async (payload: any) => {
+  run: async (payload?: { after?: { createdAt: string; id: string } }) => {
     logger.log('Starting sync queue processing')
 
     try {
@@ -47,6 +50,7 @@ export const processSyncQueueTask = task({
       // SyncQueue is a system utility table, not a core domain model like Workout/Nutrition.
       // Direct prisma access here is acceptable as it's not subject to business logic like duplicates.
       const conflictedIds = await findConflictedWorkoutIds()
+      const after = payload?.after
       const pendingItems = await prisma.syncQueue.findMany({
         where: {
           NOT: {
@@ -54,6 +58,14 @@ export const processSyncQueueTask = task({
             operation: { not: 'DELETE' },
             entityId: { in: conflictedIds }
           },
+          ...(after && {
+            AND: {
+              OR: [
+                { createdAt: { gt: new Date(after.createdAt) } },
+                { createdAt: new Date(after.createdAt), id: { gt: after.id } }
+              ]
+            }
+          }),
           OR: [
             { status: 'PENDING', attempts: { lt: 3 } },
             {
@@ -65,10 +77,8 @@ export const processSyncQueueTask = task({
             }
           ]
         },
-        orderBy: {
-          createdAt: 'asc' // Oldest first
-        },
-        take: 50 // Process max 50 items per run
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], // Oldest first
+        take: BATCH_SIZE
       })
 
       logger.log(`Found ${pendingItems.length} pending sync operations`)
@@ -137,6 +147,15 @@ export const processSyncQueueTask = task({
           })
           failed++
         }
+      }
+
+      // A long plan queues more than one batch. The next run starts behind this one, so that what
+      // failed here is not tried again right away. Without a success, Intervals.icu may be down.
+      const last = pendingItems.at(-1)!
+      if (pendingItems.length === BATCH_SIZE && succeeded > 0) {
+        await dispatchTask('process-sync-queue', {
+          after: { createdAt: last.createdAt.toISOString(), id: last.id }
+        }).catch((error) => logger.warn('Failed to start the next batch', { error }))
       }
 
       logger.log('Sync queue processing complete', {

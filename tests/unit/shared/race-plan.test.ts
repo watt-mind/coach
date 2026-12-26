@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isPlausibleEffort,
+  longestRunMeters,
   noPredictionReason,
   predictRace,
   raceDistance,
@@ -234,6 +235,10 @@ describe('raceFueling', () => {
     expect(fuel(4, { carbLimitPerHour: 60 })).toMatchObject({ carbsPerHour: 60, carbsTotal: 240 })
   })
 
+  it('stays at or under a maximum that is no multiple of five', () => {
+    expect(fuel(3, { carbLimitPerHour: 53 })).toMatchObject({ carbsPerHour: 53, carbsTotal: 159 })
+  })
+
   it('never asks to drink more than is sweated out or than 800 ml an hour', () => {
     expect(fuel(2).fluidPerHourMl).toEqual({ low: 400, high: 800 })
     expect(fuel(2, { sweatRateLph: 1.6 }).fluidPerHourMl!.high).toBe(800)
@@ -288,4 +293,13 @@ it('fits the race week to the kind of race', () => {
   expect(steps({ subType: 'Criterium' })).not.toContain('start')
   expect(steps({ subType: 'road_race' })).not.toContain('start')
   expect(raceSport({ type: 'Ride', subType: 'Social Ride' })).toBeNull()
+})
+
+describe('longestRunMeters', () => {
+  it('leaves out a recording that no run can be', () => {
+    const real = { distanceM: 12000, durationSec: 4200 }
+    const impossible = { distanceM: 30000, durationSec: 1200 }
+    expect(longestRunMeters([real, impossible])).toBe(12000)
+    expect(longestRunMeters([impossible])).toBe(0)
+  })
 })

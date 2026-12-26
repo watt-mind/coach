@@ -4,6 +4,7 @@ import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
+import { markAnalysesOutdatedByPlan } from '../../../../../server/utils/workout-analysis-result'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -36,6 +37,10 @@ vi.mock('../../../../../server/utils/date', () => ({
   formatDateUTC: vi.fn((date: Date) => date.toISOString().split('T')[0]),
   formatUserDate: vi.fn((date: Date, _timezone: string) => date.toISOString().split('T')[0]),
   getUserTimezone: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/workout-analysis-result', () => ({
+  markAnalysesOutdatedByPlan: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
@@ -138,6 +143,8 @@ describe('POST /api/workouts/[id]/link', () => {
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(1)
+    // The analysis from before the first link still holds
+    expect(markAnalysesOutdatedByPlan).not.toHaveBeenCalled()
     expect(tx.workout.count).not.toHaveBeenCalled()
   })
 

@@ -78,6 +78,16 @@ describe('FitnessWellnessEditModal', () => {
     expect(await save()).toEqual({ comments: 'Felt fine' })
   })
 
+  it('keeps unsaved edits when the same record is loaded again', async () => {
+    const { wrapper, save } = await open()
+    await wrapper.find('textarea').setValue('Felt fine')
+
+    await wrapper.setProps({ wellness: { ...stored, hrv: 52 } })
+
+    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('Felt fine')
+    expect(await save()).toEqual({ comments: 'Felt fine' })
+  })
+
   it('shows readiness as a percentage and sends a cleared field', async () => {
     const { wrapper, save } = await open()
     const inputs = wrapper.findAll('input').map((i) => i.element as HTMLInputElement)
@@ -131,6 +141,19 @@ describe('FitnessWellnessEditModal', () => {
       await weight(wrapper).setValue('132')
 
       expect(await save()).toEqual({ weight: 59.87 })
+    })
+
+    it('converts a typed weight when the unit is known only later', async () => {
+      const { profile } = useUserStore()
+      useUserStore().profile = null
+      const { wrapper, save } = await open()
+      await weight(wrapper).setValue('60')
+
+      useUserStore().profile = profile
+      await flushPromises()
+
+      expect(weight(wrapper).element.value).toBe('132.3')
+      expect((await save()).weight).toBeCloseTo(60, 1)
     })
 
     it('does not rewrite a weight that was not changed', async () => {

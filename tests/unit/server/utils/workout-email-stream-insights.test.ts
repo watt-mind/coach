@@ -39,6 +39,22 @@ describe('workout email stream insights', () => {
     expect(result.nextWorkoutSuggestion).toBeTruthy()
   })
 
+  it('splits the session in halves of time, not of samples', () => {
+    // Every second in the first 10 minutes, then every 5 s: 100 W, and 200 W from half time
+    const time = [
+      ...Array.from({ length: 600 }, (_, i) => i),
+      ...Array.from({ length: 600 }, (_, i) => 600 + i * 5)
+    ]
+    const { bullets } = buildWorkoutStreamInsights({
+      streams: {
+        time,
+        watts: time.map((t) => (t < 1800 ? 100 : 200)),
+        heartrate: time.map((t) => (t < 1800 ? 120 : 150))
+      }
+    })
+    expect(bullets.join(' ')).toContain('second-half power +100% and HR +25%')
+  })
+
   it('returns no insights when streams are missing', () => {
     const result = buildWorkoutStreamInsights({
       durationSec: 3600,

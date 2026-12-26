@@ -4,6 +4,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { describeRace, loadEventDays, multiDayEventGuidance } from '../server/utils/event-schedule'
+import { describeGoalTarget } from '../server/utils/goal-target'
 import {
   formatPromptDistanceUnitRule,
   formatPromptHeight,
@@ -13,6 +14,7 @@ import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
 import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
+import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
@@ -38,6 +40,7 @@ import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/pu
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
+import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -223,7 +226,9 @@ export async function runGenerateTrainingBlock(
     ? await prisma.plannedWorkout.findMany({
         where: {
           id: { in: anchorWorkoutIds },
-          userId
+          userId,
+          // The athlete can skip one after choosing it; its day is then free for another session.
+          completionStatus: { not: 'SKIPPED' }
         },
         select: {
           id: true,
@@ -394,13 +399,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     )?.weekNumber
 
   // 3. Build Prompt
-  const rhythmLabel =
-    {
-      2: '1:1 (Return to Play)',
-      3: '2:1 (Masters/High-Stress)',
-      4: '3:1 (Standard)',
-      5: '4:1 (Professional)'
-    }[block.plan.recoveryRhythm as 2 | 3 | 4 | 5] || '3:1 (Standard)'
+  const rhythmLabel = describeRecoveryRhythm(block.plan.recoveryRhythm)
 
   const events = goal?.events ?? []
   const eventsList =
@@ -408,9 +407,16 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       ? events.map((e) => `- ${describeRace(e)}`).join('\n')
       : `- Primary Event Date: ${formatStoredDay(goal?.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
 
+  const goalTarget =
+    goal &&
+    describeGoalTarget(goal, {
+      availability,
+      profile: { ftp: user?.ftp, weight: effectiveWeight.value }
+    })
   const goalContext = goal
     ? `TRAINING GOAL:
 - Goal Title: ${goal.title}
+- Goal Type: ${goal.type}${goalTarget && `\n- ${goalTarget}`}
 - Events:
 ${eventsList}
 ${multiDayEventGuidance(events)}`
@@ -470,10 +476,14 @@ ${formatAthleteIdentity(aiSettings)}
 ${athleteProfileContext}
 
 CURRENT FITNESS STATUS (Source of Truth):
-- CTL (Fitness): ${currentFitness.ctl.toFixed(1)}
+${
+  currentFitness.day === null
+    ? NO_TRAINING_HISTORY
+    : `- CTL (Fitness): ${currentFitness.ctl.toFixed(1)}
 - ATL (Fatigue): ${currentFitness.atl.toFixed(1)}
 - TSB (Form): ${currentFitness.tsb.toFixed(1)}
-- Status: ${currentFitness.formStatus.description}
+- Status: ${currentFitness.formStatus.description}`
+}
 
 ${
   customInstructions
@@ -527,7 +537,7 @@ ${
 
 INSTRUCTIONS:
 Generate a detailed daily training plan for each week in this block (${block.durationWeeks} weeks).
-- **TRAINING RHYTHM**: The athlete is on a ${block.plan.recoveryRhythm === 3 ? '2:1' : '3:1'} rhythm. 
+- **TRAINING RHYTHM**: The athlete is on a ${rhythmLabel} rhythm.
   - For LOADING weeks: Focus on progressive overload, increasing difficulty slightly each week.
   - For RECOVERY weeks: Focus on shedding fatigue with significantly reduced volume and low intensity.
 - **LOAD PROGRESSION CAPS**:

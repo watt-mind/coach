@@ -8,6 +8,7 @@ import { prisma } from '../db'
 import { countDueSessions, dueSessionWhere, PLANNED_SESSION_WHERE } from '../planned-sessions'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { getReadinessScale, getReadinessScales } from '../readiness-scale'
+import { applyMeasurementCorrections } from '../services/bodyMeasurementService'
 import { sportSettingsRepository } from './sportSettingsRepository'
 import {
   addDays,
@@ -419,7 +420,11 @@ export const coachingRepository = {
 
     const athlete = relationship.athlete
     const athleteIdStr = athlete.id
-    const latestWellness = athlete.wellness[0] ?? null
+    const athleteWellness = await applyMeasurementCorrections<(typeof athlete.wellness)[number]>(
+      athleteIdStr,
+      athlete.wellness
+    )
+    const latestWellness = athleteWellness[0] ?? null
     const today = getUserLocalDate(athlete.timezone || 'UTC')
     const nonTemplateWhere = {
       NOT: {
@@ -494,7 +499,7 @@ export const coachingRepository = {
       getCurrentFitnessSummary(athleteIdStr, undefined, {
         adjustForTodayUncompletedPlannedTSS: true
       }),
-      correctWellnessLoads(athleteIdStr, athlete.wellness),
+      correctWellnessLoads(athleteIdStr, athleteWellness),
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr),
       getCurrentRecommendations([athleteIdStr]),

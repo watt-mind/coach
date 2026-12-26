@@ -510,7 +510,7 @@
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
   import { formatHeight, formatTemperature } from '~/utils/metrics'
-  import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
+  import { isRunForOtherWellness, normalizeStressScore, withSleepHours } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
   const { serverError, errorText } = useServerMessage()
@@ -547,7 +547,8 @@
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
-  onTaskCompleted('analyze-wellness', async () => {
+  onTaskCompleted('analyze-wellness', async (run) => {
+    if (isRunForOtherWellness(run, wellness.value?.id)) return
     await fetchWellness()
     analyzingWellness.value = false
     toast.add({
@@ -559,6 +560,7 @@
   })
 
   onTaskFailed('analyze-wellness', async (run) => {
+    if (isRunForOtherWellness(run, wellness.value?.id)) return
     analyzingWellness.value = false
     if (wellness.value) {
       wellness.value.aiAnalysisStatus = 'FAILED'
@@ -635,8 +637,10 @@
         },
         { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
       ]
-        // A readiness of 0 is a reading; the other metrics have none at 0.
-        .filter((metric) => (metric.key === 'readiness' ? metric.value != null : w[metric.key]))
+        // Readiness and recovery of 0 are readings; the other metrics have none at 0.
+        .filter((metric) =>
+          ['readiness', 'recoveryScore'].includes(metric.key) ? metric.value != null : w[metric.key]
+        )
         .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
     )
   })

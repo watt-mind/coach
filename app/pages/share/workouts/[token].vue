@@ -241,6 +241,7 @@
             <UiFold :title="t('workout_advanced_analytics')">
               <AdvancedWorkoutMetrics
                 :workout-id="workout.id"
+                :activity-type="workout.type"
                 :public-token="token"
                 class="border-0! p-0!"
               />
@@ -248,8 +249,8 @@
             <UiFold v-if="hasSpeed" :title="t('workout_pacing')">
               <PacingAnalysis
                 :owner-units="units"
-                :activity-type="workout.type"
                 :workout-id="workout.id"
+                :activity-type="workout.type"
                 :public-token="token"
                 :moving-time-sec="workout.durationSec"
                 :distance-meters="workout.distanceMeters"
@@ -321,7 +322,7 @@
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
-  import { hasPowerSummary } from '#shared/power-use'
+  import { hasPowerStream, hasPowerSummary } from '#shared/power-use'
   import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
@@ -466,8 +467,7 @@
 
   function shouldShowPowerCurve(w: any) {
     if (!w) return false
-    // Show power curve if workout has stream data and power metrics
-    return w.streams && hasPowerSummary(w)
+    return hasPowerStream(w.streams?.watts)
   }
 
   function hasEfficiencyMetrics(w: any) {
@@ -500,7 +500,7 @@
   }
 
   const hasSpeed = computed(() =>
-    Boolean(workout.value?.averageSpeed || workout.value?.streams?.velocity)
+    Boolean(workout.value?.averageSpeed || workout.value?.streams?.hasVelocity)
   )
 
   const scoreRows = computed(() => {
@@ -594,14 +594,14 @@
       {
         key: 'ctl',
         label: t.value('workout_fitness_ctl'),
-        value: w.ctl ? Math.round(w.ctl) : '-',
+        value: w.ctl != null ? Math.round(w.ctl) : '-',
         hint: tt.value('fitness_ctl'),
         tone: 'text-highlighted'
       },
       {
         key: 'atl',
         label: t.value('workout_fatigue_atl'),
-        value: w.atl ? Math.round(w.atl) : '-',
+        value: w.atl != null ? Math.round(w.atl) : '-',
         hint: tt.value('fatigue_atl'),
         tone: 'text-highlighted'
       },

@@ -826,8 +826,7 @@
   }
 
   function calcTotalHours(workouts: any[]): number {
-    const totalSec = workouts.reduce((sum, w) => sum + (w.durationSec || 0), 0)
-    return Math.round(totalSec / 3600)
+    return workouts.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 3600
   }
 
   const totalWorkouts = computed(() => workoutsInCurrentPeriod.value.length)
@@ -897,7 +896,7 @@
   ): string {
     if (value === null || Number.isNaN(value)) return t.value('index_na')
     if (metric === 'avgScore') return formatNumber(value, 1)
-    if (metric === 'totalHours') return `${formatNumber(value, value < 10 ? 1 : 0)} h`
+    if (metric === 'totalHours') return `${formatVolumeHours(value)} h`
     return formatNumber(value)
   }
 

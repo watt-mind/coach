@@ -65,6 +65,46 @@ describe('wellnessRepository', () => {
       expect(await save({ ctl: 51, hrv: 60 })).toBe(true)
     })
 
+    it('clears the analysis for a synced illness tag without asking for a new one', async () => {
+      const row = { id: 'w1', userId, date, hrv: 60, history: [], updatedAt: new Date() }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      vi.mocked(prisma.wellness.update).mockClear()
+
+      const data = { userId, date, tags: 'Sick' }
+      const { isChanged } = await wellnessRepository.upsert(userId, date, data, data, 'intervals')
+
+      expect(vi.mocked(prisma.wellness.update).mock.calls[0]![0].data).toMatchObject({
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
+      expect(isChanged).toBe(false)
+    })
+
+    it('keeps the analysis of a sick day when providers replace the comment and order of tags', async () => {
+      const row = {
+        id: 'w1',
+        userId,
+        date,
+        hrv: 60,
+        tags: 'Sick, Travel',
+        comments: 'A cold',
+        history: [],
+        updatedAt: new Date()
+      }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      const save = async (source: string, data: any) => {
+        vi.mocked(prisma.wellness.update).mockClear()
+        await wellnessRepository.upsert(userId, date, data, data, source)
+        return vi.mocked(prisma.wellness.update).mock.calls[0]![0].data
+      }
+
+      const comments = 'Ultrahuman: 8000 steps'
+      expect(await save('ultrahuman', { comments })).not.toHaveProperty('aiAnalysisStatus')
+      expect(await save('intervals', { tags: 'Travel, Sick' })).not.toHaveProperty(
+        'aiAnalysisStatus'
+      )
+      expect(await save('manual', { comments: 'Fever' })).toHaveProperty('aiAnalysisStatus')
+    })
+
     it('clears the analysis when the same number is read on the other scale (CW-1361)', async () => {
       const row = {
         id: '1',

@@ -75,6 +75,7 @@ it('stores the range that was analyzed', async () => {
   vi.mocked(prisma.report.findUnique).mockResolvedValue({
     id: 'report-2',
     status: 'PENDING',
+    dateRangeEnd: new Date('2026-05-10T23:59:00Z'),
     template: {
       id: 'template-2',
       isSystem: true,
@@ -89,8 +90,8 @@ it('stores the range that was analyzed', async () => {
 
   expect(vi.mocked(prisma.report.update).mock.calls.at(-1)![0].data).toMatchObject({
     status: 'COMPLETED',
-    dateRangeStart: expect.any(Date),
-    dateRangeEnd: expect.any(Date)
+    dateRangeStart: new Date('2026-05-04T00:00:00Z'),
+    dateRangeEnd: new Date('2026-05-10T23:59:00Z')
   })
 })
 

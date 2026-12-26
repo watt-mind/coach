@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { createPinia, setActivePinia } from 'pinia'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { isReactive, nextTick } from 'vue'
 import { usePlanArchitect } from '../../../../app/composables/usePlanArchitect'
@@ -40,6 +41,9 @@ mockNuxtImport('useFetch', () => () => {
   })
   return { data: api.response, status: ref('success'), refresh: api.refresh }
 })
+
+// The composable formats dates for the athlete, whose store it finds only inside a component
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('usePlanArchitect Composable', () => {
   beforeEach(() => {
@@ -468,6 +472,113 @@ describe('usePlanArchitect saving new items', () => {
       'template-1',
       undefined
     ])
+  })
+
+  it('keeps the start time and fueling of a copied workout, which is unfinished (CW-1425)', async () => {
+    weeks()[0].workouts.push({
+      id: 'done',
+      dayIndex: 0,
+      title: 'Evening ride',
+      startTime: '18:00',
+      fuelingStrategy: 'HIGH_CARB',
+      completed: true,
+      completionStatus: 'COMPLETED'
+    })
+    architect.duplicateWeek('block-1', 'week-1')
+
+    const copy = weeks()[1].workouts.find((w: any) => w.title === 'Evening ride')
+    expect(copy).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+    await save()
+    const sent = server.architectBodies[0].blocks[0].weeks[1].workouts
+    expect(sent.find((w: any) => w.title === 'Evening ride')).toMatchObject({
+      startTime: '18:00',
+      fuelingStrategy: 'HIGH_CARB'
+    })
+  })
+
+  it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
+    const plan = architect.draftPlan.value
+    plan.isTemplate = false
+    plan.blocks[0].weeks = [
+      { id: 'past', weekNumber: 1, startDate: '2020-01-06T00:00:00.000Z', workouts: [] },
+      { id: 'begun', weekNumber: 2, startDate: '2020-01-13T00:00:00.000Z', workouts: [] },
+      { id: 'ahead', weekNumber: 3, startDate: '2999-01-07T00:00:00.000Z', workouts: [] }
+    ]
+
+    architect.duplicateWeek('block-1', 'past')
+
+    expect(weeks().map((week: any) => week.id)).toEqual([
+      'past',
+      'begun',
+      expect.stringMatching(/^temp-week-/),
+      'ahead'
+    ])
+    expect(weeks()[2].startDate).toBeUndefined()
+  })
+
+  describe('another duration in the workout editor (CW-1425)', () => {
+    const edit = (changes: any, durationSec = 3600) => {
+      const workout = architect.addWorkoutFromTemplate('week-1', 0, {
+        title: 'Intervals',
+        durationSec,
+        tss: 60,
+        structuredWorkout: {
+          steps: [
+            { durationSeconds: 600 },
+            { reps: 4, steps: [{ durationSeconds: 300 }, { durationSeconds: 300 }] },
+            { durationSeconds: durationSec - 3000 }
+          ]
+        }
+      })
+      architect.openWorkoutEditor('week-1', 0, workout)
+      Object.assign(architect.editingWorkout.value, changes)
+      architect.applyWorkoutEditor()
+      return weeks()[0].workouts.find((entry: any) => entry.id === workout!.id)
+    }
+
+    it('scales the steps and the load', () => {
+      const workout = edit({ durationMinutes: 30 })
+      expect(workout).toMatchObject({ durationSec: 1800, tss: 30 })
+      const [warmup, set, cooldown] = workout.structuredWorkout.steps
+      expect(warmup.durationSeconds).toBe(300)
+      expect(set).toMatchObject({ reps: 4, steps: [{ durationSeconds: 150 }, {}] })
+      expect(cooldown.durationSeconds).toBe(300)
+    })
+
+    it('keeps a load entered in the same edit', () => {
+      expect(edit({ durationMinutes: 30, tss: 45 }).tss).toBe(45)
+    })
+
+    it('changes nothing but the title for a new title, also with odd seconds', () => {
+      const workout = edit({ title: 'Renamed' }, 3630)
+      expect(workout).toMatchObject({ title: 'Renamed', durationSec: 3630, tss: 60 })
+      expect(workout.structuredWorkout.steps[2].durationSeconds).toBe(630)
+    })
+  })
+
+  it('copies a workout to the library once per click, from both entry points (CW-1425)', async () => {
+    let answer!: (value: unknown) => void
+    const posts: any[] = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((_url: string, options: any) => {
+        if (options?.method !== 'POST') return Promise.resolve([])
+        posts.push(options.body)
+        return new Promise((resolve) => (answer = resolve))
+      })
+    )
+    const workout = architect.addWorkout('week-1', 0)
+    architect.openWorkoutEditor('week-1', 0, workout)
+
+    const first = architect.copyWorkoutToLibrary(workout)
+    void architect.copyWorkoutToLibrary(workout)
+    void architect.saveEditingWorkoutToLibrary()
+    expect(posts).toHaveLength(1)
+    expect(architect.copyingWorkoutIds.value).toEqual([workout!.id])
+
+    answer({})
+    await first
+    expect(architect.copyingWorkoutIds.value).toEqual([])
   })
 
   describe('copying draft items', () => {

@@ -15,7 +15,6 @@
   const router = useRouter()
   const toast = useToast()
 
-  const showWizard = computed(() => !!route.query.new || !!route.query.edit)
   const editingGoalId = computed(() => route.query.edit as string)
 
   const { data, pending: loading, error: goalsError, refresh } = await useFetch('/api/goals')
@@ -33,6 +32,8 @@
   )
   const activeGoals = computed(() => goals.value.filter((g: any) => g.status === 'ACTIVE'))
   const editingGoal = computed(() => goals.value.find((g: any) => g.id === editingGoalId.value))
+  // Without the goal to edit, the wizard would create a new one.
+  const showWizard = computed(() => (editingGoalId.value ? !!editingGoal.value : !!route.query.new))
 
   const showDeleteModal = ref(false)
   const deleting = ref(false)
@@ -322,6 +323,7 @@
     suggestions.value = null
     acceptedSuggestionKeys.value = []
     acceptingSuggestionKeys.value = []
+    suggestedGoalIds.clear()
     showSuggestions.value = true
 
     try {
@@ -377,6 +379,9 @@
     }
   }
 
+  // One goal per suggestion, also when it is accepted again after a lost answer.
+  const suggestedGoalIds = new Map<string, string>()
+
   async function acceptSuggestion(suggestion: any, index: string | number) {
     const suggestionKey = getSuggestionKey(suggestion, index)
     if (acceptingSuggestionKeys.value.includes(suggestionKey)) return
@@ -396,10 +401,14 @@
 
     acceptingSuggestionKeys.value = [...acceptingSuggestionKeys.value, suggestionKey]
 
+    const goalId = suggestedGoalIds.get(suggestionKey) ?? safeRandomUUID()
+    suggestedGoalIds.set(suggestionKey, goalId)
+
     try {
       await $fetch<any, string & {}>('/api/goals', {
         method: 'POST',
         body: {
+          id: goalId,
           type: suggestion.type,
           title: suggestion.title,
           description: suggestion.description,

@@ -282,7 +282,8 @@
         openedTime.value = state.value.logged_at
         openedAmount.value = state.value.amount
       } else {
-        currentItemId.value = null
+        // Chosen here, so that saving again after a lost answer can't add the food twice
+        currentItemId.value = crypto.randomUUID()
         openedItem.value = null
         openedTime.value = null
         const isToday = formatDate(new Date(), 'yyyy-MM-dd') === props.date
@@ -331,27 +332,41 @@
         }
       }
 
-      await $fetch<any, string & {}>(itemsUrl(), {
-        method: 'PATCH',
-        body: {
-          action: isEditing.value ? 'update' : 'add',
-          mealType: state.value.mealType,
-          item: {
-            ...payload,
-            ...(typeof currentItemId.value === 'string' && currentItemId.value.length > 0
-              ? { id: currentItemId.value }
+      const url = itemsUrl()
+      const save = (action: 'add' | 'update') =>
+        $fetch<any, string & {}>(url, {
+          method: 'PATCH',
+          body: {
+            action,
+            mealType: state.value.mealType,
+            item: {
+              ...payload,
+              ...(typeof currentItemId.value === 'string' && currentItemId.value.length > 0
+                ? { id: currentItemId.value }
+                : {}),
+              // Left empty, the server chose the time when it saved the food
+              ...(action === 'update' && !openedItem.value && !payload.logged_at
+                ? { logged_at: undefined }
+                : {})
+            },
+            ...(openedItem.value
+              ? {
+                  original: openedItem.value,
+                  nutrientsMatchAmount: true,
+                  originalMealType: openedItem.value.meal || openedItem.value.mealType,
+                  ...(replaced.value ? { replaced: true } : {})
+                }
               : {})
-          },
-          ...(openedItem.value
-            ? {
-                original: openedItem.value,
-                nutrientsMatchAmount: true,
-                originalMealType: openedItem.value.meal || openedItem.value.mealType,
-                ...(replaced.value ? { replaced: true } : {})
-              }
-            : {})
-        }
-      })
+          }
+        })
+      if (isEditing.value) await save('update')
+      else {
+        await save('add').catch((error) => {
+          // An earlier try was saved after all, and the form was changed since
+          if (error?.data?.data?.exists) return save('update')
+          throw error
+        })
+      }
       isOpen.value = false
       emit('updated')
     } catch (e) {

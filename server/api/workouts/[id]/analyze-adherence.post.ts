@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
+import { isAnalysisProcessing } from '../../../../shared/analysis-status'
 import { buildUserRunTags } from '../../../utils/trigger-run-tags'
 
 export default defineEventHandler(async (event) => {
@@ -22,7 +23,13 @@ export default defineEventHandler(async (event) => {
       id: workoutId,
       userId: (session.user as any).id
     },
-    select: { id: true, plannedWorkoutId: true }
+    select: {
+      id: true,
+      plannedWorkoutId: true,
+      planAdherence: {
+        select: { plannedWorkoutId: true, analysisStatus: true, updatedAt: true }
+      }
+    }
   })
 
   if (!workout) {
@@ -31,6 +38,16 @@ export default defineEventHandler(async (event) => {
 
   if (!workout.plannedWorkoutId) {
     throw createError({ statusCode: 400, message: 'Workout is not linked to a plan' })
+  }
+
+  // A second run beside a live one would cost a second AI call for the same comparison
+  const running = workout.planAdherence
+  if (
+    running &&
+    running.plannedWorkoutId === workout.plannedWorkoutId &&
+    isAnalysisProcessing(running.analysisStatus, running.updatedAt)
+  ) {
+    return { success: true, status: 'PROCESSING' }
   }
 
   await assertQuotaAllowed(

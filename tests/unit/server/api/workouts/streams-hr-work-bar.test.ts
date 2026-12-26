@@ -249,3 +249,50 @@ describe('GET /api/workouts/[id]/streams times in zones', () => {
     expect(mocks.updateMetadata).not.toHaveBeenCalled()
   })
 })
+
+it('does not lose every second effort when a recording is shortened', async () => {
+  const time = Array.from({ length: 3999 }, (_, i) => i)
+  getForActivityType.mockResolvedValue(null)
+  detectIntervals.mockReturnValue([])
+  workoutFindFirst.mockResolvedValue({ ...makeWorkout({}), type: 'Ride' })
+  findByWorkoutId.mockResolvedValue({
+    time,
+    watts: time.map((t) => (t % 2 ? 300 : 100)),
+    heartrate: time.map((t) => (t % 2 ? 0 : 150))
+  })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+  expect(stream.watts).toHaveLength(2000)
+  expect(new Set(stream.watts.slice(1, -1))).toEqual(new Set([200]))
+  expect(new Set(stream.heartrate)).toEqual(new Set([150]))
+})
+
+it('returns the recorded laps when the provider sent them', async () => {
+  const lap = { type: 'WORK', average_speed: 3, moving_time: 30 }
+  detectIntervals.mockClear()
+  getForActivityType.mockResolvedValue(null)
+  workoutFindFirst.mockResolvedValue({
+    ...makeWorkout({}),
+    type: 'TrailRun',
+    rawJson: {
+      icu_intervals: [
+        { ...lap, start_index: 0, end_index: 30, start_time: 0, end_time: 30 },
+        { ...lap, start_index: 30, end_index: 61, start_time: 30, end_time: 60 },
+        { ...lap, start_index: 90, end_index: 99, start_time: 90, end_time: 99 }
+      ]
+    }
+  })
+  findByWorkoutId.mockResolvedValue({ time: TIME, velocity: TIME.map(() => 3) })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+  expect(
+    stream.detectedIntervals.map((i: any) => [i.start_index, i.end_index, i.avg_pace])
+  ).toEqual([
+    [0, 29, 3],
+    [30, 59, 3]
+  ])
+  // Without a plan there is nothing to compare the laps with
+  expect(detectIntervals).not.toHaveBeenCalled()
+})

@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone } from '../../utils/date'
+import { calculateAge, getUserTimezone } from '../../utils/date'
 import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 
@@ -12,6 +12,7 @@ import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRep
 import {
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
+  describeRecoveryRhythm,
   isRecoveryWeek
 } from '../../utils/plans/week-targets'
 import { fitBlocksToWeeks, linearBlocks, type BlockConfig } from '../../utils/plans/block-durations'
@@ -20,6 +21,8 @@ import { UI_LOCALE_TO_AI_LANGUAGE } from '../../../shared/ui-locale'
 import { isGoalDay } from '../../utils/plans/goal-days'
 import { eventLastDay } from '../../../shared/event-dates'
 import { describeRace, multiDayEventGuidance } from '../../utils/event-schedule'
+import { describeGoalTarget } from '../../utils/goal-target'
+import { availabilityRepository } from '../../utils/repositories/availabilityRepository'
 import { getRampBaseMinutes } from '../../utils/plans/recent-volume'
 import {
   findPlannedWorkoutDates,
@@ -112,7 +115,7 @@ export default defineEventHandler(async (event) => {
   const user = await prisma.user.findUnique({
     where: { id: userId }
   })
-  const age = user?.dob ? new Date().getFullYear() - new Date(user.dob).getFullYear() : 30
+  const age = calculateAge(user?.dob)
 
   const locale = dailyRecommendationLocale(user)
 
@@ -142,15 +145,20 @@ export default defineEventHandler(async (event) => {
       ? goal.events.map((e) => `- ${describeRace(e)}`).join('\n    ')
       : 'No specific events linked (General Fitness Goal).'
 
+  const goalTarget = describeGoalTarget(goal, {
+    availability: await availabilityRepository.getFullSchedule(userId)
+  })
+
   const structurePrompt = `
-    Design the complete periodization block structure for a ${age}-year-old athlete.
+    Design the complete periodization block structure for ${age === null ? 'an athlete of unknown age' : `a ${age}-year-old athlete`}.
     
     Context:
     - Goal: ${goal.title}
+    - Goal Type: ${goal.type}${goalTarget && `\n    - ${goalTarget}`}
     - Total Duration Available: ${totalWeeks} weeks
     - Strategy: ${strategy}
     - Current Readiness (Start Phase): ${startingPhase}
-    - Recovery Rhythm Preference: ${recoveryRhythm === 3 ? 'High Recovery (2:1)' : 'Standard (3:1)'}
+    - Recovery Rhythm Preference: ${describeRecoveryRhythm(recoveryRhythm)}
 
     Scheduled Events:
     ${allEventsContext}

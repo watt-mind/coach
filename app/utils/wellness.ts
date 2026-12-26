@@ -1,3 +1,4 @@
+import { calendarDaysBetween } from '#shared/event-dates'
 export function getMoodLabel(score: number): string {
   if (score >= 8) return 'Great'
   if (score >= 6) return 'Good'
@@ -72,4 +73,25 @@ export function withSleepHours<T extends Record<string, any>>(record: T) {
   const fromSeconds =
     record.sleepSecs == null ? null : Math.round((record.sleepSecs / 3600) * 10) / 10
   return { ...record, sleepHours: record.sleepHours ?? record.hoursSlept ?? fromSeconds }
+}
+
+/**
+ * For each value, those of the last `days` calendar days up to its own. Days without a reading are
+ * left out. `dates` are calendar days in ascending order, one for each value.
+ */
+export function trailingDayWindows<T>(values: T[], dates: (string | Date)[], days: number): T[][] {
+  let start = 0
+  return values.map((_, index) => {
+    while (calendarDaysBetween(dates[start]!, dates[index]!) >= days) start++
+    return values.slice(start, index + 1)
+  })
+}
+
+/** Whether an analysis run says that it belongs to another wellness record than this one. */
+export function isRunForOtherWellness(
+  run: { tags?: string[] } | undefined,
+  wellnessId: string | undefined
+) {
+  const tag = run?.tags?.find((value) => value.startsWith('wellness:'))
+  return Boolean(tag) && tag !== `wellness:${wellnessId}`
 }

@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 
 const NOT_TRAINING = ['Note', 'Rest']
-const RACES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
+export const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
 
 /** Everything but the notes, for lists of what the athlete has ahead of them. */
 export const NOT_NOTE_WHERE = {
@@ -58,7 +58,7 @@ export const PLANNED_LOAD_WHERE = {
  */
 export const PLANNED_SESSION_WHERE = {
   AND: [
-    { OR: [{ category: null }, { category: { notIn: [...RACES, ...NOT_TRAINING] } }] },
+    { OR: [{ category: null }, { category: { notIn: [...RACE_CATEGORIES, ...NOT_TRAINING] } }] },
     { OR: [{ type: null }, { type: { notIn: NOT_TRAINING } }] }
   ]
 } satisfies Prisma.PlannedWorkoutWhereInput

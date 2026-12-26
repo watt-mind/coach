@@ -105,6 +105,7 @@
                     variant="ghost"
                     icon="i-ph-trash-bold"
                     size="xs"
+                    :disabled="sentFiles.includes(file)"
                     @click="
                       () => {
                         void removeFile(index)
@@ -235,6 +236,8 @@
   const isDragging = ref(false)
   const selectedFiles = ref<File[]>([])
   const uploading = ref(false)
+  /** Files of the running upload that have left: taking one off the list would not stop it. */
+  const sentFiles = shallowRef<File[]>([])
   const uploadResult = ref<{
     success: boolean
     message: string
@@ -276,9 +279,13 @@
       })
     }
 
-    // Avoid duplicates by name + size (simple check)
+    // The same file picked twice. Devices reuse names, so the time of the file tells two apart;
+    // the server compares the contents.
     const newFiles = validFiles.filter(
-      (nf) => !selectedFiles.value.some((sf) => sf.name === nf.name && sf.size === nf.size)
+      (nf) =>
+        !selectedFiles.value.some(
+          (sf) => sf.name === nf.name && sf.size === nf.size && sf.lastModified === nf.lastModified
+        )
     )
 
     selectedFiles.value = [...selectedFiles.value, ...newFiles]
@@ -362,12 +369,15 @@
 
     uploading.value = true
     // Files can be added while these are on their way
-    const sent = [...selectedFiles.value]
+    const picked = [...selectedFiles.value]
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
     let queued = false
 
     try {
-      for (const batch of uploadBatches(sent)) {
+      for (const planned of uploadBatches(picked)) {
+        const batch = planned.filter((file) => selectedFiles.value.includes(file))
+        if (batch.length === 0) continue
+        sentFiles.value = [...sentFiles.value, ...batch]
         const formData = new FormData()
         batch.forEach((file) => formData.append('file', file))
         try {
@@ -409,12 +419,13 @@
 
       // The result stays until new files are picked; files that failed or came meanwhile stay in the list.
       if (success && results.failed === 0) {
-        const added = selectedFiles.value.filter((file) => !sent.includes(file))
+        const added = selectedFiles.value.filter((file) => !sentFiles.value.includes(file))
         clearQueue()
         selectedFiles.value = added
       }
     } finally {
       uploading.value = false
+      sentFiles.value = []
     }
   }
 

@@ -653,6 +653,11 @@
   import { useMediaQuery } from '@vueuse/core'
   import { useAttrs } from 'vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
+  import {
+    matchesTemplateDuration,
+    matchesTemplateSearch,
+    matchesTemplateType
+  } from '~/utils/template-steps'
   import LibraryScopeModal from '~/components/library/LibraryScopeModal.vue'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
@@ -999,29 +1004,19 @@
 
     // Type filter
     if (selectedType.value !== 'all') {
-      result = result.filter((t) => t.type === selectedType.value)
+      result = result.filter((t) => matchesTemplateType(t.type, selectedType.value))
     }
 
     // Duration filter
     if (selectedDuration.value !== 'all') {
-      result = result.filter((t) => {
-        const mins = (t.durationSec || 0) / 60
-        if (selectedDuration.value === 'short') return mins < 30
-        if (selectedDuration.value === 'medium') return mins >= 30 && mins <= 60
-        if (selectedDuration.value === 'long') return mins > 60
-        return true
-      })
+      result = result.filter((t) => matchesTemplateDuration(t.durationSec, selectedDuration.value))
     }
 
     // Search filter
     const query = localSearch.value.trim().toLowerCase()
     if (query) {
-      result = result.filter(
-        (template) =>
-          template.title?.toLowerCase().includes(query) ||
-          getTemplateLabel(template).toLowerCase().includes(query) ||
-          template.type?.toLowerCase().includes(query) ||
-          template.category?.toLowerCase().includes(query)
+      result = result.filter((template) =>
+        matchesTemplateSearch(template, query, getTemplateLabel(template))
       )
     }
 

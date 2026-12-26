@@ -4,7 +4,8 @@ import { toCanonicalCadenceStream } from '../../../shared/cadence'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { calculateZoneSeconds } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { calculateNormalizedPower, resampleToSeconds } from '../power-metrics'
+import { averageByTime, sampleCoverageSeconds } from '../interval-detection'
+import { calculateNormalizedPower } from '../power-metrics'
 import { replaceImplausiblePower } from '../stream-plausibility'
 
 interface SegmentRange {
@@ -50,24 +51,34 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-function average(values: number[]) {
-  const valid = values.filter(isFiniteNumber)
-  return valid.length > 0 ? valid.reduce((a, b) => a + b, 0) / valid.length : null
+/** NaN where a sample has no reading, so that it takes no part in an average. */
+function readingsOf(
+  stream: number[],
+  indices: number[],
+  isReading: (value: number) => boolean = () => true
+) {
+  return indices.map((i) => (isFiniteNumber(stream[i]) && isReading(stream[i]!) ? stream[i]! : NaN))
 }
 
 function max(values: number[]) {
-  const valid = values.filter(isFiniteNumber)
-  return valid.length > 0 ? Math.max(...valid) : null
+  const highest = values.reduce((top, value) => (value > top ? value : top), -Infinity)
+  return Number.isFinite(highest) ? highest : null
 }
 
 function sliceValid(stream: number[] | undefined, startIdx: number, endIdx: number) {
   return Array.isArray(stream) ? stream.slice(startIdx, endIdx + 1).filter(isFiniteNumber) : []
 }
 
+/**
+ * A sample covers the time since the one before it, like in the power curve, so the first sample of
+ * a segment only marks where it starts. `window` holds the exact times of a segment that starts or
+ * ends between two samples.
+ */
 export function calculateSegmentMetricsFromStreams(
   streams: SegmentMetricStreams,
   startIdx: number,
-  endIdx: number
+  endIdx: number,
+  window?: { startTime: number; endTime: number }
 ): Omit<SegmentSummaryResult, 'zoneDistribution'> {
   const time = streams.time || []
   const distance = streams.distance || []
@@ -79,21 +90,39 @@ export function calculateSegmentMetricsFromStreams(
   const safeStartIdx = Math.max(0, Math.min(startIdx, Math.max(0, time.length - 1)))
   const safeEndIdx = Math.max(safeStartIdx, Math.min(endIdx, Math.max(0, time.length - 1)))
 
-  const segmentWatts = sliceValid(watts, safeStartIdx, safeEndIdx)
-  // Normalized power works on seconds, so each reading keeps the time it was taken.
-  const timedWatts = watts
-    .slice(safeStartIdx, safeEndIdx + 1)
-    .map((value, i) => ({ value, time: time[safeStartIdx + i] }))
-    .filter((sample) => isFiniteNumber(sample.value) && isFiniteNumber(sample.time))
-  const secondWatts = timedWatts.length
-    ? resampleToSeconds(
-        timedWatts.map((sample) => sample.value),
-        timedWatts.map((sample) => sample.time!)
-      )
-    : segmentWatts
+  const covered = sampleCoverageSeconds(time)
+  const indices: number[] = []
+  const seconds: number[] = []
+  const cover = (index: number, weight: number) => {
+    if (!(weight > 0)) return
+    indices.push(index)
+    seconds.push(weight)
+  }
+  if (window) {
+    cover(safeStartIdx, Math.min(covered[safeStartIdx]!, time[safeStartIdx]! - window.startTime))
+  } else if (safeStartIdx === 0) {
+    // Before the first sample of the recording there is no other segment that could count it
+    cover(0, covered[0] ?? 0)
+  }
+  for (let i = safeStartIdx + 1; i <= safeEndIdx; i++) cover(i, covered[i]!)
+  const next = safeEndIdx + 1
+  if (window && next < time.length) {
+    cover(next, Math.min(covered[next]!, window.endTime - (time[next]! - covered[next]!)))
+  }
+
+  const segmentWatts = readingsOf(watts, indices)
+  // Normalized power works on seconds
+  const secondWatts: number[] = []
+  let measuredSeconds = 0
+  segmentWatts.forEach((value, i) => {
+    if (!Number.isFinite(value)) return
+    measuredSeconds += seconds[i]!
+    // Counted from the start, so that samples of a part of a second do not each become one
+    while (secondWatts.length < Math.round(measuredSeconds)) secondWatts.push(value)
+  })
   // 0 means the sensor sent no reading
-  const segmentHr = sliceValid(heartrate, safeStartIdx, safeEndIdx).filter((hr) => hr > 0)
-  const segmentCadence = sliceValid(cadence, safeStartIdx, safeEndIdx)
+  const segmentHr = readingsOf(heartrate, indices, (hr) => hr > 0)
+  const segmentCadence = readingsOf(cadence, indices)
   const segmentAltitude = sliceValid(altitude, safeStartIdx, safeEndIdx)
 
   const startTime = time[safeStartIdx] || 0
@@ -129,13 +158,13 @@ export function calculateSegmentMetricsFromStreams(
     durationSec > 0 && elevationGain > 0 ? Math.round((elevationGain / durationSec) * 3600) : null
 
   return {
-    averageWatts: average(segmentWatts),
+    averageWatts: averageByTime(segmentWatts, seconds),
     maxWatts: max(segmentWatts),
     normalizedPower:
       secondWatts.length > 0 ? Math.round(calculateNormalizedPower(secondWatts)) : null,
-    averageHr: average(segmentHr),
+    averageHr: averageByTime(segmentHr, seconds),
     maxHr: max(segmentHr),
-    averageCadence: average(segmentCadence),
+    averageCadence: averageByTime(segmentCadence, seconds),
     averageSpeed: durationSec > 0 && distanceMeters > 0 ? distanceMeters / durationSec : null,
     durationSec,
     distanceMeters,
@@ -221,7 +250,8 @@ export async function calculateSegmentSummary(
   const metrics = calculateSegmentMetricsFromStreams(
     { time, distance, watts, heartrate, cadence, altitude },
     startIdx,
-    endIdx
+    endIdx,
+    range.alignment === 'elapsed_time' ? { startTime: range.start, endTime: range.end } : undefined
   )
 
   // Zone Distribution for Segment

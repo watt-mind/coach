@@ -18,6 +18,8 @@ import {
 import { unresolvedPaceMessage } from '../../../../utils/step-issue-message'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../utils/structure-generation-run'
+import { editedDescription } from '../../../../utils/workout-text-description'
+import { moveMessagesWithSteps } from '../../../../utils/planned-workout-structure-sync'
 import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
 import { isIntervalsEventId } from '../../../../utils/intervals'
@@ -54,6 +56,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const {
     text,
+    openedText,
     steps: providedSteps,
     exercises: providedExercises,
     blocks: providedBlocks,
@@ -123,7 +126,20 @@ export default defineEventHandler(async (event) => {
     : typeof text === 'string'
       ? WorkoutParser.parseIntervalsICU(text, { workoutType: workout.type || '' })
       : []
+  let descriptionEdit: { description: string } | undefined
   if (typeof text === 'string' && !Array.isArray(providedSteps)) {
+    const unreadLines = WorkoutParser.findUnreadIntervalLines(text, {
+      workoutType: workout.type || '',
+      knownText: workout.description,
+      savesFreeText: typeof openedText === 'string'
+    })
+    if (unreadLines.length) {
+      throw createError({
+        statusCode: 400,
+        message: `These lines of the text look like intervals but could not be read: ${unreadLines.join(', ')}. Write each step like "- 10m 60%".`,
+        data: { lines: unreadLines }
+      })
+    }
     if (!steps.length && hasRenderableStructure(workout.structuredWorkout)) {
       throw createError({
         statusCode: 400,
@@ -137,6 +153,12 @@ export default defineEventHandler(async (event) => {
           'A repeat such as 4x needs its steps on the lines below it, indented by two spaces.'
       })
     }
+  }
+  // Clients that do not send the text they started with cannot tell an edited description.
+  if (typeof text === 'string' && typeof openedText === 'string') {
+    const edit = editedDescription(workout.description, openedText, text)
+    if (edit === 'changed') throw structureChangedError()
+    descriptionEdit = edit
   }
   const rawStrengthStructure =
     Array.isArray(providedExercises) || Array.isArray(providedBlocks)
@@ -247,18 +269,26 @@ export default defineEventHandler(async (event) => {
     rawStrengthStructure && enteredTss !== null && !isCalculatedTss ? { tss: enteredTss } : {}
 
   // 3. Update DB
+  const structure = moveMessagesWithSteps(workout.structuredWorkout, canonical)
   const persisted = await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: id,
     expectedStructureRevision: structureRevision ?? undefined,
     source: 'MANUAL_EDIT',
-    structure: canonical,
+    structure,
     zoneProfileSnapshot: canonical.zoneProfileSnapshot,
     syncStatus: workout.syncStatus,
     refs,
     fallbackOrder,
     workoutType: workout.type,
     preservePlannedDuration,
-    extra: { ...athleteTakeoverFields(workout), modifiedLocally: true, ...tssOverride }
+    // The strength editor sends the load itself; an emptied one is calculated again.
+    handSetLoad: rawStrengthStructure ? 'recalculate' : 'keep',
+    extra: {
+      ...athleteTakeoverFields(workout),
+      modifiedLocally: true,
+      ...tssOverride,
+      ...descriptionEdit
+    }
   })
   if (persisted.stale) throw structureChangedError()
   const updatedWorkout = persisted.workout!
@@ -269,7 +299,7 @@ export default defineEventHandler(async (event) => {
     plannedWorkoutId: id,
     priorSyncStatus: workout.syncStatus,
     updatedWorkout,
-    canonical,
+    canonical: structure,
     sportSettings,
     liveUserFtp: (workout.user as any)?.ftp
   })

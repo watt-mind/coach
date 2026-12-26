@@ -168,6 +168,8 @@ export const SERVER_MESSAGES = {
   structure_changed: 'This workout was changed after you opened it. Reload it before you save.',
   structure_no_steps:
     'No steps were found in the text. Start each step with "-", such as "- 10m 60%".',
+  structure_unread_lines:
+    'These lines of the text look like intervals but could not be read: {lines}. Write each step like "- 10m 60%".',
   structure_empty_repeat:
     'A repeat such as 4x needs its steps on the lines below it, indented by two spaces.',
   free_adjust_window:
@@ -185,6 +187,9 @@ export const SERVER_MESSAGES = {
     'Strength workouts cannot be sent to Garmin yet. Publish to Intervals.icu instead.',
   export_open_step_power:
     'The step "{step}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.',
+  export_heart_rate_step:
+    'The step "{step}" has a heart rate target and no power target, which ZWO files cannot express. Use FIT instead.',
+  export_needs_ftp: 'Set your FTP to export this workout in this format.',
   export_step_target_unsupported:
     'The step "{step}" has a target that this sport or format does not support. Choose another kind of target, or none.',
   workout_duration_range: 'The duration must be between 1 second and 7 days.',
@@ -259,6 +264,8 @@ export const SERVER_MESSAGES = {
     'Some of the values cannot be right. Check weight, sleep, heart rate and blood pressure.',
   report_no_data:
     'There is nothing to analyze in this period. Choose a longer period or other data.',
+  wellness_no_data:
+    'This day has nothing to analyze. Add HRV, resting heart rate, sleep or readiness.',
   support_rate_limited: 'Too many support messages sent recently. Please try again later.',
   event_start_time_invalid: 'Enter the start time as HH:MM, for example 07:30.',
   food_kcal_limit: 'One food cannot have more than 20,000 kcal.',

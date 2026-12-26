@@ -12,6 +12,9 @@ import {
 } from '../../../../../server/utils/planned-workout-linking'
 
 // Hoisted so the globals exist when the handler modules are evaluated.
+const markAnalysisOutdated = vi.hoisted(() =>
+  vi.fn(async (_id: string, _statuses?: string[]) => true)
+)
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
@@ -85,6 +88,7 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
+    markAnalysisOutdated,
     getById: vi.fn(async (id: string) => db.workouts.find((w) => w.id === id) ?? null),
     update: vi.fn(async (id: string, { plannedWorkout, ...data }: any) =>
       Object.assign(
@@ -130,6 +134,7 @@ const unlink = (id: string) => (unlinkHandler as any)({ context: { params: { id 
 describe('POST /api/workouts/[id]/unlink', () => {
   beforeEach(() => {
     vi.mocked(prisma.plannedWorkout.update).mockClear()
+    markAnalysisOutdated.mockClear()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
     db.planned = { id: 'plan-1', completed: true, completionStatus: 'COMPLETED' }
@@ -154,6 +159,36 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(prisma.workout.count).mock.invocationCallOrder[0]!
     )
+  })
+
+  it('marks the analyses of the activity and its linked copy outdated', async () => {
+    db.workouts = [
+      workout('a', 'plan-1'),
+      { ...workout('b', 'plan-1'), isDuplicate: true, duplicateOf: 'a' },
+      { ...workout('c', null), isDuplicate: true, duplicateOf: 'a' }
+    ]
+
+    await unlink('a')
+
+    expect(markAnalysisOutdated.mock.calls).toEqual([
+      ['a', ['COMPLETED']],
+      ['b', ['COMPLETED']]
+    ])
+  })
+
+  it.each([
+    ['another', 'plan-0', 1],
+    ['a first', null, 0],
+    ['the same', 'plan-1', 0]
+  ])('completing %s plan (before: %s) marks %i analyses outdated', async (_name, before, count) => {
+    db.workouts = [workout('a', before)]
+
+    await (completeHandler as any)({
+      context: { params: { id: 'plan-1' } },
+      body: { workoutId: 'a' }
+    })
+
+    expect(markAnalysisOutdated).toHaveBeenCalledTimes(count)
   })
 
   it('drops the comparison with the plan', async () => {

@@ -118,17 +118,20 @@ export default defineEventHandler(async (event) => {
     limit: 10 // Last 10 days for context
   })
 
+  const score = (value: unknown) =>
+    typeof value === 'number' ? `${value.toFixed(1)}/10` : 'not available'
+
   const prompt = `You are a **${aiSettings.aiPersona}** expert nutrition coach analyzing trends for an endurance athlete.
 Adapt your analysis tone and insights to match your **${aiSettings.aiPersona}** persona.
 ${formatAthleteIdentity(aiSettings)}
 
 SUMMARY (Last ${days} days):
 - Total Days: ${summary.total}
-- Overall Score: ${summary.avgOverall?.toFixed(1)}/10
-- Macro Balance: ${summary.avgMacroBalance?.toFixed(1)}/10
-- Quality: ${summary.avgQuality?.toFixed(1)}/10
-- Adherence: ${summary.avgAdherence?.toFixed(1)}/10
-- Hydration: ${summary.avgHydration?.toFixed(1)}/10
+- Overall Score: ${score(summary.avgOverall)}
+- Macro Balance: ${score(summary.avgMacroBalance)}
+- Quality: ${score(summary.avgQuality)}
+- Adherence: ${score(summary.avgAdherence)}
+- Hydration: ${score(summary.avgHydration)}
 
 RECENT DATA:
 ${nutrition

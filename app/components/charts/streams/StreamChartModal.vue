@@ -57,7 +57,7 @@
           >
         </div>
       </div>
-      <div v-else-if="statValues.length > 0">
+      <div v-else-if="readings.length > 0">
         <BaseStreamChart
           :label="title"
           :data-points="displayStreamData"
@@ -103,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+  import { toCanonicalCadenceStream } from '#shared/cadence'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -131,6 +132,8 @@
   const isOpen = defineModel<boolean>('open')
 
   const loading = ref(false)
+  // Only the answer for the stream chosen last may be shown
+  let latestRequest = 0
   const isExporting = ref(false)
   const error = ref<string | null>(null)
   const streamData = ref<unknown[]>([])
@@ -149,27 +152,30 @@
     () => props.streamKey === 'velocity' && isRideWorkoutType(props.activityType)
   )
   const isDistanceStream = computed(() => props.streamKey === 'distance')
+  // A missing value stays in its place as a gap, because the times beside it are not filtered
+  const alignedStreamData = computed(() => {
+    const values = toStreamReadings(streamData.value, props.streamKey ?? '')
+    return props.streamKey === 'cadence'
+      ? toCanonicalCadenceStream(values, props.activityType)
+      : values
+  })
   function convertDistance(value: number) {
     return usesImperialDistance(distanceUnits.value) ? value / 1609.344 : value / 1000
   }
 
-  function toDisplayUnit(value: number) {
+  function convertValue(value: number) {
     if (showVelocityAsSpeed.value) return convertVelocity(value, distanceUnits.value)
     if (isDistanceStream.value) return convertDistance(value)
     if (props.streamKey === 'altitude') return convertElevation(value, distanceUnits.value)
-    if (props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit') {
+    if (props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit')
       return (value * 9) / 5 + 32
-    }
     return value
   }
 
-  // Keeps a place for every sample, so that a gap does not move the line against its times
   const displayStreamData = computed(() =>
-    toStreamReadings(streamData.value, props.streamKey ?? '').map((value) =>
-      value === null ? null : toDisplayUnit(value)
-    )
+    alignedStreamData.value.map((value) => (value === null ? null : convertValue(value)))
   )
-  const statValues = computed(() =>
+  const readings = computed(() =>
     displayStreamData.value.filter((value): value is number => value !== null)
   )
   const gpsCoordinates = computed<[number, number][]>(() =>
@@ -219,31 +225,35 @@
   }
 
   const average = computed(() => {
-    if (!statValues.value.length) return '-'
-    const sum = statValues.value.reduce((a, b) => a + b, 0)
-    return formatStat(sum / statValues.value.length)
+    if (!readings.value.length) return '-'
+    const sum = readings.value.reduce((a, b) => a + b, 0)
+    return formatStat(sum / readings.value.length)
   })
 
   const max = computed(() => {
-    if (!statValues.value.length) return '-'
-    return formatStat(Math.max(...statValues.value))
+    if (!readings.value.length) return '-'
+    return formatStat(readings.value.reduce((a, b) => Math.max(a, b)))
   })
 
   const min = computed(() => {
-    if (!statValues.value.length) return '-'
-    return formatStat(Math.min(...statValues.value))
+    if (!readings.value.length) return '-'
+    return formatStat(readings.value.reduce((a, b) => Math.min(a, b)))
   })
 
-  // Fetch stream data when modal opens
-  watch(isOpen, async (val) => {
-    if (val && props.workoutId && props.streamKey) {
-      await fetchStreamData()
-    }
-  })
+  // The page mounts this dialog already open, and changes the stream before it opens it again
+  watch(
+    [isOpen, () => props.workoutId, () => props.streamKey],
+    ([open]) => {
+      if (open && props.workoutId && props.streamKey) void fetchStreamData()
+    },
+    { immediate: true }
+  )
 
   async function fetchStreamData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
+    streamData.value = []
     try {
       // We reuse the existing workout detail endpoint which includes streams
       // Ideally we might want a specific endpoint for just streams if payload is large,
@@ -258,6 +268,7 @@
       // BUT the 'streamKey' passed here (e.g. 'torque') matches the DB column name.
 
       const response: any = await ($fetch as any)(`/api/workouts/${props.workoutId}`)
+      if (request !== latestRequest) return
 
       if (response && response.streams) {
         workoutStreams.value = response.streams
@@ -278,9 +289,10 @@
         error.value = t.value('stream_modal_unavailable')
       }
     } catch (e: any) {
+      if (request !== latestRequest) return
       error.value = e.message || t.value('stream_modal_load_failed')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 

@@ -85,6 +85,11 @@ export default defineEventHandler(async (event) => {
     endIndex = findIndexAtOrBefore(time, body.endTime!)
   }
 
+  const window =
+    body.startIndex === undefined || body.endIndex === undefined
+      ? { startTime: body.startTime!, endTime: body.endTime! }
+      : undefined
+
   if (startIndex > endIndex) {
     ;[startIndex, endIndex] = [endIndex, startIndex]
   }
@@ -106,6 +111,7 @@ export default defineEventHandler(async (event) => {
       altitude: Array.isArray(streams.altitude) ? streams.altitude : undefined
     },
     startIndex,
-    endIndex
+    endIndex,
+    window
   )
 })

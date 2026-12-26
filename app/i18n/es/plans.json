@@ -700,5 +700,9 @@
   "architect_summary": "Resumen",
   "architect_open": "Abrir",
   "dashboard_keep_plan": "Mantener el plan",
-  "page_load_failed": "No se pudo cargar tu plan de entrenamiento."
+  "page_load_failed": "No se pudo cargar tu plan de entrenamiento.",
+  "page_blocks_missing_title": "Algunas fases aún no tienen entrenamientos",
+  "page_blocks_missing_description": "No se han generado entrenamientos para: {blocks}.",
+  "page_first_workouts_ready": "Tus primeros entrenamientos están listos. Otras fases del plan aún no tienen entrenamientos.",
+  "wizard_goals_failed": "No se pudieron cargar tus objetivos."
 }

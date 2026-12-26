@@ -700,5 +700,9 @@
   "architect_summary": "Riepilogo",
   "architect_open": "Apri",
   "dashboard_keep_plan": "Mantieni il piano",
-  "page_load_failed": "Impossibile caricare il tuo piano di allenamento."
+  "page_load_failed": "Impossibile caricare il tuo piano di allenamento.",
+  "page_blocks_missing_title": "Alcune fasi non hanno ancora allenamenti",
+  "page_blocks_missing_description": "Nessun allenamento generato per: {blocks}.",
+  "page_first_workouts_ready": "I tuoi primi allenamenti sono pronti. Altre fasi del piano non hanno ancora allenamenti.",
+  "wizard_goals_failed": "Impossibile caricare i tuoi obiettivi."
 }

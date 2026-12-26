@@ -1,6 +1,11 @@
 /** Fewer readings than this say nothing about what is usual. */
 export const MIN_BASELINE_READINGS = 7
 
+/** The first moment of the baseline window that ends on a day. */
+export function baselineStart(day: number, days: number): number {
+  return day - days * 86_400_000
+}
+
 /**
  * The records that say what is usual: those of the last `days` calendar days, however many of them
  * have a reading.
@@ -10,7 +15,7 @@ export function inBaselineWindow<T extends { date: string | Date }>(
   today: Date,
   days: number
 ): T[] {
-  const from = today.getTime() - days * 86_400_000
+  const from = baselineStart(today.getTime(), days)
   return records.filter(({ date }) => new Date(date).getTime() >= from)
 }
 

@@ -239,13 +239,19 @@ export const analyzeLast3NutritionTask = task({
 
     try {
       const timezone = await getUserTimezone(userId)
-      const startDate = getStartOfDaysAgoUTC(timezone, 2)
+      // The days up to the request, also when the job starts after midnight
+      const report = await prisma.report.findUnique({
+        where: { id: reportId },
+        select: { dateRangeEnd: true }
+      })
+      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const startDate = getStartOfDaysAgoUTC(timezone, 2, requestedAt)
 
       // Fetch last 3 days of nutrition data
       // Planning rows of future days and days without intake must not take up the limit
       const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate: getUserLocalDate(timezone, startDate),
-        endDate: getUserLocalDate(timezone),
+        endDate: getUserLocalDate(timezone, requestedAt),
         where: { calories: { gt: 0 } },
         limit: 3,
         orderBy: { date: 'desc' }

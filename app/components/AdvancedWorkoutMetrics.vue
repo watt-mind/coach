@@ -8,6 +8,23 @@
       </p>
     </div>
 
+    <div v-else-if="hasFailed" class="flex flex-col items-center gap-3 py-6">
+      <p class="text-sm text-muted text-center">{{ t('advanced_load_failed') }}</p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-ph-arrows-clockwise-bold"
+        @click="fetchData()"
+      >
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+
+    <p v-else-if="data && !data.advanced" class="text-sm text-muted">
+      {{ t('zone_no_streams') }}
+    </p>
+
     <!-- Data Display -->
     <div v-else-if="data && data.advanced" class="space-y-6">
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-8">
@@ -89,13 +106,14 @@
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
-              if (!data.advanced.wPrime) return
-              emit('open-metric', {
-                key: 'W\' Bal Depletion',
-                label: t('advanced_wprime_depletion'),
-                value: Math.round(data.advanced.wPrime?.minWPrimeBalance / 1000) || 0,
-                unit: 'kJ'
-              })
+              data.advanced.wPrime &&
+                emit('open-metric', {
+                  key: 'W\' Bal Depletion',
+                  label: t('advanced_wprime_depletion'),
+                  value: formatNumber(data.advanced.wPrime.maxDepletion / 1000, 1),
+                  numericValue: data.advanced.wPrime.maxDepletion,
+                  unit: 'kJ'
+                })
             }
           "
         >
@@ -129,7 +147,7 @@
 
           <div v-if="data.advanced.wPrime">
             <div class="text-2xl font-semibold text-highlighted tracking-tight tabular-nums">
-              {{ Math.round(data.advanced.wPrime.minWPrimeBalance / 1000) }}
+              {{ formatNumber(data.advanced.wPrime.maxDepletion / 1000, 1) }}
               <span class="text-xs font-medium text-muted">kJ</span>
             </div>
             <div class="text-xs font-medium text-muted mt-1">
@@ -157,7 +175,7 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
-          v-if="hasPower"
+          v-if="isCycling && hasPower"
           data-mouse-shortcut
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
@@ -261,6 +279,7 @@
 
         <!-- 4. Coasting Analysis -->
         <div
+          v-if="isCycling"
           data-mouse-shortcut
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
@@ -331,18 +350,20 @@
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
-              if (!data.advanced.ftpUsed) return
-              void emit('open-metric', {
-                key: 'Sustained Surges',
-                label: t('advanced_surges_metric'),
-                value: data.advanced.surges.length
-              })
+              canCountSurges &&
+                emit('open-metric', {
+                  key: 'Sustained Surges',
+                  label: t('advanced_surges_metric'),
+                  value: data.advanced.surges.length
+                })
             }
           "
         >
           <div class="flex items-center justify-between gap-2 mb-1">
             <h3 class="text-sm font-semibold text-highlighted">
-              <button type="button" class="text-left">{{ t('advanced_surges_title') }}</button>
+              <button type="button" class="text-left" :disabled="!canCountSurges">
+                {{ t('advanced_surges_title') }}
+              </button>
             </h3>
             <div class="flex items-center gap-2">
               <UPopover mode="hover">
@@ -363,7 +384,7 @@
             </div>
           </div>
 
-          <div v-if="data.advanced.surges && data.advanced.ftpUsed">
+          <div v-if="canCountSurges">
             <div class="flex items-baseline gap-2">
               <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ data.advanced.surges.length }}
@@ -385,7 +406,7 @@
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
-            {{ data.advanced.ftpUsed ? t('advanced_surges_empty') : t('advanced_wprime_empty') }}
+            {{ t('advanced_wprime_empty') }}
           </div>
         </div>
 
@@ -623,9 +644,12 @@
                   }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
                 </td>
                 <td class="px-5 py-4 whitespace-nowrap text-xs text-muted font-medium tabular-nums">
-                  {{ surge.cost_avg_power
-                  }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
-                  {{ t('advanced_ledger_avg') }}
+                  <template v-if="surge.cost_avg_power !== null">
+                    {{ surge.cost_avg_power
+                    }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
+                    {{ t('advanced_ledger_avg') }}
+                  </template>
+                  <template v-else>-</template>
                 </td>
               </tr>
             </tbody>
@@ -653,6 +677,7 @@
   } from 'chart.js'
   import { hasPowerStream } from '#shared/power-use'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
+  import { isRideWorkoutType } from '~/utils/metrics'
 
   const { t } = useTranslate('workout')
 
@@ -672,6 +697,7 @@
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    activityType?: string | null
     /** The answer of the intervals endpoint, when the page already has it. */
     analysis?: Record<string, any> | null
   }>()
@@ -679,14 +705,27 @@
   const emit = defineEmits(['open-metric'])
 
   const loading = ref(true)
+  const hasFailed = ref(false)
   const data = ref<any>(null)
   const hasPower = computed(() => hasPowerStream(data.value?.chartData?.power))
   const showMatches = ref(false)
   const isChartActive = ref(true)
   let metricsActive = true
 
+  // Pedaling and coasting only mean something on a bike
+  const isCycling = computed(() => !props.activityType || isRideWorkoutType(props.activityType))
+  // Surges are counted against the FTP: without power there are not zero of them, but none known
+  const canCountSurges = computed(() =>
+    Boolean(
+      data.value?.advanced?.surges &&
+      data.value.advanced.ftpUsed &&
+      data.value.chartData?.power?.length
+    )
+  )
+
   async function fetchData() {
     if (!metricsActive) return
+    hasFailed.value = false
     if (props.analysis) {
       data.value = props.analysis
       loading.value = false
@@ -700,9 +739,10 @@
 
       const result = await $fetch<any, string & {}>(endpoint)
       if (!metricsActive) return
-      data.value = result
+      data.value = props.analysis ?? result
     } catch (e) {
       console.error(e)
+      hasFailed.value = !props.analysis
     } finally {
       if (metricsActive) {
         loading.value = false
@@ -854,6 +894,13 @@
       }
     }
   }
+
+  watch(
+    () => props.analysis,
+    (analysis) => {
+      if (analysis) void fetchData()
+    }
+  )
 
   onMounted(() => {
     fetchData()

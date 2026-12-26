@@ -1,0 +1,90 @@
+import type { Prisma, Workout } from '@prisma/client'
+import { prisma } from './db'
+import { ANALYSIS_RESULT_STATUSES } from './analysis-run'
+import { workoutRepository } from './repositories/workoutRepository'
+import { SOURCE_TOLERANCE } from './outdated-adherence'
+import { noteText, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
+
+/**
+ * Marks the analyses of activities that got another plan or lost theirs. A run that is still working
+ * compares the plan by itself when it saves. Call it after the
+ * transaction that changed the link. The link is saved by then, so a failure is only logged.
+ */
+export async function markAnalysesOutdatedByPlan(workoutIds: string[]) {
+  for (const id of workoutIds) {
+    try {
+      await workoutRepository.markAnalysisOutdated(id, ['COMPLETED'])
+    } catch (error) {
+      console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', id, error)
+    }
+  }
+}
+
+/**
+ * Saves the answer of the model for a workout as the run read it. If the workout got another plan,
+ * a note the model saw or a basic value changed since, the answer is kept as OUTDATED: the athlete
+ * can read it and decides on a new analysis. A first automatic answer is dropped instead, because the
+ * next sync starts a new automatic analysis only for a workout without one. Returns null when a
+ * newer run owns the workout.
+ */
+export async function saveWorkoutAnalysis(
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'>,
+  readAt: Date,
+  analysis: Prisma.WorkoutUpdateManyMutationInput,
+  source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL'
+): Promise<'COMPLETED' | 'OUTDATED' | null> {
+  const { id, plannedWorkoutId, type, durationSec } = workout
+  const where = source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+  const unchanged = {
+    ...where,
+    type,
+    // A sync can write a slightly different time of the same activity
+    durationSec: {
+      gte: Math.floor(durationSec * (1 - SOURCE_TOLERANCE)),
+      lte: Math.ceil(durationSec * (1 + SOURCE_TOLERANCE))
+    },
+    // A first link or note that is saved while the model works contradicts nothing in its answer
+    ...(plannedWorkoutId ? { plannedWorkoutId } : {}),
+    ...(await sameNote(workout))
+  }
+  const completed = { ...analysis, aiAnalysisStatus: 'COMPLETED', aiAnalyzedAt: new Date() }
+
+  if (
+    (await workoutRepository.updateAnalysis(id, ANALYSIS_RESULT_STATUSES, completed, unchanged)) ||
+    // An older run that ended during this one marked its own answer as OUTDATED
+    (await workoutRepository.updateAnalysis(id, ['OUTDATED'], completed, {
+      ...unchanged,
+      aiAnalyzedAt: { gt: readAt }
+    }))
+  ) {
+    return 'COMPLETED'
+  }
+
+  const statuses = [...ANALYSIS_RESULT_STATUSES, 'OUTDATED']
+  if (
+    source === 'AUTOMATIC' &&
+    (await workoutRepository.updateAnalysis(
+      id,
+      statuses,
+      { aiAnalysisStatus: 'OUTDATED' },
+      { ...where, aiAnalysis: null }
+    ))
+  ) {
+    return 'OUTDATED'
+  }
+
+  const isKept = await workoutRepository.updateAnalysis(
+    id,
+    statuses,
+    { ...completed, aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
+    where
+  )
+  return isKept ? 'OUTDATED' : null
+}
+
+/** The condition that the note the model saw still says the same. */
+async function sameNote({ id, notes }: Pick<Workout, 'id' | 'notes'>) {
+  if (!noteText(notes)) return {}
+  const current = await prisma.workout.findUnique({ where: { id }, select: { notes: true } })
+  return { notes: noteText(current?.notes) === noteText(notes) ? current!.notes : notes }
+}

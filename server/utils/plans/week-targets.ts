@@ -122,6 +122,18 @@ export function deriveBaseVolumeMinutesFromWeeks(
   return Math.min(Math.max(...loadingTargets), chosenVolumeMinutes ?? Infinity)
 }
 
+const RECOVERY_RHYTHMS: Record<number, string> = {
+  2: '1:1 (Return to Play)',
+  3: '2:1 (Masters/High-Stress)',
+  4: '3:1 (Standard)',
+  5: '4:1 (Professional)'
+}
+
+/** The loading and recovery weeks of a plan, for AI prompts. A rhythm of 4 is 3:1. */
+export function describeRecoveryRhythm(recoveryRhythm: number | null | undefined): string {
+  return RECOVERY_RHYTHMS[recoveryRhythm ?? 4] ?? RECOVERY_RHYTHMS[4]!
+}
+
 /** Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. */
 export function isRecoveryWeek(
   weekNumber: number,

@@ -98,6 +98,31 @@ describe('sanitizeSharedWorkout', () => {
     })
   })
 
+  it('marks an assessment of an earlier version of the workout', () => {
+    const analysis = { aiAnalysisJson: { scores: { overall: 8 } }, title: 'Ride' }
+
+    const outdated = { ...analysis, aiAnalysisStatus: 'OUTDATED', overallScore: null }
+    expect(sanitizeSharedWorkout(outdated)).toMatchObject({ ...analysis, analysisOutdated: true })
+    const current = { ...analysis, aiAnalysisStatus: 'COMPLETED', overallScore: 8 }
+    expect(sanitizeSharedWorkout(current)).toMatchObject(analysis)
+    expect(sanitizeSharedWorkout(current)).not.toHaveProperty('analysisOutdated')
+  })
+
+  it('hides the stored error of a failed comparison', () => {
+    const planAdherence = {
+      analysisStatus: 'FAILED',
+      summary: 'Analysis failed: connection refused',
+      overallScore: 90
+    }
+    expect(sanitizeSharedWorkout({ planAdherence })).toEqual({ planAdherence: null })
+  })
+
+  it('tells whether there are speed readings, without sharing them here', () => {
+    const streams = (velocity: unknown) => sanitizeSharedWorkout({ streams: { velocity } }).streams
+    expect(streams([0, 3.2])).toEqual({ hasVelocity: true })
+    expect(streams([0, null])).toEqual({})
+  })
+
   it('drops private and unknown fields on every level', () => {
     const extra = { userId: 'u', email: 'e', rawJson: {}, notes: 'n', latlng: [], future: 'x' }
     expect(

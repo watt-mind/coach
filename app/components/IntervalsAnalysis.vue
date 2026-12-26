@@ -178,7 +178,7 @@
                 <td
                   class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
                 >
-                  {{ formatDuration(interval.duration) }}
+                  {{ formatDuration(movingSeconds(interval)) }}
                 </td>
                 <td
                   class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
@@ -297,6 +297,7 @@
   async function fetchIntervals() {
     if (props.analysis) {
       data.value = props.analysis
+      error.value = null
       loading.value = false
       return
     }
@@ -307,8 +308,10 @@
         ? `/api/share/workouts/${props.publicToken}/intervals`
         : `/api/workouts/${props.workoutId}/intervals`
 
-      data.value = await $fetch<any, string & {}>(endpoint)
+      const result = await $fetch<any, string & {}>(endpoint)
+      data.value = props.analysis ?? result
     } catch (e: any) {
+      if (props.analysis) return
       console.error('Error fetching intervals:', e)
       error.value = serverError(e) || t.value('intervals_card_load_failed')
     } finally {
@@ -323,20 +326,21 @@
     const isDark = import.meta.client && document.documentElement.classList.contains('dark')
     const metric = data.value.detectionMetric || 'power'
 
-    // Choose dataset based on detection metric
+    // The metric the intervals were found in; provider laps name none, then the best recorded one
+    const recorded = data.value.chartData
+    const shown =
+      [metric, 'power', 'pace', 'heartrate'].find((key) => recorded[key]?.length) ?? 'power'
     let datasetLabel = t.value('intervals_card_power')
-    let datasetData = data.value.chartData.power
+    const datasetData = recorded[shown] ?? []
     let color: string = chartColors.purple // Purple
     let unit = 'W'
 
-    if (metric === 'heartrate' || (!datasetData.length && data.value.chartData.heartrate.length)) {
+    if (shown === 'heartrate') {
       datasetLabel = t.value('intervals_card_hr')
-      datasetData = data.value.chartData.heartrate
       color = chartColors.red // Red
       unit = 'bpm'
-    } else if (metric === 'pace' || (!datasetData.length && data.value.chartData.pace.length)) {
+    } else if (shown === 'pace') {
       datasetLabel = t.value('intervals_card_pace')
-      datasetData = data.value.chartData.pace
       color = chartColors.blue // Blue
       unit = 'm/s'
     }
@@ -427,7 +431,7 @@
             callbacks: {
               label: function (context: any) {
                 const { y } = context.parsed
-                const value = unit === 'm/s' ? formatPace(y) : `${Math.round(y)} ${unit}`
+                const value = shown === 'pace' ? formatPace(y) : `${formatNumber(y)} ${unit}`
                 return `${context.dataset.label}: ${value}`
               },
               afterBody: function (tooltipItems: any[]) {
@@ -449,7 +453,7 @@
                       interval.type === 'STEADY'
                         ? 'intervals_card_tip_steady'
                         : 'intervals_card_tip_interval',
-                      { duration: formatDuration(interval.duration) }
+                      { duration: formatDuration(movingSeconds(interval)) }
                     )
                   ]
                   if (interval.avg_power)
@@ -489,13 +493,18 @@
     }
   })
 
+  /** Without the pauses, as the interval table and the analysis count it. */
+  function movingSeconds(interval: { duration: number; moving_duration?: number }) {
+    return interval.moving_duration ?? interval.duration
+  }
+
   // Computed properties for display logic
   const workIntervals = computed(() => {
     return data.value?.intervals.filter((i: any) => i.type === 'WORK') || []
   })
 
   const totalWorkDuration = computed(() => {
-    return workIntervals.value.reduce((sum: number, i: any) => sum + i.duration, 0)
+    return workIntervals.value.reduce((sum: number, i: any) => sum + movingSeconds(i), 0)
   })
 
   // STEADY is the single whole-session block the engine emits for a continuous
@@ -506,7 +515,7 @@
   })
 
   const totalSteadyDuration = computed(() => {
-    return steadyIntervals.value.reduce((sum: number, i: any) => sum + i.duration, 0)
+    return steadyIntervals.value.reduce((sum: number, i: any) => sum + movingSeconds(i), 0)
   })
 
   const isSteadySession = computed(
@@ -544,8 +553,8 @@
           ? data.value.peaks.pace
           : data.value.peaks.heartrate
 
-    // Return 5min effort (index 3 usually: 5s, 30s, 1m, 5m...) or best available
-    return peaks.find((p: any) => p.duration === 300) || peaks[0]
+    // The card names five minutes; the peaks below list what a shorter recording has
+    return peaks.find((p: any) => p.duration === 300) ?? null
   })
 
   const peakEfforts = computed(() => {
@@ -629,6 +638,13 @@
     if (isRideWorkoutType(data.value?.workoutType)) return formatVelocity(mps, distanceUnits.value)
     return formatActivityPace(1000 / mps, distanceUnits.value, data.value?.workoutType)
   }
+
+  watch(
+    () => props.analysis,
+    (analysis) => {
+      if (analysis) void fetchIntervals()
+    }
+  )
 
   onMounted(() => {
     fetchIntervals()

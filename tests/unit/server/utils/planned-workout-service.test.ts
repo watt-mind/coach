@@ -950,10 +950,15 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     const hour = (power: { value: number; units: string }) => ({
       steps: [{ type: 'Active', durationSeconds: 3600, power, name: 'Steady' }]
     })
-    const schedule = async (tss: number, structuredWorkout: unknown, workIntensity?: number) => {
+    const schedule = async (
+      tss: number,
+      structuredWorkout: unknown,
+      workIntensity?: number,
+      powerZones?: unknown[]
+    ) => {
       vi.mocked(prisma.workoutTemplate.findUnique).mockResolvedValue({ userId: 'coach-1' } as any)
       vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
-        async (userId: string) => ({ ftp: userId === 'coach-1' ? 250 : 200 }) as any
+        async (userId: string) => ({ ftp: userId === 'coach-1' ? 250 : 200, powerZones }) as any
       )
       return await create({
         type: 'Ride',
@@ -970,6 +975,16 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
 
     it('keeps a TSS entered by hand over the intensity of the steps', async () => {
       expect((await schedule(90, hour({ value: 0.8, units: '%' }), 0.8)).tss).toBe(90)
+    })
+
+    it("calculates a zone target with the athlete's own zones", async () => {
+      const powerZones = [
+        { min: 0, max: 139 },
+        { min: 140, max: 180 }
+      ]
+      expect(
+        (await schedule(42, hour({ value: 2, units: 'power_zone' }), 0.65, powerZones)).tss
+      ).toBe(64)
     })
 
     it('keeps a TSS marked as entered by hand, whatever the steps come to', async () => {
