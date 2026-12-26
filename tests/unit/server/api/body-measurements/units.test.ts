@@ -12,7 +12,9 @@ vi.stubGlobal('createError', (err: any) =>
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    bodyMeasurementEntry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
+    bodyMeasurementEntry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn()
   }
 }))
 
@@ -63,5 +65,20 @@ describe('body measurement units', () => {
     expect(prisma.bodyMeasurementEntry.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ value: 180, unit: 'cm' })
     })
+  })
+
+  it('saves an entry that is sent again only once', async () => {
+    vi.mocked(prisma.$transaction).mockImplementation((run: any) => run(prisma))
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValueOnce(null)
+    const entry = { ...base, metricKey: 'waist', unit: 'cm', entryId: 'entry-a' }
+    await post(entry)
+    await post(entry)
+
+    expect(prisma.bodyMeasurementEntry.create).toHaveBeenCalledOnce()
+    expect(prisma.bodyMeasurementEntry.update).toHaveBeenCalledOnce()
+    expect(prisma.bodyMeasurementEntry.findFirst).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({ sourceRefType: 'manual_entry', sourceRefId: 'entry-a' })
+    })
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2)
   })
 })

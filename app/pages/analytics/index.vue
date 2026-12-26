@@ -13,7 +13,7 @@
   const { t } = useTranslate('analytics')
   const { t: tc } = useTranslate('common')
   const { t: tp } = useTranslate('performance')
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -782,11 +782,10 @@
   }
 
   function activateCustomRange() {
-    const now = new Date()
-    const start = new Date()
-    start.setDate(now.getDate() - 89)
+    const today = getUserLocalDate()
+    const start = new Date(today.getTime() - 89 * 86_400_000)
     customStartDate.value ||= start.toISOString().slice(0, 10)
-    customEndDate.value ||= now.toISOString().slice(0, 10)
+    customEndDate.value ||= today.toISOString().slice(0, 10)
     selectedRangeKey.value = 'custom'
     activeDateRange.value = resolveActiveDateRange()
     analyticsLog('activateCustomRange', {

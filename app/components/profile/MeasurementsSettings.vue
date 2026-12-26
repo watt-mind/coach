@@ -12,92 +12,98 @@
         </div>
       </template>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <UFormField :label="t('measurements_form_measurement')">
-          <USelectMenu
-            v-model="selectedMetric"
-            :items="metricOptions"
-            value-key="value"
-            label-key="label"
-            class="w-full"
-          />
-        </UFormField>
+      <!-- A save clears the form, so nothing new is typed into it meanwhile. -->
+      <fieldset :disabled="saving" class="min-w-0">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <UFormField :label="t('measurements_form_measurement')">
+            <USelectMenu
+              v-model="selectedMetric"
+              :items="metricOptions"
+              value-key="value"
+              label-key="label"
+              class="w-full"
+            />
+          </UFormField>
 
-        <UFormField v-if="selectedMetric === 'custom'" :label="t('measurements_form_custom_name')">
-          <UInput
-            v-model="customName"
-            :placeholder="t('measurements_form_custom_name_placeholder')"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField
-          v-if="selectedMetric === 'custom'"
-          :label="t('measurements_form_measurement_type')"
-        >
-          <USelectMenu
-            v-model="customUnitKind"
-            :items="customUnitOptions"
-            value-key="value"
-            label-key="label"
-            class="w-full"
-          />
-        </UFormField>
-
-        <UFormField :label="t('measurements_form_value')">
-          <div
-            v-if="selectedMetricCategory === 'height' && prefersImperialHeight"
-            class="grid grid-cols-2 gap-3"
+          <UFormField
+            v-if="selectedMetric === 'custom'"
+            :label="t('measurements_form_custom_name')"
           >
             <UInput
-              v-model.number="heightFt"
-              type="number"
-              step="1"
-              :placeholder="selectedHeightPlaceholder.ft"
+              v-model="customName"
+              :placeholder="t('measurements_form_custom_name_placeholder')"
               class="w-full"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="selectedMetric === 'custom'"
+            :label="t('measurements_form_measurement_type')"
+          >
+            <USelectMenu
+              v-model="customUnitKind"
+              :items="customUnitOptions"
+              value-key="value"
+              label-key="label"
+              class="w-full"
+            />
+          </UFormField>
+
+          <UFormField :label="t('measurements_form_value')">
+            <div
+              v-if="selectedMetricCategory === 'height' && prefersImperialHeight"
+              class="grid grid-cols-2 gap-3"
             >
-              <template #trailing>
-                <span class="text-muted text-xs">ft</span>
-              </template>
-            </UInput>
+              <UInput
+                v-model.number="heightFt"
+                type="number"
+                step="1"
+                :placeholder="selectedHeightPlaceholder.ft"
+                class="w-full"
+              >
+                <template #trailing>
+                  <span class="text-muted text-xs">ft</span>
+                </template>
+              </UInput>
+              <UInput
+                v-model.number="heightIn"
+                type="number"
+                step="1"
+                :placeholder="selectedHeightPlaceholder.in"
+                class="w-full"
+              >
+                <template #trailing>
+                  <span class="text-muted text-xs">in</span>
+                </template>
+              </UInput>
+            </div>
             <UInput
-              v-model.number="heightIn"
+              v-else
+              v-model.number="value"
               type="number"
-              step="1"
-              :placeholder="selectedHeightPlaceholder.in"
+              step="0.1"
+              :placeholder="selectedValuePlaceholder"
               class="w-full"
-            >
-              <template #trailing>
-                <span class="text-muted text-xs">in</span>
-              </template>
-            </UInput>
-          </div>
-          <UInput
-            v-else
-            v-model.number="value"
-            type="number"
-            step="0.1"
-            :placeholder="selectedValuePlaceholder"
-            class="w-full"
-          />
-        </UFormField>
+            />
+          </UFormField>
 
-        <UFormField :label="t('measurements_form_unit')">
-          <UInput :model-value="selectedUnitLabel" disabled class="w-full bg-muted" />
-        </UFormField>
+          <UFormField :label="t('measurements_form_unit')">
+            <UInput :model-value="selectedUnitLabel" disabled class="w-full bg-muted" />
+          </UFormField>
 
-        <UFormField :label="t('measurements_form_recorded_at')">
-          <UInput v-model="recordedAt" type="datetime-local" class="w-full" />
-        </UFormField>
+          <UFormField :label="t('measurements_form_recorded_at')">
+            <UInput v-model="recordedAt" type="datetime-local" class="w-full" />
+          </UFormField>
 
-        <UFormField :label="t('measurements_form_notes')">
-          <UInput
-            v-model="notes"
-            :placeholder="t('measurements_form_notes_placeholder')"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
+          <UFormField :label="t('measurements_form_notes')">
+            <UInput
+              v-model="notes"
+              :placeholder="t('measurements_form_notes_placeholder')"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+      </fieldset>
 
       <div class="pt-4 flex justify-end">
         <UButton
@@ -401,6 +407,7 @@
 
 <script setup lang="ts">
   import { measurementSourceLabel, normalizeSourceKey } from '~/utils/measurement-source'
+  import { safeRandomUUID } from '~/utils/uuid'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
@@ -844,7 +851,18 @@
     })
   }
 
+  // An entry keeps its id while it is for the same metric and time, so that sending it again
+  // after a lost answer replaces the saved one.
+  let pendingEntry = { id: '', of: '' }
+
+  function entryIdFor(metricKey: string, measuredAt: string) {
+    const of = `${metricKey} ${measuredAt}`
+    if (pendingEntry.of !== of) pendingEntry = { id: safeRandomUUID(), of }
+    return pendingEntry.id
+  }
+
   async function saveMeasurement() {
+    if (saving.value) return
     const imperialHeight = selectedMetricCategory.value === 'height' && prefersImperialHeight.value
     const feet =
       heightFt.value == null || String(heightFt.value).trim() === '' ? 0 : Number(heightFt.value)
@@ -884,19 +902,24 @@
           ? ftInToCm(heightFt.value || 0, heightIn.value || 0)
           : fromDisplayValue(value.value || 0, buildMetricKey(), selectedUnit.value)
 
+      const metricKey = buildMetricKey()
+      const measuredAt = getUserDateFromLocal(
+        ...(recordedAt.value.split('T') as [string, string])
+      ).toISOString()
+
       await $fetch<any, string & {}>('/api/body-measurements', {
         method: 'POST',
         body: {
-          recordedAt: getUserDateFromLocal(
-            ...(recordedAt.value.split('T') as [string, string])
-          ).toISOString(),
-          metricKey: buildMetricKey(),
+          entryId: entryIdFor(metricKey, measuredAt),
+          recordedAt: measuredAt,
+          metricKey,
           displayName: selectedMetric.value === 'custom' ? customName.value.trim() : null,
           value: canonicalValue,
           unit: selectedUnit.value,
           notes: notes.value || null
         }
       })
+      pendingEntry = { id: '', of: '' }
 
       value.value = null
       notes.value = ''

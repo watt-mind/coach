@@ -59,6 +59,23 @@ describe('activity list filters', () => {
     expect(vm.workoutsInPreviousPeriod).toHaveLength(0)
   })
 
+  it('moves its periods on after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-20T12:00:00Z'))
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/workouts' ? [workout('new', 'Ride', '2026-07-21T12:00:00Z')] : []
+    )
+    const vm = await mount()
+    vm.selectedPeriod = 30
+    expect(vm.totalWorkouts).toBe(0)
+
+    vi.setSystemTime(new Date('2026-07-21T13:00:00Z'))
+    document.dispatchEvent(new Event('visibilitychange'))
+
+    expect(vm.totalWorkouts).toBe(1)
+    vi.useRealTimers()
+  })
+
   it('compares short workouts by their real length (CW-1428)', async () => {
     const day = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString()
     fetchMock.mockImplementation(async (url: string) =>

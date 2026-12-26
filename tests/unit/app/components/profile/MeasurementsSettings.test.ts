@@ -1,6 +1,6 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { format, fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { afterEach, expect, it, vi } from 'vitest'
 import MeasurementsSettings from '../../../../../app/components/profile/MeasurementsSettings.vue'
@@ -115,5 +115,42 @@ it('gives custom names in other scripts their own keys and keeps older ones', as
   expect(keyFor('臂围')).toBe('custom:臂围')
   expect(keyFor('Neck size')).toBe('custom:neck_size')
   await vi.waitFor(() => expect(keyFor('hüfte')).toBe('custom:h_fte'))
+  wrapper.unmount()
+})
+
+it('sends an entry again with its id and locks the form while saving', async () => {
+  let fail: (error: Error) => void = () => {}
+  const fetch = vi.fn((_url: string, options?: any) =>
+    options?.method === 'POST'
+      ? new Promise((_, reject) => (fail = reject))
+      : Promise.resolve({ items: [] })
+  )
+  Object.assign(fetch, { raw: vi.fn().mockResolvedValue({ _data: null }) })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings)
+  const vm = wrapper.vm as any
+  const attempt = async (value: number, recordedAt: string) => {
+    vm.selectedMetric = 'weight'
+    vm.value = value
+    vm.recordedAt = recordedAt
+    const saving = vm.saveMeasurement()
+    await nextTick()
+    expect(wrapper.find('fieldset').attributes('disabled')).toBeDefined()
+    fail(new Error('No answer'))
+    await saving
+    await nextTick()
+    expect(wrapper.find('fieldset').attributes('disabled')).toBeUndefined()
+  }
+
+  await attempt(68, '2026-12-25T07:00')
+  await attempt(68, '2026-12-25T07:00')
+  await attempt(68.5, '2026-12-26T07:00')
+
+  const [first, again, other] = fetch.mock.calls
+    .filter((call) => call[1]?.method === 'POST')
+    .map((call) => call[1].body.entryId)
+  expect(first).toMatch(/^[\w-]{36}$/)
+  expect(again).toBe(first)
+  expect(other).not.toBe(first)
   wrapper.unmount()
 })

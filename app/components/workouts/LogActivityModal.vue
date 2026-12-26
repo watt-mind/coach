@@ -72,7 +72,8 @@
 
   const { t } = useTranslate('workout')
   const { serverError } = useServerMessage()
-  const { formatDateUTC, getUserLocalDate, getUserDateFromLocal } = useFormat()
+  const { getUserDateFromLocal } = useFormat()
+  const { dayKey: today } = useAthleteDay()
   const toast = useToast()
   const formId = useId()
   const typeOptions = useWorkoutTypeOptions()
@@ -81,7 +82,6 @@
   const { draft, values, errors, isValid, withEntryId, reset } = useManualWorkout(() => type.value)
   const day = ref('')
   const startTime = ref('')
-  const today = ref('')
   const saving = ref(false)
 
   const isFutureDay = computed(() => day.value > today.value)
@@ -94,7 +94,6 @@
       reset()
       const known = typeOptions.value.find(({ value }) => value === props.defaultType)
       if (known) type.value = known.value
-      today.value = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       day.value = props.date || today.value
       startTime.value = ''
     },

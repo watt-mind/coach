@@ -5,6 +5,8 @@ import {
   bodyMeasurementService,
   MeasurementUnitError
 } from '../../utils/services/bodyMeasurementService'
+import { prisma } from '../../utils/db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 const schema = z.object({
   recordedAt: z.string(),
@@ -12,7 +14,9 @@ const schema = z.object({
   displayName: z.string().nullable().optional(),
   value: z.number(),
   unit: z.string().min(1),
-  notes: z.string().nullable().optional()
+  notes: z.string().nullable().optional(),
+  // The same for every attempt to send one entry.
+  entryId: z.string().min(1).max(64).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -27,17 +31,28 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const input = {
+    userId: user.id,
+    recordedAt,
+    metricKey: body.metricKey,
+    displayName: body.displayName ?? null,
+    value: body.value,
+    unit: body.unit,
+    notes: body.notes ?? null,
+    source: 'manual_measurement'
+  }
+  const { entryId } = body
   const save = () =>
-    bodyMeasurementService.recordEntry({
-      userId: user.id,
-      recordedAt,
-      metricKey: body.metricKey,
-      displayName: body.displayName ?? null,
-      value: body.value,
-      unit: body.unit,
-      notes: body.notes ?? null,
-      source: 'manual_measurement'
-    })
+    entryId
+      ? // Locked, so that an attempt that arrives while the first is being saved finds its entry.
+        prisma.$transaction(async (tx) => {
+          await lockUser(tx, user.id)
+          return bodyMeasurementService.recordEntry(
+            { ...input, sourceRefType: 'manual_entry', sourceRefId: entryId, athleteEntry: true },
+            tx
+          )
+        }, USER_LOCK_TRANSACTION)
+      : bodyMeasurementService.recordEntry(input)
 
   let entry
   try {

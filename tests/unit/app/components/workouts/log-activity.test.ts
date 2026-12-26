@@ -121,3 +121,21 @@ describe('logging an activity by hand', () => {
     expect(sent).toHaveLength(0)
   })
 })
+
+it('takes today after midnight in a form opened the evening before', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-03-09T12:00:00Z'))
+  const { wrapper, type } = await open('')
+  await type('input[aria-required]', 'Yoga')
+  await type('input[placeholder="60"]', '30')
+
+  vi.setSystemTime(new Date('2026-03-10T12:00:00Z'))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await type('input[type="date"]', '2026-03-10')
+
+  expect(wrapper.get('input[type="date"]').attributes('max')).toBe('2026-03-10')
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  expect((wrapper.get('input[aria-required]').element as HTMLInputElement).value).toBe('Yoga')
+  wrapper.unmount()
+  vi.useRealTimers()
+})
