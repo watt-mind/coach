@@ -96,13 +96,15 @@ export function sanitizeBooleanStreamArray(values: boolean[] | null | undefined)
 export function splitLatlngPoints(latlng: readonly unknown[] | null | undefined): {
   lat: number[]
   lng: number[]
+  gpsSampleIndices?: number[]
 } {
   if (!latlng?.length) return { lat: [], lng: [] }
 
   const lat: number[] = []
   const lng: number[] = []
 
-  for (const point of latlng) {
+  let gpsSampleIndices: number[] | undefined
+  for (const [index, point] of latlng.entries()) {
     if (!Array.isArray(point) || point.length < 2) continue
 
     const latVal = point[0]
@@ -110,11 +112,15 @@ export function splitLatlngPoints(latlng: readonly unknown[] | null | undefined)
     if (latVal == null || lngVal == null) continue
     if (!Number.isFinite(Number(latVal)) || !Number.isFinite(Number(lngVal))) continue
 
+    if (index !== lat.length) {
+      gpsSampleIndices ??= lat.map((_, i) => i)
+      gpsSampleIndices.push(index)
+    }
     lat.push(Number(latVal))
     lng.push(Number(lngVal))
   }
 
-  return { lat, lng }
+  return gpsSampleIndices ? { lat, lng, gpsSampleIndices } : { lat, lng }
 }
 
 /**
@@ -1379,7 +1385,27 @@ export const workoutStreamRepository = {
       targetPower,
       ...meta
     } = data
-    const { lat, lng } = splitLatlngPoints(latlng)
+    const { lat, lng, gpsSampleIndices } = splitLatlngPoints(latlng)
+    if (latlng !== undefined) {
+      // Maps require dense points. Only a gap before a valid point needs an index for GPX.
+      const extras =
+        meta.extrasMeta === undefined
+          ? (
+              await prisma.workoutStreamV2.findUnique({
+                where: { workoutId },
+                select: { extrasMeta: true }
+              })
+            )?.extrasMeta
+          : meta.extrasMeta
+      const previous =
+        extras && typeof extras === 'object' && !Array.isArray(extras)
+          ? (extras as Record<string, unknown>)
+          : {}
+      if (gpsSampleIndices || 'gpsSampleIndices' in previous) {
+        const { gpsSampleIndices: _old, ...rest } = previous
+        meta.extrasMeta = gpsSampleIndices ? { ...rest, gpsSampleIndices } : rest
+      }
+    }
 
     const rawSeries: Record<string, unknown> = {
       lat,

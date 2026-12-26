@@ -19,7 +19,8 @@ export function generateGPX(
   timeStream: number[],
   altitudes?: number[],
   heartrates?: number[],
-  watts?: number[]
+  watts?: number[],
+  gpsSampleIndices?: number[]
 ): string {
   if (!latlngs || latlngs.length === 0) {
     throw new Error('No GPS data available for GPX export')
@@ -52,14 +53,15 @@ export function generateGPX(
       continue
     }
 
-    const elapsedSec = timeStream?.[i]
+    const sample = gpsSampleIndices?.[i] ?? i
+    const elapsedSec = timeStream?.[sample]
     const hasTime = typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
-    const ele = altitudes?.[i]
+    const ele = altitudes?.[sample]
     const hasEle = typeof ele === 'number' && Number.isFinite(ele)
-    const hr = heartrates?.[i]
+    const hr = heartrates?.[sample]
     // Streams hold 0 where the sensor gave nothing.
     const hasHr = typeof hr === 'number' && Number.isFinite(hr) && hr > 0
-    const power = watts?.[i]
+    const power = watts?.[sample]
     const hasPower = typeof power === 'number' && Number.isFinite(power)
 
     gpx += `

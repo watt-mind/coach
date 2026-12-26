@@ -6,6 +6,7 @@ import {
   splitLatlngPoints,
   workoutStreamRepository
 } from '../../../../../server/utils/repositories/workoutStreamRepository'
+import { generateGPX } from '../../../../../server/utils/gpx-export'
 import { prisma } from '../../../../../server/utils/db'
 
 const workoutStreamV2 = {
@@ -95,7 +96,8 @@ describe('workoutStreamRepository', () => {
         splitLatlngPoints([[48.85, 2.35], null, [48.86, 2.36], [48.87], 'invalid'] as unknown[])
       ).toEqual({
         lat: [48.85, 48.86],
-        lng: [2.35, 2.36]
+        lng: [2.35, 2.36],
+        gpsSampleIndices: [0, 2]
       })
     })
   })
@@ -153,6 +155,44 @@ describe('workoutStreamRepository', () => {
           })
         })
       )
+    })
+
+    it('exports sensors at the original GPS indices and clears the mapping on replacement', async () => {
+      const extrasMeta = { recordsStart: '2026-03-01T10:00:00Z' }
+      await workoutStreamRepository.upsert('w', {
+        extrasMeta,
+        latlng: [null, [47.1, 19.1], null, [47.3, 19.3]] as any,
+        time: [0, 5, 10, 15],
+        altitude: [100, 101, 102, 103],
+        heartrate: [120, 121, 122, 123],
+        watts: [200, 201, 202, 203]
+      })
+      const { create, update } = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+      expect(create.extrasMeta).toEqual({ ...extrasMeta, gpsSampleIndices: [1, 3] })
+      expect(update.extrasMeta).toEqual(create.extrasMeta)
+      const points = update.lat.map((lat: number, i: number) => [lat, update.lng[i]])
+      expect(points).toEqual([
+        [47.1, 19.1],
+        [47.3, 19.3]
+      ])
+      const gpx = generateGPX(
+        'Ride',
+        new Date(extrasMeta.recordsStart),
+        points,
+        update.time,
+        update.altitude,
+        update.heartrate,
+        update.watts,
+        update.extrasMeta.gpsSampleIndices
+      )
+      const last = gpx.split('<trkpt')[2]!
+      expect(last).toContain('10:00:15.000Z')
+      expect(last).toContain('<gpxtpx:hr>123</gpxtpx:hr>')
+      expect(last).toContain('<power>203</power>')
+      expect(last).toContain('<ele>103')
+      workoutStreamV2.findUnique.mockResolvedValueOnce({ extrasMeta: update.extrasMeta })
+      await workoutStreamRepository.upsert('w', { latlng: points })
+      expect(workoutStreamV2.upsert.mock.calls.at(-1)![0].update.extrasMeta).toEqual(extrasMeta)
     })
 
     it('skips null lat/lng pairs when persisting GPS streams', async () => {
