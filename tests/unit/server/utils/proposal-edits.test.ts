@@ -1,0 +1,83 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { answerPlanProposal } from '../../../../server/utils/plan-proposals'
+const db = vi.hoisted(() => ({
+  planAdherence: { deleteMany: vi.fn() },
+  plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  planProposal: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+  integration: { findFirst: async () => null },
+  $queryRaw: vi.fn(),
+  $transaction: vi.fn()
+}))
+vi.mock('../../../../server/utils/db', () => ({ prisma: db }))
+vi.mock('../../../../server/utils/structure-generation-run', () => ({
+  findActiveStructureGenerationRun: async () => null,
+  supersedeActiveStructureGenerationRuns: vi.fn()
+}))
+vi.mock('../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: async () => false
+}))
+vi.mock('../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
+const date = '2099-12-26'
+const original = {
+  id: 'p',
+  date: new Date(date),
+  durationSec: 3600,
+  tss: 60,
+  type: 'Ride',
+  completed: false,
+  completedWorkouts: [],
+  structuredWorkout: null
+}
+const proposal = {
+  id: 'proposal',
+  kind: 'UNWELL',
+  status: 'OPEN',
+  changes: [
+    { workoutId: 'p', date, action: 'SHORTEN', fromSec: 3600, toSec: 2100, fromTss: 60, toTss: 35 }
+  ]
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  db.planProposal.findFirst.mockResolvedValue(proposal)
+  db.planProposal.updateMany.mockResolvedValue({ count: 1 })
+  db.plannedWorkout.findMany.mockResolvedValue([original])
+  db.plannedWorkout.findFirst.mockResolvedValue(original)
+  db.plannedWorkout.update.mockResolvedValue(original)
+  db.$transaction.mockImplementation((fn) => fn(db))
+})
+it.each(['before', 'during'])('keeps an edit %s proposal acceptance', async (when) => {
+  const changed = { ...original, tss: 90 }
+  if (when === 'before') db.plannedWorkout.findMany.mockResolvedValue([changed])
+  else db.plannedWorkout.findFirst.mockResolvedValueOnce(original).mockResolvedValue(changed)
+  await expect(answerPlanProposal('u', 'UTC', 'proposal', 'accept')).rejects.toMatchObject({
+    statusCode: 409
+  })
+  expect(db.plannedWorkout.update).not.toHaveBeenCalled()
+  expect(db.plannedWorkout.updateMany).not.toHaveBeenCalled()
+})
+
+it('restores a previously empty load on undo', async () => {
+  const empty = { ...original, tss: null }
+  const pending = {
+    ...proposal,
+    changes: proposal.changes.map((c) => ({ ...c, fromTss: null, toTss: null }))
+  }
+  db.planProposal.findFirst.mockResolvedValue(pending)
+  db.plannedWorkout.findMany.mockResolvedValue([empty])
+  db.plannedWorkout.findFirst.mockResolvedValue(empty)
+  await answerPlanProposal('u', 'UTC', 'proposal', 'accept')
+  const { before, answeredAt } = db.planProposal.update.mock.calls.at(-1)![0].data
+  expect(before[0]).toMatchObject({ durationSec: 3600, tss: null })
+  db.planProposal.findFirst.mockResolvedValue({
+    ...pending,
+    status: 'ACCEPTED',
+    answeredAt,
+    before
+  })
+  db.plannedWorkout.findMany.mockResolvedValue([{ ...empty, durationSec: 2100 }])
+  await answerPlanProposal('u', 'UTC', 'proposal', 'undo')
+  expect(db.plannedWorkout.update.mock.calls.at(-1)![0].data).toMatchObject({
+    durationSec: 3600,
+    tss: null
+  })
+})

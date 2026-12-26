@@ -3,7 +3,14 @@ import { isKeySession } from './proactive-alerts'
 
 export type PlanProposalKind = 'MISSED' | 'UNWELL' | 'LOW_WEEK'
 
-type ChangedSession = { workoutId: string; title: string; type: string | null; date: string }
+type ChangedSession = {
+  fromSec?: number | null
+  fromTss?: number | null
+  workoutId: string
+  title: string
+  type: string | null
+  date: string
+}
 export type PlanChange = ChangedSession &
   (
     | { action: 'MOVE'; to: string }

@@ -87,7 +87,12 @@ export const plannedWorkoutRepository = {
     id: string,
     userId: string,
     data: Prisma.PlannedWorkoutUpdateInput,
-    assertCurrent?: (current: { date: Date; startTime: string | null }) => void
+    assertCurrent?: (current: {
+      date: Date
+      startTime: string | null
+      durationSec: number | null
+      tss: number | null
+    }) => void
   ) {
     const args = { where: { id, userId }, data }
     const updated = assertCurrent
@@ -95,7 +100,7 @@ export const plannedWorkoutRepository = {
           await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
           const current = await tx.plannedWorkout.findFirst({
             where: { id, userId },
-            select: { date: true, startTime: true }
+            select: { date: true, startTime: true, durationSec: true, tss: true }
           })
           if (current) assertCurrent(current)
           return await tx.plannedWorkout.update(args)

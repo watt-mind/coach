@@ -299,7 +299,9 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     externalId: 'x',
     syncStatus: 'LOCAL_ONLY',
     date: new Date('2026-12-30T00:00:00.000Z'),
-    startTime: '07:00'
+    startTime: '07:00',
+    durationSec: 3600,
+    tss: 60
   }
   const edit = async (body: object, atSave: object = {}) => {
     vi.clearAllMocks()

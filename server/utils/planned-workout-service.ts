@@ -611,7 +611,11 @@ export async function updatePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
   body: any,
-  options: { publishLocal?: boolean; restartGeneration?: boolean } = {}
+  options: {
+    publishLocal?: boolean
+    restartGeneration?: boolean
+    assertCurrent?: Parameters<typeof plannedWorkoutRepository.update>[3]
+  } = {}
 ) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
@@ -623,6 +627,7 @@ export async function updatePlannedWorkoutForUser(
   // Before anything is saved, and again together with the update.
   const checksSchedule = Boolean(body.sourceDate) || body.sourceStartTime !== undefined
   if (checksSchedule) assertScheduleSeen(body, existing)
+  options.assertCurrent?.(existing)
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
@@ -717,11 +722,13 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
-  const updated: any = checksSchedule
-    ? await plannedWorkoutRepository.update(workoutId, userId, changes, (current) =>
-        assertScheduleSeen(body, current)
-      )
-    : await plannedWorkoutRepository.update(workoutId, userId, changes)
+  const updated: any =
+    checksSchedule || options.assertCurrent
+      ? await plannedWorkoutRepository.update(workoutId, userId, changes, (current) => {
+          if (checksSchedule) assertScheduleSeen(body, current)
+          options.assertCurrent?.(current)
+        })
+      : await plannedWorkoutRepository.update(workoutId, userId, changes)
   await discardAdherenceIfReplanned(existing, workoutId, changes)
 
   try {
@@ -865,7 +872,8 @@ export async function movePlannedWorkoutForUser(
   workoutId: string,
   targetDateInput: string,
   targetWorkoutId?: string,
-  sourceDateInput?: string
+  sourceDateInput?: string,
+  assertCurrent?: Parameters<typeof plannedWorkoutRepository.update>[3]
 ) {
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
   // Only the workout the athlete chose swaps places; without one, this is a plain move.
@@ -889,6 +897,7 @@ export async function movePlannedWorkoutForUser(
     if (!sourceWorkout) {
       throw createError({ statusCode: 404, message: 'Workout not found' })
     }
+    assertCurrent?.(sourceWorkout)
     if (
       sourceDateInput &&
       normalizePlannedWorkoutDate(sourceDateInput).getTime() !== sourceWorkout.date.getTime()
