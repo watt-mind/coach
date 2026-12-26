@@ -1817,6 +1817,7 @@ model ChatMessage {
   @@index([roomId, createdAt])
   @@index([roomId, updatedAt(sort: Desc)])
   @@index([turnId])
+  @@index([createdAt])
 }
 
 model ChatTurn {

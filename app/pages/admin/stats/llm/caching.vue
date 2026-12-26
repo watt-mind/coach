@@ -16,7 +16,7 @@
     middleware: ['auth', 'admin']
   })
 
-  const { data: stats, pending } = await useFetch('/api/admin/stats/llm/overview')
+  const { data: stats, pending } = await useFetch('/api/admin/stats/llm/caching')
 
   useHead({
     title: 'LLM Caching Stats'
@@ -253,7 +253,8 @@
                 </div>
                 <div class="text-2xl font-bold font-mono">
                   {{
-                    (
+                    Math.max(
+                      0,
                       (stats?.totals?.tokens?.prompt || 0) - (stats?.totals?.tokens?.cached || 0)
                     ).toLocaleString()
                   }}
