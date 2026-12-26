@@ -44,6 +44,7 @@ function isWriteConflict(error: unknown) {
 interface WellnessUpsertOptions {
   /** Set to null when the provider's last record had a value and this one has none. */
   clearFields?: string[]
+  initialRecord?: Wellness | null
   readinessScale?: string
   intervalsWebhook?: boolean
   replaceRawJson?: boolean
@@ -88,6 +89,12 @@ function mergeWellness(
           }
       }
     }
+    if (
+      source === 'polar' &&
+      sanitizedUpdateData.rawJson?.sleep_score == null &&
+      (existing.rawJson as Record<string, unknown> | null)?.sleep_score != null
+    )
+      delete sanitizedUpdateData.sleepScore
     // An import leaves what the athlete entered or corrected alone, also a cleared value.
     const editedFields = athleteEditedFields(existing.history, existing)
     sleep = mergeSleep(existing, sanitizedUpdateData, source, editedFields.has('sleepSecs'))
@@ -343,9 +350,12 @@ export const wellnessRepository = {
     options: WellnessUpsertOptions = {}
   ) {
     for (let attempt = 1; ; attempt++) {
-      const existing = await prisma.wellness.findUnique({
-        where: { userId_date: { userId, date } }
-      })
+      const existing =
+        attempt === 1 && options.initialRecord !== undefined
+          ? options.initialRecord
+          : await prisma.wellness.findUnique({
+              where: { userId_date: { userId, date } }
+            })
       if (existing && options.intervalsWebhook) {
         const revision = (raw: unknown) =>
           Date.parse((raw as { updated?: string } | null)?.updated ?? '')
@@ -362,7 +372,7 @@ export const wellnessRepository = {
       )
       if (
         existing &&
-        options.replaceRawJson &&
+        (options.replaceRawJson || options.initialRecord !== undefined) &&
         !isChanged &&
         Object.entries(update).every(([key, value]) =>
           isDeepStrictEqual(existing[key as keyof Wellness], value)

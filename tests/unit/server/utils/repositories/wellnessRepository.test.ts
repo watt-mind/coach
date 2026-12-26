@@ -517,6 +517,22 @@ describe('wellnessRepository', () => {
       expect(row.rawJson.updated).toBe('2026-03-29T11:00Z')
     })
 
+    it('reuses the Polar night read and rechecks it if a sleep report arrives', async () => {
+      await save('polar', { sleepScore: 75, rawJson: { sleep_charge_status: 'OK' } })
+      const initialRecord = row
+      await save('polar', { sleepScore: 81, rawJson: { sleep_score: 81 } })
+      vi.mocked(prisma.wellness.findUnique).mockClear()
+      await save(
+        'polar',
+        { sleepScore: 30, rawJson: { sleep_charge_status: 'POOR' } },
+        { initialRecord }
+      )
+      expect(row.sleepScore).toBe(81)
+      expect(prisma.wellness.findUnique).toHaveBeenCalledTimes(1)
+      await save('polar', { hrv: 62 }, { initialRecord: row })
+      expect(prisma.wellness.findUnique).toHaveBeenCalledTimes(1)
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })
