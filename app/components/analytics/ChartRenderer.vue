@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import ChartDownload from '~/components/charts/ChartDownload.vue'
   import { chartAlpha } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Bar, Line, Scatter, Radar } from 'vue-chartjs'
@@ -572,7 +571,6 @@
     />
     <Radar
       v-else-if="visualType === 'radar' && hasRenderableChartData"
-      ref="chartRef"
       :data="processedData"
       :options="chartOptions"
       :destroy-delay="0"
@@ -580,10 +578,5 @@
     <div v-else class="flex h-full items-center justify-center text-xs text-muted">
       {{ t('chart_unsupported', { type: visualType }) }}
     </div>
-    <ChartDownload
-      v-if="hasRenderableChartData && Object.values(axisUnits).includes('kg') && chartRef"
-      :chart="chartRef.chart"
-      name="weight"
-    />
   </div>
 </template>

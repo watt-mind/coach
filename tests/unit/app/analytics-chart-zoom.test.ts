@@ -10,12 +10,7 @@ vi.mock('vue-chartjs', () => {
   const Line = {
     props: ['data', 'options'],
     setup(props: any, { expose }: any) {
-      expose({
-        chart: {
-          resetZoom: () => chart.resetZoom(),
-          toBase64Image: () => 'data:image/png;base64,AA=='
-        }
-      })
+      expose({ chart: { resetZoom: () => chart.resetZoom() } })
       return () => {
         chart.options = props.options
         return null
@@ -145,9 +140,8 @@ it('has a second axis only for data that uses it (CW-1325)', async () => {
   expect(chart.options.scales).toHaveProperty('y1')
 })
 
-it('labels body mass ticks and tooltips in pounds and downloads the rendered chart', async () => {
+it('labels body mass ticks and tooltips in pounds', () => {
   const wrapper = mount(ChartRenderer, {
-    global: { stubs: { UButton: { template: '<button />' } } },
     props: {
       config: {},
       axisUnits: { x: '', y: 'kg', y1: '' },
@@ -163,16 +157,5 @@ it('labels body mass ticks and tooltips in pounds and downloads the rendered cha
       parsed: { y: 70 }
     })
   ).toContain('154.3 lbs')
-  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  try {
-    await flushPromises()
-    await wrapper.get('button').trigger('click')
-    expect(download.mock.instances[0]).toMatchObject({
-      download: 'weight.png',
-      href: 'data:image/png;base64,AA=='
-    })
-  } finally {
-    download.mockRestore()
-  }
   wrapper.unmount()
 })

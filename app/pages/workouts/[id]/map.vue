@@ -481,11 +481,6 @@
                 <client-only>
                   <StreamChart
                     :datasets="unifiedChartDatasets"
-                    :download-name="
-                      selectedStreamObjects.some((s) => s.value === 'temp')
-                        ? 'workout-streams'
-                        : undefined
-                    "
                     :labels="zoomedStreams.time"
                     :height-class="'h-full'"
                     :highlight-index="zoomedHoverIndex"
@@ -556,7 +551,6 @@
                       <client-only>
                         <StreamChart
                           :label="getStreamMetadata(streamObject.value).label"
-                          :download-name="streamObject.value === 'temp' ? 'temperature' : undefined"
                           :data-points="displayStreams[streamObject.value]"
                           :labels="zoomedStreams.time"
                           :color="getStreamMetadata(streamObject.value).color"
