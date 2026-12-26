@@ -54,7 +54,7 @@ describe('WorkoutsEditModal', () => {
     await save()
 
     await vi.waitFor(() => expect(sent()).toBeDefined())
-    expect(sent()).toMatchObject({ distanceMeters: 10000 })
+    expect(sent()).toEqual({})
   })
 
   it('saves a new title of a workout imported with negative values', async () => {
@@ -65,9 +65,7 @@ describe('WorkoutsEditModal', () => {
     await save()
 
     await vi.waitFor(() => expect(sent()).toBeDefined())
-    expect(sent()).toMatchObject({ title: 'Renamed', distanceMeters: -3, calories: -5 })
-    expect(sent()).not.toHaveProperty('durationSec')
-    expect(sent()).not.toHaveProperty('tss')
+    expect(sent()).toEqual({ title: 'Renamed' })
   })
 
   it('saves an emptied distance', async () => {

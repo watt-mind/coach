@@ -9,6 +9,8 @@
     plannedKilojoules: number | null
   }>()
 
+  const emit = defineEmits<{ rated: [value: number] }>()
+
   const { t } = useTranslate('workout')
   const toast = useToast()
 
@@ -48,8 +50,9 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
         method: 'PATCH',
-        body: { customMetrics: { ...props.workout.customMetrics, stomachFeel: value } }
+        body: { customMetrics: { stomachFeel: value } }
       })
+      emit('rated', value)
       toast.add({ title: t.value('detail_feedback_saved'), color: 'success' })
     } catch (error) {
       console.error('Failed to save stomach feel:', error)

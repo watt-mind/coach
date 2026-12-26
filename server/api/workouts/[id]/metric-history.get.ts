@@ -81,6 +81,14 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
   return null
 }
 
+/** Like the workout page, from distance and duration, which the athlete can correct. */
+function readAverageSpeed(workout: any): number | null {
+  const { distanceMeters, durationSec, averageSpeed } = workout
+  return distanceMeters > 0 && durationSec > 0
+    ? distanceMeters / durationSec
+    : (averageSpeed ?? null)
+}
+
 function extractMetricValue(workout: any, metricKey: string): number | null {
   const key = normalizeMetricKey(metricKey)
 
@@ -90,12 +98,10 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'elevation') return workout.elevationGain ?? null
   if (key === 'average pace') {
     // Seconds per kilometer
-    if (workout.averageSpeed > 0) return 1000 / workout.averageSpeed
-    return workout.distanceMeters > 0 && workout.durationSec > 0
-      ? workout.durationSec / (workout.distanceMeters / 1000)
-      : null
+    const speed = readAverageSpeed(workout)
+    return speed ? 1000 / speed : null
   }
-  if (key === 'average speed' || key === 'avg speed') return workout.averageSpeed ?? null
+  if (key === 'average speed' || key === 'avg speed') return readAverageSpeed(workout)
   if (key === 'max power') return workout.maxWatts ?? null
   if (key === 'normalized power' || key === 'norm power') return workout.normalizedPower ?? null
   if (key === 'weighted avg power') return workout.weightedAvgWatts ?? null

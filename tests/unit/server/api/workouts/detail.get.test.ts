@@ -153,6 +153,8 @@ describe('GET /api/workouts/[id]', () => {
     const result = await handler({})
 
     expect(prismaMock.user.findUnique).not.toHaveBeenCalled()
+    // Feedback must not go to a failed run
+    expect(prismaMock.llmUsage.findFirst.mock.lastCall![0].where).toMatchObject({ success: true })
     expect(result).toMatchObject({
       id: 'workout-1',
       llmUsageId: 'llm-1',

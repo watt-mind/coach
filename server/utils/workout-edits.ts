@@ -94,6 +94,11 @@ export function keepManualEdits<T extends object>(
   for (const field of edited) Reflect.deleteProperty(kept, field)
   if (edited.includes('tss')) Reflect.deleteProperty(kept, 'tssEstimate')
 
+  // It was worked out again from the corrected value.
+  if (edited.includes('distanceMeters') || edited.includes('durationSec')) {
+    Reflect.deleteProperty(kept, 'averageSpeed')
+  }
+
   // The athlete can't enter the session-RPE load itself: an edited one was derived from effort and
   // duration, so it follows both, whichever side each one comes from.
   if (['rpe', 'durationSec', 'sessionRpe'].some((field) => edited.includes(field))) {

@@ -180,7 +180,8 @@ export default defineEventHandler(async (event) => {
     prisma.llmUsage.findFirst({
       where: {
         entityId: workout.id,
-        entityType: 'Workout'
+        entityType: 'Workout',
+        success: true
       },
       orderBy: { createdAt: 'desc' },
       select: {

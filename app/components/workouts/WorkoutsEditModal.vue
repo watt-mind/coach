@@ -401,7 +401,7 @@
     const errors: { name: string; message: string }[] = []
     const parts = [durationHours.value, durationMinutes.value, durationSeconds.value].map(Number)
     if (
-      enteredSeconds() !== loadedSeconds &&
+      enteredSeconds() !== loaded.seconds &&
       (parts.some((part) => part < 0) || !isWithinWorkoutLimit('durationSec', enteredSeconds()))
     ) {
       errors.push({ name: 'duration', message: t.value('editor_error_duration') })
@@ -438,7 +438,7 @@
     ) {
       errors.push({ name: 'distanceKm', message: t.value('editor_error_speed') })
     }
-    check('trainingLoad', loadedLoad as number | null, 'tss')
+    check('trainingLoad', loaded.load as number | null, 'tss')
     check('calories', workout?.calories, 'calories')
     check(
       'elevationGain',
@@ -508,10 +508,22 @@
     )
   )
 
-  // What the form was filled with: an untouched field must not rewrite the recorded value.
-  let loadedStart = ''
-  let loadedLoad: unknown = null
-  let loadedSeconds = 0
+  const formValues = () => ({
+    title: state.title,
+    type: state.type,
+    start: `${state.date} ${state.startTime}`,
+    description: state.description,
+    tags: [...normalizedLocalTags.value].sort().join('\n'),
+    seconds: enteredSeconds(),
+    distance: state.distanceKm,
+    load: state.trainingLoad,
+    calories: state.calories,
+    elevation: state.elevationGain,
+    customMetrics: { ...customMetrics.value }
+  })
+  // What the form was filled with. Only changed fields are sent: an import can have brought newer
+  // values since, which an untouched field must not replace.
+  let loaded = formValues()
 
   // Initialize state from props
   // The profile can arrive after the workout: show its values in the unit of the label.
@@ -520,6 +532,8 @@
     state.distanceKm = storedDistanceInput(props.workout.distanceMeters)
     state.elevationGain =
       elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
+    loaded.distance = state.distanceKm
+    loaded.elevation = state.elevationGain
   })
 
   // Also on each opening: the dialog stays mounted, and cancelled entries must not come back.
@@ -532,7 +546,6 @@
         state.description = newWorkout.description || ''
         state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
         state.trainingLoad = newWorkout.tss ?? newWorkout.trainingLoad ?? null
-        loadedLoad = state.trainingLoad
         state.calories = newWorkout.calories ?? null
         state.elevationGain =
           elevationInputValue(newWorkout.elevationGain || null, units.value) ?? null
@@ -541,7 +554,6 @@
           // Use useFormat helper to get local date and time strings
           state.date = formatUserDate(newWorkout.date, timezone.value, 'yyyy-MM-dd')
           state.startTime = formatUserDate(newWorkout.date, timezone.value, 'HH:mm')
-          loadedStart = `${state.date} ${state.startTime}`
         }
 
         // Set duration
@@ -555,10 +567,9 @@
           durationSeconds.value = 0
         }
 
-        loadedSeconds = enteredSeconds()
-
         localTags.value = [...splitWorkoutTags(newWorkout.tags).local]
         customMetrics.value = newWorkout.customMetrics ? { ...newWorkout.customMetrics } : {}
+        loaded = formValues()
 
         // Fetch Custom Field Definitions
         fetchCustomFields()
@@ -635,17 +646,9 @@
   async function onSubmit() {
     if (!props.workout?.id) return
 
-    const normalizedType = state.type
-
-    const totalSeconds = enteredSeconds()
-    // An untouched field keeps the recorded value instead of its rounded display.
-    const storedMeters = props.workout.distanceMeters
-    const distanceMeters =
-      storedMeters && state.distanceKm === storedDistanceInput(storedMeters)
-        ? storedMeters
-        : !state.distanceKm
-          ? null
-          : Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
+    const distanceMeters = state.distanceKm
+      ? Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
+      : null
 
     // Reconstruct UTC date from local date and time strings
     // getUserDateFromLocal expects (dateStr: YYYY-MM-DD, timeStr: HH:mm:ss)
@@ -660,7 +663,14 @@
       return
     }
 
-    const startChanged = `${state.date} ${state.startTime}` !== loadedStart
+    const entered = formValues()
+    const isChanged = (field: Exclude<keyof typeof loaded, 'customMetrics'>) =>
+      entered[field] !== loaded[field]
+    const changedMetrics = Object.fromEntries(
+      Object.entries(entered.customMetrics).filter(
+        ([key, value]) => value !== loaded.customMetrics[key]
+      )
+    )
     const enteredLoad = String(state.trainingLoad ?? '') ? Number(state.trainingLoad) : null
 
     const enteredElevation = elevationInputToMeters(
@@ -674,19 +684,22 @@
       await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
         method: 'PATCH',
         body: {
-          title: state.title,
-          type: normalizedType,
-          ...(startChanged ? { date: utcDate.toISOString() } : {}),
-          description: state.description,
-          setLocalTags: normalizedLocalTags.value,
-          ...(totalSeconds === loadedSeconds ? {} : { durationSec: totalSeconds }),
-          distanceMeters: distanceMeters,
-          ...(state.trainingLoad === loadedLoad
-            ? {}
-            : { trainingLoad: enteredLoad, tss: enteredLoad }), // Sync both for compatibility
-          calories: String(state.calories ?? '') ? Math.round(Number(state.calories)) : null,
-          elevationGain: enteredElevation === null ? null : Math.round(enteredElevation),
-          customMetrics: customMetrics.value
+          ...(isChanged('title') && { title: state.title }),
+          ...(isChanged('type') && { type: state.type }),
+          ...(isChanged('start') && { date: utcDate.toISOString() }),
+          ...(isChanged('description') && { description: state.description }),
+          ...(isChanged('tags') && { setLocalTags: normalizedLocalTags.value }),
+          ...(isChanged('seconds') && { durationSec: entered.seconds }),
+          ...(isChanged('distance') && { distanceMeters }),
+          // Sync both for compatibility
+          ...(isChanged('load') && { trainingLoad: enteredLoad, tss: enteredLoad }),
+          ...(isChanged('calories') && {
+            calories: String(state.calories ?? '') ? Math.round(Number(state.calories)) : null
+          }),
+          ...(isChanged('elevation') && {
+            elevationGain: enteredElevation === null ? null : Math.round(enteredElevation)
+          }),
+          ...(Object.keys(changedMetrics).length > 0 && { customMetrics: changedMetrics })
         }
       })
 

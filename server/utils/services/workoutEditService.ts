@@ -7,6 +7,7 @@ import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
 import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
+import { unlinkMovedWorkout } from '../planned-workout-linking'
 import { changedWorkoutFields } from '../workout-edits'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
@@ -123,6 +124,14 @@ export async function editWorkout(
     )
   ]
 
+  if (
+    workout.averageSpeed &&
+    (editedFields.includes('distanceMeters') || editedFields.includes('durationSec'))
+  ) {
+    const meters = edit.distanceMeters === undefined ? workout.distanceMeters : edit.distanceMeters
+    updateData.averageSpeed = meters && durationSec > 0 ? meters / durationSec : null
+  }
+
   const hasProviderFtp = Boolean((workout.rawJson as Record<string, unknown> | null)?.icu_ftp)
   // An FTP that our calculation took from the history belongs to the date of the workout.
   const isFtpDated =
@@ -179,6 +188,15 @@ export async function editWorkout(
   }
 
   const isRedated = updatedWorkout.date.getTime() !== workout.date.getTime()
+  if (isRedated && workout.plannedWorkoutId && !workout.isDuplicate) {
+    try {
+      if (await unlinkMovedWorkout(userId, workout.id, workout.date)) {
+        updatedWorkout.plannedWorkoutId = null
+      }
+    } catch (err) {
+      console.error('[WorkoutUpdate] Failed to check the plan of a moved workout:', err)
+    }
+  }
   const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
   // A record carries the date of its workout.
   if (

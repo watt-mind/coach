@@ -4,6 +4,7 @@ import { workoutRepository } from '../../../../../server/utils/repositories/work
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { isDerivedTSS, recalculateDerivedTSS } from '../../../../../server/utils/normalize-tss'
+import { unlinkMovedWorkout } from '../../../../../server/utils/planned-workout-linking'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import patchHandler from '../../../../../server/api/workouts/[id].patch'
 
@@ -28,6 +29,9 @@ vi.mock('../../../../../server/utils/normalize-tss', () => ({
   normalizeTSS: vi.fn(async () => ({ tss: 62 })),
   isDerivedTSS: vi.fn(async () => false),
   recalculateDerivedTSS: vi.fn(async () => ({ tss: 72 }))
+}))
+vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
+  unlinkMovedWorkout: vi.fn(async () => true)
 }))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn()
@@ -104,6 +108,35 @@ describe('remembering what the athlete corrected', () => {
     })
 
     expect(saved().manuallyEditedFields).toEqual(['title'])
+  })
+
+  it('checks the plan of a moved recording', async () => {
+    const linked = { ...stored, plannedWorkoutId: 'p' }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(linked as any)
+    await patch({ title: 'Renamed', date: date.toISOString() })
+    expect(unlinkMovedWorkout).not.toHaveBeenCalled()
+    const result = await patch({ date: '2026-03-15T08:00:00.000Z' })
+    expect(unlinkMovedWorkout).toHaveBeenCalledWith('user-1', 'w', date)
+    expect(result.workout.plannedWorkoutId).toBeNull()
+  })
+
+  it('adds custom metrics to the stored ones', async () => {
+    const rated = { ...stored, customMetrics: { stomachFeel: 5, sauna: 1 } }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(rated as any)
+    await patch({ customMetrics: { sauna: 2 } })
+    expect(saved().customMetrics).toEqual({ stomachFeel: 5, sauna: 2 })
+  })
+
+  it.each([
+    [{ distanceMeters: 4000 }, 4000 / 1500],
+    [{ durationSec: 2000 }, 2.5],
+    [{ distanceMeters: null }, null],
+    [{ title: 'Renamed' }, undefined]
+  ])('keeps the average speed in step with %o', async (body, speed) => {
+    const run = { ...stored, distanceMeters: 5000, durationSec: 1500, averageSpeed: 3.333 }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(run as any)
+    await patch(body)
+    expect(saved().averageSpeed).toBe(speed)
   })
 
   it('refuses a new negative value but not one that an old import left', async () => {

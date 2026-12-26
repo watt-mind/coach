@@ -32,17 +32,28 @@ const workout = {
   date: '2026-11-01T06:30:45.000Z',
   durationSec: 3600,
   tss: null,
-  trainingLoad: 50
+  trainingLoad: 50,
+  distanceMeters: 5004,
+  calories: 300,
+  elevationGain: 81.4,
+  tags: ['Long', 'icu:race'],
+  customMetrics: { stomachFeel: 3 }
 }
 
 describe('WorkoutsEditModal', () => {
   it('leaves the start time and the load alone on a rename', async () => {
     const body = await save(workout, (state) => (state.title = 'Renamed'))
 
-    expect(body.title).toBe('Renamed')
-    expect(body).not.toHaveProperty('date')
-    expect(body).not.toHaveProperty('tss')
-    expect(body).not.toHaveProperty('trainingLoad')
+    expect(body).toEqual({ title: 'Renamed' })
+  })
+
+  it('sends the changed values, also emptied ones', async () => {
+    const body = await save(workout, (state) => {
+      state.distanceKm = 6
+      state.calories = ''
+    })
+
+    expect(body).toEqual({ distanceMeters: 6000, calories: null })
   })
 
   it('sends an entered load of 0 and a changed start time', async () => {
