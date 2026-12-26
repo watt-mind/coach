@@ -129,3 +129,26 @@ it('pages after searching across both workout collections', async () => {
   expect(vm.templatePage).toBe(1)
   expect(vm.visibleGroups[0].items[0].id).toBe('last')
 })
+
+it('keeps the page across refreshes and clamps after deletions', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  async function refresh(count: number) {
+    vm.loadedTemplates = {
+      coach: Array.from({ length: count }, (_, i) => ({ id: String(i), title: 'Ride ' + i })),
+      athlete: []
+    }
+    await flushPromises()
+  }
+  await refresh(51)
+  vm.templatePage = 3
+  await refresh(50)
+  expect(vm.templatePage).toBe(3)
+  await refresh(48)
+  expect(vm.templatePage).toBe(2)
+  vm.sortBy = 'title'
+  await flushPromises()
+  expect(vm.templatePage).toBe(1)
+  vm.templatePage = 2
+  await refresh(0)
+  expect(vm.templatePage).toBe(1)
+})

@@ -1099,8 +1099,12 @@
       filteredTemplates.value.length +
       templateGroups.value.reduce((sum, g) => sum + g.items.length, 0)
   )
-  watch([filteredTemplates, templateGroups], () => {
+  watch([searchQuery, selectedType, selectedDuration, sortBy, selectedScope, librarySource], () => {
     templatePage.value = 1
+  })
+  watch(templateCount, (count) => {
+    const lastPage = Math.max(1, Math.ceil(count / pageSize))
+    if (templatePage.value > lastPage) templatePage.value = lastPage
   })
   const pageOffset = computed(() => (templatePage.value - 1) * pageSize)
   const visibleTemplates = computed(() =>
