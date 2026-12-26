@@ -236,14 +236,40 @@ const MAX_POWER_TSS_PER_HOUR = 300
 const POWER_TSS_ALWAYS_POSSIBLE = 100
 
 /** Longer recordings are mostly a device left running, and no event asks for more in total. */
-const MAX_LOAD_HOURS = 24
+export const MAX_LOAD_HOURS = 24
 
 /**
  * Whether a load is more than anyone can reach in that time, so that something behind it must be
  * wrong, such as a threshold power of 50 W. An unknown time counts as the longest.
  */
 export function isImplausibleLoad(tss: number, durationSeconds: number): boolean {
+  return isAbove(tss, durationSeconds, MAX_POWER_TSS_PER_HOUR)
+}
+
+function isAbove(load: number, durationSeconds: number, maxPerHour: number): boolean {
   const hours = Math.min(durationSeconds / 3600 || MAX_LOAD_HOURS, MAX_LOAD_HOURS)
-  const limit = hours * MAX_POWER_TSS_PER_HOUR
-  return tss > Math.max(POWER_TSS_ALWAYS_POSSIBLE, limit)
+  return load > Math.max(POWER_TSS_ALWAYS_POSSIBLE, hours * maxPerHour)
+}
+
+const MAX_EFFORT_SCORE_PER_HOUR = 150
+
+/**
+ * Whether Strava's effort score is too high to stand for a training load. It comes from the heart
+ * rate zones in Strava, which can be set too low, and it weighs hard efforts more than a load does:
+ * nobody holds a load above about 110 per hour for long.
+ */
+export function isImplausibleEffortScore(score: number, durationSeconds: number): boolean {
+  return isAbove(score, durationSeconds, MAX_EFFORT_SCORE_PER_HOUR)
+}
+
+/** Which loads of a workout from Strava are such an effort score. */
+export function refusedEffortFields(workout: {
+  source: string
+  durationSec: number
+  tss: number | null
+  trimp: number | null
+}): ('tss' | 'trimp')[] {
+  const { source, durationSec, tss, trimp } = workout
+  if (source !== 'strava' || !trimp || !isImplausibleEffortScore(trimp, durationSec)) return []
+  return tss !== null && Math.round(tss) === trimp ? ['tss', 'trimp'] : ['trimp']
 }
