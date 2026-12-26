@@ -179,7 +179,13 @@ export const ingestRouvyTask = task({
           select: { id: true }
         })
         const update: Partial<typeof workout> = { ...workout }
-        if (storedFile) MEASURED_FIELDS.forEach((field) => Reflect.deleteProperty(update, field))
+        if (storedFile) {
+          MEASURED_FIELDS.forEach((field) => Reflect.deleteProperty(update, field))
+          if ((workout.trainingLoad ?? 0) <= 0) {
+            delete update.tss
+            delete update.trainingLoad
+          }
+        }
 
         const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
           userId,

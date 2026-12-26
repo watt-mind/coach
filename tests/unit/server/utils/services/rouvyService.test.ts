@@ -101,6 +101,9 @@ describe('rouvyService', () => {
 
   it.each([
     [{ tss: 82, trainingLoad: 82 }, undefined],
+    [{ tss: 0, trainingLoad: 0 }, 100],
+    [{ tss: 36, trainingLoad: 0, tssEstimate: 36 }, 100],
+    [{ tss: 0, trainingLoad: null }, 100],
     [{ tss: 36, tssEstimate: 36, manuallyEditedFields: ['tss'] }, undefined],
     [{ tss: 36, tssEstimate: 36 }, 100]
   ])(

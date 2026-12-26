@@ -149,7 +149,7 @@ async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
     })
     if (
       stored &&
-      (stored.trainingLoad != null || (stored.tss != null && !isEstimatedTSS(stored)))
+      ((stored.trainingLoad ?? 0) > 0 || ((stored.tss ?? 0) > 0 && !isEstimatedTSS(stored)))
     ) {
       Reflect.deleteProperty(fitDetails, 'tss')
     }
