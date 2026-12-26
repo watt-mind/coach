@@ -17,6 +17,7 @@ import { generateStructuredAnalysis, buildWorkoutSummary } from '../gemini'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
+import { bodyMetricResolver } from './bodyMetricResolver'
 import { formatPromptWeight, formatPromptHeight, formatPromptDistance } from '../ai-prompt-format'
 import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
 import { getUserAiSettings } from '../ai-user-settings'
@@ -309,7 +310,6 @@ export async function runGenerateDailyCheckin(
         where: { id: userId },
         select: {
           ftp: true,
-          weight: true,
           weightUnits: true,
           height: true,
           heightUnits: true,
@@ -466,7 +466,8 @@ ${formatAthleteIdentity(aiSettings)}
 
     if (user?.dob) prompt += `- Age: ${calculateAge(user.dob)}\n`
     if (user?.sex) prompt += `- Sex: ${user.sex}\n`
-    if (user?.weight) prompt += `- Weight: ${formatPromptWeight(user.weight, user.weightUnits)}\n`
+    const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+    if (weight) prompt += `- Weight: ${formatPromptWeight(weight, user?.weightUnits)}\n`
     if (user?.height) prompt += `- Height: ${formatPromptHeight(user.height, user.heightUnits)}\n`
     if (user?.ftp) prompt += `- FTP: ${user.ftp} W\n`
 

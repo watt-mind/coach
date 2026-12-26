@@ -208,3 +208,44 @@ it('detects pace segments on a short run without laps', async () => {
   expect(stream.detectedIntervals).toBeDefined()
   expect(detectIntervals.mock.calls.at(-1)?.[2]).toBe('pace')
 })
+
+describe('GET /api/workouts/[id]/streams times in zones', () => {
+  const zones = [
+    { name: 'Z1', min: 0, max: 200 },
+    { name: 'Z2', min: 201, max: 999 }
+  ]
+  const load = async (stream: Record<string, unknown>) => {
+    vi.clearAllMocks()
+    detectIntervals.mockReturnValue([])
+    workoutFindFirst.mockResolvedValue(makeWorkout({}))
+    getForActivityType.mockResolvedValue({ hrZones: zones, powerZones: zones })
+    findByWorkoutId.mockResolvedValue({ workoutId: 'workout-1', ...stream })
+    const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+    return (await mod.default({ context: { params: { id: 'workout-1' } } } as any)) as any
+  }
+
+  it('counts power in the zones it returns, not in those of the stored times', async () => {
+    const stream = await load({
+      time: TIME,
+      watts: TIME.map(() => 180),
+      powerZoneTimes: [0, 60]
+    })
+
+    expect(stream.powerZones).toEqual(zones)
+    expect(stream.powerZoneTimes).toEqual([expect.any(Number), 0])
+    expect(stream.powerZoneTimes[0]).toBeGreaterThan(50)
+  })
+
+  it('leaves stored times alone when the workout has no readings', async () => {
+    const stream = await load({
+      time: [],
+      heartrate: [],
+      watts: [],
+      hrZoneTimes: [600, 300],
+      powerZoneTimes: null
+    })
+
+    expect(stream.hrZoneTimes).toEqual([600, 300])
+    expect(mocks.updateMetadata).not.toHaveBeenCalled()
+  })
+})
