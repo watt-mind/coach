@@ -895,5 +895,19 @@
   "today_also": "Ook vandaag",
   "today_see_result": "Bekijk hoe het ging",
   "today_skipped": "Overgeslagen",
-  "today_workout_load_failed": "De training van vandaag kon niet worden geladen."
+  "today_workout_load_failed": "De training van vandaag kon niet worden geladen.",
+  "proposal_title_missed": "Gemiste sessie verplaatsen?",
+  "proposal_reason_missed": "Je hebt een belangrijke sessie gemist. Deze week is er nog plek voor, zonder extra belasting.",
+  "proposal_title_unwell": "Rustig aan terwijl je herstelt?",
+  "proposal_reason_unwell": "Je hebt een ziekte of blessure gemeld. Zo krijg je een paar vrije dagen en een rustigere terugkeer.",
+  "proposal_title_low_week": "Rustig terugkeren naar je plan?",
+  "proposal_reason_low_week": "Je trainde vorige week veel minder dan gepland. Met kortere sessies worden de komende 7 dagen geen te grote sprong.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: overslaan",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Plan aanpassen",
+  "proposal_dismiss": "Zo laten",
+  "proposal_accepted_title": "Je plan is aangepast",
+  "proposal_undo": "Ongedaan maken",
+  "proposal_failed": "Je plan kon niet worden aangepast"
 }

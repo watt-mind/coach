@@ -198,8 +198,14 @@ export interface SerializedFuelingPlan {
     carbs: number
     /** Carbohydrate the day calls for that its eating windows cannot hold, already left out of `carbs`. */
     unplacedCarbs?: number
+    /** The configured daily need, including `unplacedProtein`. */
     protein: number
+    /** Protein that no eating window of the day can hold. */
+    unplacedProtein?: number
+    /** The configured daily need, including `unplacedFat`. */
     fat: number
+    /** Fat that no eating window of the day can hold. */
+    unplacedFat?: number
     fluid: number
     sodium: number
     baseCalories: number

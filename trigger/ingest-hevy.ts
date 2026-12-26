@@ -18,18 +18,21 @@ import {
   isHevyWorkoutInDateWindow
 } from '../server/utils/hevy'
 import { roundToTwoDecimals } from '../server/utils/number'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
+
+type Payload = {
+  userId: string
+  startDate?: string
+  endDate?: string
+  fullSync?: boolean
+}
 
 export const ingestHevyTask = task({
   id: 'ingest-hevy',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate?: string
-    endDate?: string
-    fullSync?: boolean
-  }): Promise<IngestionResult> => {
+  run: withFuelingRefresh('IngestHevy', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate, fullSync } = payload
 
     // 1. Get Integration
@@ -262,5 +265,5 @@ export const ingestHevyTask = task({
 
       throw error
     }
-  }
+  })
 })

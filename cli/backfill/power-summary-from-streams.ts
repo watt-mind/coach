@@ -227,11 +227,13 @@ backfillPowerSummaryFromStreamsCommand
           maxWatts: number | null
           normalizedPower: number | null
           watts: unknown
+          time: unknown
           manuallyEditedFields: string[]
         }>
       >(
         `SELECT w.id, w."averageWatts", w."maxWatts", w."normalizedPower", w."manuallyEditedFields",
-           CASE WHEN cardinality(ws2.watts) > 0 THEN to_jsonb(ws2.watts) ELSE ws.watts END AS watts
+           CASE WHEN cardinality(ws2.watts) > 0 THEN to_jsonb(ws2.watts) ELSE ws.watts END AS watts,
+           CASE WHEN cardinality(ws2.watts) > 0 THEN to_jsonb(ws2.time) ELSE ws.time END AS time
          FROM "Workout" w
          ${joins}
          WHERE ${whereClause}
@@ -250,7 +252,7 @@ backfillPowerSummaryFromStreamsCommand
       let skippedNoMissingFields = 0
 
       for (const workout of workouts) {
-        const summary = summarizePowerFromWatts(workout.watts)
+        const summary = summarizePowerFromWatts(workout.watts, workout.time)
         if (!summary) {
           skippedNoStreamSummary++
           continue

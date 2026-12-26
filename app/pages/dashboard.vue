@@ -128,6 +128,8 @@
                 @sync="handleSync"
               />
 
+              <DashboardPlanProposalCard @changed="onPlanChanged" />
+
               <div class="grid grid-cols-1 items-start gap-3 sm:gap-5 lg:grid-cols-3">
                 <DashboardNutritionFuelingCard
                   v-if="nutritionEnabled"
@@ -580,6 +582,11 @@
   function handleNutritionRefresh() {
     trackWidgetClick('nutrition_fueling', 'refresh')
     return fetchTodayNutrition()
+  }
+
+  function onPlanChanged() {
+    void recommendationStore.fetchTodayWorkout()
+    void fetchUpcomingWorkouts()
   }
 
   async function fetchUpcomingWorkouts() {

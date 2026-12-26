@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
+import { replaceImplausiblePower } from '../stream-plausibility'
 
 export type NormalizedStream = {
   id: string
@@ -133,7 +134,7 @@ const V2_ARRAY_WRITE_SANITIZERS: Record<string, (values: any) => Array<number | 
   velocity: sanitizeFloatStreamArray,
   heartrate: sanitizeIntStreamArray,
   cadence: sanitizeIntStreamArray,
-  watts: sanitizeIntStreamArray,
+  watts: (values) => sanitizeIntStreamArray(values && replaceImplausiblePower(values)),
   altitude: sanitizeFloatStreamArray,
   grade: sanitizeFloatStreamArray,
   moving: sanitizeBooleanStreamArray,

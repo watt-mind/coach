@@ -98,6 +98,13 @@ function withQuantityAsAmount(stored: Record<string, any>, edit: Record<string, 
   return { ...edit, ...portion }
 }
 
+/** Marks a field of an imported item as set by the athlete, so that the next sync keeps it. */
+export function keepAtNextSync(item: Record<string, any>, field: 'Time' | 'Meal') {
+  return item.source === 'fitbit' || item.source === 'yazio'
+    ? { [`${item.source}${field}Derived`]: false }
+    : {}
+}
+
 /**
  * Applies an edit to a stored item and keeps its nutrients and fluid fields in step. A field the
  * edit gives is stored as given. Clients send the stored `water_ml` back unchanged, and it would
@@ -107,8 +114,21 @@ function withQuantityAsAmount(stored: Record<string, any>, edit: Record<string, 
 export function applyItemEdit(
   stored: Record<string, any>,
   given: Record<string, any>,
-  { replaced = false } = {}
+  options: { replaced?: boolean } = {}
 ) {
+  const loggedAt = String(given.logged_at ?? '').trim()
+  const isMovedInTime = loggedAt !== '' && loggedAt !== String(stored.logged_at ?? '').trim()
+  return {
+    ...applyFields(stored, given, options),
+    ...(isMovedInTime ? keepAtNextSync(stored, 'Time') : {})
+  }
+}
+
+function applyFields(
+  stored: Record<string, any>,
+  given: Record<string, any>,
+  { replaced = false }: { replaced?: boolean }
+): Record<string, any> {
   const edit = withStoredUnit(stored, withQuantityAsAmount(stored, given))
 
   if (replaced) {

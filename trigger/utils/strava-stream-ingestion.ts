@@ -87,8 +87,15 @@ export async function ingestStravaStreamsForWorkout(payload: {
 
     if (velocityData.length > 0) {
       paceVariability = calculatePaceVariability(velocityData)
+      // Pace is over the time on the move, without stops.
+      const movingSeconds = movingData
+        ? timeData.reduce(
+            (sum, time, i) => (i > 0 && movingData[i] ? sum + time - timeData[i - 1]! : sum),
+            0
+          )
+        : 0
       avgPacePerKm = calculateAveragePace(
-        timeData[timeData.length - 1]!,
+        movingSeconds || timeData[timeData.length - 1]!,
         distanceData[distanceData.length - 1]!
       )
     }

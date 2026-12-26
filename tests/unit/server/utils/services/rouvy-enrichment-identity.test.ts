@@ -33,6 +33,10 @@ const { rows, streams, prismaMock } = vi.hoisted(() => {
   }
 })
 
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshFuelingAfterImport: (_userId: string, _action: string, run: () => unknown) => run(),
+  withFuelingRefresh: (_action: string, run: unknown) => run
+}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (definition: unknown) => definition,
   queue: (definition: unknown) => definition,

@@ -300,12 +300,13 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
-  import { format, parseISO } from 'date-fns'
+  import { parseISO } from 'date-fns'
   import { resolveWindowKey } from '#shared/window-keys'
 
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate } = useLocalizedDate()
   const { windowName } = useFuelingWindowName()
+  const { formatDate } = useFormat()
 
   const props = defineProps<{
     windows: any[]
@@ -327,7 +328,7 @@
     >()
 
     for (const window of props.windows) {
-      const dateKey = window.dateKey || format(parseISO(window.startTime), 'yyyy-MM-dd')
+      const dateKey = window.dateKey || formatDate(window.startTime, 'yyyy-MM-dd')
       const existing = groups.get(dateKey)
 
       if (!existing) {
@@ -359,7 +360,7 @@
   }
 
   function formatTime(dateStr: string) {
-    return format(parseISO(dateStr), 'HH:mm')
+    return formatDate(dateStr, 'HH:mm')
   }
 
   function formatDay(dateStr: string) {

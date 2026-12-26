@@ -31,6 +31,8 @@ const { prismaMock, workoutRepositoryMock } = vi.hoisted(() => {
   return { prismaMock: prismaObj, workoutRepositoryMock: workoutRepoObj }
 })
 
+vi.mock('../../../../../server/utils/db', () => ({ prisma: prismaMock }))
+
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({
     id: 'user-1',
@@ -105,6 +107,21 @@ describe('GET /api/workouts/[id]', () => {
       nextWorkoutId: 'workout-next',
       analysisFacts: { v1: true },
       analysisFactsV2: { v2: true }
+    })
+  })
+
+  it("searches the athlete's local day for a date", async () => {
+    vi.stubGlobal('getRouterParam', () => '2026-06-15')
+    prismaMock.user.findUnique.mockResolvedValue({ timezone: 'America/New_York' })
+    prismaMock.workout.findFirst.mockResolvedValue(null)
+    workoutRepositoryMock.getById.mockResolvedValue(null)
+
+    const handler = (await import('../../../../../server/api/workouts/[id].get')).default as any
+    await expect(handler({})).rejects.toThrow('Workout not found')
+
+    expect(prismaMock.workout.findFirst.mock.calls[0]![0].where.date).toEqual({
+      gte: new Date('2026-06-15T04:00:00.000Z'),
+      lte: new Date('2026-06-16T03:59:59.999Z')
     })
   })
 })
