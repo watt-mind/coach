@@ -588,6 +588,17 @@ describe('log_hydration_intake approval', () => {
 })
 
 describe('log_hydration_intake SET', () => {
+  it('marks the total also when it is the first entry of the day (CW-1423)', async () => {
+    row = null
+    await hydrate(1500, 'SET')
+
+    const saved = JSON.stringify([
+      ...vi.mocked(nutritionRepository.create).mock.calls,
+      ...vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls
+    ])
+    expect(saved).toContain('"setsHydrationTotal":true')
+  })
+
   const date = '2026-03-10'
   const aiSettings = { aiRequireToolApproval: false } as any
   const coffee = { id: 'coffee', name: 'Coffee', quantity: '300ml', calories: 5 }
