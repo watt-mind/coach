@@ -5,7 +5,10 @@ import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
-import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import {
+  calculateWorkoutStress,
+  recalculateStressAfterDate
+} from '../../../../../server/utils/calculate-workout-stress'
 import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 
@@ -987,6 +990,23 @@ describe('workoutTools', () => {
   })
 
   describe('create_manual_workout', () => {
+    it('preserves the translated same-day error on a rejected link', async () => {
+      const error = 'Workout and planned workout must be on the same day to link.'
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({ id: 'pw' } as any)
+      vi.mocked(workoutRepository.create).mockRejectedValueOnce({ statusCode: 400, message: error })
+      const result = await tools.create_manual_workout.execute!(
+        {
+          title: 'Run',
+          date: '2026-03-12',
+          type: 'Run',
+          duration_seconds: 900,
+          planned_workout_id: 'pw'
+        },
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(result).toEqual({ error })
+      expect(calculateWorkoutStress).not.toHaveBeenCalled()
+    })
     it('rejects an unowned or missing planned_workout_id before creating a workout', async () => {
       vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
 

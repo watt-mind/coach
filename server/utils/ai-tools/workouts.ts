@@ -989,6 +989,7 @@ export const workoutTools = (
           }
         }
       } catch (e: any) {
+        if (e?.statusCode === 400) return { error: e.message }
         return { error: `Failed to create manual workout: ${e.message}` }
       }
     }

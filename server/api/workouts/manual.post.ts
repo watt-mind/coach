@@ -155,6 +155,7 @@ export default defineEventHandler(async (event) => {
       workout
     }
   } catch (error: any) {
+    if (error?.statusCode === 400) throw error
     console.error('Error creating manual workout:', error)
     throw createError({
       statusCode: 500,
