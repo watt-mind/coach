@@ -82,6 +82,7 @@ it("enters and shows measurement times in the athlete's timezone", async () => {
   await vm.saveMeasurement()
 
   const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(wrapper.emitted('changed')).toHaveLength(1)
   expect(post?.[1].body.recordedAt).toBe('2026-12-24T18:00:00.000Z')
   expect(vm.formatRecordedAt({ recordedAt: '2026-12-24T18:00:00.000Z' })).toBe('2026-12-25 07:00')
   // A wellness entry is a calendar day and does not move

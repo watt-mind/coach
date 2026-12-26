@@ -111,7 +111,10 @@
             </div>
           </template>
 
-          <ProfileMeasurementsSettings v-if="activeTab === 'measurements'" />
+          <ProfileMeasurementsSettings
+            v-if="activeTab === 'measurements'"
+            @changed="refreshWeight"
+          />
 
           <ProfileNutritionSettings
             v-if="activeTab === 'nutrition'"
@@ -510,6 +513,17 @@
       })
     } finally {
       savingAvailability.value = false
+    }
+  }
+
+  async function refreshWeight() {
+    await refreshProfile()
+    const saved = profileData.value?.profile
+    if (!saved) return
+    for (const target of [profile.value, userStore.profile]) {
+      if (!target) continue
+      target.effectiveWeight = saved.effectiveWeight
+      target.effectiveWeightSource = saved.effectiveWeightSource
     }
   }
 

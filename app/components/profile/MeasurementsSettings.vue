@@ -416,6 +416,7 @@
 
   const toast = useToast()
   const { formatDateUTC, formatUserDate, getUserDateFromLocal, timezone } = useFormat()
+  const emit = defineEmits<{ changed: [] }>()
   const userStore = useUserStore()
   const PAGE_SIZE = 250
 
@@ -852,6 +853,7 @@
         preferredSources: nextPreferredSources
       }
     })
+    if (metricKey === 'weight') emit('changed')
   }
 
   async function saveMeasurement() {
@@ -915,6 +917,7 @@
       heightFt.value = null
       heightIn.value = null
       recordedAt.value = toDateTimeLocalInput(new Date())
+      if (selectedMetric.value === 'weight') emit('changed')
       await refreshMeasurements()
 
       toast.add({
@@ -943,6 +946,7 @@
         }
       })
 
+      if (entry.metricKey === 'weight') emit('changed')
       await refreshMeasurements()
       toast.add({
         title: t.value('measurements_toast_deleted_title'),
@@ -1014,6 +1018,7 @@
         }
       })
 
+      if (editingEntry.value.metricKey === 'weight') emit('changed')
       await refreshMeasurements()
       showEditModal.value = false
       toast.add({
