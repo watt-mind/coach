@@ -2092,3 +2092,11 @@ it('ignores zero-distance splits and rounds seconds before formatting pace', () 
   expect(data.lap_splits).toHaveLength(1)
   expect(data.pace_variability_seconds).toBeUndefined()
 })
+
+it('withholds split strategy for existing rows with no measured distance', () => {
+  const data = buildWorkoutAnalysisData(RIDE_WORKOUT)
+  data.lap_splits = [1, 2].map((lap) => ({ lap, distance_m: 0, time_s: 60 }))
+  const prompt = buildWorkoutAnalysisPrompt(data, 'UTC')
+  expect(prompt).not.toContain('**Split Strategy**')
+  expect(prompt).not.toMatch(/NaN|Infinity/)
+})

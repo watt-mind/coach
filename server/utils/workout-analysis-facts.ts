@@ -1873,6 +1873,7 @@ function toSampleIndex(value: unknown): number | null {
 }
 
 function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
+  const hasPower = intervals.some((i) => (i?.average_watts ?? i?.avg_power) > 0)
   return intervals
     .map((interval) => {
       const type = String(interval?.type || 'INTERVAL')
@@ -1886,6 +1887,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
         lower.includes('enfriamiento')
           ? ('recovery' as const)
           : ('work' as const)
+      const watts = interval?.average_watts ?? interval?.avg_power
       const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {
         type,
@@ -1897,7 +1899,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
               interval?.durationSeconds ??
               0
           ) || 0,
-        avgPower: positiveOrNull(Number(interval?.average_watts ?? interval?.avg_power)),
+        avgPower: hasPower && watts === 0 ? 0 : positiveOrNull(Number(watts)),
         avgHr: positiveOrNull(Number(interval?.average_heartrate ?? interval?.avg_heartrate)),
         avgSpeed: positiveOrNull(Number(interval?.average_speed ?? interval?.avg_pace)),
         avgCadence: positiveOrNull(Number(interval?.average_cadence ?? interval?.avg_cadence)),
@@ -2837,9 +2839,9 @@ export function summarizeIntervalGroup(intervals: ActualInterval[]): IntervalGro
     repCount: intervals.length,
     totalDurationSeconds,
     avgDurationSeconds: totalDurationSeconds / intervals.length,
-    avgPower: durationWeightedMean(intervals, (interval) => interval.avgPower),
-    avgHr: durationWeightedMean(intervals, (interval) => interval.avgHr),
-    avgCadence: durationWeightedMean(intervals, (interval) => interval.avgCadence),
+    avgPower: positiveOrNull(durationWeightedMean(intervals, (interval) => interval.avgPower)),
+    avgHr: durationWeightedMean(intervals, (interval) => positiveOrNull(interval.avgHr)),
+    avgCadence: durationWeightedMean(intervals, (interval) => positiveOrNull(interval.avgCadence)),
     avgSpeed,
     avgPaceSecondsPerKm: avgSpeed !== null && avgSpeed > 0 ? 1000 / avgSpeed : null
   }

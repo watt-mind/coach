@@ -1150,8 +1150,7 @@ export function formatIntervalGroupSummary(
  * Seconds per km over the first and second half of the distance. The split that
  * crosses the middle is shared in proportion, so a short last split counts as short.
  */
-function halfDistancePaces(splits: any[]): [number, number] {
-  const measured = splits.filter((split) => split.distance_m > 0)
+function halfDistancePaces(measured: any[]): [number, number] {
   const total = measured.reduce((sum, split) => sum + split.distance_m, 0)
   const half = total / 2
   let covered = 0
@@ -1233,6 +1232,8 @@ export function buildWorkoutAnalysisPrompt(
 
   recentContext?: WorkoutAnalysisPromptRecentContext
 ): string {
+  const measuredSplits =
+    workoutData.lap_splits?.filter((split: any) => split.distance_m > 0 && split.time_s > 0) ?? []
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
   }
@@ -1452,8 +1453,8 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
     if (workoutData.pace_stability) {
       prompt += `- Pace Stability (CoV): ${formatMetric(workoutData.pace_stability.overallCoV, 1)}%\n`
     }
-    if (workoutData.lap_splits?.length) {
-      prompt += `- Lap Splits Available: ${workoutData.lap_splits.length}\n`
+    if (measuredSplits.length) {
+      prompt += `- Lap Splits Available: ${measuredSplits.length}\n`
     }
   }
 
@@ -1679,13 +1680,13 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   // athlete triggered and not the session's work intervals; the section used to
   // be headed "Lap Pacing Analysis", which invited the model to talk about
   // "laps" that never existed (CW-389).
-  if (workoutData.lap_splits && workoutData.lap_splits.length > 0) {
+  if (measuredSplits.length > 0) {
     const splitVerdict = resolveSplitPacingVerdictApplicability(analysisFactsV2)
 
     prompt += '\n## Distance Split Pacing\n'
     prompt += `Automatic per-distance splits (1 km / 1 mi) recorded for this session. These are not laps and not the workout's work intervals:\n\n`
 
-    workoutData.lap_splits.forEach((split: any) => {
+    measuredSplits.forEach((split: any) => {
       prompt += `**Split ${split.lap}**: `
       prompt += `${formatPromptDistance(split.distance_m, userProfile?.distanceUnits)} in ${Math.floor(split.time_s / 60)}:${(split.time_s % 60).toString().padStart(2, '0')} `
 
@@ -1710,8 +1711,8 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
     }
 
     // Add first/second half comparison
-    if (workoutData.lap_splits.length >= 2 && splitVerdict.applicable) {
-      const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(workoutData.lap_splits)
+    if (measuredSplits.length >= 2 && splitVerdict.applicable) {
+      const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(measuredSplits)
 
       const splitDiff = secondHalfAvgPace - firstHalfAvgPace
       const splitType =
@@ -1727,7 +1728,7 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
       const isMiles = userProfile?.distanceUnits === 'Miles'
       const unitDiff = Math.abs(splitDiff) * (isMiles ? 1.609344 : 1)
       prompt += `- Difference: ${unitDiff.toFixed(1)}s${isMiles ? '/mi' : '/km'} ${splitDiff > 0 ? 'slower' : 'faster'} in second half\n`
-    } else if (workoutData.lap_splits.length >= 2) {
+    } else if (measuredSplits.length >= 2) {
       // Stated rather than left as a silent gap: "do not infer meaning from
       // omitted facts" is already a rule in the v2 facts contract, so a missing
       // section has to say why it is missing.

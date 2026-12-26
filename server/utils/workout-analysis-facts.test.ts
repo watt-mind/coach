@@ -3825,6 +3825,30 @@ describe('buildIntervalGroupSummaries', () => {
     }
   }
 
+  it('leaves channels with no readings out of interval group averages', () => {
+    const empty = makeInterval({ avgPower: 0, avgCadence: 0, avgHr: 0 })
+    expect(buildIntervalGroupSummaries([empty]).work).toMatchObject({
+      avgPower: null,
+      avgCadence: null,
+      avgHr: null
+    })
+  })
+
+  it('keeps real coasting in a power average when the meter also recorded work', () => {
+    const lap = { type: 'WORK', moving_time: 120 }
+    const intervals = getActualIntervalsForAnalysis(
+      makeWorkout({
+        rawJson: {
+          icu_intervals: [
+            { ...lap, average_watts: 200 },
+            { ...lap, average_watts: 0 }
+          ]
+        }
+      })
+    )
+    expect(intervals.map((i) => i.avgPower)).toEqual([200, 0])
+  })
+
   it('weights by duration, not by lap count', () => {
     // A 6-minute rep at 90 and a 2-minute rep at 60. The mean-of-lap-means is
     // 75; the duration-weighted mean is 82.5, because the athlete spent three
