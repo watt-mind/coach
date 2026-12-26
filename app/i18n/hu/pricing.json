@@ -67,7 +67,7 @@
       "description": "Alaposabb elemzés, legmagasabb keretek",
       "feature_1": "Naponta legfeljebb 20 javaslat",
       "feature_2": "Minden, ami a Supporterben van",
-      "feature_3": "A legtöbb csevegés az edződdel",
+      "feature_3": "Figyelmeztet túlterhelésnél",
       "feature_4": "Részletes edzéselemzés"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "Naponta legfeljebb 5 javaslat",
       "feature_2": "Automatikus szinkronizálás",
       "feature_3": "Minden edzésedet értékeli",
-      "feature_4": "Több csevegés az edződdel"
+      "feature_4": "Heti összefoglaló"
     }
   },
   "upgrade_modal": {

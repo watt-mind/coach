@@ -280,6 +280,9 @@
 
   const entitlements = computed(() => userStore.entitlements)
 
+  const yesOrNo = (included?: boolean | null) =>
+    t.value(included ? 'billing_feature_yes' : 'billing_feature_no')
+
   const planContents = computed(() => {
     const plan = entitlements.value
     return [
@@ -301,6 +304,14 @@
           plan?.aiModel === 'pro'
             ? t.value('billing_feature_deep')
             : t.value('billing_feature_standard')
+      },
+      {
+        label: t.value('automation_weekly_label'),
+        value: yesOrNo(plan && plan.tier !== 'FREE')
+      },
+      {
+        label: t.value('automation_proactive_label'),
+        value: yesOrNo(plan?.proactivity)
       }
     ]
   })
@@ -340,6 +351,18 @@
           free: t.value('billing_compare_row_analysis_free'),
           supporter: t.value('billing_compare_row_analysis_supporter'),
           pro: t.value('billing_compare_row_analysis_pro')
+        },
+        {
+          feature: t.value('automation_weekly_label'),
+          free: yesOrNo(false),
+          supporter: yesOrNo(true),
+          pro: yesOrNo(true)
+        },
+        {
+          feature: t.value('automation_proactive_label'),
+          free: yesOrNo(false),
+          supporter: yesOrNo(false),
+          pro: yesOrNo(true)
         },
         ...(['chat', 'weekly_plan_generation'] as const).map((operation) => ({
           feature: tPricing.value(`limits.${operation}`),
@@ -644,7 +667,10 @@
               />
             </div>
 
-            <div class="grid gap-2 sm:grid-cols-2">
+            <div
+              class="grid gap-2"
+              :class="entitlements?.proactivity ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
+            >
               <div class="rounded-lg bg-muted p-3">
                 <div class="text-xs text-success">
                   {{ t('billing_success_card_automations') }}
@@ -659,6 +685,14 @@
                 </div>
                 <div class="text-sm font-semibold">
                   {{ t('billing_success_card_models_desc') }}
+                </div>
+              </div>
+              <div v-if="entitlements?.proactivity" class="rounded-lg bg-muted p-3">
+                <div class="text-xs text-success">
+                  {{ t('automation_proactive_label') }}
+                </div>
+                <div class="text-sm font-semibold">
+                  {{ t('billing_success_card_alerts_desc') }}
                 </div>
               </div>
             </div>
