@@ -2382,6 +2382,8 @@ export const metabolicService = {
     // Not less than the meals add up to, but on a rest day not more than is spent either
     const calories = Math.max(
       energyTarget + dayPlan.dailyTotals.adjustmentCalories,
+      // Losing weight never goes below resting needs
+      Math.min(energyTarget, profile.bmr || 0),
       dayPlan.dailyTotals.activityCalories > 0
         ? macroCalories
         : Math.min(energyTarget, macroCalories)

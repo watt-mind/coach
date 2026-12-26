@@ -1355,7 +1355,9 @@ export const nutritionPlanService = {
     isSameMeal = false
   ): Promise<string[]> {
     const before: string[] = meal.mealJson?.earlierItemIds ?? []
-    if (isSameMeal || String(meal.status || '').toUpperCase() !== 'DONE') return before
+    // Food for a part of the meal leaves it PLANNED
+    const status = String(meal.status || '').toUpperCase()
+    if (isSameMeal || !['DONE', 'PLANNED'].includes(status)) return before
 
     const food = (await this.loadFoodOfMeals(userId, [meal], timezone)).get(meal.id)?.food ?? []
     const ids = [...before, meal.actualNutritionItemId, ...food.map((item) => item.id)]

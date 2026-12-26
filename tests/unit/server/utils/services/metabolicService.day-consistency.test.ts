@@ -511,4 +511,15 @@ describe('what the athlete decided for a day (CW-1420)', () => {
     expect(points.at(-1)!.level).not.toBe(points[0]!.level)
     expect(liveStatus.percentage).toBe(points[0]!.level)
   })
+
+  it.each([-30, -50])('never asks for less energy than resting needs at %i%%', (percent) => {
+    const profile = metabolicService.buildFuelingProfile(
+      { bmr: 1200, activityLevel: 'SEDENTARY', targetAdjustmentPercent: percent },
+      45,
+      0
+    )
+    const slots = metabolicService.resolveDayMealSlots({}, DAY, 'UTC')
+    const plan = metabolicService.buildFuelingPlanFromContexts(profile, [], DAY, slots, null, 'UTC')
+    expect(plan.dailyTotals.calories).toBeGreaterThanOrEqual(1200)
+  })
 })
