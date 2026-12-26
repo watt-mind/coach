@@ -38,6 +38,41 @@ describe('fetchIntervalsAthleteProfile', () => {
       maxHr: 190
     })
   })
+
+  it('converts pace_zones as percentages of threshold_pace and omits them without threshold_pace', async () => {
+    vi.stubGlobal(
+      'fetch',
+      respond({
+        sportSettings: [
+          {
+            id: 1,
+            types: ['Run'],
+            threshold_pace: 4.0,
+            pace_zones: [77.5, 87.7, 94.3, 100.0, 103.4, 111.5, 999.0],
+            pace_zone_names: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a', 'Z5b', 'Z5c']
+          },
+          {
+            id: 2,
+            types: ['Swim'],
+            pace_zones: [80, 90, 100]
+          }
+        ]
+      })
+    )
+
+    const profile = await fetchIntervalsAthleteProfile(integration)
+
+    expect(profile.sportSettings[0]?.paceZones).toEqual([
+      { min: 0, max: 3.1, name: 'Z1' },
+      { min: 3.1, max: 3.508, name: 'Z2' },
+      { min: 3.508, max: 3.772, name: 'Z3' },
+      { min: 3.772, max: 4, name: 'Z4' },
+      { min: 4, max: 4.136, name: 'Z5a' },
+      { min: 4.136, max: 4.46, name: 'Z5b' },
+      { min: 4.46, max: 39.96, name: 'Z5c' }
+    ])
+    expect(profile.sportSettings[1]).not.toHaveProperty('paceZones')
+  })
 })
 
 describe('createIntervalsEvent', () => {

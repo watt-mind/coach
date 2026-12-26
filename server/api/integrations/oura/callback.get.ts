@@ -4,6 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { fetchOuraPersonalInfo } from '../../../utils/oura'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -143,7 +144,8 @@ export default defineEventHandler(async (event) => {
           externalUserId: String(externalUserId),
           expiresAt,
           scope,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {
@@ -171,7 +173,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to connect Oura:', error)
     return sendRedirect(
       event,
-      '/settings?oura_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings?oura_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })

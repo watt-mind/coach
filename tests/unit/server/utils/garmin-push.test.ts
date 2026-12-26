@@ -520,4 +520,37 @@ describe('garmin push helpers', () => {
     )
     expect(payload.segments[0]!.steps.map((step: any) => step.targetValue)).toEqual([118, 118])
   })
+
+  it('orders targetValueLow <= targetValueHigh for descending cooldown ramps', () => {
+    const payload = buildGarminTrainingPayload(
+      {
+        title: 'Cooldown Ramp',
+        type: 'Ride',
+        steps: [
+          {
+            type: 'Cooldown',
+            durationSeconds: 600,
+            power: { range: { start: 0.6, end: 0.45 }, units: '%', ramp: true }
+          },
+          {
+            type: 'Cooldown',
+            durationSeconds: 300,
+            heartRate: { range: { start: 155, end: 120 }, units: 'bpm', ramp: true }
+          }
+        ]
+      },
+      { ftp: 250 }
+    )
+
+    expect(payload.segments[0]!.steps[0]).toMatchObject({
+      targetType: 'POWER',
+      targetValueLow: 113,
+      targetValueHigh: 150
+    })
+    expect(payload.segments[0]!.steps[1]).toMatchObject({
+      targetType: 'HEART_RATE',
+      targetValueLow: 120,
+      targetValueHigh: 155
+    })
+  })
 })

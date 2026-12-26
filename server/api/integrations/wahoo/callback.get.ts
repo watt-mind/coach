@@ -5,6 +5,7 @@ import { prisma } from '../../../utils/db'
 import { fetchWahooUser } from '../../../utils/wahoo'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -144,7 +145,7 @@ export default defineEventHandler(async (event) => {
     console.error('[Wahoo] Failed to connect:', error)
     return sendRedirect(
       event,
-      '/settings?wahoo_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings?wahoo_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })

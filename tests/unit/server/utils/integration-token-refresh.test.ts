@@ -4,9 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchUltrahumanDaily } from '../../../../server/utils/ultrahuman'
 import { fetchWahooWorkouts } from '../../../../server/utils/wahoo'
 import { fetchRouvyActivities } from '../../../../server/utils/rouvy'
-import { fetchWhoopRecoveryBySleepId, fetchWhoopWorkouts } from '../../../../server/utils/whoop'
+import {
+  fetchWhoopRecoveryBySleepId,
+  fetchWhoopSleep,
+  fetchWhoopWorkout,
+  fetchWhoopWorkouts
+} from '../../../../server/utils/whoop'
 import { fetchOuraData } from '../../../../server/utils/oura'
-import { IntegrationAuthError } from '../../../../server/utils/integration-errors'
+import { fetchFitbitFoodGoals } from '../../../../server/utils/fitbit'
+import { fetchStravaActivities } from '../../../../server/utils/strava'
+import { fetchWithingsMeasures } from '../../../../server/utils/withings'
+import { fetchGarminData, GarminAuthorizationRejectedError } from '../../../../server/utils/garmin'
+import {
+  IntegrationAuthError,
+  IntegrationProviderError
+} from '../../../../server/utils/integration-errors'
 
 const db = vi.hoisted(() => ({ row: {} as Record<string, unknown>, lockWaitMs: 0 }))
 
@@ -47,22 +59,41 @@ function rotatingProvider(respond: (url: URL) => Response) {
   const refreshes: string[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.pathname.endsWith('/token')) {
+    if (url.pathname.endsWith('/token') || url.pathname.endsWith('/v2/oauth2')) {
       const body = String(init.body)
       const token = body.startsWith('{')
         ? JSON.parse(body).refresh_token
         : new URLSearchParams(body).get('refresh_token')
       refreshes.push(token)
-      if (token !== `refresh-${count}`) return json({ error: 'invalid_grant' }, 400)
+      if (token !== `refresh-${count}`) {
+        return url.pathname.endsWith('/v2/oauth2')
+          ? json({ status: 401 })
+          : json({ error: 'invalid_grant' }, 400)
+      }
       count++
+      if (url.pathname.endsWith('/v2/oauth2')) {
+        return json({
+          status: 0,
+          body: {
+            access_token: `access-${count}`,
+            refresh_token: `refresh-${count}`,
+            expires_in: 3600
+          }
+        })
+      }
       return json({
         access_token: `access-${count}`,
         refresh_token: `refresh-${count}`,
-        expires_in: 3600
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        scope: 'nutrition',
+        user_id: 'fitbit-user'
       })
     }
-    const { Authorization } = init.headers as Record<string, string>
-    return Authorization === `Bearer access-${count}` && count > 0 ? respond(url) : json({}, 401)
+    const headers = (init?.headers ?? {}) as Record<string, string>
+    const auth = headers.Authorization ?? `Bearer ${url.searchParams.get('access_token')}`
+    if (auth === `Bearer access-${count}` && count > 0) return respond(url)
+    return url.hostname.includes('withings') ? json({ status: 401 }) : json({}, 401)
   })
   return refreshes
 }
@@ -77,7 +108,18 @@ beforeEach(() => {
     scope: null,
     syncStatus: 'SUCCESS'
   }
-  for (const name of ['WHOOP', 'WAHOO', 'ROUVY', 'ULTRAHUMAN', 'OURA']) {
+  vi.stubEnv('WITHINGS_MIN_REQUEST_INTERVAL_MS', '0')
+  for (const name of [
+    'WHOOP',
+    'WAHOO',
+    'ROUVY',
+    'ULTRAHUMAN',
+    'OURA',
+    'FITBIT',
+    'STRAVA',
+    'WITHINGS',
+    'GARMIN'
+  ]) {
     vi.stubEnv(`${name}_CLIENT_ID`, 'id')
     vi.stubEnv(`${name}_CLIENT_SECRET`, 'secret')
   }
@@ -96,18 +138,84 @@ describe('providers with rotating refresh tokens', () => {
     ['whoop', (i) => fetchWhoopWorkouts(i, start, end)],
     ['wahoo', (i) => fetchWahooWorkouts(i)],
     ['rouvy', (i) => fetchRouvyActivities(i)],
-    ['ultrahuman', (i) => fetchUltrahumanDaily(i, start)]
+    ['ultrahuman', (i) => fetchUltrahumanDaily(i, start)],
+    ['fitbit', (i) => fetchFitbitFoodGoals(i)],
+    ['strava', (i) => fetchStravaActivities(i, start, end)],
+    ['withings', (i) => fetchWithingsMeasures(i, start, end)],
+    ['oura', (i) => fetchOuraData(i, 'daily_sleep', start, end)],
+    ['garmin', (i) => fetchGarminData(i, 'https://apis.garmin.com/wellness-api/rest/dailies')]
   ]
 
   it.each(requests)('%s uses a refresh token once', async (_name, request) => {
-    const refreshes = rotatingProvider(() => json({ records: [], workouts: [], activities: [] }))
-    const integration = stale()
+    const refreshes = rotatingProvider((url) =>
+      url.hostname.includes('strava')
+        ? json([])
+        : url.hostname.includes('withings')
+          ? json({ status: 0, body: { measuregrps: [] } })
+          : json({ records: [], workouts: [], activities: [], data: [], goals: {} })
+    )
+    const integrationA = stale()
+    const integrationB = stale()
 
-    await Promise.all([request(integration), request(integration)])
-    await request(integration)
+    await Promise.all([request(integrationA), request(integrationB)])
+    await request(stale())
 
     expect(refreshes).toEqual(['refresh-0'])
     expect(db.row).toMatchObject({ refreshToken: 'refresh-1', syncStatus: 'SUCCESS' })
+  })
+
+  it.each([
+    ['oura', (i: Integration) => fetchOuraData(i, 'daily_sleep', start, end)],
+    [
+      'garmin',
+      (i: Integration) => fetchGarminData(i, 'https://apis.garmin.com/wellness-api/rest/dailies')
+    ],
+    ['withings', (i: Integration) => fetchWithingsMeasures(i, start, end)],
+    ['fitbit', (i: Integration) => fetchFitbitFoodGoals(i)],
+    ['strava', (i: Integration) => fetchStravaActivities(i, start, end)]
+  ])('%s sends no refresh after a long wait for the lock', async (_name, request) => {
+    const refreshes = rotatingProvider(() => json({}))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    db.lockWaitMs = 11_000
+
+    await expect(request(stale())).rejects.toThrow('Not enough time')
+    expect(refreshes).toEqual([])
+    expect(db.row).toMatchObject({ refreshToken: 'refresh-0', syncStatus: 'SUCCESS' })
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['fitbit', (i: Integration) => fetchFitbitFoodGoals(i)],
+    ['strava', (i: Integration) => fetchStravaActivities(i, start, end)],
+    ['withings', (i: Integration) => fetchWithingsMeasures(i, start, end)],
+    ['oura', (i: Integration) => fetchOuraData(i, 'daily_sleep', start, end)],
+    [
+      'garmin',
+      (i: Integration) => fetchGarminData(i, 'https://apis.garmin.com/wellness-api/rest/dailies')
+    ]
+  ])('%s does not mark reconnect required on a provider 503 or timeout', async (_name, request) => {
+    vi.stubGlobal('fetch', async () => json({ status: 503, error: 'unavailable' }, 503))
+    await expect(request(stale())).rejects.toThrow()
+    expect(db.row).toMatchObject({ refreshToken: 'refresh-0', syncStatus: 'SUCCESS' })
+
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('timed out', 'TimeoutError')
+    })
+    await expect(request(stale())).rejects.toThrow()
+    expect(db.row).toMatchObject({ refreshToken: 'refresh-0', syncStatus: 'SUCCESS' })
+  })
+
+  it('Garmin records a revoked authorization without affecting newer credentials', async () => {
+    rotatingProvider(() => json({}))
+    db.row.refreshToken = 'revoked'
+
+    await expect(
+      fetchGarminData(stale(), 'https://apis.garmin.com/wellness-api/rest/dailies')
+    ).rejects.toBeInstanceOf(GarminAuthorizationRejectedError)
+    expect(db.row).toMatchObject({
+      syncStatus: 'FAILED',
+      errorMessage: expect.stringContaining('reconnect Garmin')
+    })
   })
 
   it('imports the recovery of a WHOOP sleep after the token expired', async () => {
@@ -206,5 +314,17 @@ describe('fetchWhoopWorkouts', () => {
       workouts: [],
       denied: true
     })
+  })
+
+  it('returns null from fetchWhoopWorkout and fetchWhoopSleep only on 404, and throws on 429/502', async () => {
+    vi.stubGlobal('fetch', async () => json({}, 404))
+    await expect(fetchWhoopWorkout(stale(), 'w1')).resolves.toBeNull()
+    await expect(fetchWhoopSleep(stale(), 's1')).resolves.toBeNull()
+
+    vi.stubGlobal('fetch', async () => json({}, 429))
+    await expect(fetchWhoopWorkout(stale(), 'w1')).rejects.toBeInstanceOf(IntegrationProviderError)
+
+    vi.stubGlobal('fetch', async () => json({}, 502))
+    await expect(fetchWhoopSleep(stale(), 's1')).rejects.toBeInstanceOf(IntegrationProviderError)
   })
 })

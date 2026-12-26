@@ -31,6 +31,7 @@ vi.mock('#app/nuxt', () => ({ useRuntimeConfig: h.globals.useRuntimeConfig }))
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: h.prisma }))
 vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: h.getServerSession }))
 vi.mock('../../../../../../server/utils/fitbit-subscriptions', () => ({
+  ensureFitbitWebhookSubscriptions: vi.fn(async () => ({ failed: [] })),
   subscribeFitbitWebhooks: vi.fn(async () => ({ failed: [] }))
 }))
 
@@ -62,6 +63,14 @@ describe('Fitbit authorization belongs to the account that started it (CW-996)',
       id: where.email.split('@')[0]
     }))
     h.prisma.integration.findFirst.mockResolvedValue(null)
+    h.prisma.integration.create.mockImplementation(async ({ data }: any) => ({
+      id: 'int-created',
+      ...data
+    }))
+    h.prisma.integration.update.mockImplementation(async ({ where, data }: any) => ({
+      id: where.id,
+      ...data
+    }))
   })
 
   it('connects the account that started the authorization', async () => {

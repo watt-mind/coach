@@ -4,6 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { prisma } from '../../../utils/db'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -129,7 +130,8 @@ export default defineEventHandler(async (event) => {
           accessToken,
           refreshToken,
           expiresAt,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {
@@ -153,7 +155,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to connect ROUVY:', error)
     return sendRedirect(
       event,
-      '/settings?rouvy_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings?rouvy_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })

@@ -1,5 +1,10 @@
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { ensureValidFitbitToken } from '../../../utils/fitbit'
+import {
+  getFitbitSubscriptionKey,
+  unsubscribeFitbitWebhooks
+} from '../../../utils/fitbit-subscriptions'
 
 defineRouteMeta({
   openAPI: {
@@ -62,6 +67,25 @@ export default defineEventHandler(async (event) => {
         statusCode: 404,
         message: 'Fitbit integration not found'
       })
+    }
+
+    if (integration.accessToken) {
+      try {
+        const active = await ensureValidFitbitToken(integration).catch(() => integration)
+        const settings = (integration.settings as Record<string, any> | null) || {}
+        const key = getFitbitSubscriptionKey(integration)
+        const { failed } = await unsubscribeFitbitWebhooks(active.accessToken, key, {
+          includeLegacy: settings.webhookSubscriptionsKey !== key
+        })
+        if (failed.length > 0) {
+          console.warn('[Fitbit Disconnect] Some webhook subscriptions remain:', failed)
+        }
+      } catch (unsubscribeError) {
+        console.warn(
+          '[Fitbit Disconnect] Failed to remove webhook subscriptions:',
+          unsubscribeError
+        )
+      }
     }
 
     await prisma.integration.delete({

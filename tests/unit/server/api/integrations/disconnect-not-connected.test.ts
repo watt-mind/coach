@@ -22,11 +22,13 @@ beforeEach(() => {
 
 it.each([
   ['Fitbit', () => import('../../../../../server/api/integrations/fitbit/disconnect.delete')],
+  ['Hevy', () => import('../../../../../server/api/integrations/hevy/disconnect.delete')],
   ['Oura', () => import('../../../../../server/api/integrations/oura/disconnect.delete')],
   ['Polar', () => import('../../../../../server/api/integrations/polar/disconnect.delete')],
   ['Strava', () => import('../../../../../server/api/integrations/strava/disconnect.delete')],
   ['WHOOP', () => import('../../../../../server/api/integrations/whoop/disconnect.delete')],
-  ['Withings', () => import('../../../../../server/api/integrations/withings/disconnect.delete')]
+  ['Withings', () => import('../../../../../server/api/integrations/withings/disconnect.delete')],
+  ['Yazio', () => import('../../../../../server/api/integrations/yazio/disconnect.delete')]
 ])('answers 404 when %s is not connected (CW-1222)', async (_name, load) => {
   const { default: handler } = await load()
   await expect(handler({} as any)).rejects.toMatchObject({ statusCode: 404 })
