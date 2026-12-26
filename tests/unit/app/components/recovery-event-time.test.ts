@@ -19,7 +19,7 @@ vi.mock('@tolgee/vue', () => ({
 const open = async (props: Record<string, unknown>) => {
   const fetchMock = vi.fn().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetchMock)
-  const wrapper = await mountSuspended(Slideover, { shallow: true, props })
+  const wrapper = await mountSuspended(Slideover, { shallow: true, props: props as any })
   await wrapper.setProps({ open: true })
   const vm = wrapper.vm as any
   const save = async () => {
