@@ -158,6 +158,7 @@ User:     ${workout.user?.name} (${workout.user?.email})
         console.log(chalk.blue('\nℹ️ This was a dry run. No database changes were made.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('\nError during detection:'), e)
     } finally {
       await close()

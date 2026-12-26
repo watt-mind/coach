@@ -30,6 +30,7 @@ backfillOuraCommand
         await handleSoftBackfill(prisma, options)
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e.message || e)
     } finally {
       await close()
@@ -167,7 +168,8 @@ async function handleHardBackfill(prisma: any, options: any) {
     chalk.blue(`Starting HARD backfill (fetching from Oura API for last ${days} days)...`)
   )
   if (dryRun) {
-    console.log(
+    process.exitCode = 1
+    console.error(
       chalk.red('Error: Hard backfill does not support dry-run as it calls APIs and upserts.')
     )
     return
@@ -195,6 +197,7 @@ async function handleHardBackfill(prisma: any, options: any) {
       try {
         await OuraService.syncDay(integration.userId, date)
       } catch (e: any) {
+        process.exitCode = 1
         console.error(
           chalk.red(`\n  Error syncing date ${date.toISOString().split('T')[0]}: ${e.message}`)
         )

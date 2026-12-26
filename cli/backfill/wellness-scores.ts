@@ -59,7 +59,8 @@ backfillWellnessScoresCommand
         const user = await prisma.user.findUnique({ where: { email: options.user } })
         if (!user) {
           console.error(chalk.red(`User not found: ${options.user}`))
-          process.exit(1)
+          process.exitCode = 1
+          return
         }
         where.userId = user.id
         console.log(chalk.green(`Filtering for user: ${user.name || user.email} (${user.id})`))
@@ -239,6 +240,7 @@ backfillWellnessScoresCommand
         console.log(chalk.cyan('\nRun without --dry-run to apply changes.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()

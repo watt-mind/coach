@@ -127,6 +127,7 @@ backfillFeelCommand
         console.log(chalk.cyan('\nRun without --dry-run to apply changes.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()

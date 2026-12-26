@@ -101,6 +101,7 @@ User:     ${workout.user?.name} (${workout.user?.email})
         )
       })
     } catch (e: any) {
+      process.exitCode = 1
       console.error('')
       console.error(chalk.red('Error during detection:'), e)
     } finally {

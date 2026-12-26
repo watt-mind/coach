@@ -84,6 +84,7 @@ backfillPBCommand
               const results = await pbDetectionService.detectPBs(workout, prisma)
               return results?.length || 0
             } catch (err) {
+              process.exitCode = 1
               console.error(chalk.red(`\n[Error] Workout ${workout.id}:`), err)
               return 0
             }
@@ -112,6 +113,7 @@ backfillPBCommand
       console.log(`Workouts Processed: ${processedCount}`)
       console.log(`${options.apply ? 'New PBs detected' : 'Candidate efforts'}: ${pbDetectedCount}`)
     } catch (error: any) {
+      process.exitCode = 1
       console.error(chalk.red('\nFatal Error:'), error)
     } finally {
       await close()

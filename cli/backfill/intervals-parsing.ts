@@ -137,16 +137,9 @@ backfillIntervalsParsingCommand
 
             fixedCount++
           } catch (e: any) {
-            // Handle "Record to update not found" (P2025) gracefully
-
-            if (e.code === 'P2025') {
-              // Record was deleted during processing
-              // console.log(chalk.yellow(`\nSkipped ${w.id} (deleted during sync)`))
-            } else {
-              console.error(chalk.red(`\nError fixing workout ${w.id} (${w.title}):`), e)
-
-              errorCount++
-            }
+            process.exitCode = 1
+            console.error(chalk.red(`\nError fixing workout ${w.id} (${w.title}):`), e)
+            errorCount++
           }
         }
       }
@@ -166,6 +159,7 @@ backfillIntervalsParsingCommand
         console.log(chalk.cyan('\nRun without --dry-run to apply changes.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()

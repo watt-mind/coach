@@ -46,6 +46,7 @@ cleanOrphanedFitCommand
         `Found ${found} orphaned FitFile records. ${options.dryRun ? 'Dry run.' : 'Deleted ' + deleted + '.'}`
       )
     } catch (err: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), err.message)
     } finally {
       await close()

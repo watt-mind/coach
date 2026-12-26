@@ -77,6 +77,7 @@ backfillMaxWattsCommand
       console.log('\n' + chalk.bold('Summary:'))
       console.log(`Updated: ${chalk.green(result)} records.`)
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()
