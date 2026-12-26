@@ -569,6 +569,20 @@ describe('workoutStreamRepository', () => {
   })
 
   describe('findWattsByWorkoutIds', () => {
+    it('decodes numeric text with aligned null repairs and falls back to legacy rows', async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+        { workoutId: 'a', watts: '[3,null,5]', time: '[0,1,2]' }
+      ])
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([
+        { workoutId: 'b', watts: [2, 4] }
+      ] as any)
+      const rows = await workoutStreamRepository.findWattsByWorkoutIds(['a', 'b'], {
+        numericJson: true
+      })
+      expect(rawSqlOf(0)).toContain('array_to_json("watts")::text')
+      expect(rows.get('a')).toMatchObject({ watts: [3, 0, 5], time: [0, 1, 2] })
+      expect(rows.get('b')?.watts).toEqual([2, 4])
+    })
     beforeEach(() => {
       workoutStreamV2.findMany.mockResolvedValue([])
       vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([] as any)

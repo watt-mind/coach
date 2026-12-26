@@ -534,7 +534,8 @@ async function readV2WithNullRepair(
 async function readV2Chunk(
   workoutIds: readonly string[],
   select: Record<string, true> | undefined,
-  operation: string
+  operation: string,
+  numericJson = false
 ): Promise<any[]> {
   if (workoutIds.length === 0) return []
   const findManyArgs = {
@@ -543,6 +544,7 @@ async function readV2Chunk(
   }
 
   try {
+    if (numericJson && select) return await readNumericSeries(workoutIds, Object.keys(select))
     return await (prisma as any).workoutStreamV2.findMany(findManyArgs)
   } catch (error) {
     logStreamReadFailure(operation, 'WorkoutStreamV2', workoutIds, error)
@@ -1022,7 +1024,8 @@ export const workoutStreamRepository = {
    * `version` names the row the series came from, as findPowerVersionsByWorkoutIds does.
    */
   async findWattsByWorkoutIds(
-    workoutIds: string[]
+    workoutIds: string[],
+    options: { numericJson?: boolean } = {}
   ): Promise<Map<string, { watts: number[]; time: number[] | null; version?: string }>> {
     const result = new Map<string, { watts: number[]; time: number[] | null; version?: string }>()
     type PowerRow = { workoutId: string; watts: unknown; time: unknown; updatedAt?: Date }
@@ -1046,7 +1049,8 @@ export const workoutStreamRepository = {
         readV2Chunk(
           chunk,
           { workoutId: true, watts: true, time: true, updatedAt: true },
-          'findWattsByWorkoutIds'
+          'findWattsByWorkoutIds',
+          options.numericJson
         )
       )
     )
@@ -1449,4 +1453,32 @@ export const workoutStreamRepository = {
 
     return saved
   }
+}
+
+// Avoid a Prisma conversion per sample. Postgres quotes non-finite floats in JSON.
+async function readNumericSeries(ids: readonly string[], columns: string[]) {
+  const numeric = columns.filter(
+    (k) => V2_INT_ARRAY_COLUMN_SET.has(k) || V2_FLOAT_ARRAY_COLUMN_SET.has(k)
+  )
+  const fields = columns.map((k) => {
+    if (!V2_COLUMN_SET.has(k)) throw new Error('Invalid recording column')
+    const column = Prisma.raw('"' + k + '"')
+    return numeric.includes(k) ? Prisma.sql`array_to_json(${column})::text AS ${column}` : column
+  })
+  const rows = await prisma.$queryRaw<Record<string, unknown>[]>(
+    Prisma.sql`SELECT ${Prisma.join(fields)} FROM "WorkoutStreamV2" WHERE "workoutId" IN (${Prisma.join([...ids])})`
+  )
+  for (const row of rows) {
+    for (const k of numeric) {
+      const raw = row[k]
+      if (typeof raw !== 'string') continue
+      const samples = JSON.parse(raw)
+      for (let i = 0; i < samples.length; i++) {
+        if (samples[i] === null) samples[i] = 0
+        else if (typeof samples[i] === 'string') samples[i] = Number(samples[i])
+      }
+      row[k] = samples
+    }
+  }
+  return rows
 }
