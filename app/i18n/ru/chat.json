@@ -558,5 +558,6 @@
   "tool_call_cancelled": "Отменено",
   "tool_call_response": "Ответ",
   "tool_call_cancelled_refine_full": "Действие отменено для уточнения.",
-  "tool_call_ticket_failed": "Действие с заявкой не выполнено."
+  "tool_call_ticket_failed": "Действие с заявкой не выполнено.",
+  "room_created": "Чат создан"
 }

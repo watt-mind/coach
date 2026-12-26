@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { create, findFirstTemplate } = vi.hoisted(() => {
+const { create, findFirstTemplate, findWorkouts, findNutrition } = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   return {
     create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
+    findWorkouts: vi.fn(async (_args: any) => [{ id: 'workout-1' }]),
+    findNutrition: vi.fn(async (_args: any) => [{ id: 'nutrition-1' }]),
     findFirstTemplate: vi.fn(async (_args: any): Promise<{ id: string } | null> => ({
       id: 'tpl-ok'
     }))
@@ -18,6 +20,8 @@ vi.mock('../../../../server/utils/session', () => ({
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     report: { create },
+    workout: { findMany: findWorkouts },
+    nutrition: { findMany: findNutrition },
     reportTemplate: { findFirst: findFirstTemplate }
   }
 }))
@@ -44,7 +48,7 @@ describe('custom report of the last N days', () => {
     const { default: handler } = await import('../../../../server/api/reports/generate.post')
 
     await handler({
-      body: { type: 'CUSTOM', config: { timeframeType: 'days', days: 1 } }
+      body: { type: 'CUSTOM', config: { dataType: 'workouts', timeframeType: 'days', days: 1 } }
     } as any)
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date('2026-12-25T00:00:00Z'))
@@ -61,6 +65,26 @@ describe('custom report of the last N days', () => {
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date(start))
   })
+
+  it.each([
+    ['CUSTOM', { dataType: 'workouts', timeframeType: 'days', days: 7 }],
+    ['CUSTOM', { dataType: 'both', timeframeType: 'days', days: 7 }],
+    ['LAST_7_NUTRITION', undefined]
+  ])(
+    'says so instead of starting a %s report on a period without records',
+    async (type, config) => {
+      create.mockClear()
+      findWorkouts.mockResolvedValueOnce([])
+      findNutrition.mockResolvedValueOnce([])
+      const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+      await expect(handler({ body: { type, config } } as any)).rejects.toMatchObject({
+        statusCode: 400,
+        message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+      })
+      expect(create).not.toHaveBeenCalled()
+    }
+  )
 
   it('rejects templates that are neither system templates nor owned by the caller', async () => {
     create.mockClear()

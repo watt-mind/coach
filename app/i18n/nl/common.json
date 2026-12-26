@@ -650,5 +650,19 @@
   "enum_corrected": "Gecorrigeerd",
   "enum_disabled": "Uit",
   "enum_explicit": "Vastgelegd",
-  "enum_inferred": "Geschat uit de data"
+  "enum_inferred": "Geschat uit de data",
+  "enum_planned": "Gepland",
+  "enum_missed": "Gemist",
+  "enum_skipped": "Overgeslagen",
+  "enum_completedplan": "Voltooid",
+  "validation_value": "Controleer deze waarde.",
+  "validation_number": "Voer een getal in.",
+  "validation_min": "Voer {limit, number} of meer in.",
+  "validation_max": "Voer {limit, number} of minder in.",
+  "validation_more_than": "Voer meer dan {limit, number} in.",
+  "validation_less_than": "Voer minder dan {limit, number} in.",
+  "validation_min_length": "Voer minimaal {limit, plural, one {# teken} other {# tekens}} in.",
+  "validation_max_length": "Voer maximaal {limit, plural, one {# teken} other {# tekens}} in.",
+  "validation_min_items": "Voeg er minimaal {limit, number} toe.",
+  "validation_max_items": "Voeg er maximaal {limit, number} toe."
 }

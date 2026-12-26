@@ -1,9 +1,32 @@
 import { useTranslate } from '@tolgee/vue'
+import { journeyEventKind } from '#shared/journey-events'
 import type { RecoveryContextItem } from '~/types/recovery-context'
 
-/** The server names daily check-ins in English; athletes see their own language. */
+/** The names of the choices in the form, by what was logged. */
+const JOURNEY_LABEL_KEYS: Record<string, string> = {
+  ILLNESS: 'recovery_context_option_illness_title',
+  MUSCLE_PAIN: 'recovery_context_option_injury_title',
+  FATIGUE: 'recovery_context_option_fatigue_title',
+  SLEEP: 'recovery_context_option_sleep_title',
+  MOOD: 'recovery_context_option_mood_title',
+  GI_DISTRESS: 'recovery_context_option_gi_title',
+  CRAMPING: 'recovery_context_option_cramping_title',
+  DIZZINESS: 'recovery_context_option_dizziness_title',
+  HUNGER: 'recovery_context_option_hunger_title',
+  NOTE: 'recovery_context_option_note_title'
+}
+
+/** The server names check-ins and logged events in English; athletes see their own language. */
 export function useRecoveryContextLabels() {
   const { t } = useTranslate('fitness')
+  const { t: tEvent } = useTranslate('dashboard')
+
+  function journeyLabel(item: RecoveryContextItem) {
+    const eventType = item.metadata?.eventType as string | undefined
+    const key = JOURNEY_LABEL_KEYS[journeyEventKind({ category: item.category || '', eventType })]
+    return key ? `${tEvent.value(key)} ${item.severity}/10` : item.label
+  }
+
   return (items: RecoveryContextItem[]) =>
     items.map((item) =>
       item.kind === 'daily_checkin'
@@ -14,7 +37,9 @@ export function useRecoveryContextLabels() {
             description: item.description === item.origin ? null : item.description,
             origin: ''
           }
-        : item
+        : item.kind === 'journey_event'
+          ? { ...item, label: journeyLabel(item) }
+          : item
     )
 }
 

@@ -107,5 +107,8 @@
   "webhook_url": "Webhook URL",
   "webhook_url_help": "Saját végpontod az adatküldéshez.",
   "client_id_label": "Kliensazonosító",
-  "client_secret_label": "Klienstitok"
+  "client_secret_label": "Klienstitok",
+  "redirect_invalid": "Adj meg teljes webcímeket, soronként egyet, például: https://example.com/callback",
+  "redirect_count": "Adj meg 1–10 átirányítási címet",
+  "homepage_invalid": "A kezdőlap címének http, https vagy mailto kezdetűnek kell lennie"
 }

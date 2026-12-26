@@ -77,7 +77,9 @@ export default defineEventHandler(async (event) => {
       isOwner: viewerIsOwner,
       isAuthenticated: Boolean(viewerId),
       hasActiveCoach: activeRelationships.length > 0,
-      activeCoachNames: activeRelationships.map((rel: any) => rel.coach.name || rel.coach.email)
+      activeCoachNames: activeRelationships.map((rel: any) => rel.coach.name || rel.coach.email),
+      // With this coach: the request route refuses these athletes.
+      isConnected: activeRelationships.some((rel: any) => rel.coach.id === user.id)
     },
     start: buildCoachStartExperience({
       user,

@@ -154,12 +154,13 @@
     }
 
     // Generic format (assuming props.sleep IS the normalized object from Wellness)
+    const asleepSecs = (s.lightSecs || 0) + (s.remSecs || 0) + (s.deepSecs || 0)
     return {
       awake: (s.awakeSecs || 0) * 1000,
       light: (s.lightSecs || 0) * 1000,
       rem: (s.remSecs || 0) * 1000,
       sws: (s.deepSecs || 0) * 1000,
-      totalInBed: ((s.totalSecs ?? 0) + (s.awakeSecs ?? 0)) * 1000
+      totalInBed: ((s.totalSecs || asleepSecs) + (s.awakeSecs || 0)) * 1000
     }
   })
 

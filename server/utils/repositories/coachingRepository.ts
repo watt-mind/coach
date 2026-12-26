@@ -5,7 +5,7 @@ import { Prisma } from '@prisma/client'
 import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
-import { PLANNED_SESSION_WHERE } from '../planned-sessions'
+import { countDueSessions, dueSessionWhere, PLANNED_SESSION_WHERE } from '../planned-sessions'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { getReadinessScale, getReadinessScales } from '../readiness-scale'
 import { sportSettingsRepository } from './sportSettingsRepository'
@@ -259,7 +259,7 @@ export const coachingRepository = {
     ] = await Promise.all([
       loadRowsForUsers(athleteIds, prisma),
       prisma.plannedWorkout.groupBy({
-        by: ['userId', 'completed'],
+        by: ['userId', 'completed', 'date'],
         where: {
           ...PLANNED_SESSION_WHERE,
           OR: days.map(({ userId, today }) => ({ userId, date: adherenceWindow(today) }))
@@ -302,9 +302,12 @@ export const coachingRepository = {
         const { athlete } = rel
         const timezone = athlete.timezone || 'UTC'
         const rows = loadRows.get(athlete.id)!
-        const counts = plannedCounts.filter(({ userId }) => userId === athlete.id)
-        const plannedCount = counts.reduce((sum, { _count }) => sum + _count._all, 0)
-        const completedCount = counts.find(({ completed }) => completed)?._count._all ?? 0
+        const athleteToday = getUserLocalDate(timezone, now)
+        const { plannedCount, completedCount, openTodayCount } = countDueSessions(
+          plannedCounts.filter(({ userId }) => userId === athlete.id),
+          athleteToday,
+          adherenceWindow(athleteToday).gte
+        )
         const latest = wellnessOf.get(athlete.id)
         const readinessScore = getReadinessScore(latest, readinessScales.get(athlete.id))
 
@@ -348,6 +351,7 @@ export const coachingRepository = {
                 plannedCount > 0 ? Math.round((completedCount / plannedCount) * 100) : null,
               completedCount,
               plannedCount,
+              openTodayCount,
               wellnessHistory: applySummaryDay(wellnessHistory, performanceSummary) // For sparkline
             }
           }
@@ -442,7 +446,8 @@ export const coachingRepository = {
       defaultSport,
       recommendations,
       [latestReadiness],
-      readinessScale
+      readinessScale,
+      openTodayCount
     ] = await Promise.all([
       prisma.plannedWorkout.findMany({
         where: { userId: athleteIdStr, date: { gte: today }, ...PLANNED_SESSION_WHERE },
@@ -467,6 +472,7 @@ export const coachingRepository = {
         where: {
           userId: athleteIdStr,
           date: adherenceWindow(today),
+          ...dueSessionWhere(today),
           ...PLANNED_SESSION_WHERE,
           ...nonTemplateWhere
         }
@@ -488,7 +494,15 @@ export const coachingRepository = {
       sportSettingsRepository.getDefault(athleteIdStr),
       getCurrentRecommendations([athleteIdStr]),
       getLatestWellness([athleteIdStr]),
-      getReadinessScale(athleteIdStr)
+      getReadinessScale(athleteIdStr),
+      prisma.plannedWorkout.count({
+        where: {
+          userId: athleteIdStr,
+          date: today,
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          ...nonTemplateWhere
+        }
+      })
     ])
 
     const readinessScore = getReadinessScore(latestReadiness, readinessScale)
@@ -528,6 +542,7 @@ export const coachingRepository = {
           recentPlanned > 0 ? Math.round((completedPlanned / recentPlanned) * 100) : null,
         completedCount: completedPlanned,
         plannedCount: recentPlanned,
+        openTodayCount,
         overduePlannedCount: overduePlanned
       }
     }

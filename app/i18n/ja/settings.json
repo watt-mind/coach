@@ -665,5 +665,6 @@
   "billing_store_plan_title": "アプリストアで管理されています",
   "billing_store_plan_desc_apple": "サブスクリプションは App Store を通じて請求されています。Apple ID のサブスクリプション設定から管理または解約してください。",
   "billing_store_plan_desc_google": "サブスクリプションは Google Play を通じて請求されています。Google Play の定期購入設定から管理または解約してください。",
-  "billing_store_manage_button": "サブスクリプションを管理"
+  "billing_store_manage_button": "サブスクリプションを管理",
+  "dev_button_done": "完了"
 }

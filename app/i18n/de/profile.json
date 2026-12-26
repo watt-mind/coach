@@ -65,11 +65,9 @@
   "athlete_action_items": "Aufgaben:",
   "basic_body_metrics_description": "Wird für die BMR-Berechnung und gewichtsbezogene Leistungswerte verwendet.",
   "basic_body_metrics_effective_weight": "Aktuelles effektives Gewicht: {weight} von {source} am {date}",
-  "basic_body_metrics_height_error": "Gib eine Größe zwischen 1 und 300 cm ein oder leere das Feld.",
   "basic_body_metrics_height": "Körpergröße",
   "basic_body_metrics_title": "Körpermaße",
   "basic_body_metrics_units": "Einheiten",
-  "basic_body_metrics_weight_error": "Gib ein Gewicht über null bis {max} {unit} ein oder leere das Feld.",
   "basic_body_metrics_weight": "Gewicht",
   "basic_form_dob": "Geburtsdatum",
   "basic_form_email": "E-Mail-Adresse",
@@ -854,5 +852,7 @@
   "comm_retry": "Erneut versuchen",
   "sports_sport_profile": "Sportprofil",
   "trophy_half_marathon": "Halbmarathon",
-  "trophy_marathon": "Marathon"
+  "trophy_marathon": "Marathon",
+  "basic_error_range": "Gib einen Wert zwischen {min} und {max} ein.",
+  "basic_error_name": "Gib deinen Namen ein."
 }

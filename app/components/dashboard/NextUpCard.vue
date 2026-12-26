@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+  import { isPlannedNote } from '~~/shared/planned-note'
   import { formatCompactDuration } from '~/utils/duration'
   import { useTranslate } from '@tolgee/vue'
 
@@ -89,7 +90,9 @@
 
   // Today's own workout is already the headline of the page.
   const next = computed(() =>
-    props.workouts.filter((w) => dayOf(w.date) > today.value && w.type !== 'Rest').slice(0, 3)
+    props.workouts
+      .filter((w) => dayOf(w.date) > today.value && w.type !== 'Rest' && !isPlannedNote(w))
+      .slice(0, 3)
   )
 
   function meta(workout: any): string {

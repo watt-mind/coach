@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/侧",
   "view_more": "更多操作",
   "steps_default_new": "新步骤",
-  "steps_default_interval": "间歇"
+  "steps_default_interval": "间歇",
+  "modal_note_title": "备注",
+  "modal_note_subtitle": "训练日历中的备注"
 }

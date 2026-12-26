@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/oldal",
   "view_more": "További műveletek",
   "steps_default_new": "Új lépés",
-  "steps_default_interval": "Intervallum"
+  "steps_default_interval": "Intervallum",
+  "modal_note_title": "Jegyzet",
+  "modal_note_subtitle": "Jegyzet az edzésnaptárban"
 }

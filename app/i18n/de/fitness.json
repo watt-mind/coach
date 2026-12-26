@@ -388,7 +388,7 @@
   "today_hrv": "HRV {value} ms, üblich {usual}",
   "today_hrv_only": "HRV {value} ms",
   "today_range": "Üblicher Bereich {low}–{high} ms, aus {count} Messungen",
-  "today_not_enough": "Bisher {count} Messungen. Für einen üblichen Bereich braucht es mindestens {min}.",
+  "today_not_enough": "Bisher {count, plural, one {# Messung} other {# Messungen}}. Für einen üblichen Bereich braucht es mindestens {min}.",
   "today_usual": "üblich {value}",
   "today_check_in": "Check-in machen",
   "today_empty": "Noch keine Werte zu HRV, Ruhepuls oder Schlaf. Verbinde eine App oder mach einen Check-in, damit deine Erholung verfolgt werden kann.",
@@ -403,5 +403,8 @@
   "records_count": "{count, plural, one {# Tag} other {# Tage}}",
   "records_entries": "{count, plural, one {# Eintrag} other {# Einträge}}",
   "recovery_timeline_title": "Erholungsverlauf",
-  "summary_training_title": "Training"
+  "summary_training_title": "Training",
+  "wellness_edit_error_range": "Gib einen Wert zwischen {min} und {max} ein.",
+  "wellness_edit_error_pressure": "Der systolische Wert muss höher sein als der diastolische.",
+  "detail_notes_title": "Notizen"
 }

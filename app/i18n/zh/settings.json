@@ -665,5 +665,6 @@
   "billing_store_plan_title": "通过应用商店管理",
   "billing_store_plan_desc_apple": "你的订阅通过 App Store 计费。请在 Apple ID 的订阅设置中管理或取消。",
   "billing_store_plan_desc_google": "你的订阅通过 Google Play 计费。请在 Google Play 的订阅设置中管理或取消。",
-  "billing_store_manage_button": "管理订阅"
+  "billing_store_manage_button": "管理订阅",
+  "dev_button_done": "完成"
 }

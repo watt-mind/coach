@@ -65,11 +65,9 @@
   "athlete_action_items": "Actiepunten:",
   "basic_body_metrics_description": "Gebruikt voor BMR-berekening en vermogen/gewicht-prestatiestatistieken.",
   "basic_body_metrics_effective_weight": "Huidig effectief gewicht: {weight} van {source} op {date}",
-  "basic_body_metrics_height_error": "Vul een lengte tussen 1 en 300 cm in of maak het veld leeg.",
   "basic_body_metrics_height": "Lengte",
   "basic_body_metrics_title": "Lichaamsmetingen",
   "basic_body_metrics_units": "Eenheden",
-  "basic_body_metrics_weight_error": "Vul een gewicht boven nul en tot {max} {unit} in of maak het veld leeg.",
   "basic_body_metrics_weight": "Gewicht",
   "basic_form_dob": "Geboortedatum",
   "basic_form_email": "E-mailadres",
@@ -854,5 +852,7 @@
   "comm_retry": "Opnieuw proberen",
   "sports_sport_profile": "Sportprofiel",
   "trophy_half_marathon": "Halve marathon",
-  "trophy_marathon": "Marathon"
+  "trophy_marathon": "Marathon",
+  "basic_error_range": "Vul een waarde tussen {min} en {max} in.",
+  "basic_error_name": "Vul je naam in."
 }

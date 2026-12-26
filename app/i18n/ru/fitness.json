@@ -388,7 +388,7 @@
   "today_hrv": "ВСР {value} мс, обычно {usual}",
   "today_hrv_only": "ВСР {value} мс",
   "today_range": "Обычный диапазон {low}–{high} мс по {count} измерениям",
-  "today_not_enough": "Пока измерений: {count}. Для обычного диапазона нужно не меньше {min}.",
+  "today_not_enough": "Пока {count, plural, one {# измерение} few {# измерения} many {# измерений} other {# измерения}}. Для обычного диапазона нужно не меньше {min}.",
   "today_usual": "обычно {value}",
   "today_check_in": "Отметиться",
   "today_empty": "Пока нет данных о ВСР, пульсе покоя и сне. Подключите приложение или отметьтесь, чтобы отслеживать восстановление.",
@@ -403,5 +403,8 @@
   "records_count": "Дней: {count}",
   "records_entries": "Записей: {count}",
   "recovery_timeline_title": "Хронология восстановления",
-  "summary_training_title": "Тренировки"
+  "summary_training_title": "Тренировки",
+  "wellness_edit_error_range": "Введите значение от {min} до {max}.",
+  "wellness_edit_error_pressure": "Систолическое значение должно быть выше диастолического.",
+  "detail_notes_title": "Заметки"
 }

@@ -54,7 +54,7 @@
               size="xs"
               class="font-semibold text-xs"
             >
-              {{ getWorkoutSourceLabel(workout) }}
+              {{ getWorkoutSourceLabel(workout, t) }}
             </UBadge>
           </div>
         </div>
@@ -228,7 +228,7 @@
             <template #body>
               <div class="bg-muted rounded-xl p-5 border border-default mt-2">
                 <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
-                  {{ workout.description }}
+                  {{ workoutDescriptionText(workout.description, t) }}
                 </p>
               </div>
             </template>
@@ -367,6 +367,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { workoutDescriptionText } from '~/utils/stored-texts'
   import { readWorkoutEnergy } from '~~/shared/workout-energy'
 
   const { activityTypeLabel } = useEnumLabel()

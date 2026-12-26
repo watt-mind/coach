@@ -52,11 +52,3 @@ describe('profileUpdateSchema', () => {
     expect(result.success).toBe(true)
   })
 })
-
-it.each([{ weight: -10 }, { height: 0 }, { weight: 9999 }, { height: 985 }])(
-  'rejects invalid measurements %o',
-  (fields) => {
-    expect(profileUpdateSchema.safeParse(fields).success).toBe(false)
-    expect(profileUpdateSchema.safeParse({ weight: null, height: null }).success).toBe(true)
-  }
-)

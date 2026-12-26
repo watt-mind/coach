@@ -203,7 +203,7 @@
       data-testid="result-numbers"
     >
       <div v-for="number in numbers" :key="number.key" class="min-w-0">
-        <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
+        <dt class="wrap-break-word hyphens-auto text-sm text-muted">{{ number.label }}</dt>
         <dd class="tabular-nums">
           <span class="whitespace-nowrap text-2xl font-semibold text-highlighted"
             >{{ number.value
