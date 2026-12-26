@@ -1596,7 +1596,8 @@ describe('planned workout duration bounds', () => {
     '%s rejects impossible durations',
     (name) => {
       const tool = planningTools('user-1', 'UTC', {} as any)[name] as any
-      const field = tool.inputSchema.shape.duration_minutes
+      const schema = tool.inputSchema
+      const field = (schema.shape ?? schema.innerType().shape).duration_minutes
 
       for (const value of [0, -30, 1441, 45.5]) expect(field.safeParse(value).success).toBe(false)
       expect(field.safeParse(90).success).toBe(true)
@@ -1698,6 +1699,21 @@ describe('changes from the chat (CW-1411)', () => {
         expect.any(String),
         { includePast: true }
       )
+    })
+
+    it('measures the steps against the threshold of the sport (CW-1423)', async () => {
+      vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce({ ftp: 200 } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 300 } as any)
+
+      const structured_workout = {
+        steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }]
+      }
+      const result = await tools.create_planned_workout.execute(
+        { ...args, structured_workout },
+        call
+      )
+
+      expect(result.tss).toBe(44)
     })
 
     it('creates nothing when the steps cannot be saved', async () => {
@@ -1850,6 +1866,87 @@ describe('changes from the chat (CW-1411)', () => {
       expect((await run('2027-01-06')).success).toBe(true)
       // An approval from before the check
       expect((await run()).success).toBe(true)
+    })
+  })
+
+  describe('moves approved for another start time (CW-1423)', () => {
+    const at = (startTime: string | null) =>
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-1',
+        title: 'Ride',
+        date: day('2027-01-06'),
+        startTime
+      } as any)
+    const changes = [
+      ['reschedule_planned_workout', { new_date: '2027-01-06', new_time_of_day: '09:00' }],
+      ['update_planned_workout', { date: '2027-01-08' }],
+      ['update_planned_workout', { time_of_day: '09:00' }]
+    ] as const
+    const run = (name: string, args: object) =>
+      tools[name].execute({ workout_id: 'pw-1', current_date: '2027-01-06', ...args }, call)
+
+    beforeEach(() => {
+      vi.mocked(updatePlannedWorkoutForUser).mockResolvedValue({
+        workout: { id: 'pw-1', date: day('2027-01-06') },
+        syncStatus: 'local'
+      } as any)
+    })
+
+    it.each(changes)('%s %o refuses them', async (name, args) => {
+      at('12:00')
+      const refused = await run(name, { ...args, current_time_of_day: '08:00' })
+      expect(refused).toMatchObject({ success: false, error: expect.stringContaining('at 12:00') })
+      expect(await run(name, { ...args, current_time_of_day: '' })).toMatchObject({
+        success: false
+      })
+      at(null)
+      expect(await run(name, { ...args, current_time_of_day: '08:00' })).toMatchObject({
+        success: false,
+        error: expect.stringContaining('without a start time')
+      })
+      expect(updatePlannedWorkoutForUser).not.toHaveBeenCalled()
+
+      expect((await run(name, { ...args, current_time_of_day: '' })).success).toBe(true)
+      at('08:00')
+      expect((await run(name, { ...args, current_time_of_day: '8:00' })).success).toBe(true)
+      // Checked again together with the save
+      expect(vi.mocked(updatePlannedWorkoutForUser).mock.lastCall![2]).toMatchObject({
+        sourceDate: '2027-01-06',
+        sourceStartTime: '08:00'
+      })
+    })
+
+    it('refuses a new time for a workout that is on another day now', async () => {
+      at('08:00')
+      const result = await run('update_planned_workout', {
+        time_of_day: '09:00',
+        current_date: '2027-01-05'
+      })
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining('2027-01-06') })
+    })
+
+    it('leaves other edits alone', async () => {
+      at('12:00')
+      const result = await run('update_planned_workout', {
+        title: 'Easy ride',
+        current_time_of_day: '08:00'
+      })
+      expect(result.success).toBe(true)
+    })
+
+    it('needs the seen schedule from the chat, not from MCP clients', () => {
+      const mcp = planningTools(userId, 'UTC', {} as any, {} as any) as any
+      const seen = { current_date: '2027-01-06', current_time_of_day: '' }
+      for (const [name, args] of changes) {
+        const accepts = (set: any, extra = {}) =>
+          set[name].inputSchema.safeParse({ workout_id: 'pw-1', ...args, ...extra }).success
+        expect(accepts(tools)).toBe(false)
+        expect(accepts(tools, { current_date: '2027-01-06' })).toBe(false)
+        expect(accepts(tools, seen)).toBe(true)
+        expect(accepts(mcp, { current_date: '2027-01-06' })).toBe(true)
+      }
+      const rename = { workout_id: 'pw-1', title: 'Easy ride' }
+      expect(tools.update_planned_workout.inputSchema.safeParse(rename).success).toBe(true)
     })
   })
 
