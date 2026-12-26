@@ -4,7 +4,10 @@ import { extractMemoryCandidatesFromConversation } from '../../../../../server/u
 const { generateObject } = vi.hoisted(() => ({ generateObject: vi.fn() }))
 vi.mock('ai', () => ({ generateObject }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { llmUsage: { create: vi.fn().mockResolvedValue(null) } }
+  prisma: {
+    llmUsage: { create: vi.fn().mockResolvedValue(null) },
+    userMemory: { findMany: vi.fn(async () => [{ id: 'm1', content: 'Hates the treadmill' }]) }
+  }
 }))
 
 describe('memory extraction length limits (CW-657)', () => {
@@ -30,6 +33,10 @@ describe('memory extraction length limits (CW-657)', () => {
 
     expect(generateObject.mock.calls[0]![0].schema.safeParse(object).success).toBe(true)
     expect(result.candidates).toHaveLength(6)
+    // Also a reworded copy of a removed memory must not come back.
+    expect(generateObject.mock.calls[0]![0].prompt).toContain(
+      'Removed by the user:\n- Hates the treadmill'
+    )
     expect(result.candidates[0]!.content.length).toBeLessThanOrEqual(800)
   })
 })

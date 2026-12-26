@@ -59,9 +59,8 @@ describe('userMemoryService helpers', () => {
 
   it('keeps one record when a non-Latin memory is repeated (CW-897)', async () => {
     const rows: any[] = []
-    prismaMocks.userMemoryFindFirst.mockImplementation(
-      async ({ where }: any) =>
-        rows.find((row) => row.normalizedKey === where.normalizedKey) ?? null
+    prismaMocks.userMemoryFindMany.mockImplementation(async ({ where }: any) =>
+      rows.filter((row) => row.normalizedKey === where.normalizedKey)
     )
     prismaMocks.userMemoryCreate.mockImplementation(async ({ data }: any) => {
       const row = { id: `m${rows.length}`, ...data }

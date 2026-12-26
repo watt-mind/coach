@@ -6,6 +6,7 @@ vi.mock('../../../../../server/utils/services/userMemoryService', () => ({
   buildMemoryCandidate: (candidate: any) => candidate,
   userMemoryService: {
     saveMemory: vi.fn(async (_userId: string, memory: any) => ({ created: true, memory })),
+    listMemories: vi.fn(async () => []),
     updateMemory: vi.fn(async (_userId: string, id: string) => ({ id }))
   }
 }))
@@ -39,5 +40,14 @@ describe('memories of one chat', () => {
 
     expect(userMemoryService.saveMemory).not.toHaveBeenCalled()
     expect(userMemoryService.updateMemory).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['room-1', 'room-1'],
+    [undefined, null]
+  ])('lists only the global ones and those of room %s (CW-1411)', async (room, visibleInRoom) => {
+    await memoryTools('user-1', room).list_memories.execute!({}, options)
+
+    expect(userMemoryService.listMemories).toHaveBeenCalledWith({ userId: 'user-1', visibleInRoom })
   })
 })

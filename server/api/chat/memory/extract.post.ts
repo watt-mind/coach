@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
   const existingMemories = await userMemoryService.listMemories({
     userId,
-    ...(roomId ? {} : { scope: 'GLOBAL' })
+    visibleInRoom: roomId
   })
 
   const result = await extractMemoryCandidatesFromConversation({
