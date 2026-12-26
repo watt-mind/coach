@@ -1,3 +1,4 @@
+import { sportSettingsRepository } from '../../../../../../server/utils/repositories/sportSettingsRepository'
 import { Prisma } from '@prisma/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -67,6 +68,8 @@ vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => 
 
 vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
+    getByUserId: vi.fn().mockResolvedValue([]),
+    forActivityType: vi.fn().mockReturnValue({}),
     getForActivityType: vi.fn().mockResolvedValue({})
   }
 }))
@@ -129,6 +132,75 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
   })
 
+  it.each([{}, { focusKey: 'build', focusLabel: 'Build' }])(
+    'refreshes dates and changed focus metadata %j with one settings read',
+    async (metadata) => {
+      const week = baseBlockPayload.weeks[0]!
+      const workout = {
+        ...week.workouts[0],
+        id: 'workout-attacker',
+        dayIndex: 3,
+        structuredWorkout: { steps: [] }
+      }
+      vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+        ...attackerPlan,
+        isTemplate: false,
+        startDate: new Date('2026-03-23'),
+        blocks: [
+          {
+            id: 'block-attacker',
+            weeks: [
+              {
+                id: 'week-attacker',
+                focus: 'Base',
+                workouts: [
+                  { id: workout.id, dayIndex: 0 },
+                  { id: 'second', dayIndex: 0 }
+                ]
+              }
+            ]
+          }
+        ]
+      } as any)
+      await (
+        await getHandler()
+      )({
+        params: { id: attackerPlan.id },
+        body: {
+          blocks: [
+            {
+              ...baseBlockPayload,
+              id: 'block-attacker',
+              weeks: [
+                {
+                  ...week,
+                  id: 'week-attacker',
+                  focus: 'Build',
+                  ...metadata,
+                  workouts: [workout, { ...workout, id: 'second' }]
+                }
+              ]
+            }
+          ]
+        }
+      } as any)
+      expect
+        .soft(sportSettingsRepository.getByUserId)
+        .toHaveBeenCalledExactlyOnceWith(attackerPlan.userId)
+      expect.soft(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
+      expect
+        .soft(vi.mocked(prisma.$transaction).mock.calls[0]![1]?.timeout ?? 5000)
+        .toBeGreaterThan(5000)
+      expect
+        .soft(vi.mocked(prisma.plannedWorkout.update).mock.calls[0]![0].data.date)
+        .toEqual(new Date('2026-03-26'))
+      expect(vi.mocked(prisma.trainingWeek.update).mock.calls[0]![0].data).toMatchObject({
+        focusKey: null,
+        focusLabel: null,
+        ...metadata
+      })
+    }
+  )
   it('rejects a foreign block id and never updates it', async () => {
     const handler = await getHandler()
 
