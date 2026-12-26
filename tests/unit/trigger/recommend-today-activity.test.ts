@@ -300,6 +300,12 @@ describe('recommendTodayActivityTask', () => {
         await import('../../../trigger/recommend-today-activity')
       await (recommendTodayActivityTask as any).run({ userId: 'user-1', date })
       expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('- ID: run')
+      const schema = generateStructuredAnalysis.mock.calls[0]![1]
+      expect(schema.required).toContain('planned_workout')
+      expect(schema.properties.planned_workout).toMatchObject({
+        required: ['id'],
+        properties: { id: { enum: ['ride', 'run'] } }
+      })
       const data = activityRecommendationCreate.mock.calls[0]![0]
       if (id === 'run') {
         expect(data.plannedWorkout.connect.id).toBe('run')
@@ -307,10 +313,34 @@ describe('recommendTodayActivityTask', () => {
         expect(data.analysisJson.guardrails.targetPlannedWorkout.id).toBe('run')
       } else {
         expect(data.plannedWorkout).toBeUndefined()
+        expect(data.analysisJson).not.toHaveProperty('planned_workout')
         expect(data.analysisJson.suggested_modifications).toBeUndefined()
       }
     }
   )
+  it('keeps rest advice actionable on the primary workout without a model id', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const date = new Date('2026-03-10')
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'ride', title: 'Long', date },
+      { id: 'run', title: 'Easy', date }
+    ] as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'ride' } as any)
+    generateStructuredAnalysis.mockResolvedValue({
+      recommendation: 'rest',
+      confidence: 0.9,
+      reasoning: 'Rest'
+    })
+    activityRecommendationCreate.mockResolvedValue({ id: 'r' })
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any).run({ userId: 'user-1', date })
+    const data = activityRecommendationCreate.mock.calls[0]![0]
+    expect(data.plannedWorkout.connect.id).toBe('ride')
+    expect(data.analysisJson.suggested_modifications).toMatchObject({
+      new_type: 'Rest',
+      new_tss: 0
+    })
+  })
   describe('a renewal by a sync (CW-1349)', () => {
     async function run(state: { earlier: boolean; notified: boolean }, isRenewal = true) {
       const { prisma } = await import('../../../server/utils/db')

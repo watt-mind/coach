@@ -190,6 +190,22 @@ const recommendationSchema = {
   required: ['recommendation', 'confidence', 'reasoning']
 }
 
+function plannedRecommendationSchema(ids: string[]) {
+  const planned = recommendationSchema.properties.planned_workout
+  return {
+    ...recommendationSchema,
+    required: [...recommendationSchema.required, 'planned_workout'],
+    properties: {
+      ...recommendationSchema.properties,
+      planned_workout: {
+        ...planned,
+        required: ['id'],
+        properties: { ...planned.properties, id: { type: 'string', enum: ids } }
+      }
+    }
+  }
+}
+
 const { planned_workout: _plannedWorkout, ...unplannedProperties } = recommendationSchema.properties
 
 /** For a day without a planned workout: there is nothing to proceed with or to reduce. */
@@ -1119,7 +1135,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     // Generate recommendation
     const generated = await generateStructuredAnalysis<RecommendationAnalysis>(
       prompt,
-      primaryPlannedWorkout ? recommendationSchema : unplannedRecommendationSchema,
+      primaryPlannedWorkout
+        ? plannedRecommendationSchema(plannedWorkouts.map((w) => w.id))
+        : unplannedRecommendationSchema,
       aiSettings.aiModelPreference, // Use user preference
       {
         userId,
@@ -1135,8 +1153,22 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       : withoutPlannedWorkout(generated)
     const target =
       plannedWorkouts.find((w) => w.id === analysis.planned_workout?.id) ??
-      (plannedWorkouts.length === 1 ? primaryPlannedWorkout : null)
+      (plannedWorkouts.length === 1 ||
+      (analysis.recommendation === 'rest' && !analysis.planned_workout?.id)
+        ? primaryPlannedWorkout
+        : null)
     if (target) {
+      if (analysis.recommendation === 'rest' && !analysis.suggested_modifications) {
+        analysis.suggested_modifications = {
+          action: 'rest',
+          new_type: 'Rest',
+          new_title: dailyRecommendationCopy(dailyRecommendationLocale(user), 'REST').label,
+          new_duration_min: 0,
+          new_tss: 0,
+          zone_adjustments: '',
+          description: analysis.reasoning
+        }
+      }
       analysis.planned_workout = {
         id: target.id,
         original_title: target.title,
@@ -1144,6 +1176,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         original_duration_min: Math.round((target.durationSec ?? 0) / 60)
       }
     } else if (plannedWorkouts.length) {
+      delete analysis.planned_workout
       delete analysis.suggested_modifications
     }
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
