@@ -4,6 +4,9 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
 import { isIntervalsEventId } from '../../../utils/intervals'
+import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { HIDDEN_RACE } from '../../../utils/hidden-race'
+import { eventLastDay } from '../../../../shared/event-dates'
 import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
@@ -208,26 +211,34 @@ export default defineEventHandler(async (event) => {
       noteWhere.id = { in: body.ids.notes }
     }
 
-    const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
+    const today = formatDateUTC(getUserLocalDate(await getUserTimezone(userId)))
+    // A race fuels its day also without a planned workout.
+    const removedDates = [
+      ...(await findPlannedWorkoutDates(plannedDeleteWhere)),
+      ...(await prisma.event.findMany({ where: eventWhere, select: { date: true } })).map(
+        ({ date }) => date
+      )
+    ]
 
     const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces] = await prisma.$transaction(
       async (tx) => {
         const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
-        // As when a race is deleted on its own, or the next import would bring it back.
+        // Or the next import would bring them back. A coming race is removed from Intervals.icu, as
+        // when it is deleted on its own. Past ones are the athlete's history there and only stay away.
         const importedRaces = await tx.event.findMany({
           where: { AND: [eventWhere, { source: 'intervals' }] },
-          select: { id: true, externalId: true }
+          select: { id: true, externalId: true, date: true, endDate: true }
         })
         const raceRemovals = importedRaces
           .filter(({ externalId }) => isIntervalsEventId(externalId))
-          .map(({ id, externalId }) => ({
+          .map(({ id, externalId, ...days }) => ({
             userId,
-            entityType: 'racing_event',
             entityId: id,
-            operation: 'DELETE',
             payload: { id, externalId },
-            status: 'PENDING',
-            attempts: 0
+            attempts: 0,
+            ...(eventLastDay(days) < today
+              ? { ...HIDDEN_RACE, completedAt: new Date() }
+              : { entityType: 'racing_event', operation: 'DELETE', status: 'PENDING' })
           }))
         if (raceRemovals.length > 0) await tx.syncQueue.createMany({ data: raceRemovals })
         const events = await keepGoalDeadlines(
@@ -238,7 +249,8 @@ export default defineEventHandler(async (event) => {
         )
         await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
         const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
-        return [workouts, events, notes, raceRemovals.length] as const
+        const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
+        return [workouts, events, notes, queued] as const
       }
     )
     await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)

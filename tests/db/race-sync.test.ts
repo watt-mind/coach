@@ -24,6 +24,7 @@ import {
 } from '../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../server/utils/planned-workout-intervals-publish'
 import { calendarNoteRepository } from '../../server/utils/repositories/calendarNoteRepository'
+import { HIDDEN_RACE } from '../../server/utils/hidden-race'
 import { eventRepository } from '../../server/utils/repositories/eventRepository'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 
@@ -279,6 +280,18 @@ describe('a race changed while an import runs', () => {
       expect(await prisma.event.count({ where: { userId } })).toBe(0)
     }
   )
+
+  it.each(imports)('leaves out a past race that was hidden here (%s, CW-1450)', async (_, run) => {
+    const { id, externalId } = await race()
+    await prisma.syncQueue.create({
+      data: { ...HIDDEN_RACE, userId, entityId: id, payload: { id, externalId } }
+    })
+    await prisma.event.deleteMany({ where: { userId } })
+    await prisma.plannedWorkout.deleteMany({ where: { userId } })
+    await run(OLD)
+    expect(await prisma.event.count({ where: { userId } })).toBe(0)
+    expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
+  })
 
   it('does not bring a deleted race back', async () => {
     const before = await race()

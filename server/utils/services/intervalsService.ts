@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
 import type { Integration, Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { HIDDEN_RACE } from '../hidden-race'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
@@ -217,9 +218,14 @@ async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
   const removals = await prisma.syncQueue.findMany({
     where: {
       userId,
-      entityType: { in: ['planned_workout', 'racing_event'] },
-      operation: 'DELETE',
-      status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+      OR: [
+        {
+          entityType: { in: ['planned_workout', 'racing_event'] },
+          operation: 'DELETE',
+          status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+        },
+        HIDDEN_RACE
+      ]
     },
     select: { payload: true }
   })

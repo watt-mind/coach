@@ -46,6 +46,12 @@ vi.mock('../../../../../../server/utils/db', () => ({
 
 vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
+const refreshStoredFuelingPlans = vi.hoisted(() => vi.fn())
+vi.mock(
+  '../../../../../../server/utils/nutrition/refresh-stored-fueling',
+  async (importOriginal) => ({ ...(await importOriginal<object>()), refreshStoredFuelingPlans })
+)
+
 type PlannedRow = {
   id: string
   userId: string
@@ -661,10 +667,46 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     ])
   })
 
-  it('queues the removal of imported races, so that the next import leaves them out', async () => {
+  it('leaves past imported races on Intervals.icu and only remembers them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: D('2026-06-20T08:00:00Z') })
     Object.assign(db.events[0]!, { externalId: '55' })
     const handler = await getHandler()
-    await handler({ body: rangeBody({ preview: false }) } as any)
+    await handler({ body: rangeBody({ preview: false }) } as any).finally(() => vi.useRealTimers())
+
+    const rows = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    expect(rows.filter(({ entityType }: any) => entityType === 'racing_event')).toEqual([
+      expect.objectContaining({
+        operation: 'HIDE',
+        status: 'COMPLETED',
+        payload: { id: 'ev-int-1', externalId: '55' }
+      })
+    ])
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the fueling of the days that lose a race', async () => {
+    db.planned = []
+    const handler = await getHandler()
+    const dates = db.events.filter((row) => matchEvent(row, { id: { in: ['ev-int-1'] } }))
+    await handler({
+      body: rangeBody({
+        preview: false,
+        ids: { plannedWorkouts: [], events: ['ev-int-1'], notes: [] }
+      })
+    } as any)
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
+      'user-1',
+      dates.map(({ date }) => date),
+      'PlannedBulkDelete'
+    )
+  })
+
+  it('queues the removal of imported races, so that the next import leaves them out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: D('2026-06-01T08:00:00Z') })
+    Object.assign(db.events[0]!, { externalId: '55' })
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any).finally(() => vi.useRealTimers())
 
     const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
     expect(queued.filter(({ operation }: any) => operation === 'DELETE')).toEqual([
