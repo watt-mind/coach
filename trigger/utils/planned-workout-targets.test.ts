@@ -119,6 +119,7 @@ it.each([
   [{ heartRate: { value: 2, units: 'hr_zone' } }, 'HR zone 2'],
   [{ pace: { value: 1, units: 'pace_zone' } }, 'Pace zone 1'],
   [{ pace: { value: 1, units: 'm/s' } }, '1 m/s'],
+  [{ pace: { value: 1, units: 'pace' } }, '100% threshold pace'],
   [
     { primaryTarget: 'heartRate', power: { value: 230 }, heartRate: { value: 85, units: 'HR' } },
     '85% max HR'

@@ -112,7 +112,11 @@ function formatPaceTarget(target: any): string | null {
   const units = String(target.units || '').trim()
   const paceLabel = (value: number): string => {
     if (/zone/i.test(units)) return `Pace zone ${value}`
-    if (isPercentUnits(units) || (!units && value <= 2))
+    if (
+      isPercentUnits(units) ||
+      /^(pace|threshold_pace|percentpace)$/i.test(units) ||
+      (!units && value <= 2)
+    )
       return `${formatPercentOrRatio(value)} threshold pace`
     return units ? `${value} ${units}` : String(value)
   }

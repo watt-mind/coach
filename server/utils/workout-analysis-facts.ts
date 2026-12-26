@@ -1,3 +1,4 @@
+import { paceToMps } from '../../shared/structured-workout-contract'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
@@ -2009,7 +2010,7 @@ function resolveComparableTargetBounds(
     )
       return { start: +zone.min, end: +zone.max }
   }
-  if (!targetRange) return null
+  if (!targetRange || targetRange.start === targetRange.end) return null
   const a = resolveComparableTargetValue(planned, refs, targetRange.start)
   const b = resolveComparableTargetValue(planned, refs, targetRange.end)
   return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
@@ -2035,8 +2036,13 @@ function resolveComparableTargetValue(
     return reference > 0 ? share * reference : null
   }
   if (metric === 'pace') {
-    if (units === 'm/s' || (!units && value > 2)) return value
-    if (units === 'min/km') return value > 0 ? 1000 / (value * 60) : null
+    const absolute = paceToMps(value, units)
+    if (absolute !== null) return absolute
+    if (
+      units &&
+      !['pace', '%pace', '%', 'threshold_pace', 'percentpace', 'relative', 'pct'].includes(units)
+    )
+      return null
     return refs.thresholdPace > 0 ? share * refs.thresholdPace : null
   }
   return null

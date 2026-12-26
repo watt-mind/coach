@@ -4427,6 +4427,13 @@ describe('target comparisons in recorded units', () => {
   it.each([
     [{ power: { value: 600, units: 'W' } }, { average_watts: 600 }, { ftp: 250 }],
     [{ pace: { value: 5, units: 'min/km' } }, { average_speed: 1000 / 300 }, {}],
+    [{ pace: { value: 5, units: '/km' } }, { average_speed: 1000 / 300 }, { thresholdPace: 4 }],
+    [{ pace: { value: 300, units: 'sec/km' } }, { average_speed: 1000 / 300 }, {}],
+    [
+      { heartRate: { value: 85, units: 'HR' } },
+      { average_heartrate: 170 },
+      { lthr: 160, maxHr: 200 }
+    ],
     [
       { power: { range: { start: 55, end: 75 }, units: '%' } },
       { average_watts: 148 },
@@ -4441,6 +4448,19 @@ describe('target comparisons in recorded units', () => {
     const result = score(target, actual, refs)
     expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
     expect(result.targetOvershootPct).toBeNull()
+  })
+  it('keeps the normal pace tolerance for a single speed stored as equal bounds', () => {
+    const result = score(
+      { pace: { units: 'm/s', range: { start: 4, end: 4 } } },
+      { average_speed: 3.9 },
+      { thresholdPace: 4 }
+    )
+    expect(result.workIntervalHitRate).toBe(100)
+  })
+  it('uses the nearer bound outside a range and keeps a ramp as a progression', () => {
+    const power = { range: { start: 100, end: 200 }, units: 'W' }
+    expect(score({ power }, { average_watts: 220 }).targetOvershootPct).toBe(10)
+    expect(score({ power, ramp: true }, { average_watts: 180 }).targetOvershootPct).toBe(20)
   })
   it.each([
     { power: { value: 85, units: '%' } },
@@ -4478,15 +4498,13 @@ it('keeps absent sample offsets and empty channels out of interval summaries', (
     average_cadence: 0
   }
   const workout = makeWorkout({ rawJson: { icu_intervals: [lap, lap] } })
-  expect
-    .soft(getActualIntervalsForAnalysis(workout)[0])
-    .toMatchObject({
-      startIndex: null,
-      endIndex: null,
-      avgPower: null,
-      avgHr: null,
-      avgCadence: null
-    })
+  expect.soft(getActualIntervalsForAnalysis(workout)[0]).toMatchObject({
+    startIndex: null,
+    endIndex: null,
+    avgPower: null,
+    avgHr: null,
+    avgCadence: null
+  })
   expect(formatActualIntervalsForPrompt(workout)).not.toMatch(/\b0(W|bpm|rpm)/)
 })
 it('recognizes trainer control across jumps in target power', () => {
