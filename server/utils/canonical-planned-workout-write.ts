@@ -424,7 +424,7 @@ const eventTime = (event: RemoteEvent) =>
  * always has a time, so it must not come back as one that the athlete chose.
  */
 function isPlaceholderTime(existing: any, event: RemoteEvent) {
-  if (existing.startTime || !existing.lastSyncedAt) return false
+  if (existing.startTime) return false
   const time = eventTime(event)
   return time === DEFAULT_WORKOUT_START_TIME || time === eventTime(existing.rawJson)
 }

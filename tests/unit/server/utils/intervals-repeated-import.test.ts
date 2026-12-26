@@ -355,6 +355,13 @@ describe('edits that wait for publication', () => {
       expect(row.startTime).toBe('17:30')
     })
 
+    it('does not take it from an event that comes back before the publication is recorded', async () => {
+      save({ externalId: '11', type: 'Ride', title: 'Intervals', date: day(2), startTime: null })
+      save({ durationSec: 1800, modifiedLocally: false, syncStatus: 'PENDING', lastSyncedAt: null })
+      await sync(ride({ start_date_local: '2026-12-02T10:00:00' }))
+      expect(row.startTime).toBeNull()
+    })
+
     it('keeps a time cleared that Intervals.icu still has', async () => {
       await sync(ride())
       pending({ startTime: null })
