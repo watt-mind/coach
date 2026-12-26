@@ -82,6 +82,7 @@
   const day = ref('')
   const startTime = ref('')
   const today = ref('')
+  let entryId: string
   const saving = ref(false)
 
   const isFutureDay = computed(() => day.value > today.value)
@@ -91,6 +92,7 @@
     isOpen,
     (open) => {
       if (!open) return
+      entryId = crypto.randomUUID()
       reset()
       const known = typeOptions.value.find(({ value }) => value === props.defaultType)
       if (known) type.value = known.value
@@ -109,6 +111,7 @@
         method: 'POST',
         body: {
           ...values.value,
+          entryId,
           type: type.value,
           // Without a time, the server puts the workout on the day in the athlete's timezone.
           date: startTime.value
