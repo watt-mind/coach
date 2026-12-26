@@ -171,6 +171,7 @@ export default defineEventHandler(async (event) => {
           type: true,
           title: true,
           source: true,
+          deviceName: true,
           durationSec: true,
           overallScore: true,
           aiAnalysisStatus: true,

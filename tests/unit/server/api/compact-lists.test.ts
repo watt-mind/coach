@@ -1,4 +1,5 @@
 import { expect, vi, it, beforeEach } from 'vitest'
+import { getWorkoutCredit } from '../../../../app/utils/workout-source'
 const mocks = vi.hoisted(() => ({
   workouts: vi.fn(),
   nutrition: vi.fn(),
@@ -57,4 +58,36 @@ it('retains canonical targets without transmitting the plan or selecting meals',
   expect(full.nutrition[0]).toHaveProperty('fuelingPlan')
   expect(mocks.nutrition.mock.calls[1]![1].select.breakfast).toBe(true)
   expect(mocks.usage).toHaveBeenCalledOnce()
+})
+
+it('projects display, filter, load and action fields including Garmin device attribution', async () => {
+  const handler = (await import('../../../../server/api/workouts/index.get')).default
+  mocks.workouts.mockResolvedValueOnce([])
+  await handler({ query: { compact: 'true' } } as any)
+  const select = mocks.workouts.mock.calls[0]![1].select
+  expect(select).toMatchObject({
+    id: true,
+    date: true,
+    type: true,
+    title: true,
+    durationSec: true,
+    source: true,
+    deviceName: true,
+    overallScore: true,
+    aiAnalysisStatus: true,
+    tss: true,
+    trainingLoad: true,
+    hrLoad: true,
+    trimp: true,
+    oauthApp: { select: { name: true, sourceName: true } }
+  })
+  for (const [source, deviceName, credit] of [
+    ['garmin', 'Edge 840', 'Garmin Edge 840'],
+    ['strava', 'Garmin Edge 840', 'Strava · Garmin Edge 840']
+  ]) {
+    const row = Object.fromEntries(
+      Object.entries({ source, deviceName }).filter(([field]) => select[field])
+    )
+    expect(getWorkoutCredit(row)).toBe(credit)
+  }
 })
