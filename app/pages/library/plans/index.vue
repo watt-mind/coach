@@ -325,12 +325,10 @@
                     size="sm"
                     color="neutral"
                     variant="outline"
-                    icon="i-ph-plus-bold"
                     class="shrink-0"
-                    :loading="importingPlanIds.includes(plan.id)"
-                    @click.stop="importPlanToLibrary(plan, 'overview')"
+                    @click.stop="editPlan(plan)"
                   >
-                    {{ tl('plans_add_to_library') }}
+                    {{ tl('overview_title') }}
                   </UButton>
                 </div>
               </article>
@@ -418,8 +416,8 @@
       <div>
         <TrainingPlanFolderSelector
           :title="tl('plans_choose_destination')"
-          :tree="folderTree"
-          :counts="folderCounts"
+          :tree="moveFolders?.tree ?? folderTree"
+          :counts="moveFolders?.counts ?? folderCounts"
           :selected-scope="movePlansTargetScope"
           :expanded-set="expandedSet"
           @select-scope="movePlansTargetScope = $event"
@@ -555,7 +553,6 @@
   const isUseModalOpen = ref(false)
   const planToUse = ref<any>(null)
   const draggedItem = ref<{ type: 'folder' | 'plans'; ids: string[] } | null>(null)
-  const importingPlanIds = ref<string[]>([])
 
   const {
     tree: folderTree,
@@ -714,55 +711,8 @@
     return !!plan?.isEditable
   }
 
-  async function importPlanToLibrary(
-    plan: any,
-    destination: 'overview' | 'architect' = 'architect'
-  ) {
-    if (!plan?.id) return
-    if (importingPlanIds.value.includes(plan.id)) return
-
-    importingPlanIds.value = [...importingPlanIds.value, plan.id]
-    try {
-      const imported: any = await $fetch<any, string & {}>(`/api/library/plans/${plan.id}/import`, {
-        method: 'POST',
-        body: {
-          folderId:
-            selectedTab.value === 'my' &&
-            selectedScope.value !== 'all' &&
-            selectedScope.value !== 'unfiled'
-              ? selectedScope.value
-              : null
-        }
-      })
-
-      if (imported.imported) {
-        toast.add({ title: tl.value('plans_toast_added'), color: 'success' })
-      }
-
-      const targetPath =
-        destination === 'overview'
-          ? `/library/plans/${imported.planId}/overview`
-          : `/library/plans/${imported.planId}/architect`
-
-      await Promise.all([refresh(), refreshFolders()])
-      navigateTo(targetPath)
-    } catch (error: any) {
-      toast.add({
-        title: tl.value('plans_toast_add_failed'),
-        description: serverError(error) || tl.value('plans_try_again'),
-        color: 'error'
-      })
-    } finally {
-      importingPlanIds.value = importingPlanIds.value.filter((id) => id !== plan.id)
-    }
-  }
-
   function editPlan(plan: any) {
-    if (canEditPlan(plan)) {
-      navigateTo(`/library/plans/${plan.id}/overview`)
-      return
-    }
-    void importPlanToLibrary(plan, 'overview')
+    navigateTo(`/library/plans/${plan.id}/overview`)
   }
 
   function usePlan(plan: any) {
@@ -821,17 +771,7 @@
   }
 
   function getPlanActions(plan: any): any {
-    if (!canEditPlan(plan)) {
-      return [
-        [
-          {
-            label: tl.value('plans_menu_add'),
-            icon: 'i-ph-plus-bold',
-            onSelect: () => importPlanToLibrary(plan, 'architect')
-          }
-        ]
-      ]
-    }
+    if (!canEditPlan(plan)) return []
 
     return [
       [
@@ -1000,7 +940,32 @@
     }
   }
 
-  function openMovePlansModal(ids: string[]) {
+  const moveOwner = ref<'coach' | 'athlete'>('athlete')
+  const moveFolders = ref<any>(null)
+  function planOwner(ids: string[]) {
+    if (librarySource.value !== 'all') return librarySource.value
+    const owners = new Set(
+      ids.map((id) => planItems.value.find((plan: any) => plan.id === id)?.ownerScope)
+    )
+    const [owner] = owners
+    if (owners.size !== 1 || (owner !== 'coach' && owner !== 'athlete'))
+      throw new Error('Invalid plan selection')
+    return owner
+  }
+
+  async function openMovePlansModal(ids: string[]) {
+    try {
+      moveOwner.value = planOwner(ids)
+      moveFolders.value =
+        librarySource.value === 'all'
+          ? await $fetch<any, string & {}>('/api/library/plan-folders', {
+              query: { scope: moveOwner.value }
+            })
+          : null
+    } catch {
+      toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
+      return
+    }
     movePlanIds.value = [...ids]
     movePlansTargetScope.value = 'all'
     isMovePlansModalOpen.value = true
@@ -1015,7 +980,7 @@
         body: {
           planIds: movePlanIds.value,
           folderId: movePlansTargetScope.value === 'unfiled' ? null : movePlansTargetScope.value,
-          ownerScope: librarySource.value
+          ownerScope: moveOwner.value
         }
       })
       selectedPlanIds.value = []
@@ -1033,7 +998,7 @@
     try {
       await $fetch<any, string & {}>('/api/library/plans/bulk-move', {
         method: 'POST',
-        body: { planIds, folderId, ownerScope: librarySource.value }
+        body: { planIds, folderId, ownerScope: planOwner(planIds) }
       })
       await Promise.all([refresh(), refreshFolders()])
       toast.add({ title: tl.value('plans_toast_moved'), color: 'success' })
