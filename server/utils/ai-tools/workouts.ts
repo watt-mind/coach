@@ -38,11 +38,7 @@ import {
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis
 } from '../workout-analysis-facts'
-import {
-  isRunningCadenceFamily,
-  resolveCadenceUnit,
-  toCanonicalCadence
-} from '../../../shared/cadence'
+import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -150,8 +146,8 @@ function toPlannedDetails(planned: Record<string, any>) {
 function runningCadence(workout: Record<string, any>) {
   if (!isRunningCadenceFamily(workout.type)) return {}
   return {
-    averageCadence: toCanonicalCadence(workout.averageCadence, true),
-    maxCadence: toCanonicalCadence(workout.maxCadence, true),
+    averageCadence: workoutCadence(workout, workout.averageCadence),
+    maxCadence: workoutCadence(workout, workout.maxCadence),
     cadenceUnit: resolveCadenceUnit(workout.type)
   }
 }

@@ -196,6 +196,7 @@ export default defineEventHandler(async (event) => {
           averageHr: true,
           maxHr: true,
           averageCadence: true,
+          maxCadence: true,
           ...WORKOUT_LOAD_SELECT,
           intensity: true,
           overallScore: true,

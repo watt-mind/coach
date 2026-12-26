@@ -7,6 +7,7 @@
  * from here. Historically each file carried its own copy of these builders, which
  * drifted apart (CW-392).
  */
+import { workoutCadence, getCadenceStreamScale } from '../../../shared/cadence'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
@@ -403,14 +404,6 @@ export function resolveIntervalArbitrationRefs(workout: any, sportSettings: any)
 }
 
 export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisDataOptions = {}) {
-  const workoutType = String(workout.type || '')
-  const isRunningWorkout = isRunningCadenceFamily(workoutType)
-  // The ONLY place session and interval cadence gets converted to the canonical
-  // convention. Everything downstream of this payload -- including the
-  // "## Interval Breakdown" rows -- must only label, never re-scale.
-  const normalizeCadence = (cadence: number | null | undefined) =>
-    normalizeRunningCadence(cadence, isRunningWorkout)
-
   const data: any = {
     id: workout.id,
     date: workout.date,
@@ -451,12 +444,10 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
 
   // Cadence
   if (workout.averageCadence) {
-    // For running-like workout types (Run, VirtualRun, TrailRun...), convert
-    // "per-foot" cadence exports (<120) into total steps per minute.
-    data.avg_cadence = normalizeCadence(workout.averageCadence)
+    data.avg_cadence = workoutCadence(workout, workout.averageCadence)
   }
   if (workout.maxCadence) {
-    data.max_cadence = normalizeCadence(workout.maxCadence)
+    data.max_cadence = workoutCadence(workout, workout.maxCadence)
   }
 
   // Speed
@@ -551,6 +542,11 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       plannedWorkout,
       arbitrationRefs
     )
+    const scale = getCadenceStreamScale(
+      actualIntervals.map((i) => i.avgCadence),
+      workout.type
+    )
+    const normalizeCadence = (value: number | null) => (value == null ? value : value * scale)
     data.intervals = actualIntervals.map((interval) => ({
       type: interval.type,
       classification: interval.classification,

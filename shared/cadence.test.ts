@@ -16,3 +16,8 @@ describe('toCanonicalCadenceStream', () => {
     expect(toCanonicalCadenceStream(stream, 'Ride')).toBe(stream)
   })
 })
+
+it('keeps long walking breaks when the run reaches 172 steps per minute', () => {
+  const samples = [98, 103, 105, 107, 110, 160, 172]
+  expect(toCanonicalCadenceStream(samples, 'Run')).toEqual(samples)
+})

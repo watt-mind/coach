@@ -1,3 +1,4 @@
+import { workoutCadenceScale } from '../../../shared/cadence'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
 import type { Integration } from '@prisma/client'
@@ -1163,6 +1164,11 @@ export const GarminService = {
                 type: 'OTHER',
                 durationSec: 0
               }
+          // A FIT file that arrives first can report strides. Match the Garmin summary units.
+          if ('averageCadence' in workoutData && workoutCadenceScale(workoutData) === 2) {
+            if (workoutData.averageCadence) workoutData.averageCadence *= 2
+            if (workoutData.maxCadence) workoutData.maxCadence *= 2
+          }
           workoutData.source = 'garmin'
           workoutData.externalId = primaryExternalId
 

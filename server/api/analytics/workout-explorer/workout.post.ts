@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
         averageHr: true,
         maxHr: true,
         averageCadence: true,
+        maxCadence: true,
         averageSpeed: true,
         calories: true,
         intensity: true,

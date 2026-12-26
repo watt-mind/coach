@@ -437,6 +437,7 @@
   })
 
   type HistoryPoint = {
+    cadenceScale?: number
     workoutId: string
     date: string
     title: string
@@ -597,7 +598,9 @@
           streamKey.value === 'cadence'
             ? {
                 ...point,
-                value: toCanonicalCadence(point.value, isRunningCadenceFamily(props.activityType))!
+                value: point.cadenceScale
+                  ? point.value * point.cadenceScale
+                  : toCanonicalCadence(point.value, isRunningCadenceFamily(props.activityType))!
               }
             : point
         )

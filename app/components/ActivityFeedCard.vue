@@ -138,7 +138,7 @@
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
-                toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type))
+                workoutCadence(workout, workout.averageCadence)
               }}</span>
               <span class="text-xs font-medium text-muted">{{
                 resolveCadenceUnit(workout.type)
@@ -203,7 +203,7 @@
 </template>
 
 <script setup lang="ts">
-  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
+  import { resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'

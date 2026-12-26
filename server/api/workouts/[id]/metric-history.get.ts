@@ -1,3 +1,4 @@
+import { workoutCadenceScale } from '../../../../shared/cadence'
 import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
 import { getStressScore } from '../../../../shared/training-load'
@@ -249,6 +250,9 @@ export default defineEventHandler(async (event) => {
         workoutId: item.id,
         date: item.date,
         title: item.title,
+        ...(normalizeMetricKey(metricKey).includes('cadence') && {
+          cadenceScale: workoutCadenceScale(item, Number(value))
+        }),
         value: Number(value)
       }
     })

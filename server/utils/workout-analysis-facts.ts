@@ -9,6 +9,7 @@ import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import {
   formatCadenceWithUnit,
+  getCadenceStreamScale,
   getWorkoutFamily,
   isRunningCadenceFamily,
   toCanonicalCadence
@@ -2703,7 +2704,10 @@ export function formatActualIntervalsForPrompt(
 
   const workoutType = workout?.type
   const family = getWorkoutFamily(workoutType)
-  const isRunningFamily = family === 'run'
+  const cadenceScale = getCadenceStreamScale(
+    intervals.map((i) => i.avgCadence),
+    workoutType
+  )
   // Pace is the leading metric for runs and useful for the other distance
   // sports; it is noise for indoor/strength work and for power-primary rides.
   const paceCapable = family !== 'ride' && family !== 'strength'
@@ -2718,7 +2722,7 @@ export function formatActualIntervalsForPrompt(
       // Doubled here (once) so a run's legs read as steps per minute, matching
       // the unit label and the session-level cadence line.
       const avgCadence = formatCadenceWithUnit(
-        toCanonicalCadence(interval.avgCadence, isRunningFamily),
+        interval.avgCadence === null ? null : interval.avgCadence * cadenceScale,
         workoutType,
         ''
       )
@@ -4453,6 +4457,15 @@ function deriveAdherence(params: {
     if (result.hit) recoveryHits++
   }
 
+  // Older imported laps can mix units when there is no session summary or stream.
+  const cadenceScale = workout.streams?.cadence?.length
+    ? getCadenceStreamScale(workout.streams.cadence, workout.type)
+    : workout.averageCadence || workout.maxCadence || workout.source === 'garmin'
+      ? getCadenceStreamScale(
+          actualIntervals.map((i) => i.avgCadence),
+          workout.type
+        )
+      : null
   // Cadence reads the same aligned pairs as the loops above. It used to walk
   // `plannedSteps[i]` against `actualIntervals[i]` with no classification
   // filter at all, so rep 1 of the plan was routinely scored against the
@@ -4470,8 +4483,10 @@ function deriveAdherence(params: {
     const tolerance = planned.ramp ? 8 : 5
     // Run plans and recordings may each be per leg or in steps per minute.
     const isRun = family === 'run'
-    const delta =
-      toCanonicalCadence(measuredCadence, isRun)! - toCanonicalCadence(planned.cadence, isRun)!
+    const measured = cadenceScale
+      ? measuredCadence * cadenceScale
+      : toCanonicalCadence(measuredCadence, isRun)!
+    const delta = measured - toCanonicalCadence(planned.cadence, isRun)!
     if (Math.abs(delta) <= tolerance) cadenceHits++
   }
 
