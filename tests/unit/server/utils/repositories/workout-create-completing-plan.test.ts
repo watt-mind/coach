@@ -21,6 +21,7 @@ vi.mock('../../../../../server/utils/db', () => ({
           update: async ({ where }: any) => {
             if (db.isPlanFailing) throw new Error('plan update failed')
             pending.push(`completed ${where.id} of ${where.userId}`)
+            return { date: new Date('2026-07-28') }
           }
         }
       })
@@ -57,5 +58,18 @@ describe('creating a workout that completes its plan', () => {
 
     expect(db.saved).toEqual([])
     expect(queueWorkoutInsightEmail).not.toHaveBeenCalled()
+  })
+
+  it('saves and queues nothing when the stored plan is refused', async () => {
+    const checkPlan = vi.fn(() => {
+      throw new Error('another day')
+    })
+
+    await expect(
+      workoutRepository.create(data, { completePlanned: true, checkPlan })
+    ).rejects.toThrow('another day')
+
+    expect(checkPlan).toHaveBeenCalledWith({ date: new Date('2026-07-28') })
+    expect(db.saved).toEqual([])
   })
 })

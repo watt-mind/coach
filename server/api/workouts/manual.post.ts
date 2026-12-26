@@ -5,6 +5,7 @@ import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
+import { assertLoggedOnPlanDay } from '../../utils/planned-workout-linking'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
@@ -112,6 +113,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid entry ID' })
   }
 
+  const checkPlan = (plan: { date: Date }) =>
+    assertLoggedOnPlanDay({ date, entered: String(body.date) }, plan, timezone)
+
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
   if (body.plannedWorkoutId) {
@@ -130,6 +134,7 @@ export default defineEventHandler(async (event) => {
       })
     }
     assertNotOnFutureDay(plannedWorkout, timezone)
+    checkPlan(plannedWorkout)
   }
 
   try {
@@ -151,7 +156,7 @@ export default defineEventHandler(async (event) => {
       plannedWorkoutId: body.plannedWorkoutId || null
     }
     const workout = await workoutRepository
-      .create(data, { completePlanned: true })
+      .create(data, { completePlanned: true, checkPlan })
       .catch(async (error: any) => {
         // Saved by an earlier request whose answer the client did not get.
         const saved =
@@ -187,6 +192,7 @@ export default defineEventHandler(async (event) => {
       workout
     }
   } catch (error: any) {
+    if (error.statusCode) throw error
     console.error('Error creating manual workout:', error)
     throw createError({
       statusCode: 500,

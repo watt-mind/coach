@@ -17,6 +17,7 @@ import {
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-completion'
+import { assertLoggedOnPlanDay } from '../planned-workout-linking'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -994,6 +995,8 @@ export const workoutTools = (
       }
 
       try {
+        const checkPlan = (plan: { date: Date }) =>
+          assertLoggedOnPlanDay({ date: parsedDate, entered: date }, plan, timezone)
         assertNotOnFutureDay({ date: getUserLocalDate(timezone, parsedDate) }, timezone)
         if (planned_workout_id) {
           const planned = await prisma.plannedWorkout.findFirst({
@@ -1004,6 +1007,7 @@ export const workoutTools = (
             return { error: 'Planned workout not found.' }
           }
           assertNotOnFutureDay(planned, timezone)
+          checkPlan(planned)
         }
 
         const data = {
@@ -1021,7 +1025,7 @@ export const workoutTools = (
           sessionRpe: getSessionRpe(rpe, duration_seconds),
           plannedWorkoutId: planned_workout_id || null
         }
-        const workout = await workoutRepository.create(data, { completePlanned: true })
+        const workout = await workoutRepository.create(data, { completePlanned: true, checkPlan })
 
         try {
           await calculateWorkoutStress(workout.id, userId)
