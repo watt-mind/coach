@@ -268,7 +268,7 @@ describe('swims', () => {
 
     it('leaves the name alone in the text of the editor', () => {
       const text = send('intervals', 'Swim', { steps: [step] }, swimmer, { exactTargets: true })
-      expect(text).not.toContain('Fins')
+      expect(text).toMatch(/^- 100mtr Main 100% Pace \[stroke: Back\] \[equipment: Fins\]$/)
     })
 
     const save = (next: any, previous?: any) => {

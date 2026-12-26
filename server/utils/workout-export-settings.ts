@@ -1,4 +1,5 @@
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
+import { hasOwnFtp, usesGeneralFtp } from './workout-ftp'
 
 export type PlannedWorkoutExportSource = {
   type?: string | null
@@ -41,6 +42,8 @@ function snapshotFromZoneProfile(structure: unknown): Record<string, unknown> | 
 
 /** Resolves frozen export thresholds from generation snapshots, not live user settings. */
 export function resolveWorkoutExportContext(input: {
+  /** Needed only where the workout does not say it. */
+  type?: string | null
   workout?: PlannedWorkoutExportSource | null
   liveSportSettings?: any | null
   liveUserFtp?: number | null
@@ -52,12 +55,15 @@ export function resolveWorkoutExportContext(input: {
     snapshotFromZoneProfile(input.workout?.structuredWorkout)
 
   const thresholds = (snapshot?.thresholds as Record<string, unknown> | undefined) || {}
+  // The general FTP is one of cycling. Without a threshold of its own, another sport has none, and
+  // its relative targets stay relative.
+  const isGeneral = usesGeneralFtp(input.workout?.type || input.type)
   const ftp =
     Number(thresholds.ftp) ||
-    Number(input.explicitFtp) ||
-    Number(input.liveSportSettings?.ftp) ||
-    Number(input.workout?.user?.ftp) ||
-    Number(input.liveUserFtp)
+    (isGeneral && Number(input.explicitFtp)) ||
+    ((isGeneral || hasOwnFtp(input.liveSportSettings)) && Number(input.liveSportSettings?.ftp)) ||
+    (isGeneral && (Number(input.workout?.user?.ftp) || Number(input.liveUserFtp))) ||
+    null
 
   const sportSettings = snapshot
     ? {
@@ -87,7 +93,7 @@ export function resolveWorkoutExportContext(input: {
       : null
 
   return {
-    ftp: Number.isFinite(ftp) && ftp > 0 ? ftp : null,
+    ftp: ftp && ftp > 0 ? ftp : null,
     generationSettingsSnapshot: snapshot,
     sportSettings
   }
