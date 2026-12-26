@@ -253,18 +253,21 @@
   // This works even if the page was refreshed or opened in another tab
   onTaskCompleted('generate-recommendations', async (run) => {
     // An automatic run over its daily maximum: there is nothing new to show.
-    if (run.output?.skipped) return
+    if (run.output?.skipped && run.output.reason !== 'ALREADY_SAVED') return
 
     // Add a small delay to ensure DB write consistency
     setTimeout(async () => {
-      await refreshAll()
+      try {
+        await refreshAll()
+      } finally {
+        refreshingAdvice.value = false
+      }
       toast.add({
         title: t.value('page_toast_new_title'),
         description: t.value('page_toast_new_description'),
         color: 'success',
         icon: 'i-ph-check-circle-bold'
       })
-      refreshingAdvice.value = false
     }, 1000)
   })
 

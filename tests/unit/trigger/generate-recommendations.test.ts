@@ -21,6 +21,7 @@ const { userFindUnique, trendFindMany, workoutFindMany, usageCount, usageFindFir
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    auditLog: { findUnique: vi.fn().mockResolvedValue(null) },
     $transaction: vi.fn(async (run: any) =>
       run({ auditLog: { createMany: async () => ({ count: 1 }) } })
     ),
@@ -608,6 +609,38 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
     workoutFindMany.mockResolvedValue([])
     usageFindFirst.mockResolvedValue(null)
     usageCount.mockResolvedValue(0)
+  })
+
+  it('distinguishes reused job numbers and skips the model for saved retries', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const keys = new Set<string>()
+    const read = vi.mocked(prisma.auditLog.findUnique)
+    const lookup = (async ({ where }: any) => (keys.has(where.id) ? { id: where.id } : null)) as any
+    read
+      .mockImplementationOnce(lookup)
+      .mockImplementationOnce(lookup)
+      .mockImplementationOnce(lookup)
+    const save = (async (fn: any) =>
+      fn({
+        auditLog: {
+          createMany: async ({ data }: any) => {
+            keys.add(data[0].id)
+            return { count: 1 }
+          }
+        }
+      })) as any
+    vi.mocked(prisma.$transaction).mockImplementationOnce(save).mockImplementationOnce(save)
+    await run({})
+    expect(await run({}, 2)).toMatchObject({ success: true, reason: 'ALREADY_SAVED' })
+    expect(generateStructuredAnalysis).toHaveBeenCalledOnce()
+    expect(checkQuota).toHaveBeenCalledOnce()
+    await run({ requestedAt: '2026-08-02T00:00:00.000Z' })
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(2)
+    expect(keys.size).toBe(2)
+    for (const id of keys) {
+      expect(id).not.toContain(USER_ID)
+      expect(id).not.toContain('run-1')
+    }
   })
 
   it("reads check-ins and workouts by the athlete's day (CW-1361)", async () => {

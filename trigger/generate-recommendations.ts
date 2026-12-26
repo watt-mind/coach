@@ -144,8 +144,10 @@ export async function runGenerateRecommendations(
   payload: GenerateRecommendationsPayload,
   context?: { runId?: string; attemptNumber?: number }
 ) {
-  // ... (previous setup code remains the same) ...
   const { userId, isFollowUp = false, requestedAt } = payload
+  const batch = context?.runId ? { userId, runId: context.runId, requestedAt } : null
+  const alreadySaved = { success: true, skipped: true, reason: 'ALREADY_SAVED' }
+  if (batch && (await auditLogRepository.hasRecommendationBatch(batch))) return alreadySaved
 
   logger.log('='.repeat(60))
   logger.log('🚀 GENERATING RECOMMENDATIONS')
@@ -522,11 +524,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
   } = response
 
   const saved = await prisma.$transaction(async (tx) => {
-    if (
-      context?.runId &&
-      !(await auditLogRepository.claimRecommendationBatch(tx, userId, context.runId))
-    )
-      return null
+    if (batch && !(await auditLogRepository.claimRecommendationBatch(tx, batch))) return null
     const writer = recommendationRepository.generationWriter(activeRecommendations, tx)
     // 6. Process New Recommendations
     if (new_recommendations && new_recommendations.length > 0) {
@@ -649,7 +647,7 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
 
     return { completed: completedIds.length, dismissed: dismissedIds.length }
   })
-  if (!saved) return { success: true, skipped: true, reason: 'ALREADY_SAVED' }
+  if (!saved) return alreadySaved
 
   // 9. DEDUPLICATION STEP
   logger.log('🕵️ Running Deduplication Check')
