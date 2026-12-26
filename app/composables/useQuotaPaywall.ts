@@ -7,7 +7,7 @@ import {
   resolveRecommendedUpgradeTier,
   type QuotaPaywallOperation
 } from '~~/shared/quota-paywall'
-import { useNow } from '@vueuse/core'
+import { useIntervalFn, useNow } from '@vueuse/core'
 
 interface QuotaSummaryResponse {
   tier: SubscriptionTier
@@ -173,7 +173,7 @@ export function useQuotaPaywall() {
 
   function useOperationLockState(operation: QuotaPaywallOperation) {
     const { t } = useTranslate('quotas')
-    const now = useNow({ interval: 30_000 })
+    const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 30_000) })
     const locked = computed(() => isQuotaExhausted(getQuotaForOperation(operation), now.value))
 
     const lockedTierLabel = computed(() => {

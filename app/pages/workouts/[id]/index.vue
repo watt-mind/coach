@@ -863,7 +863,7 @@
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import { markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisInProgress } from '#shared/analysis-status'
@@ -978,7 +978,7 @@
   const savingTags = ref(false)
   const showTagEditor = ref(false)
   const isDescriptionOpen = ref(false)
-  const quotaClock = useNow({ interval: 30_000 })
+  const quotaClock = useNow({ scheduler: (cb) => useIntervalFn(cb, 30_000) })
   const canAnalyzeNowAfterQuotaReset = computed(() => {
     if (workout.value?.aiAnalysisStatus !== 'QUOTA_EXCEEDED') return false
     if (!workoutAnalysisQuota.value) return false
