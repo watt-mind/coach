@@ -22,6 +22,7 @@ import {
   normalizePlannedStepType,
   resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
+  PROVIDER_RECOVERY_TOKENS,
   smoothData,
   toInclusiveProviderEndIndex,
   type Interval
@@ -1922,15 +1923,9 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
     .map((interval) => {
       const type = String(interval?.type || 'INTERVAL')
       const lower = type.toLowerCase()
-      const classification =
-        lower.includes('rest') ||
-        lower.includes('recovery') ||
-        lower.includes('warm') ||
-        lower.includes('cool') ||
-        lower.includes('recuperación') ||
-        lower.includes('enfriamiento')
-          ? ('recovery' as const)
-          : ('work' as const)
+      const classification = PROVIDER_RECOVERY_TOKENS.some((token) => lower.includes(token))
+        ? ('recovery' as const)
+        : ('work' as const)
       const watts = interval?.average_watts ?? interval?.avg_power
       const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {

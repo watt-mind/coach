@@ -424,6 +424,25 @@ describe('workoutTools', () => {
       expect(reps[0].intensityFactor).toBeNull()
     })
 
+    it('numbers neither a recovery lap in another language nor a steady block', async () => {
+      const laps = await run({
+        ...base,
+        rawJson: {
+          icu_intervals: [
+            lap('WORK', 0, 600, 250),
+            lap('DESCANSO', 600, 300, 60),
+            lap('WORK', 900, 600, 250)
+          ]
+        }
+      })
+      expect(laps.intervals.map((i: any) => i.classification)).toEqual(['work', 'recovery', 'work'])
+      expect(laps.intervals.map((i: any) => i.workRep)).toEqual([1, null, 2])
+
+      const watts = Array(1200).fill(125)
+      const steady = await run({ ...base, ftp: 250 }, { time: watts.map((_, i) => i), watts })
+      expect(steady.intervals.map((i: any) => [i.type, i.workRep])).toEqual([['STEADY', null]])
+    })
+
     it('returns no intervals, and no session figure in their place, when none resolve', async () => {
       const result = await run(base)
 

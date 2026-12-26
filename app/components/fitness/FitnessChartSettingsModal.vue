@@ -263,6 +263,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { useDebounceFn } from '@vueuse/core'
   import { LBS_TO_KG } from '~/utils/metrics'
+  import { inWeightUnit } from '~/utils/weight-chart-units'
 
   const props = defineProps<{
     metricKey: string
@@ -313,7 +314,7 @@
   })
 
   const maxSliderValue = computed(() => {
-    if (props.metricKey === 'weight') return 150
+    if (props.metricKey === 'weight') return userStore.profile?.weightUnits === 'Pounds' ? 330 : 150
     if (props.metricKey === 'hrv') return 120
     if (props.metricKey === 'restingHr') return 100
     if (props.metricKey === 'sleep') return 10
@@ -325,21 +326,25 @@
     return 1
   })
 
+  function storedSettings() {
+    const stored = {
+      ...defaultSettings,
+      ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
+    }
+    return props.metricKey === 'weight'
+      ? inWeightUnit(stored, userStore.profile?.weightUnits)
+      : stored
+  }
+
   // Local state for the specific metric's settings
-  const settings = ref({
-    ...defaultSettings,
-    ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
-  })
+  const settings = ref(storedSettings())
 
   // Sync with store when modal opens
   watch(
     () => isOpen.value,
     (open) => {
       if (open) {
-        settings.value = {
-          ...defaultSettings,
-          ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
-        }
+        settings.value = storedSettings()
       }
     }
   )

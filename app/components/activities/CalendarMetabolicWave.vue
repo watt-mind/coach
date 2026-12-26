@@ -129,33 +129,27 @@
     return `${t.value('metabolic_title')}, ${formatDateUTC(date, 'PPPP')}: ${range}`
   }
 
-  function normalizeDayPoints(points: WavePoint[]): WavePoint[] {
+  type DayPoint = WavePoint & { x: number }
+
+  /** Places each reading by the time elapsed in its local day, which can be 23 or 25 hours long. */
+  function normalizeDayPoints(points: WavePoint[]): DayPoint[] {
     const sorted = [...points].sort((a, b) => a.timestamp - b.timestamp)
-    if (sorted.length <= 1) return sorted
+    const first = sorted[0]
+    if (!first) return []
 
-    const normalized: WavePoint[] = []
-    let lastMinute = -1
+    const dayStart = first.timestamp - (pointMinutes(first.time) ?? 0) * 60000
+    // The next midnight closes the day and is not drawn.
+    const last = sorted[sorted.length - 1]!
+    const nextMidnight = sorted.length > 1 && pointMinutes(last.time) === 0 ? sorted.pop() : null
+    const dayLength = nextMidnight ? nextMidnight.timestamp - dayStart : 24 * 60 * 60 * 1000
 
-    for (const p of sorted) {
-      const m = pointMinutes(p.time)
-      if (m == null) {
-        normalized.push(p)
-        continue
-      }
-
-      // Drop rollover points like ...23:45 -> 00:00 that belong to next day boundary.
-      if (m < lastMinute) {
-        continue
-      }
-
-      normalized.push(p)
-      lastMinute = m
-    }
-
-    return normalized
+    return sorted.map((p) => ({
+      ...p,
+      x: Math.max(0, Math.min(100, ((p.timestamp - dayStart) / dayLength) * 100))
+    }))
   }
 
-  function getDayPoints(date: Date): WavePoint[] {
+  function getDayPoints(date: Date): DayPoint[] {
     const key = date.toISOString().split('T')[0]
     if (!key) return []
     return normalizeDayPoints(pointsByDay.value[key] || [])
@@ -180,12 +174,8 @@
     if (dayType === 'historical') return false
     if (dayType === 'future') return true
 
-    // For "current" day, split by clock-time to avoid timestamp/day-key drift artifacts.
-    const pm = pointMinutes(point.time)
-    if (pm == null) return !!point.isFuture
-    const now = new Date()
-    const nowMinutes = now.getHours() * 60 + now.getMinutes()
-    return pm > nowMinutes
+    // Timestamps, as the browser's clock time can differ from the athlete's.
+    return point.timestamp > Date.now()
   }
 
   function showPastLine(date: Date): boolean {
@@ -203,10 +193,10 @@
   }
 
   // Generate SVG Path
-  // Normalize X (00:00 -> 24:00) to 0-100
+  // Normalize X (local midnight -> next local midnight) to 0-100
   // Normalize Y (0-100%) to 100-0
   function generatePath(
-    points: WavePoint[],
+    points: DayPoint[],
     isArea: boolean,
     onlyFuture: boolean = false,
     onlyPast: boolean = false
@@ -225,40 +215,7 @@
 
     if (filteredPoints.length === 0) return ''
 
-    // Sort by time just in case
-    filteredPoints.sort((a, b) => a.timestamp - b.timestamp)
-
-    const firstPoint = filteredPoints[0]
-    if (!firstPoint) return ''
-
-    const msInDay = 24 * 60 * 60 * 1000
-
-    const coords = filteredPoints.map((p) => {
-      const timeStr = (p.time || '').trim()
-      const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr)
-
-      let minutesFromMidnight: number
-      if (match) {
-        const hh = Number(match[1])
-        const mm = Number(match[2])
-        minutesFromMidnight = hh * 60 + mm
-      } else {
-        // Fallback to timestamp-based positioning anchored to the server-provided dateKey
-        const dateKey = p.dateKey || new Date(p.timestamp).toISOString().split('T')[0] || ''
-        const dayStartMs = dateKey ? Date.parse(`${dateKey}T00:00:00Z`) : NaN
-        if (!Number.isNaN(dayStartMs)) {
-          minutesFromMidnight = Math.round((p.timestamp - dayStartMs) / 60000)
-        } else {
-          minutesFromMidnight = 0
-        }
-      }
-
-      const msFromMidnight = Math.max(0, Math.min(24 * 60, minutesFromMidnight)) * 60 * 1000
-      // Clamp to 0-100 range (handle slight TZ offsets if any)
-      const x = Math.max(0, Math.min(100, (msFromMidnight / msInDay) * 100))
-      const y = 100 - p.level
-      return `${x.toFixed(1)},${y.toFixed(1)}`
-    })
+    const coords = filteredPoints.map((p) => `${p.x.toFixed(1)},${(100 - p.level).toFixed(1)}`)
 
     let d = `M ${coords.join(' L ')}`
 

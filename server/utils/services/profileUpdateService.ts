@@ -2,6 +2,7 @@ import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
+import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
@@ -39,7 +40,8 @@ export const profileUpdateService = {
       select: {
         name: true,
         weight: true,
-        height: true
+        height: true,
+        language: true
       }
     })
 
@@ -75,6 +77,11 @@ export const profileUpdateService = {
       }
 
       await userRepository.update(userId, data)
+
+      // Cached explanations are written in one language and are not stored by it
+      if (data.language !== undefined && data.language !== currentUser?.language) {
+        await scoreTrendExplanationRepository.expireAll(userId)
+      }
     }
 
     const measurementWrites: Promise<unknown>[] = []

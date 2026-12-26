@@ -86,7 +86,7 @@ export function toInclusiveProviderEndIndex<T>(startIndex: unknown, endIndex: T)
   return Math.max(startIndex, endIndex - 1)
 }
 
-const PROVIDER_RECOVERY_TOKENS = [
+export const PROVIDER_RECOVERY_TOKENS = [
   'rest',
   'recover',
   'recuper',
