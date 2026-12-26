@@ -40,7 +40,7 @@ const llmStatsCommand = new Command('stats')
           DATE("createdAt") as date,
           COUNT(*)::int as count,
           SUM("estimatedCost") as cost,
-          SUM("totalTokens")::int as tokens
+          SUM("totalTokens")::bigint as tokens
         FROM "LlmUsage"
         WHERE "createdAt" > NOW() - INTERVAL '${days} days'
         GROUP BY DATE("createdAt")
