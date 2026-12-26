@@ -582,8 +582,8 @@ function findRawStreamReads(): string[] {
     // Exempt only this exact metadata projection; other reads in the file still fail.
     if (path === 'server/utils/services/deduplicationService.ts') {
       source = source.replace(
-        /select: \{\s*id: true,\s*plannedWorkoutId: true,\s*isDuplicate: true,\s*streams: \{ select: \{ id: true \} \}\s*\}/,
-        'select: { id: true, plannedWorkoutId: true, isDuplicate: true }'
+        /select: \{\s*id: true,\s*plannedWorkoutId: true,\s*manuallyEditedFields: true,\s*isDuplicate: true,\s*streams: \{ select: \{ id: true \} \}\s*\}/,
+        'select: { id: true, plannedWorkoutId: true, manuallyEditedFields: true, isDuplicate: true }'
       )
     }
 

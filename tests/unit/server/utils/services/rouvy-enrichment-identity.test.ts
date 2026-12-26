@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ingestRouvyFitFile } from '../../../../../server/utils/services/rouvyService'
-import { fetchRouvyActivities } from '../../../../../server/utils/rouvy'
+import { fetchRouvyActivities, normalizeRouvyActivity } from '../../../../../server/utils/rouvy'
 import { ingestRouvyTask } from '../../../../../trigger/ingest-rouvy'
 
 const { rows, streams, prismaMock } = vi.hoisted(() => {
@@ -16,7 +16,10 @@ const { rows, streams, prismaMock } = vi.hoisted(() => {
     streams: new Map<string, unknown>(),
     prismaMock: {
       integration: { findUnique: vi.fn(async () => ({ id: 'integration-1' })) },
-      fitFile: { findFirst: vi.fn(async () => null), upsert: vi.fn() },
+      fitFile: {
+        findFirst: vi.fn(async (): Promise<{ id: string } | null> => null),
+        upsert: vi.fn()
+      },
       workout: {
         findUnique: vi.fn(async () => null),
         // The guard for sources of high priority
@@ -54,15 +57,17 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
-    upsert: vi.fn(async (userId: string, source: string, externalId: string, data: any) => {
-      const existing = rows.find(
-        (row) => row.userId === userId && row.source === source && row.externalId === externalId
-      )
-      if (existing) return { record: Object.assign(existing, data), isNew: false }
-      const record = { ...data, id: `workout-${rows.length + 1}`, userId, source, externalId }
-      rows.push(record)
-      return { record, isNew: true }
-    }),
+    upsert: vi.fn(
+      async (userId: string, source: string, externalId: string, data: any, update: any) => {
+        const existing = rows.find(
+          (row) => row.userId === userId && row.source === source && row.externalId === externalId
+        )
+        if (existing) return { record: Object.assign(existing, update), isNew: false }
+        const record = { ...data, id: `workout-${rows.length + 1}`, userId, source, externalId }
+        rows.push(record)
+        return { record, isNew: true }
+      }
+    ),
     update: vi.fn(async (id: string, data: any) =>
       Object.assign(
         rows.find((row) => row.id === id),
@@ -111,6 +116,22 @@ describe('ROUVY FIT enrichment identity', () => {
     rows.length = 0
     streams.clear()
   })
+
+  it.each([null, 0, 72])(
+    'keeps the recorded load unless ROUVY supplies a load (%s)',
+    async (load) => {
+      await sync()
+      Object.assign(rows[0], { tss: 88, trainingLoad: null })
+      prismaMock.fitFile.findFirst.mockResolvedValueOnce({ id: 'file' })
+      vi.mocked(normalizeRouvyActivity).mockReturnValueOnce({
+        externalId: 'rouvy_789',
+        tss: load,
+        trainingLoad: load
+      } as any)
+      await sync()
+      expect(rows[0].tss).toBe(load || 88)
+    }
+  )
 
   it('keeps one workout across sync, enrichment and resync', async () => {
     await sync()

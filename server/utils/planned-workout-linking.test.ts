@@ -41,6 +41,290 @@ describe('planned workout linking', () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
   })
 
+  it.each([
+    ['Swimming', 'Swim'],
+    ['Cycling', 'Ride'],
+    ['Running', 'Run']
+  ])('matches a FIT %s leg with the %s plan on a multisport day', async (type, planType) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(
+      ['Swim', 'Ride', 'Run'].map((sport) => ({ id: sport, type: sport, durationSec: 2400 })) as any
+    )
+    const match = await findMatchingPlannedWorkoutForWorkout({
+      ...workout,
+      type,
+      autoLinkDisabledAt: null
+    })
+    expect(match?.id).toBe(planType)
+  })
+
+  it.each([
+    ['morning', '2026-04-16T22:04:00Z', 3600],
+    ['evening', '2026-04-17T09:00:00Z', 3900]
+  ] as const)(
+    'links the %s ride by local start even when the other duration is closer',
+    async (expected, instant, durationSec) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Asia/Tokyo' } as any)
+      const date = new Date('2026-04-17T00:00:00Z')
+      const plans = [
+        {
+          id: 'evening',
+          date,
+          type: 'Ride',
+          startTime: '18:00',
+          durationSec: 3600,
+          completed: false,
+          completionStatus: 'PENDING'
+        },
+        {
+          id: 'morning',
+          date,
+          type: 'Ride',
+          startTime: '07:00',
+          durationSec: 3900,
+          completed: true,
+          completionStatus: 'COMPLETED'
+        }
+      ]
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        plans.filter(
+          (plan) =>
+            plan.date.getTime() === where.date.getTime() &&
+            (where.completed === undefined || plan.completed === where.completed)
+        )) as any)
+      const ride = {
+        ...workout,
+        autoLinkDisabledAt: null,
+        date: new Date(instant),
+        type: 'Cycling',
+        durationSec
+      }
+      const tx = {
+        workout: {
+          findFirst: vi.fn().mockResolvedValue(ride),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 })
+        },
+        plannedWorkout: {
+          updateMany: vi.fn(async ({ where }: any) => ({
+            count: plans.filter(
+              (plan) => plan.id === where.id && plan.completed === where.completed
+            ).length
+          }))
+        },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+      expect(await linkWorkoutToMatchingPlannedWorkout(ride)).toEqual({
+        linked: true,
+        plannedWorkoutId: expected
+      })
+      if (expected === 'morning') {
+        expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ completedManually: true })
+          })
+        )
+      }
+      expect(tx.workout.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { plannedWorkoutId: expected } })
+      )
+    }
+  )
+
+  const evening = {
+    id: 'evening',
+    date: new Date('2026-04-17T00:00:00Z'),
+    type: 'Ride',
+    startTime: '18:00',
+    durationSec: 3600,
+    completed: true,
+    completionStatus: 'COMPLETED'
+  }
+  const rideAt = (hour: number, durationSec: number) => ({
+    ...workout,
+    autoLinkDisabledAt: null,
+    date: new Date(Date.UTC(2026, 3, 17, hour - 2)),
+    type: 'Ride',
+    durationSec
+  })
+
+  it.each([
+    [8, 900, false],
+    [8, 3600, false],
+    [18, 900, false],
+    [8, 900, true]
+  ] as const)(
+    'keeps the completed session available after a ride at %i lasting %i seconds (open alternative: %s)',
+    async (hour, duration, another) => {
+      const plans = another
+        ? [
+            evening,
+            {
+              ...evening,
+              id: 'open',
+              completed: false,
+              completionStatus: 'PENDING',
+              startTime: '11:00'
+            }
+          ]
+        : [evening]
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(plans as any)
+      const unrelated = await findMatchingPlannedWorkoutForWorkout(rideAt(hour, duration))
+      if (another) expect(unrelated?.id).toBe('open')
+      else expect(unrelated).toBeNull()
+      expect(await findMatchingPlannedWorkoutForWorkout(rideAt(19, 3200))).toMatchObject({
+        id: 'evening'
+      })
+    }
+  )
+
+  describe('open and hand-completed rides on the same day', () => {
+    const plan = (
+      id: string,
+      minutes: number | null,
+      startTime: string | null,
+      completed = false
+    ) => ({
+      ...evening,
+      id,
+      durationSec: minutes === null ? null : minutes * 60,
+      startTime,
+      completed,
+      completionStatus: completed ? 'COMPLETED' : 'PENDING'
+    })
+    const morning = plan('done', 60, '07:00', true)
+    const open = plan('open', 60, '18:00')
+    const match = async (time: string, minutes: number, ...plans: ReturnType<typeof plan>[]) => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(plans as any)
+      const ride = { ...rideAt(7, minutes * 60), date: new Date(`2026-04-17T${time}:00+02:00`) }
+      return (await findMatchingPlannedWorkoutForWorkout(ride))?.id ?? null
+    }
+
+    it('does not impose a duration limit on the open plan', async () => {
+      expect(await match('12:00', 60, plan('done', 30, null, true), plan('open', 90, null))).toBe(
+        'open'
+      )
+    })
+    it('matches an open plan even if neither start is close', async () => {
+      expect(await match('12:00', 60, morning, open)).toBe('open')
+    })
+    it('keeps an open plan without a duration eligible', async () => {
+      expect(await match('12:00', 60, plan('done', 30, null, true), plan('open', null, null))).toBe(
+        'open'
+      )
+    })
+    it('prefers the open plan even when a completed duration is closer', async () => {
+      expect(await match('12:00', 55, plan('done', 60, null, true), plan('open', 90, null))).toBe(
+        'open'
+      )
+    })
+    it('ranks open plans by duration before start time', async () => {
+      expect(
+        await match('07:30', 120, plan('short', 60, '07:00'), plan('long', 120, '17:00'))
+      ).toBe('long')
+    })
+    it('uses start times to break a near tie between open durations', async () => {
+      expect(await match('07:30', 60, open, plan('early', 62, '07:00'))).toBe('early')
+    })
+    it('rejects a short commute when only a completed evening session remains', async () => {
+      expect(await match('08:00', 15, evening)).toBeNull()
+    })
+    it('recognizes the morning recording only when all open plans are over three hours away', async () => {
+      expect(await match('07:05', 60, morning, open)).toBe('done')
+      expect(await match('07:05', 60, morning, open, plan('near', 65, '10:05'))).toBe('near')
+      expect(await match('07:05', 60, morning, open, plan('untimed', 90, null))).toBe('open')
+      expect(await match('07:05', 60, plan('done', 60, null, true), open)).toBe('open')
+    })
+    it('applies the one hour and 30 percent limits inclusively', async () => {
+      expect(await match('08:00', 42, morning, open)).toBe('done')
+      expect(await match('08:01', 60, morning, open)).toBe('open')
+      expect(await match('07:05', 41, morning, open)).toBe('open')
+    })
+  })
+
+  it('uses duration alone when only one plan has a start time', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { ...evening, completed: false },
+      { ...evening, id: 'untimed', startTime: null, durationSec: 4200, completed: false }
+    ] as any)
+    expect(await findMatchingPlannedWorkoutForWorkout(rideAt(17, 3600))).toMatchObject({
+      id: 'evening'
+    })
+  })
+
+  it('prefers an open plan when the differences are only a minute apart', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      evening,
+      { ...evening, id: 'open', durationSec: 3660, completed: false, completionStatus: 'PENDING' }
+    ] as any)
+    expect(await findMatchingPlannedWorkoutForWorkout(rideAt(18, 3600))).toMatchObject({
+      id: 'open'
+    })
+  })
+
+  function matchesWithRecording(where: any, completed: boolean): boolean {
+    if (where.completed !== undefined && where.completed !== completed) return false
+    if (where.completedWorkouts?.none?.isDuplicate === false) return false
+    return !where.OR || where.OR.some((branch: any) => matchesWithRecording(branch, completed))
+  }
+
+  it('links a reopened and rescheduled plan even with an older visible recording', async () => {
+    const plan = { ...evening, completed: false, completionStatus: 'PENDING' }
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      matchesWithRecording(where, false) ? [plan] : []) as any)
+    const ride = rideAt(18, 3600)
+    const tx = {
+      workout: {
+        findFirst: vi.fn().mockResolvedValue(ride),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 })
+      },
+      plannedWorkout: {
+        updateMany: vi.fn(async ({ where }: any) => ({
+          count: matchesWithRecording(where, false) ? 1 : 0
+        }))
+      },
+      planAdherence: { deleteMany: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+    expect(await linkWorkoutToMatchingPlannedWorkout(ride)).toEqual({
+      linked: true,
+      plannedWorkoutId: plan.id
+    })
+    expect(tx.workout.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { plannedWorkoutId: plan.id } })
+    )
+  })
+
+  it('leaves completed plans with visible recordings out even if their status is pending', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      matchesWithRecording(where, true)
+        ? [
+            {
+              id: 'taken',
+              type: 'Run',
+              durationSec: 2602,
+              completed: true,
+              completionStatus: 'PENDING'
+            }
+          ]
+        : []) as any)
+    expect(
+      await findMatchingPlannedWorkoutForWorkout({ ...workout, autoLinkDisabledAt: null })
+    ).toBeNull()
+  })
+
+  it('does not propose a new plan for an activity that already has one', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'other', type: 'Run' }
+    ] as any)
+    expect(
+      await findMatchingPlannedWorkoutForWorkout({
+        ...workout,
+        autoLinkDisabledAt: null,
+        plannedWorkoutId: 'manual'
+      })
+    ).toBeNull()
+  })
+
   it('matches a Strava workout to the planned workout on the athlete local day', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
       {
@@ -62,7 +346,10 @@ describe('planned workout linking', () => {
         where: expect.objectContaining({
           userId: 'user-1',
           date: new Date('2026-04-17T00:00:00.000Z'),
-          completed: false,
+          OR: [
+            { completed: false },
+            { completed: true, completedWorkouts: { none: { isDuplicate: false } } }
+          ],
           completionStatus: { not: 'SKIPPED' }
         })
       })
@@ -97,10 +384,14 @@ describe('planned workout linking', () => {
     const result = await linkWorkoutToMatchingPlannedWorkout(workout as any)
 
     expect(result).toEqual({ linked: true, plannedWorkoutId: 'planned-1' })
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable'
+    })
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'planned-1',
         userId: 'user-1',
+        date: new Date('2026-04-17T00:00:00Z'),
         completed: false,
         completionStatus: { not: 'SKIPPED' }
       },
@@ -113,6 +404,7 @@ describe('planned workout linking', () => {
       where: {
         id: 'workout-1',
         userId: 'user-1',
+        date: workout.date,
         plannedWorkoutId: null,
         autoLinkDisabledAt: null,
         isDuplicate: false
@@ -350,6 +642,93 @@ describe('planned workout linking', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 
+  it.each([
+    'plan moved',
+    'activity moved',
+    'plan taken',
+    'completed plan taken',
+    'activity linked'
+  ])(
+    'leaves both records alone if the match is stale inside the transaction (%s)',
+    async (change) => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { ...runPlan, completed: change === 'completed plan taken' }
+      ] as any)
+      const tomorrow = new Date('2026-04-18T00:00:00Z')
+      const activity = {
+        ...workout,
+        date: change === 'activity moved' ? tomorrow : workout.date,
+        plannedWorkoutId: change === 'activity linked' ? 'chosen' : null
+      }
+      const planDate = change === 'plan moved' ? tomorrow : runPlan.date
+      const tx = {
+        workout: {
+          findFirst: vi.fn(async ({ where }: any) =>
+            where.date && where.date.getTime() !== activity.date.getTime() ? null : activity
+          ),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 })
+        },
+        plannedWorkout: {
+          updateMany: vi.fn(async ({ where }: any) => {
+            const moved = where.date && where.date.getTime() !== planDate.getTime()
+            const taken =
+              (change === 'plan taken' && where.completed === false) ||
+              (change === 'completed plan taken' &&
+                where.completedWorkouts?.none?.isDuplicate === false)
+            return { count: moved || taken ? 0 : 1 }
+          })
+        },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+      const result = await linkWorkoutToMatchingPlannedWorkout({
+        ...workout,
+        autoLinkDisabledAt: null
+      })
+      expect(result).toMatchObject({ linked: false, reason: 'stale_match' })
+      expect(tx.workout.updateMany).not.toHaveBeenCalled()
+      expect(tx.planAdherence.deleteMany).not.toHaveBeenCalled()
+      expect(publishActivityEvent).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([true, false])(
+    'looks for a second free plan once after a simultaneous link (free: %s)',
+    async (free) => {
+      const second = { ...runPlan, id: 'second' }
+      const find = vi
+        .mocked(prisma.plannedWorkout.findMany)
+        .mockResolvedValueOnce([runPlan] as any)
+        .mockResolvedValue([second] as any)
+      const tx = {
+        workout: {
+          findFirst: vi.fn().mockResolvedValue(workout),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 })
+        },
+        plannedWorkout: {
+          updateMany: vi
+            .fn()
+            .mockResolvedValueOnce({ count: 0 })
+            .mockResolvedValue({ count: free ? 1 : 0 })
+        },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+      const result = await linkWorkoutToMatchingPlannedWorkout({
+        ...workout,
+        autoLinkDisabledAt: null
+      })
+      expect(find).toHaveBeenCalledTimes(2)
+      expect(result).toEqual(
+        free
+          ? { linked: true, plannedWorkoutId: 'second' }
+          : { linked: false, reason: 'stale_match', plannedWorkoutId: 'second' }
+      )
+      expect(tx.workout.updateMany).toHaveBeenCalledTimes(free ? 1 : 0)
+      expect(publishActivityEvent).toHaveBeenCalledTimes(free ? 2 : 0)
+    }
+  )
+
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
     const tx = {
@@ -391,7 +770,13 @@ describe('planned workout linking', () => {
     await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
 
     expect(tx.workout.updateMany).toHaveBeenCalledWith({
-      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null, isDuplicate: false },
+      where: {
+        id: 'workout-1',
+        userId: 'user-1',
+        autoLinkDisabledAt: null,
+        isDuplicate: false,
+        NOT: { manuallyEditedFields: { has: 'plannedWorkoutId' } }
+      },
       data: { plannedWorkoutId: 'planned-1' }
     })
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledTimes(count)
@@ -462,10 +847,24 @@ describe('planned workout linking', () => {
 
     await linkWorkoutToPlannedWorkout(
       tx as any,
-      { id: 'workout-1', userId: 'user-1', duplicateOf: null, plannedWorkoutId: null },
+      {
+        id: 'workout-1',
+        userId: 'user-1',
+        duplicateOf: null,
+        plannedWorkoutId: null,
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      },
       'planned-1'
     )
 
+    expect(tx.workout.update).toHaveBeenCalledWith({
+      where: { id: 'workout-1' },
+      data: {
+        plannedWorkoutId: 'planned-1',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      }
+    })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-1' },
       data: { completed: true, completionStatus: 'COMPLETED' }

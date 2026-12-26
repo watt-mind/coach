@@ -137,6 +137,7 @@ export default defineEventHandler(async (event) => {
       assertNotOnFutureDay(plannedWorkout, await getUserTimezone(userId))
       updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
         completed: true,
+        completedManually: true,
         completionStatus: 'COMPLETED'
       })
     }

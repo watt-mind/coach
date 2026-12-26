@@ -6,12 +6,13 @@
 export function getGpxStartTime(
   workoutDate: Date,
   recordsStart?: string | null,
-  isDateCorrected = false
+  manuallyEditedFields?: readonly string[]
 ): Date {
-  // The athlete's own time wins over the recording's, however close the two are.
-  const start = recordsStart && !isDateCorrected ? new Date(recordsStart) : null
-  // Far from the workout's time means that the athlete moved the workout.
-  if (!start || !(Math.abs(start.getTime() - workoutDate.getTime()) <= 60 * 60 * 1000)) {
+  if (manuallyEditedFields?.includes('date')) return workoutDate
+  const start = recordsStart ? new Date(recordsStart) : null
+  if (!start || Number.isNaN(start.getTime())) return workoutDate
+  // Older exports have no edit history. Keep their fallback for moved sessions.
+  if (!manuallyEditedFields && Math.abs(start.getTime() - workoutDate.getTime()) > 60 * 60 * 1000) {
     return workoutDate
   }
   return start
@@ -20,11 +21,12 @@ export function getGpxStartTime(
 export function generateGPX(
   title: string,
   startTime: Date,
-  latlngs: [number, number][],
+  latlngs: Array<[number, number] | null>,
   timeStream: number[],
   altitudes?: number[],
   heartrates?: number[],
-  watts?: number[]
+  watts?: number[],
+  gpsSampleIndices?: number[]
 ): string {
   if (!latlngs || latlngs.length === 0) {
     throw new Error('No GPS data available for GPX export')
@@ -57,14 +59,15 @@ export function generateGPX(
       continue
     }
 
-    const elapsedSec = timeStream?.[i]
+    const sample = gpsSampleIndices?.[i] ?? i
+    const elapsedSec = timeStream?.[sample]
     const hasTime = typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
-    const ele = altitudes?.[i]
+    const ele = altitudes?.[sample]
     const hasEle = typeof ele === 'number' && Number.isFinite(ele)
-    const hr = heartrates?.[i]
+    const hr = heartrates?.[sample]
     // Streams hold 0 where the sensor gave nothing.
     const hasHr = typeof hr === 'number' && Number.isFinite(hr) && hr > 0
-    const power = watts?.[i]
+    const power = watts?.[sample]
     const hasPower = typeof power === 'number' && Number.isFinite(power)
 
     gpx += `

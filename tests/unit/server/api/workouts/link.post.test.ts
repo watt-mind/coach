@@ -136,7 +136,11 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(tx.workout.update).toHaveBeenCalledWith({
       where: { id: 'workout-1' },
-      data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
+      data: {
+        plannedWorkoutId: 'planned-new',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['plannedWorkoutId']
+      }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-new' },
@@ -193,7 +197,11 @@ describe('POST /api/workouts/[id]/link', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
     expect(tx.workout.update).toHaveBeenCalledWith({
       where: { id: 'workout-1' },
-      data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
+      data: {
+        plannedWorkoutId: 'planned-new',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['plannedWorkoutId']
+      }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-new' },
@@ -455,7 +463,11 @@ describe('POST /api/workouts/[id]/link', () => {
       })
       expect(tx.workout.update).toHaveBeenCalledWith({
         where: { id: 'workout-1' },
-        data: { plannedWorkoutId: 'planned-new', autoLinkDisabledAt: null }
+        data: {
+          plannedWorkoutId: 'planned-new',
+          autoLinkDisabledAt: null,
+          manuallyEditedFields: ['plannedWorkoutId']
+        }
       })
     }
   )

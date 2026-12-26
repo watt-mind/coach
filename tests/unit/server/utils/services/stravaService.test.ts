@@ -173,6 +173,21 @@ describe('Strava activity deletion duplicate promotion', () => {
     expect(row('survivor')).toMatchObject({ duplicateOf: null, plannedWorkoutId: 'plan' })
   })
 
+  it.each([null, 'plan'])(
+    'keeps a manual link when the promoted copy had plan %s',
+    async (prior) => {
+      row('primary').manuallyEditedFields = ['plannedWorkoutId', 'description']
+      state.rows.push(
+        copy('survivor', { plannedWorkoutId: prior, manuallyEditedFields: ['title'] })
+      )
+      await remove()
+      expect(row('survivor')).toMatchObject({
+        plannedWorkoutId: 'plan',
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      })
+    }
+  )
+
   it('uses hydrated stream completeness to choose the best survivor and relinks siblings', async () => {
     state.rows.push(copy('metrics', { averageWatts: 200 }), copy('stream'), copy('sibling'))
     state.streams.add('stream')
@@ -187,6 +202,16 @@ describe('Strava activity deletion duplicate promotion', () => {
     state.rows.push(copy('plain'), copy('strength', { exercises: [{ id: 'exercise' }] }))
     await remove()
     expect(row('strength').isDuplicate).toBe(false)
+  })
+
+  it('promotes the visible manual choice ahead of an old link on the hidden copy', async () => {
+    row('primary').manuallyEditedFields = ['plannedWorkoutId', 'description']
+    state.rows.push(copy('survivor', { plannedWorkoutId: 'old', manuallyEditedFields: ['title'] }))
+    await remove()
+    expect(row('survivor')).toMatchObject({
+      plannedWorkoutId: 'plan',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
   })
 
   it('preserves an existing survivor planned link', async () => {
@@ -448,6 +473,32 @@ describe('runIngestStrava summary change detection', () => {
       endDate: '2026-07-02T00:00:00Z'
     })
     expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'average_watts',
+    'weighted_average_watts',
+    'max_watts',
+    'average_heartrate',
+    'max_heartrate',
+    'trainer'
+  ])('fetches once for changed %s even when detail differs from the list', async (field) => {
+    const trainer = field === 'trainer'
+    const summary = { ...baseSummary, [field]: trainer ? true : 150.1 }
+    const original = { ...baseSummary, [field]: trainer ? false : 130 }
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce({ ...existingWorkout, rawJson: original })
+    strava.fetchStravaActivities.mockResolvedValueOnce([summary])
+    strava.fetchStravaActivityDetails.mockResolvedValueOnce(original)
+    const window = { userId: 'user-1', startDate: '2026-07-01', endDate: '2026-07-02' }
+    await runIngestStrava(window)
+    const stored = workoutRepoMock.upsert.mock.calls[0]![4]
+    expect(stored.rawJson[field]).toBe(trainer ? false : 130)
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce({ ...stored, title: 'Edited' })
+    strava.fetchStravaActivities.mockResolvedValueOnce([
+      { ...summary, [field]: trainer ? true : 150.4 }
+    ])
+    await runIngestStrava(window)
+    expect(strava.fetchStravaActivityDetails).toHaveBeenCalledTimes(1)
   })
 
   it('fetches details and updates when an unedited Strava summary field changed', async () => {

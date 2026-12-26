@@ -1,4 +1,5 @@
 import { athleteEditedFields, sleepSource, SAME_NIGHT_TOLERANCE_SECS } from './wellness-edits'
+import { sleepQualityPercent } from '../../shared/sleep-quality'
 import { readinessOutOf } from '../../shared/readiness'
 
 export function ownedWhoopSleep(wellness: Record<string, any>) {
@@ -305,7 +306,7 @@ export function evaluateFitbitRecoveryAlert(
 
   const currentHrv = toFiniteNumber(input.hrv)
   const sleepHours = toFiniteNumber(input.sleepHours)
-  const sleepQuality = toFiniteNumber(input.sleepQuality)
+  const sleepQuality = sleepQualityPercent(toFiniteNumber(input.sleepQuality))
   const sleepScore = toFiniteNumber(input.sleepScore)
   const atl = toFiniteNumber(input.atl)
 

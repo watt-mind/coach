@@ -143,6 +143,29 @@ describe('GET /api/calendar threshold milestones', () => {
     vi.mocked(prisma.personalBest.findMany).mockResolvedValue([] as any)
   })
 
+  it.each([
+    [83, 9, 83],
+    [0, 9, 0],
+    [null, 9, 90],
+    [null, 10, 100],
+    [null, 93, 93],
+    [null, null, 76]
+  ])(
+    'returns a calendar percentage for score %s and quality %s',
+    async (sleepScore, sleepQuality, expected) => {
+      const date = new Date('2026-03-12')
+      vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+      vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([{ date, sleepScore: 76 }] as any)
+      vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+        { date, sleepQuality, sleepScore }
+      ] as any)
+      const result = await (
+        await getHandler()
+      )({ query: { startDate: '2026-03-12', endDate: '2026-03-12' } } as any)
+      expect(result.wellnessByDate['2026-03-12'].sleepScore).toBe(expected)
+    }
+  )
+
   it.each([{}, { includeNutrition: 'true' }])(
     'returns nutrition for the default and enabled query %j',
     async (query) => {

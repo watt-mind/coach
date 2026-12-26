@@ -183,6 +183,21 @@ describe('ConnectedApps Intervals.icu connection (CW-1195)', () => {
   })
 })
 
+it('explains a partial Garmin sync on the connected app', async () => {
+  const wrapper = await mountSuspended(ConnectedApps, {
+    props: {
+      ...BASE_PROPS,
+      garminConnected: true,
+      garminErrorMessage: 'Garmin shared only some of the requested data.'
+    },
+    global: {
+      mocks: { $t: ({ key }: { key: string }) => key },
+      stubs: { ...STUBS, UAlert: { props: ['description'], template: '<p>{{ description }}</p>' } }
+    }
+  })
+  expect(wrapper.text()).toContain('garmin_partial_sync')
+})
+
 describe('ConnectedApps while acting as an athlete (CW-1250)', () => {
   afterEach(() => {
     useCoachingStore().actingAsUserId = null

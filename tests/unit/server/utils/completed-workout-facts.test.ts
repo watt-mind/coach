@@ -65,6 +65,6 @@ describe('GPX export of a FIT recording', () => {
 
   it('starts at the time the athlete corrected, even within the hour (CW-1441)', () => {
     const corrected = new Date('2026-06-01T08:30:00.000Z')
-    expect(getGpxStartTime(corrected, '2026-06-01T08:00:10.000Z', true)).toBe(corrected)
+    expect(getGpxStartTime(corrected, '2026-06-01T08:00:10.000Z', ['date'])).toBe(corrected)
   })
 })

@@ -521,6 +521,7 @@ export async function dispatchTaskAndWait<T = unknown>(
       options?.retry?.maxAttempts || definition?.retry?.maxAttempts || DEFAULT_REDIS_ATTEMPTS
     )
     const parentExecution = getCurrentTaskExecution()
+    let attemptPayload = payload
     for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
       let attemptSignal: AbortSignal | undefined
       try {
@@ -529,7 +530,10 @@ export async function dispatchTaskAndWait<T = unknown>(
           definition?.maxDuration ?? 0,
           (signal) => {
             attemptSignal = signal
-            return executeRegisteredTask(taskIdentifier, payload, {
+            return executeRegisteredTask(taskIdentifier, attemptPayload, {
+              updateRetryPayload: async (next) => {
+                attemptPayload = next
+              },
               runId: formatTaskRunId(driver, randomUUID()),
               signal,
               attemptNumber,

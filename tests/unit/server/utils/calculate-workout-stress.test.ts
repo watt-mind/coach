@@ -159,6 +159,17 @@ describe('calculate-workout-stress', () => {
     })
   })
 
+  it.each([
+    { source: 'rouvy', trainingLoad: 36 },
+    { source: 'intervals', rawJson: { tss: 36 } },
+    { source: 'intervals', manuallyEditedFields: ['tss'] }
+  ])('keeps a confirmed score equal to a previous estimate (%o)', async (confirmed) => {
+    add('x', '2026-03-10', 36, { tssEstimate: 36, durationSec: 3600, type: 'Ride', ...confirmed })
+    await calculateWorkoutStress('x', 'user-1')
+    expect(userRepository.findFtpForDate).not.toHaveBeenCalled()
+    expect(db.workouts[0]).toMatchObject({ tss: 36, ...afterDays({ ctl: 0, atl: 0 }, [36]) })
+  })
+
   it('reads a workout again that changed while its load was worked out (CW-1423)', async () => {
     const watts = Array(3600).fill(200)
     vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValueOnce({ watts } as any)

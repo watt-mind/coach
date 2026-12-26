@@ -523,10 +523,8 @@
     return mergeColoredSegments(segments as { points: [number, number][]; color: string }[])
   })
 
-  const startPoint = computed(() => (latLngs.value.length > 0 ? latLngs.value[0] : null))
-  const endPoint = computed(() =>
-    latLngs.value.length > 0 ? latLngs.value[latLngs.value.length - 1] : null
-  )
+  const startPoint = computed(() => baseRoutePoints.value[0] ?? null)
+  const endPoint = computed(() => baseRoutePoints.value.at(-1) ?? null)
 
   const highlightPoint = computed(() => {
     if (props.highlightIndex === null || props.highlightIndex === undefined) return null

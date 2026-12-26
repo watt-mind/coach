@@ -97,7 +97,7 @@ export async function processWahooWebhookEvent(payload: any) {
     }
 
     const normalized = normalizeWahooWorkout(wahooWorkout, integration.userId)
-    await restoreWahooIdentity(integration.userId, normalized.externalId)
+    const stored = await restoreWahooIdentity(integration.userId, normalized.externalId)
 
     const existing = await prisma.workout.findUnique({
       where: {
@@ -110,7 +110,11 @@ export async function processWahooWebhookEvent(payload: any) {
       select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
     })
 
-    const update = await buildWahooSummaryUpdate(integration.userId, normalized)
+    const update = await buildWahooSummaryUpdate(
+      integration.userId,
+      normalized,
+      Boolean(stored?.fitFile)
+    )
 
     await refreshFuelingAfterImport(integration.userId, 'WahooWebhook', async () => {
       const workout = await prisma.workout.upsert({

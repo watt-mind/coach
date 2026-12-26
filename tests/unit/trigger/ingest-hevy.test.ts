@@ -112,6 +112,30 @@ describe('ingest-hevy', () => {
     expect(mocks.fetchHevyWorkouts).toHaveBeenCalledTimes(1)
   })
 
+  it('retains shared superset ids including zero and leaves standalone exercises ungrouped', async () => {
+    const workout = makeWorkout(1)
+    const exercise = workout.exercises[0]!
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({
+      page_count: 1,
+      workouts: [
+        {
+          ...workout,
+          exercises: [
+            { ...exercise, superset_id: 0 },
+            { ...exercise, index: 1, superset_id: 0 },
+            { ...exercise, index: 2 }
+          ]
+        }
+      ]
+    })
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+    expect(mocks.workoutExerciseCreate.mock.calls.map(([args]) => args.data.supersetId)).toEqual([
+      '0',
+      '0',
+      null
+    ])
+  })
+
   it('maps Hevy v1 set.type values (warmup, dropset, failure) and upserts exercises safely', async () => {
     mocks.fetchHevyWorkouts.mockResolvedValueOnce({
       page_count: 1,

@@ -721,7 +721,10 @@ describe('deduplicationService.findProposedLink', () => {
       where: {
         userId: 'user-1',
         date: new Date('2026-03-29T00:00:00Z'),
-        completed: false,
+        OR: [
+          { completed: false },
+          { completed: true, completedWorkouts: { none: { isDuplicate: false } } }
+        ],
         completionStatus: { not: 'SKIPPED' }
       },
       select: {
@@ -729,6 +732,7 @@ describe('deduplicationService.findProposedLink', () => {
         title: true,
         type: true,
         durationSec: true,
+        startTime: true,
         date: true,
         completed: true,
         completionStatus: true
@@ -1023,20 +1027,27 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
 })
 
 describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidden', () => {
-  const run = async (planOfCopy: string | null, linkedVisible: number) => {
+  const run = async (planOfCopy: string | null, linkedVisible: number, manual = false) => {
     const { tx, workoutUpdate } = installTransactionDouble({ liveWorkoutIds: ['best', 'copy'] })
     const updateMany = vi.fn(async (_args: any) => ({ count: linkedVisible }))
     Object.assign(tx.workout, { updateMany, count: vi.fn(async () => linkedVisible) })
     Object.assign(tx, { $queryRaw: vi.fn(async () => []) })
     tx.workout.findUnique.mockImplementation(async ({ where }) =>
       where.id === 'visible'
-        ? { isDuplicate: false, duplicateOf: null }
+        ? { isDuplicate: false, duplicateOf: null, manuallyEditedFields: ['title'] }
         : { isDuplicate: true, duplicateOf: 'visible' }
     )
     vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
       where.autoLinkDisabledAt
         ? []
-        : [{ id: 'copy', plannedWorkoutId: planOfCopy, streams: null }]) as any)
+        : [
+            {
+              id: 'copy',
+              plannedWorkoutId: planOfCopy,
+              manuallyEditedFields: manual ? ['plannedWorkoutId'] : [],
+              streams: null
+            }
+          ]) as any)
     const match = vi
       .spyOn(deduplicationService, 'findProposedLink')
       .mockResolvedValue({ id: 'matching' })
@@ -1053,6 +1064,14 @@ describe('deduplicationService.mergeDuplicateGroup with a winner that stays hidd
   it('completes no matching plan', async () => {
     const { tx } = await run(null, 0)
     expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('moves a manual plan choice through a hidden winner to the visible workout', async () => {
+    const { updateMany } = await run('plan', 1, true)
+    expect(updateMany.mock.calls[0]![0].data).toEqual({
+      plannedWorkoutId: 'plan',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
   })
 
   it('leaves the plan of a copy to the visible workout', async () => {
@@ -2326,6 +2345,40 @@ describe('deduplicationService.mergeDuplicateGroup after an unlink', () => {
       where: { id: 'duplicate-1' },
       data: { isDuplicate: true, duplicateOf: 'best-1', autoLinkDisabledAt: unlinkedAt }
     })
+  })
+
+  it('moves the manual plan marker together with other edits when a copy becomes primary', async () => {
+    const double = installTransactionDouble({ liveWorkoutIds: ['best-1', 'duplicate-1'] })
+    const donor = {
+      id: 'duplicate-1',
+      plannedWorkoutId: 'planned-1',
+      manuallyEditedFields: ['plannedWorkoutId', 'tss'],
+      tss: 65,
+      trainingLoad: 65,
+      streams: null
+    }
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where, select }: any) =>
+      where.autoLinkDisabledAt
+        ? []
+        : [
+            {
+              ...donor,
+              manuallyEditedFields: select.manuallyEditedFields
+                ? donor.manuallyEditedFields
+                : undefined
+            }
+          ]) as any)
+    const group = buildGroup('best-1', 'duplicate-1', donor)
+    Object.assign(group.workouts[0]!, { plannedWorkoutId: null, manuallyEditedFields: ['title'] })
+    await deduplicationService.mergeDuplicateGroup(group)
+    const [{ data }] = double.workoutUpdate.mock.calls[0] as any
+    expect(data.plannedWorkoutId).toBe('planned-1')
+    expect(data.manuallyEditedFields.sort()).toEqual([
+      'plannedWorkoutId',
+      'title',
+      'trainingLoad',
+      'tss'
+    ])
   })
 
   it('keeps a manual link of a copy and lifts the unlink of the winner', async () => {

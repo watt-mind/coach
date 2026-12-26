@@ -1,4 +1,4 @@
-import { getUserLocalDate } from './date'
+import { getStartOfDaysAgoUTC, getUserLocalDate } from './date'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -14,6 +14,14 @@ export const FIRST_IMPORT_DAYS: Record<string, number> = {
   rouvy: 30,
   hevy: 90,
   liftosaur: 90
+}
+
+export function getFirstImportStart(provider: string, days: number, timezone: string): Date {
+  // Date-only APIs consume a calendar key. Instant APIs need the offset on the first day.
+  if (['intervals', 'oura', 'yazio', 'ultrahuman'].includes(provider)) {
+    return new Date(getUserLocalDate(timezone).getTime() - days * DAY_MS)
+  }
+  return getStartOfDaysAgoUTC(timezone, days)
 }
 
 /**
@@ -41,7 +49,7 @@ export function getSyncStart(
       : !integration.lastSyncAt
   if (!pending) return requested
 
-  const firstImportStart = new Date(getUserLocalDate(timezone).getTime() - days * DAY_MS)
+  const firstImportStart = getFirstImportStart(integration.provider, days, timezone)
   return firstImportStart < requested ? firstImportStart : requested
 }
 

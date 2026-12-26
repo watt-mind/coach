@@ -91,15 +91,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const defaultSettings =
-    allSportSettings.find((setting: any) => setting.isDefault) ||
-    (await sportSettingsRepository.getDefault(userId))
-
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
   const displaySettings =
-    (sport && findSportProfile<any>(allSportSettings, sport)) || defaultSettings
+    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
   const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
   // 2. Initialize buckets

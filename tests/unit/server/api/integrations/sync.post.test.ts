@@ -28,7 +28,8 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getUserLocalDate: vi.fn(() => new Date('2026-03-10T00:00:00.000Z'))
 }))

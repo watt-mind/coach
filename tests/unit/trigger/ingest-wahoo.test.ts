@@ -158,6 +158,11 @@ describe('Wahoo FIT ownership', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(normalizeWahooWorkout).mockReturnValue({ externalId: '42' } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({
+      isNew: true,
+      record: { id: 'summary-b' }
+    } as any)
     files = [{ ...foreignFile, fileData: Buffer.from(bytes) }]
     vi.mocked(prisma.integration.findUnique).mockResolvedValue({
       id: 'integration-b',
@@ -209,6 +214,24 @@ describe('Wahoo FIT ownership', () => {
     )
   }
 
+  it('includes workouts started during webhook deduplication and preserves explicit ends', async () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T00:01:00Z') })
+    try {
+      const startDate = '2025-12-25T23:59:00Z'
+      const result = await (ingestWahooTask as any).run({ userId: payload.userId, startDate })
+      expect(result.endDate).toBe('2026-01-01T00:01:00.000Z')
+      expect(result.counts.workouts).toBe(1)
+      const bounded = await (ingestWahooTask as any).run({
+        ...payload,
+        startDate,
+        endDate: '2025-12-31T23:59:00Z'
+      })
+      expect(bounded.counts.workouts).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('creates B’s own file for identical bytes without changing A’s linked file', async () => {
     const result = await (ingestWahooTask as any).run(payload)
 
@@ -226,7 +249,25 @@ describe('Wahoo FIT ownership', () => {
     ])
     expect(prisma.fitFile.update).not.toHaveBeenCalled()
     expectDispatch()
-    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(workoutRepository.upsert).toHaveBeenCalledExactlyOnceWith(
+      'user-b',
+      'wahoo',
+      '42',
+      { externalId: '42' },
+      { externalId: '42' }
+    )
+    expect(workoutRepository.upsert).toHaveBeenCalledBefore(vi.mocked(dispatchTask))
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('summary-b', 'user-b')
+  })
+
+  it('counts no additional workout when enriching an existing summary or first leg', async () => {
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({
+      isNew: false,
+      record: { id: 'w' }
+    } as any)
+    const result = await (ingestWahooTask as any).run(payload)
+    expect(result.counts).toEqual({ workouts: 0, fitFiles: 1 })
+    expectDispatch()
   })
 
   it('reuses B’s file on retry even when A’s matching hash appears first', async () => {
@@ -268,6 +309,52 @@ describe('Wahoo FIT ownership', () => {
     ] as any)
     await (ingestWahooTask as any).run(payload)
     expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
+  })
+
+  it('leaves measurements from a linked file intact when the summary is repeated', async () => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      id: 'summary-b',
+      fitFile: { id: 'file-b' }
+    } as any)
+    vi.mocked(normalizeWahooWorkout).mockReturnValueOnce({
+      externalId: '42',
+      title: 'Ride',
+      durationSec: 3600,
+      distanceMeters: 30000,
+      averageWatts: 180,
+      normalizedPower: 190
+    } as any)
+    await (ingestWahooTask as any).run(payload)
+    const update = vi.mocked(workoutRepository.upsert).mock.calls[0]![4]
+    expect({
+      ...{ durationSec: 3500, distanceMeters: 29900, averageWatts: 200, normalizedPower: 210 },
+      ...update
+    }).toEqual({
+      externalId: '42',
+      title: 'Ride',
+      durationSec: 3500,
+      distanceMeters: 29900,
+      averageWatts: 200,
+      normalizedPower: 210
+    })
+  })
+
+  it('does not reapply whole-race totals or a transition start to the first leg', async () => {
+    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'leg2' } as any)
+    vi.mocked(normalizeWahooWorkout).mockReturnValueOnce({
+      externalId: '42',
+      date: new Date(workout.starts),
+      title: 'Race',
+      durationSec: 3600,
+      tss: 80,
+      calories: 500,
+      type: 'Other'
+    } as any)
+    await (ingestWahooTask as any).run(payload)
+    expect(vi.mocked(workoutRepository.upsert).mock.calls[0]![4]).toEqual({
+      externalId: '42',
+      title: 'Race'
+    })
   })
 
   it('drops nulls and an unknown sport from a summary update', async () => {

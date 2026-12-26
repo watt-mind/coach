@@ -1,7 +1,24 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
+import { transferredPlanEdits } from './workout-edits'
+
+type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> &
+  Partial<Pick<Workout, 'autoLinkDisabledAt'>>
+
+export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
+  // The own link of a copy does not count once the athlete unlinked the activity.
+  const survivorPlanId = survivor.autoLinkDisabledAt ? null : survivor.plannedWorkoutId
+  const manualPlan = (copy: PlanLink, planId: string | null) =>
+    copy.manuallyEditedFields?.includes('plannedWorkoutId') ? planId : null
+  const manualId =
+    manualPlan(previous, previous.plannedWorkoutId) ?? manualPlan(survivor, survivorPlanId)
+  return {
+    plannedWorkoutId: manualId ?? survivorPlanId ?? previous.plannedWorkoutId,
+    ...transferredPlanEdits(survivor.manuallyEditedFields, Boolean(manualId))
+  }
+}
 
 /**
  * Before a visible workout is deleted, make its most complete copy visible in its place and link
@@ -13,12 +30,11 @@ import { deduplicationService, findStoredPrimary } from './services/deduplicatio
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
-  workout: {
+  workout: PlanLink & {
     id: string
     userId: string
     date: Date
     isDuplicate: boolean
-    plannedWorkoutId: string | null
   },
   onPromoted?: (workoutId: string) => void
 ): Promise<Date | null> {
@@ -46,18 +62,16 @@ export async function promoteBestDuplicate(
   const survivor = ranked[0]
   if (!survivor) return workout.isDuplicate ? null : workout.date
 
-  // The own link of a copy does not count once the athlete unlinked the activity.
-  const plannedWorkoutId =
-    (!survivor.autoLinkDisabledAt && survivor.plannedWorkoutId) || workout.plannedWorkoutId
+  const link = promotedPlan(survivor, workout)
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {
       isDuplicate: false,
       duplicateOf: null,
-      plannedWorkoutId
+      ...link
     }
   })
-  await completeLinkedPlan(tx, plannedWorkoutId)
+  await completeLinkedPlan(tx, link.plannedWorkoutId)
   await tx.workout.updateMany({
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }
