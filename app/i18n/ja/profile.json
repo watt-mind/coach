@@ -843,5 +843,6 @@
   "trophy_marathon": "マラソン",
   "basic_error_range": "{min}～{max}の範囲で入力してください。",
   "basic_error_name": "名前を入力してください。",
-  "basic_error_dob": "過去の生年月日を入力してください。"
+  "basic_error_dob": "この生年月日は正しくないようです。年を確認してください。",
+  "sports_error_values": "正しくない値があります。印の付いた項目を修正してください。"
 }

@@ -843,5 +843,6 @@
   "trophy_marathon": "Maraton",
   "basic_error_range": "Adj meg egy értéket {min} és {max} között.",
   "basic_error_name": "Add meg a neved.",
-  "basic_error_dob": "Adj meg egy múltbeli születési dátumot."
+  "basic_error_dob": "Ez a születési dátum nem lehet helyes. Ellenőrizd az évet.",
+  "sports_error_values": "Néhány érték nem lehet helyes. Javítsd a megjelölt mezőket."
 }

@@ -1,4 +1,5 @@
 import type { RangedField } from '../../shared/body-ranges'
+import type { SportSettingField } from '../../shared/sport-setting-ranges'
 
 /** For the athlete, when a value they entered is outside `BODY_RANGES`. */
 export const BODY_RANGE_ERRORS = {
@@ -6,7 +7,25 @@ export const BODY_RANGE_ERRORS = {
   height: 'Height must be between 90 and 250 cm (3 ft and 8 ft 2 in).',
   bodyFat: 'Body fat must be between 0 and 80%.',
   measurement: 'This value cannot be right for this measurement. Check the number.',
-  dob: 'Enter a date of birth in the past.'
+  dob: 'This date of birth cannot be right. Check the year.'
+}
+
+const FTP = 'FTP must be between 20 and 700 W.'
+const WARMUP = 'Warm-up and cool-down must be between 0 and 600 minutes.'
+
+/** The same for `SPORT_SETTING_RANGES`. */
+export const SPORT_SETTING_ERRORS: Record<SportSettingField, string> = {
+  ftp: FTP,
+  eFtp: FTP,
+  indoorFtp: FTP,
+  wPrime: "W' must be between 500 and 100000 J.",
+  pMax: 'Pmax must be between 50 and 3500 W.',
+  powerSpikeThreshold: 'Power spikes must be between 1 and 1000%.',
+  lthr: 'Threshold heart rate must be between 50 and 230 bpm.',
+  maxHr: 'Maximum heart rate must be between 60 and 250 bpm.',
+  restingHr: 'Resting heart rate must be between 20 and 200 bpm.',
+  warmupTime: WARMUP,
+  cooldownTime: WARMUP
 }
 
 export function impossibleWellnessError(fields: RangedField[]) {

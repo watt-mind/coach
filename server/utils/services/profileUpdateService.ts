@@ -6,10 +6,26 @@ import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
-import { BODY_RANGE_ERRORS } from '../body-range-errors'
+import { impossibleSportSettings } from '../../../shared/sport-setting-ranges'
+import { BODY_RANGE_ERRORS, SPORT_SETTING_ERRORS } from '../body-range-errors'
 
 /** A value that must not be saved; the message is for the athlete. */
 export class ProfileInputError extends Error {}
+
+/** Refuses thresholds that cannot be right; `stored` are the athlete's sport profiles. */
+export function assertPossibleSportSettings(settings: any[], stored: any[]) {
+  for (const setting of settings) {
+    const before = stored.find((other) =>
+      setting.id
+        ? other.id === setting.id
+        : setting.externalId &&
+          other.externalId === setting.externalId &&
+          other.source === setting.source
+    )
+    const [field] = impossibleSportSettings(setting, before)
+    if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+  }
+}
 
 type ProfileUpdate = {
   /** Kilograms, whatever unit the athlete prefers. */
@@ -39,7 +55,11 @@ export const profileUpdateService = {
         name: true,
         weight: true,
         height: true,
-        dob: true
+        dob: true,
+        ftp: true,
+        maxHr: true,
+        lthr: true,
+        restingHr: true
       }
     })
 
@@ -62,6 +82,9 @@ export const profileUpdateService = {
     if (heightChanged && isOutOfRange('height', fields.height)) {
       throw new ProfileInputError(BODY_RANGE_ERRORS.height)
     }
+
+    const [threshold] = impossibleSportSettings({ ftp, maxHr, lthr, restingHr }, currentUser)
+    if (threshold) throw new ProfileInputError(SPORT_SETTING_ERRORS[threshold])
 
     if (typeof fields.dob === 'string' && fields.dob) {
       const birthDate = fields.dob.slice(0, 10)
@@ -108,6 +131,7 @@ export const profileUpdateService = {
   /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */
   async updateSportSettings(userId: string, settings: any[]) {
     const stored = await sportSettingsRepository.getByUserId(userId)
+    assertPossibleSportSettings(settings, stored)
     const updated = await sportSettingsRepository.upsertSettings(userId, settings)
     await athleteMetricsService.applySportThresholdChanges(userId, stored, settings)
     return updated

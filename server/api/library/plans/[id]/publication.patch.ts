@@ -10,6 +10,10 @@ import {
   planPublicationSchema,
   validatePublicationState
 } from '../../../../utils/public-plans'
+import {
+  isUnchangedLegacyPublication,
+  isUnusablePlanSlug
+} from '../../../../../shared/public-plans'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -45,6 +49,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Plan not found.' })
   }
 
+  // The saved address comes back with every save of the form.
+  const typedSlug = body.slug === existingPlan.slug ? null : body.slug
+  if (isUnusablePlanSlug(typedSlug)) {
+    throw createError({
+      statusCode: 400,
+      message: 'This page address is not valid. Use letters from a to z, numbers and hyphens.'
+    })
+  }
+
   const visibility = body.visibility ?? existingPlan.visibility
   const teamId = body.teamId === undefined ? existingPlan.teamId : body.teamId
 
@@ -72,7 +85,7 @@ export default defineEventHandler(async (event) => {
   // it from its name once it is published. Many plans have the same name, so that slug must not
   // fail when it is taken; only one the author typed can.
   const nameSlug = normalizePublicPlanSlug(existingPlan.name) ?? 'training-plan'
-  const sentSlug = normalizePublicPlanSlug(body.slug)
+  const sentSlug = normalizePublicPlanSlug(typedSlug)
   const isDerivedSlug = !existingPlan.slug && (!sentSlug || sentSlug === nameSlug)
   const findDerivedSlug = async () => {
     // Shortened, so that it also finds long slugs that gave way to a number.
@@ -90,12 +103,7 @@ export default defineEventHandler(async (event) => {
   else if (visibility !== 'PRIVATE') slug = await findDerivedSlug()
 
   const accessState = body.accessState ?? existingPlan.accessState
-  // Plans from before this rule can be public with private access; their texts stay editable.
-  const isLegacyState =
-    visibility === 'PUBLIC' &&
-    accessState === 'PRIVATE' &&
-    visibility === existingPlan.visibility &&
-    accessState === existingPlan.accessState
+  const isLegacyState = isUnchangedLegacyPublication({ visibility, accessState }, existingPlan)
   validatePublicationState({
     visibility: isLegacyState ? 'PRIVATE' : visibility,
     accessState,

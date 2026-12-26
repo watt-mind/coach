@@ -843,5 +843,6 @@
   "trophy_marathon": "马拉松",
   "basic_error_range": "请输入 {min} 到 {max} 之间的数值。",
   "basic_error_name": "请填写姓名。",
-  "basic_error_dob": "请输入过去的出生日期。"
+  "basic_error_dob": "此出生日期不可能正确，请检查年份。",
+  "sports_error_values": "部分数值不可能正确，请修改标出的字段。"
 }

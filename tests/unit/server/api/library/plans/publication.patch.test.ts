@@ -158,6 +158,28 @@ describe('plan publication team authorization', () => {
     await handler({ visibility: 'PUBLIC', teamId: null })
     expect(writtenSlug()).toBeUndefined()
   })
+  it('leaves a custom slug alone when the form sends it back', async () => {
+    plan.slug = 'My_Custom-Slug'
+    await handler({ ...metadata, visibility: 'PUBLIC', slug: 'My_Custom-Slug' })
+    expect(writtenSlug()).toBeUndefined()
+  })
+  it('refuses a slug with nothing usable in it', async () => {
+    await expect(handler({ visibility: 'PUBLIC', slug: '???' })).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining('address is not valid')
+    })
+    noWrites()
+  })
+  it('names everything that is missing at once', async () => {
+    Object.assign(plan, { publicDescription: null, primarySport: null, skillLevel: null })
+    await expect(
+      handler({ visibility: 'PUBLIC', accessState: 'RESTRICTED', sampleWeekIds: [] })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      data: { missing: ['primarySport', 'skillLevel', 'publicDescription', 'sampleWeekIds'] }
+    })
+    noWrites()
+  })
   it('normalizes a slug that is sent', async () => {
     await handler({ visibility: 'PUBLIC', slug: 'New Link' })
     expect(writtenSlug()).toBe('new-link')

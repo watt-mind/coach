@@ -843,5 +843,6 @@
   "trophy_marathon": "Maratona",
   "basic_error_range": "Inserisci un valore compreso tra {min} e {max}.",
   "basic_error_name": "Inserisci il tuo nome.",
-  "basic_error_dob": "Inserisci una data di nascita nel passato."
+  "basic_error_dob": "Questa data di nascita non può essere corretta. Controlla l'anno.",
+  "sports_error_values": "Alcuni valori non possono essere corretti. Correggi i campi segnalati."
 }

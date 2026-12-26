@@ -56,6 +56,29 @@ describe('usePlanArchitect Composable', () => {
       body: expect.objectContaining({ teamId: 'team-42' })
     })
   })
+  it('saves the plan but opens the details when publishing misses fields', async () => {
+    const { draftPlan, savePlan, isPlanEditorOpen, showPublicationErrors, hasUnsavedChanges } =
+      usePlanArchitect('plan-123')
+    Object.assign(draftPlan.value, { visibility: 'PUBLIC', accessState: 'FREE' })
+    await savePlan()
+
+    const urls = vi.mocked(globalThis.$fetch).mock.calls.map(([url]) => url)
+    expect(urls).toContain('/api/library/plans/plan-123/architect')
+    expect(urls).not.toContain('/api/library/plans/plan-123/publication')
+    expect([isPlanEditorOpen.value, showPublicationErrors.value]).toEqual([true, true])
+    expect(hasUnsavedChanges.value).toBe(true)
+  })
+  it('keeps the details open while the address cannot be used', () => {
+    const { draftPlan, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
+    isPlanEditorOpen.value = true
+    draftPlan.value.slug = '???'
+    applyPlanDetails()
+    expect(isPlanEditorOpen.value).toBe(true)
+
+    draftPlan.value.slug = 'base'
+    applyPlanDetails()
+    expect(isPlanEditorOpen.value).toBe(false)
+  })
   it('initializes plan architect state and normalizes plan response', () => {
     const { draftPlan, loading, viewMode } = usePlanArchitect('plan-123')
 
@@ -162,6 +185,9 @@ function fakeServer() {
       name: 'Plan',
       visibility: 'PUBLIC',
       accessState: 'RESTRICTED',
+      primarySport: 'RUNNING',
+      skillLevel: 'BEGINNER',
+      publicDescription: 'Base weeks',
       sampleWeeks: [] as { weekId: string }[],
       blocks: [
         {
