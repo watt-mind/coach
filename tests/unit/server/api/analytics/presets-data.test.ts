@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   workouts: vi.fn(),
   users: vi.fn(),
   wellness: vi.fn(),
+  nutrition: vi.fn(),
   readinessHistory: vi.fn(),
   runSettings: vi.fn(),
   settings: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     workout: { findMany: mocks.workouts },
     user: { findMany: mocks.users },
     wellness: { findMany: mocks.wellness },
+    nutrition: { findMany: mocks.nutrition },
     $queryRaw: mocks.readinessHistory
   }
 }))
@@ -337,5 +339,38 @@ describe('analytics presets data', () => {
     const chart = await run('compliance', { mode: 'aerobic-decoupling' })
 
     expect(chart.datasets[0].data).toEqual([7])
+  })
+})
+
+describe('daily charts of several athletes (CW-1301)', () => {
+  const date = new Date('2026-11-08T00:00:00Z')
+  const valuesOf = async (mode: string) =>
+    (await run('correlation', { mode })).datasets.map(({ data }: any) =>
+      data.filter((value: number | null) => value !== null)
+    )
+
+  beforeEach(() => {
+    mocks.scope.mockResolvedValue(['a', 'b'])
+    mocks.users.mockResolvedValue([
+      { id: 'a', timezone: 'UTC' },
+      { id: 'b', timezone: 'UTC' }
+    ])
+  })
+
+  it('averages the values of a day and skips missing ones', async () => {
+    mocks.wellness.mockResolvedValue([
+      { date, systolic: 120, diastolic: 80, hrv: 50.25, restingHr: 50 },
+      { date, systolic: 130, diastolic: null, hrv: null, restingHr: 61 }
+    ])
+    expect(await valuesOf('blood-pressure-trend')).toEqual([[125], [80]])
+    expect(await valuesOf('hrv-rhr-dual-axis')).toEqual([[50.25], [55.5]])
+  })
+
+  it('averages how far each athlete is from the goals', async () => {
+    mocks.nutrition.mockResolvedValue([
+      { date, carbs: 300, carbsGoal: 200, protein: 90, proteinGoal: 100, fat: 50, fatGoal: 50 },
+      { date, carbs: 100, carbsGoal: 200, protein: 120, proteinGoal: 100, fat: 60, fatGoal: 50 }
+    ])
+    expect(await valuesOf('macro-accuracy-delta')).toEqual([[0], [5], [5]])
   })
 })
