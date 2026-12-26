@@ -351,6 +351,8 @@
   "team_join_with_code": "Rejoindre avec un code",
   "team_remove_coach": "Retirer le coach",
   "team_remove_coach_desc": "Voulez-vous vraiment retirer {name} de vos coachs ? Cette personne n'aura plus accès à vos données.",
+  "team_remove_coach_shared_desc": "Voulez-vous vraiment retirer {name} de vos coachs ? {name} fait aussi partie de l'encadrement de {teams} et continuera d'y voir vos entraînements jusqu'à ce que vous quittiez l'équipe.",
+  "team_remove_leave_teams": "Quitter aussi {teams}",
   "team_create_title": "Lancer une équipe professionnelle",
   "team_create_desc": "Créez une organisation pour gérer vos coachs et vos athlètes.",
   "team_name_label": "Nom de l'équipe",

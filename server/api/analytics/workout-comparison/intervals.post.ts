@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import { attachStreamsToWorkouts } from '../../../utils/repositories/workoutStreamRepository'
@@ -30,7 +31,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const comparison = result.data.comparison
-  const workoutIds = await assertWorkoutComparisonAccess(user.id, comparison.workoutIds)
+  const workoutIds = await assertWorkoutComparisonAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    comparison.workoutIds
+  )
 
   // CW-379: `streams` only covers the legacy V1 table, so lap comparison came
   // back "no comparable lap data" for V2-only workouts. `lapSplits` is an

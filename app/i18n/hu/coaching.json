@@ -351,6 +351,8 @@
   "team_join_with_code": "Csatlakozás kóddal",
   "team_remove_coach": "Edző eltávolítása",
   "team_remove_coach_desc": "Biztosan eltávolítod az edzőid közül: {name}? Többé nem fér hozzá az adataidhoz.",
+  "team_remove_coach_shared_desc": "Biztosan eltávolítod az edzőid közül: {name}? Ebben a csapatban is edző: {teams}, és ott továbbra is látja az edzéseidet, amíg ki nem lépsz.",
+  "team_remove_leave_teams": "Kilépés innen is: {teams}",
   "team_create_title": "Profi csapat indítása",
   "team_create_desc": "Hozz létre új szervezetet az edzői stáb és a sportolók kezeléséhez.",
   "team_name_label": "Csapat neve",

@@ -24,6 +24,9 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:read'])
+  // A coach acting as an athlete doesn't see the people this athlete coaches.
+  if (event.context?.session?.user?.isCoaching) return []
+
   const query = getQuery(event)
   const teamId = query.teamId as string | undefined
 

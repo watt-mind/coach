@@ -1,6 +1,7 @@
 import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { resolveAccessibleWorkoutIds } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 
@@ -21,7 +22,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workoutIds = await resolveAccessibleWorkoutIds(user.id, result.data.workoutIds)
+  const workoutIds = await resolveAccessibleWorkoutIds(
+    getAnalyticsViewer(user.id, event.context?.session),
+    result.data.workoutIds
+  )
 
   const workouts = await prisma.workout.findMany({
     where: { id: { in: workoutIds } },

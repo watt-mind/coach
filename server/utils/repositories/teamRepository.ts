@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
-import type { TeamRole } from '@prisma/client'
+import type { Prisma, TeamRole } from '@prisma/client'
 import { coachingRepository } from './coachingRepository'
 import {
   generateInviteCode,
@@ -53,6 +53,26 @@ async function joinAsAthlete(teamId: string, userId: string) {
 
 // Lowest to highest
 const TEAM_ROLES_BY_RANK: TeamRole[] = ['ATHLETE', 'COACH', 'ADMIN', 'OWNER']
+
+/** Someone who loses a staff role may know open staff codes, so those above their new role end. */
+async function revokeStaffInvites(
+  tx: Prisma.TransactionClient,
+  member: { teamId: string; userId: string; role: TeamRole },
+  newRole: TeamRole
+) {
+  const newRank = TEAM_ROLES_BY_RANK.indexOf(newRole)
+  if (TEAM_ROLES_BY_RANK.indexOf(member.role) <= newRank) return
+
+  await tx.teamInvite.updateMany({
+    where: {
+      teamId: member.teamId,
+      status: 'PENDING',
+      role: { in: TEAM_ROLES_BY_RANK.slice(newRank + 1) },
+      OR: [{ email: null }, { invitedById: member.userId }]
+    },
+    data: { status: 'REVOKED' }
+  })
+}
 
 export const teamRepository = {
   // --- Team Management ---
@@ -205,6 +225,7 @@ export const teamRepository = {
         where: { teamId_userId: { teamId, userId } },
         data: { role }
       })
+      await revokeStaffInvites(tx, target, role)
 
       return { ok: true as const, membership }
     })
@@ -236,6 +257,7 @@ export const teamRepository = {
       const member = await (tx as any).teamMember.delete({
         where: { teamId_userId: { teamId, userId } }
       })
+      await revokeStaffInvites(tx, target, 'ATHLETE')
 
       return { ok: true as const, member }
     })

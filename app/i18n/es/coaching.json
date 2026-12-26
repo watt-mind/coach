@@ -386,6 +386,8 @@
   "team_remove": "Quitar",
   "team_remove_coach": "Quitar entrenador",
   "team_remove_coach_desc": "¿Seguro que quieres quitar a {name} como entrenador? Dejará de tener acceso a tus datos.",
+  "team_remove_coach_shared_desc": "¿Seguro que quieres quitar a {name} como entrenador? {name} también forma parte del personal de {teams} y seguirá viendo allí tus entrenamientos hasta que dejes el equipo.",
+  "team_remove_leave_teams": "Dejar también {teams}",
   "team_regenerate": "Regenerar",
   "join_error_default": "Código de invitación no válido o caducado.",
   "join_toast_team": "¡Te has unido al equipo!",

@@ -5,6 +5,7 @@ import { flushPromises } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { rememberPendingJoin, takePendingJoin } from '../../../../app/utils/pending-join'
 import JoinPage from '../../../../app/pages/join/[code].vue'
 
 // CW-947: a rejected automatic accept (`?accept=1`) used to restart itself forever.
@@ -63,6 +64,7 @@ async function mountPage() {
 describe('join invite auto-accept (CW-947)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    rememberPendingJoin('abc123')
     state.session = ref(signedIn())
     getInvite = () => Promise.resolve(invite)
     // Stop answering after a few rejections, so a retry loop fails the test instead of hanging it.
@@ -92,6 +94,19 @@ describe('join invite auto-accept (CW-947)', () => {
 
     expect(postInvite).toHaveBeenCalledTimes(1)
     wrapper.unmount()
+  })
+
+  it('waits for the button when the visitor only opened the link', async () => {
+    takePendingJoin('abc123')
+    const wrapper = await mountPage()
+    expect(postInvite).not.toHaveBeenCalled()
+
+    // The request of another code doesn't count either.
+    rememberPendingJoin('other')
+    const second = await mountPage()
+    expect(postInvite).not.toHaveBeenCalled()
+    wrapper.unmount()
+    second.unmount()
   })
 
   it('still allows a manual retry that succeeds and navigates', async () => {

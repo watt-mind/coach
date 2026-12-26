@@ -193,6 +193,11 @@ function getCurrentRecommendations(athleteIds: string[]) {
   })
 }
 
+const ACTIVE_STAFF = {
+  status: 'ACTIVE',
+  role: { in: ['OWNER', 'ADMIN', 'COACH'] }
+} satisfies Prisma.TeamMemberWhereInput
+
 export const coachingRepository = {
   // --- Relationship Management ---
 
@@ -518,8 +523,9 @@ export const coachingRepository = {
     }
   },
 
+  /** `sharedTeams`: teams in which the coach reads the athlete's training as staff. */
   async getCoachesForAthlete(athleteId: string) {
-    return (prisma as any).coachingRelationship.findMany({
+    const relationships = await prisma.coachingRelationship.findMany({
       where: { athleteId, status: 'ACTIVE' },
       include: {
         coach: {
@@ -532,6 +538,25 @@ export const coachingRepository = {
         }
       }
     })
+    if (relationships.length === 0) return []
+
+    const teams = await prisma.team.findMany({
+      where: { members: { some: { userId: athleteId, status: 'ACTIVE', role: 'ATHLETE' } } },
+      select: {
+        id: true,
+        name: true,
+        members: {
+          where: { userId: { in: relationships.map(({ coachId }) => coachId) }, ...ACTIVE_STAFF },
+          select: { userId: true }
+        }
+      }
+    })
+    return relationships.map((relationship) => ({
+      ...relationship,
+      sharedTeams: teams
+        .filter((team) => team.members.some(({ userId }) => userId === relationship.coachId))
+        .map(({ id, name }) => ({ id, name }))
+    }))
   },
 
   async checkRelationship(coachId: string, athleteId: string) {
@@ -545,7 +570,8 @@ export const coachingRepository = {
     return !!relationship
   },
 
-  async removeRelationship(coachId: string, athleteId: string) {
+  /** `leaveTeams`: the athlete also leaves the teams in which this coach is staff. */
+  async removeRelationship(coachId: string, athleteId: string, { leaveTeams = false } = {}) {
     return await prisma.$transaction(async (tx) => {
       await lockPendingCoachingRequests(tx, coachId, athleteId)
 
@@ -569,6 +595,20 @@ export const coachingRepository = {
           }
         })
         await withdrawPendingConsent(tx, coachId, athleteId, relationship?.createdAt ?? new Date())
+      }
+      if (removed.count > 0 && leaveTeams) {
+        const team = { members: { some: { userId: coachId, ...ACTIVE_STAFF } } }
+        await tx.athleteGroupMember.deleteMany({
+          where: {
+            athleteId,
+            group: {
+              team: {
+                AND: [team, { members: { some: { userId: athleteId, role: 'ATHLETE' } } }]
+              }
+            }
+          }
+        })
+        await tx.teamMember.deleteMany({ where: { userId: athleteId, role: 'ATHLETE', team } })
       }
 
       return removed

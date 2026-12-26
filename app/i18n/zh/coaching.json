@@ -351,6 +351,8 @@
   "team_join_with_code": "用代码加入",
   "team_remove_coach": "移除教练",
   "team_remove_coach_desc": "确定要将 {name} 从教练中移除吗？对方将无法再访问你的数据。",
+  "team_remove_coach_shared_desc": "确定要将 {name} 从教练中移除吗？{name} 也是 {teams} 的工作人员，在你退出团队之前仍可在那里查看你的训练。",
+  "team_remove_leave_teams": "同时退出 {teams}",
   "team_create_title": "组建专业团队",
   "team_create_desc": "创建一个专业组织，用于管理教练组和运动员。",
   "team_name_label": "团队名称",

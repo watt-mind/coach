@@ -351,6 +351,8 @@
   "team_join_with_code": "コードで参加",
   "team_remove_coach": "コーチを削除",
   "team_remove_coach_desc": "{name} をコーチから外してもよろしいですか？あなたのデータにアクセスできなくなります。",
+  "team_remove_coach_shared_desc": "{name} をコーチから外してもよろしいですか？{name} は {teams} のスタッフでもあり、チームを退出するまで、そこであなたのトレーニングを引き続き閲覧できます。",
+  "team_remove_leave_teams": "{teams} からも退出する",
   "team_create_title": "プロチームを立ち上げる",
   "team_create_desc": "コーチングスタッフとアスリートを管理する組織を作成します。",
   "team_name_label": "チーム名",

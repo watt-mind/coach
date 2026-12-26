@@ -351,6 +351,8 @@
   "team_join_with_code": "Deelnemen met code",
   "team_remove_coach": "Coach verwijderen",
   "team_remove_coach_desc": "Weet je zeker dat je {name} als coach wilt verwijderen? {name} heeft dan geen toegang meer tot je gegevens.",
+  "team_remove_coach_shared_desc": "Weet je zeker dat je {name} als coach wilt verwijderen? {name} hoort ook bij de staf van {teams} en blijft je trainingen daar zien totdat je het team verlaat.",
+  "team_remove_leave_teams": "Ook {teams} verlaten",
   "team_create_title": "Professioneel team starten",
   "team_create_desc": "Maak een nieuwe organisatie om je coachstaf en atleten te beheren.",
   "team_name_label": "Teamnaam",

@@ -11,6 +11,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     $queryRaw: vi.fn(async () => []),
     athleteGroup: { findMany: vi.fn() },
     coachingRelationship: { findMany: vi.fn(async () => [{ athleteId: 'coached' }]) },
+    teamInvite: { updateMany: vi.fn(async () => ({ count: 1 })) },
     athleteGroupMember: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     teamMember: {
       findMany: vi.fn(async () => [{ userId: 'member' }]),
@@ -18,6 +19,11 @@ vi.mock('../../../../../server/utils/db', () => ({
         const member = members.get(where.teamId_userId.userId)
         members.delete(where.teamId_userId.userId)
         return member
+      }),
+      update: vi.fn(async ({ where, data }: any) => {
+        const { userId } = where.teamId_userId
+        members.set(userId, { ...members.get(userId), ...data })
+        return members.get(userId)
       }),
       findUnique: vi.fn(async ({ where }: any) => members.get(where.teamId_userId.userId) ?? null),
       updateMany: vi.fn(async ({ where, data }: any) => {
@@ -74,6 +80,42 @@ describe.each(Object.entries(paths))('teamRepository %s', (_name, add) => {
     members.set('target', { userId: 'target', role: 'ADMIN', status: 'INACTIVE' })
 
     await expect(add()).resolves.toMatchObject({ role: 'ATHLETE', status: 'ACTIVE' })
+  })
+})
+
+describe('open staff invites when somebody loses a role', () => {
+  const revoked = () =>
+    vi.mocked(prisma.teamInvite.updateMany).mock.calls.map(([args]) => (args as any).where)
+
+  beforeEach(() => {
+    vi.mocked(prisma.teamInvite.updateMany).mockClear()
+    members.clear()
+    members.set('admin', { teamId: 't', userId: 'admin', role: 'ADMIN', status: 'ACTIVE' })
+    members.set('athlete', { teamId: 't', userId: 'athlete', role: 'ATHLETE', status: 'ACTIVE' })
+  })
+
+  it('ends those a removed admin sent or could know', async () => {
+    await teamRepository.removeTeamMemberSafely('t', 'admin')
+    expect(revoked()).toEqual([
+      {
+        teamId: 't',
+        status: 'PENDING',
+        role: { in: ['COACH', 'ADMIN', 'OWNER'] },
+        OR: [{ email: null }, { invitedById: 'admin' }]
+      }
+    ])
+  })
+
+  it('ends only those above the new role', async () => {
+    await teamRepository.updateMemberRoleSafely('t', 'admin', 'COACH')
+    expect(revoked()[0].role).toEqual({ in: ['ADMIN', 'OWNER'] })
+  })
+
+  it('keeps invites when an athlete leaves or is promoted', async () => {
+    await teamRepository.updateMemberRoleSafely('t', 'athlete', 'COACH')
+    members.get('athlete').role = 'ATHLETE'
+    await teamRepository.removeTeamMemberSafely('t', 'athlete')
+    expect(revoked()).toEqual([])
   })
 })
 

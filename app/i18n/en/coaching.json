@@ -351,6 +351,8 @@
   "team_join_with_code": "Join with code",
   "team_remove_coach": "Remove coach",
   "team_remove_coach_desc": "Are you sure you want to remove {name} as your coach? They will no longer have access to your data.",
+  "team_remove_coach_shared_desc": "Are you sure you want to remove {name} as your coach? {name} is also staff in {teams} and keeps seeing your training there until you leave the team.",
+  "team_remove_leave_teams": "Also leave {teams}",
   "team_create_title": "Start professional team",
   "team_create_desc": "Create a new professional organization to manage your coaching staff and athletes.",
   "team_name_label": "Team name",
