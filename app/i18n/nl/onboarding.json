@@ -37,6 +37,7 @@
   "fallback_desc": "Maak nu een trainingsplan of vraag het de coach. Je kunt altijd nog een app koppelen.",
   "fallback_upload_fit": "FIT-bestand uploaden",
   "fallback_connect_later": "Later koppelen",
+  "setup_status_load_failed": "We konden de voortgang van je configuratie niet laden.",
   "setup_progress_connect_title": "Rond het koppelen van je gegevens af",
   "setup_progress_connect_desc": "Koppel een trainingsapp om gepersonaliseerde coaching te ontgrendelen.",
   "setup_progress_importing_title": "Importeren is bezig",

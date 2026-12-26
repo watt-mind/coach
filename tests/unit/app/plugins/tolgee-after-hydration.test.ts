@@ -88,3 +88,22 @@ it.each(['coach', 'admin'])(
     expect(locale.value).toBe('hu')
   }
 )
+
+it('registers only the resolved locale after the page modules for SSR', async () => {
+  const { default: plugin } = await import('../../../../app/plugins/tolgee')
+  for (const language of ['de', 'ja']) {
+    locale.value = language
+    const modules = new Set<string>()
+    const hooks: Record<string, () => void> = {}
+    await (plugin as any)({
+      ssrContext: { modules },
+      hook: (name: string, callback: () => void) => {
+        hooks[name] = callback
+      },
+      vueApp: { use: vi.fn() }
+    })
+    modules.add('pages/dashboard.vue')
+    hooks['app:rendered']!()
+    expect([...modules]).toEqual(['pages/dashboard.vue', `locale-messages/${language}.ts`])
+  }
+})

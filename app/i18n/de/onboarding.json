@@ -37,6 +37,7 @@
   "fallback_desc": "Erstelle jetzt einen Trainingsplan oder frag den Coach. Eine App kannst du jederzeit verbinden.",
   "fallback_upload_fit": "FIT-Datei hochladen",
   "fallback_connect_later": "Später verbinden",
+  "setup_status_load_failed": "Dein Einrichtungsfortschritt konnte nicht geladen werden.",
   "setup_progress_connect_title": "Schließe die Datenverbindung ab",
   "setup_progress_connect_desc": "Verbinde eine Trainings-App, um personalisiertes Coaching freizuschalten.",
   "setup_progress_importing_title": "Import läuft",
