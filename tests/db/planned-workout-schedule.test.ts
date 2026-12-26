@@ -62,6 +62,18 @@ describe('a change from a view of the old schedule (CW-1410)', () => {
     expect(await read()).toMatchObject({ date: day('2027-03-03'), startTime: '08:00' })
   })
 
+  it('saves new steps together with the move, or neither', async () => {
+    const structuredWorkout = { steps: [{ type: 'Active', durationSeconds: 1800, power: 0.7 }] }
+    const seen = { sourceDate: '2027-03-01', sourceStartTime: '08:00' }
+    const results = await Promise.allSettled(
+      ['2027-03-04', '2027-03-05'].map((date) =>
+        updatePlannedWorkoutForUser(userId, id, { date, structuredWorkout, ...seen })
+      )
+    )
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(await read()).toMatchObject({ structureRevision: 1, durationSec: 1800 })
+  })
+
   it('lets one of two changes at the same time win, and saves one without a source', async () => {
     const seen = { sourceDate: '2027-03-01', sourceStartTime: '08:00' }
     const results = await Promise.allSettled(

@@ -321,8 +321,8 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
     vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
     vi.mocked(plannedWorkoutRepository.update).mockImplementation(
-      async (_id, _user, data, assertCurrent) => {
-        assertCurrent?.({ ...stored, ...atSave })
+      async (_id, _user, data, beforeUpdate) => {
+        await beforeUpdate?.({ ...stored, ...atSave }, prisma as any)
         return { ...stored, ...data } as any
       }
     )
@@ -342,6 +342,22 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     await expect(
       edit({ date: '2026-12-29', sourceDate: '2026-12-30' }, moved)
     ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it.each([
+    ['new steps', { structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] } }],
+    ['a new duration', { durationSec: 1800 }]
+  ])('keeps the steps and their generation when it refuses %s', async (_name, body) => {
+    const moved = { date: new Date('2026-12-31T00:00:00.000Z') }
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(stored as any)
+    await expect(edit({ ...body, sourceDate: '2026-12-30' }, moved)).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    expect(prisma.workoutStructureGenerationRun.updateMany).not.toHaveBeenCalled()
+
+    await edit({ ...body, sourceDate: '2026-12-30' })
+    expect(prisma.workoutStructureGenerationRun.updateMany).toHaveBeenCalled()
   })
 
   it.each([

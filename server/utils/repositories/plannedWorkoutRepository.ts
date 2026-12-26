@@ -80,24 +80,27 @@ export const plannedWorkoutRepository = {
 
   /**
    * Update a planned workout
-   * Enforces userId check if provided. With `assertCurrent`, nothing is saved when it throws for
-   * the schedule as it is stored at that moment.
+   * Enforces userId check if provided. With `beforeUpdate`, nothing is saved when it throws for
+   * the schedule as it is stored at that moment; what it writes with `tx` is saved together.
    */
   async update(
     id: string,
     userId: string,
     data: Prisma.PlannedWorkoutUpdateInput,
-    assertCurrent?: (current: { date: Date; startTime: string | null }) => void
+    beforeUpdate?: (
+      current: { date: Date; startTime: string | null },
+      tx: Prisma.TransactionClient
+    ) => void | Promise<void>
   ) {
     const args = { where: { id, userId }, data }
-    const updated = assertCurrent
+    const updated = beforeUpdate
       ? await prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
           const current = await tx.plannedWorkout.findFirst({
             where: { id, userId },
             select: { date: true, startTime: true }
           })
-          if (current) assertCurrent(current)
+          if (current) await beforeUpdate(current, tx)
           return await tx.plannedWorkout.update(args)
         })
       : await prisma.plannedWorkout.update(args)
