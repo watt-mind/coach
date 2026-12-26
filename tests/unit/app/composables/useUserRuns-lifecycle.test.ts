@@ -64,12 +64,28 @@ describe('useUserRuns socket ownership', () => {
     FakeSocket.peers = []
     session = vue.ref({ user: { id: 'A' } })
     fetch = vi.fn(async (url: string) => (url === '/api/websocket-token' ? { token: 'token' } : []))
+    vi.stubGlobal('useCoachingStore', () => ({ actingAsUserId: null }))
     vi.stubGlobal('useAuth', () => ({ data: session }))
     vi.stubGlobal('$fetch', fetch)
     vi.stubGlobal('window', { location: { protocol: 'https:', host: 'example.test' } })
     vi.stubGlobal('WebSocket', FakeSocket)
     api = load()
     scope = vue.effectScope()
+  })
+  it('tracks the selected athlete and returns to the coach for all subscribers', async () => {
+    const coaching = vue.reactive<{ actingAsUserId: string | null }>({ actingAsUserId: 'B' })
+    vi.stubGlobal('useCoachingStore', () => coaching)
+    fetch.mockImplementation(async () =>
+      ['A', 'B'].map((id) => ({ id, tags: ['user:' + id], status: 'QUEUED' }))
+    )
+    const state = scope.run(() => api.useUserRuns())!
+    scope.run(() => api.useUserRuns())
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'B' }])
+    coaching.actingAsUserId = null
+    await flush()
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'A' }])
   })
   it('routes unsuccessful output to the page failure handler', async () => {
     const completed = vi.fn(),
