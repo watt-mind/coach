@@ -181,6 +181,7 @@
   "recommendation_outdated": "このアドバイスは古くなっています。プランを変更する前に最新の提案を確認してください。",
   "recommendation_updated": "このおすすめは、開いた後に更新されました。完了にする前に新しい内容を確認してください。",
   "recommendation_profile_gone": "このおすすめのスポーツプロフィールはもう存在しないため、何も変更していません。",
+  "recommendation_other_sport_power": "この値は別の種目のパワーに基づいており、サイクリングのFTPとは比較できないため、何も変更していません。このおすすめは却下してかまいません。",
   "recommendation_sport_missing": "このおすすめにはスポーツの指定がないため、ワークアウトを作成できませんでした。",
   "metric_key_taken": "このキーの指標はすでにあります。",
   "time_range_too_long": "期間が長すぎます。",
