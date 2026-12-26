@@ -334,6 +334,35 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toMatchObject({ status: 'OPEN' })
   })
 
+  it('cannot be undone while it is still being accepted, unless that was cut off', async () => {
+    const userId = await athlete('running')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    await tick()
+    const update = plannedWorkoutRepository.update.bind(plannedWorkoutRepository)
+    let whileRunning: unknown
+    vi.spyOn(plannedWorkoutRepository, 'update').mockImplementationOnce(async (...args) => {
+      const result = await update(...args)
+      whileRunning = await current(userId)
+      await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+      return result
+    })
+    await answer(userId, 'accept')
+    expect(whileRunning).toBeNull()
+    expect(await current(userId)).toMatchObject({ status: 'ACCEPTED' })
+
+    await prisma.planProposal.updateMany({
+      where: { userId },
+      data: { answeredAt: null, updatedAt: new Date('2026-06-10T07:00:00Z') }
+    })
+    vi.setSystemTime(new Date('2026-06-10T07:14:00Z'))
+    expect(await current(userId)).toBeNull()
+    vi.setSystemTime(new Date('2026-06-10T07:16:00Z'))
+    await answer(userId, 'undo')
+    expect((await workouts(userId)).map(({ durationSec }) => durationSec)).toEqual([5400, 5400])
+  })
+
   it('changes nothing when one of the changes fails', async () => {
     const userId = await athlete('failing')
     await planned(userId, '2026-06-11')
