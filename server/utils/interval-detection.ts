@@ -1,6 +1,12 @@
 import { calculatePowerZones, calculateHrZones, identifyZone, type Zone } from './zones'
 import { paceToMps } from '../../shared/pace-units'
+import {
+  MIN_PAUSE_GAP_SEC,
+  estimatePauseGapSeconds,
+  sampleCadenceSeconds
+} from '../../shared/sample-clock'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
+import { replaceImplausibleHeartRate, replaceImplausiblePower } from './stream-plausibility'
 
 /**
  * Utility for detecting intervals and peak efforts in workout stream data
@@ -2453,40 +2459,7 @@ function detectIntervalsFromPlannedSteps(
     .filter((interval) => interval.duration > 0)
 }
 
-/** A gap has to be at least this long before it can count as a recording pause. */
-export const MIN_PAUSE_GAP_SEC = 30
-
-/** ...and also this many times the stream's typical sample spacing. */
-const PAUSE_GAP_MULTIPLE = 4
-
-/** The stream's normal sample spacing: the median step forward, 0 when there is none. */
-function sampleCadenceSeconds(times: number[]): number {
-  const gaps: number[] = []
-  for (let i = 1; i < times.length; i++) {
-    const current = times[i]
-    const previous = times[i - 1]
-    if (!Number.isFinite(current) || !Number.isFinite(previous)) continue
-    const delta = (current as number) - (previous as number)
-    if (delta > 0) gaps.push(delta)
-  }
-
-  if (gaps.length === 0) return 0
-
-  gaps.sort((a, b) => a - b)
-  return gaps[Math.floor(gaps.length / 2)] ?? 0
-}
-
-/**
- * Seconds after which a gap between two consecutive samples is a recording
- * pause rather than a slow sample rate.
- *
- * Derived from the stream itself so that files recorded at 1Hz, with Garmin
- * "smart recording", or at a fixed coarse interval are all judged against their
- * own normal spacing instead of a single hardcoded number.
- */
-export function estimatePauseGapSeconds(times: number[]): number {
-  return Math.max(MIN_PAUSE_GAP_SEC, sampleCadenceSeconds(times) * PAUSE_GAP_MULTIPLE)
-}
+export { MIN_PAUSE_GAP_SEC, estimatePauseGapSeconds }
 
 /** False when the clock stands still or runs behind for more than a few samples. */
 function hasUsableClock(times: number[]): boolean {
@@ -2875,7 +2848,11 @@ export function findPeakEfforts(
 
   const windows = findBestWindows(
     times,
-    values,
+    metric === 'power'
+      ? replaceImplausiblePower(values)
+      : metric === 'heartrate'
+        ? replaceImplausibleHeartRate(values)
+        : values,
     durations.map((duration) => duration.sec),
     metric === 'power'
       ? { pauses: 'zero' }
@@ -3190,7 +3167,13 @@ export function calculateCoastingStats(
     return { totalTime: 0, percentTime: 0, eventCount: 0 }
   }
 
+  const covered = sampleCoverageSeconds(times)
+  const pauseAfter = estimatePauseGapSeconds(times)
+  const hasCadence = cadenceValues?.some((value) => value > 0)
+  const hasVelocity = velocityValues && velocityValues.length > 0
+
   let coastingTime = 0
+  let recordedTime = 0
   let coastingEvents = 0
   let inCoasting = false
 
@@ -3201,18 +3184,20 @@ export function calculateCoastingStats(
 
   for (let i = 0; i < powerValues.length; i++) {
     const p = powerValues[i]
-    const c = cadenceValues?.length ? cadenceValues[i] : 0
-    const v = velocityValues?.length ? velocityValues[i] : 5 // Assume moving if no velocity stream
+    const c = hasCadence ? cadenceValues[i] : undefined
+    const v = hasVelocity ? velocityValues[i] : 5 // Assume moving if no velocity stream
+    const seconds = covered[i] ?? 0
+    recordedTime += seconds
+    if (i > 0 && times[i]! - times[i - 1]! > pauseAfter) inCoasting = false
 
-    if (p === undefined || c === undefined || v === undefined) continue
+    if (v === undefined || v === null) continue
+    // Cadence tells best whether the rider pedals; without it, power has to do.
+    const reading = c ?? p
+    if (reading === undefined || reading === null) continue
+    const isPedaling = c !== undefined && c !== null ? c > minCadence : reading > minPower
 
-    // Check if moving but not pedaling
-    // If cadence data exists, rely on it primarily. If not, use power < 10W.
-    const isPedaling = cadenceValues?.length ? c > minCadence : p > minPower
-    const isMoving = v > minVelocity
-
-    if (isMoving && !isPedaling) {
-      coastingTime++ // Assuming 1s intervals roughly
+    if (v > minVelocity && !isPedaling) {
+      coastingTime += seconds
 
       if (!inCoasting) {
         inCoasting = true
@@ -3223,13 +3208,9 @@ export function calculateCoastingStats(
     }
   }
 
-  const firstTime = times[0]
-  const lastTime = times[times.length - 1]
-  const totalDuration = firstTime !== undefined && lastTime !== undefined ? lastTime - firstTime : 0
-
   return {
-    totalTime: coastingTime,
-    percentTime: totalDuration > 0 ? (coastingTime / totalDuration) * 100 : 0,
+    totalTime: Math.round(coastingTime),
+    percentTime: recordedTime > 0 ? (coastingTime / recordedTime) * 100 : 0,
     eventCount: coastingEvents
   }
 }

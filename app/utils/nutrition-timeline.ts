@@ -33,6 +33,7 @@ export interface FuelingTimelineWindow {
   targetFat: number
   targetFluid?: number
   targetSodium?: number
+  targetKcal?: number
   description: string
   items: any[]
   plannedWorkoutId?: string
@@ -277,6 +278,13 @@ export function mapNutritionToTimeline(
         match.targetCarbs += window.targetCarbs
         match.targetProtein += window.targetProtein
         match.targetFat += window.targetFat
+        for (const target of ['targetFluid', 'targetSodium', 'targetKcal'] as const) {
+          if (match[target] == null && window[target] == null) continue
+          match[target] = (match[target] ?? 0) + (window[target] ?? 0)
+        }
+        if (window.supplements?.length) {
+          match.supplements = [...new Set([...(match.supplements ?? []), ...window.supplements])]
+        }
 
         // Aggregate workouts
         if (window.workouts) {
@@ -559,4 +567,28 @@ export function mealTypeForWindow(window: { type?: string; meals?: string[] }) {
   if (window.type === 'PRE_WORKOUT') return 'breakfast'
   if (window.type === 'POST_WORKOUT') return 'lunch'
   return 'snacks'
+}
+
+/** Carbohydrate in one gel, the usual portion during a session. */
+const INTRA_PORTION_G = 30
+
+/**
+ * Splits the carbohydrate of a session into portions of a gel, spread evenly over its duration.
+ * The last portion holds what is left, so that the portions add up to the target.
+ */
+export function intraWorkoutPortions(
+  targetCarbs: number,
+  durationMin: number
+): { minute: number; grams: number }[] {
+  const total = Math.round(targetCarbs)
+  if (!(total > 0) || !(durationMin > 0)) return []
+
+  const count = Math.ceil(total / INTRA_PORTION_G)
+  const interval = durationMin / (count + 1)
+  // Times to remember, as long as that keeps the portions apart
+  const step = interval >= 10 ? 5 : 1
+  return Array.from({ length: count }, (_, index) => ({
+    minute: Math.round((interval * (index + 1)) / step) * step,
+    grams: Math.min(INTRA_PORTION_G, total - index * INTRA_PORTION_G)
+  }))
 }

@@ -1,7 +1,11 @@
 import type { Integration } from '@prisma/client'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
-import { mergeSyncedWaterMl, recalculateNutritionTotals } from './nutrition/totals'
+import {
+  isHydrationLikeItem,
+  mergeSyncedWaterMl,
+  recalculateNutritionTotals
+} from './nutrition/totals'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
@@ -1116,7 +1120,7 @@ function addOtherItemTotals(incoming: any, meals: Record<MealKey, any[] | null>)
 // Without a drink added here, Fitbit's water total is taken as it is
 function keepHandLoggedWater(fitbitWaterMl: number | null, meals: Record<string, any[] | null>) {
   const handLogged = Object.values(meals).some((meal) =>
-    meal?.some((item) => !isFitbitItem(item) && item?.entryType === 'HYDRATION')
+    meal?.some((item) => item && !isFitbitItem(item) && isHydrationLikeItem(item))
   )
   return handLogged ? { waterMl: mergeSyncedWaterMl(fitbitWaterMl, meals) } : {}
 }

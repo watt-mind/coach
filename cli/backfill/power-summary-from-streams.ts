@@ -242,7 +242,8 @@ backfillPowerSummaryFromStreamsCommand
           normalizedPower: true,
           streams: {
             select: {
-              watts: true
+              watts: true,
+              time: true
             }
           }
         }
@@ -253,7 +254,7 @@ backfillPowerSummaryFromStreamsCommand
       let skippedNoMissingFields = 0
 
       for (const workout of workouts) {
-        const summary = summarizePowerFromWatts(workout.streams?.watts)
+        const summary = summarizePowerFromWatts(workout.streams?.watts, workout.streams?.time)
         if (!summary) {
           skippedNoStreamSummary++
           continue

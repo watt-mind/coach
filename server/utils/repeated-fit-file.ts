@@ -1,7 +1,7 @@
 import { prisma } from './db'
 import { extractFitStreams, type normalizeFitSession } from './fit'
 import { isCurrentFitFile } from './fit-file-versions'
-import { isEstimatedTSS } from './normalize-tss'
+import { isEstimatedTSS } from './workout-edits'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
 /** What a recording is told by. The type is left out: the athlete and our own rules change it. */

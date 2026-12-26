@@ -9,7 +9,7 @@ import {
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
 import { resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
-import { sportProfileTypes } from '../../../shared/ski-types'
+import { findSportProfile } from '../../../shared/sport-family'
 
 function resolveTargetPolicyAndLoadPreference(setting: any) {
   const targetPolicy = normalizeTargetPolicy(setting?.targetPolicy, setting?.loadPreference)
@@ -232,30 +232,7 @@ export const sportSettingsRepository = {
    * Falls back to Default if no specific match found.
    */
   async getForActivityType(userId: string, activityType: string, prismaOverride?: any) {
-    const allSettings = await this.getByUserId(userId, prismaOverride)
-
-    // 1. Exact match in types array (Prioritize profiles with actual data)
-    const matchingTypes = sportProfileTypes(activityType)
-    const specificMatches = allSettings.filter(
-      (s: any) => !s.isDefault && s.types && s.types.some((t: string) => matchingTypes.includes(t))
-    )
-    if (specificMatches.length > 0) {
-      // Prefer profile with FTP or LTHR data
-      const withData = specificMatches.find((s: any) => s.ftp !== null || s.lthr !== null)
-      return withData || specificMatches[0]
-    }
-
-    // 2. Partial match (e.g. "Ride" matches "VirtualRide")?
-    const partialMatches = allSettings.filter(
-      (s: any) => !s.isDefault && s.types && s.types.some((t: string) => activityType.includes(t))
-    )
-    if (partialMatches.length > 0) {
-      const withData = partialMatches.find((s: any) => s.ftp !== null || s.lthr !== null)
-      return withData || partialMatches[0]
-    }
-
-    // 3. Fallback to Default
-    return allSettings.find((s: any) => s.isDefault)
+    return findSportProfile<any>(await this.getByUserId(userId, prismaOverride), activityType)
   },
 
   /**

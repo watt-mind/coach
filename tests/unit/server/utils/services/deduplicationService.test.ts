@@ -789,6 +789,18 @@ describe('deduplicationService.mergeDuplicateGroup energy', () => {
   }
   const oldWhoop = { source: 'whoop', kilojoules: 2092, calories: null }
 
+  it.each([0, 45])('keeps a load of %i that the athlete entered on a copy', async (tss) => {
+    const copy = { tss, trainingLoad: tss, manuallyEditedFields: ['tss', 'trainingLoad'] }
+    expect(await merge({ tss: 80, trainingLoad: 80 }, copy)).toMatchObject(copy)
+  })
+
+  it('keeps a load of 0 that the athlete entered on a workout they created', async () => {
+    const winner = { source: 'manual', tss: 0, trainingLoad: null }
+    const data = await merge(winner, { tss: 80, trainingLoad: 80 })
+    expect(data).not.toHaveProperty('tss')
+    expect(data).not.toHaveProperty('trainingLoad')
+  })
+
   it('copies the calories of an old WHOOP workout, not its energy as mechanical work', async () => {
     const data = await merge({ source: 'intervals' }, oldWhoop)
     expect(data.calories).toBe(500)

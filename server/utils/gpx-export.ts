@@ -2,6 +2,16 @@
  * Utility for exporting workout data to GPX format
  */
 
+/** A recording can begin some time after its session; the streams count from its first point. */
+export function getGpxStartTime(workoutDate: Date, recordsStart?: string | null): Date {
+  const start = recordsStart ? new Date(recordsStart) : null
+  // Far from the workout's time means that the athlete moved the workout.
+  if (!start || !(Math.abs(start.getTime() - workoutDate.getTime()) <= 60 * 60 * 1000)) {
+    return workoutDate
+  }
+  return start
+}
+
 export function generateGPX(
   title: string,
   startTime: Date,
@@ -47,7 +57,8 @@ export function generateGPX(
     const ele = altitudes?.[i]
     const hasEle = typeof ele === 'number' && Number.isFinite(ele)
     const hr = heartrates?.[i]
-    const hasHr = typeof hr === 'number' && Number.isFinite(hr)
+    // Streams hold 0 where the sensor gave nothing.
+    const hasHr = typeof hr === 'number' && Number.isFinite(hr) && hr > 0
     const power = watts?.[i]
     const hasPower = typeof power === 'number' && Number.isFinite(power)
 

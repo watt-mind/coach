@@ -69,6 +69,19 @@ describe('Strava stream ingestion refresh events', () => {
     vi.useRealTimers()
   })
 
+  it('stores the pace over the time on the move', async () => {
+    fetchStreams.mockResolvedValue({
+      time: { data: [0, 1500, 2100, 3600] },
+      distance: { data: [0, 5000, 5000, 10000] },
+      velocity_smooth: { data: [3.3, 3.3, 0, 3.3] },
+      moving: { data: [true, true, false, true] }
+    })
+
+    await ingestStravaStreamsForWorkout(payload)
+
+    expect(upsert.mock.calls[0]![1]).toMatchObject({ avgPacePerKm: 5 })
+  })
+
   it('publishes nothing when storing the streams fails', async () => {
     upsert.mockRejectedValue(new Error('write failed'))
 

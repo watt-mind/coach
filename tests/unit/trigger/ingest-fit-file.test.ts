@@ -4,6 +4,7 @@ import { prisma } from '../../../server/utils/db'
 import { createUserNotification } from '../../../server/utils/notifications'
 import { parseFitFile } from '../../../server/utils/fit'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trigger-workout-deduplication'
+import { linkWorkoutToMatchingPlannedWorkout } from '../../../server/utils/planned-workout-linking'
 import { calculateWorkoutStress } from '../../../server/utils/calculate-workout-stress'
 import { workoutStreamRepository } from '../../../server/utils/repositories/workoutStreamRepository'
 import { ingestFitFile } from '../../../trigger/ingest-fit-file'
@@ -70,6 +71,9 @@ vi.mock('../../../server/utils/fit', async (importOriginal) => ({
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: vi.fn()
 }))
+vi.mock('../../../server/utils/planned-workout-linking', () => ({
+  linkWorkoutToMatchingPlannedWorkout: vi.fn()
+}))
 vi.mock('../../../server/utils/wahoo-identity', () => ({ restoreWahooIdentity: vi.fn() }))
 vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -127,6 +131,24 @@ beforeEach(() => {
 })
 
 describe('after a FIT import', () => {
+  it('matches each saved session with its plan', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(
+      fit(
+        [
+          { start_time: at(0), sport: 'cycling', total_elapsed_time: 100 },
+          { start_time: at(200), sport: 'running', total_elapsed_time: 100 }
+        ],
+        []
+      )
+    )
+
+    await run()
+
+    expect(
+      vi.mocked(linkWorkoutToMatchingPlannedWorkout).mock.calls.map(([workout]) => workout.type)
+    ).toEqual(['Running', 'Cycling'])
+  })
+
   it('starts workout deduplication', async () => {
     vi.mocked(parseFitFile).mockResolvedValue(fit([{ start_time: at(0), sport: 'running' }], []))
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   /** What to eat next, how much and when. Reads the answer of `/api/nutrition/active-feed`. */
   import { useTranslate } from '@tolgee/vue'
+  import { mealIngredientQuantity } from '#shared/meal-share'
 
   const props = withDefaults(
     defineProps<{
@@ -99,7 +100,10 @@
 
   const ingredients = computed(() =>
     (plannedMeal.value?.ingredients ?? [])
-      .map((ingredient: any) => `${ingredient.quantity}${ingredient.unit} ${ingredient.item}`)
+      .map(
+        (ingredient: any) =>
+          `${mealIngredientQuantity(plannedMeal.value, ingredient)}${ingredient.unit} ${ingredient.item}`
+      )
       .join(' · ')
   )
 

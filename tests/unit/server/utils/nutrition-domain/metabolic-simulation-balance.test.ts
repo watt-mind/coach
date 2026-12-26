@@ -366,3 +366,81 @@ describe('a day total next to logged items (CW-1331)', () => {
     expect(carbsOf({ calories: 200, carbs: 45 })).toBe(45)
   })
 })
+
+describe('planned meals (CW-1391)', () => {
+  const planned = (type: string, hour: string, macros: object) => ({
+    type,
+    slotName: type,
+    windowKey: `${type}#${hour}`,
+    startTime: `${DATE}T${hour}:00:00Z`,
+    endTime: `${DATE}T${hour}:30:00Z`,
+    ...macros
+  })
+  const day = (windows: object[], now = `${DATE}T00:00:00Z`) =>
+    simulateEnergyDay(
+      { date: DATE, carbsGoal: 200, proteinGoal: 100, fatGoal: 60, fuelingPlan: { windows } },
+      [],
+      settings,
+      TIMEZONE,
+      undefined,
+      { startingGlycogenPercentage: 50, startingFluidDeficit: 5000, now: new Date(now) }
+    ).points
+  const last = (points: ReturnType<typeof day>) => points.at(-1)!
+  const lunch = { targetCarbs: 60, targetProtein: 40, targetFat: 20 }
+
+  it('credits the energy of all macros', () => {
+    const carbsOnly = day([planned('DAILY_BASE', '12', { targetCarbs: 60 })])
+    const whole = day([planned('DAILY_BASE', '12', lunch)])
+
+    // 40 g protein and 20 g fat
+    expect(Math.abs(last(whole).kcalBalance - last(carbsOnly).kcalBalance - 340)).toBeLessThan(3)
+    expect(last(whole).carbBalance).toBe(last(carbsOnly).carbBalance)
+  })
+
+  it('counts a meal without carbohydrate and invents no others beside it', () => {
+    const points = day([planned('DAILY_BASE', '12', { ...lunch, targetCarbs: 0 })])
+    const none = day([planned('DAILY_BASE', '12', { targetCarbs: 0 })])
+
+    expect(points.filter((p) => p.eventType === 'meal')).toHaveLength(1)
+    expect(none.filter((p) => p.eventType === 'meal')).toHaveLength(0)
+    expect(Math.abs(last(points).kcalBalance - last(none).kcalBalance - 340)).toBeLessThan(3)
+  })
+
+  it('hydrates with coffee as much as the log says', () => {
+    const debt = (name: string) =>
+      timeline(
+        {
+          snacks: [{ name, amount: 500, unit: 'ml', calories: 5, logged_at: `${DATE}T02:00:00Z` }]
+        },
+        [],
+        { startingFluidDeficit: 5000 }
+      ).find((p) => p.time === '03:00')!.fluidDeficit
+
+    expect(debt('Coffee') - debt('Water')).toBe(50)
+  })
+
+  it('spreads an imported total over the meals, not over a window without carbohydrate', () => {
+    const { points } = simulateEnergyDay(
+      {
+        date: DATE,
+        carbsGoal: 200,
+        carbs: 250,
+        calories: 2000,
+        breakfast: [{ name: 'Oats', carbs: 50, calories: 300, logged_at: `${DATE}T08:00:00Z` }],
+        fuelingPlan: {
+          windows: [
+            { ...planned('DAILY_BASE', '08', { targetCarbs: 60 }), slotName: 'Breakfast' },
+            planned('INTRA_WORKOUT', '15', { targetCarbs: 0, targetFluid: 700 })
+          ]
+        }
+      },
+      [],
+      settings,
+      TIMEZONE,
+      undefined,
+      { startingGlycogenPercentage: 50, now: new Date(`${DATE}T23:59:00Z`) }
+    )
+    const total = points.filter((p) => String(p.event).includes('Logged total'))
+    expect(total.map((p) => p.time)).toEqual(['08:00'])
+  })
+})

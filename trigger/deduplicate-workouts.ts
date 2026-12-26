@@ -11,17 +11,19 @@ import {
 } from '../server/utils/services/deduplicationService'
 import { GarminService } from '../server/utils/services/garminService'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 
 export { DEDUPLICATE_WORKOUT_SELECT }
+
+type Payload = { userId: string; dryRun?: boolean; targetBestWorkoutIds?: string[] }
+type RunContext = { ctx: { attempt: { number: number }; run: { maxAttempts?: number } } }
 
 export const deduplicateWorkoutsTask = task({
   id: 'deduplicate-workouts',
   maxDuration: 300,
   queue: userDeduplicationQueue,
-  run: async (
-    payload: { userId: string; dryRun?: boolean; targetBestWorkoutIds?: string[] },
-    context
-  ) => {
+  // Until the copies are hidden, a day counts each of them
+  run: withFuelingRefresh('DeduplicateWorkouts', async (payload: Payload, context: RunContext) => {
     const { userId, dryRun = false, targetBestWorkoutIds } = payload
 
     // The task can be started with an email in place of the id
@@ -207,5 +209,5 @@ export const deduplicateWorkoutsTask = task({
       }
       throw error
     }
-  }
+  })
 })

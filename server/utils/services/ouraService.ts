@@ -14,6 +14,7 @@ import {
 } from '../oura'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { normalizeTSS } from '../normalize-tss'
@@ -175,9 +176,11 @@ export const OuraService = {
     const twoDaysAgo = new Date(today.getTime() - 2 * 86_400_000)
 
     // Sync last 3 days
-    await OuraService.syncDay(userId, twoDaysAgo)
-    await OuraService.syncDay(userId, yesterday)
-    await OuraService.syncDay(userId, today)
+    await refreshFuelingAfterImport(userId, 'OuraWebhook', async () => {
+      await OuraService.syncDay(userId, twoDaysAgo)
+      await OuraService.syncDay(userId, yesterday)
+      await OuraService.syncDay(userId, today)
+    })
 
     const integration = await prisma.integration.findUnique({
       where: {

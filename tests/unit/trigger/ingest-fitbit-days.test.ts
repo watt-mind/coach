@@ -76,6 +76,9 @@ vi.mock('../../../server/utils/fitbit', async (importOriginal) => {
     hasStoredFitbitData
   }
 })
+vi.mock('../../../server/utils/services/nutritionPlanService', () => ({
+  nutritionPlanService: { reconcileAfterChange: vi.fn() }
+}))
 vi.mock('../../../server/utils/nutrition/import-save', () => ({
   saveImportedNutritionDay: saveDay
 }))
@@ -107,6 +110,25 @@ describe('Fitbit days to sync', () => {
       '2026-07-21',
       '2026-07-20'
     ])
+  })
+
+  it('fetches an older day that holds only food logged elsewhere (CW-1391)', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    const run = async (date = '2026-07-16') => {
+      fetchFitbitFoodLog.mockClear()
+      await (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: `${date}T12:00:00Z`,
+        endDate: `${date}T12:00:00Z`
+      })
+      return fetchFitbitFoodLog.mock.calls.length
+    }
+
+    expect(await run()).toBe(1)
+    // A sync of three months must not use up the requests of an hour each time
+    expect(await run('2026-07-10')).toBe(0)
+    hasStoredFitbitData.mockReturnValue(true)
+    expect(await run()).toBe(0)
   })
 
   it('merges an empty day only when Fitbit data is stored for it', async () => {

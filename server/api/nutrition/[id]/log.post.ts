@@ -15,12 +15,8 @@ import {
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
-import {
-  estimateDrinkMl,
-  extractFluidIntakeMl,
-  getIntraWorkoutFluidTargetByNowMl,
-  MEAL_LINKED_WATER_ML
-} from '../../../utils/nutrition/hydration'
+import { estimateDrinkMl, extractFluidIntakeMl } from '../../../utils/nutrition/hydration'
+import { getIntraWorkoutFluidStatus } from '../../../utils/nutrition/intra-fluid'
 import {
   normalizeFluidFields,
   recalculateNutritionTotals,
@@ -55,6 +51,28 @@ function pickUnstatedMealTime(params: {
   return params.mealType === 'snacks' || distance <= EATEN_NOW_WINDOW_MINUTES
     ? localTime
     : scheduled
+}
+
+/** How far apart a drink and a meal of one entry can be, when both times are stated. */
+const DRUNK_WITH_MEAL_MS = 60 * 60 * 1000
+
+/**
+ * Marks the drinks of an entry with the meal of that entry they were drunk with. They take the
+ * place of the water assumed with that meal, while a drink logged on its own is added to it.
+ */
+function markDrinksWithMeals(items: any[], untimedDrinks: Set<any>, defaultMeal = 'snacks') {
+  const food = items.filter((item) => item.entryType !== 'HYDRATION')
+  const at = (item: any) => new Date(item.logged_at).getTime()
+
+  for (const drink of items) {
+    if (drink.entryType !== 'HYDRATION') continue
+    const distance = (item: any) => Math.abs(at(item) - at(drink)) || 0
+    const [closest] = [...food].sort((a, b) => distance(a) - distance(b))
+    if (!closest) continue
+    if (untimedDrinks.has(drink) || distance(closest) <= DRUNK_WITH_MEAL_MS) {
+      drink.withMeal = closest.mealType || defaultMeal
+    }
+  }
 }
 
 /** Enough for a whole day of meals in one entry. */
@@ -199,13 +217,17 @@ export default defineEventHandler(async (event) => {
     }
   > = {}
 
+  const untimedDrinks = new Set<any>()
+
   parsedItems.forEach((item: any) => {
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at
 
     // No time is provided, or one that no clock shows.
     const clock = /^(\d{2}):(\d{2})/.exec(normalizedLoggedAt || '')
-    if (!normalizedLoggedAt || (clock && !/^(([01]\d|2[0-3]):[0-5]\d|24:00)/.test(clock[0]))) {
+    const isUntimed =
+      !normalizedLoggedAt || (clock && !/^(([01]\d|2[0-3]):[0-5]\d|24:00)/.test(clock[0]))
+    if (isUntimed) {
       const effectiveMealType = (item.mealType || mealType || 'snacks') as
         'breakfast' | 'lunch' | 'dinner' | 'snacks'
       normalizedLoggedAt = pickUnstatedMealTime({
@@ -259,13 +281,15 @@ export default defineEventHandler(async (event) => {
         logged_at: typeof normalizedLoggedAt === 'string' ? normalizedLoggedAt : undefined,
         source: 'ai'
       })
+      if (isUntimed) untimedDrinks.add(hydrationItem)
       itemsByDate[targetDateStr]!.items.push(hydrationItem)
       itemsByDate[targetDateStr]!.mealTypes.add('snacks')
       if (fluidMl > 0) {
         itemsByDate[targetDateStr]!.hydrationMl += fluidMl
-        if (!itemsByDate[targetDateStr]!.hydrationLoggedAt && normalizedLoggedAt) {
-          itemsByDate[targetDateStr]!.hydrationLoggedAt =
-            typeof normalizedLoggedAt === 'string' ? normalizedLoggedAt : null
+        // Progress is worked out up to the last drink of the entry
+        const latest = itemsByDate[targetDateStr]!.hydrationLoggedAt
+        if (!latest || new Date(normalizedLoggedAt) > new Date(latest)) {
+          itemsByDate[targetDateStr]!.hydrationLoggedAt = normalizedLoggedAt
         }
       }
       return
@@ -322,6 +346,7 @@ export default defineEventHandler(async (event) => {
   for (const [targetDateStr, grouped] of Object.entries(itemsByDate)) {
     const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
     const items = grouped.items
+    markDrinksWithMeals(items, untimedDrinks, mealType)
 
     // Get or create record for this date
     let targetNutrition = await nutritionRepository.getByDate(userId, targetDate)
@@ -423,32 +448,14 @@ export default defineEventHandler(async (event) => {
         const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
           persist: false
         })
-        const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
-          if (window.type !== 'INTRA_WORKOUT') return false
-          const start = new Date(window.startTime)
-          const end = new Date(window.endTime)
-          return loggedAt >= start && loggedAt <= end
-        })
-
-        if (intraWindow) {
-          const start = new Date(intraWindow.startTime)
-          const end = new Date(intraWindow.endTime)
-          const elapsedHours = Math.max(
-            0,
-            Math.min(
-              (loggedAt.getTime() - start.getTime()) / 3600000,
-              (end.getTime() - start.getTime()) / 3600000
-            )
-          )
-          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-          intraWorkout = {
-            type: 'INTRA_WORKOUT',
-            targetByNowMl,
-            loggedMl: addedFluidMl,
-            completionPercent:
-              targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
-          }
-        }
+        intraWorkout = getIntraWorkoutFluidStatus(
+          (planResult.plan as any)?.windows,
+          targetNutrition,
+          loggedAt,
+          timezone,
+          targetDate
+        )
+        if (intraWorkout) intraWorkout.type = 'INTRA_WORKOUT'
       } catch (err) {
         console.error('[NutritionLog] Failed to compare the drink with the fueling plan:', err)
       }

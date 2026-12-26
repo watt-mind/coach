@@ -20,6 +20,7 @@ import {
   hasInvalidIntervalsElevationMetadata,
   computeElevationGainFromAltitudeStream
 } from '../intervals'
+import { needsAthleteTimezone, parseIntervalsActivityDate } from '../intervals-dates'
 import {
   hasRefusedLoad,
   MAX_FITNESS,
@@ -65,6 +66,7 @@ import {
 import { pbDetectionService } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
 import { requeuePendingPublication } from '../planned-workout-manual-structure-edit'
 import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
@@ -73,7 +75,7 @@ import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { NOT_COMPLETED } from '../plan-logic'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { keepManualEdits } from '../workout-edits'
+import { isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { WorkoutConverter } from '../workout-converter'
 import { formatStrengthWorkoutText } from '../strength-exercise-library'
@@ -103,19 +105,18 @@ async function ensureSportSettingsForIntervalsImport(userId: string, workoutType
   }
 }
 
-function parseIntervalsActivityDate(activity: any): Date | null {
-  const rawDate = activity?.start_date || activity?.start_date_local
-  if (!rawDate) return null
-  const parsed = new Date(rawDate)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
 function hasDateForActivityUpsert(activity: any): boolean {
   return !!parseIntervalsActivityDate(activity)
 }
 
+/** The athlete's time zone as an argument, only when the activity's time cannot be placed without it. */
+async function timezoneForActivity(userId: string, activity: any): Promise<[timezone?: string]> {
+  return needsAthleteTimezone(activity) ? [await getUserTimezone(userId)] : []
+}
+
 async function upsertIntervalsActivity(userId: string, activity: any) {
-  const normalized = normalizeIntervalsWorkout(activity, userId)
+  const timezone = await timezoneForActivity(userId, activity)
+  const normalized = normalizeIntervalsWorkout(activity, userId, ...timezone)
   const { externalId } = normalized
   const existing = await workoutRepository.getByExternalId(userId, 'intervals', externalId)
   return await workoutRepository.upsert(
@@ -123,7 +124,7 @@ async function upsertIntervalsActivity(userId: string, activity: any) {
     'intervals',
     externalId,
     normalized,
-    existing ? buildIntervalsWorkoutUpdate(activity, userId, existing) : normalized
+    existing ? buildIntervalsWorkoutUpdate(activity, userId, existing, ...timezone) : normalized
   )
 }
 
@@ -1230,7 +1231,7 @@ export const IntervalsService = {
 
     // If Intervals summary omitted power metrics (common on some running activities),
     // backfill from the stored watts stream so downstream AI/context has usable values.
-    const streamPowerSummary = summarizePowerFromWatts(wattsData)
+    const streamPowerSummary = summarizePowerFromWatts(wattsData, timeData)
     const streamElevationGain = computeElevationGainFromAltitudeStream(altitudeData)
     await yieldTaskHeartbeat()
 
@@ -1287,6 +1288,14 @@ export const IntervalsService = {
         }
       }
     }
+
+    const load = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { tss: true, tssEstimate: true }
+    })
+    // A long workout has no estimate at all until the streams tell its load.
+    if (load && (load.tss === null || isEstimatedTSS(load)))
+      await updateWorkoutLoad(userId, workoutId)
 
     // Open pages rendered before the streams arrived, so tell them to read the workout again.
     await publishActivityEvent(userId, {
@@ -1838,6 +1847,13 @@ export const IntervalsService = {
    * Process a single webhook event.
    */
   async processWebhookEvent(userId: string, type: string, intervalEvent: any) {
+    const handle = () => IntervalsService._handleWebhookEvent(userId, type, intervalEvent)
+    return type.startsWith('ACTIVITY_')
+      ? refreshFuelingAfterImport(userId, 'IntervalsWebhook', handle)
+      : handle()
+  },
+
+  async _handleWebhookEvent(userId: string, type: string, intervalEvent: any) {
     const integration = await prisma.integration.findUnique({
       where: {
         userId_provider: {
@@ -1892,7 +1908,8 @@ export const IntervalsService = {
 
         if (await isLeftOutOfImport(userId, activity)) break
 
-        const activityDate = parseIntervalsActivityDate(activity)
+        const timezone = await timezoneForActivity(userId, activity)
+        const activityDate = parseIntervalsActivityDate(activity, ...timezone)
 
         // Fast path: payload contains enough data to upsert the workout directly.
         if (activityId && activity && hasDateForActivityUpsert(activity)) {
@@ -1953,7 +1970,7 @@ export const IntervalsService = {
 
           if (existing) {
             const deltaData: any = {}
-            const patchDate = parseIntervalsActivityDate(activity)
+            const patchDate = parseIntervalsActivityDate(activity, ...timezone)
             if (patchDate) deltaData.date = patchDate
 
             if (typeof activity.name === 'string') deltaData.title = activity.name
@@ -2088,7 +2105,6 @@ export const IntervalsService = {
                 {
                   ...activity,
                   id: activityId,
-                  start_date: activity.start_date || activity.start_date_local,
                   start_date_local: activity.start_date_local || activity.start_date,
                   name: activity.name || 'Unnamed Activity',
                   type: activity.type || 'Other',
@@ -2102,7 +2118,8 @@ export const IntervalsService = {
                     activity.duration || activity.moving_time || activity.elapsed_time || 0
                   )
                 } as any,
-                userId
+                userId,
+                ...timezone
               )
 
               const { record } = await workoutRepository.upsert(

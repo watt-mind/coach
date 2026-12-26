@@ -7,7 +7,10 @@ import { metabolicService } from '../server/utils/services/metabolicService'
 import { getUserTimezone, getEndOfDayUTC, getUserLocalDate } from '../server/utils/date'
 import { shouldIngestWellness } from '../server/utils/integration-settings'
 import { isNutritionTrackingEnabled } from '../server/utils/nutrition/feature'
-import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshFuelingAfterImport,
+  refreshStoredFuelingPlans
+} from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 import { yieldTaskHeartbeat } from '../server/utils/task-runtime'
 import {
@@ -138,7 +141,9 @@ export async function runIngestIntervals(
 
     // Fetch activities
     logger.log('Syncing activities...')
-    const workoutsUpserted = await IntervalsService.syncActivities(userId, start, historicalEnd)
+    const workoutsUpserted = await refreshFuelingAfterImport(userId, 'IngestIntervals', () =>
+      IntervalsService.syncActivities(userId, start, historicalEnd)
+    )
     logger.log(`Upserted ${workoutsUpserted} workouts`)
 
     await yieldTaskHeartbeat()

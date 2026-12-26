@@ -351,8 +351,13 @@ export function mergeYazioNutritionWithExisting(
         typeof incomingItem.logged_at === 'string' && incomingItem.logged_at.length > 0
           ? incomingItem.logged_at
           : null
+      // Items stored before the marks existed do not tell who changed them. Taking a difference as
+      // the athlete's own correction can miss one made in Yazio, but never undoes one made here.
       const preserveManualLoggedAt =
-        !!existingLoggedAt && !!incomingLoggedAt && existingLoggedAt !== incomingLoggedAt
+        !!existingLoggedAt &&
+        !!incomingLoggedAt &&
+        existingLoggedAt !== incomingLoggedAt &&
+        existing.yazioTimeDerived !== true
 
       const existingWaterMl = toFiniteNumber(existing.water_ml)
       const incomingWaterMl = toFiniteNumber(incomingItem.water_ml)
@@ -368,7 +373,9 @@ export function mergeYazioNutritionWithExisting(
       const mergedItem: any = {
         ...incomingItem,
         id: existing.id || incomingItem.id,
-        ...(preserveManualLoggedAt ? { logged_at: existingLoggedAt } : {}),
+        ...(preserveManualLoggedAt || existing.yazioTimeDerived === false
+          ? { logged_at: existing.logged_at, yazioTimeDerived: false }
+          : {}),
         ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {})
       }
 
@@ -395,7 +402,12 @@ export function mergeYazioNutritionWithExisting(
       }
 
       const existingMeal = identity ? existingMealByIdentity.get(identity) : null
-      const targetMealKey = existingMeal && existingMeal !== mealKey ? existingMeal : mealKey
+      const preserveManualMeal =
+        !!existingMeal &&
+        (existing.yazioMealDerived === false ||
+          (existing.yazioMealDerived == null && existingMeal !== mealKey))
+      if (preserveManualMeal) mergedItem.yazioMealDerived = false
+      const targetMealKey = preserveManualMeal ? existingMeal : mealKey
       mergedMealItems[targetMealKey].push(mergedItem)
     }
   }
@@ -531,6 +543,8 @@ export function normalizeYazioData(
       ...item,
       logged_at: item.date, // Preserve Yazio's original timestamp
       source: 'yazio',
+      yazioTimeDerived: true,
+      yazioMealDerived: true,
       calories: calories,
       protein: protein,
       carbs: carbs,
@@ -562,6 +576,8 @@ export function normalizeYazioData(
       product_brand: null,
       is_ai_generated: item.is_ai_generated,
       source: 'yazio',
+      yazioTimeDerived: true,
+      yazioMealDerived: true,
       nutrients: item.nutrients, // Keep original for reference
       // Add top-level fields for easy access in analysis
       calories: calories,
@@ -594,6 +610,8 @@ export function normalizeYazioData(
       amount: item.amount ?? item.serving_quantity ?? null,
       serving_quantity: item.serving_quantity ?? null,
       source: 'yazio',
+      yazioTimeDerived: true,
+      yazioMealDerived: true,
       nutrients,
       calories,
       protein,

@@ -539,3 +539,64 @@ describe('strategies, limits and scaling together (CW-1290)', () => {
     expect(sodium(undefined)).toBeGreaterThan(0)
   })
 })
+
+describe('daily targets on any day (CW-1391)', () => {
+  const total = (plan: any, macro: string) =>
+    plan.windows.reduce((sum: number, w: any) => sum + (w[macro] || 0), 0)
+
+  it('keeps the protein and fat of a day whose only meals belong to the session', () => {
+    const plan = buildDayFuelingPlan({ ...profile, weight: 70 }, [workout()], {
+      date: DAY,
+      mealSlots: []
+    })
+    const { protein, fat, unplacedProtein, unplacedFat } = plan.dailyTotals
+
+    expect(plan.windows.some((w) => w.type === 'DAILY_BASE')).toBe(false)
+    expect({ protein, fat }).toEqual({ protein: 112, fat: 70 })
+    expect(total(plan, 'targetProtein') + unplacedProtein!).toBe(112)
+    expect(total(plan, 'targetFat') + unplacedFat!).toBe(70)
+
+    const protein_ = (type: string) => plan.windows.find((w) => w.type === type)!.targetProtein!
+    expect(protein_('POST_WORKOUT')).toBe(42)
+    expect(protein_('POST_WORKOUT')).toBeGreaterThanOrEqual(protein_('PRE_WORKOUT'))
+  })
+
+  it('reports nothing unplaced on a day with meals', () => {
+    const { dailyTotals } = buildDayFuelingPlan(profile, [workout()], { date: DAY, mealSlots })
+    expect(dailyTotals).toMatchObject({ unplacedProtein: 0, unplacedFat: 0 })
+  })
+
+  it.each([
+    [2, 2, [90, 90], 0],
+    [2.4, 1, [90], 126]
+  ])('shares %s g/kg of protein between %i meals', (perKg, meals, expected, unplaced) => {
+    const { windows, dailyTotals } = buildDayFuelingPlan(
+      { ...profile, weight: 90, baseProteinPerKg: perKg },
+      [],
+      { date: DAY, mealSlots: mealSlots.slice(0, meals) }
+    )
+    expect(windows.map((w) => w.targetProtein)).toEqual(expected)
+    expect(dailyTotals).toMatchObject({
+      protein: Math.round(90 * perKg),
+      unplacedProtein: unplaced
+    })
+  })
+
+  it('takes a setting of zero as zero', () => {
+    const build = (settings: Partial<FuelingProfile>) =>
+      buildDayFuelingPlan({ ...profile, ...settings }, [workout({ workIntensity: 0.5 })], {
+        date: DAY,
+        mealSlots
+      })
+    const minutesBefore = (plan: ReturnType<typeof build>) =>
+      plan.windows
+        .filter((w) => w.type === 'PRE_WORKOUT')
+        .map((w) => (+new Date(w.endTime) - +new Date(w.startTime)) / 60000)
+
+    expect(resolveDayFuelState({ ...profile, fuelState1Min: 0 }, []).carbRange.min).toBe(0)
+    expect(build({}).dailyTotals.fuelState).toBe(1)
+    expect(build({ fuelState1Trigger: 0 }).dailyTotals.fuelState).toBe(2)
+    expect(minutesBefore(build({}))).toEqual([90])
+    expect(minutesBefore(build({ preWorkoutWindow: 0 }))).toEqual([0])
+  })
+})

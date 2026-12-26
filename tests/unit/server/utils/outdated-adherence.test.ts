@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
+import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
 import { editWorkout } from '../../../../server/utils/services/workoutEditService'
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -58,6 +59,15 @@ describe('the comparison with the plan', () => {
       ...stored,
       ...update
     })) as any)
+  })
+
+  it('moves the records of a workout moved to another date', async () => {
+    const reconcile = vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue()
+
+    await editWorkout('u1', stored, { date: new Date('2026-06-20T08:00:00Z') })
+
+    expect(reconcile).toHaveBeenCalledWith('u1', 'w1')
+    reconcile.mockRestore()
   })
 
   it.each([

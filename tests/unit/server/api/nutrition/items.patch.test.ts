@@ -130,6 +130,69 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  describe('amounts of zero or less (CW-1391)', () => {
+    const send = async (action: 'add' | 'update', amount: unknown, stored: Record<string, any>) => {
+      const nutrition = { ...baseNutrition(), breakfast: [{ id: 'oats', name: 'Oats', ...stored }] }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const item = { ...(action === 'update' ? { id: 'oats' } : {}), name: 'Oats', amount }
+      return (await getHandler())({
+        params: { id: 'n1' },
+        body: { action, mealType: 'breakfast', item }
+      } as any)
+    }
+
+    it.each([
+      ['add', 0],
+      ['add', -50],
+      ['update', 0],
+      ['update', -50],
+      ['update', '']
+    ] as const)('refuses to %s %j', async (action, amount) => {
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+      await expect(send(action, amount, { amount: 100, calories: 380 })).rejects.toMatchObject({
+        statusCode: 400
+      })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('still edits an item that was stored without an amount', async () => {
+      await expect(send('update', 0, { calories: 380 })).resolves.toBeTruthy()
+      await expect(send('update', null, { calories: 380 })).resolves.toBeTruthy()
+    })
+  })
+
+  it.each(['fitbit', 'yazio'])(
+    'marks a %s item moved here as corrected (CW-1391)',
+    async (source) => {
+      const nutrition = {
+        ...baseNutrition(),
+        breakfast: [{ id: 'a', name: 'Eggs', source, logged_at: '2026-07-21T07:00:00.000Z' }]
+      }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck)
+        .mockReset()
+        .mockResolvedValue(nutrition as any)
+
+      await (
+        await getHandler()
+      )({
+        params: { id: 'n1' },
+        body: {
+          action: 'update',
+          mealType: 'lunch',
+          item: { id: 'a', name: 'Eggs', logged_at: '2026-07-21T12:00:00.000Z' }
+        }
+      } as any)
+
+      const data = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect((data.lunch as any[])[0]).toMatchObject({
+        [`${source}TimeDerived`]: false,
+        [`${source}MealDerived`]: false
+      })
+    }
+  )
+
   it('scales the stored nutrients for an update that gives only the amount', async () => {
     const nutrition = {
       ...baseNutrition(),

@@ -54,8 +54,14 @@ describe('zone times of the zone chart', () => {
     return wrapper.vm as any
   }
 
-  it("keeps the server's zone times", async () => {
+  it('counts the readings in the zones shown, not in those of the stored times', async () => {
     const vm = await open({ time: [0, 1], heartrate: [120, 121], hrZoneTimes: [3600] })
+
+    await vi.waitFor(() => expect(vm.timeInZones).toEqual([1]))
+  })
+
+  it("keeps the server's zone times without readings", async () => {
+    const vm = await open({ hrZoneTimes: [3600] })
 
     await vi.waitFor(() => expect(vm.timeInZones).toEqual([3600]))
     expect(vm.totalTime).toBe(3600)

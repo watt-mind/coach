@@ -65,7 +65,8 @@ vi.mock('../../../../server/utils/services/mealRecommendationService', () => ({
 vi.mock('../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: {
     getGroceryList: vi.fn(),
-    lockMeal: vi.fn()
+    lockMeal: vi.fn(),
+    reconcileAfterChange: vi.fn()
   }
 }))
 
@@ -1029,6 +1030,80 @@ describe('nutrition chat tool writes (CW-1130)', () => {
     await patch({ calories: 1 })
 
     expect(row.snacks[0]).toMatchObject({ water_ml: 0, fluidMl: 0, hydrationContributionMl: 0 })
+  })
+
+  it.each(['fitbit', 'yazio'])(
+    'keeps a corrected time of a %s item at the next sync',
+    async (source) => {
+      row.snacks = [{ ...toast, id: 'water', source, logged_at: '2026-03-29T10:00:00.000Z' }]
+
+      await patch({ calories: 95 })
+      expect(row.snacks[0]).not.toHaveProperty(`${source}TimeDerived`)
+      await patch({ logged_at: '08:00' })
+      expect(row.snacks[0][`${source}TimeDerived`]).toBe(false)
+    }
+  )
+
+  it('matches the planned meals again after food is logged, edited or deleted', async () => {
+    const reconcile = vi.mocked(nutritionPlanService.reconcileAfterChange)
+    const food = { name: 'Apple', calories: 50, protein: 0, carbs: 12, fat: 0 }
+    await run(tools().log_nutrition_meal, { date, meal_type: 'snacks', items: [food] })
+    expect(reconcile).toHaveBeenCalledTimes(1)
+    await patch({ amount: 250 })
+    expect(reconcile).toHaveBeenCalledTimes(2)
+    await run(tools().delete_nutrition_item, { date, meal_type: 'snacks', item_id: 'water' })
+    expect(reconcile).toHaveBeenCalledTimes(3)
+    expect(reconcile).toHaveBeenLastCalledWith(
+      'user-123',
+      new Date(`${date}T00:00:00Z`),
+      'Europe/Budapest'
+    )
+  })
+
+  it.each([{ amount: 0 }, { amount: -5 }, { quantity: '0 g' }, { quantity: '-50 g' }])(
+    'saves nothing for a portion of %j',
+    async (portion) => {
+      const food = { name: 'Apple', calories: 50, protein: 0, carbs: 12, fat: 0, ...portion }
+      expect(await patch(portion)).toHaveProperty('error')
+      expect(
+        await run(tools().log_nutrition_meal, { date, meal_type: 'snacks', items: [food] })
+      ).toHaveProperty('error')
+      expect(row.snacks[0]).toEqual(water)
+    }
+  )
+
+  it('accepts a portion below one', async () => {
+    expect(await patch({ quantity: '0.5 l' })).not.toHaveProperty('error')
+    expect(await patch({ quantity: '0% fat, 200 g' })).not.toHaveProperty('error')
+  })
+
+  it('counts every drink of a session towards its target', async () => {
+    const at = (time: string) => `${date}T${time}:00.000Z`
+    row.snacks = [
+      { ...water, logged_at: at('07:00') },
+      { ...water, id: 'w2', logged_at: at('10:10') }
+    ]
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValue({
+      plan: {
+        windows: [
+          {
+            type: 'INTRA_WORKOUT',
+            startTime: at('10:00'),
+            endTime: at('11:00'),
+            targetFluid: 1000
+          }
+        ]
+      }
+    } as any)
+
+    const result = await run(tools().log_hydration_intake, {
+      date,
+      volume_ml: 250,
+      mode: 'ADD',
+      logged_at: at('10:30')
+    })
+
+    expect(JSON.stringify(result)).toContain('"loggedMl":750')
   })
 
   it('follows a corrected amount', async () => {

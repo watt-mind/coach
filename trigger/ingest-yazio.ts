@@ -9,6 +9,7 @@ import {
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
+import { nutritionPlanService } from '../server/utils/services/nutritionPlanService'
 import { formatDateUTC, getStartOfDayUTC, getUserTimezone, toStoredDay } from '../server/utils/date'
 import {
   encryptLegacyYazioPassword,
@@ -326,6 +327,7 @@ export const ingestYazioTask = task({
             mergeYazioNutritionWithExisting(nutrition, existing)
           )
 
+          await nutritionPlanService.reconcileAfterChange(userId, nutrition.date, timezone)
           upsertedCount++
           logger.log(`[${date}] ✅ Synced successfully (ID: ${saved.id})`)
           logger.log('')

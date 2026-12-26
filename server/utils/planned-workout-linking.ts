@@ -1,5 +1,6 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { sportProfileTypes } from '../../shared/ski-types'
+import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
@@ -26,9 +27,8 @@ export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   const skiTypes = sportProfileTypes('Ski').map((type) => type.toLowerCase())
   if (planType === 'ski') return skiTypes.includes(workoutType)
   if (workoutType === 'ski') return skiTypes.includes(planType)
-  if (workoutType.includes('ride') && planType.includes('ride')) return true
-  if (workoutType.includes('run') && planType.includes('run')) return true
-  return false
+  const family = sportFamily(workoutType)
+  return family !== null && family === sportFamily(planType)
 }
 
 /** Only the athlete completes a session they skipped, by linking an activity to it by hand. */
@@ -48,16 +48,16 @@ function mergedCopies(workout: Pick<Workout, 'id' | 'duplicateOf'>): Prisma.Work
   ]
 }
 
-/** Whether the athlete unlinked another copy of this activity, merged with it already or not. */
-async function hasUnlinkedCopy(db: Prisma.TransactionClient, userId: string, workoutId: string) {
+/** The activities around this one, for `deduplicationService.hasCopy`. */
+async function findNearbyWorkouts(db: Prisma.TransactionClient, userId: string, workoutId: string) {
   const workout = await db.workout.findFirst({
     where: { id: workoutId, userId },
     select: { id: true, date: true, duplicateOf: true }
   })
-  if (!workout) return false
+  if (!workout) return []
 
   const time = workout.date.getTime()
-  const nearby = await db.workout.findMany({
+  return db.workout.findMany({
     where: {
       userId,
       OR: [
@@ -74,7 +74,14 @@ async function hasUnlinkedCopy(db: Prisma.TransactionClient, userId: string, wor
     // Groups depend on the order: use the one of the deduplication task.
     orderBy: { date: 'desc' }
   })
-  return deduplicationService.hasUnlinkedCopy(nearby, workoutId)
+}
+
+/** Whether the athlete unlinked another copy of this activity, merged with it already or not. */
+async function hasUnlinkedCopy(db: Prisma.TransactionClient, userId: string, workoutId: string) {
+  return deduplicationService.hasUnlinkedCopy(
+    await findNearbyWorkouts(db, userId, workoutId),
+    workoutId
+  )
 }
 
 /** Linking by hand also lifts an earlier unlink from merged copies of the activity. */
@@ -155,7 +162,14 @@ export async function findMatchingPlannedWorkoutForWorkout(
   }
 
   // After reading the plans, so that a plan reopened by an unlink is never seen without it.
-  if (await hasUnlinkedCopy(prisma, workout.userId, workout.id)) {
+  // Imports link before copies are merged: a second copy must not complete another plan of the day.
+  const nearby = await findNearbyWorkouts(prisma, workout.userId, workout.id)
+  const hasSettledCopy = deduplicationService.hasCopy(
+    nearby,
+    workout.id,
+    (copy) => copy.autoLinkDisabledAt || (copy.plannedWorkoutId && !copy.isDuplicate)
+  )
+  if (hasSettledCopy) {
     return null
   }
 

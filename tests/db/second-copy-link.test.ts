@@ -1,0 +1,80 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import { linkWorkoutToMatchingPlannedWorkout } from '../../server/utils/planned-workout-linking'
+import { userRepository } from '../../server/utils/repositories/userRepository'
+
+const userId = 'second-copy-user'
+
+const importWorkout = async (id: string, extra: object = {}) => {
+  const workout = await prisma.workout.create({
+    data: {
+      id,
+      userId,
+      source: 'fit_file',
+      externalId: id,
+      type: 'Ride',
+      title: 'Ride',
+      date: new Date('2026-11-20T08:00:00Z'),
+      durationSec: 3600,
+      ...extra
+    }
+  })
+  await linkWorkoutToMatchingPlannedWorkout(workout)
+  const { plannedWorkoutId } = await prisma.workout.findUniqueOrThrow({ where: { id } })
+  return plannedWorkoutId
+}
+
+describe('imports of one activity from two sources (CW-1392)', () => {
+  const clear = () => prisma.user.deleteMany({ where: { id: userId } })
+  beforeEach(async () => {
+    await clear()
+    await prisma.user.create({ data: { id: userId, email: 'second-copy@example.test', ftp: 250 } })
+    for (const [id, durationSec] of [
+      ['long', 3600],
+      ['short', 1800]
+    ] as const) {
+      await prisma.plannedWorkout.create({
+        data: {
+          id,
+          userId,
+          externalId: id,
+          date: new Date('2026-11-20T00:00:00Z'),
+          title: id,
+          type: 'Ride',
+          durationSec
+        }
+      })
+    }
+  })
+  afterAll(async () => {
+    await clear()
+    await prisma.$disconnect()
+  })
+
+  it('complete one plan, and leave the other to the second ride of the day', async () => {
+    expect(await importWorkout('file')).toBe('long')
+    const copy = { source: 'strava', date: new Date('2026-11-20T08:00:20Z'), durationSec: 3580 }
+    expect(await importWorkout('strava', copy)).toBeNull()
+    const later = { date: new Date('2026-11-20T17:00:00Z'), durationSec: 1800 }
+    expect(await importWorkout('evening', later)).toBe('short')
+  })
+
+  it('complete none after the athlete unlinked one of them', async () => {
+    await importWorkout('file', { autoLinkDisabledAt: new Date() })
+    expect(await importWorkout('strava', { source: 'strava' })).toBeNull()
+  })
+
+  it('finds the FTP of an old ride in the database', async () => {
+    await importWorkout('run', { type: 'Run', ftp: 320, date: new Date('2025-03-02T08:00:00Z') })
+    await importWorkout('ride', { ftp: 230, date: new Date('2025-03-01T08:00:00Z') })
+    const date = new Date('2025-04-01T08:00:00Z')
+    expect(await userRepository.findFtpForDate(userId, date, 'VirtualRide')).toBe(230)
+    expect(await userRepository.findFtpForDate(userId, date, null)).toBe(250)
+
+    // The run was calculated with the FTP of another sport once
+    await prisma.sportSettings.create({
+      data: { userId, name: 'Run', types: ['Run'], ftp: 340, source: 'manual', externalId: 'run' }
+    })
+    expect(await userRepository.findFtpForDate(userId, date, 'TrailRun')).toBe(340)
+  })
+})

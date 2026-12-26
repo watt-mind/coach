@@ -97,6 +97,18 @@ describe('FoodSearchModal request ordering', () => {
     })
   })
 
+  it.each([0, -50, ''])('adds nothing for a portion of %j (CW-1391)', async (portion) => {
+    const { wrapper, vm } = await mountModal()
+    vm.selectItem(food('Banana', 90))
+    vm.portionGrams = portion
+    await nextTick()
+
+    vm.confirmSelection()
+
+    expect(vm.calculatedPortion.calories).toBe(0)
+    expect(wrapper.emitted('select-food')).toBeUndefined()
+  })
+
   it('ignores a response that arrives after the query is cleared', async () => {
     const { vm } = await mountModal()
 

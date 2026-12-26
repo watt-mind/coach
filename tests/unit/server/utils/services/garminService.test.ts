@@ -32,6 +32,13 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
 }))
 
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => null),
+    getDefault: vi.fn(async () => null)
+  }
+}))
+
 // CW-95: keep every real SDK export, but make `task()` hand back the raw run function so the
 // garmin-backfill task's status handling can be exercised directly.
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
