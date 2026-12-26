@@ -436,6 +436,19 @@ describe('a new draft', () => {
     expect(spy).toHaveBeenCalledTimes(3)
   })
 
+  it('is not made again when a recalculation brings the same targets', async () => {
+    const lunch = slot('Lunch', 12)
+    await recalculate([lunch])
+    const spy = vi
+      .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+      .mockImplementation(async () => {
+        await recalculate([lunch])
+        return new Map([[DAY, { success: true, skipped: false, plan: planOf([lunch]) }]])
+      })
+    await nutritionPlanService.generateDraftPlan('user-1', date, date)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
   it('marks its meals in the stored plan of a day without food', async () => {
     const lunch = slot('Lunch', 12)
     state.nutrition = { id: 'n', date, updatedAt: new Date(1), fuelingPlan: planOf([lunch]) }
@@ -793,6 +806,18 @@ describe('food and targets around midnight', () => {
     expect(plan?.summaryJson.days).toMatchObject([
       { targets: { carbs: 260, protein: 0 }, fuelingPlan: { dailyTotals: { carbs: 260 } } },
       { targets: { carbs: 240 }, fuelingPlan: { dailyTotals: { carbs: 240, fuelState: 2 } } }
+    ])
+  })
+
+  it('keeps the targets that the athlete set by hand', async () => {
+    state.nutrition = { ...row('n', date, [pre]), isManualLock: true, carbsGoal: 300 }
+    const plan = { windows: [pre], dailyTotals: { carbs: 300 } }
+    vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockResolvedValue(
+      new Map([[DAY, { success: true, skipped: true, plan }]])
+    )
+    const drafted = await nutritionPlanService.generateDraftPlan('user-1', date, date)
+    expect(drafted.summaryJson.days).toMatchObject([
+      { date: DAY, targets: { carbs: 300 }, fuelingPlan: { dailyTotals: { carbs: 300 } } }
     ])
   })
 

@@ -285,12 +285,56 @@ async function requeueUnpublishedRaces(userId: string) {
   }
 }
 
-/** Sends the removals of what was deleted while the athlete was disconnected. */
+/**
+ * Sends the removals of what was deleted while the athlete was disconnected. What is on the calendar
+ * again, because an older version imported it once more, stays.
+ */
 async function requeueOfflineRemovals(userId: string) {
-  await prisma.syncQueue.updateMany({
-    where: { userId, operation: 'DELETE', status: 'FAILED', error: NO_INTEGRATION_ERROR },
-    data: { status: 'PENDING', attempts: 0 }
+  const removals = await prisma.syncQueue.findMany({
+    where: {
+      userId,
+      entityType: { in: ['planned_workout', 'racing_event'] },
+      operation: 'DELETE',
+      status: 'FAILED',
+      error: NO_INTEGRATION_ERROR
+    },
+    select: { id: true, entityType: true, payload: true }
   })
+  if (removals.length === 0) return
+
+  const eventIdOf = ({ payload }: { payload: unknown }) => String((payload as any)?.externalId)
+  const externalId = { in: removals.map(eventIdOf) }
+  const [workouts, openWorkouts, races] = await Promise.all([
+    prisma.plannedWorkout.findMany({ where: { userId, externalId }, select: { externalId: true } }),
+    // The completed workout of a deleted race stays, so it says nothing about the race.
+    prisma.plannedWorkout.findMany({
+      where: { userId, externalId, ...NOT_COMPLETED },
+      select: { externalId: true }
+    }),
+    prisma.event.findMany({
+      where: { userId, source: 'intervals', externalId },
+      select: { externalId: true }
+    })
+  ])
+  const workoutIds = new Set(workouts.map((workout) => workout.externalId))
+  const raceIds = new Set([...openWorkouts, ...races].map((item) => item.externalId))
+  const isBack = (removal: (typeof removals)[number]) =>
+    (removal.entityType === 'racing_event' ? raceIds : workoutIds).has(eventIdOf(removal))
+
+  const outdated = removals.filter(isBack).map(({ id }) => id)
+  const waiting = removals.filter((removal) => !isBack(removal)).map(({ id }) => id)
+  if (outdated.length > 0) {
+    await prisma.syncQueue.updateMany({
+      where: { id: { in: outdated }, status: 'FAILED' },
+      data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+    })
+  }
+  if (waiting.length > 0) {
+    await prisma.syncQueue.updateMany({
+      where: { id: { in: waiting }, status: 'FAILED' },
+      data: { status: 'PENDING', attempts: 0 }
+    })
+  }
 }
 
 /** The versions of the imported races, to find the ones that change while an import runs. */
@@ -1898,6 +1942,15 @@ export const IntervalsService = {
         }
       } else if (category === 'WORKOUT') {
         await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
+      }
+    }
+
+    if (notesUpserted > 0) {
+      // A note deleted while the import ran may have been written again.
+      const deleted = await calendarNoteRepository.findDeletedExternalIds(userId)
+      const restored = [...deleted].filter((id) => !deletedNotes.has(id))
+      if (restored.length > 0) {
+        await calendarNoteRepository.deleteExternal(userId, 'intervals', restored)
       }
     }
 

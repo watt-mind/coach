@@ -64,12 +64,14 @@ async function repeatCreation(userId: string, id: string, input: EventInput) {
     throw new Error('Not authorized to update this event')
   }
   const { goals, ...event } = stored
-  const { goalIds = [], ...fields } = input
+  const { goalIds, ...fields } = input
   const plain = (value: unknown) => JSON.stringify(value || null)
   const isSame =
     Object.entries(fields).every(
       ([key, value]) => plain(value) === plain(event[key as keyof Event])
-    ) && plain([...new Set(goalIds)].sort()) === plain(goals.map((goal) => goal.id).sort())
+    ) &&
+    // A client that sends no goals does not know about them.
+    (!goalIds || plain([...new Set(goalIds)].sort()) === plain(goals.map((goal) => goal.id).sort()))
   if (isSame) return publishEvent(userId, event, 'CREATE')
 
   // Publishing keeps `updatedAt`, so an event that nobody changed still has both times equal.

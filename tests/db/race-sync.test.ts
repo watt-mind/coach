@@ -15,7 +15,7 @@ import {
   updateIntervalsEvent,
   updateIntervalsPlannedWorkout
 } from '../../server/utils/intervals'
-import { processSyncQueueItem } from '../../server/utils/intervals-sync'
+import { NO_INTEGRATION_ERROR, processSyncQueueItem } from '../../server/utils/intervals-sync'
 import {
   deletePlannedWorkoutForUser,
   movePlannedWorkoutForUser,
@@ -452,7 +452,61 @@ describe('something deleted while Intervals.icu is disconnected', () => {
   })
 })
 
+describe('a removal that failed long ago without a connection', () => {
+  const failedRemoval = (entityType: string) =>
+    prisma.syncQueue.create({
+      data: {
+        userId,
+        entityType,
+        entityId: 'gone',
+        operation: 'DELETE',
+        payload: { externalId: '123' },
+        status: 'FAILED',
+        attempts: 1,
+        error: NO_INTEGRATION_ERROR
+      }
+    })
+
+  it.each(['planned_workout', 'racing_event'])(
+    'does not delete a %s that is on the calendar again',
+    async (entityType) => {
+      await failedRemoval(entityType)
+      await june([remote(OLD)])
+      await processQueue()
+      expect(deleteIntervalsEvent).not.toHaveBeenCalled()
+      expect(deleteIntervalsPlannedWorkout).not.toHaveBeenCalled()
+      expect((await prisma.syncQueue.findFirstOrThrow({ where: { userId } })).status).toBe(
+        'SUPERSEDED'
+      )
+    }
+  )
+
+  it('is still sent for a race whose completed workout stayed', async () => {
+    await prisma.event.deleteMany({ where: { userId } })
+    await prisma.plannedWorkout.updateMany({ where: { userId }, data: { completed: true } })
+    await failedRemoval('racing_event')
+    await june([remote(OLD)])
+    await processQueue()
+    expect(deleteIntervalsEvent).toHaveBeenCalledExactlyOnceWith(expect.anything(), '123')
+  })
+})
+
 describe('an imported note deleted here', () => {
+  it('stays deleted when an import writes it at the same time', async () => {
+    const note = { id: 77, category: 'SICK', name: 'Flu', start_date_local: `${OLD}T00:00:00` }
+    await june([remote(OLD), note])
+    const upsert = calendarNoteRepository.upsert
+    vi.spyOn(calendarNoteRepository, 'upsert').mockImplementationOnce(async (...args) => {
+      await prisma.$transaction(async (tx) => {
+        await calendarNoteRepository.rememberDeletion(tx, userId, {})
+        await tx.calendarNote.deleteMany({ where: { userId } })
+      })
+      return upsert(...args)
+    })
+    await june([remote(OLD), note])
+    expect(await prisma.calendarNote.count({ where: { userId } })).toBe(0)
+  })
+
   it.each(imports)('is not restored by the %s, and stays on Intervals.icu', async (_name, run) => {
     const note = { id: 77, category: 'SICK', name: 'Flu', start_date_local: `${OLD}T00:00:00` }
     await june([remote(OLD), note])
@@ -516,6 +570,22 @@ describe('saving events', () => {
     // The answer to the edit itself may be repeated.
     await createEventForUser(userId, { ...event, title: 'City marathon' }, id)
     expect((await prisma.event.findUniqueOrThrow({ where: { id } })).title).toBe('City marathon')
+  })
+
+  it('repeats a creation without goals after a goal was linked', async () => {
+    vi.mocked(createIntervalsEvent).mockResolvedValue({ id: 777 } as any)
+    const id = '0b0f3f0e-5c57-4b52-9a59-0d6a7e6f1a14'
+    const event = { title: 'City run', date: day('2027-07-01'), priority: 'C' }
+    await createEventForUser(userId, event, id)
+    const { id: goalId } = await prisma.goal.findFirstOrThrow({ where: { userId } })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await eventRepository.markGoalsChanged([id], userId)
+    await prisma.goal.update({ where: { id: goalId }, data: { events: { connect: { id } } } })
+
+    expect(await createEventForUser(userId, event, id)).toMatchObject({ id })
+    expect(
+      await prisma.event.findUniqueOrThrow({ where: { id }, include: { goals: true } })
+    ).toMatchObject({ goals: [{ id: goalId }] })
   })
 
   it('refuses a form that does not know of a goal linked since', async () => {

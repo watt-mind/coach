@@ -495,10 +495,16 @@ export const nutritionPlanService = {
         return false
       }
 
+      // Nothing new: a new version of the plan would only make a draft start again.
+      const storedDays = summaryDaysOf(stored.summaryJson)
+      const isStored = (entry: any) => {
+        const day = storedDays.find(({ date }) => date === entry.date)
+        return day && isDeepStrictEqual(day, JSON.parse(JSON.stringify(entry)))
+      }
+      if (!draft && entries.every(isStored)) return true
+
       const days = [
-        ...summaryDaysOf(stored.summaryJson).filter(
-          (day) => !entries.some((entry) => entry.date === day.date)
-        ),
+        ...storedDays.filter((day) => !entries.some((entry) => entry.date === day.date)),
         ...entries
       ].sort((a, b) => String(a.date).localeCompare(String(b.date)))
       const generatedAt = draft
@@ -772,8 +778,9 @@ export const nutritionPlanService = {
         const day = stored.get(date) ?? { date }
         if (!day.fuelingPlan && !windowsByDay.has(date)) return day
         const windows = windowsByDay.get(date) ?? []
-        const arrived = windows.filter((window) => window.planDate)
-        const left = leftByDay.get(date) ?? []
+        // The targets that the athlete set by hand are those of the whole day.
+        const arrived = day.isManualLock ? [] : windows.filter((window) => window.planDate)
+        const left = day.isManualLock ? [] : (leftByDay.get(date) ?? [])
         return {
           ...day,
           ...(day.targets && { targets: shiftTotals(day.targets, arrived, left) }),
@@ -1176,7 +1183,10 @@ export const nutritionPlanService = {
         pendingCreates.push(created)
       }
 
-      daySummaries.push(daySummaryOf(dateKey, fuelingPlan))
+      daySummaries.push({
+        ...daySummaryOf(dateKey, fuelingPlan),
+        ...(dayNutrition?.isManualLock && { isManualLock: true })
+      })
     }
 
     // Insert only: a meal locked into this window while the catalog was being read stays.
