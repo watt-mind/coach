@@ -23,6 +23,7 @@ import {
   loadPlannedWorkoutPublishContext
 } from '../../../../utils/planned-workout-publish-guards'
 import { throwPublishPreconditionHttpError } from '../../../../utils/planned-workout-intervals-publish'
+import { waitForSharedLock } from '../../../../utils/shared-lock'
 
 type PublishDestination = 'training' | 'course'
 
@@ -115,9 +116,17 @@ export default defineEventHandler(async (event) => {
   }
 
   const provider = destination === 'training' ? 'garmin_training' : 'garmin_courses'
-  const existingTarget = await plannedWorkoutPublishRepository.getByProvider(id, provider)
+  const release = await waitForSharedLock(`${provider}-publish:${id}`, {
+    waitMs: 20_000,
+    busyError: () =>
+      createError({
+        statusCode: 409,
+        message: 'This workout is already being published to Garmin. Try again in a moment.'
+      })
+  })
 
   try {
+    const existingTarget = await plannedWorkoutPublishRepository.getByProvider(id, provider)
     if (destination === 'training') {
       const payload = serializeCanonicalForGarmin({
         title: workout.title,
@@ -268,5 +277,7 @@ export default defineEventHandler(async (event) => {
       statusCode: Number(error?.statusCode) || 500,
       message: error?.message || 'Failed to publish to Garmin'
     })
+  } finally {
+    await release?.()
   }
 })

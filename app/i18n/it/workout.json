@@ -1183,6 +1183,7 @@
   "upload_queue_title": "Coda di caricamento",
   "upload_ready_label": "Pronto per l'elaborazione",
   "upload_reset": "Reimposta",
+  "upload_result_summary": "File accettati: {processed}. Già presenti: {duplicates}. Non riusciti: {failed}.",
   "upload_select_files": "Seleziona file",
   "upload_session_count": "{count, plural, one {# sessione} other {# sessioni}}",
   "upload_submit": "Carica",

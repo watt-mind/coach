@@ -288,8 +288,22 @@ export async function fetchPolarSleep(
     }
   })
 
+  if (response.status === 204 || response.status === 404) return null
+  if (response.status === 401) {
+    throw new IntegrationAuthError({
+      provider: 'polar',
+      integrationId: integration.id,
+      statusCode: response.status,
+      message: 'Polar authorization expired or was revoked. Please reconnect Polar.'
+    })
+  }
   if (!response.ok) {
-    return null
+    throw new IntegrationProviderError({
+      provider: 'polar',
+      integrationId: integration.id,
+      statusCode: response.status,
+      message: `Polar API error: ${response.status} ${response.statusText}`
+    })
   }
 
   return await response.json()

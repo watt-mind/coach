@@ -552,7 +552,10 @@ export const GarminService = {
     const dailies = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.dailies)
     const sleeps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.sleeps)
     const hrv = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.hrv)
-    const activities = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.activities)
+    const activities = [
+      ...extractGarminPushList(payload, 'activities'),
+      ...extractGarminPushList(payload, 'manuallyUpdatedActivities')
+    ]
     const activityFiles = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.activityFiles)
     const bodyComps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.bodyComps)
     const stress = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.stress)
@@ -1048,7 +1051,8 @@ export const GarminService = {
         // Download and parse FIT file immediately before token expires, creating the workout record.
         try {
           const buffer = await fetchGarminActivityFileByCallbackUrl(integration, callbackUrl)
-          const primaryExternalId = candidateExternalIds[0] || 'unknown'
+          const primaryExternalId =
+            this.getPrimaryActivityFileExternalId(record) || candidateExternalIds[0] || 'unknown'
           const fitData = await parseFitFile(buffer)
 
           // The summary may have been stored during the download. It knows more than the file.
@@ -1168,6 +1172,19 @@ export const GarminService = {
       await this.splitWholeFiles(userId)
       await triggerWorkoutDeduplicationIfEnabled(userId)
     }
+  },
+
+  getPrimaryActivityFileExternalId(record: any): string | null {
+    if (typeof record?.summaryId === 'string' && record.summaryId.trim()) {
+      const summaryId = record.summaryId.trim()
+      return summaryId.endsWith('-file') ? summaryId.slice(0, -5) : summaryId
+    }
+
+    if (record?.activityId !== undefined && record?.activityId !== null) {
+      return String(record.activityId)
+    }
+
+    return null
   },
 
   getActivityFileExternalIds(record: any): string[] {

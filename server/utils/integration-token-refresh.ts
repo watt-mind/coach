@@ -1,6 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
-import { isIntegrationAuthError, type IntegrationAuthError } from './integration-errors'
+import { isIntegrationAuthError } from './integration-errors'
 
 const TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
 /** Kept free after the request, so that a slow provider cannot answer after the rollback. */
@@ -12,6 +12,18 @@ export interface RefreshedCredentials {
   accessToken: string
   refreshToken: string
   expiresAt: Date
+  scope?: string | null
+  externalUserId?: string
+}
+
+export interface RefreshRotatingTokenOptions {
+  /**
+   * Decides whether an error from `requestCredentials` means the athlete's authorization was
+   * rejected and should mark the integration FAILED (returning the message to store), or null
+   * to leave the integration status unchanged and rethrow.
+   * Defaults to marking FAILED for any IntegrationAuthError with `error.message`.
+   */
+  getFailureMessage?: (error: unknown) => string | null
 }
 
 /**
@@ -21,12 +33,15 @@ export interface RefreshedCredentials {
  */
 export async function refreshRotatingToken(
   integration: Integration,
-  requestCredentials: (latest: Integration, signal: AbortSignal) => Promise<RefreshedCredentials>
+  requestCredentials: (latest: Integration, signal: AbortSignal) => Promise<RefreshedCredentials>,
+  options: RefreshRotatingTokenOptions = {}
 ): Promise<Integration> {
+  const getFailureMessage =
+    options.getFailureMessage ??
+    ((error: unknown) => (isIntegrationAuthError(error) ? error.message : null))
+
   const result = await prisma.$transaction(
-    async (
-      transaction
-    ): Promise<{ integration: Integration } | { authError: IntegrationAuthError }> => {
+    async (transaction): Promise<{ integration: Integration } | { error: unknown }> => {
       const startedAt = Date.now()
       await transaction.$queryRaw`SELECT "id" FROM "Integration" WHERE "id" = ${integration.id} FOR UPDATE`
 
@@ -53,19 +68,22 @@ export async function refreshRotatingToken(
           integration: await transaction.integration.update({ where: { id: latest.id }, data })
         }
       } catch (error) {
-        if (!isIntegrationAuthError(error)) throw error
-        await transaction.integration.update({
-          where: { id: latest.id },
-          data: { syncStatus: 'FAILED', errorMessage: error.message }
-        })
+        const failureMessage = getFailureMessage(error)
+        if (!failureMessage) throw error
+        if (latest.syncStatus !== 'FAILED' || latest.errorMessage !== failureMessage) {
+          await transaction.integration.update({
+            where: { id: latest.id },
+            data: { syncStatus: 'FAILED', errorMessage: failureMessage }
+          })
+        }
         // Returned, because throwing here would roll the status back.
-        return { authError: error }
+        return { error }
       }
     },
     { maxWait: TOKEN_TRANSACTION_TIMEOUT_MS, timeout: TOKEN_TRANSACTION_TIMEOUT_MS }
   )
 
-  if ('authError' in result) throw result.authError
+  if ('error' in result) throw result.error
   return result.integration
 }
 

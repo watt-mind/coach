@@ -152,6 +152,11 @@
     return false
   })
 
+  const props = defineProps<{
+    pmcData?: any
+    pmcLoading?: boolean
+  }>()
+
   const emit = defineEmits(['open-score-modal', 'open-training-load'])
 
   // Scores exist for any onboarded athlete, regardless of integration provider.
@@ -210,10 +215,15 @@
     return Boolean(visible.ctl || visible.atl || visible.tsb || visible.avgTss)
   })
 
+  // The shared data covers eight days, which would change the seven-day average.
+  const hasProvidedPmc = computed(
+    () => props.pmcData !== undefined && !settings.value.visibleScores?.avgTss
+  )
+
   // Fetch PMC data for CTL/ATL/TSB/avgTSS only when at least one PMC score is visible
   const {
-    data: pmcData,
-    pending: loadingPMC,
+    data: fetchedPmcData,
+    pending: fetchedLoadingPMC,
     refresh: refreshPmc
   } = (useFetch as any)('/api/performance/pmc', {
     lazy: true,
@@ -226,6 +236,11 @@
     watch: false
   })
 
+  const pmcData = computed(() => (hasProvidedPmc.value ? props.pmcData : fetchedPmcData.value))
+  const loadingPMC = computed(() =>
+    hasProvidedPmc.value ? Boolean(props.pmcLoading) : fetchedLoadingPMC.value
+  )
+
   watch(
     isOnboarded,
     (onboarded) => {
@@ -237,9 +252,9 @@
   )
 
   watch(
-    [isOnboarded, needsPmc, trainingLoadDisplayMode],
+    [isOnboarded, needsPmc, trainingLoadDisplayMode, hasProvidedPmc],
     ([onboarded, shouldFetchPmc]) => {
-      if (onboarded && shouldFetchPmc) {
+      if (!hasProvidedPmc.value && onboarded && shouldFetchPmc) {
         void refreshPmc()
       }
     },
@@ -251,7 +266,11 @@
   onTaskFailed('generate-athlete-profile', () => refreshScores())
 
   defineExpose({
-    refresh: () => Promise.all([refreshScores(), needsPmc.value ? refreshPmc() : Promise.resolve()])
+    refresh: () =>
+      Promise.all([
+        refreshScores(),
+        !hasProvidedPmc.value && needsPmc.value ? refreshPmc() : Promise.resolve()
+      ])
   })
 
   const pmcSummary = computed(() => pmcData.value?.summary || null)

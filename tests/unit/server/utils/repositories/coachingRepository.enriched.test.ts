@@ -63,7 +63,7 @@ describe('coachingRepository.getEnrichedAthleteForCoach overdue planned count', 
     expect(overdueWhere).toMatchObject({
       userId: 'athlete-1',
       date: { lt: new Date('2026-06-09T00:00:00.000Z') },
-      completed: false,
+      AND: expect.arrayContaining([{ OR: [{ completed: false }, { completed: null }] }]),
       completionStatus: { not: 'SKIPPED' },
       NOT: {
         trainingWeek: {

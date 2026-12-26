@@ -84,11 +84,7 @@
       <!-- Chart Container -->
       <div class="relative min-h-[280px] w-full flex-1">
         <ClientOnly>
-          <Line
-            :key="`monthly-comp-${selectedMetric}-${selectedSport}-${viewMode}`"
-            :data="chartData"
-            :options="chartOptions"
-          />
+          <Line :data="chartData" :options="chartOptions" />
         </ClientOnly>
       </div>
     </div>

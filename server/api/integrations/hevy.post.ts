@@ -94,7 +94,8 @@ export default defineEventHandler(async (event) => {
         where: { id: existing.id },
         data: {
           accessToken: apiKey,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {

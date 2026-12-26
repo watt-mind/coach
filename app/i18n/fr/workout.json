@@ -1183,6 +1183,7 @@
   "upload_queue_title": "File d'attente d'import",
   "upload_ready_label": "Prêt à traiter",
   "upload_reset": "Réinitialiser",
+  "upload_result_summary": "Fichiers acceptés : {processed}. Déjà présents : {duplicates}. Échecs : {failed}.",
   "upload_select_files": "Sélectionner des fichiers",
   "upload_session_count": "{count, plural, one {# séance} other {# séances}}",
   "upload_submit": "Importer",

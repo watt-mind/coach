@@ -384,6 +384,45 @@ describe('GarminService.getActivityFileExternalIds', () => {
     ])
     expect(GarminService.getActivityFileExternalIds({})).toEqual([])
   })
+
+  it('picks primaryExternalId matching processActivities precedence (stripped summaryId before activityId)', () => {
+    expect(GarminService.getPrimaryActivityFileExternalId({ summaryId: '22047215050-file' })).toBe(
+      '22047215050'
+    )
+    expect(
+      GarminService.getPrimaryActivityFileExternalId({
+        activityId: 999,
+        summaryId: 'summary-1-file'
+      })
+    ).toBe('summary-1')
+    expect(GarminService.getPrimaryActivityFileExternalId({ activityId: 999 })).toBe('999')
+  })
+
+  it('processes both activities and manuallyUpdatedActivities in the same push payload', async () => {
+    prismaMock.integration.findMany.mockResolvedValueOnce([garminRow()])
+    const processActivitiesSpy = vi
+      .spyOn(GarminService, 'processActivities')
+      .mockResolvedValue(undefined)
+
+    await GarminService.processUserSummaries(
+      'garmin-1',
+      {
+        activities: [{ userId: 'garmin-1', summaryId: 'a1' }],
+        manuallyUpdatedActivities: [{ userId: 'garmin-1', summaryId: 'm1' }]
+      },
+      null
+    )
+
+    expect(processActivitiesSpy).toHaveBeenCalledWith(
+      'user-1',
+      [
+        { userId: 'garmin-1', summaryId: 'a1' },
+        { userId: 'garmin-1', summaryId: 'm1' }
+      ],
+      expect.anything(),
+      null
+    )
+  })
 })
 
 describe('GarminService.resolveWellnessDate', () => {

@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
+import { roundOptionalInt } from './number'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface RouvyTokenResponse {
@@ -96,11 +97,11 @@ interface RouvyAggregate {
 }
 
 interface RouvyAggregates {
-  powerWatts: RouvyAggregate
-  heartRateBPM: RouvyAggregate
-  speedMetersPerSecond: RouvyAggregate
-  altitudeMeters: RouvyAggregate
-  cadenceRPM: RouvyAggregate
+  powerWatts?: RouvyAggregate | null
+  heartRateBPM?: RouvyAggregate | null
+  speedMetersPerSecond?: RouvyAggregate | null
+  altitudeMeters?: RouvyAggregate | null
+  cadenceRPM?: RouvyAggregate | null
 }
 
 interface RouvyActivity {
@@ -238,10 +239,18 @@ export async function pushRouvyWorkout(
   return await response.json()
 }
 
+function optionalFiniteFloat(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
 /**
  * Normalize ROUVY activity to our Workout model
  */
 export function normalizeRouvyActivity(activity: RouvyActivity, userId: string) {
+  const aggregates = activity.aggregates
+  const normalizedPower = roundOptionalInt(activity.normalizedPowerWatts)
+  const tss = optionalFiniteFloat(activity.trainingStressScore)
+
   return {
     userId,
     externalId: activity.activityId,
@@ -250,32 +259,32 @@ export function normalizeRouvyActivity(activity: RouvyActivity, userId: string) 
     title: activity.activityTitle,
     description: `ROUVY ${activity.activityType} on route ${activity.routeId || 'unknown'}`,
     type: 'VirtualRide',
-    durationSec: activity.movingTimeSeconds,
-    distanceMeters: activity.distanceMeters,
-    elevationGain: Math.round(activity.elevationGainMeters),
+    durationSec: roundOptionalInt(activity.movingTimeSeconds ?? activity.elapsedTimeSeconds) ?? 0,
+    distanceMeters: optionalFiniteFloat(activity.distanceMeters),
+    elevationGain: roundOptionalInt(activity.elevationGainMeters),
 
     // Power metrics
-    averageWatts: Math.round(activity.aggregates.powerWatts.avg),
-    maxWatts: Math.round(activity.aggregates.powerWatts.max),
-    normalizedPower: Math.round(activity.normalizedPowerWatts),
-    weightedAvgWatts: Math.round(activity.normalizedPowerWatts),
+    averageWatts: roundOptionalInt(aggregates?.powerWatts?.avg),
+    maxWatts: roundOptionalInt(aggregates?.powerWatts?.max),
+    normalizedPower,
+    weightedAvgWatts: normalizedPower,
 
     // Heart rate
-    averageHr: Math.round(activity.aggregates.heartRateBPM.avg),
-    maxHr: Math.round(activity.aggregates.heartRateBPM.max),
+    averageHr: roundOptionalInt(aggregates?.heartRateBPM?.avg),
+    maxHr: roundOptionalInt(aggregates?.heartRateBPM?.max),
 
     // Cadence
-    averageCadence: Math.round(activity.aggregates.cadenceRPM.avg),
-    maxCadence: Math.round(activity.aggregates.cadenceRPM.max),
+    averageCadence: roundOptionalInt(aggregates?.cadenceRPM?.avg),
+    maxCadence: roundOptionalInt(aggregates?.cadenceRPM?.max),
 
     // Speed
-    averageSpeed: activity.aggregates.speedMetersPerSecond.avg,
+    averageSpeed: optionalFiniteFloat(aggregates?.speedMetersPerSecond?.avg),
 
     // Training load metrics
-    tss: activity.trainingStressScore,
-    trainingLoad: activity.trainingStressScore, // Using TSS as training load
-    intensity: activity.intensityFactor,
-    calories: activity.energyKcal,
+    tss,
+    trainingLoad: tss, // Using TSS as training load
+    intensity: optionalFiniteFloat(activity.intensityFactor),
+    calories: roundOptionalInt(activity.energyKcal),
 
     // Metadata
     rawJson: activity as any

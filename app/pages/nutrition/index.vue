@@ -414,6 +414,21 @@
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
   const currentDateKey = () => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
   const today = ref(currentDateKey())
+  let sharedWaveCalendarPromise: Promise<any> | null = null
+  let sharedWaveCalendarRangeKey = ''
+
+  function getSharedWaveCalendar(): Promise<any> {
+    const { startDate, endDate } = getWaveDateRange()
+    const rangeKey = `${startDate}|${endDate}`
+    if (!sharedWaveCalendarPromise || sharedWaveCalendarRangeKey !== rangeKey) {
+      sharedWaveCalendarRangeKey = rangeKey
+      sharedWaveCalendarPromise = ($fetch as any)('/api/calendar', {
+        query: { startDate, endDate }
+      })
+    }
+    return sharedWaveCalendarPromise!
+  }
+
   const {
     nutrition: dayNutrition,
     settings: nutritionSettings,
@@ -422,7 +437,9 @@
     timeline,
     fuelState,
     load: loadDay
-  } = useNutritionDay(() => today.value)
+  } = useNutritionDay(() => today.value, {
+    fetchCalendar: () => getSharedWaveCalendar()
+  })
 
   const loadingWave = ref(true)
   const loadingStrategy = ref(true)
@@ -638,10 +655,7 @@
 
   async function refreshMissingStartTimeWarning() {
     try {
-      const { startDate, endDate } = getWaveDateRange()
-      const calendarData = await ($fetch as any)('/api/calendar', {
-        query: { startDate, endDate }
-      })
+      const calendarData = await getSharedWaveCalendar()
       missingPlannedStartActivities.value = getPlannedWorkoutsWithMissingStartTime(
         getCalendarActivities(calendarData)
       )
@@ -671,6 +685,7 @@
   }
 
   async function refresh() {
+    sharedWaveCalendarPromise = null
     loadErrors.value = []
     await Promise.all([
       loadPart('/api/nutrition/active-feed', 'load_error_feed', loadingActiveFeed, (feed) => {

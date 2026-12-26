@@ -227,7 +227,22 @@ export async function getCalendarDataForUser(
     calendarNoteRepository.getForUser(userId, {
       startDate: goalWindow.gte,
       endDate: goalWindow.lte,
-      orderBy: { startDate: 'asc' }
+      orderBy: { startDate: 'asc' },
+      select: {
+        id: true,
+        userId: true,
+        externalId: true,
+        source: true,
+        startDate: true,
+        endDate: true,
+        isWeeklyNote: true,
+        title: true,
+        description: true,
+        category: true,
+        type: true,
+        createdAt: true,
+        updatedAt: true
+      }
     }),
     includeGoals
       ? prisma.goal.findMany({
@@ -323,7 +338,16 @@ export async function getCalendarDataForUser(
       : Promise.resolve(new Map<string, { startingGlycogen: number; startingFluid: number }>()),
     nutritionEnabled && missingRangeStart && missingRangeEnd
       ? metabolicService.calculateFuelingPlansForRange(userId, missingRangeStart, missingRangeEnd, {
-          persist: false
+          persist: false,
+          preloaded: {
+            timezone,
+            settings: nutritionSettings,
+            user,
+            weightKg: effectiveWeight?.value || 75,
+            nutrition,
+            workouts,
+            plannedWorkouts
+          }
         })
       : Promise.resolve(
           new Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>()
