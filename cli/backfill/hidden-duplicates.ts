@@ -546,7 +546,7 @@ recalculates them for all accounts: pnpm cw:cli backfill fitness --apply [--prod
       if (changedAccounts.length > 0) {
         console.log('Personal bests are not updated here. If wanted, run per account:')
         console.log(
-          `  pnpm cw:cli backfill personal-bests --user-id <account id>${isProd ? ' --prod' : ''}`
+          `  pnpm cw:cli backfill personal-bests --user-id <account id> --apply${isProd ? ' --prod' : ''}`
         )
       }
       if (staleLoads.length > 0) {
