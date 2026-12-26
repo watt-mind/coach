@@ -12,6 +12,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     plannedWorkout: { findMany: vi.fn(async () => []) },
     workout: { findMany: vi.fn(async () => []) },
     athleteJourneyEvent: { findMany: vi.fn() },
+    event: { findMany: vi.fn(async () => []) },
     nutritionPlan: { findFirst: vi.fn(async () => null) },
     nutritionPlanMeal: { findMany: vi.fn(async () => []) }
   }
@@ -131,6 +132,56 @@ describe('day plan and simulation agree (CW-1290)', () => {
 
     expect(plan.windows.find((w: any) => w.type === 'INTRA_WORKOUT').startTime).toBe(start)
     expect(points.find((p: any) => p.eventType === 'workout').timestamp).toBe(Date.parse(start))
+  })
+
+  describe('a race without a planned workout (CW-1451)', () => {
+    const race = {
+      id: 'race',
+      title: 'Marathon',
+      type: 'Run',
+      date: DAY,
+      startTime: '08:00',
+      expectedDuration: 4
+    }
+    const during = (plan: any) => plan.windows.filter((w: any) => w.type === 'INTRA_WORKOUT')
+    beforeEach(() => {
+      vi.mocked(prisma.event.findMany).mockImplementation((async ({ where }: any) =>
+        [race].filter((e) => e.date >= where.date.gte && e.date < where.date.lt)) as any)
+    })
+    afterEach(() => {
+      vi.mocked(prisma.event.findMany).mockResolvedValue([])
+    })
+
+    it('is fueled alike in the day, the week and the simulation', async () => {
+      const plan = await planFor(DAY)
+      expect(during(plan)).toMatchObject([
+        { startTime: '2026-07-21T08:00:00.000Z', targetCarbs: 240, workoutTitle: 'Marathon' }
+      ])
+
+      const eve = new Date('2026-07-20T00:00:00Z')
+      const range = await metabolicService.calculateFuelingPlansForRange('user-1', eve, DAY, {
+        persist: false
+      })
+      expect(range.get('2026-07-21')!.plan).toEqual(plan)
+      expect(range.get('2026-07-20')!.plan).toEqual(await planFor(eve))
+
+      // The calendar brings its own workouts
+      const calendar = await metabolicService.calculateFuelingPlansForRange('user-1', DAY, DAY, {
+        persist: false,
+        preloaded: { plannedWorkouts: [], workouts: [] }
+      })
+      expect(calendar.get('2026-07-21')!.plan).toEqual(plan)
+
+      const { points } = await metabolicService.getDailyTimeline('user-1', DAY, 60, 0, new Date())
+      const { workouts } = await metabolicService.getWaveRange('user-1', DAY, DAY)
+      expect(points.filter((p: any) => p.eventType === 'workout')).toHaveLength(1)
+      expect(workouts.map((w: any) => w.title)).toEqual(['Marathon'])
+    })
+
+    it('is not counted next to the planned workout for it', async () => {
+      storePlanned(planned('long run', '08:00', { type: 'Run', durationSec: 4 * 3600 }))
+      expect(during(await planFor(DAY)).map((w: any) => w.workoutTitle)).toEqual(['long run'])
+    })
   })
 
   describe('a severe symptom', () => {

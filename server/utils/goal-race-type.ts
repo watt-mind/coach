@@ -2,6 +2,7 @@ import { sportForRaceType } from '../../shared/race-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { syncEventToIntervals } from './intervals-sync'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 
 /** What the mobile app sends for an event whose race type it doesn't know. */
 const APP_PRESELECTED_RACE_TYPE = 'Road Race'
@@ -50,6 +51,10 @@ export async function applyGoalRaceType(options: {
     // A more exact type of the same sport, such as VirtualRide, stays
     data: { type: sportFamily(existing.type) === sport ? existing.type : sport, subType: raceType }
   })
+
+  if (existing.type !== updated.type || existing.subType !== updated.subType) {
+    await refreshStoredFuelingPlans(userId, [updated.date], 'GoalRaceType')
+  }
 
   // Otherwise the next import from Intervals.icu brings the old sport back. An event without a
   // race priority is left alone: sending it would turn it into a workout there.

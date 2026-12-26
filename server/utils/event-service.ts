@@ -41,14 +41,16 @@ async function lockWorkoutOfRace(
     WHERE "userId" = ${userId} AND "externalId" = ${race.externalId} ORDER BY "id" FOR UPDATE`
 }
 
-async function calendarChanged(userId: string, days: Date[]) {
-  if (days.length === 0) return
-  await publishActivityEvent(userId, {
-    scope: 'calendar',
-    entityType: 'planned_workout',
-    reason: 'updated'
-  })
-  await refreshStoredFuelingPlans(userId, days, 'EventChange')
+/** `raceDays` are those of the event itself, which are fueled for it also without a workout. */
+async function calendarChanged(userId: string, workoutDays: Date[], raceDays: Date[]) {
+  if (workoutDays.length > 0) {
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'planned_workout',
+      reason: 'updated'
+    })
+  }
+  await refreshStoredFuelingPlans(userId, [...workoutDays, ...raceDays], 'EventChange')
 }
 
 /**
@@ -108,6 +110,7 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
     if (!id || error?.code !== 'P2002') throw error
     return repeatCreation(userId, id, input)
   }
+  await calendarChanged(userId, [], [created.date])
   return publishEvent(userId, created, 'CREATE')
 }
 
@@ -122,7 +125,7 @@ export async function updateEventForUser(
   seenAt?: Date
 ) {
   const isConnected = await hasIntervals(userId)
-  const { updated, changedDays } = await prisma.$transaction(async (tx) => {
+  const { before, updated, changedDays } = await prisma.$transaction(async (tx) => {
     await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
     // Read after the lock, which may have waited for another change of the race.
     const before = await tx.event.findUnique({ where: { id } })
@@ -138,11 +141,16 @@ export async function updateEventForUser(
       input.goalIds
     )
     return {
+      before,
       updated,
       changedDays: before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
     }
   })
-  await calendarChanged(userId, changedDays)
+  await calendarChanged(
+    userId,
+    changedDays,
+    [before, updated].flatMap((event) => event?.date ?? [])
+  )
 
   return publishEvent(userId, updated, isIntervalsEventId(updated.externalId) ? 'UPDATE' : 'CREATE')
 }
@@ -167,5 +175,5 @@ export async function deleteEventForUser(userId: string, event: Event) {
     await tx.plannedWorkout.deleteMany({ where })
     return workouts.map(({ date }) => date)
   })
-  await calendarChanged(userId, removedDays)
+  await calendarChanged(userId, removedDays, [event.date])
 }

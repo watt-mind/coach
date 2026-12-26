@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
@@ -275,6 +276,7 @@ export default defineEventHandler(async (event) => {
             date: new Date(date)
           })
         : await keepGoalDeadlines(userId, { source, externalId }, upsert)
+      if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
       data.events = { connect: { id: eventRecord.id } }
     } else if (title && date) {
       // Determine which event to update
@@ -299,6 +301,7 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
+        await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
         data.events = { connect: { id: eventRecord.id } }
       }
     }
