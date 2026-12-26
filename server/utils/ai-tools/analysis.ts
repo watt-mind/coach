@@ -18,8 +18,10 @@ import {
   getEndOfLocalDateUTC
 } from '../../utils/date'
 import {
+  addOpenLoad,
   calculatePMCForDateRange,
   calculateProjectedPMC,
+  getCurrentFitnessSummary,
   getInitialPMCValues
 } from '../../utils/training-stress'
 import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
@@ -157,7 +159,9 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
           })
         )
         .optional()
-        .describe('Optional hypothetical workouts to simulate instead of current planned workouts'),
+        .describe(
+          'Optional hypothetical workouts to simulate instead of current planned workouts. An empty list simulates rest.'
+        ),
       focus_metric: z
         .enum(['FTP', 'PeakPower', 'CTL', 'TSB'])
         .optional()
@@ -218,7 +222,8 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         .filter((workout) => workout.date >= todayDate && workout.date <= endDate)
 
       // Given workouts replace the calendar from the requested start, or from their own first day.
-      const calendarEnd = planned_workouts?.length
+      // An empty list is a schedule too: rest.
+      const calendarEnd = planned_workouts
         ? addUtcDays(
             givenWorkloads.reduce(
               (first, workout) => (workout.date < first ? workout.date : first),
@@ -253,11 +258,38 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
             }))
           : []
 
-      const projected = calculateProjectedPMC(simulationStart, endDate, initial.ctl, initial.atl, [
-        ...completedWorkloads,
-        ...calendarWorkloads,
-        ...givenWorkloads
-      ]).filter((day) => day.date >= startDate)
+      const workloads = [...completedWorkloads, ...calendarWorkloads, ...givenWorkloads]
+      let simulated = calculateProjectedPMC(
+        simulationStart,
+        endDate,
+        initial.ctl,
+        initial.atl,
+        workloads
+      )
+
+      // Today and what follows start from the loads recorded for today, as on the dashboard.
+      const current =
+        endDate >= todayDate
+          ? await getCurrentFitnessSummary(userId, undefined, {
+              adjustForTodayUncompletedPlannedTSS: true,
+              timezone
+            })
+          : null
+      if (current?.day) {
+        const openToday = [...calendarWorkloads, ...givenWorkloads].filter(
+          (workout) => workout.date.getTime() === todayDate.getTime()
+        )
+        const { ctl, atl } = addOpenLoad(current, openToday)
+        const tomorrow = addUtcDays(todayDate, 1)
+        simulated = [
+          ...simulated.filter((day) => day.date < todayDate),
+          { date: todayDate, ctl, atl, tsb: ctl - atl, tss: 0, workoutCount: 0 },
+          ...(endDate >= tomorrow
+            ? calculateProjectedPMC(tomorrow, endDate, ctl, atl, workloads)
+            : [])
+        ]
+      }
+      const projected = simulated.filter((day) => day.date >= startDate)
 
       if (projected.length === 0) {
         return {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
+import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
@@ -15,6 +16,10 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
     getById: vi.fn(),
     update: vi.fn()
   }
+}))
+
+vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  updatePlannedWorkoutForUser: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
@@ -45,22 +50,21 @@ describe('update_workout_notes tool', () => {
     vi.mocked(workoutRepository.getById).mockResolvedValue(null)
     const repo = planned ? plannedWorkoutRepository : workoutRepository
     const field = planned ? 'description' : 'notes'
+    const write = vi.mocked(planned ? updatePlannedWorkoutForUser : workoutRepository.update)
     vi.mocked(repo.getById)
       .mockResolvedValueOnce({ [field]: 'A' } as any)
       .mockResolvedValueOnce({ [field]: 'A B' } as any)
-    vi.mocked(repo.update)
-      .mockRejectedValueOnce({ code: 'P2025' })
-      .mockResolvedValueOnce({} as any)
+    write.mockRejectedValueOnce({ code: 'P2025' }).mockResolvedValueOnce({} as any)
     const result = await tools.update_workout_notes.execute!({ workout_id: 'w', notes: 'C' }, {
       toolCallId: '1',
       messages: []
     } as any)
     expect(result).toMatchObject({ success: true })
-    expect(vi.mocked(repo.update).mock.calls[1]?.[planned ? 2 : 1]).toMatchObject({
-      [field]: 'A B\n\nC'
-    })
-    expect(vi.mocked(repo.update).mock.calls[1]?.at(-1)).toMatchObject({ [field]: 'A B' })
+    const retry: any[] = write.mock.calls[1]!
+    expect(retry[planned ? 2 : 1]).toMatchObject({ [field]: 'A B\n\nC' })
+    expect(retry.at(-1)).toMatchObject(planned ? { expectedDescription: 'A B' } : { notes: 'A B' })
   })
+
   describe('completed workout', () => {
     it('appends notes to completed workout by default', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
@@ -135,16 +139,11 @@ describe('update_workout_notes tool', () => {
 
       expect(workoutRepository.getById).toHaveBeenCalledWith('planned-1', userId)
       expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith('planned-1', userId)
-      expect(plannedWorkoutRepository.update).toHaveBeenCalledWith(
-        'planned-1',
+      expect(updatePlannedWorkoutForUser).toHaveBeenCalledWith(
         userId,
-        {
-          description: 'Planned target: 4x5min VO2max\n\nRemember to warm up well',
-          modifiedLocally: true,
-          syncStatus: 'PENDING'
-        },
-        undefined,
-        { description: 'Planned target: 4x5min VO2max', syncStatus: undefined }
+        'planned-1',
+        { description: 'Planned target: 4x5min VO2max\n\nRemember to warm up well' },
+        expect.objectContaining({ expectedDescription: 'Planned target: 4x5min VO2max' })
       )
       expect(result).toEqual({
         success: true,
@@ -166,16 +165,11 @@ describe('update_workout_notes tool', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(plannedWorkoutRepository.update).toHaveBeenCalledWith(
-        'planned-1',
+      expect(updatePlannedWorkoutForUser).toHaveBeenCalledWith(
         userId,
-        {
-          description: 'New description',
-          modifiedLocally: true,
-          syncStatus: 'PENDING'
-        },
-        undefined,
-        { description: 'Old description', syncStatus: undefined }
+        'planned-1',
+        { description: 'New description' },
+        expect.objectContaining({ expectedDescription: 'Old description' })
       )
       expect(result).toEqual({
         success: true,

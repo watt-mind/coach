@@ -1,7 +1,12 @@
 import { createError } from 'h3'
 import { prisma } from '../db'
 import { getUserLocalDate, getUserTimezone } from '../date'
-import { findPlanWorkoutIds, relinkPlanWorkouts, shiftUpcomingWorkouts } from '../plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftUpcomingWorkouts,
+  trackPlanFueling
+} from '../plan-logic'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
@@ -105,6 +110,7 @@ export const planService = {
     const rampBaseMinutes = await getRampBaseMinutes(userId)
 
     let queuedRemovals = 0
+    const refreshFueling = await trackPlanFueling(userId, planId, today)
     const movedPublishedIds = await prisma.$transaction(
       async (tx) => {
         // Block generation and block edits replace the weeks, so wait for those to finish
@@ -322,6 +328,7 @@ export const planService = {
       { timeout: 20000 }
     )
 
+    await refreshFueling()
     await processQueuedRemovals(queuedRemovals)
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
 

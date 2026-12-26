@@ -4,7 +4,8 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import {
   findPlanWorkoutIds,
   relinkPlanWorkouts,
-  shiftPlanDates
+  shiftPlanDates,
+  trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
@@ -52,6 +53,7 @@ export default defineEventHandler(async (event) => {
   const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
   let movedPublishedIds: string[] = []
+  const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} AND "userId" = ${user.id} FOR UPDATE`
@@ -174,6 +176,8 @@ export default defineEventHandler(async (event) => {
 
     return newBlock
   })
+
+  await refreshFueling()
 
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 

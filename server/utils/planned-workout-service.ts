@@ -866,6 +866,7 @@ function assertMovable(workout: Parameters<typeof isCompletedPlannedWorkout>[0])
  * that was never published stays in Coach Watts only. With `restartGeneration: false`, the caller
  * itself starts a generation after the update. With `sourceDate` or `sourceStartTime` in the body,
  * a workout that was rescheduled since is refused. So is another day for a completed one.
+ * With `expectedDescription`, throws P2025 and saves nothing when the description is another now.
  */
 export async function updatePlannedWorkoutForUser(
   userId: string,
@@ -875,6 +876,7 @@ export async function updatePlannedWorkoutForUser(
     publishLocal?: boolean
     restartGeneration?: boolean
     returnPendingOnSyncError?: boolean
+    expectedDescription?: string | null
   } = {}
 ) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
@@ -985,22 +987,35 @@ export async function updatePlannedWorkoutForUser(
   const changesRace =
     isIntervalsEventId(existing.externalId) && RACE_FIELDS.some((key) => key in changes)
   const inTransaction = checksSchedule || leftDate || changesRace
+  const conditions: [expected?: { description: string | null }] =
+    options.expectedDescription === undefined ? [] : [{ description: options.expectedDescription }]
   if (!inTransaction) await saveSteps()
   const updated: any = inTransaction
-    ? await plannedWorkoutRepository.update(workoutId, userId, changes, async (current, tx) => {
-        assertScheduleSeen(body, current)
-        if (leftDate) {
-          assertMovable(
-            await tx.plannedWorkout.findUniqueOrThrow({
-              where: { id: workoutId },
-              select: COMPLETION_FIELDS
-            })
-          )
-        }
-        await saveSteps(tx)
-        if (changesRace) await updateRaceAlong(tx, userId, workoutId, changes)
-      })
-    : await plannedWorkoutRepository.update(workoutId, userId, changes)
+    ? await plannedWorkoutRepository.update(
+        workoutId,
+        userId,
+        changes,
+        async (current, tx) => {
+          assertScheduleSeen(body, current)
+          if (leftDate) {
+            assertMovable(
+              await tx.plannedWorkout.findUniqueOrThrow({
+                where: { id: workoutId },
+                select: COMPLETION_FIELDS
+              })
+            )
+          }
+          await saveSteps(tx)
+          if (changesRace) await updateRaceAlong(tx, userId, workoutId, changes)
+        },
+        ...conditions
+      )
+    : await plannedWorkoutRepository.update(
+        workoutId,
+        userId,
+        changes,
+        ...(conditions.length ? ([undefined, ...conditions] as const) : [])
+      )
   await discardAdherenceIfReplanned(existing, workoutId, changes)
 
   try {

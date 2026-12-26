@@ -637,6 +637,31 @@ describe('workoutTools', () => {
   })
 
   describe('search_workouts', () => {
+    it.each([
+      ['next', 'gt', [{ date: 'asc' }, { id: 'asc' }]],
+      ['prev', 'lt', undefined]
+    ])('looks %s from the given workout', async (relative_position, direction, orderBy) => {
+      const date = new Date('2026-03-02T08:00:00Z')
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'mon', date } as any)
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+      vi.mocked(workoutRepository.count).mockResolvedValue(0)
+
+      await tools.search_workouts.execute!(
+        { workout_id: 'mon', relative_position } as any,
+        {
+          toolCallId: '1',
+          messages: []
+        } as any
+      )
+
+      const options: any = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]
+      expect(options.limit).toBe(1)
+      expect(options.orderBy).toEqual(orderBy)
+      expect(options.where).toEqual({
+        OR: [{ date: { [direction]: date } }, { date, id: { [direction]: 'mon' } }]
+      })
+    })
+
     it('can fetch the last page of a search', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([
         { id: 'last', date: new Date() }
