@@ -1425,6 +1425,13 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
     }
   )
 
+  it('keeps the stored zero load of a session with steps (CW-1461)', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 62 } } as any)
+
+    expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 0 })).toMatchObject({ tss: 0 })
+    expect(markMoved).not.toHaveBeenCalled()
+  })
+
   it('takes a plan without a description (CW-1460)', async () => {
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       id: 'plan-1',

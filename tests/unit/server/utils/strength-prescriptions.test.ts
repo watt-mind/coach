@@ -123,6 +123,19 @@ describe('time of blocks', () => {
     ]
     expect(metrics(blocks)).toMatchObject({ durationSec: 180, tss: 2 })
   })
+
+  it('takes an m after the unit for a word, not for minutes', () => {
+    const seconds = (value: string) =>
+      metrics([block('single_exercise', [{ ...plank, setRows: [{ value }] }])]).durationSec
+    expect(['30 s max', '45 sec (moderate)', '2 min', '1-2m'].map(seconds)).toEqual([
+      30, 45, 120, 60
+    ])
+  })
+
+  it('counts exercises without set rows once in a block that states its length', () => {
+    const steps = [{ name: 'Push-up', sets: 3, reps: '10', rest: '60s' }]
+    expect(metrics([block('single_exercise', steps, { durationSec: 600 })]).durationSec).toBe(600)
+  })
 })
 
 describe('text of a strength workout', () => {

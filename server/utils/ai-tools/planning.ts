@@ -571,9 +571,16 @@ function getMisplacedIntervalsError(structure: Record<string, unknown>, workoutT
 
 /** Strength blocks sent by the chat get the ids, set rows and exercise list of the editor's. */
 function completeStrengthBlocks(
-  structure: any
+  structure: any,
+  workoutType: unknown
 ): { structure: any; error?: undefined } | { error: string } {
   if (!Array.isArray(structure?.blocks) || !structure.blocks.length) return { structure }
+  // Completed blocks replace the steps, which are what counts in a session with intervals.
+  const sport = normalizeWorkoutSport(String(workoutType || ''))
+  if (['ride', 'run', 'swim'].includes(sport) && structure.steps?.length) {
+    const { blocks: _blocks, exercises: _exercises, ...intervals } = structure
+    return { structure: intervals }
+  }
   try {
     return { structure: normalizeStructuredStrengthWorkout(structure) }
   } catch (error: any) {
@@ -662,7 +669,7 @@ async function buildNewWorkoutStructure(
     where: { id: userId },
     select: { ftp: true, lthr: true, maxHr: true }
   })
-  const strength = completeStrengthBlocks(structure)
+  const strength = completeStrengthBlocks(structure, type)
   if (strength.error !== undefined) return refuse(strength.error)
   const prepared = await prepareStructure(userId, strength.structure, { type, durationSec, user })
   if (prepared.refused) return { refused: prepared.refused }
@@ -1425,7 +1432,7 @@ export const planningTools = (
           error: structureGenerationInFlightError
         })
       }
-      const strength = completeStrengthBlocks(structured_workout)
+      const strength = completeStrengthBlocks(structured_workout, existing.type)
       if (strength.error !== undefined) {
         return refuseWrite({ success: false, error: strength.error })
       }

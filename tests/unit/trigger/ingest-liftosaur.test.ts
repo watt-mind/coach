@@ -128,10 +128,15 @@ describe('Liftosaur first workout import', () => {
 })
 
 describe('Liftosaur resync with a set that can not be read', () => {
+  const partial = '2026-03-01T10:00:00Z / exercises: {\nSquat / 3x5 90kg, not-a-set\n}'
   it.each([
-    ['3x5 100kg', true],
-    ['not-a-set', false]
-  ])('replaces the stored sets for %s: %s', async (notation, replaces) => {
+    ['3x5 100kg', true, null],
+    ['not-a-set', false, null],
+    // The stored sets were incomplete before, so a corrected record still replaces them
+    ['3x5 100kg, not-a-set', true, { text: partial }],
+    // The stored text is one that an earlier sync could not read, next to the sets it kept
+    ['3x5 100kg, not-a-set', false, { text: partial, keptSets: true }]
+  ])('replaces the stored sets for %s: %s (%j)', async (notation, replaces, liftosaur) => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../server/utils/db')
     const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
@@ -141,7 +146,10 @@ describe('Liftosaur resync with a set that can not be read', () => {
     vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
       { id: 1, text: `2026-03-01T10:00:00Z / exercises: {\nSquat / ${notation}\n}` }
     ] as any)
-    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ id: 'w' } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'w',
+      rawJson: liftosaur && { liftosaur }
+    } as any)
     ;(prisma as any).workoutExercise = {
       findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }])
     }
@@ -161,6 +169,7 @@ describe('Liftosaur resync with a set that can not be read', () => {
 
     expect(tx.workoutExercise.deleteMany).toHaveBeenCalledTimes(replaces ? 1 : 0)
     const { rawJson } = tx.workout.upsert.mock.calls[0]![0].update
-    expect(rawJson.liftosaur.warnings).toHaveLength(replaces ? 0 : 1)
+    expect(rawJson.liftosaur.warnings).toHaveLength(notation.includes('not-a-set') ? 1 : 0)
+    expect(rawJson.liftosaur.keptSets).toBe(replaces ? undefined : true)
   })
 })

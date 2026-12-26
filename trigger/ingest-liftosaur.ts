@@ -40,6 +40,18 @@ function exerciseExternalId(name: string, equipment: string | null) {
   return `liftosaur:${createHash('sha256').update(identity).digest('hex').slice(0, 24)}`
 }
 
+/** Whether the stored sets come from a text that could not be read in full. */
+function hasIncompleteSets(rawJson: unknown) {
+  const stored = (rawJson as any)?.liftosaur
+  // `keptSets`: the text was replaced by one that can't be read, but not the sets.
+  if (!stored || stored.keptSets) return false
+  try {
+    return parseLiftosaurWorkout(String(stored.text)).hasUnreadSets
+  } catch {
+    return false
+  }
+}
+
 function inDateWindow(value: Date, startDate: Date, endDate: Date) {
   return value >= startDate && value <= endDate
 }
@@ -171,13 +183,22 @@ export const ingestLiftosaurTask = task({
             where: {
               userId_source_externalId: { userId, source: 'liftosaur', externalId }
             },
-            select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+            select: {
+              id: true,
+              manuallyEditedFields: true,
+              rawJson: true,
+              ...MEASURED_SELECT,
+              ...EFFORT_SELECT
+            }
           })
 
           const storedSets = existing ? await readRecordedSets(existing.id) : null
-          // A text that can't be read in full must not replace the sets an earlier one gave
+          // A text that can't be read in full must not replace the sets of one that could. Sets that
+          // were incomplete already follow the new text, or later corrections would never arrive.
           const keepStoredSets =
-            parsed.hasUnreadSets && !!storedSets?.some((exercise) => exercise.sets.length > 0)
+            parsed.hasUnreadSets &&
+            !hasIncompleteSets(existing?.rawJson) &&
+            !!storedSets?.some((exercise) => exercise.sets.length > 0)
 
           const saved = await prisma.$transaction(async (tx) => {
             const workout = await tx.workout.upsert({
@@ -220,7 +241,8 @@ export const ingestLiftosaurTask = task({
                       text: record.text,
                       metadata: parsed.metadata,
                       warnings: parsed.warnings,
-                      exercises: parsed.exercises
+                      exercises: parsed.exercises,
+                      ...(keepStoredSets && { keptSets: true })
                     }
                   }
                 },

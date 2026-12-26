@@ -1008,6 +1008,35 @@ describe('planningTools', () => {
       expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledOnce()
     }
   )
+  it('keeps the intervals of a ride that also comes with strength blocks', async () => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'pw-ride',
+      syncStatus: 'LOCAL_ONLY',
+      type: 'Ride',
+      durationSec: 1800,
+      structuredWorkout: null,
+      user: { ftp: 250, lthr: null, maxHr: null }
+    } as any)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+      workout: { id: 'pw-ride', type: 'Ride', structuredWorkout: {} }
+    } as any)
+
+    await tools.set_planned_workout_structure.execute(
+      {
+        workout_id: 'pw-ride',
+        structured_workout: {
+          steps: [{ type: 'Active', name: 'Endurance', durationSeconds: 1800 }],
+          blocks: [{ type: 'warmup', steps: [{ name: 'Leg swings' }] }]
+        }
+      } as any,
+      { toolCallId: '1', messages: [], context: {} }
+    )
+
+    const { structure } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+    expect(structure.steps).toMatchObject([{ name: 'Endurance' }])
+    expect(structure).not.toHaveProperty('blocks')
+  })
+
   describe('patch_planned_workout_structure', () => {
     it('writes a patched exercise weight to the set rows', async () => {
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
