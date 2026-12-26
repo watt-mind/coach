@@ -546,7 +546,11 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       { tss: 54, tssEstimate: 54 },
       { tss: 50, tssEstimate: 50 },
       undefined
-    ]
+    ],
+    // An effort score that nobody can reach as a load (CW-1408)
+    ['an estimate', { tss: 54, tssEstimate: 54 }, { tss: 200, trimp: 200 }, undefined],
+    ['nothing', {}, { tss: 200, trimp: 200 }, undefined],
+    ['an effort score', { source: 'strava', tss: 200, trimp: 200 }, { tss: 61 }, 61]
   ])('replaces %s of the visible copy only by a better one', async (_, best, copy, expected) => {
     const { tx } = installTransactionDouble({
       liveWorkoutIds: ['garmin', 'strava'],
@@ -561,6 +565,7 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       .map(([args]: any) => args)
       .find(({ where }: any) => where.id === 'garmin')
     expect(update.data.tss).toBe(expected)
+    expect(update.data.trimp).toBeUndefined()
     // A copied estimate stays recognisable as one.
     expect(update.data.tssEstimate).toBe(expected === 50 ? 50 : undefined)
   })

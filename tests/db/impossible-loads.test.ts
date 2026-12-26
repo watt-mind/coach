@@ -121,6 +121,57 @@ describe('recalculation of impossible loads (CW-1352)', () => {
     expect((await loads()).negative).toBeGreaterThan(0)
   })
 
+  it('replaces effort scores of Strava that are too high for a load (CW-1408)', async () => {
+    const score = (id: string, day: number, tss: number, trimp = tss) =>
+      addRun(id, day, tss, { source: 'strava', trimp, rawJson: { suffer_score: trimp } })
+    await score('score', 8, 200)
+    await score('fine', 9, 140)
+    await score('own', 10, 200, 90)
+    const found = await findImpossibleLoads(db, userId, 100)
+    expect(found.map((w) => w.id)).toEqual(['high', 'higher', 'score'])
+    const { result } = await recalculate(found, true, true)
+    expect(result).toMatchObject({ changed: 3, stillImpossible: 0 })
+    expect((await loads()).score).toBeLessThan(100)
+  })
+
+  it('finds such scores in other places too, and calculates very long days (CW-1408)', async () => {
+    const strava = (trimp: number) => ({
+      source: 'strava',
+      trimp,
+      averageHr: 155,
+      rawJson: { suffer_score: trimp }
+    })
+    await addRun('long-day', 8, 1400, { ...strava(1400), durationSec: 8.5 * 3600 })
+    await addRun('only-score', 9, 0, { ...strava(200), tss: null })
+    await addRun('merged', 10, 200, { trimp: 200 })
+    await addRun('copy', 10, 200, { ...strava(200), isDuplicate: true, duplicateOf: 'merged' })
+    await addRun('own', 11, 80, { trimp: 200 })
+    // Merged on: the one that took the score over is hidden too
+    await addRun('last', 12, 180, { trimp: 180 })
+    await addRun('between', 12, 180, { trimp: 180, isDuplicate: true, duplicateOf: 'last' })
+    await addRun('first', 12, 180, { ...strava(180), isDuplicate: true, duplicateOf: 'between' })
+    // The same number, but possible in that time
+    await addRun('longer', 13, 190, { trimp: 190, durationSec: 3 * 3600 })
+    await addRun('short', 13, 190, { ...strava(190), isDuplicate: true, duplicateOf: 'longer' })
+    const before = await loads()
+    const found = await findImpossibleLoads(db, userId, 100)
+    const ids = ['high', 'higher', 'long-day', 'only-score', 'merged', 'last']
+    expect(found.map((w) => w.id)).toEqual(ids)
+
+    const { result, undo } = await recalculate(found, true, true)
+    expect(result).toMatchObject({ changed: 6, stillImpossible: 0 })
+    const after = await loads()
+    expect(after['long-day']).toBeGreaterThan(400)
+    expect(after['long-day']).toBeLessThan(700)
+    for (const id of ['only-score', 'merged', 'last']) {
+      expect(after[id]).toBeGreaterThan(0)
+      expect(after[id]).toBeLessThan(100)
+    }
+    expect(await findImpossibleLoads(db, userId, 100)).toEqual([])
+    await restoreLoads(db, undo.steps, { apply: true })
+    expect(await loads()).toEqual(before)
+  })
+
   it('changes only those, and fitness with them', async () => {
     const before = await loads()
     const { result } = await apply()
