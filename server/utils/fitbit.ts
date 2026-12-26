@@ -633,7 +633,10 @@ export async function fetchFitbitBreathingRateSummary(
 }
 
 export function mainFitbitSleep(log: FitbitSleepLogResponse | null) {
-  return log?.sleep?.find((entry) => entry.isMainSleep) ?? log?.sleep?.[0]
+  return (
+    log?.sleep?.find((entry) => entry.isMainSleep) ??
+    log?.sleep?.find((entry) => entry.isMainSleep == null)
+  )
 }
 
 export function normalizeFitbitWellness(
@@ -670,22 +673,26 @@ export function normalizeFitbitWellness(
   }
 
   const mainSleep = mainFitbitSleep(sleepLog)
-  const sleepSummary = (mainSleep && sleepLog?.summary) || {}
-
-  const summaryStageMinutes = sleepSummary.stages || {}
-  const levelSummary = mainSleep?.levels?.summary || {}
-
-  const deepMinutes = summaryStageMinutes.deep ?? levelSummary.deep?.minutes ?? null
-  const lightMinutes = summaryStageMinutes.light ?? levelSummary.light?.minutes ?? null
-  const remMinutes = summaryStageMinutes.rem ?? levelSummary.rem?.minutes ?? null
+  const singleNight =
+    mainSleep && sleepLog?.sleep?.length === 1 && (sleepLog.summary?.totalSleepRecords ?? 1) === 1
+  const sleepSummary = (singleNight && sleepLog?.summary) || {}
+  const stages = sleepSummary.stages
+  const levels = mainSleep?.levels?.summary
+  const deepMinutes = levels?.deep?.minutes ?? stages?.deep ?? null
+  const lightMinutes = levels?.light?.minutes ?? stages?.light ?? null
+  const remMinutes = levels?.rem?.minutes ?? stages?.rem ?? null
+  const totalMinutesAsleep =
+    mainSleep?.minutesAsleep ?? levels?.asleep?.minutes ?? sleepSummary.totalMinutesAsleep ?? null
+  const inBed = mainSleep?.timeInBed ?? sleepSummary.totalTimeInBed
+  // The sleep chart adds awake time to sleepSecs. Include time falling asleep and after waking.
   const wakeMinutes =
-    summaryStageMinutes.wake ??
-    levelSummary.wake?.minutes ??
-    levelSummary.awake?.minutes ??
-    mainSleep?.minutesAwake ??
-    null
-
-  const totalMinutesAsleep = mainSleep?.minutesAsleep ?? sleepSummary.totalMinutesAsleep ?? null
+    inBed != null && totalMinutesAsleep != null && inBed >= totalMinutesAsleep
+      ? inBed - totalMinutesAsleep
+      : (levels?.wake?.minutes ??
+        levels?.awake?.minutes ??
+        mainSleep?.minutesAwake ??
+        stages?.wake ??
+        null)
   const sleepSecs =
     typeof totalMinutesAsleep === 'number' && Number.isFinite(totalMinutesAsleep)
       ? Math.round(totalMinutesAsleep * 60)

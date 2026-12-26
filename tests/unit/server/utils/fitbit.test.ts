@@ -386,6 +386,69 @@ describe('fitbit wellness normalization', () => {
     expect(night?.avgSleepingHr).toBeNull()
   })
 
+  it('uses the main night for stages and reconstructs its time in bed without a nap', () => {
+    const night = normalizeFitbitWellness(
+      {
+        sleep: [
+          { isMainSleep: false, minutesAsleep: 60 },
+          {
+            isMainSleep: true,
+            minutesAsleep: 420,
+            minutesAwake: 15,
+            timeInBed: 460,
+            levels: {
+              summary: { deep: { minutes: 90 }, light: { minutes: 230 }, rem: { minutes: 100 } }
+            }
+          }
+        ],
+        summary: {
+          totalMinutesAsleep: 480,
+          totalTimeInBed: 525,
+          stages: { deep: 100, light: 270, rem: 110, wake: 45 }
+        }
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      'u',
+      '2026-03-01'
+    )
+    expect(night).toMatchObject({
+      sleepDeepSecs: 5400,
+      sleepLightSecs: 13800,
+      sleepRemSecs: 6000,
+      sleepSecs: 25200,
+      sleepAwakeSecs: 2400
+    })
+    expect(night!.sleepSecs! + night!.sleepAwakeSecs!).toBe(460 * 60)
+  })
+
+  it('does not fill missing main sleep stages with daily totals that include naps', () => {
+    const night = normalizeFitbitWellness(
+      {
+        sleep: [
+          { isMainSleep: true, minutesAsleep: 420 },
+          { isMainSleep: false, minutesAsleep: 60 }
+        ],
+        summary: { stages: { deep: 100, light: 270, rem: 110 } }
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      'u',
+      '2026-03-01'
+    )
+    expect(night?.sleepDeepSecs).toBeNull()
+  })
+
   it('maps sleep score when Fitbit payload includes it', () => {
     const normalized = normalizeFitbitWellness(
       {
