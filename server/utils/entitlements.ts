@@ -17,19 +17,19 @@ export type EntitlementUser = Pick<
   promotionalGrantTier?: SubscriptionTier | null
 }
 
-/** True only when STRIPE_SECRET_KEY is genuinely absent (self-hosted mode). */
+/**
+ * True only when STRIPE_SECRET_KEY is genuinely absent on the web server (self-hosted mode).
+ * Background workers have no Nuxt runtime config, and a hosted one may run without the key: a
+ * missing key there says nothing, so the stored plan counts.
+ */
 export function isStripeBillingDisabled(): boolean {
-  if (typeof useRuntimeConfig === 'function') {
-    try {
-      const config = useRuntimeConfig()
-      if (typeof config?.stripeSecretKey === 'string') {
-        return config.stripeSecretKey.trim().length === 0
-      }
-    } catch {
-      // Outside Nuxt runtime context (e.g. background worker); fall through to env.
-    }
+  if (typeof useRuntimeConfig !== 'function') return false
+  try {
+    const { stripeSecretKey } = useRuntimeConfig()
+    return typeof stripeSecretKey === 'string' && !stripeSecretKey.trim()
+  } catch {
+    return false
   }
-  return !(process.env.STRIPE_SECRET_KEY || '').trim()
 }
 
 /** Resolve effective tier, granting PRO when Stripe billing is not configured. */

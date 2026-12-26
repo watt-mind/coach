@@ -387,7 +387,17 @@ export async function runDeleteUserAccount(payload: {
       mode: 'insensitive' as const
     }
     const deliveries = { OR: [{ userId }, { userId: null, toEmail }] }
-    const supportMessages = { OR: [{ userId }, { email: toEmail }] }
+    const supportMessages = { OR: [{ userId }, { userId: null, email: toEmail }] }
+
+    // Rooms go with their messages. In shared rooms the others keep the conversation, without the
+    // texts of this user. Not part of the transaction: finding the messages can take longer than
+    // its limit, and a repeated run just finds less to do.
+    const soloRooms = { users: { some: { userId }, every: { userId } } }
+    await prisma.chatRoom.deleteMany({ where: soloRooms })
+    await prisma.chatMessage.updateMany({
+      where: { senderId: userId },
+      data: REDACTED_CHAT_MESSAGE
+    })
 
     // The lock keeps new usage and email rows of the user out until the account is gone.
     await prisma.$transaction([
@@ -402,20 +412,8 @@ export async function runDeleteUserAccount(payload: {
         where: supportMessages,
         data: REDACTED_SUPPORT_MESSAGE
       }),
-      // Delete solo chat rooms (cascading all messages/turns), and redact this user's messages
-      // in shared rooms so the other participant keeps their conversation history.
-      prisma.chatRoom.deleteMany({
-        where: {
-          users: {
-            some: { userId },
-            every: { userId }
-          }
-        }
-      }),
-      prisma.chatMessage.updateMany({
-        where: { senderId: userId },
-        data: REDACTED_CHAT_MESSAGE
-      }),
+      // Again for a room that was opened meanwhile.
+      prisma.chatRoom.deleteMany({ where: soloRooms }),
       // The owned teams go with the user, and their groups go too, as when a team is deleted.
       // The lock holds off groups being added to those teams meanwhile.
       prisma.$queryRaw`SELECT "id" FROM "Team" WHERE "ownerId" = ${userId} FOR UPDATE`,

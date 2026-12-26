@@ -1,5 +1,5 @@
 import { toSafeLinkUrl } from '../../shared/safe-url'
-import { isPlanRestrictedPublic, isPlanFullyPublic } from '../../shared/public-plans'
+import { isPlanFullyPublic } from '../../shared/public-plans'
 import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
 import { sanitizeSharedPlanWorkout } from './share-response'
 

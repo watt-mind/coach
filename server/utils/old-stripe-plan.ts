@@ -256,7 +256,15 @@ export async function preservePaidPlanWithoutStripeData(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: PLAN_FIELDS })
   if (!user || user.stripeSubscriptionId) return
   if (user.subscriptionTier === 'FREE' || user.subscriptionStatus === 'CONTRIBUTOR') return
-  if (user.providerSubscriptions.some((row) => row.provider === 'STRIPE')) return
+  // A row that is running, or that the user's own fields were copied from, accounts for the plan.
+  const periodEnd = user.subscriptionPeriodEnd?.getTime()
+  const accountsForPlan = user.providerSubscriptions.some(
+    (row) =>
+      row.provider === 'STRIPE' &&
+      (isProviderSubscriptionEntitled(row) ||
+        (row.tier === user.subscriptionTier && row.entitlementEnd?.getTime() === periodEnd))
+  )
+  if (accountsForPlan) return
 
   const stored = findStoredStripePlan(user)
   if (!stored || stored.subscriptionId) return

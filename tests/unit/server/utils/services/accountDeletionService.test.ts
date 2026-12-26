@@ -373,19 +373,17 @@ describe('runDeleteUserAccount and AI usage', () => {
       'redact emails',
       'redact support messages',
       'delete chat rooms',
-      'redact chat messages',
       'lock teams',
       'delete groups',
       'delete'
     ]
-    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[7])
+    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[6])
     mocks.redactUsage.mockReturnValue(steps[1])
     mocks.updateDeliveries.mockReturnValueOnce(steps[2]).mockReturnValueOnce(steps[3])
     mocks.redactSupportMessages.mockReturnValue(steps[4])
     mocks.deleteChatRooms.mockReturnValue(steps[5])
-    mocks.redactChatMessages.mockReturnValue(steps[6])
-    mocks.deleteGroups.mockReturnValue(steps[8])
-    mocks.deleteUser.mockReturnValue(steps[9])
+    mocks.deleteGroups.mockReturnValue(steps[7])
+    mocks.deleteUser.mockReturnValue(steps[8])
 
     await run()
 
@@ -448,7 +446,7 @@ describe('runDeleteUserAccount and AI usage', () => {
       where: {
         OR: [
           { userId: 'user-1' },
-          { email: { equals: 'an\\_ath\\%lete@example.com', mode: 'insensitive' } }
+          { userId: null, email: { equals: 'an\\_ath\\%lete@example.com', mode: 'insensitive' } }
         ]
       },
       data: {
@@ -545,6 +543,10 @@ describe('scheduleAccountDeletion and Stripe', () => {
     })
     expect(mocks.deleteChatRooms.mock.invocationCallOrder[0]!).toBeLessThan(
       mocks.deleteUser.mock.invocationCallOrder[0]!
+    )
+    // Before the transaction, whose time limit is too short for a search through all messages.
+    expect(mocks.redactChatMessages.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.lockUser.mock.invocationCallOrder[0]!
     )
     expect(mocks.redactChatMessages.mock.invocationCallOrder[0]!).toBeLessThan(
       mocks.deleteUser.mock.invocationCallOrder[0]!

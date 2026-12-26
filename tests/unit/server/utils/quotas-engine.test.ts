@@ -4,6 +4,9 @@ import { prisma } from '../../../../server/utils/db'
 import { getActivePromotionalGrant } from '../../../../server/utils/partner-campaigns'
 import { recordQuotaDenial } from '../../../../server/utils/quotas/engine'
 
+// The code under test gets it as an auto-import, not as a global.
+const nuxtConfig = vi.hoisted(() => ({ read: () => ({ stripeSecretKey: 'sk_test' }) }))
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => nuxtConfig.read() }))
 vi.mock('../../../../server/utils/partner-campaigns', () => ({
   getActivePromotionalGrant: vi.fn()
 }))
@@ -281,10 +284,26 @@ describe('unified recurring report quota (CW-846)', () => {
     }
   )
 
-  it('grants PRO quotas and entitlements together when STRIPE_SECRET_KEY is absent', async () => {
-    const prevConfig = (globalThis as any).useRuntimeConfig
-    vi.stubGlobal('useRuntimeConfig', () => ({ stripeSecretKey: '' }))
+  it('keeps the stored plan in a worker, which may run without the Stripe key', async () => {
+    const { resolveConfiguredEffectiveTier } = await import('../../../../server/utils/entitlements')
     vi.stubEnv('STRIPE_SECRET_KEY', '')
+    vi.spyOn(nuxtConfig, 'read').mockImplementationOnce(() => {
+      throw new Error('No Nuxt app')
+    })
+
+    expect(
+      resolveConfiguredEffectiveTier({
+        subscriptionTier: 'FREE',
+        subscriptionStatus: 'NONE',
+        subscriptionPeriodEnd: null,
+        trialEndsAt: null,
+        promotionalGrantTier: null
+      })
+    ).toBe('FREE')
+  })
+
+  it('grants PRO quotas and entitlements together when STRIPE_SECRET_KEY is absent', async () => {
+    const config = vi.spyOn(nuxtConfig, 'read').mockReturnValue({ stripeSecretKey: '' })
     vi.mocked(prisma.$queryRaw).mockResolvedValue([{ count: 5 }] as any)
 
     try {
@@ -299,8 +318,7 @@ describe('unified recurring report quota (CW-846)', () => {
         used: 5
       })
     } finally {
-      vi.stubGlobal('useRuntimeConfig', prevConfig)
-      vi.unstubAllEnvs()
+      config.mockRestore()
     }
   })
 })

@@ -17,7 +17,7 @@ export interface ListIssuesFilters {
 /** Staff keep their triage notes in metadata; the reporter doesn't get to see them. */
 function forReporter<T extends { metadata?: unknown }>(report: T) {
   const { metadata: _metadata, ...rest } = report
-  return rest
+  return rest as Omit<T, 'metadata'> & { metadata?: T['metadata'] }
 }
 
 /** For answers to the reporter: the author of a comment can be a staff member. */

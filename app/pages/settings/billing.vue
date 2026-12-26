@@ -34,6 +34,7 @@
     subscriptions?: Array<{
       provider: 'STRIPE' | 'APPLE' | 'GOOGLE'
       status: string
+      entitlementEnd?: string | null
       managementUrl?: string | null
     }>
   }
@@ -56,7 +57,10 @@
         (item) =>
           (item.provider === 'APPLE' || item.provider === 'GOOGLE') &&
           item.status !== 'EXPIRED' &&
-          item.status !== 'REVOKED'
+          item.status !== 'REVOKED' &&
+          (item.entitlementEnd
+            ? new Date(item.entitlementEnd).getTime() > Date.now()
+            : item.status === 'ACTIVE')
       ) ?? null
     )
   })
@@ -732,9 +736,7 @@
           :title="t('billing_verifying_title')"
           color="info"
           variant="soft"
-          :close="{ color: 'info', variant: 'link' }"
           :description="t('billing_verifying_desc')"
-          @update:open="dismissSuccessMessage"
         >
           <template #icon>
             <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin" />
