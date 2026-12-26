@@ -70,26 +70,27 @@ describe('normalizeRouvyActivity', () => {
 
 describe('provider Int rounding while preserving Float columns', () => {
   it('rounds Int columns in Strava, Intervals.icu, Withings, and Yazio without rounding Floats', () => {
-    const strava = normalizeStravaActivity(
-      {
-        id: 1,
-        name: 'Ride',
-        sport_type: 'Ride',
-        type: 'Ride',
-        start_date: '2026-07-01T08:00:00Z',
-        moving_time: 3600.6,
-        elapsed_time: 3700.4,
-        distance: 40123.4,
-        total_elevation_gain: 450.7,
-        average_speed: 8.75,
-        max_watts: 612.8,
-        suffer_score: 54.6,
-        perceived_exertion: 7.4,
-        calories: 912.6,
-        average_temp: 21.5
-      } as any,
-      'user-1'
-    )
+    const stravaRide = {
+      id: 1,
+      name: 'Ride',
+      sport_type: 'Ride',
+      type: 'Ride',
+      start_date: '2026-07-01T08:00:00Z',
+      moving_time: 3600.6,
+      elapsed_time: 3700.4,
+      distance: 40123.4,
+      total_elevation_gain: 450.7,
+      average_speed: 8.75,
+      max_watts: 612.8,
+      suffer_score: 54.6,
+      perceived_exertion: 7.4,
+      calories: 912.6,
+      average_temp: 21.5
+    } as any
+    const strava = normalizeStravaActivity(stravaRide, 'user-1')
+    expect(
+      normalizeStravaActivity({ ...stravaRide, suffer_score: 400 } as any, 'user-1').trimp
+    ).toBeNull()
     expect(strava).toMatchObject({
       durationSec: 3601,
       elapsedTimeSec: 3700,

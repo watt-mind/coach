@@ -27,6 +27,7 @@ import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
   isImplausibleLoad,
+  refusedEffortFields,
   resampleToSeconds
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
@@ -312,7 +313,11 @@ async function ensureStressScore(
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
   const trimp =
-    workout.trimp && !isImplausibleLoad(workout.trimp, workout.durationSec) ? workout.trimp : 0
+    workout.trimp &&
+    !isImplausibleLoad(workout.trimp, workout.durationSec) &&
+    refusedEffortFields(workout).length === 0
+      ? workout.trimp
+      : 0
   let tss = workout.tss ?? trimp
   if (verboseWorkoutStressLogs) {
     console.log(

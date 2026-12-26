@@ -33,7 +33,13 @@ type Loads = Record<keyof typeof LOAD_SELECT, number | null>
 export type LoadStep = { userId: string; id: string; before: Loads; after?: Loads }
 /** The loads one by one, then the fitness of their account, which an interrupted run doesn't have. */
 export type LoadRepairStep = LoadStep | FitnessStep
-type FoundWorkout = Loads & { id: string; durationSec: number; isDuplicate: boolean }
+type FoundWorkout = Loads & {
+  id: string
+  durationSec: number
+  isDuplicate: boolean
+  /** Loads that are possible, but known to be wrong. They are removed first. */
+  refused?: ('tss' | 'trimp')[]
+}
 
 const pickLoads = (row: Loads) =>
   Object.fromEntries(LOAD_FIELDS.map((field) => [field, row[field]])) as Loads
@@ -98,7 +104,7 @@ export async function recalculateLoads(
 ) {
   const result = { changed: 0, stillImpossible: 0, skipped: 0, failed: 0, fitnessFailed: false }
   for (const workout of workouts) {
-    const { id, durationSec, isDuplicate, tss } = workout
+    const { id, durationSec, isDuplicate, tss, refused = [] } = workout
     const before = pickLoads(workout)
     try {
       // A sync or the athlete may have changed it since the list was read
@@ -115,7 +121,9 @@ export async function recalculateLoads(
       }
       undo.save({ userId, id, before })
       try {
-        const toClear = clearFirst ? impossibleLoadFields(before, durationSec) : []
+        const toClear = [
+          ...new Set([...(clearFirst ? impossibleLoadFields(before, durationSec) : []), ...refused])
+        ]
         if (toClear.length > 0) {
           await prisma.workout.update({
             where: { id },
@@ -136,7 +144,8 @@ export async function recalculateLoads(
         const after = await prisma.workout.findUnique({ where: { id }, select: LOAD_SELECT })
         if (after) {
           undo.save({ userId, id, before, after })
-          if (impossibleLoadFields(after, durationSec).includes('tss')) {
+          const isSame = tss !== null && after.tss === tss && refused.includes('tss')
+          if (isSame || impossibleLoadFields(after, durationSec).includes('tss')) {
             result.stillImpossible++
           }
           if (after.tss !== tss || after.trainingLoad !== before.trainingLoad) result.changed++

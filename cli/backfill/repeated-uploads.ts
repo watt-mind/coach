@@ -10,9 +10,12 @@ import { recalculateStressAfterDate } from '../../server/utils/calculate-workout
 import {
   attachRecordingSizes,
   compareRepeatedUploads,
+  countSamples,
   coversRecording,
+  groupByRecording,
   isEditedUpload
 } from '../../server/utils/repeated-uploads'
+import { loadWorkoutsToDeduplicate } from '../../server/utils/workouts-to-deduplicate'
 import { findAccountId, linksOfMerge, restoreRun, withoutConsoleLog } from './hidden-duplicates'
 import { readUndoFile, UndoFile, UndoFileError } from './hidden-duplicates-undo'
 import { describeError, runRepair } from './repair-undo'
@@ -111,6 +114,42 @@ export async function findRepeatedUploads(
   return { groups, kept }
 }
 
+/**
+ * Visible workouts of one activity that each have copies of their own. A sync merges only recent
+ * ones, see compareAgainSince.
+ */
+export async function findDoubledWorkouts(
+  prisma: PrismaClient,
+  userId: string
+): Promise<{ groups: DuplicateGroup[]; kept: number }> {
+  // Read first, so that a change while the rest is loading is noticed
+  const visible = await prisma.workout.findMany({
+    where: { userId, isDuplicate: false },
+    select: { id: true, updatedAt: true }
+  })
+  if (visible.length < 2) return { groups: [], kept: 0 }
+  const updatedAt = new Map(visible.map((w) => [w.id, w.updatedAt]))
+  const found = await groupByRecording(
+    prisma,
+    await loadWorkoutsToDeduplicate(prisma, userId),
+    (all) => deduplicationService.findDuplicateGroups(all).filter((group) => group.comparedAgain)
+  )
+  // A merge would take what the athlete wrote or corrected out of view
+  const hidesEdited = (group: DuplicateGroup) =>
+    group.workouts.some((w) => group.toDelete.includes(w.id) && isEditedUpload(w))
+  const groups = found
+    .filter((group) => group.workouts.every((w) => updatedAt.has(w.id)) && !hidesEdited(group))
+    .map((group) => ({
+      ...group,
+      workouts: group.workouts.map((w) => ({ ...w, updatedAt: updatedAt.get(w.id) }))
+    }))
+  const kept = found.filter(hidesEdited).reduce((sum, { workouts }) => sum + workouts.length, 0)
+  return { groups, kept }
+}
+
+const describeWorkout = (w: any) =>
+  `${w.id} (${w.date.toISOString()}, ${w.source} ${w.type}, ${w.durationSec} s, ${Math.round(w.distanceMeters ?? 0)} m, ${countSamples(w)} samples)`
+
 /** Hides the copies of one account, then recalculates its fitness from the first of them on. */
 export async function hideRepeatedUploads(
   prisma: PrismaClient,
@@ -132,8 +171,9 @@ export async function hideRepeatedUploads(
             group.workouts.map((w) => w.id),
             linksOfMerge(group),
             () => {
-              const { date } = group.workouts[0]
-              if (!earliest || date < earliest) earliest = date
+              for (const { date } of group.workouts) {
+                if (!earliest || date < earliest) earliest = date
+              }
               return withoutConsoleLog(
                 async () => !(await deduplicationService.mergeDuplicateGroup(group)).skipped
               )
@@ -171,6 +211,7 @@ repeatedUploadsCommand
   .description('Hide workouts that were uploaded as a FIT file more than once')
   .option('--prod', 'Use production database')
   .option('--user <email_or_id>', 'Only this account')
+  .option('--all-sources', 'Activities that several sources sent, instead of repeated uploads')
   .option('--expect <number>', 'With --apply: how many copies the dry run listed')
   .option('--undo-file <path>', 'Where --apply saves the old state, otherwise in backups/')
   .option('--restore <path>', 'Undo a run from its undo file (only lists it without --apply)')
@@ -182,6 +223,12 @@ Covers visible uploads of one account that have the same start, duration and sum
 stays, if possible one with a GPS track. The others are linked to it, and nothing is deleted.
 Uploads with another summary, or with more heart rate, power or track, keep one upload each.
 Uploads that the athlete separated, corrected or wrote about, and other sources stay as they are.
+
+With --all-sources it covers activities that are visible twice, although each of the two already has
+copies, such as an upload and the same activity from Garmin. The two overlap, or their starts differ
+by a time zone. After each sync the app does this for the last 30 days itself. Run
+"impossible-loads" first, or a wrong load can move to the workout that stays.
+
 A comparison with the plan is worked out again if the workout that stays gets new data.
 
 Fitness and fatigue of each changed account are recalculated from the first hidden copy on. They
@@ -218,14 +265,22 @@ Of a step at which the run was stopped by force, only the links can be restored.
       const users = await prisma.user.findMany({
         where: onlyId
           ? { id: onlyId }
-          : { workouts: { some: { source: 'fit_file', isDuplicate: false } } },
+          : {
+              // Only a hidden copy can keep two visible ones apart
+              ...(options.allSources && { AND: { workouts: { some: { isDuplicate: true } } } }),
+              workouts: {
+                some: { isDuplicate: false, ...(!options.allSources && { source: 'fit_file' }) }
+              }
+            },
         select: { id: true },
         orderBy: { id: 'asc' }
       })
       const accounts = []
       let total = 0
       for (const { id } of users) {
-        const { groups, kept } = await findRepeatedUploads(prisma, id)
+        const { groups, kept } = options.allSources
+          ? await findDoubledWorkouts(prisma, id)
+          : await findRepeatedUploads(prisma, id)
         if (groups.length + kept === 0) continue
         const copies = groups.reduce((sum, { toDelete }) => sum + toDelete.length, 0)
         total += copies
@@ -234,8 +289,12 @@ Of a step at which the run was stopped by force, only the links can be restored.
           `Account ${id}: ${copies} copies of ${groups.length} workouts, ${kept} alike but not the same`
         )
         if (!apply) {
-          for (const { bestWorkoutId, toDelete } of groups) {
-            console.log(`  ${bestWorkoutId} <- ${toDelete.length}, such as ${toDelete[0]}`)
+          for (const { workouts, bestWorkoutId, toDelete } of groups) {
+            console.log(
+              options.allSources
+                ? `  ${workouts.map(describeWorkout).join(' <- ')}`
+                : `  ${bestWorkoutId} <- ${toDelete.length}, such as ${toDelete[0]}`
+            )
           }
         }
       }

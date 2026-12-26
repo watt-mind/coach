@@ -1,6 +1,7 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import type { PrismaClient } from '@prisma/client'
+import { isImplausibleEffortScore, refusedEffortFields } from '../../server/utils/power-metrics'
 import { hasEditedTss } from '../../server/utils/workout-edits'
 import {
   EDIT_SELECT,
@@ -14,6 +15,38 @@ import {
 import { addRepairOptions, RepairUndoFile, runRepair } from './repair-undo'
 
 /**
+ * Effort scores of hidden workouts of Strava, by the visible workout that could have taken them
+ * over, also through a workout that was visible in between.
+ */
+async function findMergedScores(prisma: PrismaClient, userId: string, minLoad: number) {
+  const hidden = await prisma.workout.findMany({
+    where: { userId, isDuplicate: true, duplicateOf: { not: null } },
+    select: {
+      id: true,
+      duplicateOf: true,
+      source: true,
+      durationSec: true,
+      tss: true,
+      trimp: true
+    }
+  })
+  const primaryIds = new Map(hidden.map((w) => [w.id, w.duplicateOf!]))
+  const scores = new Map<string, number[]>()
+  for (const copy of hidden) {
+    if (copy.trimp === null || copy.trimp < minLoad) continue
+    if (refusedEffortFields(copy).length === 0) continue
+    const passed = new Set<string>()
+    let id = copy.id
+    while (primaryIds.has(id) && !passed.has(id)) {
+      passed.add(id)
+      id = primaryIds.get(id)!
+    }
+    scores.set(id, [...(scores.get(id) ?? []), copy.trimp])
+  }
+  return scores
+}
+
+/**
  * Visible workouts whose stored load nobody can reach in that time, without hand-entered ones.
  * Those of Intervals.icu apart: their loads come from there, and can also be negative.
  */
@@ -23,6 +56,19 @@ export async function findImpossibleLoads(
   minLoad: number,
   fromIntervals = false
 ) {
+  const mergedScores = await findMergedScores(prisma, userId, minLoad)
+  const refusedFields = (
+    w: Parameters<typeof refusedEffortFields>[0] & { id: string; trainingLoad: number | null }
+  ) => {
+    // With a training load, the provider sent the others too
+    const scores = w.trainingLoad
+      ? []
+      : (mergedScores.get(w.id) ?? []).filter((s) => isImplausibleEffortScore(s, w.durationSec))
+    const merged = (['tss', 'trimp'] as const).filter(
+      (field) => w[field] !== null && scores.includes(Math.round(w[field]))
+    )
+    return merged.length > 0 ? merged : refusedEffortFields(w)
+  }
   const workouts = await prisma.workout.findMany({
     where: {
       userId,
@@ -36,7 +82,14 @@ export async function findImpossibleLoads(
               { trainingLoad: load }
             ])
           }
-        : { OR: [{ tss: { gte: minLoad } }, { tss: { lt: 0 } }] })
+        : {
+            OR: [
+              { tss: { gte: minLoad } },
+              { tss: { lt: 0 } },
+              // Without a load, trimp counts
+              { tss: null, trimp: { gte: minLoad } }
+            ]
+          })
     },
     select: { id: true, type: true, durationSec: true, elapsedTimeSec: true, ...EDIT_SELECT },
     orderBy: { date: 'asc' }
@@ -46,12 +99,16 @@ export async function findImpossibleLoads(
       // The import of Intervals.icu goes by the longest time too, see readIntervalsLoad.
       .map(({ elapsedTimeSec, ...w }) => ({
         ...w,
-        durationSec: fromIntervals ? Math.max(w.durationSec, elapsedTimeSec ?? 0) : w.durationSec
+        durationSec: fromIntervals ? Math.max(w.durationSec, elapsedTimeSec ?? 0) : w.durationSec,
+        refused: refusedFields(w)
       }))
       .filter((w) => {
         const fields: string[] = impossibleLoadFields(w, w.durationSec)
         const isImpossible =
-          fields.includes('tss') || (fromIntervals && fields.includes('trainingLoad'))
+          fields.includes('tss') ||
+          w.refused.includes('tss') ||
+          (w.tss === null && w.refused.includes('trimp')) ||
+          (fromIntervals && fields.includes('trainingLoad'))
         return isImpossible && !hasEditedTss(w)
       })
   )
@@ -72,7 +129,9 @@ Such loads come from a threshold power that is far too low. The new load uses th
 of the workout's day, and heart rate where power still gives an impossible one. Use the code of the
 running release, or a sync can calculate the old values again.
 
-Negative loads are recalculated as well.
+Negative loads are recalculated as well, and effort scores of Strava above 150 per hour, which
+heart rate replaces. That includes workouts of other sources that took over the score of a hidden
+copy from Strava. Run this before "repeated-uploads --all-sources".
 
 With --intervals it covers the loads that Intervals.icu sent. They are removed and calculated from the recording. Run this only with a release that contains CW-1366, or the next
 sync brings them back.
@@ -137,7 +196,7 @@ undo several, restore the last one first. An interrupted restore can be repeated
           console.log(`Account ${id}, threshold power in the profile: ${ftp ?? 'none'}`)
           for (const w of workouts) {
             console.log(
-              `  ${w.id}: ${w.source} ${w.type}, ${w.durationSec} s, load ${w.tss ?? w.trainingLoad}`
+              `  ${w.id}: ${w.source} ${w.type}, ${w.durationSec} s, load ${w.tss ?? w.trainingLoad ?? w.trimp}`
             )
           }
         }

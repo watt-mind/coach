@@ -154,6 +154,15 @@ describe('calculate-workout-stress', () => {
     expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
   })
 
+  it.each([
+    [140, 0],
+    [200, 1]
+  ])('calculates a load instead of taking %i from Strava for an hour: %i', async (trimp, calls) => {
+    add('x', '2026-03-10', null, { trimp, durationSec: 3600 })
+    await calculateWorkoutStress('x', 'user-1')
+    expect(normalizeTSS).toHaveBeenCalledTimes(calls)
+  })
+
   describe('load from power', () => {
     const derive = async (streams: { watts: number[]; time?: number[] }, workout = {}) => {
       db.workouts = []
