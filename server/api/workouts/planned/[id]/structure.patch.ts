@@ -232,12 +232,17 @@ export default defineEventHandler(async (event) => {
   // calculated again; any other is the athlete's own.
   const isCalculatedTss =
     enteredTss === workout.tss &&
-    enteredTss ===
-      computeStructuredWorkoutMetrics(workout.structuredWorkout, {
-        refs,
-        fallbackOrder,
-        workoutType: workout.type
-      }).tss
+    // The load of a strength session used to be that of its sets, whatever its length.
+    [workout.durationSec, null].some(
+      (sessionDurationSec) =>
+        enteredTss ===
+        computeStructuredWorkoutMetrics(workout.structuredWorkout, {
+          refs,
+          fallbackOrder,
+          workoutType: workout.type,
+          sessionDurationSec
+        }).tss
+    )
   const tssOverride =
     rawStrengthStructure && enteredTss !== null && !isCalculatedTss ? { tss: enteredTss } : {}
 

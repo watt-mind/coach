@@ -251,7 +251,8 @@
   import StarterKit from '@tiptap/starter-kit'
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
-  import { renderSafeMarkdown } from '~/utils/publicRichText'
+  import { renderSafeNotes } from '~/utils/publicRichText'
+  import { unsavedNotes, unsavedNotesKey, type SavedNotes } from '~/utils/unsaved-notes'
 
   const { errorText } = useServerMessage()
 
@@ -272,8 +273,14 @@
   // Initialize Turndown for HTML to Markdown conversion
   const turndownService = new TurndownService({
     headingStyle: 'atx',
-    codeBlockStyle: 'fenced'
+    codeBlockStyle: 'fenced',
+    // A plain line break, as it was typed, instead of one with two spaces before it
+    br: ''
   })
+
+  /** Two breaks in a row are a blank line, which Turndown would drop. */
+  const toMarkdown = (html: string) =>
+    turndownService.turndown(html.replace(/(?:<br\s*\/?>\s*){2,}/gi, '</p><p>'))
 
   const emit = defineEmits<{
     'update:modelValue': [value: string | null]
@@ -291,7 +298,23 @@
 
   // Convert markdown to HTML for display
   const renderedNotes = computed(() => {
-    return renderSafeMarkdown(props.modelValue)
+    return renderSafeNotes(props.modelValue)
+  })
+
+  const userStore = useUserStore()
+  const draftKey = () => unsavedNotesKey(userStore.user?.id, props.apiEndpoint)
+  let openedHtml = ''
+  let runningSave: Promise<SavedNotes | null> | undefined
+  let isUnmounted = false
+
+  // Registered before `useEditor`, which destroys the editor in the same hook
+  onBeforeUnmount(() => {
+    isUnmounted = true
+    if (!isEditing.value || !editor.value) return
+    const html = editor.value.getHTML()
+    if (html !== openedHtml) {
+      unsavedNotes.set(draftKey(), { html, openedHtml, saving: runningSave })
+    }
   })
 
   const editor = useEditor({
@@ -318,13 +341,26 @@
     }
   })
 
+  onMounted(async () => {
+    const draft = unsavedNotes.get(draftKey())
+    if (!draft) return
+    unsavedNotes.delete(draftKey())
+    isEditing.value = true
+    openedHtml = draft.openedHtml
+    runningSave = draft.saving
+    await nextTick()
+    editor.value?.commands.setContent(draft.html)
+    if (draft.saving) await finishSave(draft.saving)
+  })
+
   function startEditing() {
     isEditing.value = true
     nextTick(() => {
       if (editor.value) {
         // Convert markdown to HTML for editing
-        const htmlContent = props.modelValue ? renderSafeMarkdown(props.modelValue) : ''
+        const htmlContent = props.modelValue ? renderSafeNotes(props.modelValue) : ''
         editor.value.commands.setContent(htmlContent)
+        openedHtml = editor.value.getHTML()
         editor.value.commands.focus()
       }
     })
@@ -337,43 +373,53 @@
     }
   }
 
+  /** Waits for a save, also one that an earlier editor of these notes started. */
+  async function finishSave(save: Promise<SavedNotes | null>) {
+    const key = draftKey()
+    runningSave = save
+    saving.value = true
+    const saved = await save
+    runningSave = undefined
+    saving.value = false
+    if (!saved) return
+
+    if (isUnmounted) {
+      if (unsavedNotes.get(key)?.html === saved.html) unsavedNotes.delete(key)
+      return
+    }
+    emit('update:modelValue', saved.content)
+    if (saved.updatedAt) emit('update:notesUpdatedAt', saved.updatedAt)
+    if (editor.value?.getHTML() === saved.html) isEditing.value = false
+    // Typed on while saving: the rest is still to be saved
+    else openedHtml = saved.html
+  }
+
   async function saveNotes() {
     if (!editor.value) return
+    const html = editor.value.getHTML()
+    // Convert HTML to Markdown before saving
+    const content = editor.value.getText().trim() ? toMarkdown(html) : null
+    await finishSave(sendNotes(html, content))
+  }
 
-    saving.value = true
+  async function sendNotes(html: string, content: string | null): Promise<SavedNotes | null> {
     try {
-      // Convert HTML to Markdown before saving
-      let content: string | null = null
-      if (editor.value.getText().trim()) {
-        const html = editor.value.getHTML()
-        content = turndownService.turndown(html)
-      }
-
       const response = await $fetch<any, string & {}>(props.apiEndpoint, {
         method: 'PATCH',
         body: {
           notes: content
         }
       })
+      if (!response?.success) return null
 
-      if (response?.success) {
-        emit('update:modelValue', content)
-
-        if (response.workout?.notesUpdatedAt) {
-          emit('update:notesUpdatedAt', response.workout.notesUpdatedAt)
-        } else if (response.nutrition?.notesUpdatedAt) {
-          emit('update:notesUpdatedAt', response.nutrition.notesUpdatedAt)
-        }
-
-        isEditing.value = false
-
-        toast.add({
-          title: t.value('notes_saved_title'),
-          description: t.value('notes_saved_description'),
-          color: 'success',
-          icon: 'i-ph-check-circle-bold'
-        })
-      }
+      toast.add({
+        title: t.value('notes_saved_title'),
+        description: t.value('notes_saved_description'),
+        color: 'success',
+        icon: 'i-ph-check-circle-bold'
+      })
+      const { notesUpdatedAt } = response.workout ?? response.nutrition ?? {}
+      return { html, content, updatedAt: notesUpdatedAt }
     } catch (e: any) {
       console.error('Error saving notes:', e)
       toast.add({
@@ -382,8 +428,7 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
-    } finally {
-      saving.value = false
+      return null
     }
   }
 
@@ -396,12 +441,6 @@
     })
     return `${day} ${formatDateTime(date, 'h:mm a')}`
   }
-
-  onBeforeUnmount(() => {
-    if (editor.value) {
-      editor.value.destroy()
-    }
-  })
 </script>
 
 <style scoped>

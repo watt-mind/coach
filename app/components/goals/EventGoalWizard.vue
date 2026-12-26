@@ -198,7 +198,7 @@
     </div>
 
     <!-- Step 3: Configuration -->
-    <div v-else-if="step === 3" class="space-y-8">
+    <div v-else-if="step === 3" ref="configuration" class="space-y-8">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <UButton
@@ -237,7 +237,7 @@
       <div class="space-y-6">
         <!-- Primary Information Group -->
         <div class="p-4 bg-muted rounded-xl border border-default space-y-6">
-          <UFormField>
+          <UFormField :error="errors.title">
             <template #label>
               <div class="flex items-center gap-2 text-base font-semibold">
                 <UIcon name="i-ph-tag-bold" class="w-5 h-5 text-primary" />
@@ -257,7 +257,7 @@
           </UFormField>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <UFormField>
+            <UFormField :error="errors.targetDate">
               <template #label>
                 <div class="flex items-center gap-2 text-base font-semibold">
                   <UIcon name="i-ph-calendar-blank-bold" class="w-5 h-5 text-primary" />
@@ -318,34 +318,34 @@
 
           <div v-else-if="selectedType === 'BODY_COMPOSITION'" class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <UFormField>
+              <UFormField :error="errors.startValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-scales-bold" class="w-4 h-4 text-muted" />
-                    {{ `${t('wizard_start_weight')} (${weightUnit})` }}
+                    {{ bodyFieldLabels.start }}
                   </div>
                 </template>
                 <UInputNumber
                   v-model="startWeight"
-                  :aria-label="`${t('wizard_start_weight')} (${weightUnit})`"
+                  :aria-label="bodyFieldLabels.start"
                   size="xl"
-                  placeholder="90.0"
+                  :placeholder="inPounds ? '200.0' : '90.0'"
                   :step="0.1"
                   class="w-full"
                 />
               </UFormField>
-              <UFormField>
+              <UFormField :error="errors.targetValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-trend-down-bold" class="w-4 h-4 text-muted" />
-                    {{ `${t('wizard_target_weight')} (${weightUnit})` }}
+                    {{ bodyFieldLabels.target }}
                   </div>
                 </template>
                 <UInputNumber
                   v-model="targetWeight"
-                  :aria-label="`${t('wizard_target_weight')} (${weightUnit})`"
+                  :aria-label="bodyFieldLabels.target"
                   size="xl"
-                  placeholder="85.0"
+                  :placeholder="inPounds ? '190.0' : '85.0'"
                   :step="0.1"
                   class="w-full"
                 />
@@ -370,7 +370,7 @@
               />
             </UFormField>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <UFormField>
+              <UFormField :error="isEditMode ? errors.currentValue : errors.startValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-arrow-circle-right-bold" class="w-4 h-4 text-muted" />
@@ -405,7 +405,7 @@
                   </UButton>
                 </template>
               </UFormField>
-              <UFormField>
+              <UFormField :error="errors.targetValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-target-bold" class="w-4 h-4 text-muted" />
@@ -425,7 +425,7 @@
 
           <div v-else-if="selectedType === 'CONSISTENCY'" class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              <UFormField class="sm:col-span-2">
+              <UFormField class="sm:col-span-2" :error="errors.targetValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4 text-muted" />
@@ -557,7 +557,6 @@
             size="xl"
             color="primary"
             :loading="saving"
-            :disabled="!form.title.trim()"
             icon="i-ph-check-bold"
             class="px-10"
             @click="
@@ -577,6 +576,9 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
+  import { BODY_RANGES } from '#shared/body-ranges'
+  import { findGoalErrors } from '#shared/goal-checks'
+  import type { CheckedGoalField, GoalError } from '#shared/goal-checks'
   import { eventTypeLabel } from '~/utils/event-labels'
   import { getGoalLiveMetric } from '../../../shared/goal-current-value'
   import { sportForRaceType } from '../../../shared/race-types'
@@ -584,6 +586,7 @@
   import { LBS_TO_KG } from '~/utils/metrics'
 
   const toast = useToast()
+  const { serverError } = useServerMessage()
   const user = useUserStore()
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
@@ -721,6 +724,54 @@
           settingsPath: '/profile/settings?tab=basic'
         }
   })
+
+  // Without a weight behind it, a body goal has plain values.
+  const bodyFieldLabels = computed(() =>
+    getGoalLiveMetric({ type: selectedType.value, metric: form.metric }) === 'weight'
+      ? {
+          start: `${t.value('wizard_start_weight')} (${weightUnit.value})`,
+          target: `${t.value('wizard_target_weight')} (${weightUnit.value})`
+        }
+      : { start: t.value('wizard_current_value'), target: t.value('wizard_target_value') }
+  )
+
+  // Shown from the first attempt to save, and gone as soon as the value is right.
+  const showErrors = ref(false)
+  const configuration = ref<HTMLElement | null>(null)
+
+  const errors = computed<Partial<Record<CheckedGoalField, string>>>(() => {
+    if (!showErrors.value) return {}
+    const found = findGoalErrors(
+      {
+        type: selectedType.value,
+        metric: form.metric,
+        title: form.title,
+        targetDate: form.targetDate,
+        startValue: form.startValue,
+        currentValue: isEditMode.value ? form.currentValue : undefined,
+        targetValue: form.targetValue
+      },
+      getUserLocalDate().toISOString().slice(0, 10),
+      props.goal && {
+        ...props.goal,
+        targetDate:
+          props.goal.targetDate &&
+          formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
+      }
+    )
+    return Object.fromEntries(
+      Object.entries(found).map(([field, error]) => [field, goalErrorText(error)])
+    )
+  })
+
+  function goalErrorText(error: GoalError) {
+    if (error !== 'weight') return t.value(`wizard_error_${error}`)
+    const { min, max } = BODY_RANGES.weight
+    return t.value('wizard_error_range', {
+      min: `${Math.ceil(displayValue(min)!)} ${weightUnit.value}`,
+      max: `${Math.floor(displayValue(max)!)} ${weightUnit.value}`
+    })
+  }
 
   // The race type is only saved when the user picks one, so other edits leave it alone.
   const raceTypeChosen = ref(false)
@@ -1004,10 +1055,18 @@
       step.value = 2
       return
     }
+    showErrors.value = true
+    if (Object.keys(errors.value).length > 0) {
+      await nextTick()
+      configuration.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      return
+    }
+    showErrors.value = false
     saving.value = true
+    const title = form.title.trim()
 
     // Construct AI Context
-    let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}.`
+    let aiContext = `Type: ${selectedType.value}. Goal: ${title}.`
     // BASE used to be saved without being chosen, so it is not a preference.
     if (form.phase && form.phase !== 'BASE') aiContext += ` Phase Preference: ${form.phase}.`
     // The facts of linked races are read from the races, so that they are never out of date.
@@ -1023,15 +1082,17 @@
     }
 
     // Construct Payload
+    // A field emptied while editing also clears the saved value.
+    const cleared = isEditMode.value ? null : undefined
     const payload: any = {
-      title: form.title,
+      title,
       description: form.description,
       priority: form.priority,
       startValue:
         !isEditMode.value && selectedType.value === 'PERFORMANCE' && liveCurrentValue.value
           ? liveCurrentValue.value.value
-          : form.startValue,
-      targetValue: form.targetValue,
+          : (form.startValue ?? cleared),
+      targetValue: form.targetValue ?? cleared,
       type: selectedType.value,
       aiContext,
       // Weight goals have no metric field in this form
@@ -1057,7 +1118,10 @@
     if (selectedType.value === 'EVENT') {
       payload.eventId = form.eventId
       payload.eventIds = form.eventIds
-      if (raceTypeChosen.value) payload.eventType = form.eventType
+      if (raceTypeChosen.value) {
+        payload.eventType = form.eventType
+        payload.raceTypeChosen = true
+      }
 
       // Only send event metadata during creation. In edit mode, a newly picked race type is the
       // only thing that also changes the linked EVENT.
@@ -1075,7 +1139,7 @@
           payload.eventData = {
             externalId: form.externalId,
             source: form.source,
-            title: form.title,
+            title,
             date: `${form.eventDate || form.targetDate}T00:00:00.000Z`,
             type: sportForRaceType(form.eventType),
             subType: form.eventType || undefined,
@@ -1100,8 +1164,12 @@
         emit('created')
       }
       emit('close')
-    } catch {
-      toast.add({ title: t.value('wizard_save_failed'), color: 'error' })
+    } catch (error) {
+      toast.add({
+        title: t.value('wizard_save_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
     } finally {
       saving.value = false
     }

@@ -150,6 +150,34 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     expect(serialized).not.toContain('lthr')
     expect(serialized).not.toContain('owner-1')
   })
+
+  it('shows the laps of the provider that the owner sees, without their names', async () => {
+    const lap = (start: number, type: string, name: string) => ({
+      start_index: start,
+      end_index: start + 20,
+      start_time: start,
+      end_time: start + 20,
+      type,
+      label: name
+    })
+    workoutFindUnique.mockResolvedValue({
+      ...makeWorkout({ maxHr: 190, lthr: 165 }),
+      rawJson: {
+        icu_intervals: [
+          lap(0, 'WORK', 'Private 1'),
+          lap(20, 'RECOVERY', ''),
+          lap(40, 'WORK', 'Private 2')
+        ]
+      }
+    })
+
+    const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+    const result = await mod.default({ context: { params: { token: 'share-token' } } } as any)
+
+    expect(result.intervals).toHaveLength(3)
+    expect(JSON.stringify(result)).not.toContain('Private')
+    expect(result).not.toHaveProperty('audit')
+  })
 })
 
 describe('shared activity without a threshold of its sport (CW-1406)', () => {

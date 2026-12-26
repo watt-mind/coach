@@ -2,11 +2,12 @@ import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { workoutStreamRepository } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
-import { formatPromptPace } from '../../../../utils/ai-prompt-format'
 import {
   analyzePacingStrategy,
   calculateSplitPaceVariability,
-  withLapPaceUnits
+  lapSplitsForAthlete,
+  formatSplitPace,
+  pickProviderSplits
 } from '../../../../utils/pacing'
 import {
   buildWorkoutAnalysisFactsV2,
@@ -162,7 +163,7 @@ export default defineEventHandler(async (event) => {
     if (workoutStream.lapSplits && Array.isArray(workoutStream.lapSplits)) {
       return {
         ...publicStream,
-        lapSplits: withLapPaceUnits(workoutStream.lapSplits, workout.user?.distanceUnits),
+        lapSplits: lapSplitsForAthlete(workoutStream, workout.user?.distanceUnits, workout.type),
         pacingStrategy: analyzePacingStrategy(
           workoutStream.lapSplits,
           await resolveAnalysisFactsV2()
@@ -176,7 +177,7 @@ export default defineEventHandler(async (event) => {
   // Fallback: Extract pacing data from rawJson splits (for backwards compatibility)
   if (workout.rawJson && typeof workout.rawJson === 'object') {
     const rawData = workout.rawJson as any
-    const splits = rawData.splits_metric || rawData.splits_standard
+    const splits = pickProviderSplits(rawData, workout.user?.distanceUnits)
 
     if (splits && Array.isArray(splits) && splits.length > 0) {
       // Transform Strava splits into component-expected format
@@ -188,7 +189,11 @@ export default defineEventHandler(async (event) => {
         const paceSeconds = split.distance > 0 ? time / (split.distance / 1000) : 0
 
         // Format pace respecting the workout owner's distance unit preference
-        const paceFormatted = formatPromptPace(paceSeconds, workout.user?.distanceUnits)
+        const paceFormatted = formatSplitPace(
+          paceSeconds,
+          workout.user?.distanceUnits,
+          workout.type
+        )
 
         return {
           lap: index + 1,

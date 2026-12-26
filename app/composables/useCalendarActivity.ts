@@ -129,7 +129,7 @@ export function useCalendarListDates() {
     const completed = activity.source === 'completed'
     const label = formatLocalizedDate(activity.date, {
       month: 'short',
-      day: '2-digit',
+      day: 'numeric',
       year: 'numeric',
       timeZone: completed ? timezone.value : 'UTC',
       ...(completed ? ({ hour: 'numeric', minute: '2-digit' } as const) : {})

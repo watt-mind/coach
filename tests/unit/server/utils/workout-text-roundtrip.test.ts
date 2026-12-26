@@ -214,6 +214,57 @@ describe.each(Object.entries(FORMATS))('text of a saved workout, %s format', (_n
   })
 })
 
+describe('a typed single value', () => {
+  // A threshold of 0.9 m/s, where 90% is 0.81 m/s and 0.9 itself is a speed in the zones.
+  const swim = {
+    ...swimSettings,
+    thresholdPace: 0.9,
+    paceZones: [
+      { min: 0.66, max: 0.8 },
+      { min: 0.81, max: 1.26 }
+    ]
+  }
+  it.each([
+    ['Swim', '- 1000mtr 90% Pace', swim],
+    ['Swim', '- 100mtr 110% Pace', swim],
+    ['Swim', '- 200mtr 85-90% Pace', swim],
+    ['Swim', '- 200mtr 80% LTHR', swim],
+    ['Run', '- 10m 90% Pace', settings],
+    ['Run', '- 1km 105% Pace', { ...settings, thresholdPace: 2.1 }],
+    ['Run', '- Easy 40m 75% LTHR', settings],
+    ['Ride', '- 20m 100%', settings],
+    ['Ride', 'Warmup\n- 10m 60%', settings]
+  ])('%s %j stays as it is over several saves', (type, text, sport) => {
+    let saved = save(type, text, sport)
+    const { metrics } = saved
+    const written = editorText(type, saved.structure, sport)
+    expect(written.replace('1km', '1000mtr')).toContain(
+      text.split('\n').at(-1)!.replace('1km', '1000mtr')
+    )
+    for (let round = 0; round < 3; round++) {
+      saved = save(type, editorText(type, saved.structure, sport), sport, saved.structure)
+      expect(editorText(type, saved.structure, sport)).toBe(written)
+      expect(saved.metrics).toEqual(metrics)
+    }
+  })
+
+  it('takes a stored or generated speed labelled as a pace for a speed', () => {
+    const steps = [{ type: 'Active', durationSeconds: 600, pace: { value: 3.6, units: 'Pace' } }]
+    const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(settings)
+    const normalized = normalizeStructuredWorkoutForPersistence(
+      { steps },
+      {
+        refs: settings,
+        workoutType: 'Run',
+        targetPolicy,
+        targetFormatPolicy,
+        manualEdit: { previous: null }
+      }
+    )
+    expect(normalized.steps[0].pace.value).toBeCloseTo(0.9)
+  })
+})
+
 describe('a run at a typed pace', () => {
   it('keeps the pace and its totals, also inside a zone', () => {
     const { structure, metrics } = save('Run', '- Fast 10m 5:00/km', settings)

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
@@ -38,13 +38,24 @@ const getHandler = async () => (await import('../../../../../server/api/goals/in
 describe('POST /api/goals event IDOR', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.useFakeTimers({ now: new Date('2026-08-20T12:00:00Z'), toFake: ['Date'] })
     vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
   })
 
-  it('rejects a goal without a title', async () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['a blank title', { title: '  ' }, 'title'],
+    ['a deadline in the past', { targetDate: '2019-05-01' }, 'deadline'],
+    ['an impossible weight', { targetValue: -5 }, 'Weight'],
+    ['a negative commitment', { type: 'CONSISTENCY', metric: 'Hours', targetValue: -3 }, 'zero']
+  ])('refuses %s', async (_name, fields, message) => {
+    const handler = await getHandler()
     await expect(
-      (await getHandler())({ body: { type: 'PERFORMANCE', title: '  ' } } as any)
-    ).rejects.toMatchObject({ statusCode: 400 })
+      handler({ body: { type: 'BODY_COMPOSITION', title: 'Race weight', ...fields } } as any)
+    ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining(message) })
     expect(prisma.goal.create).not.toHaveBeenCalled()
   })
 

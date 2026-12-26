@@ -22,6 +22,17 @@
             />
 
             <UButton
+              :aria-label="t('log_title')"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-ph-plus-bold"
+              @click="showLogActivityModal = true"
+            >
+              <span class="hidden md:inline">{{ t('log_title') }}</span>
+            </UButton>
+
+            <UButton
               :aria-label="t('index_analyze_last_10')"
               :loading="analyzingWorkouts"
               color="neutral"
@@ -358,7 +369,17 @@
               :loading="loading"
               :total-workouts="filteredWorkouts.length"
               @navigate="navigateToWorkout"
-            />
+            >
+              <template #empty-action>
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  icon="i-ph-plus-bold"
+                  :label="t('log_title')"
+                  @click="showLogActivityModal = true"
+                />
+              </template>
+            </WorkoutTable>
             <UButton
               class="lg:hidden"
               color="neutral"
@@ -374,6 +395,12 @@
             </UButton>
           </div>
         </div>
+
+        <LogActivityModal
+          v-model:open="showLogActivityModal"
+          :default-type="latestWorkoutType(allWorkouts)"
+          @created="refreshAfterLogging"
+        />
 
         <!-- Chart Settings Modal -->
         <ChartSettingsModal
@@ -488,6 +515,8 @@
   } from 'chart.js'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
+  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
+  import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
   import RadarChart from '~/components/RadarChart.vue'
   import ScoreCard from '~/components/ScoreCard.vue'
@@ -868,7 +897,7 @@
   ): string {
     if (value === null || Number.isNaN(value)) return t.value('index_na')
     if (metric === 'avgScore') return formatNumber(value, 1)
-    if (metric === 'totalHours') return `${formatNumber(value)} h`
+    if (metric === 'totalHours') return `${formatNumber(value, value < 10 ? 1 : 0)} h`
     return formatNumber(value)
   }
 
@@ -1810,8 +1839,20 @@
 
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 
+  const showLogActivityModal = ref(false)
+  async function refreshAfterLogging() {
+    await Promise.all([fetchWorkouts(), refreshNuxtData('workout-trends')])
+  }
+
   const workoutsOverflowItems = computed(() => [
     [
+      {
+        label: t.value('log_title'),
+        icon: 'i-ph-plus-bold',
+        onSelect: () => {
+          showLogActivityModal.value = true
+        }
+      },
       {
         label: t.value('index_tasks'),
         icon: 'i-ph-queue-bold',

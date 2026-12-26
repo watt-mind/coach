@@ -424,7 +424,7 @@
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : 'N/A' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -468,7 +468,7 @@
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : 'N/A' }}
+                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -512,7 +512,7 @@
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.restingHr ? day.restingHr + ' bpm' : 'N/A' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -548,7 +548,7 @@
                     class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                   >
                     {{ formatShortDate(day.date) }}:
-                    {{ day.recoveryScore ? day.recoveryScore + '%' : 'N/A' }}
+                    {{ day.recoveryScore ? day.recoveryScore + '%' : '–' }}
                   </div>
                 </div>
               </div>
@@ -624,26 +624,32 @@
                 :label="t('athlete_profile_metric_mood')"
                 :help="moodLabel(localWellness.mood)"
               >
-                <USlider
-                  v-model="localWellness.mood"
-                  :min="1"
-                  :max="10"
-                  :step="1"
-                  color="warning"
-                />
+                <div @pointerup="touched.add('mood')">
+                  <USlider
+                    v-model="localWellness.mood"
+                    :min="1"
+                    :max="10"
+                    :step="1"
+                    color="warning"
+                    @change="touched.add('mood')"
+                  />
+                </div>
               </UFormField>
 
               <UFormField
                 :label="t('athlete_profile_metric_stress')"
                 :help="stressLabel(localWellness.stress)"
               >
-                <USlider
-                  v-model="localWellness.stress"
-                  :min="1"
-                  :max="10"
-                  :step="1"
-                  color="warning"
-                />
+                <div @pointerup="touched.add('stress')">
+                  <USlider
+                    v-model="localWellness.stress"
+                    :min="1"
+                    :max="10"
+                    :step="1"
+                    color="warning"
+                    @change="touched.add('stress')"
+                  />
+                </div>
               </UFormField>
 
               <UFormField
@@ -654,13 +660,16 @@
                     : t('wellness_modal_normal_fatigue')
                 "
               >
-                <USlider
-                  v-model="localWellness.fatigue"
-                  :min="1"
-                  :max="10"
-                  :step="1"
-                  color="neutral"
-                />
+                <div @pointerup="touched.add('fatigue')">
+                  <USlider
+                    v-model="localWellness.fatigue"
+                    :min="1"
+                    :max="10"
+                    :step="1"
+                    color="neutral"
+                    @change="touched.add('fatigue')"
+                  />
+                </div>
               </UFormField>
 
               <UFormField
@@ -671,13 +680,16 @@
                     : t('wellness_modal_normal_recovery')
                 "
               >
-                <USlider
-                  v-model="localWellness.soreness"
-                  :min="1"
-                  :max="10"
-                  :step="1"
-                  color="error"
-                />
+                <div @pointerup="touched.add('soreness')">
+                  <USlider
+                    v-model="localWellness.soreness"
+                    :min="1"
+                    :max="10"
+                    :step="1"
+                    color="error"
+                    @change="touched.add('soreness')"
+                  />
+                </div>
               </UFormField>
             </div>
           </div>
@@ -851,6 +863,8 @@
     customMetrics: { ...stored?.customMetrics } as Record<string, any>
   })
   const localWellness = ref(toForm())
+  /** Scores the athlete clicked: with these, the middle of an empty score is meant as entered. */
+  const touched = ref(new Set<string>())
 
   const customFieldDefinitions = ref<any[]>([])
 
@@ -859,7 +873,9 @@
     const filledWith: Record<string, unknown> = toForm(wellnessData.value)
     return Object.fromEntries(
       Object.entries(localWellness.value).filter(
-        ([field, value]) => JSON.stringify(value) !== JSON.stringify(filledWith[field])
+        ([field, value]) =>
+          JSON.stringify(value) !== JSON.stringify(filledWith[field]) ||
+          (touched.value.has(field) && !wellnessData.value?.[field])
       )
     )
   })
@@ -966,6 +982,7 @@
       // Initialize local state
       if (response) {
         localWellness.value = refreshing ? withUnsavedEdits(response) : toForm(response)
+        if (!refreshing) touched.value.clear()
       }
       wellnessData.value = response && withSleepHours(response)
 

@@ -2,7 +2,7 @@ import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import {
-  assertPlannedDuration,
+  assertPlannedChange,
   updatePlannedWorkoutForUser
 } from '../../utils/planned-workout-service'
 
@@ -85,9 +85,9 @@ export default defineEventHandler(async (event) => {
       message: 'Workout ID is required'
     })
   }
-  assertPlannedDuration(body)
 
   try {
+    await assertPlannedChange(userId, workoutId, body)
     return await updatePlannedWorkoutForUser(userId, workoutId, body)
   } catch (error: any) {
     if (error.statusCode) {

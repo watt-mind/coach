@@ -133,6 +133,7 @@
       session.value &&
       invite.value &&
       !invite.value.isOwnInvite &&
+      !invite.value.isConnected &&
       !loading.value &&
       route.query.accept === '1'
     ) {
@@ -150,6 +151,7 @@
     :join-page="invite.coachJoin.joinPage"
     :proof="invite.coachJoin.proof"
     :active-invite-available="invite.coachJoin.activeInviteAvailable"
+    :is-connected="Boolean(invite.isConnected)"
     :session="session"
     :joining="joining"
     :invite-reserved-email="invite.email"
@@ -244,6 +246,21 @@
           </p>
           <UButton
             :to="invite.type === 'COACHING' ? '/coaching/team' : '/coaching/athletes'"
+            size="xl"
+            block
+            class="public-action mt-8"
+            :label="t('join_own_open_coaching')"
+          />
+        </template>
+
+        <template v-else-if="invite.isConnected">
+          <p class="mt-3 text-default">
+            {{
+              invite.type === 'COACHING' ? t('join_connected_athlete') : t('join_connected_coach')
+            }}
+          </p>
+          <UButton
+            :to="invite.type === 'COACHING' ? '/coaching/athletes' : '/coaching/team'"
             size="xl"
             block
             class="public-action mt-8"

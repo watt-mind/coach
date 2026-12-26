@@ -26,18 +26,18 @@ function hasReadings(stream: number[] | undefined): stream is number[] {
 }
 
 /**
- * Calculates virtual streams derived from raw sensor data.
+ * Calculates virtual streams derived from raw sensor data, with null where they can't be told.
  */
 export function calculateVirtualStream(
   field: VirtualField,
   streams: RawStreams,
   settings?: { ftp?: number; w_prime?: number }
-): number[] {
+): (number | null)[] {
   const { watts, heartrate, cadence, altitude, time } = streams
   const length = time?.length || watts?.length || 0
   if (length === 0) return []
 
-  const result: number[] = new Array(length).fill(null)
+  const result: (number | null)[] = new Array(length).fill(null)
 
   switch (field) {
     case 'torque': {
@@ -80,8 +80,6 @@ export function calculateVirtualStream(
         const hr = heartrate[i]
         if (w !== undefined && hr !== undefined && hr > 40) {
           result[i] = Number((w / hr).toFixed(2))
-        } else {
-          result[i] = 0
         }
       }
       break

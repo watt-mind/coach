@@ -551,7 +551,7 @@
   "tool_call_ticket_prepared": "Comentario del ticket preparado",
   "tool_call_ticket_update": "Actualización del comentario del ticket",
   "tool_call_ticket_completed": "Acción del ticket completada",
-  "tool_call_found": "{count} resultados encontrados",
+  "tool_call_found": "{count, plural, one {# resultado encontrado} other {# resultados encontrados}}",
   "tool_call_success": "Operación realizada",
   "tool_call_input": "Parámetros de entrada",
   "tool_call_error": "Error",

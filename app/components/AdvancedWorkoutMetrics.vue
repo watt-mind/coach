@@ -84,6 +84,7 @@
 
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
+          v-if="hasPower"
           data-mouse-shortcut
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
@@ -156,6 +157,7 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
+          v-if="hasPower"
           data-mouse-shortcut
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
@@ -649,6 +651,7 @@
     Legend,
     Filler
   } from 'chart.js'
+  import { hasPowerStream } from '#shared/power-use'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
 
   const { t } = useTranslate('workout')
@@ -677,6 +680,7 @@
 
   const loading = ref(true)
   const data = ref<any>(null)
+  const hasPower = computed(() => hasPowerStream(data.value?.chartData?.power))
   const showMatches = ref(false)
   const isChartActive = ref(true)
   let metricsActive = true

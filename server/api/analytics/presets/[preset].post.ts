@@ -265,6 +265,27 @@ function addToBucket(map: Map<string, number>, key: string, amount: number) {
   map.set(key, (map.get(key) || 0) + amount)
 }
 
+/** The value of each day, averaged over the athletes that have one. */
+function averageByDay<T extends { date: Date }>(
+  items: T[],
+  buckets: string[],
+  valueOf: (item: T) => number | null
+) {
+  const byDay = new Map<string, number[]>()
+  for (const item of items) {
+    const value = valueOf(item)
+    if (value === null) continue
+    const key = toDayKey(item.date)
+    byDay.set(key, [...(byDay.get(key) ?? []), value])
+  }
+  return buckets.map((key) => {
+    const values = byDay.get(key)
+    if (!values) return null
+    if (values.length === 1) return values[0]!
+    return round(values.reduce((sum, value) => sum + value, 0) / values.length)
+  })
+}
+
 function round(value: number, digits = 1) {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor
@@ -727,27 +748,18 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, { systolic: number | null; diastolic: number | null }>()
-    for (const item of wellness) {
-      const key = toDayKey(item.date)
-      byDay.set(key, {
-        systolic: item.systolic,
-        diastolic: item.diastolic
-      })
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'Systolic',
-          data: buckets.map((key) => byDay.get(key)?.systolic || null),
+          data: averageByDay(wellness, buckets, (item) => item.systolic || null),
           color: CHART_COLORS[0],
           type: 'line' as const
         },
         {
           label: 'Diastolic',
-          data: buckets.map((key) => byDay.get(key)?.diastolic || null),
+          data: averageByDay(wellness, buckets, (item) => item.diastolic || null),
           color: CHART_COLORS[3],
           type: 'line' as const
         }
@@ -767,26 +779,18 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, { hrv: number | null; restingHr: number | null }>()
-    for (const item of wellness) {
-      byDay.set(toDayKey(item.date), {
-        hrv: item.hrv,
-        restingHr: item.restingHr
-      })
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'HRV',
-          data: buckets.map((key) => byDay.get(key)?.hrv ?? null),
+          data: averageByDay(wellness, buckets, (item) => item.hrv),
           color: CHART_COLORS[4],
           type: 'line' as const
         },
         {
           label: 'Resting HR',
-          data: buckets.map((key) => byDay.get(key)?.restingHr ?? null),
+          data: averageByDay(wellness, buckets, (item) => item.restingHr),
           color: CHART_COLORS[3],
           yAxisID: 'y1' as const,
           type: 'line' as const
@@ -811,38 +815,30 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, any>()
-    for (const item of nutrition) {
-      byDay.set(toDayKey(item.date), item)
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'Carbs Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.carbs || 0) - Number(d.carbsGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.carbs || 0) - Number(day.carbsGoal || 0))
+          ),
           color: CHART_COLORS[0],
           type: 'bar' as const
         },
         {
           label: 'Protein Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.protein || 0) - Number(d.proteinGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.protein || 0) - Number(day.proteinGoal || 0))
+          ),
           color: CHART_COLORS[1],
           type: 'bar' as const
         },
         {
           label: 'Fat Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.fat || 0) - Number(d.fatGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.fat || 0) - Number(day.fatGoal || 0))
+          ),
           color: CHART_COLORS[2],
           type: 'bar' as const
         }

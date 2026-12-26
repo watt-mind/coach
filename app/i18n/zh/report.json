@@ -77,6 +77,7 @@
   "type_race_prep": "赛前准备报告",
   "type_daily_suggestion": "每日教练简报",
   "type_custom": "自定义报告",
+  "type_athlete_profile": "运动员档案",
   "action_proceed": "✅ 按计划进行",
   "action_modify": "🔄 调整训练",
   "action_reduce_intensity": "📉 降低强度",

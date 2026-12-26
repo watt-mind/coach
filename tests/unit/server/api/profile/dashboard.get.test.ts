@@ -141,6 +141,24 @@ describe('GET /api/profile/dashboard', () => {
     expect(vi.mocked(workoutRepository.count).mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
   })
 
+  it('asks for an FTP only from an athlete who trains with power', async () => {
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'athlete-1', ftp: null } as any)
+    const handler = await getHandler()
+    const missing = 'Functional Threshold Power (FTP)'
+
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([{ types: ['Run'] }] as any)
+    const runner: any = await handler({} as any)
+    expect(runner.usesPower).toBe(false)
+    expect(runner.missingFields).not.toContain(missing)
+
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([{ types: ['Ride'] }] as any)
+    const cyclist: any = await handler({} as any)
+    expect(cyclist.usesPower).toBe(true)
+    expect(cyclist.missingFields).toContain(missing)
+  })
+
   it('keeps the newest readiness while falling back to the latest sleep-bearing record', async () => {
     const currentWellness = {
       date: new Date('2026-07-21T00:00:00.000Z'),

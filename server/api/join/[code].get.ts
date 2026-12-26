@@ -24,6 +24,12 @@ defineRouteMeta({
   }
 })
 
+/** Joining a second time does nothing, so the page says so instead of offering it. */
+async function isConnected(coachId?: string, athleteId?: string) {
+  if (!coachId || !athleteId || coachId === athleteId) return false
+  return coachingRepository.checkRelationship(coachId, athleteId)
+}
+
 export default defineEventHandler(async (event) => {
   const code = getRouterParam(event, 'code')?.toUpperCase()
 
@@ -76,7 +82,8 @@ export default defineEventHandler(async (event) => {
       name: coachingInvite.athlete.name || coachingInvite.athlete.email,
       image: coachingInvite.athlete.image,
       athleteId: coachingInvite.athleteId,
-      isOwnInvite: coachingInvite.athleteId === viewerId
+      isOwnInvite: coachingInvite.athleteId === viewerId,
+      isConnected: await isConnected(viewerId, coachingInvite.athleteId)
     }
   }
 
@@ -117,6 +124,7 @@ export default defineEventHandler(async (event) => {
       name: coachAthleteInvite.coach.name || coachAthleteInvite.coach.email,
       image: coachAthleteInvite.coach.image,
       isOwnInvite: coachAthleteInvite.coachId === viewerId,
+      isConnected: await isConnected(coachAthleteInvite.coachId, viewerId),
       coachJoin:
         coachUser && profile
           ? buildCoachJoinExperience({

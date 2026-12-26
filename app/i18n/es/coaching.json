@@ -522,8 +522,17 @@
   "athlete_detail_unavailable_desc": "No tienes conexión con este atleta o la conexión ha terminado.",
   "athlete_detail_back_to_athletes": "Volver a mis atletas",
   "name_too_short": "Escribe un nombre de al menos 2 caracteres.",
+  "edit_name_submit": "Guardar cambios",
+  "edit_name_saved": "Cambios guardados",
+  "edit_name_failed": "No se pudieron guardar los cambios",
+  "edit_team_title": "Editar equipo",
+  "edit_team_desc": "Todos los miembros verán el nuevo nombre y la nueva descripción.",
+  "edit_group_title": "Editar grupo",
+  "edit_group_desc": "Cambia el nombre y la descripción. Los atletas del grupo no cambian.",
   "calendar_day_note": "Nota",
   "join_own_athlete_invite": "Este es tu propio enlace de invitación. Envíalo al atleta que quieres entrenar.",
+  "join_connected_athlete": "Ya entrenas a este atleta. No hay nada que aceptar.",
+  "join_connected_coach": "Ya estás conectado con este entrenador. No hay nada que aceptar.",
   "join_own_coaching_invite": "Este es tu propio código de invitación. Dáselo a tu entrenador.",
   "join_own_open_coaching": "Abrir coaching"
 }

@@ -17,14 +17,30 @@
             :placeholder="t('library_choose_team')"
           />
         </UFormField>
-        <UFormField v-else :label="t('public_access')" :help="t('public_access_help')">
+        <UFormField
+          v-else
+          :label="t('public_access')"
+          :help="t('public_access_help')"
+          :error="missing.includes('accessState') && t('public_access_choose')"
+        >
           <USelect v-model="plan.accessState" :items="accessStateOptions" class="w-full" />
         </UFormField>
       </div>
 
       <div class="space-y-3">
-        <UFormField :label="t('public_slug')" :help="t('public_slug_help')">
-          <UInput v-model="plan.slug" placeholder="8-week-marathon-base" class="w-full" />
+        <UFormField
+          :label="t('public_slug')"
+          :help="
+            isSlugCleaned ? t('public_slug_cleaned', { slug: cleanedSlug }) : t('public_slug_help')
+          "
+          :error="isUnusablePlanSlug(plan.slug) && t('public_slug_invalid')"
+        >
+          <UInput
+            v-model="plan.slug"
+            placeholder="8-week-marathon-base"
+            class="w-full"
+            @change="cleanSlug"
+          />
         </UFormField>
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <UButton
@@ -59,13 +75,21 @@
         {{ t('public_discovery') }}
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField :label="t('public_primary_sport')">
+        <UFormField
+          :label="t('public_primary_sport')"
+          :required="isPublic"
+          :error="errorFor('primarySport')"
+        >
           <USelect v-model="plan.primarySport" :items="sportOptions" class="w-full" />
         </UFormField>
         <UFormField :label="t('public_sport_subtype')">
           <USelect v-model="plan.sportSubtype" :items="subtypeOptions" class="w-full" />
         </UFormField>
-        <UFormField :label="t('public_skill_level')">
+        <UFormField
+          :label="t('public_skill_level')"
+          :required="isPublic"
+          :error="errorFor('skillLevel')"
+        >
           <USelect v-model="plan.skillLevel" :items="skillLevelOptions" class="w-full" />
         </UFormField>
         <UFormField :label="t('public_plan_language')">
@@ -105,7 +129,12 @@
           class="w-full"
         />
       </UFormField>
-      <UFormField :label="t('public_description')" :help="t('public_description_help')">
+      <UFormField
+        :label="t('public_description')"
+        :help="t('public_description_help')"
+        :required="isPublic"
+        :error="errorFor('publicDescription')"
+      >
         <UTextarea v-model="plan.publicDescription" :rows="5" class="w-full" />
       </UFormField>
       <UFormField :label="t('public_methodology')">
@@ -130,6 +159,9 @@
           </div>
           <p class="text-xs text-muted mt-1">
             {{ t('public_restricted_preview_help') }}
+          </p>
+          <p v-if="errorFor('sampleWeekIds')" class="mt-1 text-sm text-error">
+            {{ errorFor('sampleWeekIds') }}
           </p>
         </div>
         <UBadge color="neutral" variant="soft">{{
@@ -173,14 +205,20 @@
     PUBLIC_PLAN_SPORTS,
     buildPublicPlanPath,
     getSportSubtypeOptions,
-    slugifyPublicName
+    isPlanListed,
+    isUnusablePlanSlug,
+    missingPublicationFields,
+    slugifyPublicName,
+    type PlanPublicationField
   } from '#shared/public-plans'
   import { publicPlanLabel } from './publicPlanLabels'
 
   const { t } = useTranslate('plans')
 
-  const { weekOptions } = defineProps<{
+  const { weekOptions, showErrors = false } = defineProps<{
     weekOptions: Array<{ id: string; label: string; blockName: string }>
+    /** Mark the missing fields, after the author tried to go on without them. */
+    showErrors?: boolean
   }>()
   const plan = defineModel<any>('plan', { required: true })
 
@@ -221,7 +259,24 @@
   )
   const selectedWeekIdSet = computed(() => new Set(plan.value.sampleWeekIds || []))
   const selectedCount = computed(() => selectedWeekIdSet.value.size)
+  const isPublic = computed(() => plan.value.visibility === 'PUBLIC')
+  const missing = computed(() => missingPublicationFields(plan.value))
+  const errorFor = (field: PlanPublicationField) =>
+    showErrors && missing.value.includes(field) ? t.value('public_required') : undefined
+
+  const cleanedSlug = computed(() => slugifyPublicName(plan.value.slug || ''))
+  // An address from before the rule stays as it is until somebody types another.
+  const savedSlug = plan.value?.slug
+  const isSlugCleaned = computed(
+    () =>
+      !!cleanedSlug.value && plan.value.slug !== savedSlug && plan.value.slug !== cleanedSlug.value
+  )
+  function cleanSlug() {
+    if (isSlugCleaned.value) plan.value.slug = cleanedSlug.value
+  }
+
   const publicPageUrl = computed(() => {
+    if (!isPlanListed(plan.value)) return undefined
     const slug = plan.value.slug || slugifyPublicName(plan.value.name || '')
     if (!slug) return undefined
     return buildPublicPlanPath({

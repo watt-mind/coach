@@ -22,8 +22,8 @@ export const DEFAULT_WORKOUT_LIMITS = {
 export type ZoneRange = { min: number; max: number; name?: string }
 export type ZoneProfileSnapshot = {
   pace?: { unit: 'm/s'; ranges: ZoneRange[]; thresholdMps?: number }
-  power?: { unit: 'watts'; ranges: ZoneRange[] }
-  heartRate?: { unit: 'bpm'; ranges: ZoneRange[] }
+  power?: { unit: 'watts'; ranges: ZoneRange[]; thresholdWatts?: number }
+  heartRate?: { unit: 'bpm'; ranges: ZoneRange[]; thresholdBpm?: number }
 }
 
 export type StructureSource =
@@ -213,8 +213,16 @@ export function createZoneProfileSnapshot(settings: any): ZoneProfileSnapshot {
         ? { thresholdMps: Number(settings.thresholdPace) }
         : {})
     },
-    power: { unit: 'watts', ranges: copyZones(settings?.powerZones) },
-    heartRate: { unit: 'bpm', ranges: copyZones(settings?.hrZones) }
+    power: {
+      unit: 'watts',
+      ranges: copyZones(settings?.powerZones),
+      ...(finitePositive(settings?.ftp) ? { thresholdWatts: Number(settings.ftp) } : {})
+    },
+    heartRate: {
+      unit: 'bpm',
+      ranges: copyZones(settings?.hrZones),
+      ...(finitePositive(settings?.lthr) ? { thresholdBpm: Number(settings.lthr) } : {})
+    }
   }
 }
 

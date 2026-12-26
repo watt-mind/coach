@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -21,6 +22,7 @@ defineRouteMeta({
             properties: {
               title: { type: 'string' },
               description: { type: 'string' },
+              notes: { type: 'string', description: "The athlete's own notes on the workout" },
               type: { type: 'string' },
               date: {
                 type: 'string',
@@ -72,19 +74,32 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const durationSec = parseInt(body.durationSec)
-  const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
-  const isNegative = (value: unknown) => isGiven(value) && !(Number(value) >= 0)
-  if (!(durationSec > 0) || isNegative(body.distanceMeters) || isNegative(body.tss)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Duration, distance and load must not be negative'
-    })
+  // An entered 0 is a load of 0, not a missing one.
+  const enteredNumber = (value: unknown) =>
+    value === undefined || value === null || value === '' ? null : Number(value)
+  // Without `||`, which would also hide what is not a number.
+  const nonZero = (value: number | null) => (value === 0 ? null : value)
+  const durationSec = Math.trunc(Number(body.durationSec))
+  const distanceMeters = nonZero(enteredNumber(body.distanceMeters))
+  const tss = enteredNumber(body.tss)
+  const rpe = nonZero(enteredNumber(body.rpe))
+  const valueError = workoutValueError({
+    type: body.type,
+    durationSec,
+    distanceMeters,
+    tss,
+    rpe
+  })
+  if (valueError) throw createError({ statusCode: 400, message: valueError })
+
+  const timezone = await getUserTimezone(userId)
+  const date = parseWorkoutInstant(String(body.date), timezone)
+  if (Number.isNaN(date.getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
   }
-  // 0 stands for no rating. Clients also send decimals, which the whole-number column drops.
-  const rpe = isGiven(body.rpe) ? Math.trunc(Number(body.rpe)) : 0
-  if (!(Number(body.rpe ?? 0) >= 0 && Number(body.rpe ?? 0) <= 10)) {
-    throw createError({ statusCode: 400, message: 'RPE must be a number from 1 to 10' })
+  // A planned session can be done, and marked as such, before its day.
+  if (!body.plannedWorkoutId && isFutureWorkoutDay(date, timezone)) {
+    throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
   }
 
   // Authorize the optional link before creating anything. The centralized session
@@ -106,11 +121,6 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const date = parseWorkoutInstant(body.date, await getUserTimezone(userId))
-  if (Number.isNaN(date.getTime())) {
-    throw createError({ statusCode: 400, message: 'Invalid date' })
-  }
-
   try {
     // Create a manual workout entry
     const data = {
@@ -119,14 +129,14 @@ export default defineEventHandler(async (event) => {
       source: 'manual',
       title: body.title,
       description: body.description || null,
+      ...(body.notes ? { notes: body.notes, notesUpdatedAt: new Date() } : {}),
       type: body.type || 'Activity',
       date,
       durationSec,
-      distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
-      // An entered 0 is a load of 0, not a missing one.
-      tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
-      rpe: rpe || null,
-      sessionRpe: getSessionRpe(rpe, durationSec),
+      distanceMeters,
+      tss,
+      rpe: rpe && Math.trunc(rpe),
+      sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
     }
     const workout = await workoutRepository.create(data, { completePlanned: true })

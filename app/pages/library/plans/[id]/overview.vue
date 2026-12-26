@@ -270,13 +270,8 @@
 
                 <div class="space-y-4">
                   <div class="flex flex-wrap gap-2">
-                    <UBadge
-                      :color="plan.visibility === 'PUBLIC' ? 'success' : 'neutral'"
-                      variant="soft"
-                    >
-                      {{
-                        plan.visibility === 'PUBLIC' ? t('overview_listed') : t('overview_private')
-                      }}
+                    <UBadge :color="visibilityBadge.color" variant="soft">
+                      {{ visibilityBadge.label }}
                     </UBadge>
                     <UBadge
                       v-if="plan.visibility === 'PUBLIC'"
@@ -296,6 +291,10 @@
                     </UBadge>
                   </div>
 
+                  <p v-if="isHiddenPublic" class="text-sm text-muted">
+                    {{ t('overview_not_listed_hint') }}
+                  </p>
+
                   <dl class="space-y-3 text-sm">
                     <div v-if="sportLabel" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_primary_sport') }}</dt>
@@ -306,13 +305,13 @@
                     <div v-if="plan.sportSubtype" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_subtype') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.sportSubtype }}
+                        {{ publicPlanLabel((key) => tp(key), 'subtype', plan.sportSubtype) }}
                       </dd>
                     </div>
                     <div v-if="plan.planLanguage" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_language') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.planLanguage }}
+                        {{ publicPlanLabel((key) => tp(key), 'language', plan.planLanguage) }}
                       </dd>
                     </div>
                     <div v-if="plan.daysPerWeek" class="flex items-start justify-between gap-4">
@@ -337,7 +336,7 @@
                     icon="i-ph-note-pencil-bold"
                     @click="
                       () => {
-                        void navigateTo(`/library/plans/${route.params.id}/architect`)
+                        void navigateTo(`/library/plans/${route.params.id}/architect?details=1`)
                       }
                     "
                   >
@@ -405,7 +404,8 @@
   import {
     buildPublicPlanPath,
     getPublicSportByValue,
-    isPlanFullyPublic
+    isPlanFullyPublic,
+    isPlanListed
   } from '#shared/public-plans'
   import {
     Chart as ChartJS,
@@ -421,6 +421,7 @@
     Filler
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
+  import { publicPlanLabel } from '~/components/plans/publicPlanLabels'
   import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
 
   definePageMeta({ middleware: 'auth' })
@@ -513,8 +514,22 @@
     const sport = getPublicSportByValue(plan.value?.primarySport)
     return sport ? tp.value(`public_sport_${sport.value.toLowerCase()}`) : null
   })
+  // Public with private access: the page exists for nobody.
+  const isHiddenPublic = computed(
+    () => plan.value?.visibility === 'PUBLIC' && !isPlanListed(plan.value)
+  )
+  const visibilityBadge = computed(() => {
+    if (isHiddenPublic.value) {
+      return { label: t.value('overview_not_listed'), color: 'warning' as const }
+    }
+    if (plan.value?.visibility === 'PUBLIC') {
+      return { label: t.value('overview_listed'), color: 'success' as const }
+    }
+    const key = plan.value?.visibility === 'TEAM' ? 'plans_team' : 'overview_private'
+    return { label: t.value(key), color: 'neutral' as const }
+  })
   const publicPagePath = computed(() => {
-    if (!plan.value || plan.value.visibility !== 'PUBLIC') return null
+    if (!plan.value || !isPlanListed(plan.value)) return null
     return buildPublicPlanPath(plan.value)
   })
 

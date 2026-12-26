@@ -1,3 +1,5 @@
+import type { UiLocale } from '../../../shared/ui-locale'
+
 export interface BlockConfig {
   name: string
   type: string
@@ -33,14 +35,29 @@ export function fitBlocksToWeeks(blocks: BlockConfig[], totalWeeks: number): Blo
   return fitted
 }
 
+/** Stored as text in the plan, so they are written in the language of the athlete. */
+const BLOCK_NAMES: Record<UiLocale, [base: string, build: string, peak: string]> = {
+  en: ['Base Phase', 'Build Phase', 'Peak & Taper'],
+  de: ['Grundlagenphase', 'Aufbauphase', 'Peak und Tapering'],
+  es: ['Fase de base', 'Fase de construcción', 'Pico y puesta a punto'],
+  fr: ['Phase de base', 'Phase de développement', 'Pic et affûtage'],
+  hu: ['Alapozó szakasz', 'Építő szakasz', 'Csúcs és formaidőzítés'],
+  it: ['Fase di base', 'Fase di costruzione', 'Picco e tapering'],
+  ja: ['ベース期', 'ビルド期', 'ピークとテーパー'],
+  nl: ['Basisfase', 'Opbouwfase', 'Piek en taper'],
+  ru: ['Базовый период', 'Период развития', 'Пик и подводка'],
+  zh: ['基础期', '强化期', '巅峰与减量期']
+}
+
 /** Base, build and a two-week taper, for a plan of at least four weeks. */
-export function linearBlocks(totalWeeks: number): BlockConfig[] {
+export function linearBlocks(totalWeeks: number, locale: UiLocale = 'en'): BlockConfig[] {
   const taper = 2
   const training = totalWeeks - taper
   const base = Math.floor(training * 0.6)
+  const [baseName, buildName, peakName] = BLOCK_NAMES[locale]
   return [
-    { name: 'Base Phase', type: 'BASE', focus: 'SWEET_SPOT', durationWeeks: base },
-    { name: 'Build Phase', type: 'BUILD', focus: 'THRESHOLD', durationWeeks: training - base },
-    { name: 'Peak & Taper', type: 'PEAK', focus: 'RACE_SPECIFIC', durationWeeks: taper }
+    { name: baseName, type: 'BASE', focus: 'SWEET_SPOT', durationWeeks: base },
+    { name: buildName, type: 'BUILD', focus: 'THRESHOLD', durationWeeks: training - base },
+    { name: peakName, type: 'PEAK', focus: 'RACE_SPECIFIC', durationWeeks: taper }
   ]
 }

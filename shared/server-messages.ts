@@ -77,6 +77,7 @@ export const SERVER_MESSAGES = {
   coach_yourself: 'You cannot coach yourself',
   request_coaching_self: 'You cannot request coaching from yourself',
   already_connected_coach: 'You are already connected with this coach',
+  coaching_request_pending: 'You already have a pending request with this coach',
   already_connected_athlete: 'This athlete is already connected to you',
   request_already_reviewed: 'Request already reviewed',
   request_not_found: 'Request not found',
@@ -118,6 +119,8 @@ export const SERVER_MESSAGES = {
   athlete_slug_taken: 'That athlete slug is already in use.',
   coach_slug_taken: 'That coach slug is already in use.',
   plan_public_access: 'Choose free or restricted access for a public plan.',
+  plan_slug_invalid:
+    'This page address is not valid. Use letters from a to z, numbers and hyphens.',
   plan_slug_taken: 'That plan slug is already in use.',
   plan_preview_only: 'This plan is only a preview. Ask its author to share the full plan with you.',
   team_plan_needs_team: 'Team plans require a team ID.',
@@ -182,6 +185,16 @@ export const SERVER_MESSAGES = {
     'Strength workouts cannot be sent to Garmin yet. Publish to Intervals.icu instead.',
   export_open_step_power:
     'The step "{step}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.',
+  export_step_target_unsupported:
+    'The step "{step}" has a target that this sport or format does not support. Choose another kind of target, or none.',
+  workout_duration_range: 'The duration must be between 1 second and 7 days.',
+  workout_distance_range: 'The distance must be between 0 and 5,000 km.',
+  workout_speed_impossible: 'The distance is too long for this duration. Check both values.',
+  workout_load_range: 'The training load must be between 0 and 5,000.',
+  workout_calories_range: 'The calories must be between 0 and 100,000.',
+  workout_elevation_range: 'The elevation gain must be between 0 and 100,000 m.',
+  workout_rpe_range: 'The perceived exertion must be between 1 and 10.',
+  workout_future_day: 'A workout cannot be logged for a future day.',
   step_pace_unresolved:
     'Step {step} has a pace that cannot be calculated. Set the pace again, or add your threshold pace in the sport settings.',
   step_out_of_range:
@@ -252,7 +265,29 @@ export const SERVER_MESSAGES = {
   food_grams_limit:
     'One food cannot have more than 5,000 g of protein, carbs, fat, fiber or sugar.',
   day_kcal_limit: 'One day cannot have more than 50,000 kcal.',
-  day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.'
+  day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.',
+  measurement_impossible: 'This value cannot be right for this measurement. Check the number.',
+  birth_date_invalid: 'This date of birth cannot be right. Check the year.',
+  ftp_out_of_range: 'FTP must be between 20 and 700 W.',
+  w_prime_out_of_range: "W' must be between 500 and 100000 J.",
+  pmax_out_of_range: 'Pmax must be between 50 and 3500 W.',
+  power_spikes_out_of_range: 'Power spikes must be between 1 and 1000%.',
+  lthr_out_of_range: 'Threshold heart rate must be between 50 and 230 bpm.',
+  max_hr_out_of_range: 'Maximum heart rate must be between 60 and 250 bpm.',
+  resting_hr_out_of_range: 'Resting heart rate must be between 20 and 200 bpm.',
+  warmup_out_of_range: 'Warm-up and cool-down must be between 0 and 600 minutes.',
+  goal_title_required: 'Enter a title for the goal.',
+  goal_deadline_past: 'The deadline must not be in the past.',
+  goal_value_too_low:
+    'A goal needs a target above zero, and its other values must not be negative.',
+  goal_weekly_hours_too_high: 'A week has only 168 hours.',
+  planned_duration_range: 'The duration of a planned workout must be between 0 and 24 hours.',
+  recovery_event_future_day: 'A recovery event cannot be logged for a future day.',
+  lthr_above_max_hr: 'The threshold heart rate must not be higher than the maximum heart rate.',
+  threshold_pace_impossible:
+    'This threshold pace cannot be right for this sport. Check the pace and its unit.',
+  goal_weekly_workouts_too_high: 'A week can have at most 50 workouts.',
+  weekly_load_range: 'The weekly training load must be between 0 and 10,000.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

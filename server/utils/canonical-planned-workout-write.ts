@@ -80,6 +80,7 @@ function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assu
     refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
     fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
     workoutType: options.workoutType,
+    sessionDurationSec: options.preservePlannedDuration,
     assumeSpeed
   })
 }

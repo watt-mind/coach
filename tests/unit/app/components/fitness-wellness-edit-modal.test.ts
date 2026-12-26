@@ -2,7 +2,8 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { computed } from 'vue'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useUserStore } from '../../../../app/stores/user'
 import FitnessWellnessEditModal from '../../../../app/components/fitness/FitnessWellnessEditModal.vue'
 
 vi.mock('@tolgee/vue', () => ({
@@ -112,5 +113,36 @@ describe('FitnessWellnessEditModal', () => {
     const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
     expect(shown).toContain('7')
     expect(shown).not.toContain('70')
+  })
+
+  describe('for an athlete with pounds and inches', () => {
+    beforeEach(() => {
+      useUserStore().profile = { weightUnits: 'Pounds', heightUnits: 'ft/in' } as any
+    })
+    afterEach(() => {
+      useUserStore().profile = null
+    })
+    const weight = (wrapper: any) => wrapper.find('input[name="weight"]')
+
+    it('shows the weight in pounds and saves it in kilograms', async () => {
+      const { wrapper, save } = await open()
+      expect(weight(wrapper).element.value).toBe('154.6')
+
+      await weight(wrapper).setValue('132')
+
+      expect(await save()).toEqual({ weight: 59.87 })
+    })
+
+    it('does not rewrite a weight that was not changed', async () => {
+      const { wrapper, save } = await open()
+      await wrapper.find('textarea').setValue('Felt fine')
+      expect(await save()).toEqual({ comments: 'Felt fine' })
+    })
+  })
+
+  it('shows calculated load with one decimal', async () => {
+    const { wrapper } = await open({ ...stored, ctl: 41.23456789012345 })
+    const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
+    expect(shown).toContain('41.2')
   })
 })

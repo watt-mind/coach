@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Impossibile fissare il widget",
   "toast_preset_readonly": "I modelli di sistema non possono essere modificati",
   "browse_edit_source": "Modifica origine",
+  "browse_delete": "Elimina grafico",
+  "browse_delete_description": "«{name}» viene rimosso dai tuoi grafici e non può essere ripristinato. Le copie fissate a una dashboard restano.",
+  "browse_toast_deleted": "Grafico eliminato",
+  "browse_toast_delete_failed": "Impossibile eliminare il grafico",
   "pin_to_dashboard": "Fissa sulla dashboard",
   "viewing": "Visualizzazione:",
   "source": "Fonte:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Riepilogo dell'allenamento",
   "preset_source_zones": "Zone dell'allenamento",
   "preset_source_intervals": "Intervalli dell'allenamento",
-  "comparison_choose_workouts": "Scegli allenamenti"
+  "comparison_choose_workouts": "Scegli allenamenti",
+  "builder_toast_field_required": "Scegli un campo per ogni metrica."
 }
