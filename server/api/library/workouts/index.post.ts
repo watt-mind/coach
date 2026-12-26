@@ -114,7 +114,7 @@ export default defineEventHandler(async (event) => {
       collectStrengthExercises(data.structuredWorkout),
       isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
-    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    if (data.tss === undefined && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
     }

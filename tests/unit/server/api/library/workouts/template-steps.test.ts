@@ -102,6 +102,19 @@ describe('steps of a library template', () => {
   })
 
   it.each([
+    [0, 0, true],
+    [undefined, 40, undefined]
+  ])('of a new gym session with a load of %s get %s', async (tss, load, isLoadHandSet) => {
+    const structuredWorkout = { exercises: [{ name: 'Squat', sets: 3, reps: '5' }] }
+    const body = { title: 'Gym', type: 'WeightTraining', durationSec: 3600, structuredWorkout, tss }
+    await create({ body })
+
+    const { data } = h.create.mock.calls[0]![0]
+    expect(data.tss).toBe(load)
+    expect(data.structuredWorkout.isLoadHandSet).toBe(isLoadHandSet)
+  })
+
+  it.each([
     ['edited', patch],
     ['new', create]
   ])('are refused with an unresolved target in an %s template', async (_name, handler) => {
