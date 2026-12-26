@@ -77,6 +77,7 @@
   "type_race_prep": "Bericht zur Rennvorbereitung",
   "type_daily_suggestion": "Tägliches Coaching-Briefing",
   "type_custom": "Benutzerdefinierter Bericht",
+  "type_athlete_profile": "Athletenprofil",
   "action_proceed": "✅ Wie geplant fortfahren",
   "action_modify": "🔄 Workout anpassen",
   "action_reduce_intensity": "📉 Intensität reduzieren",
