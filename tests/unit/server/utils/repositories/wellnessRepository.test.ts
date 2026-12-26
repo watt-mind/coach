@@ -448,6 +448,26 @@ describe('wellnessRepository', () => {
       }) as any)
     })
 
+    it('keeps only the sleep owner’s raw details while importing other metrics', async () => {
+      await save('garmin', sleep(8, { rawJson: { deepSleepDurationInSeconds: 7200 } }))
+      await save('whoop', sleep(5, { rawJson: { sleep: { id: 5 }, recovery: { id: 1 } }, hrv: 51 }))
+      await save('fitbit', sleep(7, { rawJson: { sleepLog: { id: 7 }, weightLog: {} } }))
+      expect(row.sleepHours).toBe(8)
+      expect(row.hrv).toBe(51)
+      expect(row.rawJson).toEqual({
+        deepSleepDurationInSeconds: 7200,
+        recovery: { id: 1 },
+        weightLog: {}
+      })
+    })
+
+    it('keeps WHOOP sleep through a competing Garmin night and a recovery-only update', async () => {
+      await save('whoop', sleep(5, { rawJson: { sleep: { id: 5 } } }))
+      await save('garmin', sleep(8, { rawJson: { deepSleepDurationInSeconds: 7200 } }))
+      await save('whoop', { rawJson: { sleep: null, recovery: { id: 2 } } })
+      expect(row.rawJson).toEqual({ sleep: { id: 5 }, recovery: { id: 2 } })
+    })
+
     it('keeps the previous detailed samples through an empty Garmin series', async () => {
       await save('garmin', {
         recoveryScore: 90,
