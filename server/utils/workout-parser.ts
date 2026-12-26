@@ -41,6 +41,15 @@ function timedPace(match: RegExpMatchArray, meters: number): ParsedWorkoutStep['
     : { value: speeds[0], units: 'm/s' }
 }
 
+/**
+ * "400m" on a run. Intervals.icu reads "m" as minutes, but a track or road distance is meant when
+ * the line has a pace, or when that many minutes would be longer than three hours.
+ */
+function runMeters(token: string, hasPace: boolean): number | null {
+  const amount = Number(token.match(/^(\d+)m$/i)?.[1])
+  return amount >= 100 && amount % 50 === 0 && (hasPace || amount > 180) ? amount : null
+}
+
 export const WorkoutParser = {
   parseIntervalsICU(text: string, options?: { workoutType?: string | null }): ParsedWorkoutStep[] {
     const lines = text.split('\n')
@@ -163,7 +172,7 @@ export const WorkoutParser = {
     // Zones are targets where the serializer writes targets: behind the duration or
     // distance, or else at the end of the line. Anywhere else they are part of the name.
     const amount = text.match(
-      /\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mtrs?|yr?ds?|yards?))\b/i
+      /\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mi(?:les?)?|mtrs?|yr?ds?|yards?))\b/i
     )
     const split = amount
       ? amount.index! + amount[0].length
@@ -215,8 +224,17 @@ export const WorkoutParser = {
     }
 
     // 3. Extract Duration: "10m", "30s", "1h", and compound tokens such as "1h15m"
-    const intervalsDurationMatch = text.match(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m(?:\d+s)?|\d+s)\b/gi)
-    if (intervalsDurationMatch) {
+    const amounts = text.match(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m(?:\d+s)?|\d+s)\b/gi) || []
+    const hasPace = Boolean(step.pace) || /%\s*pace\b/i.test(text)
+    const metersOf = (token: string) => (isRun ? runMeters(token, hasPace) : null)
+    const intervalsDurationMatch = amounts.filter((token) => metersOf(token) === null)
+    // Next to a duration, a distance such as "10m with 100m strides" is part of the name.
+    const meters = amounts.find((token) => metersOf(token) !== null)
+    if (meters && !intervalsDurationMatch.length && !step.distance) {
+      step.distance = metersOf(meters)!
+      text = text.replace(meters, '').trim()
+    }
+    if (intervalsDurationMatch.length) {
       let totalSeconds = 0
       intervalsDurationMatch.forEach((match) => {
         for (const [, amount, unit] of match.matchAll(/(\d+)([hms])/gi)) {
@@ -231,12 +249,13 @@ export const WorkoutParser = {
     }
 
     // 4. Extract Distance: "1000m", "1.5km", "400mtr"
-    if (!step.distance) {
-      const distanceMatch = text.match(/\b(\d+(\.\d+)?)\s*(km|mtr|mtrs|m)\b/i)
+    if (!step.distance && !(meters && step.durationSeconds)) {
+      const distanceMatch = text.match(/\b(\d+(\.\d+)?)\s*(km|mi(?:les?)?|mtr|mtrs|m)\b/i)
       if (distanceMatch) {
         const val = parseFloat(distanceMatch[1] || '0')
         const unit = (distanceMatch[3] || 'm').toLowerCase()
-        step.distance = unit === 'km' ? val * 1000 : val
+        const perUnit = unit === 'km' ? 1000 : unit.startsWith('mi') ? 1609.344 : 1
+        step.distance = Math.round(val * perUnit)
         text = text.replace(distanceMatch[0] || '', '').trim()
       }
     }

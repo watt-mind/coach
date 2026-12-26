@@ -39,6 +39,7 @@ function converterStep(step: any): any {
     result.pace = {
       range: { start: pace.rangeMps.min, end: pace.rangeMps.max },
       units: 'm/s',
+      kind: pace.kind,
       ramp: pace.ramp === true
     }
   }

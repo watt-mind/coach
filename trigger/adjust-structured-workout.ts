@@ -73,6 +73,7 @@ import {
   estimateStepDurationSeconds,
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
+  settleStepLength,
   computeStrengthExerciseMetrics,
   hasRenderableStructure
 } from '../server/utils/structured-workout-persistence'
@@ -1346,8 +1347,7 @@ OUTPUT JSON matching the schema.`
           stepDuration = nested.duration
           stepTSS = nested.tss
         } else {
-          stepDistance = step.distance || 0
-          stepDuration = estimateStepDurationSeconds(step, {
+          const stepContext = {
             refs: {
               ftp,
               lthr,
@@ -1358,24 +1358,13 @@ OUTPUT JSON matching the schema.`
               'power' | 'heartRate' | 'pace' | 'rpe'
             >,
             workoutType: workout!.type || ''
-          })
+          }
+          settleStepLength(step, stepContext)
+          stepDuration = estimateStepDurationSeconds(step, stepContext)
           if (!step.durationSeconds && stepDuration > 0 && !structure.exercises) {
             step.durationSeconds = stepDuration
           }
-          stepDistance =
-            stepDistance ||
-            estimateStepDistanceMeters(step, {
-              refs: {
-                ftp,
-                lthr,
-                maxHr,
-                thresholdPace: Number(sportSettings?.thresholdPace || 0)
-              },
-              fallbackOrder: targetPolicy.fallbackOrder as Array<
-                'power' | 'heartRate' | 'pace' | 'rpe'
-              >,
-              workoutType: workout!.type || ''
-            })
+          stepDistance = estimateStepDistanceMeters(step, stepContext)
 
           const intensity = selectStepIntensity(
             step,

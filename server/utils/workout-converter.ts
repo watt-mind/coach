@@ -14,6 +14,8 @@ interface WorkoutStep {
   durationSeconds?: number
   duration?: number
   distance?: number
+  /** Which length was planned when a step has both; the other one is an estimate. */
+  prescribedBy?: 'distance' | 'time'
   power?: {
     value?: number
     range?: { start: number; end: number }
@@ -205,14 +207,14 @@ function expandRepeats(
 // pace target, or else from the usual ride speed or, as it is a running pace, the threshold pace.
 function downloadSeconds(step: WorkoutStep, workout: WorkoutData) {
   const seconds = step.durationSeconds || step.duration || 0
-  if (seconds || !step.distance) return seconds
-
   const pace = step.pace
   const target = pace?.range ? (pace.range.start + pace.range.end) / 2 : pace?.value
+  if (prescribedStepLength(step, workout.type).type !== 'distance') return seconds
+  if (seconds && !(pace?.units === 'm/s' && target)) return seconds
   const usualSpeed =
     normalizeWorkoutSport(workout.type) === 'ride' ? RIDE_SPEED_MPS : workout.thresholdPace
   const speed = (pace?.units === 'm/s' && target) || usualSpeed
-  if (speed) return Math.max(1, Math.round(step.distance / speed))
+  if (speed) return Math.max(1, Math.round(Number(step.distance) / speed))
 
   throw createError({
     statusCode: 422,
@@ -311,6 +313,10 @@ function assertHasPowerTargets(workout: WorkoutData) {
     message: 'This workout has no power targets, so it cannot be exported in this format.'
   })
 }
+
+/** An amount in a step name that a reader of the text would take for a length. */
+const NAMED_AMOUNT =
+  /(?<![\w.:/])(\d+(?:\.\d+)?)\s*(km|mtrs?|minutes?|mins?|m|hours?|h|seconds?|secs?|s)(?![\w/])/gi
 
 /** The same limit as MAX_STRENGTH_SETS, so that a typed set number cannot grow the list. */
 const MAX_GYM_SETS = 100
@@ -758,6 +764,17 @@ export const WorkoutConverter = {
       return closest?.index || null
     }
     const formatHrZoneFromBpm = (start: number, end?: number) => {
+      // A typed heart rate would otherwise come back as the whole zone it lies in.
+      if (workout.keepPrimaryTarget) {
+        const low = Math.min(start, end ?? start)
+        const high = Math.max(start, end ?? start)
+        const exact = hrZones.find((zone) => zone.min === low && zone.max === high)
+        const [startPct, endPct] = [bpmToLthrPct(start), bpmToLthrPct(end ?? start)]
+        if (exact) return `Z${exact.index} HR`
+        if (startPct && endPct) {
+          return startPct === endPct ? `${startPct}% LTHR` : `${startPct}-${endPct}% LTHR`
+        }
+      }
       if (end !== undefined) {
         // Keep export consistent with the UI "Zone" column: classify by midpoint.
         const midpointZone = zoneForBpm((start + end) / 2)
@@ -787,6 +804,7 @@ export const WorkoutConverter = {
       range?: { start: number; end: number }
       ramp?: boolean
       units?: string
+      kind?: string
     } | null => {
       if (target === null || target === undefined) return null
 
@@ -812,7 +830,8 @@ export const WorkoutConverter = {
               end: Number(target.range.end) || 0
             },
             ramp: target.ramp === true,
-            units: normalizeUnits(target.units ?? target.range.units)
+            units: normalizeUnits(target.units ?? target.range.units),
+            kind: target.kind
           }
         }
         if (target.start !== undefined && target.end !== undefined) {
@@ -826,7 +845,11 @@ export const WorkoutConverter = {
           }
         }
         if (target.value !== undefined) {
-          return { value: Number(target.value) || 0, units: normalizeUnits(target.units) }
+          return {
+            value: Number(target.value) || 0,
+            units: normalizeUnits(target.units),
+            kind: target.kind
+          }
         }
       }
 
@@ -915,6 +938,7 @@ export const WorkoutConverter = {
       value?: number
       range?: { start: number; end: number }
       units?: string
+      kind?: string
     }) => {
       const epsilon = 1e-6
       const units = String(target.units || '')
@@ -929,18 +953,14 @@ export const WorkoutConverter = {
       }
 
       if (units === 'm/s' && target.range && Array.isArray(paceZones) && paceZones.length > 0) {
-        const directZoneIdx = paceZones.findIndex((zone: any) => {
-          const min = Number(zone?.min)
-          const max = Number(zone?.max)
-          return (
-            Number.isFinite(min) &&
-            Number.isFinite(max) &&
-            Math.abs(target.range!.start - min) <= epsilon &&
-            Math.abs(target.range!.end - max) <= epsilon
-          )
-        })
-        if (directZoneIdx >= 0) return `Z${directZoneIdx + 1} Pace`
+        const low = Math.min(target.range.start, target.range.end)
+        const high = Math.max(target.range.start, target.range.end)
+        const first = paceZones.findIndex((zone) => Math.abs(Number(zone?.min) - low) <= epsilon)
+        const last = paceZones.findIndex((zone) => Math.abs(Number(zone?.max) - high) <= epsilon)
+        if (first >= 0 && last >= first) return `${zoneRangeToken(first + 1, last + 1)} Pace`
       }
+      // Any other entered pace stays what it is: the zone around it is wider.
+      if (target.kind === 'absolute' || target.kind === 'relative') return null
 
       const midpoint = target.range
         ? (target.range.start + target.range.end) / 2
@@ -957,12 +977,30 @@ export const WorkoutConverter = {
       })
       return zoneIdx >= 0 ? `Z${zoneIdx + 1} Pace` : null
     }
+    /** "5:00/km Pace" or "5:00-4:45/km Pace": Intervals.icu reads no speed in m/s. */
+    const formatSpeed = (start: number, end = start) => {
+      if (!(start > 0 && end > 0)) return ''
+      const isPool = normalizeWorkoutSport(workout.type) === 'swim'
+      const clock = (speed: number) => {
+        const seconds = Math.round((isPool ? 100 : 1000) / speed)
+        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      }
+      const [from, to] = [clock(start), clock(end)]
+      return `${from === to ? from : `${from}-${to}`}/${isPool ? '100m' : 'km'} Pace`
+    }
+    /** A speed as it was meant: as a share of the threshold pace, or as a pace. */
+    const formatEnteredSpeed = (kind: string | undefined, start: number, end = start) => {
+      if (kind !== 'relative' || !(thresholdPace > 0)) return formatSpeed(start, end)
+      const [from, to] = [start, end].map((speed) => Math.round((speed / thresholdPace) * 100))
+      return `${from === to ? from : `${from}-${to}`}% Pace`
+    }
     const formatMetric = (
       target: {
         value?: number
         range?: { start: number; end: number }
         ramp?: boolean
         units?: string
+        kind?: string
       } | null,
       kind: 'power' | 'hr' | 'pace'
     ) => {
@@ -1001,7 +1039,7 @@ export const WorkoutConverter = {
           if (zoneLabel) return zoneLabel
           const paceMps = paceValueToMps(value, target.units)
           if (String(units || '').includes('/')) return `${value}${units}`
-          if (paceMps !== null && String(units || '') === 'm/s') return `${value.toFixed(2)} m/s`
+          if (paceMps !== null && units === 'm/s') return formatEnteredSpeed(target.kind, value)
         }
         if (units && units.includes('/')) return `${value}${units}`
         return `${toValuePct(value)}% Pace`
@@ -1034,10 +1072,10 @@ export const WorkoutConverter = {
             const startBounds = getPaceZoneBoundsByIndex(start)
             const endBounds = getPaceZoneBoundsByIndex(end)
             if (startBounds && endBounds) {
-              return `${startBounds.start.toFixed(2)}-${endBounds.end.toFixed(2)} m/s`
+              return formatSpeed(startBounds.start, endBounds.end)
             }
           }
-          if (units === 'm/s') return `${start.toFixed(2)}-${end.toFixed(2)} m/s`
+          if (units === 'm/s') return formatEnteredSpeed(target.kind, start, end)
         }
         if (units && units.includes('/')) return `${start}-${end}${units}`
         const pct = toRangePct(start, end)
@@ -1074,6 +1112,7 @@ export const WorkoutConverter = {
     const sportType = workout.type?.toLowerCase() || ''
     const isSwim = sportType.includes('swim')
     const isRun = !isSwim && sportType.includes('run')
+    const isRide = normalizeWorkoutSport(workout.type) === 'ride'
     // HR-first matches the system Default profile for athletes without power meters.
     const fallbackLoadPreference = 'HR_PACE_POWER'
     const currentPolicySource = workout.sportSettings || null
@@ -1202,7 +1241,7 @@ export const WorkoutConverter = {
       }
     }
 
-    let currentType = ''
+    let section = ''
     const preamble = workout.description?.toLowerCase() || ''
 
     const formatSteps = (
@@ -1222,9 +1261,9 @@ export const WorkoutConverter = {
           let header = ''
           if (index === 0 && step.type === 'Warmup') {
             header = 'Warmup'
-          } else if (step.type === 'Cooldown' && currentType !== 'Cooldown') {
+          } else if (step.type === 'Cooldown' && section !== 'Cooldown') {
             header = '\nCooldown'
-          } else if (step.type === 'Active' && currentType === 'Warmup') {
+          } else if (!['Warmup', 'Cooldown'].includes(step.type) && section) {
             header = '\nMain Set'
           }
 
@@ -1238,7 +1277,8 @@ export const WorkoutConverter = {
               lastLine === cleanHeader
             if (!isRedundant) lines.push(header)
           }
-          currentType = step.type
+          section =
+            ['Warmup', 'Cooldown'].includes(step.type) && (section || header) ? step.type : ''
         }
 
         const reps = getRepeatCount(step)
@@ -1364,10 +1404,9 @@ export const WorkoutConverter = {
           if (primaryExportMetric === 'heartRate') heartRate = { value, units: 'LTHR' }
           if (primaryExportMetric === 'pace') pace = { value, units: 'Pace' }
         }
-        const distanceStr = toDistanceToken(step.distance)
-        const duration = step.durationSeconds || step.duration || 0
-        const shouldIncludeDuration = !isSwim || !step.distance || step.type === 'Rest'
-        const durationStr = duration > 0 && shouldIncludeDuration ? toDurationToken(duration) : ''
+        const length = prescribedStepLength(step, workout.type)
+        const distanceStr = length.type === 'distance' ? toDistanceToken(length.value) : ''
+        const durationStr = length.type === 'time' ? toDurationToken(length.value) : ''
 
         const intensities: string[] = []
         const getPowerStr = () => formatMetric(power, 'power')
@@ -1427,7 +1466,7 @@ export const WorkoutConverter = {
             intensities.push(fallback)
           } else if (isRun && step.type !== 'Rest') {
             intensities.push('60% LTHR')
-          } else if (step.type === 'Rest' && !isRun) {
+          } else if (step.type === 'Rest' && (!workout.type || isRide)) {
             intensities.push('50%')
           }
         }
@@ -1436,10 +1475,30 @@ export const WorkoutConverter = {
         let line = `${indent}-`
         let name = (step.name || (step.type === 'Rest' ? 'Rest' : '')).trim()
 
+        let nameHasLength = false
         if (name) {
-          name = name
-            .replace(/(\d+)\s*(minutes?|min)/gi, '$1m')
-            .replace(/(\d+)\s*(seconds?|sec)/gi, '$1s')
+          // The first amount on the line is read as the length of the step. An amount in the name
+          // that repeats the length stands for it; any other one is written so that it is no amount.
+          name = name.replace(NAMED_AMOUNT, (text, digits, rawUnit) => {
+            const unit = rawUnit.toLowerCase()
+            const amount = Number(digits)
+            const meters =
+              /^(k|mt)/.test(unit) || unit === 'm' ? amount * (unit === 'km' ? 1000 : 1) : 0
+            const perUnit =
+              unit[0] === 'h' ? 3600 : unit[0] === 's' ? 1 : /^m(in|$)/.test(unit) ? 60 : 0
+            const isLength =
+              length.type === 'distance'
+                ? meters === length.value
+                : length.type === 'time' && amount * perUnit === length.value
+            if (isLength && !nameHasLength) {
+              nameHasLength = true
+              return distanceStr || durationStr
+            }
+            if (/^(km|mt)/.test(unit)) return `${digits}-${rawUnit}`
+            if (unit === 'm') return amount < 100 && !isSwim ? `${digits} min` : `${digits}-m`
+            if (unit === 's' || unit === 'h') return `${digits} ${unit === 's' ? 'sec' : 'hours'}`
+            return text
+          })
         }
 
         if (isRun && name) {
@@ -1455,31 +1514,10 @@ export const WorkoutConverter = {
           }
         }
 
-        const nameIncludesDistance =
-          distanceStr &&
-          (name.toLowerCase().includes(`${step.distance}m`) ||
-            name.toLowerCase().includes(`${step.distance}mtr`) ||
-            name.toLowerCase().includes(`${step.distance}mtrs`) ||
-            name.toLowerCase().includes(`${Number(step.distance) / 1000}km`))
-
-        if (isSwim && distanceStr && !nameIncludesDistance) {
-          line += ` ${distanceStr}`
-        }
+        const lengthStr = nameHasLength ? '' : distanceStr || durationStr
+        if (isSwim && distanceStr && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`
-        if (!isSwim && distanceStr && !nameIncludesDistance) {
-          line += ` ${distanceStr}`
-        }
-
-        if (durationStr) {
-          const durationMinutes = duration > 0 && duration % 60 === 0 ? duration / 60 : null
-          if (
-            durationMinutes === null ||
-            (!name.toLowerCase().includes(`${durationMinutes}m`) &&
-              !name.toLowerCase().includes(`${durationMinutes} min`))
-          ) {
-            line += ` ${durationStr}`
-          }
-        }
+        if (lengthStr && !(isSwim && distanceStr)) line += ` ${lengthStr}`
 
         if (intensityStr) line += ` ${intensityStr}`
         if (step.cadence) line += ` ${step.cadence}rpm`

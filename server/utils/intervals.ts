@@ -1412,6 +1412,11 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
       step.duration = step.durationSeconds
     }
 
+    // Intervals.icu gives a distance only to the steps planned by it, next to their estimated time.
+    if (Number(step.distance) > 0 && Number(step.duration) > 0 && !step.steps?.length) {
+      step.prescribedBy = 'distance'
+    }
+
     // Normalize common Intervals target formats (arrays, numbers, start/end objects)
     step.power = normalizeTarget(step.power) || step.power
     step.heartRate = normalizeTarget(step.heartRate) || step.heartRate

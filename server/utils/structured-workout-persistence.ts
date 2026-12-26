@@ -8,7 +8,9 @@ import {
   RIDE_SPEED_MPS,
   estimateDistanceStepSeconds,
   getTargetMidpoint,
-  inferStepSpeedMps
+  inferStepSpeedMps,
+  prescribedStepLength,
+  targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
 import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import type { TargetPolicy } from './workout-target-policy'
@@ -295,6 +297,11 @@ export function estimateStepDurationSeconds(
     workoutType?: string | null
   }
 ): number {
+  // The duration of a step planned by distance is an estimate, made for an earlier target perhaps.
+  const isByDistance = prescribedStepLength(step, context.workoutType).type === 'distance'
+  const fromTarget = isByDistance ? targetDistanceStepSeconds(step, context) : null
+  if (fromTarget) return fromTarget
+
   const explicitDuration = Number(step?.durationSeconds || step?.duration || 0)
   if (explicitDuration > 0) return explicitDuration
 
@@ -303,6 +310,29 @@ export function estimateStepDurationSeconds(
 
   if (step?.type !== 'Rest') return 60
   return 0
+}
+
+/**
+ * Notes which length of a step was planned, so that the other one stays an estimate, and brings
+ * that estimate up to date with the target.
+ */
+export function settleStepLength(
+  step: any,
+  context: Parameters<typeof estimateStepDurationSeconds>[1]
+) {
+  if (step.steps?.length || !(Number(step.distance) > 0)) {
+    delete step.prescribedBy
+    return
+  }
+  step.prescribedBy = prescribedStepLength(step, context.workoutType).type
+  if (step.prescribedBy === 'distance') {
+    const seconds = targetDistanceStepSeconds(step, context)
+    for (const key of ['durationSeconds', 'duration', 'durationSec']) {
+      if (seconds && Number(step[key]) > 0) step[key] = seconds
+    }
+  } else {
+    step.distance = estimateStepDistanceMeters(step, context)
+  }
 }
 
 /** Whether the duration of a workout follows from its steps, without assumed values. */
@@ -347,18 +377,19 @@ export function estimateStepDistanceMeters(
   }
 ): number {
   const explicitDistance = Number(step?.distance || 0)
-  if (explicitDistance > 0) return explicitDistance
+  const isEstimate = prescribedStepLength(step, context.workoutType).type === 'time'
+  if (explicitDistance > 0 && !isEstimate) return explicitDistance
 
   const workoutType = String(context.workoutType || '').toLowerCase()
-  if (!workoutType.includes('run')) return 0
+  if (!workoutType.includes('run')) return explicitDistance
 
   const durationSec = Number(step?.durationSeconds || step?.duration || 0)
-  if (durationSec <= 0) return 0
+  if (durationSec <= 0) return explicitDistance
 
   const speedMps =
     inferStepSpeedMps(step, context.refs, context.fallbackOrder) ||
-    (context.assumeSpeed ? assumedRunSpeedMps(step, context.refs) : null)
-  if (!(speedMps && speedMps > 0)) return 0
+    (context.assumeSpeed && !explicitDistance ? assumedRunSpeedMps(step, context.refs) : null)
+  if (!(speedMps && speedMps > 0)) return explicitDistance
   return Math.round(durationSec * speedMps)
 }
 
@@ -369,6 +400,12 @@ function handChosenTarget(step: any): StepMetric | undefined {
     hasMetricTarget(step, metric)
   )
   return present.length === 1 ? present[0] : undefined
+}
+
+/** A pace given as a speed or as a time per distance, not relative to the threshold or a zone. */
+function isAbsolutePace(pace: any) {
+  if (pace?.kind) return pace.kind === 'absolute'
+  return /^m\/s$|\//i.test(String(pace?.units || '').trim())
 }
 
 function collectPrimaryTargets(
@@ -431,6 +468,7 @@ export function normalizeStructuredWorkoutForPersistence(
       if (chosenTarget !== 'pace') delete step.pace
     }
 
+    const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, {
       ftp: context.refs.ftp,
       lthr: context.refs.lthr,
@@ -440,6 +478,7 @@ export function normalizeStructuredWorkoutForPersistence(
       powerZones: context.refs.powerZones,
       paceZones: context.refs.paceZones
     })
+    if (typedPace) step.pace = typedPace
     applyStepIntentGuard(
       step,
       {
@@ -464,6 +503,12 @@ export function normalizeStructuredWorkoutForPersistence(
         target.ramp = false
       }
     }
+
+    settleStepLength(step, {
+      refs: context.refs,
+      fallbackOrder: targetPolicy.fallbackOrder as StepMetric[],
+      workoutType: context.workoutType
+    })
 
     if (Array.isArray(step.steps)) {
       step.steps.forEach((child: any) => visitStep(child))

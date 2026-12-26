@@ -92,7 +92,7 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
   const limitIssues = validateStructuredWorkoutLimits(canonical)
   const semanticIssues =
     options.source === 'AI_GENERATION' || options.source === 'MANUAL_EDIT'
-      ? validateCanonicalSemantics(canonical)
+      ? validateCanonicalSemantics(canonical, options.workoutType)
       : []
   const issues = [
     ...limitIssues,
