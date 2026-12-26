@@ -3,23 +3,6 @@ import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
 
-const personalBestSelect = {
-  id: true,
-  type: true,
-  category: true,
-  value: true,
-  unit: true,
-  date: true,
-  workoutId: true,
-  metadata: true,
-  workout: {
-    select: {
-      averageHr: true,
-      averageCadence: true
-    }
-  }
-} as const
-
 defineRouteMeta({
   openAPI: {
     tags: ['Scores'],
@@ -65,6 +48,23 @@ defineRouteMeta({
     }
   }
 })
+
+const personalBestSelect = {
+  id: true,
+  type: true,
+  category: true,
+  value: true,
+  unit: true,
+  date: true,
+  workoutId: true,
+  metadata: true,
+  workout: {
+    select: {
+      averageHr: true,
+      averageCadence: true
+    }
+  }
+} as const
 
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['performance:read'])

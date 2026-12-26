@@ -113,6 +113,14 @@ describe('recalculation of impossible loads (CW-1352)', () => {
     expect(await ids(2500)).toEqual(['higher'])
   })
 
+  it('finds negative loads, whatever the minimum, and replaces them', async () => {
+    await addRun('negative', 8, -40)
+    const found = await findImpossibleLoads(db, userId, 2500)
+    expect(found.map((w) => w.id)).toEqual(['higher', 'negative'])
+    await recalculate(found, true, true)
+    expect((await loads()).negative).toBeGreaterThan(0)
+  })
+
   it('changes only those, and fitness with them', async () => {
     const before = await loads()
     const { result } = await apply()

@@ -398,6 +398,14 @@ describe('deduplicationService with two visible workouts that have copies (CW-13
     expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
   })
 
+  it('leaves those from before a given date as they are', () => {
+    const rows = [copy, garmin, upload]
+    const find = (compareAgainSince: Date) =>
+      deduplicationService.findDuplicateGroups(rows, { compareAgainSince })
+    expect(find(new Date(Date.UTC(2026, 4, 1)))).toHaveLength(1)
+    expect(find(new Date(Date.UTC(2026, 4, 4)))).toEqual([])
+  })
+
   it('comes to rest when the visible workouts and a copy each resemble only some others', () => {
     const walk = (
       id: string,
