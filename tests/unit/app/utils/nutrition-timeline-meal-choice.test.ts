@@ -25,7 +25,14 @@ const slotsOfItem = (record: Record<string, unknown>) =>
       ...record
     },
     [],
-    { timezone: 'UTC' }
+    {
+      preWorkoutWindow: 90,
+      postWorkoutWindow: 60,
+      baseProteinPerKg: 1.6,
+      baseFatPerKg: 1,
+      weight: 70,
+      timezone: 'UTC'
+    }
   )
     .filter((w) => w.items.length > 0)
     .map((w) => (w as any).slotName || w.type)

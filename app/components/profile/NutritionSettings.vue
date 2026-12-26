@@ -1444,7 +1444,7 @@
   async function saveSettings() {
     // Sizes out of range would be replaced by the usual ones without a word
     const volumes = localSettings.value.quickAddVolumes
-    if (volumes.some((volume) => !(Number(volume) >= 50 && Number(volume) <= 2000))) {
+    if (volumes.some((volume: number) => !(Number(volume) >= 50 && Number(volume) <= 2000))) {
       toast.add({
         title: t.value('nutrition_toast_save_failed_title'),
         description: t.value('nutrition_toast_quick_add_range'),
