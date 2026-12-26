@@ -2305,7 +2305,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
               if (aiSettings.aiMemoryEnabled && skillSelection.extractMemories && content?.trim()) {
                 const existingMemories = await userMemoryService.listMemories({
-                  userId: turn.userId
+                  userId: turn.userId,
+                  visibleInRoom: turn.roomId
                 })
                 const extraction = await extractMemoryCandidatesFromConversation({
                   userId: turn.userId,
