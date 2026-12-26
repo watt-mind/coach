@@ -6,7 +6,8 @@ export default defineEventHandler(async (event) => {
 
   const where: any = {
     visibility: 'PUBLIC',
-    OR: [{ accessState: 'FREE' }, { accessState: 'RESTRICTED' }]
+    OR: [{ accessState: 'FREE' }, { accessState: 'RESTRICTED' }],
+    user: { deactivatedAt: null }
   }
 
   if (query.sport) where.primarySport = query.sport

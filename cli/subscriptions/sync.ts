@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import Stripe from 'stripe'
-import { resolveSubscriptionTier } from '../../server/utils/subscription-tier'
+import { readStripePlans } from '../../server/utils/stripe-plan-tier'
 import { applyRefundHold, readPaidStripeSubscriptions } from '../../server/utils/stripe-refunds'
 import {
   isUnknownToStripe,
@@ -16,6 +16,7 @@ import {
 import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
 import {
   endedStripeSubscriptionIds,
+  endStripeSubscriptions,
   findCurrentStripeSubscription,
   previewStripeSubscription,
   recordStripeSubscription,
@@ -69,20 +70,34 @@ const syncCommand = new Command('sync')
       stripeProMonthlyPriceId: envPrice('PRO_MONTHLY_PRICE_ID'),
       stripeProAnnualPriceId: envPrice('PRO_ANNUAL_PRICE_ID'),
       stripeProMonthlyEurPriceId: envPrice('PRO_MONTHLY_EUR_PRICE_ID'),
-      stripeProAnnualEurPriceId: envPrice('PRO_ANNUAL_EUR_PRICE_ID')
+      stripeProAnnualEurPriceId: envPrice('PRO_ANNUAL_EUR_PRICE_ID'),
+      subscriptionSupporterProductIds: process.env.SUBSCRIPTION_SUPPORTER_PRODUCT_IDS,
+      subscriptionProProductIds: process.env.SUBSCRIPTION_PRO_PRODUCT_IDS
     }
 
     const stripe = new Stripe(stripeSecretKey, {
       apiVersion: '2025-01-27.acacia' as any
     })
 
-    const pool = new pg.Pool({ connectionString })
+    const pool = new pg.Pool({
+      connectionString,
+      // Without --fix the database itself refuses every write.
+      ...(fix ? {} : { options: '-c default_transaction_read_only=on' })
+    })
     const adapter = new PrismaPg(pool)
     const prisma = new PrismaClient({ adapter })
     // The shared subscription helpers must use the database chosen above.
     globalThis.prismaGlobalV2 = prisma
 
     try {
+      if (!fix) {
+        const { rows } = await pool.query('SHOW transaction_read_only')
+        if (rows[0]?.transaction_read_only !== 'on') {
+          throw new Error('The database connection is not read-only. Nothing was checked.')
+        }
+        console.log(chalk.blue('Read-only: run with --fix to change anything.'))
+      }
+
       console.log(chalk.blue('Fetching users with Stripe data...'))
 
       const users = await prisma.user.findMany({
@@ -112,6 +127,8 @@ const syncCommand = new Command('sync')
       const results: any[] = []
       const keptUserIds: string[] = []
       let fixCount = 0
+      let errorCount = 0
+      const endingEmails: string[] = []
       let knownCustomerCount = 0
       let unknownCustomerCount = 0
       const keptPlanMarks: (() => Promise<unknown>)[] = []
@@ -160,20 +177,45 @@ const syncCommand = new Command('sync')
           }
           knownCustomerCount++
 
-          const current = findCurrentStripeSubscription(subscriptions.data)
+          const { plans, hasUnknownLive } = await readStripePlans(
+            stripe,
+            subscriptions.data,
+            tierConfig
+          )
+          const current = findCurrentStripeSubscription(plans.map((plan) => plan.subscription))
+          const endedIds = endedStripeSubscriptionIds(subscriptions.data)
+          if (!current && hasUnknownLive) {
+            console.log(
+              chalk.yellow('paid for an unknown product; only ended subscriptions are closed')
+            )
+            const endsStoredPlan =
+              endedIds.includes(u.stripeSubscriptionId ?? '') ||
+              u.providerSubscriptions.some(
+                (row) =>
+                  row.provider === 'STRIPE' &&
+                  endedIds.includes(row.externalId) &&
+                  !['EXPIRED', 'REVOKED'].includes(row.status)
+              )
+            if (endsStoredPlan) endingEmails.push(u.email)
+            if (fix && endedIds.length > 0) {
+              const knownIds = subscriptions.data.map((item) => item.id)
+              await keepOldStripePlan(stripe, u.id, { knownIds })
+              await endStripeSubscriptions(u.id, endedIds, syncedAt)
+            }
+            continue
+          }
           const { state, paymentSettled } = current
             ? await applyRefundHold(
                 stripe,
                 toStripeProviderState(
                   current,
-                  await resolveSubscriptionTier(current.items.data[0], tierConfig, stripe)
+                  plans.find((plan) => plan.subscription.id === current.id)!.tier
                 )
               )
             : { state: null, paymentSettled: false }
           const others = current
             ? await readPaidStripeSubscriptions(stripe, subscriptions.data, current.id, tierConfig)
             : []
-          const endedIds = endedStripeSubscriptionIds(subscriptions.data)
 
           if (others.length === 0 && !(state && isProviderSubscriptionEntitled(state))) {
             const knownIds = subscriptions.data.map((item) => item.id)
@@ -224,11 +266,12 @@ const syncCommand = new Command('sync')
             console.log(chalk.green('OK'))
           }
         } catch (err: any) {
+          errorCount++
           console.log(chalk.yellow(`ERROR: ${err.message}`))
         }
       }
 
-      if (fix && knownCustomerCount === 0 && unknownCustomerCount > 1) {
+      if (knownCustomerCount === 0 && unknownCustomerCount > 1) {
         console.warn(
           chalk.yellow(
             'Stripe knows none of these customers. Check that its key belongs to this database; no plan was marked and all plans stay.'
@@ -245,6 +288,17 @@ const syncCommand = new Command('sync')
         for (const id of keptUserIds) console.log(id)
       }
 
+      if (endingEmails.length > 0) {
+        // What is left depends on the other rows, so the outcome is not predicted here.
+        console.log(
+          '\n' +
+            chalk.bold(
+              `${fix ? 'Closed' : '--fix closes'} an ended subscription, can lose access, check by hand (${endingEmails.length}):`
+            )
+        )
+        for (const email of endingEmails) console.log(email)
+      }
+
       if (results.length > 0) {
         console.log('\n' + chalk.bold('Discrepancies Found:'))
         console.table(results)
@@ -256,8 +310,11 @@ const syncCommand = new Command('sync')
             chalk.yellow(`\nFound ${results.length} discrepancy(ies). Run with --fix to resolve.`)
           )
         }
-      } else {
+      } else if (errorCount === 0 && endingEmails.length === 0) {
         console.log(chalk.green('\n✅ No discrepancies found. All users are in sync with Stripe.'))
+      }
+      if (errorCount > 0) {
+        console.log(chalk.red(`\n${errorCount} user(s) could not be checked, see ERROR above.`))
       }
     } catch (e: any) {
       console.error(chalk.red('\nFatal Error:'), e.message)

@@ -23,19 +23,19 @@
               :value="`${wellness.recoveryScore}%`"
             />
             <UiStatCard
-              v-if="wellness.readiness"
+              v-if="wellness.readiness != null"
               :label="t('wellness_readiness')"
-              :value="`${wellness.readiness}${wellness.readiness > 10 ? '%' : '/10'}`"
+              :value="formatReadiness(wellness.readiness, wellness)"
             />
             <UiStatCard
               v-if="wellness.sleepHours"
               :label="t('wellness_sleep_duration')"
-              :value="`${wellness.sleepHours.toFixed(1)}h`"
+              :value="`${formatNumber(wellness.sleepHours, 1)} h`"
             />
             <UiStatCard
               v-if="wellness.hrv"
               label="HRV (rMSSD)"
-              :value="Math.round(wellness.hrv)"
+              :value="formatNumber(wellness.hrv)"
               unit="ms"
             />
           </div>
@@ -112,24 +112,24 @@
             <WellnessMetricRow
               v-if="wellness.hrv"
               label="HRV (rMSSD)"
-              :value="`${Math.round(wellness.hrv)} ms`"
+              :value="`${formatNumber(wellness.hrv)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.hrvSdnn"
               label="HRV SDNN"
-              :value="`${Math.round(wellness.hrvSdnn)} ms`"
+              :value="`${formatNumber(wellness.hrvSdnn)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.spO2"
               :label="t('wellness_spo2')"
-              :value="`${wellness.spO2.toFixed(1)}%`"
+              :value="`${formatNumber(wellness.spO2, 1)}%`"
             />
 
             <!-- Sleep -->
             <WellnessMetricRow
               v-if="wellness.sleepHours"
               :label="t('wellness_sleep_duration')"
-              :value="`${wellness.sleepHours.toFixed(1)}h`"
+              :value="`${formatNumber(wellness.sleepHours, 1)} h`"
             />
             <WellnessMetricRow
               v-if="wellness.sleepScore"
@@ -151,12 +151,12 @@
             <WellnessMetricRow
               v-if="wellness.ctl"
               :label="t('wellness_ctl')"
-              :value="wellness.ctl.toFixed(1)"
+              :value="formatNumber(wellness.ctl, 1)"
             />
             <WellnessMetricRow
               v-if="wellness.atl"
               :label="t('wellness_atl')"
-              :value="wellness.atl.toFixed(1)"
+              :value="formatNumber(wellness.atl, 1)"
             />
 
             <!-- Subjective -->
@@ -193,6 +193,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 
@@ -202,7 +203,7 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { enumLabel } = useEnumLabel()
 
-  const { formatWeight, timezone } = useFormat()
+  const { formatWeight } = useFormat()
 
   // Public share page - accessible to everyone
   definePageMeta({
@@ -210,15 +211,22 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const {
     data: shareData,
     pending: loading,
     error: fetchError
-  } = (await useAsyncData<any>(`share-resource-wellness-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-wellness-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!shareData.value?.data || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
+  }
 
   const wellness = computed(() => shareData.value?.data)
   const user = computed(() => shareData.value?.user)
@@ -239,7 +247,7 @@
       month: 'long',
       day: 'numeric',
       year: 'numeric',
-      timeZone: timezone.value
+      timeZone: 'UTC'
     })
   }
 

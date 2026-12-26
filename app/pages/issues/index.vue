@@ -140,7 +140,6 @@
             variant="solid"
             icon="i-ph-plus-bold"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 showReportModal = true
@@ -157,7 +156,7 @@
     <template #body>
       <div class="space-y-6">
         <!-- Branding Header -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('issues_header', 'Issues') }}
           </h1>
@@ -171,44 +170,40 @@
         </div>
 
         <!-- Toolbar -->
-        <UDashboardToolbar class="p-0 border-none px-1 sm:px-0">
-          <template #left>
-            <USelect
-              v-model="filterStatus"
-              :items="statusOptions"
-              size="sm"
-              class="w-32 sm:w-40"
-              color="neutral"
-              variant="outline"
-              :aria-label="tr('issues_filter_status', 'Filter issues by status')"
-            />
-          </template>
-          <template #right>
-            <UInput
-              v-model="searchQuery"
-              :aria-label="tr('issues_search_placeholder', 'Search issues...')"
-              icon="i-ph-magnifying-glass-bold"
-              :placeholder="tr('issues_search_placeholder', 'Search issues...')"
-              size="sm"
-              class="w-44 sm:w-64"
-            >
-              <template v-if="searchQuery" #trailing>
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-ph-x-bold"
-                  size="xs"
-                  :aria-label="tr('issues_clear_search', 'Clear search')"
-                  @click="
-                    () => {
-                      searchQuery = ''
-                    }
-                  "
-                />
-              </template>
-            </UInput>
-          </template>
-        </UDashboardToolbar>
+        <div class="flex gap-2 sm:justify-between">
+          <USelect
+            v-model="filterStatus"
+            :items="statusOptions"
+            size="sm"
+            class="w-36 shrink-0 sm:w-40"
+            color="neutral"
+            variant="outline"
+            :aria-label="tr('issues_filter_status', 'Filter issues by status')"
+          />
+          <UInput
+            v-model="searchQuery"
+            :aria-label="tr('issues_search_placeholder', 'Search issues...')"
+            icon="i-ph-magnifying-glass-bold"
+            :placeholder="tr('issues_search_placeholder', 'Search issues...')"
+            size="sm"
+            class="min-w-0 flex-1 sm:w-64 sm:flex-none"
+          >
+            <template v-if="searchQuery" #trailing>
+              <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-ph-x-bold"
+                size="xs"
+                :aria-label="tr('issues_clear_search', 'Clear search')"
+                @click="
+                  () => {
+                    searchQuery = ''
+                  }
+                "
+              />
+            </template>
+          </UInput>
+        </div>
 
         <!-- Tickets Grid -->
         <div v-if="pending">
@@ -261,7 +256,7 @@
                   </p>
                 </div>
                 <h2
-                  class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors line-clamp-2"
+                  class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors line-clamp-2 [overflow-wrap:anywhere]"
                   :title="report.title"
                 >
                   {{ report.title }}
@@ -269,7 +264,7 @@
               </template>
 
               <div class="flex-1">
-                <p class="text-xs text-toned line-clamp-3 mb-4">
+                <p class="text-xs text-toned line-clamp-3 mb-4 [overflow-wrap:anywhere]">
                   {{ report.description }}
                 </p>
               </div>
@@ -288,7 +283,7 @@
                         :color="report.comments[0].isAdmin ? 'neutral' : 'primary'"
                         variant="soft"
                         size="xs"
-                        class="flex items-center gap-1"
+                        class="inline-flex items-center gap-1"
                       >
                         <UIcon
                           :name="
@@ -317,10 +312,7 @@
           </div>
 
           <!-- Pagination -->
-          <div
-            v-if="reportsData && reportsData.totalPages > 1"
-            class="flex justify-center mt-8 px-1 sm:px-0"
-          >
+          <div v-if="reportsData && reportsData.totalPages > 1" class="flex justify-center mt-8">
             <UPagination v-model:page="page" :items-per-page="limit" :total="reportsData.total" />
           </div>
         </div>

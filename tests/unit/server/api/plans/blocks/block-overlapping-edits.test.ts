@@ -15,7 +15,10 @@ const { calls, tx } = vi.hoisted(() => {
       updateMany: async () => calls.push('reorder'),
       delete: async () => calls.push('deleteBlock')
     },
-    trainingWeek: { create: async () => calls.push('createWeek') },
+    trainingWeek: {
+      create: vi.fn(async (_args: any) => calls.push('createWeek')),
+      findMany: vi.fn()
+    },
     plannedWorkout: { deleteMany: async () => calls.push('deleteWorkouts') }
   }
   return { calls, tx }
@@ -32,6 +35,9 @@ vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi
 vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
+  getRampBaseMinutes: vi.fn(async () => 240)
 }))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => ['workout-1']),
@@ -97,6 +103,21 @@ describe('overlapping block edits', () => {
     expect(shiftPlanDates).not.toHaveBeenCalled()
   })
 
+  it('starts the weeks of an extended block on the ramp of recent training', async () => {
+    const plan = block(1)
+    blockChangesWhileWaiting(plan, plan)
+    tx.trainingWeek.findMany.mockResolvedValue([
+      { isRecovery: false, startDate: new Date('2027-01-04'), endDate: new Date('2027-01-10') }
+    ])
+    vi.useFakeTimers({ now: new Date('2027-01-04T12:00:00Z'), toFake: ['Date'] })
+
+    await resize(2)
+
+    vi.useRealTimers()
+    // 240 minutes in the first loading week, 10% more in the second
+    expect(tx.trainingWeek.create.mock.calls[0]![0].data.volumeTargetMinutes).toBe(264)
+  })
+
   it('shifts by the locked duration when the block is deleted', async () => {
     blockChangesWhileWaiting(block(2), block(4))
     await remove()
@@ -117,6 +138,7 @@ describe('overlapping block edits', () => {
 
 // A database stand-in whose plan lock is held until the transaction ends.
 function planDatabase() {
+  const createWeek = vi.fn(async (_args: any) => ({}))
   const blocks = [
     { id: 'block-a', order: 1, durationWeeks: 1, startDate: new Date('2027-01-04'), weeks: [] }
   ] as any[]
@@ -143,13 +165,13 @@ function planDatabase() {
             return created
           }
         },
-        trainingWeek: { create: async () => ({}) }
+        trainingWeek: { create: createWeek }
       })
     } finally {
       release()
     }
   })
-  return blocks
+  return { blocks, createWeek }
 }
 
 const insert = async (order?: number) => {
@@ -163,7 +185,7 @@ const insert = async (order?: number) => {
 
 describe('block inserts', () => {
   it('gives overlapping inserts consecutive orders and start dates', async () => {
-    const blocks = planDatabase()
+    const { blocks } = planDatabase()
 
     await Promise.all([insert(), insert()])
 
@@ -174,8 +196,16 @@ describe('block inserts', () => {
     ])
   })
 
+  it('starts a new block on the ramp of recent training', async () => {
+    const { createWeek } = planDatabase()
+
+    await insert()
+
+    expect(createWeek.mock.calls[0]![0].data.volumeTargetMinutes).toBe(240)
+  })
+
   it.each([0, -1, 3])('returns 400 for order %i in a one-block plan', async (order) => {
-    const blocks = planDatabase()
+    const { blocks } = planDatabase()
 
     await expect(insert(order)).rejects.toMatchObject({ statusCode: 400 })
     expect(blocks).toHaveLength(1)

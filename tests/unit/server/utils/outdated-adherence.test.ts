@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../server/utils/db'
+import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
+import { editWorkout } from '../../../../server/utils/services/workoutEditService'
+
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: {
+    workout: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      upsert: vi.fn(),
+      updateManyAndReturn: vi.fn()
+    },
+    planAdherence: { deleteMany: vi.fn() }
+  }
+}))
+vi.mock('../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
+vi.mock('../../../../server/utils/workout-insight-email', () => ({
+  queueWorkoutInsightEmail: vi.fn()
+}))
+vi.mock('../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn(),
+  recalculateStressAfterMove: vi.fn()
+}))
+vi.mock('../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: vi.fn().mockResolvedValue(false)
+}))
+
+const stored: any = {
+  id: 'w1',
+  userId: 'u1',
+  source: 'garmin',
+  type: 'Ride',
+  title: 'Ride',
+  date: new Date('2026-07-01T08:00:00Z'),
+  durationSec: 3600,
+  distanceMeters: 30000,
+  averageWatts: 200,
+  normalizedPower: 210,
+  trainingLoad: 60,
+  tss: 60,
+  plannedWorkoutId: 'p1',
+  manuallyEditedFields: [],
+  isDuplicate: false
+}
+const discarded = () => vi.mocked(prisma.planAdherence.deleteMany).mock.calls
+
+describe('the comparison with the plan', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(stored)
+    vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValue([])
+    vi.mocked(prisma.workout.update).mockImplementation((async ({ data }: any) => ({
+      ...stored,
+      ...data
+    })) as any)
+    vi.mocked(prisma.workout.upsert).mockImplementation((async ({ update }: any) => ({
+      ...stored,
+      ...update
+    })) as any)
+  })
+
+  it.each([
+    ['duration', { durationSec: 1800 }],
+    ['distance', { distanceMeters: null }],
+    ['load', { trainingLoad: 30 }],
+    ['sport', { type: 'VirtualRide' }]
+  ])('goes when the athlete corrects the %s', async (_name, edit) => {
+    await editWorkout('u1', stored, edit)
+    expect(discarded()).toEqual([[{ where: { workoutId: 'w1' } }]])
+  })
+
+  it.each([
+    ['title', { title: 'Easy ride' }],
+    ['calories', { calories: 700 }],
+    ['duration to the same value', { durationSec: 3600 }]
+  ])('stays when the athlete edits the %s', async (_name, edit) => {
+    await editWorkout('u1', stored, edit)
+    expect(discarded()).toEqual([])
+  })
+
+  const sync = (update: any) =>
+    workoutRepository.upsert('u1', 'garmin', 'ext', {} as any, update as any)
+
+  it.each([{ durationSec: 1800 }, { distanceMeters: 15000 }, { averageWatts: 250 }])(
+    'goes when the provider sends %o',
+    async (update) => {
+      await sync(update)
+      expect(discarded()).toHaveLength(1)
+    }
+  )
+
+  it('stays when a sync only rounds differently or has no power', async () => {
+    await sync({ durationSec: 3601, averageWatts: null, normalizedPower: 208 })
+    expect(discarded()).toEqual([])
+  })
+
+  it('stays when the athlete corrected the value that the provider sends', async () => {
+    const corrected = { ...stored, manuallyEditedFields: ['durationSec'] }
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(corrected)
+    await sync({ durationSec: 1800 })
+    expect(discarded()).toEqual([])
+  })
+})
+
+describe('the session RPE load', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(stored)
+    vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValue([])
+    vi.mocked(prisma.workout.update).mockImplementation((async ({ data }: any) => ({
+      ...stored,
+      ...data
+    })) as any)
+  })
+
+  const written = () => vi.mocked(prisma.workout.update).mock.calls[0]![0].data as any
+
+  it.each([
+    [
+      'the duration',
+      { durationSec: 3600 },
+      {},
+      { rpe: 6, sessionRpe: 270, durationSec: 2700 },
+      360
+    ],
+    ['the effort', {}, { rpe: 8 }, { rpe: 6, sessionRpe: 360, durationSec: 3600 }, 480]
+  ])('follows an edit of %s', async (_name, edit, extra, values, expected) => {
+    await editWorkout('u1', { ...stored, ...values }, edit, extra)
+    expect(written().sessionRpe).toBe(expected)
+  })
+
+  it.each([
+    ['neither value changed', { durationSec: 3600, title: 'Easy' }, { rpe: 6 }],
+    ['there is no effort to derive it from', { durationSec: 1800 }, { rpe: null }]
+  ])('keeps the provider value when %s', async (_name, edit, values) => {
+    await editWorkout('u1', { ...stored, sessionRpe: 300, ...values }, edit)
+    expect(written()).not.toHaveProperty('sessionRpe')
+  })
+
+  it('keeps the provider value when the same effort is sent again', async () => {
+    const workout = { ...stored, sessionRpe: 300, rpe: 6 }
+    await editWorkout('u1', workout, {}, { rpe: 6, feel: 4 })
+    expect(written()).not.toHaveProperty('sessionRpe')
+  })
+})

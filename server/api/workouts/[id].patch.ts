@@ -1,17 +1,13 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { prisma } from '../../utils/db'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
-import { metabolicService } from '../../utils/services/metabolicService'
-import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import { toPrismaInputJsonValue } from '../../utils/prisma-json'
 import {
   hasProtectedIntervalsTags,
   mergeWorkoutTags,
   normalizeTagList
 } from '../../utils/workout-tags'
-import { getStressScore } from '../../../shared/training-load'
+import { editWorkout } from '../../utils/services/workoutEditService'
 
 const patchSchema = z.object({
   title: z.string().optional(),
@@ -135,18 +131,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const updateData: any = {}
-  if (title !== undefined) updateData.title = title
-  if (type !== undefined) updateData.type = type
-  if (date !== undefined) updateData.date = new Date(date)
-  if (description !== undefined) updateData.description = description
-  if (durationSec !== undefined) updateData.durationSec = durationSec
-  if (distanceMeters !== undefined) updateData.distanceMeters = distanceMeters
-  if (trainingLoad !== undefined) updateData.trainingLoad = trainingLoad
-  if (tss !== undefined) updateData.tss = tss
-  if (calories !== undefined) updateData.calories = calories
-  if (elevationGain !== undefined) updateData.elevationGain = elevationGain
-  if (customMetrics !== undefined) updateData.customMetrics = toPrismaInputJsonValue(customMetrics)
+  const extra: Record<string, any> = {}
+  if (customMetrics !== undefined) extra.customMetrics = toPrismaInputJsonValue(customMetrics)
 
   if (hasProtectedIntervalsTags(addTags) || hasProtectedIntervalsTags(removeTags)) {
     throw createError({
@@ -166,63 +152,35 @@ export default defineEventHandler(async (event) => {
   }
 
   if (addTags !== undefined || removeTags !== undefined || setLocalTags !== undefined) {
-    updateData.tags = mergeWorkoutTags((workout.tags as string[]) || [], {
+    extra.tags = mergeWorkoutTags((workout.tags as string[]) || [], {
       addLocalTags: addTags,
       removeTags,
       setLocalTags
     })
   }
 
-  if (Object.keys(updateData).length === 0) {
+  if (Object.values(body).every((value) => value === undefined)) {
     return { success: true, workout }
   }
 
   try {
-    const updatedWorkout = await workoutRepository.update(workoutId, updateData)
-
-    // Fitness and fatigue depend on the date and load of every non-duplicate workout
-    const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()
-    if (
-      !workout.isDuplicate &&
-      (dateChanged || getStressScore(updatedWorkout) !== getStressScore(workout))
-    ) {
-      try {
-        const earliestDate = updatedWorkout.date < workout.date ? updatedWorkout.date : workout.date
-        await recalculateStressAfterDate(userId, earliestDate)
-
-        const loads = await prisma.workout.findUnique({
-          where: { id: workoutId },
-          select: { ctl: true, atl: true }
-        })
-        Object.assign(updatedWorkout, loads)
-      } catch (err) {
-        console.error('[WorkoutUpdate] Failed to recalculate training load:', err)
-      }
-    }
-
-    // If type, date, load or energy (calories, duration) changed, recalculate fueling plans
-    const hasCriticalChange =
-      (type && type !== workout.type) ||
-      (date && new Date(date).getTime() !== workout.date.getTime()) ||
-      (calories !== undefined && calories !== workout.calories) ||
-      (durationSec !== undefined && durationSec !== workout.durationSec) ||
-      (trainingLoad !== undefined && trainingLoad !== workout.trainingLoad) ||
-      (tss !== undefined && tss !== workout.tss)
-
-    if (hasCriticalChange) {
-      try {
-        if (await isNutritionTrackingEnabled(userId)) {
-          await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
-
-          // If date changed, also refresh the new date
-          if (date && new Date(date).getTime() !== workout.date.getTime()) {
-            await metabolicService.refreshFuelingPlanForWorkout(userId, new Date(date))
-          }
-        }
-      } catch (err) {
-        console.error('[WorkoutUpdate] Failed to trigger fueling regeneration:', err)
-      }
-    }
+    const updatedWorkout = await editWorkout(
+      userId,
+      workout,
+      {
+        title,
+        type,
+        date: date === undefined ? undefined : new Date(date),
+        description,
+        durationSec,
+        distanceMeters,
+        trainingLoad,
+        tss,
+        calories,
+        elevationGain
+      },
+      extra
+    )
 
     return {
       success: true,

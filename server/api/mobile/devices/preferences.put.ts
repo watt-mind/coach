@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { updateMobilePushPreferences } from '../../../utils/mobile-push-preferences'
 
 /**
@@ -19,6 +20,7 @@ const bodySchema = z.union([z.object({ preferences: prefsSchema }), prefsSchema]
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
+  rejectWhileActingAsAthlete(event.context.session)
   const body = bodySchema.parse(await readBody(event))
   const prefs = 'preferences' in body ? body.preferences : body
   return updateMobilePushPreferences(user.id, prefs)

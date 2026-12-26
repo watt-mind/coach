@@ -3,14 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { analyzeWorkoutTask } from '../../../trigger/analyze-workout'
 import { checkQuota } from '../../../server/utils/quotas/engine'
 
-const { prisma, updateStatus } = vi.hoisted(() => ({
+const { prisma, updateStatus, updateAnalysis } = vi.hoisted(() => ({
   prisma: {
     workout: { findUnique: vi.fn(), updateMany: vi.fn() },
     user: { findUnique: vi.fn() },
     emailPreference: { findUnique: vi.fn() },
     athleteJourneyEvent: { findMany: vi.fn() }
   },
-  updateStatus: vi.fn()
+  updateStatus: vi.fn(),
+  updateAnalysis: vi.fn()
 }))
 
 vi.mock('../../../trigger/init', () => ({}))
@@ -25,7 +26,7 @@ vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: async (workout: any) => workout
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { updateStatus }
+  workoutRepository: { updateStatus, updateAnalysis }
 }))
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {}
@@ -70,6 +71,11 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
   beforeEach(() => {
     vi.clearAllMocks()
     status = 'PENDING'
+    updateAnalysis.mockImplementation(async (_id: string, statuses: string[], data: any) => {
+      if (!statuses.includes(status)) return false
+      status = data.aiAnalysisStatus
+      return true
+    })
     prisma.workout.findUnique.mockResolvedValue({
       id: 'workout-1',
       userId: 'athlete-1',
@@ -96,7 +102,7 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
     expect(result).toEqual({ success: true, skipped: true, reason: 'AUTO_ANALYZE_DISABLED' })
     expect(status).toBe('NOT_STARTED')
     expect(prisma.workout.updateMany).toHaveBeenCalledWith({
-      where: { id: 'workout-1', aiAnalysisStatus: 'PENDING' },
+      where: { id: 'workout-1', aiAnalysisStatus: 'PROCESSING' },
       data: { aiAnalysisStatus: 'NOT_STARTED' }
     })
     expect(updateStatus).not.toHaveBeenCalled()
@@ -156,5 +162,37 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
 
     expect(result).toEqual({ success: false, reason: 'QUOTA_EXCEEDED' })
     expect(checkQuota).toHaveBeenCalledWith('athlete-1', operation)
+  })
+
+  it('claims a queued run before it reads the workout, so a later edit is not overwritten', async () => {
+    let statusWhenRead = ''
+    prisma.workout.findUnique.mockImplementation(async () => {
+      statusWhenRead = status
+      return null
+    })
+
+    await expect((analyzeWorkoutTask as any).run({ workoutId: 'workout-1' })).rejects.toThrow()
+
+    expect(statusWhenRead).toBe('PROCESSING')
+  })
+
+  it('does not analyze a copy that deduplication has hidden', async () => {
+    prisma.user.findUnique.mockResolvedValue({ aiAutoAnalyzeWorkouts: true })
+    prisma.workout.findUnique.mockResolvedValue({
+      id: 'workout-1',
+      userId: 'athlete-1',
+      date: new Date('2026-11-11T09:00:00Z'),
+      type: 'Ride',
+      isDuplicate: true,
+      exercises: []
+    })
+
+    const result = await (analyzeWorkoutTask as any).run({
+      workoutId: 'workout-1',
+      source: 'AUTOMATIC'
+    })
+
+    expect(result).toEqual({ success: true, skipped: true, reason: 'DUPLICATE' })
+    expect(status).toBe('NOT_STARTED')
   })
 })

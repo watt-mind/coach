@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { runGenerateWeeklyPlan } from '../../../trigger/generate-weekly-plan'
 import { prisma } from '../../../server/utils/db'
+import { getEndOfDayUTC, getUserLocalDate } from '../../../server/utils/date'
+import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
+import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@trigger.dev/sdk/v3')>()
@@ -10,6 +13,9 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   }
 })
 
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: vi.fn()
+}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
@@ -25,7 +31,8 @@ vi.mock('../../../server/utils/db', () => ({
       create: vi.fn(),
       findUnique: vi.fn(),
       upsert: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      deleteMany: vi.fn()
     },
 
     report: { findFirst: vi.fn() },
@@ -106,7 +113,6 @@ describe('generateWeeklyPlan task', () => {
     await expect(
       runGenerateWeeklyPlan({
         userId: 'user-missing',
-        startDate: new Date('2026-03-16T00:00:00Z'),
         daysToPlan: 7
       })
     ).rejects.toThrow('User not found')
@@ -146,7 +152,12 @@ describe('generateWeeklyPlan task', () => {
     const overBudgetDays = [day('2026-03-16', 180), day('2026-03-17', 180), day('2026-03-18', 180)] // 540 min vs 300 target
     const compliantDays = [day('2026-03-16', 150), day('2026-03-18', 150)]
 
+    afterEach(() => {
+      vi.useRealTimers()
+    })
     beforeEach(async () => {
+      // Before every week in these tests, so that all of its days can still be planned
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-01T12:00:00Z') })
       vi.mocked(prisma.user.findUnique).mockResolvedValue({
         ...user,
         defaultWorkoutStartTime: '06:15'
@@ -167,6 +178,32 @@ describe('generateWeeklyPlan task', () => {
       vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 0 } as any)
       vi.mocked(prisma.plannedWorkout.deleteMany).mockResolvedValue({ count: 0 } as any)
       vi.mocked(prisma.plannedWorkout.createMany).mockResolvedValue({ count: 2 } as any)
+    })
+
+    it.each([
+      ['BASE', 'RECOMMENDED PHASE: SPECIALTY/PEAK'],
+      ['BUILD', 'USER SPECIFIED PHASE: BUILD']
+    ])('reads a stored %s phase preference two weeks before the event', async (phase, expected) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(null as any)
+      vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(null as any)
+      vi.mocked(prisma.goal.findMany).mockResolvedValue([
+        {
+          type: 'EVENT',
+          priority: 'HIGH',
+          title: 'Race',
+          targetDate: new Date(Date.now() + 14 * 86400000),
+          eventDate: null,
+          events: [],
+          aiContext: `Type: EVENT. Goal: Race. Phase Preference: ${phase}.`
+        }
+      ] as any)
+
+      await runGenerateWeeklyPlan({ userId: user.id, daysToPlan: 7 }).catch(() => {})
+
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+      expect(prompt).toContain(expected)
+      expect(prompt).not.toContain('Phase Preference: BASE')
     })
 
     it.each([
@@ -237,14 +274,14 @@ describe('generateWeeklyPlan task', () => {
         const writes = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
         expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(dates)
         expect(writes.every((w) => w.trainingWeekId === trainingWeek.id)).toBe(true)
+        const refreshed = vi.mocked(refreshStoredFuelingPlans).mock.calls.at(-1)![1] as Date[]
+        expect(refreshed.map((date) => date.toISOString().slice(0, 10))).toEqual(dates)
         expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
           where: {
             userId: user.id,
-            OR: [
-              { date: { gte: new Date(start), lte: new Date(end) } },
-              { trainingWeekId: trainingWeek.id }
-            ],
-            completed: false,
+            date: { gte: new Date(start), lte: new Date(end) },
+            ...NOT_COMPLETED,
+            completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] },
             id: { notIn: ['protected'] },
             managedBy: { not: 'USER' }
           }
@@ -260,15 +297,13 @@ describe('generateWeeklyPlan task', () => {
           ...user,
           timezone: 'America/Los_Angeles'
         } as any)
-        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(
-          discover
-            ? ({
-                ...trainingWeek,
-                startDate: new Date('2026-11-09'),
-                endDate: new Date('2026-11-15')
-              } as any)
-            : null
-        )
+        const discovered = {
+          ...trainingWeek,
+          startDate: new Date('2026-11-09'),
+          endDate: new Date('2026-11-15')
+        } as any
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue(discover ? discovered : null)
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(discovered)
         vi.mocked(generateStructuredAnalysis).mockResolvedValue({
           days: [day('2026-11-09', 30), day('2026-11-15', 30)],
           weekSummary: 'Standalone',
@@ -296,15 +331,9 @@ describe('generateWeeklyPlan task', () => {
         expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({
-              OR: [
-                {
-                  date: {
-                    gte: new Date('2026-11-09'),
-                    lte: new Date('2026-11-15')
-                  }
-                }
-              ],
-              completed: false
+              date: { gte: new Date('2026-11-09'), lte: new Date('2026-11-15') },
+              ...NOT_COMPLETED,
+              completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] }
             })
           })
         )
@@ -316,10 +345,6 @@ describe('generateWeeklyPlan task', () => {
     )
 
     describe('standalone week boundaries (CW-1244)', () => {
-      afterEach(() => {
-        vi.useRealTimers()
-      })
-
       const LA = 'America/Los_Angeles'
       const AKL = 'Pacific/Auckland'
       type Row = [string, string, string | undefined, string, number, string, string]
@@ -516,27 +541,57 @@ describe('generateWeeklyPlan task', () => {
         expect(prompt).toContain(`- Start: ${monday}`)
         expect(prompt).toContain(`- End: ${planned.at(-1)}`)
         const writes = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
-        expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(planned)
+        // Nothing is added to or removed from the days that are over
+        const knownTimezone = timezone === 'Europe/Berln' ? 'UTC' : timezone
+        const today = getUserLocalDate(knownTimezone)
+        const firstDay = today > calendarStart ? today : calendarStart
+        expect(writes.map((w) => w.date.toISOString().slice(0, 10))).toEqual(
+          planned.filter((date) => new Date(date) >= firstDay)
+        )
         // Calendar-day columns get calendar days, completed workouts an instant
-        const range = { date: { gte: calendarStart, lte: calendarEnd } }
-        expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.where!.OR).toEqual([
+        const range = { gte: calendarStart, lte: calendarEnd }
+        expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.where!.date).toEqual(
           range
-        ])
-        expect(vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!.OR).toEqual([
-          range
-        ])
+        )
+        expect(vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!.date).toEqual({
+          gte: firstDay,
+          lte: calendarEnd
+        })
         expect(prisma.weeklyTrainingPlan.create).toHaveBeenCalledWith({
           data: expect.objectContaining({ weekStartDate: calendarStart, weekEndDate: calendarEnd })
         })
         expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
           user.id,
-          expect.objectContaining({ endDate: calendarStart })
+          expect.objectContaining({ endDate: today })
         )
         expect(workoutRepository.getForUser).toHaveBeenCalledWith(
           user.id,
-          expect.objectContaining({ endDate: new Date(first) })
+          expect.objectContaining({ endDate: getEndOfDayUTC(knownTimezone, new Date(now)) })
         )
       })
+    })
+
+    it('averages only the measured recovery scores of the last week', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      const promptFor = async (records: object[]) => {
+        vi.mocked(generateStructuredAnalysis).mockClear()
+        vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce(records as any)
+        await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        return vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+      }
+
+      const measured = await promptFor([
+        { recoveryScore: null, hrv: null },
+        { recoveryScore: 0, hrv: 40 },
+        { recoveryScore: 30, hrv: 55 }
+      ])
+      expect(measured).toContain('Average recovery score: 15%')
+      expect(measured).toContain('Latest HRV (rMSSD): 40 ms')
+
+      const none = await promptFor([{ recoveryScore: null }])
+      expect(none).toContain('Average recovery score: N/A (no data)')
     })
 
     it('leaves one schedule when two runs for the same week overlap (CW-955)', async () => {
@@ -601,6 +656,34 @@ describe('generateWeeklyPlan task', () => {
 
       expect(workouts).toHaveLength(compliantDays.length)
       expect(plans).toHaveLength(1)
+    })
+
+    it.each([
+      ['skipped', { completionStatus: 'SKIPPED' }],
+      ['completed', { completed: true }]
+    ])('adds nothing to a day whose session was %s meanwhile', async (_name, change) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const session = {
+        id: 'friday',
+        date: new Date('2026-03-18'),
+        type: 'Ride',
+        completed: false,
+        completionStatus: 'PENDING'
+      }
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        where.date && !where.managedBy ? [{ ...session }] : []) as any)
+      vi.mocked(generateStructuredAnalysis).mockImplementation(async () => {
+        Object.assign(session, change)
+        return { days: compliantDays, weekSummary: 's', totalTSS: 100 } as any
+      })
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const created = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
+      expect(created.map((w) => w.date.toISOString().slice(0, 10))).toEqual(['2026-03-16'])
+      expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({ id: { notIn: ['friday'] } })
+      })
     })
 
     it('links anchored workouts within the plan owner only', async () => {
@@ -747,6 +830,153 @@ describe('generateWeeklyPlan task', () => {
       expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['moved', '2026-03-23', '2026-03-29'],
+      ['was shortened', '2026-03-16', '2026-03-20']
+    ])('replaces nothing when the week %s during generation', async (_name, start, end) => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      vi.mocked(generateStructuredAnalysis).mockImplementation((async () => {
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...trainingWeek,
+          startDate: new Date(start),
+          endDate: new Date(end)
+        } as any)
+        return { days: compliantDays }
+      }) as any)
+
+      await expect(
+        runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+      ).resolves.toMatchObject({ success: false, reason: 'PLAN_CHANGED' })
+      expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
+      expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+    })
+
+    describe('the week of a draft', () => {
+      const draftWeek = {
+        ...trainingWeek,
+        block: {
+          ...trainingWeek.block,
+          plan: { ...trainingWeek.block.plan, status: 'DRAFT', isTemplate: false }
+        }
+      }
+      const live = { id: 'live', date: new Date('2026-03-16'), title: 'Today', completed: false }
+
+      beforeEach(async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({ days: compliantDays } as any)
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(draftWeek as any)
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([live] as any)
+      })
+
+      const expectCalendarUntouched = async () => {
+        const intervals = await import('../../../server/utils/intervals-sync')
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+        expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
+        expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
+        expect(prisma.weeklyTrainingPlan.update).not.toHaveBeenCalled()
+        expect(intervals.removeReplacedPlannedWorkoutsFromIntervals).not.toHaveBeenCalled()
+        expect(intervals.autoUploadPlannedWorkoutToIntervalsIfEnabled).not.toHaveBeenCalled()
+        expect(refreshStoredFuelingPlans).not.toHaveBeenCalled()
+      }
+
+      it('is saved as a preview that the draft shows, and leaves the calendar alone', async () => {
+        vi.mocked(prisma.$queryRaw).mockResolvedValue([{ status: 'DRAFT', isTemplate: false }])
+
+        await expect(
+          runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            anchorWorkoutIds: ['live']
+          })
+        ).resolves.toMatchObject({ success: true, workoutCount: 2 })
+
+        await expectCalendarUntouched()
+        const { data } = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0] as any
+        expect(data.status).toBe('PREVIEW')
+
+        const { withDraftPreview } = await import('../../../server/utils/plans/draft-preview')
+        vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(data)
+        const plan = {
+          userId: 'user-1',
+          status: 'DRAFT',
+          isTemplate: false,
+          blocks: [
+            {
+              weeks: [
+                { id: 'week-1', workouts: [] },
+                { id: 'week-2', workouts: [] }
+              ]
+            }
+          ]
+        }
+        const [first, second] = (await withDraftPreview(plan)).blocks[0]!.weeks as any[]
+        // The anchored Monday stays free
+        expect(first.workouts).toMatchObject([
+          { title: 'Ride', type: 'Ride', durationSec: 9000, date: '2026-03-18T00:00:00.000Z' }
+        ])
+        expect(first.workouts[0].id).toEqual(expect.any(String))
+        expect(second.workouts).toEqual([])
+
+        const active = { ...plan, status: 'ACTIVE' }
+        await expect(withDraftPreview(active)).resolves.toBe(active)
+      })
+
+      it('saves nothing when the draft was activated during the generation', async () => {
+        vi.mocked(prisma.$queryRaw).mockResolvedValue([{ status: 'ACTIVE', isTemplate: false }])
+
+        await expect(
+          runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        ).resolves.toMatchObject({ success: false, reason: 'PLAN_CHANGED' })
+
+        await expectCalendarUntouched()
+        expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        ['the draft was activated', { status: 'ACTIVE' }],
+        ['the week is of another plan', { id: 'plan-2' }]
+      ])('generates nothing when %s before the run started', async (_name, plan) => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const draft = { id: 'plan-1', ...draftWeek.block.plan, ...plan }
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...draftWeek,
+          block: { ...draftWeek.block, plan: draft }
+        } as any)
+        vi.mocked(prisma.$queryRaw).mockResolvedValue([draft])
+
+        await expect(
+          runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            planId: 'plan-1',
+            preview: true
+          })
+        ).resolves.toMatchObject({ success: false, reason: 'PLAN_CHANGED' })
+
+        await expectCalendarUntouched()
+        expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      })
+
+      it('uses no other week when its own was replaced during the generation', async () => {
+        vi.mocked(prisma.trainingWeek.findUnique)
+          .mockResolvedValueOnce(draftWeek as any)
+          .mockResolvedValue(null)
+        vi.mocked(prisma.trainingWeek.findFirst).mockResolvedValue({
+          ...trainingWeek,
+          id: 'live-week'
+        } as any)
+
+        await expect(
+          runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1', preview: true })
+        ).resolves.toMatchObject({ success: false, skipped: true })
+
+        await expectCalendarUntouched()
+        expect(prisma.weeklyTrainingPlan.create).not.toHaveBeenCalled()
+      })
+    })
+
     it('asks the AI nothing for a week of a plan that has already ended', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       const plan = { ...trainingWeek.block.plan, status: 'ABANDONED' }
@@ -842,6 +1072,121 @@ describe('generateWeeklyPlan task', () => {
       expect(where.id.notIn).toEqual(['done', 'open-same-day'])
     })
 
+    describe('a week that has begun', () => {
+      const friday = new Date('2026-03-20T12:00:00Z')
+      const generate = async (existing: any[] = []) => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.setSystemTime(friday)
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+          days: ['16', '17', '20', '21', '22'].map((d) => day(`2026-03-${d}`, 60))
+        } as any)
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce(existing as any)
+        const result = await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+        return {
+          result,
+          prompt: vi.mocked(generateStructuredAnalysis).mock.calls[0]?.[0] as string,
+          created: (
+            vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]?.[0] as any
+          )?.data.map((w: any) => w.date.toISOString().slice(0, 10))
+        }
+      }
+      const session = (id: string, date: string, values = {}) => ({
+        id,
+        title: id,
+        type: 'Run',
+        durationSec: 3600,
+        tss: 50,
+        completed: false,
+        completionStatus: 'PENDING',
+        completedWorkouts: [],
+        date: new Date(date),
+        ...values
+      })
+
+      it('lists what was done this week once', async () => {
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        const done = (title: string, date: string, values = {}) => ({
+          title,
+          date: new Date(date),
+          durationSec: 3000,
+          tss: 72,
+          plannedWorkoutId: null,
+          ...values
+        })
+        vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+          done('Commute', '2026-03-18T08:00:00Z', { tss: 31 }),
+          done('Recorded run', '2026-03-17T08:00:00Z', { plannedWorkoutId: 'tuesday' }),
+          done('Sunday ride', '2026-03-15T08:00:00Z')
+        ] as any)
+
+        const { prompt } = await generate([
+          session('tuesday', '2026-03-17', { completedWorkouts: [{ id: 'activity' }] })
+        ])
+
+        expect(prompt).toContain('tuesday (Run, 50min, 72 TSS) - KEEP THIS.')
+        expect(prompt).not.toContain('Recorded run')
+        expect(prompt).toMatch(/OUTSIDE THE PLAN [^\n]*\n- [^\n]*Commute \(31 TSS, 50min\)\n/)
+        expect(prompt.match(/Commute/g)).toHaveLength(1)
+        expect(prompt).toMatch(
+          /RECENT TRAINING \(Last 14 days, without this week\):\n.*Sunday ride/
+        )
+        expect(prompt).toContain('less the load of the sessions already done this week')
+      })
+
+      it('counts a completed session that was corrected to no load as 0 TSS', async () => {
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        const done = { date: new Date('2026-03-17T08:00:00Z'), durationSec: 3000 }
+        vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+          { ...done, title: 'Recorded', tss: 0, plannedWorkoutId: 'tuesday' },
+          { ...done, title: 'Unknown', tss: null, plannedWorkoutId: 'monday' },
+          { ...done, title: 'Walk', tss: 0, plannedWorkoutId: null }
+        ] as any)
+        const completed = { tss: 80, completedWorkouts: [{ id: 'activity' }] }
+
+        const { prompt } = await generate([
+          session('monday', '2026-03-16', completed),
+          session('tuesday', '2026-03-17', completed)
+        ])
+
+        expect(prompt).toContain('tuesday (Run, 50min, 0 TSS) - KEEP THIS.')
+        expect(prompt).toContain('monday (Run, 50min, 80 TSS) - KEEP THIS.')
+        expect(prompt).toContain('Walk (0 TSS, 50min)')
+      })
+
+      it('keeps past days and what the athlete skipped, and plans the rest', async () => {
+        const { prompt, created } = await generate([
+          session('monday', '2026-03-16', { completionStatus: 'SKIPPED' }),
+          session('tuesday', '2026-03-17', { completedWorkouts: [{ id: 'activity' }] }),
+          session('saturday', '2026-03-21', { completionStatus: 'SKIPPED' })
+        ])
+
+        expect(created).toEqual(['2026-03-20', '2026-03-22'])
+        const { where } = vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0] as any
+        expect(where.date).toEqual({ gte: new Date('2026-03-20'), lte: new Date('2026-03-22') })
+        expect(where.completionStatus.notIn).toContain('SKIPPED')
+        expect(prompt).toMatch(/monday .* NOT DONE/)
+        expect(prompt).toMatch(/tuesday .* KEEP THIS/)
+        expect(prompt).toMatch(/saturday .* NOT DONE/)
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0] as any
+        expect(saved.data.planJson.days.map((d: any) => d.date)).not.toContain('2026-03-16')
+      })
+
+      it('asks the AI nothing when all of its days are over', async () => {
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...trainingWeek,
+          startDate: new Date('2026-03-09'),
+          endDate: new Date('2026-03-15')
+        } as any)
+        const { result, prompt } = await generate()
+
+        expect(result).toEqual({ success: false, reason: 'NO_DAYS_LEFT' })
+        expect(prompt).toBeUndefined()
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      })
+    })
+
     it('keeps a week whose volume was raised after its TSS target was set (CW-1196)', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
@@ -917,6 +1262,7 @@ describe('generateWeeklyPlan task', () => {
       for (const [args] of lookups as any[]) {
         expect(args.where).toEqual({
           userId: 'user-1',
+          status: { not: 'PREVIEW' },
           OR: [
             { weekStartDate: start },
             {

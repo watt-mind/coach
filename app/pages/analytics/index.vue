@@ -2,6 +2,8 @@
   import { useTranslate } from '@tolgee/vue'
   import { ANALYTICS_SYSTEM_PRESETS, RANGE_LABEL_KEYS } from '~/utils/analytics-presets'
   import draggable from 'vuedraggable'
+  import { announce } from '~/utils/announce'
+  import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
@@ -653,8 +655,49 @@
     toast.add({ title: t.value('hub_toast_tab_scope'), color: 'neutral' })
   }
 
+  function moveMenuItems(
+    list: any[],
+    index: number,
+    label: string,
+    direction: 'vertical' | 'horizontal',
+    apply: (next: any[]) => void
+  ) {
+    const item = (step: -1 | 1, key: string, icon: string) => ({
+      label: tc.value(key),
+      icon,
+      disabled: !list[index + step],
+      onSelect: () => {
+        apply(moveItem(list, index, index + step))
+        announce(
+          tc.value('a11y_moved_to_position', {
+            item: label,
+            position: index + step + 1,
+            total: list.length
+          })
+        )
+      }
+    })
+
+    return direction === 'vertical'
+      ? [
+          item(-1, 'a11y_move_up', 'i-ph-arrow-up-bold'),
+          item(1, 'a11y_move_down', 'i-ph-arrow-down-bold')
+        ]
+      : [
+          item(-1, 'a11y_move_left', 'i-ph-arrow-left-bold'),
+          item(1, 'a11y_move_right', 'i-ph-arrow-right-bold')
+        ]
+  }
+
   function widgetMenuItems(widget: any) {
     return [
+      ...moveMenuItems(
+        dashboardWidgets.value,
+        dashboardWidgets.value.findIndex((w) => w.instanceId === widget.instanceId),
+        presetText(widget.name),
+        'vertical',
+        (next) => (dashboardWidgets.value = next)
+      ),
       {
         label: t.value('rename'),
         icon: 'i-ph-pencil-simple-line-bold',
@@ -692,7 +735,19 @@
   }
 
   function tabMenuItems(dashboardId: string) {
+    const index = localTabs.value.findIndex((tab) => tab.id === dashboardId)
+
     return [
+      ...moveMenuItems(
+        localTabs.value,
+        index,
+        localTabs.value[index]?.label,
+        'horizontal',
+        (next) => {
+          localTabs.value = next
+          void onTabReorder()
+        }
+      ),
       {
         label: t.value('hub_rename_tab'),
         icon: 'i-ph-pencil-simple-line-bold',
@@ -796,7 +851,7 @@
     <template #body>
       <div class="space-y-8">
         <!-- Dashboard Header -->
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 sm:px-0">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_analytics', ns: 'common' }) }}
@@ -812,7 +867,7 @@
                 variant="outline"
                 icon="i-ph-calendar-dots-bold"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 font-semibold md:size-auto md:min-h-0 md:min-w-0"
+                class="size-11 min-h-11 min-w-11 md:size-auto md:min-h-0 md:min-w-0"
                 :aria-label="dateRangeLabel"
               >
                 <span class="hidden md:inline">{{ dateRangeLabel }}</span>
@@ -893,7 +948,7 @@
         </div>
 
         <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2 px-1 sm:px-0"
+          class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-default pb-2"
         >
           <div
             v-if="localTabs.length"
@@ -913,7 +968,7 @@
                     :variant="activeTab === index ? 'soft' : 'ghost'"
                     :aria-pressed="activeTab === index"
                     size="sm"
-                    class="font-semibold shrink-0 transition-all duration-200"
+                    class="shrink-0 transition-all duration-200"
                     :class="activeTab === index ? 'px-4' : 'px-3 text-muted hover:text-default'"
                     @click="
                       () => {
@@ -933,7 +988,7 @@
                       variant="ghost"
                       icon="i-ph-dots-three-bold"
                       size="xs"
-                      class="shrink-0 opacity-0 transition group-hover:opacity-100"
+                      class="shrink-0 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
                       @click.stop
                     />
                   </UDropdownMenu>
@@ -947,7 +1002,7 @@
               variant="ghost"
               icon="i-ph-plus-bold"
               size="sm"
-              class="font-semibold shrink-0 opacity-50 hover:opacity-100"
+              class="shrink-0 opacity-50 hover:opacity-100"
               @click="
                 () => {
                   isNewDashboardModalOpen = true
@@ -963,7 +1018,7 @@
               icon="i-ph-gear-six-bold"
               :label="t('hub_manage_metrics')"
               size="sm"
-              class="font-semibold hidden sm:flex"
+              class="hidden sm:flex"
               @click="
                 () => {
                   isFieldManagerOpen = true
@@ -978,7 +1033,6 @@
               icon="i-ph-plus-bold"
               :label="t('hub_add_widget')"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   isWidgetLibraryOpen = true

@@ -10,8 +10,12 @@ import {
 import { eventDayCount } from '../shared/event-dates'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
-import { activityRecommendationRepository } from '../server/utils/repositories/activityRecommendationRepository'
+import {
+  activityRecommendationRepository,
+  RECOMMENDATION_FAILED_REASONING
+} from '../server/utils/repositories/activityRecommendationRepository'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { availabilityRepository } from '../server/utils/repositories/availabilityRepository'
@@ -20,15 +24,16 @@ import {
   getUserLocalDate,
   formatDateUTC,
   calculateAge,
-  getEndOfDayUTC,
-  getStartOfDaysAgoUTC,
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC,
   getTimestampDateKey,
   daysUntilStoredDay
 } from '../server/utils/date'
 import {
   addOpenLoad,
   calculateProjectedPMC,
-  getCurrentFitnessSummary
+  getCurrentFitnessSummary,
+  correctWorkoutLoads
 } from '../server/utils/training-stress'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
@@ -43,7 +48,10 @@ import {
   formatPromptHeight,
   formatPromptDistance
 } from '../server/utils/ai-prompt-format'
-import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
+import {
+  emailNewRecommendation,
+  getDecisionLabel
+} from '../server/utils/daily-recommendation-email'
 import { createUserNotification } from '../server/utils/notifications'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -66,11 +74,13 @@ import {
 import {
   ATHLETE_AUTONOMY_PROMPT_BLOCK,
   attachRecommendationGuardrails,
-  buildCalendarSourceOfTruthPrompt
+  buildCalendarSourceOfTruthPrompt,
+  NOTHING_PLANNED_PROMPT_BLOCK,
+  OPEN_PLANNED_WORKOUT_WHERE,
+  withoutPlannedWorkout
 } from '../server/utils/recommendation-guardrails'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { dispatchTask } from '../server/utils/task-dispatcher'
 import {
   BACKGROUND_AI_RETRY,
   isRetryAttempt,
@@ -93,6 +103,7 @@ interface RecommendationAnalysis {
   suggested_modifications?: {
     action: string
     new_title: string
+    new_type?: string
     new_tss: number
     new_duration_min: number
     zone_adjustments: string
@@ -173,6 +184,43 @@ const recommendationSchema = {
   required: ['recommendation', 'confidence', 'reasoning']
 }
 
+const { planned_workout: _plannedWorkout, ...unplannedProperties } = recommendationSchema.properties
+
+/** For a day without a planned workout: there is nothing to proceed with or to reduce. */
+const unplannedRecommendationSchema = {
+  ...recommendationSchema,
+  properties: {
+    ...unplannedProperties,
+    recommendation: { type: 'string', enum: ['modify', 'rest'] }
+  }
+}
+
+const READY_TITLE = "Today's recommendation is ready"
+
+/** Whether the athlete was already told about advice for this day. `today` is a stored day. */
+async function wasNotifiedToday(
+  userId: string,
+  today: Date,
+  timezone: string,
+  recommendationId: string
+) {
+  // A run that ended after midnight notified on this day about the advice of the day before.
+  const earlier = await prisma.activityRecommendation.findFirst({
+    where: { userId, date: today, status: 'COMPLETED', id: { not: recommendationId } },
+    select: { id: true }
+  })
+  if (!earlier) return false
+  const notification = await prisma.userNotification.findFirst({
+    where: {
+      userId,
+      title: READY_TITLE,
+      createdAt: { gte: getStartOfLocalDateUTC(timezone, formatDateUTC(today)) }
+    },
+    select: { id: true }
+  })
+  return !!notification
+}
+
 export async function runRecommendTodayActivity(
   payload: {
     userId: string
@@ -180,10 +228,22 @@ export async function runRecommendTodayActivity(
     recommendationId?: string
     userFeedback?: string
     source?: 'AUTOMATIC' | 'MANUAL'
+    /** For the daily email of this day (yyyy-MM-dd): starts only that day, is sent when it ends. */
+    emailForDay?: string
+    /** Started by a sync to replace advice of today. */
+    isRenewal?: boolean
   },
   context?: TaskAttemptContext
 ) {
-  const { userId, date: payloadDate, recommendationId, userFeedback, source = 'MANUAL' } = payload
+  const {
+    userId,
+    date: payloadDate,
+    recommendationId,
+    userFeedback,
+    source = 'MANUAL',
+    emailForDay,
+    isRenewal
+  } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
 
@@ -194,6 +254,8 @@ export async function runRecommendTodayActivity(
     }
 
     const aiSettings = await getUserAiSettings(userId)
+    // The athlete did not ask for a renewal, so it leaves the allowance for their own requests alone.
+    const counted = !isRenewal
 
     // Check Quota
     try {
@@ -260,6 +322,10 @@ export async function runRecommendTodayActivity(
     // 3. Calculate Effective Today based on User's Timezone
     // This fixes issues where server time (UTC) might be ahead/behind user's local "Today"
     const effectiveDate = getUserLocalDate(userTimezone)
+    if (emailForDay && emailForDay !== formatDateUTC(effectiveDate, 'yyyy-MM-dd')) {
+      logger.log('EXIT: The day of the email is over.', { userId, emailForDay })
+      return { success: true, skipped: true, reason: 'EMAIL_DAY_OVER' }
+    }
     const payloadDateObj = new Date(payloadDate)
 
     logger.log('Timezone Context', {
@@ -284,8 +350,12 @@ export async function runRecommendTodayActivity(
     // Use effectiveDate for all subsequent queries
     const today = effectiveDate
 
-    const recentWorkoutsStartDate = getStartOfDaysAgoUTC(userTimezone, 6, today)
-    const recentWorkoutsEndDate = getEndOfDayUTC(userTimezone, today)
+    // `today` is a calendar date (UTC midnight), not an instant: take its local day bounds.
+    const recentWorkoutsStartDate = getStartOfLocalDateUTC(
+      userTimezone,
+      formatDateUTC(new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000))
+    )
+    const recentWorkoutsEndDate = getEndOfLocalDateUTC(userTimezone, formatDateUTC(today))
 
     // Fetch remaining data
     const [
@@ -311,12 +381,7 @@ export async function runRecommendTodayActivity(
         where: {
           userId,
           date: today,
-          completed: {
-            not: true
-          },
-          completedWorkouts: {
-            none: {}
-          }
+          ...OPEN_PLANNED_WORKOUT_WHERE
         },
         orderBy: { tss: 'desc' } // Prioritize hardest workout
       }),
@@ -325,21 +390,17 @@ export async function runRecommendTodayActivity(
       wellnessRepository.getByDate(userId, today),
 
       // Last 7 days of workouts for context
-      workoutRepository.getForUser(userId, {
-        startDate: recentWorkoutsStartDate,
-        endDate: recentWorkoutsEndDate,
-        orderBy: { date: 'desc' },
-        includeDuplicates: false,
-        include: {
-          streams: {
-            select: {
-              hrZoneTimes: true,
-              powerZoneTimes: true
-            }
-          },
-          plannedWorkout: true
-        }
-      }),
+      workoutRepository
+        .getForUser(userId, {
+          startDate: recentWorkoutsStartDate,
+          endDate: recentWorkoutsEndDate,
+          orderBy: { date: 'desc' },
+          includeDuplicates: false,
+          include: {
+            plannedWorkout: true
+          }
+        })
+        .then((workouts) => attachZoneTimesToWorkouts(workouts)),
 
       // Latest athlete profile
       prisma.report.findFirst({
@@ -374,12 +435,7 @@ export async function runRecommendTodayActivity(
       prisma.plannedWorkout.findMany({
         where: {
           userId,
-          completed: {
-            not: true
-          },
-          completedWorkouts: {
-            none: {}
-          },
+          ...OPEN_PLANNED_WORKOUT_WHERE,
           date: {
             gt: today,
             lte: new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000)
@@ -475,11 +531,11 @@ export async function runRecommendTodayActivity(
 
     // Build today's availability summary
     const availabilityContext = todayAvailability
-      ? `\nTODAY'S TRAINING AVAILABILITY:\n${availabilityRepository.formatForPrompt(todayAvailability)}\n`
+      ? `\nTODAY'S TRAINING AVAILABILITY (free time windows, NOT planned sessions):\n${availabilityRepository.formatForPrompt(todayAvailability)}\n`
       : ''
     const weeklyAvailabilityContext =
       weeklyAvailability.length > 0
-        ? `\nWEEKLY TRAINING AVAILABILITY:\n${availabilityRepository.formatForPrompt(weeklyAvailability)}\n`
+        ? `\nWEEKLY TRAINING AVAILABILITY (free time windows, NOT planned sessions):\n${availabilityRepository.formatForPrompt(weeklyAvailability)}\n`
         : ''
 
     // --- CHECK FOR AND RUN WELLNESS ANALYSIS IF MISSING ---
@@ -496,7 +552,7 @@ export async function runRecommendTodayActivity(
       })
       try {
         await checkQuota(userId, 'wellness_analysis')
-        const result = await analyzeWellness(todayMetric.id, userId)
+        const result = await analyzeWellness(todayMetric.id, userId, undefined, counted)
         if (result.success && result.analysis) {
           enrichedTodayMetric = {
             ...todayMetric,
@@ -895,7 +951,8 @@ WORKOUT ${i + 1}${i === 0 ? ' (Primary)' : ''}:
 ${upcomingContext}
 ${eventsContext}
 ${metricsContext}
-${buildCalendarSourceOfTruthPrompt(futureWorkouts)}
+${buildCalendarSourceOfTruthPrompt([...plannedWorkouts, ...futureWorkouts])}
+${primaryPlannedWorkout ? '' : NOTHING_PLANNED_PROMPT_BLOCK}
 ${ATHLETE_AUTONOMY_PROMPT_BLOCK}
 
 TODAY'S RECOVERY METRICS:
@@ -930,10 +987,10 @@ ${mealTargetContextText}
 ${checkinsSummary}
 
 TODAY'S COMPLETED TRAINING:
-${todaysWorkouts.length > 0 ? buildWorkoutSummary(todaysWorkouts, userTimezone, user?.distanceUnits) : 'None so far'}
+${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits) : 'None so far'}
 
 RECENT TRAINING (Last 7 days):
-${pastWorkouts.length > 0 ? buildWorkoutSummary(pastWorkouts, userTimezone, user?.distanceUnits) : 'No recent workouts'}
+${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits) : 'No recent workouts'}
 
 ${
   userFeedback
@@ -960,7 +1017,11 @@ ${zoneDefinitions}
 When suggesting modifications (e.g. "Ride in Zone 2"), target ONLY the user's defined Z2 range for this specific sport. Never use generic percentages - always reference the provided zones first.
 
 TASK:
-Analyze whether the athlete should proceed with today's planned workout or modify it based on their current recovery state, recent training load, AND FUTURE PLANS. 
+${
+  primaryPlannedWorkout
+    ? "Analyze whether the athlete should proceed with today's planned workout or modify it"
+    : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
+} based on their current recovery state, recent training load, AND FUTURE PLANS. 
 
 **IMPORTANT**: Pay close attention to the "AI Analysis Insights" in the RECENT TRAINING section. If recent workouts highlight persistent technical weaknesses, fatigue-related pacing issues, or specific improvement recommendations, incorporate those insights into today's guidance.
 
@@ -1058,17 +1119,23 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log(`Generating recommendation with Gemini (${aiSettings.aiModelPreference})`)
 
     // Generate recommendation
-    const analysis = await generateStructuredAnalysis<RecommendationAnalysis>(
+    const generated = await generateStructuredAnalysis<RecommendationAnalysis>(
       prompt,
-      recommendationSchema,
+      primaryPlannedWorkout ? recommendationSchema : unplannedRecommendationSchema,
       aiSettings.aiModelPreference, // Use user preference
       {
         userId,
         operation: 'activity_recommendation',
+        counted,
         entityType: 'ActivityRecommendation',
         entityId: recommendationId
       }
     )
+
+    const analysis: RecommendationAnalysis = primaryPlannedWorkout
+      ? generated
+      : withoutPlannedWorkout(generated)
+    const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
@@ -1133,24 +1200,25 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
     if (source === 'AUTOMATIC') {
-      const decisionLabel = analysis.recommendation.toUpperCase().replace('_', ' ')
-      const pushTitle = "Today's recommendation is ready"
+      const pushTitle = READY_TITLE
       const pushBody = `Coach Watts suggests: ${decisionLabel}`
       try {
-        const notification = await createUserNotification(userId, {
-          title: pushTitle,
-          message: pushBody,
-          icon: 'i-lucide-zap',
-          link: '/today'
-        })
-        await sendExpoPushToUser(userId, {
-          title: pushTitle,
-          body: pushBody,
-          type: 'RECOMMENDATION_READY',
-          path: '/today',
-          notificationId: notification.id,
-          extra: { recommendationId: recommendation.id }
-        })
+        if (!(await wasNotifiedToday(userId, today, userTimezone, recommendation.id))) {
+          const notification = await createUserNotification(userId, {
+            title: pushTitle,
+            message: pushBody,
+            icon: 'i-lucide-zap',
+            link: '/today'
+          })
+          await sendExpoPushToUser(userId, {
+            title: pushTitle,
+            body: pushBody,
+            type: 'RECOMMENDATION_READY',
+            path: '/today',
+            notificationId: notification.id,
+            extra: { recommendationId: recommendation.id }
+          })
+        }
       } catch (pushError) {
         logger.warn('Failed to notify mobile about recommendation', {
           recommendationId: recommendation.id,
@@ -1159,73 +1227,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       }
     }
 
-    // TRIGGER EMAIL (Only if AUTOMATIC and preferences allow)
-    if (
-      source === 'AUTOMATIC' &&
-      emailPrefs &&
-      emailPrefs.dailyCoach &&
-      !emailPrefs.globalUnsubscribe
-    ) {
-      const todayDayName = formatDateUTC(today, 'EEEE').toUpperCase()
-      const isScheduledDay = emailPrefs.dailyCoachDays.includes(todayDayName)
-      const isWithinPreferredTime = isWithinPreferredEmailTime({
-        timezone: userTimezone,
-        preferredTime: emailPrefs.dailyCoachTime
-      })
-
-      if (isScheduledDay && isWithinPreferredTime) {
-        logger.log(`Triggering daily recommendation email for ${todayDayName}`)
-        try {
-          const fullUser = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { name: true, email: true }
-          })
-          if (fullUser) {
-            const recommendationDateKey = today.toISOString().slice(0, 10)
-            await dispatchTask(
-              'send-email',
-              {
-                userId,
-                templateKey: 'DailyRecommendation',
-                eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
-                idempotencyKey: `daily-recommendation:${userId}:${recommendationDateKey}`,
-                audience: 'ENGAGEMENT',
-                subject: `Today's Training: ${analysis.recommendation.toUpperCase().replace('_', ' ')}`,
-                props: {
-                  name: fullUser.name || 'Athlete',
-                  date: formatDateUTC(today, 'EEEE, MMM d'),
-                  recommendation: analysis.recommendation.toUpperCase().replace('_', ' '),
-                  reasoning: analysis.reasoning,
-                  unsubscribeUrl: `${process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'}/profile/settings?tab=communication`
-                }
-              },
-              {
-                id: `daily-recommendation:${userId}:${recommendationDateKey}`,
-                concurrencyKey: userId,
-                tags: [`user:${userId}`],
-                retry: { maxAttempts: 3 }
-              }
-            )
-          }
-        } catch (emailError) {
-          logger.warn('Failed to trigger daily recommendation email', {
-            recommendationId: recommendation.id,
-            error: emailError
-          })
-        }
-      } else {
-        logger.log('Skipping email: not in scheduled day/time window.', {
-          todayDayName,
-          scheduledDays: emailPrefs.dailyCoachDays,
-          preferredTime: emailPrefs.dailyCoachTime
-        })
-      }
-    } else {
-      logger.log('Skipping email trigger: Source is MANUAL or preferences disabled.', {
-        source,
-        dailyCoachEnabled: emailPrefs?.dailyCoach
-      })
-    }
+    await emailNewRecommendation({
+      userId,
+      today,
+      eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
+      decision: decisionLabel,
+      reasoning: analysis.reasoning,
+      source,
+      timezone: userTimezone,
+      preferences: emailPrefs,
+      emailForDay
+    })
 
     return {
       success: true,
@@ -1240,12 +1252,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     })
 
     if (recommendationId && !willRetryTask(error, context)) {
-      const failureMessage =
-        error instanceof Error ? error.message : 'Recommendation generation failed'
+      // The card shows `reasoning`, so the raw error stays in the log.
+      logger.error('Recommendation generation failed permanently', {
+        recommendationId,
+        reason: error instanceof Error ? error.message : String(error)
+      })
       try {
         await activityRecommendationRepository.update(recommendationId, userId, {
           status: 'FAILED',
-          reasoning: failureMessage
+          reasoning: RECOMMENDATION_FAILED_REASONING
         })
       } catch (updateError) {
         logger.error('Failed to mark recommendation as FAILED', {
@@ -1274,6 +1289,8 @@ export const recommendTodayActivityTask = task({
       recommendationId?: string
       userFeedback?: string
       source?: 'AUTOMATIC' | 'MANUAL'
+      emailForDay?: string
+      isRenewal?: boolean
     },
     context
   ) => {

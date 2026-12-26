@@ -3,6 +3,15 @@ import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
 import {
+  getLibraryAccessContext,
+  getReadableLibraryOwnerIds
+} from '../../../../utils/library-access'
+import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { assertTemplateHasWorkouts } from '../../../../utils/plans/template-content'
+import { NOT_COMPLETED } from '../../../../utils/plan-logic'
+import { hasNoDuration } from '../../../../utils/planned-workout-kind'
+import {
+  assertPlannedWorkoutCanBeCreated,
   createPlannedWorkoutForUser,
   deletePlannedWorkoutForUser
 } from '../../../../utils/planned-workout-service'
@@ -54,10 +63,16 @@ export default defineEventHandler(async (event) => {
     await requireCoachAccessToAthlete(event, targetUserId, ['coaching:write'])
   }
 
+  const context = getLibraryAccessContext((event.context?.session?.user || coach) as any)
+  const readableOwnerIds = getReadableLibraryOwnerIds(
+    context,
+    context.isCoaching ? 'all' : 'athlete'
+  )
+
   const template = await prisma.trainingPlan.findFirst({
     where: {
       id: planId,
-      userId: coachId,
+      userId: { in: readableOwnerIds },
       isTemplate: true
     },
     include: {
@@ -82,25 +97,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const startDate = normalizeStartDate(body.startDate)
+  assertTemplateHasWorkouts(template)
   let deletedCount = 0
   let createdCount = 0
 
-  if (body.replaceFutureWorkouts) {
-    const futureWorkouts = await prisma.plannedWorkout.findMany({
-      where: {
-        userId: targetUserId,
-        completed: false,
-        date: { gte: startDate }
-      },
-      select: { id: true }
-    })
-
-    for (const workout of futureWorkouts) {
-      await deletePlannedWorkoutForUser(targetUserId, workout.id)
-      deletedCount += 1
-    }
-  }
-
+  const newWorkouts = []
   for (const block of template.blocks) {
     let weeksBefore = 0
     for (const candidate of template.blocks) {
@@ -115,33 +116,64 @@ export default defineEventHandler(async (event) => {
       weekStartDate.setUTCDate(weekStartDate.getUTCDate() + (week.weekNumber - 1) * 7)
 
       for (const workout of week.workouts) {
-        const dayOffset =
-          workout.dayIndex !== null && workout.dayIndex !== undefined
-            ? workout.dayIndex
-            : (() => {
-                const jsDay = new Date(workout.date).getUTCDay()
-                return jsDay === 0 ? 6 : jsDay - 1
-              })()
+        const workoutDate = templateWorkoutDate(weekStartDate, templateWeekday(workout))
 
-        const workoutDate = new Date(weekStartDate)
-        workoutDate.setUTCDate(workoutDate.getUTCDate() + dayOffset)
-
-        await createPlannedWorkoutForUser(targetUserId, {
-          date: workoutDate.toISOString(),
-          startTime: workout.startTime,
-          title: workout.title,
-          description: workout.description || '',
-          type: workout.type || 'Ride',
-          category: workout.category || 'Workout',
-          durationSec: workout.durationSec || 0,
-          tss: workout.tss,
-          workIntensity: workout.workIntensity,
-          structuredWorkout: workout.structuredWorkout || undefined,
-          fuelingStrategy: workout.fuelingStrategy || undefined
+        newWorkouts.push({
+          week: weeksBefore + week.weekNumber,
+          data: {
+            date: workoutDate.toISOString(),
+            startTime: workout.startTime,
+            title: workout.title,
+            description: workout.description || '',
+            type: workout.type || 'Ride',
+            category: workout.category || 'Workout',
+            durationSec: workout.durationSec || 0,
+            tss: workout.tss,
+            workIntensity: workout.workIntensity,
+            structuredWorkout: workout.structuredWorkout || undefined,
+            fuelingStrategy: workout.fuelingStrategy || undefined
+          }
         })
-        createdCount += 1
       }
     }
+  }
+
+  // Nothing may be deleted for a template that cannot be scheduled in full.
+  for (const { week, data } of newWorkouts) {
+    try {
+      await assertPlannedWorkoutCanBeCreated(targetUserId, data)
+    } catch (error: any) {
+      throw createError({
+        statusCode: 422,
+        message: `The plan was not applied. "${data.title}" in week ${week} cannot be scheduled: ${error.message}`
+      })
+    }
+  }
+
+  if (body.replaceFutureWorkouts) {
+    const replaceable = { userId: targetUserId, date: { gte: startDate }, ...NOT_COMPLETED }
+    const futureWorkouts = await prisma.plannedWorkout.findMany({
+      where: replaceable,
+      select: { id: true }
+    })
+
+    for (const workout of futureWorkouts) {
+      // Every removal waits on Intervals.icu, so a workout can be completed or moved meanwhile.
+      const isOpen = await prisma.plannedWorkout.count({
+        where: { ...replaceable, id: workout.id }
+      })
+      if (!isOpen) continue
+      await deletePlannedWorkoutForUser(targetUserId, workout.id)
+      deletedCount += 1
+    }
+  }
+
+  for (const { data } of newWorkouts) {
+    await createPlannedWorkoutForUser(targetUserId, data, {
+      publish: !hasNoDuration(data),
+      keepTss: true
+    })
+    createdCount += 1
   }
 
   return {

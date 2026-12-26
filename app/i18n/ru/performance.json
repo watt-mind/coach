@@ -22,7 +22,7 @@
   "meta_description": "Подробный анализ спортивных результатов: динамика FTP, тренировочная нагрузка, качество питания и выполнение тренировок.",
   "nav_customize": "Настроить",
   "nav_generate_insights": "Получить выводы",
-  "no_insights_available": "Выводов пока нет. Нажмите «Получить выводы», чтобы создать их.",
+  "no_insights_available": "Анализа пока нет.",
   "nutrition_adherence_full": "Следование целям",
   "nutrition_adherence_title": "Соблюдение",
   "nutrition_header": "Качество питания",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "За этот период нет данных о пульсе. Переключитесь на мощность или синхронизируйте тренировки с пульсометром.",
   "bests_meta_title": "Личные рекорды | Coach Watts",
   "bests_meta_description": "Просмотрите рекорды и пиковые результаты, найденные Coach Watts.",
-  "bests_page_title": "Личные рекорды за всё время",
+  "bests_page_title": "Личные рекорды",
   "bests_back": "Назад к показателям",
-  "bests_trophy_case": "Зал трофеев",
   "bests_load_failed": "Не удалось загрузить личные рекорды.",
   "bests_retry": "Повторить",
   "power_curve_explain_aria": "Объяснить кривую мощности",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "Высокий риск",
   "highlights_low_load": "Низкая нагрузка",
   "highlights_caution": "Осторожно",
-  "bests_summary_full_case": "Все трофеи",
+  "bests_summary_full_case": "Все",
   "bests_summary_running": "Бег",
   "bests_summary_cycling": "Велоспорт",
   "bests_summary_swimming": "Плавание",
@@ -230,5 +229,6 @@
   "scope_tags": "Теги",
   "generation_failed": "Не удалось создать",
   "zones_empty": "За этот период нет данных о тренировках.",
-  "highlights_too_little_data": "Недостаточно данных"
+  "highlights_too_little_data": "Недостаточно данных",
+  "insights_unavailable_selection": "Подробная аналитика ИИ доступна за последние 7, 14, 30 или 90 дней, по всем видам спорта и без фильтра по тегам."
 }

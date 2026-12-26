@@ -1,4 +1,5 @@
-import { ZONE_COLORS, FALLBACK_ZONE_COLOR } from './zone-colors'
+import { DEFAULT_WORKOUT_LIMITS } from '#shared/structured-workout-contract'
+import { plannedStepReps } from '#shared/planned-step-traversal'
 
 export interface ZoneDistribution {
   zoneIndex: number
@@ -19,6 +20,11 @@ const DEFAULT_FLATTEN_OPTIONS: Required<FlattenWorkoutStepsOptions> = {
   maxReps: 100
 }
 
+/** How often a repeat group, or a single step with its own count, is done. */
+export function getStepRepeats(step: any, maxReps: number = DEFAULT_WORKOUT_LIMITS.maxRepeat) {
+  return Math.min(plannedStepReps(step || {}), maxReps)
+}
+
 export function flattenWorkoutSteps(steps: any[], options: FlattenWorkoutStepsOptions = {}): any[] {
   const { maxDepth, maxSteps, maxReps } = { ...DEFAULT_FLATTEN_OPTIONS, ...options }
   if (!Array.isArray(steps) || steps.length === 0) return []
@@ -32,9 +38,8 @@ export function flattenWorkoutSteps(steps: any[], options: FlattenWorkoutStepsOp
       if (flattened.length >= maxSteps) break
 
       const children = Array.isArray(step?.steps) ? step.steps : []
+      const reps = getStepRepeats(step, maxReps)
       if (children.length > 0) {
-        const repsRaw = Number(step?.reps ?? step?.repeat ?? step?.intervals)
-        const reps = Number.isFinite(repsRaw) && repsRaw > 1 ? Math.min(repsRaw, maxReps) : 1
         for (let i = 0; i < reps; i++) {
           walk(children, depth + 1)
           if (flattened.length >= maxSteps) break
@@ -42,7 +47,7 @@ export function flattenWorkoutSteps(steps: any[], options: FlattenWorkoutStepsOp
         continue
       }
 
-      flattened.push(step)
+      for (let i = 0; i < reps && flattened.length < maxSteps; i++) flattened.push(step)
     }
   }
 

@@ -203,6 +203,17 @@ export async function attachStreamsToWorkouts<T extends { id: string }>(
   }))
 }
 
+/** The times in heart rate and power zones only, without the per-second series. */
+export async function attachZoneTimesToWorkouts<T extends { id: string }>(
+  workouts: T[]
+): Promise<Array<T & { streams: NormalizedStream | null }>> {
+  const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
+    workouts.map(({ id }) => id),
+    ['hrZoneTimes', 'powerZoneTimes']
+  )
+  return workouts.map((workout) => ({ ...workout, streams: streams.get(workout.id) ?? null }))
+}
+
 /**
  * Optional, non-mandatory NormalizedStream fields that a caller of
  * findManyByWorkoutIds/attachStreamsToWorkouts can opt into fetching on top of
@@ -544,6 +555,10 @@ async function readV2Chunk(
   return rows.filter((row) => row != null)
 }
 
+function powerVersion(table: 'v1' | 'v2', updatedAt: Date) {
+  return `${table}:${updatedAt.getTime()}`
+}
+
 /**
  * Max number of workout IDs per `IN (...)` clause. A Sentry-reported slow
  * query captured 623 workout IDs in a single IN clause; batching keeps each
@@ -746,9 +761,21 @@ export const workoutStreamRepository = {
     return hasUsableStreamData(normalized) ? normalized : null
   },
 
-  async existsByWorkoutId(workoutId: string): Promise<boolean> {
+  /** For writers that merge into the stored streams: a failed read must not look like none. */
+  async findByWorkoutIdOrThrow(workoutId: string): Promise<NormalizedStream | null> {
     const stream = await this.findByWorkoutId(workoutId)
-    return stream !== null
+    if (
+      !stream &&
+      (await prisma.workoutStreamV2.count({ where: { workoutId, time: { isEmpty: false } } })) > 0
+    ) {
+      throw new Error(`The stored streams of workout ${workoutId} could not be read`)
+    }
+    return stream
+  },
+
+  async existsByWorkoutId(workoutId: string): Promise<boolean> {
+    const presence = await findStreamPresenceByWorkoutIds([workoutId])
+    return presence.has(workoutId)
   },
 
   async findManyByWorkoutIds(
@@ -831,7 +858,9 @@ export const workoutStreamRepository = {
    */
   async findSeriesByWorkoutIds(
     workoutIds: string[],
-    series: ReadonlyArray<'time' | 'watts' | 'distance'>
+    series: ReadonlyArray<
+      'time' | 'watts' | 'distance' | 'heartrate' | 'hrZoneTimes' | 'powerZoneTimes'
+    >
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 
@@ -864,6 +893,44 @@ export const workoutStreamRepository = {
   },
 
   /**
+   * The workouts that have a power series, each with a mark that changes when its streams are
+   * written, so that values worked out from the series can be kept. Reads no series.
+   */
+  async findPowerVersionsByWorkoutIds(workoutIds: string[]): Promise<Map<string, string>> {
+    const result = new Map<string, string>()
+    const collect = (table: 'v1' | 'v2', rows: Array<{ workoutId: string; updatedAt: Date }>) => {
+      for (const row of rows) result.set(row.workoutId, powerVersion(table, row.updatedAt))
+    }
+    if (workoutIds.length === 0) return result
+
+    const v2Chunks = await Promise.all(
+      chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
+          SELECT "workoutId", "updatedAt" FROM "WorkoutStreamV2"
+          WHERE "workoutId" IN (${Prisma.join(chunk)}) AND cardinality("watts") > 0
+        `)
+      )
+    )
+    collect('v2', v2Chunks.flat())
+
+    const missingIds = workoutIds.filter((id) => !result.has(id))
+    if (missingIds.length === 0) return result
+
+    const v1Chunks = await Promise.all(
+      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
+          SELECT "workoutId", "updatedAt" FROM "WorkoutStream"
+          WHERE "workoutId" IN (${Prisma.join(chunk)})
+            AND jsonb_typeof("watts") = 'array' AND "watts" <> '[]'::jsonb
+        `)
+      )
+    )
+    collect('v1', v1Chunks.flat())
+
+    return result
+  },
+
+  /**
    * Power and time bulk read for aggregate power analytics.
    *
    * findManyByWorkoutIds() always fetches the REQUIRED_V2_SELECT baseline so
@@ -874,18 +941,20 @@ export const workoutStreamRepository = {
    * presence of a non-empty watts series, which is the only signal that matters.
    *
    * Workouts with no power data are simply absent from the returned map.
+   * `version` names the row the series came from, as findPowerVersionsByWorkoutIds does.
    */
   async findWattsByWorkoutIds(
     workoutIds: string[]
-  ): Promise<Map<string, { watts: number[]; time: number[] | null }>> {
-    const result = new Map<string, { watts: number[]; time: number[] | null }>()
-    type PowerRow = { workoutId: string; watts: unknown; time: unknown }
-    const collect = (records: PowerRow[]) => {
+  ): Promise<Map<string, { watts: number[]; time: number[] | null; version?: string }>> {
+    const result = new Map<string, { watts: number[]; time: number[] | null; version?: string }>()
+    type PowerRow = { workoutId: string; watts: unknown; time: unknown; updatedAt?: Date }
+    const collect = (table: 'v1' | 'v2', records: PowerRow[]) => {
       for (const record of records) {
         if (Array.isArray(record.watts) && record.watts.length > 0) {
           result.set(record.workoutId, {
             watts: record.watts as number[],
-            time: Array.isArray(record.time) ? (record.time as number[]) : null
+            time: Array.isArray(record.time) ? (record.time as number[]) : null,
+            version: record.updatedAt ? powerVersion(table, record.updatedAt) : undefined
           })
         }
       }
@@ -896,11 +965,15 @@ export const workoutStreamRepository = {
 
     const v2Chunks = await Promise.all(
       chunks.map((chunk) =>
-        readV2Chunk(chunk, { workoutId: true, watts: true, time: true }, 'findWattsByWorkoutIds')
+        readV2Chunk(
+          chunk,
+          { workoutId: true, watts: true, time: true, updatedAt: true },
+          'findWattsByWorkoutIds'
+        )
       )
     )
 
-    collect(v2Chunks.flat() as PowerRow[])
+    collect('v2', v2Chunks.flat() as PowerRow[])
 
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
@@ -910,7 +983,7 @@ export const workoutStreamRepository = {
         prisma.workoutStream
           .findMany({
             where: { workoutId: { in: chunk } },
-            select: { workoutId: true, watts: true, time: true }
+            select: { workoutId: true, watts: true, time: true, updatedAt: true }
           })
           .catch((error) => {
             logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
@@ -919,7 +992,7 @@ export const workoutStreamRepository = {
       )
     )
 
-    collect(v1Chunks.flat() as PowerRow[])
+    collect('v1', v1Chunks.flat() as PowerRow[])
 
     return result
   },
@@ -984,6 +1057,144 @@ export const workoutStreamRepository = {
     return result
   },
 
+  /**
+   * Cached zone-time bulk read (`hrZoneTimes` / `powerZoneTimes` only).
+   * Avoids transferring per-second series arrays for workouts that already have cached zone times.
+   */
+  async findZoneTimesByWorkoutIds(
+    workoutIds: string[]
+  ): Promise<Map<string, { hrZoneTimes: unknown; powerZoneTimes: unknown }>> {
+    const result = new Map<string, { hrZoneTimes: unknown; powerZoneTimes: unknown }>()
+    if (workoutIds.length === 0) return result
+
+    const select = { workoutId: true, hrZoneTimes: true, powerZoneTimes: true } as const
+    const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
+
+    const v2Chunks = await Promise.all(
+      chunks.map((chunk) => readV2Chunk(chunk, select, 'findZoneTimesByWorkoutIds'))
+    )
+
+    const hasValidZones = (val: unknown) => Array.isArray(val) && val.length >= 5
+    for (const record of v2Chunks.flat() as Array<{
+      workoutId: string
+      hrZoneTimes: unknown
+      powerZoneTimes: unknown
+    }>) {
+      if (hasValidZones(record.hrZoneTimes) || hasValidZones(record.powerZoneTimes)) {
+        result.set(record.workoutId, {
+          hrZoneTimes: record.hrZoneTimes ?? null,
+          powerZoneTimes: record.powerZoneTimes ?? null
+        })
+      }
+    }
+
+    const missingIds = workoutIds.filter((id) => !result.has(id))
+    if (missingIds.length === 0) return result
+
+    const v1Chunks = await Promise.all(
+      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        prisma.workoutStream
+          .findMany({
+            where: { workoutId: { in: chunk } },
+            select
+          })
+          .catch((error) => {
+            logStreamReadFailure('findZoneTimesByWorkoutIds', 'WorkoutStream', chunk, error)
+            return []
+          })
+      )
+    )
+
+    for (const record of v1Chunks.flat() as Array<{
+      workoutId: string
+      hrZoneTimes: unknown
+      powerZoneTimes: unknown
+    }>) {
+      if (hasValidZones(record.hrZoneTimes) || hasValidZones(record.powerZoneTimes)) {
+        result.set(record.workoutId, {
+          hrZoneTimes: record.hrZoneTimes ?? null,
+          powerZoneTimes: record.powerZoneTimes ?? null
+        })
+      }
+    }
+
+    return result
+  },
+
+  /**
+   * Lean fallback series read for zone distribution when cached zone times are missing.
+   * Reads only `time` plus the requested `heartrate` and/or `watts` arrays (never GPS/velocity).
+   */
+  async findZoneFallbackSeriesByWorkoutIds(
+    workoutIds: string[],
+    options: { heartrate?: boolean; watts?: boolean }
+  ): Promise<
+    Map<string, { time: number[] | null; heartrate: number[] | null; watts: number[] | null }>
+  > {
+    const result = new Map<
+      string,
+      { time: number[] | null; heartrate: number[] | null; watts: number[] | null }
+    >()
+    if (workoutIds.length === 0 || (!options.heartrate && !options.watts)) return result
+
+    const select: Record<string, true> = { workoutId: true, time: true }
+    if (options.heartrate) select.heartrate = true
+    if (options.watts) select.watts = true
+
+    const hasRequestedSeries = (record: any) =>
+      (options.heartrate && Array.isArray(record.heartrate) && record.heartrate.length > 0) ||
+      (options.watts && Array.isArray(record.watts) && record.watts.length > 0)
+
+    const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
+    const v2Chunks = await Promise.all(
+      chunks.map((chunk) => readV2Chunk(chunk, select, 'findZoneFallbackSeriesByWorkoutIds'))
+    )
+
+    for (const record of v2Chunks.flat() as any[]) {
+      if (hasRequestedSeries(record)) {
+        result.set(record.workoutId, {
+          time: Array.isArray(record.time) ? record.time : null,
+          heartrate: Array.isArray(record.heartrate) ? record.heartrate : null,
+          watts: Array.isArray(record.watts) ? record.watts : null
+        })
+      }
+    }
+
+    const missingIds = workoutIds.filter((id) => !result.has(id))
+    if (missingIds.length === 0) return result
+
+    const v1Chunks = await Promise.all(
+      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+        prisma.workoutStream
+          .findMany({
+            where: { workoutId: { in: chunk } },
+            select: select as any
+          })
+          .catch((error) => {
+            logStreamReadFailure(
+              'findZoneFallbackSeriesByWorkoutIds',
+              'WorkoutStream',
+              chunk,
+              error
+            )
+            return []
+          })
+      )
+    )
+
+    for (const record of v1Chunks.flat() as any[]) {
+      if (hasRequestedSeries(record)) {
+        result.set(record.workoutId, {
+          time: Array.isArray(record.time) ? record.time : null,
+          heartrate: Array.isArray(record.heartrate) ? record.heartrate : null,
+          watts: Array.isArray(record.watts) ? record.watts : null
+        })
+      }
+    }
+
+    return result
+  },
+
   async updateMetadata(
     workoutId: string,
     data: { hrZoneTimes?: unknown; powerZoneTimes?: unknown }
@@ -1001,7 +1212,8 @@ export const workoutStreamRepository = {
     if (v2) {
       await (prisma as any).workoutStreamV2.update({
         where: { workoutId },
-        data: { ...data, updatedAt: new Date() }
+        data: { ...data, updatedAt: new Date() },
+        select: { id: true }
       })
       return
     }
@@ -1024,7 +1236,8 @@ export const workoutStreamRepository = {
       }
       await prisma.workoutStream.update({
         where: { workoutId },
-        data: updateData
+        data: updateData,
+        select: { id: true }
       })
     }
   },
@@ -1114,26 +1327,48 @@ export const workoutStreamRepository = {
     }
     // CW-453: nothing may reach Postgres with a NULL element in a numeric or
     // boolean array -- that is what made 24% of stream rows unreadable.
+    // Every array in updateData shares a reference with writeData, so checking
+    // writeData once covers both; sync back if a column was repaired.
     enforceNoNullStreamElements(writeData, workoutId)
-    enforceNoNullStreamElements(updateData, workoutId)
+    for (const column of Object.keys(V2_ARRAY_WRITE_SANITIZERS)) {
+      if (column in updateData) updateData[column] = writeData[column]
+    }
 
     const write = () =>
       (prisma as any).workoutStreamV2.upsert({
         where: { workoutId },
         create: {
-          workout: { connect: { id: workoutId } },
+          workoutId,
           ...writeData
         },
-        update: { ...updateData, updatedAt: new Date() }
+        update: { ...updateData, updatedAt: new Date() },
+        select: { id: true, workoutId: true }
       })
 
-    // This upsert is not a native ON CONFLICT, so a concurrent writer can win the
-    // insert. Retrying once updates its row (CW-1053).
+    // Retrying once handles any concurrent unique-key race on workoutId (CW-1053).
+    let saved: any
     try {
-      return await write()
+      saved = await write()
     } catch (error: any) {
       if (error?.code !== 'P2002') throw error
-      return write()
+      saved = await write()
     }
+
+    // Every ingestion path saves its streams here. Imported lazily: that service reads streams.
+    // Pass the in-memory sanitized series so Postgres does not have to return 17 arrays.
+    try {
+      const { pbDetectionService } = await import('../services/pbDetectionService')
+      await pbDetectionService.detectFromSavedStreams(workoutId, {
+        ...saved,
+        ...writeData
+      })
+    } catch (error) {
+      console.error('[workoutStreamRepository] personal best detection failed', {
+        workoutId,
+        error
+      })
+    }
+
+    return saved
   }
 }

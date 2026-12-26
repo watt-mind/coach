@@ -39,6 +39,7 @@
     "cancel": "Annulla",
     "confirm_change": "Conferma modifica",
     "description": "Rivedi le modifiche al tuo piano di abbonamento",
+    "due_today": "Da pagare oggi: {amount}.",
     "keep_plan": "Mantieni il mio piano attuale",
     "stripe_note": "Stripe calcolerà automaticamente eventuali crediti per il tempo non utilizzato e li applicherà alle tue fatture future.",
     "switch_to": "Passa a {name}?",
@@ -48,8 +49,9 @@
     "upgrade_warning": "Ti verrà addebitata subito la differenza proporzionale per il resto del periodo di fatturazione in corso, poi {price} a ogni rinnovo.",
     "warning": "Stai passando a un piano inferiore. Alcune funzionalità (come l'analisi IA approfondita) saranno limitate una volta elaborata la modifica.",
     "interval_confirm": "Conferma modifica",
+    "interval_credit_warning": "Passerai alla fatturazione {interval} a {price}. Il tempo non utilizzato del piano attuale sarà accreditato sulle prossime fatture.",
     "interval_title": "Conferma cambio di fatturazione",
-    "interval_warning": "Passerai alla fatturazione {interval} a {price}. L'eventuale differenza proporzionale sarà applicata alla prossima fattura: non ti verrà addebitato nulla subito."
+    "interval_warning": "Passerai alla fatturazione {interval} a {price}. Paghi ora il nuovo periodo di fatturazione, meno un credito per il tempo non utilizzato del piano attuale. L'eventuale credito residuo sarà applicato alle prossime fatture."
   },
   "plan": {
     "free": {

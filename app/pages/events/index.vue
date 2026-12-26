@@ -12,7 +12,6 @@
               variant="solid"
               icon="i-ph-plus-bold"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   void openCreateModal()
@@ -30,7 +29,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
@@ -127,6 +126,7 @@
   )
 
   const toast = useToast()
+  const { getUserLocalDate } = useFormat()
   const loading = ref(true)
   const events = ref<any[]>([])
   const isEventFormOpen = ref(false)
@@ -152,7 +152,7 @@
 
   // The next race comes first; past events follow, most recent first.
   function sortUpcomingFirst(items: any[]) {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = getUserLocalDate().toISOString().slice(0, 10)
     const day = (event: any) => String(event.date).slice(0, 10)
     const upcoming = items.filter((event) => eventLastDay(event) >= today)
     const past = items.filter((event) => eventLastDay(event) < today)

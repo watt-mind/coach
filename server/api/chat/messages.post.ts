@@ -81,7 +81,11 @@ export default defineEventHandler(async (event) => {
     messageParts.every(
       (part: any) => part?.type !== 'tool-approval-response' || part.approved !== false
     )
-  if (!isApproval) {
+  // A repeated send of a message that is already being answered costs nothing.
+  const isAccepted =
+    typeof lastMessage?.id === 'string' &&
+    !!(await chatTurnService.findLatestTurnForMessage(lastMessage.id))
+  if (!isApproval && !isAccepted) {
     try {
       await checkQuota(userId, 'chat')
     } catch (error: any) {
@@ -235,10 +239,11 @@ export default defineEventHandler(async (event) => {
       ? await resolveApprovalOriginLineageId(roomId, truncatedMessages)
       : null
 
-    turn = await chatTurnService.createTurn({
+    const { turn: messageTurn, created } = await chatTurnService.createTurnOnce({
       roomId,
       userId,
       userMessageId: triggerMessageId,
+      ...(approvalIdForContinuation ? { approvalId: approvalIdForContinuation } : {}),
       ...(approvalLineageId ? { lineageId: approvalLineageId } : {}),
       request: {
         messages: await chatTurnService.buildStableRequestMessages(roomId, triggerMessageId, 25),
@@ -253,23 +258,30 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    await prisma.chatMessage
-      .updateMany({
-        where: {
-          id: triggerMessageId
-        },
-        data: {
-          turnId: turn.id,
-          metadata: {
-            ...(((persistedMessage?.metadata as any) || {}) ?? {}),
-            turnId: turn.id,
-            turnStatus: turn.status
-          } as any
-        }
-      })
-      .catch(() => null)
+    turn = messageTurn
 
-    await chatTurnService.enqueueTurn(turn.id, userId)
+    if (created) {
+      await prisma.chatMessage
+        .updateMany({
+          where: {
+            id: triggerMessageId
+          },
+          data: {
+            turnId: turn.id,
+            metadata: {
+              ...(((persistedMessage?.metadata as any) || {}) ?? {}),
+              turnId: turn.id,
+              turnStatus: turn.status
+            } as any
+          }
+        })
+        .catch(() => null)
+
+      await chatTurnService.enqueueTurn(turn.id, userId)
+    } else if (approvalIdForContinuation && turn.userMessageId !== triggerMessageId) {
+      // The same approval was sent twice at once. Only the message that started the turn counts.
+      await prisma.chatMessage.deleteMany({ where: { id: triggerMessageId, turnId: null } })
+    }
   }
 
   const stream = createUIMessageStream({

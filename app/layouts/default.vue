@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { useMediaQuery } from '@vueuse/core'
   import { useAppLogout } from '#imports'
   import { getAppNavigation, navPageLocation } from '~/utils/app-navigation'
   import { useCoachingRole } from '~/components/navigation/useCoachingRole'
@@ -102,6 +103,26 @@
 
   const route = useRoute()
 
+  const QUICK_CAPTURE_PAGES = [
+    '/dashboard',
+    '/activities',
+    '/nutrition',
+    '/performance',
+    '/fitness',
+    '/plan'
+  ]
+  const isDesktopXl = useMediaQuery('(min-width: 1280px)')
+  const showQuickCapture = computed(() => {
+    const path = route.path
+    return (
+      isDesktopXl.value &&
+      path !== '/chat' &&
+      QUICK_CAPTURE_PAGES.some((p) => path === p || path.startsWith(p + '/'))
+    )
+  })
+  // Stays afterwards with its conversation; it hides itself on other pages.
+  const hasQuickCaptureShown = useOpenedOnce(showQuickCapture)
+
   const open = ref(false)
 
   // A conversation and a running workout use the bottom of the screen themselves.
@@ -161,7 +182,6 @@
     const searchGroups: any[] = []
 
     // 1. Nutrition Group
-    const { getUserLocalDate } = useFormat()
     const localToday = getUserLocalDate()
     const formatDateKey = (d: Date) => d.toISOString().split('T')[0]
 
@@ -585,18 +605,33 @@
     return searchGroups
   })
 
-  // Smart Item Data Fetching
-  const { data: recentWorkouts } = await useFetch<any, Error, string & {}>('/api/workouts', {
+  // Loaded when the search opens, so that pages don't wait for it
+  const { data: recentWorkouts, execute: loadRecentWorkouts } = useLazyFetch<
+    any,
+    Error,
+    string & {}
+  >('/api/workouts', {
     query: { limit: 3 },
-    key: 'recent-workouts-search'
+    key: 'recent-workouts-search',
+    immediate: false,
+    server: false
   })
 
-  const { data: upcomingWorkouts } = await useFetch<any, Error, string & {}>(
-    '/api/workouts/planned/upcoming',
-    {
-      key: 'upcoming-workouts-search'
-    }
-  )
+  const { data: upcomingWorkouts, execute: loadUpcomingWorkouts } = useLazyFetch<
+    any,
+    Error,
+    string & {}
+  >('/api/workouts/planned/upcoming', {
+    key: 'upcoming-workouts-search',
+    immediate: false,
+    server: false
+  })
+
+  function onSearchOpenChange(isOpen: boolean) {
+    if (!isOpen) return
+    void loadRecentWorkouts()
+    void loadUpcomingWorkouts()
+  }
 </script>
 
 <template>
@@ -692,6 +727,7 @@
       :description="
         navLabel('navigation_search_description', 'Search pages, workouts, and shortcuts')
       "
+      @update:open="onSearchOpenChange"
     />
 
     <!-- tabindex: the target of the skip link. -->
@@ -707,8 +743,8 @@
     />
 
     <ClientOnly>
-      <AiQuickCapture />
-      <DashboardTriggerMonitor v-model="showTriggerMonitor" />
+      <LazyAiQuickCapture v-if="hasQuickCaptureShown" />
+      <LazyDashboardTriggerMonitor v-if="showTriggerMonitor" v-model="showTriggerMonitor" />
       <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>
   </UDashboardGroup>

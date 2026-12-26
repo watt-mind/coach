@@ -16,12 +16,26 @@
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
   import { createLatestRequest } from '~/utils/latest-request'
-  import { areMessageListsEquivalent, shouldHideAssistantBubble } from '~/utils/chat-message-state'
+  import { areMessageListsEquivalent } from '~/utils/chat-message-state'
+  import {
+    applyChatTextDelta,
+    applyChatTurnStatus,
+    hasActiveChatTurn,
+    hasVisibleActiveAnswer,
+    isActiveTurnStatus,
+    isTerminalTurnStatus,
+    mergeLoadedMessages,
+    mergeRealtimeMessage,
+    type ChatTextDelta
+  } from '~/utils/chat-realtime-merge'
   import {
     CHAT_OUTGOING_QUEUE_STORAGE_KEY,
     clearChatOutgoingQueue,
     createChatSendAttemptTracker,
-    dispatchChatOutgoing
+    dispatchChatOutgoing,
+    getChatRetryDelay,
+    isChatQuotaError,
+    isRefusedChatSend
   } from '~/utils/chat-outgoing-queue'
 
   const { serverError, errorText, serverText } = useServerMessage()
@@ -55,7 +69,6 @@
   const loadingRooms = ref(true)
   const chatSidebarRef = ref<{ open: () => void; close: () => void } | null>(null)
   const input = ref('')
-  const pendingComposerDraft = ref('')
   const quotaSystemNotices = ref<any[]>([])
   const chatInputRef = ref<any>(null)
   const toast = useToast()
@@ -63,12 +76,15 @@
   const editingContent = ref('')
   const savingEditedMessage = ref(false)
   const chatViewportHeight = ref('100dvh')
+  // The on-screen keyboard covers the "Viewing as" bar, so the chat needs no room for it then.
+  const keyboardOpen = ref(false)
   let visualViewportListener: (() => void) | null = null
   let previousDocumentOverflow = ''
   let previousBodyOverflow = ''
   let turnPollingTimer: ReturnType<typeof setInterval> | null = null
   let turnPollingGraceUntil = 0
   let chatWs: WebSocket | null = null
+  let hasConnectedChatWsOnce = false
   let chatWsReconnectTimer: ReturnType<typeof setTimeout> | null = null
   let chatWsPingTimer: ReturnType<typeof setInterval> | null = null
   const slowTurnNoticeIds = new Set<string>()
@@ -81,6 +97,9 @@
   const isRealtimeConnected = ref(false)
   const lastChatRealtimeEventAt = ref(0)
   const awaitingTurnStart = ref(false)
+  let awaitingTurnSince = 0
+  // Messages on their way to the server: a reload that started earlier doesn't have them yet.
+  const unsavedMessageRooms = new Map<string, string>()
   type QueuedAttachment = {
     url: string
     mediaType: string
@@ -93,6 +112,7 @@
     attachments: QueuedAttachment[]
     createdAt: Date
     failed?: boolean
+    attempts?: number
   }
   type ChatRoomStateSnapshot = {
     latestMessageId: string | null
@@ -153,8 +173,8 @@
   const queueDispatchInFlightByRoom = ref<Record<string, boolean>>({})
   const roomStateSignaturesByRoom = ref<Record<string, string>>({})
 
-  // Fetch session
-  const { data: session } = await useFetch('/api/auth/session')
+  // Reuse auth state instead of firing a redundant /api/auth/session request
+  const { data: session } = useAuth()
 
   const { refresh: refreshRuns } = useUserRuns()
   const { showQuotaPaywall, getOperationQuota } = useQuotaPaywall()
@@ -163,10 +183,6 @@
   async function handleChatQuotaExceeded() {
     const quota = await getOperationQuota('chat')
     const resetLabel = quota?.resetsAt ? formatRelative(quota.resetsAt) : t.value('quota_soon')
-
-    if (pendingComposerDraft.value) {
-      input.value = pendingComposerDraft.value
-    }
 
     const roomId = currentRoomId.value
     if (roomId) {
@@ -214,12 +230,17 @@
       api: '/api/chat/messages',
       body: () => ({
         roomId: currentRoomId.value
+      }),
+      // The server has the history, so only the new message is sent.
+      prepareSendMessagesRequest: ({ body, messages }) => ({
+        body: { ...body, messages: messages.slice(-1) }
       })
     }),
-    onFinish: async () => {
+    onFinish: async ({ isError }) => {
+      // The sender deals with errors. Going on here would send a refused message again and again.
+      if (isError) return
       const finishedRoomId = outgoingSendAttempts.roomId || currentRoomId.value
       if (!chatPageActive || finishedRoomId !== currentRoomId.value) return
-      pendingComposerDraft.value = ''
       refreshRuns()
       if (currentRoomId.value) {
         await loadMessages(currentRoomId.value, { silent: true })
@@ -238,10 +259,7 @@
       trackChatError(error.message || 'unknown')
 
       // Handle Quota Exceeded (429)
-      if (
-        error.message?.includes('429') ||
-        error.message?.toLowerCase().includes('quota exceeded')
-      ) {
+      if (isChatQuotaError(error)) {
         if (errorRoomId === currentRoomId.value) void handleChatQuotaExceeded()
         return
       }
@@ -301,26 +319,6 @@
     }
   }
   const chatStatus = computed(() => chat.status)
-  const activeTurnStatuses = ['RECEIVED', 'QUEUED', 'RUNNING', 'STREAMING', 'WAITING_FOR_TOOLS']
-  const terminalTurnStatuses = ['COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED']
-  const getLatestAssistantMessage = (
-    messages: any[],
-    options: {
-      includeHidden?: boolean
-    } = {}
-  ) =>
-    [...messages]
-      .reverse()
-      .find(
-        (message) =>
-          message?.role === 'assistant' &&
-          !message?.metadata?.syntheticTyping &&
-          (options.includeHidden !== false || !shouldHideAssistantBubble(message))
-      )
-  const hasActiveTurn = (messages: any[]) =>
-    activeTurnStatuses.includes(
-      getLatestAssistantMessage(messages, { includeHidden: true })?.metadata?.turnStatus
-    )
   const getQueuedOutgoingMessages = (roomId: string) =>
     roomId ? queuedOutgoingByRoom.value[roomId] || [] : []
   const queuedOutgoingMessages = computed(() => getQueuedOutgoingMessages(currentRoomId.value))
@@ -359,7 +357,7 @@
     )[0]
     const activeAssistantTurn = [...messages]
       .reverse()
-      .find((message) => activeTurnStatuses.includes(String(message?.metadata?.turnStatus || '')))
+      .find((message) => isActiveTurnStatus(message?.metadata?.turnStatus))
 
     return {
       latestMessageId: latestUpdatedMessage?.id || null,
@@ -418,6 +416,11 @@
     clearTimeout(timer)
     queueReconcileTimersByRoom[roomId] = undefined
   }
+  let failedRetryTimer: ReturnType<typeof setTimeout> | undefined
+  const clearFailedRetryTimer = () => {
+    clearTimeout(failedRetryTimer)
+    failedRetryTimer = undefined
+  }
   const clearTerminalSyncTimer = (roomId: string) => {
     const timer = terminalSyncTimersByRoom[roomId]
     if (!timer) return
@@ -461,7 +464,7 @@
       const latestAssistantTimestampMs = getLatestAssistantTurnTimestamp()
       const hasFreshAssistantMessage = latestAssistantTimestampMs > approvalSubmittedAtMs
       const turnStillActive =
-        awaitingTurnStart.value || hasActiveTurn((chat.messages as any[]) || [])
+        awaitingTurnStart.value || hasActiveChatTurn((chat.messages as any[]) || [])
 
       if (hasFreshAssistantMessage && !turnStillActive) {
         clearApprovalSyncTimer(roomId)
@@ -497,35 +500,85 @@
     attachments: QueuedAttachment[]
   }) => {
     const parts = buildMessageParts(message.text, message.attachments)
-    await outgoingSendAttempts.send(message.roomId, () =>
-      (chat as any).sendMessage(
-        parts.length > 0
-          ? {
-              // Reusing the same client-generated id across attempts lets the server
-              // recognize a retry of an already-persisted message (see
-              // server/api/chat/messages.post.ts) instead of creating a duplicate.
-              id: message.id,
-              role: 'user',
-              parts
-            }
-          : {
-              text: message.text
-            },
-        { body: { roomId: message.roomId } }
+    unsavedMessageRooms.set(message.id, message.roomId)
+    await outgoingSendAttempts
+      .send(message.roomId, () =>
+        (chat as any).sendMessage(
+          parts.length > 0
+            ? {
+                // Reusing the same client-generated id across attempts lets the server
+                // recognize a retry of an already-persisted message (see
+                // server/api/chat/messages.post.ts) instead of creating a duplicate.
+                id: message.id,
+                role: 'user',
+                parts,
+                // The list is sorted by date, so a message without one jumps to the top.
+                createdAt: new Date()
+              }
+            : {
+                text: message.text
+              },
+          { body: { roomId: message.roomId } }
+        )
       )
-    )
+      .catch((error) => {
+        // A reload has the message already, so only the reply to the request was lost.
+        if (!unsavedMessageRooms.delete(message.id)) return
+        // The SDK keeps a message that failed, and would add it again with the next attempt.
+        removeChatMessage(message.id)
+        throw error
+      })
+      // The composer is disabled for as long as the SDK holds an error.
+      .finally(() => chat.clearError())
     if (message.roomId === currentRoomId.value) {
-      awaitingTurnStart.value = true
-      restartTurnPolling({ forceForMs: 15000 })
+      expectTurnStart()
+    } else {
+      removeChatMessage(message.id)
+      unsavedMessageRooms.delete(message.id)
     }
   }
-  const processQueuedMessagesForRoom = async (roomId: string) => {
+  const removeChatMessage = (id: string) => {
+    chat.messages = (chat.messages as any[]).filter((message) => message.id !== id) as any
+  }
+  const expectTurnStart = () => {
+    // The answer can be faster than the reply to the request that asked for it.
+    awaitingTurnStart.value = (chat.messages as any[]).some(
+      (message) => unsavedMessageRooms.get(message.id) === currentRoomId.value
+    )
+    awaitingTurnSince = Date.now()
+    restartTurnPolling({ forceForMs: 15000 })
+  }
+  const returnToComposer = (message: QueuedOutgoingMessage) => {
+    chatInputRef.value?.restoreAttachments(message.attachments)
+    input.value = [message.text, input.value].filter((text) => text.trim()).join('\n\n')
+  }
+  // In another room the message stays queued, and returns to the composer once that room is open.
+  const isReturnedToComposer = (message: QueuedOutgoingMessage, error: any) =>
+    isRefusedChatSend(error) && message.roomId === currentRoomId.value
+  const isTurnInProgress = () =>
+    awaitingTurnStart.value || hasActiveChatTurn(chat.messages as any[])
+  const scheduleFailedRetry = (roomId: string) => {
+    if (roomId !== currentRoomId.value) return
+    const [failedMessage] = getQueuedOutgoingMessages(roomId)
+    const delayMs = failedMessage?.failed ? getChatRetryDelay(failedMessage) : null
+    if (delayMs === null) return
+    clearFailedRetryTimer()
+    failedRetryTimer = setTimeout(() => {
+      if (isTurnInProgress()) return scheduleFailedRetry(roomId)
+      void processQueuedMessagesForRoom(roomId, { retryFailed: true })
+    }, delayMs)
+  }
+  const processQueuedMessagesForRoom = async (
+    roomId: string,
+    options: { retryFailed?: boolean } = {}
+  ) => {
     if (!roomId || roomId !== currentRoomId.value) return
     if (queueDispatchInFlightByRoom.value[roomId]) return
-    if (awaitingTurnStart.value || hasActiveTurn(chat.messages as any[])) return
+    if (isTurnInProgress()) return
 
     const nextQueuedMessage = getQueuedOutgoingMessages(roomId)[0]
-    if (!nextQueuedMessage) return
+    if (!nextQueuedMessage || (nextQueuedMessage.failed && !options.retryFailed)) return
+    clearFailedRetryTimer()
 
     if (nextQueuedMessage.failed) {
       setQueuedOutgoingMessages(
@@ -549,11 +602,15 @@
           text: nextQueuedMessage.text,
           attachments: nextQueuedMessage.attachments
         }),
+      isRefused: (error) => isReturnedToComposer(nextQueuedMessage, error),
       sent: () => {
         scheduleQueueReconcile(roomId)
       },
       failed: (error) => {
         if (roomId === currentRoomId.value) awaitingTurnStart.value = false
+        if (isReturnedToComposer(nextQueuedMessage, error)) returnToComposer(nextQueuedMessage)
+        else scheduleFailedRetry(roomId)
+        if (isChatQuotaError(error)) return
         toast.add({
           title: t.value('toast_send_failed'),
           description: errorText(error) || t.value('toast_send_queued_failed'),
@@ -564,9 +621,17 @@
         setQueueDispatchInFlight(roomId, false)
       }
     })
+    // After a refused message the next one still has to go out.
+    void processQueuedMessagesForRoom(roomId)
   }
   const chatMessages = computed(() => {
+    // While a queued message is being sent, the chat has it too.
+    const queuedIds = new Set(queuedOutgoingMessages.value.map((message) => message.id))
     const sanitizedMessages = (chat.messages as any[])
+      .filter((message) => {
+        const unsavedRoom = unsavedMessageRooms.get(message.id)
+        return !queuedIds.has(message.id) && (!unsavedRoom || unsavedRoom === currentRoomId.value)
+      })
       .map((message) => sanitizeDisplayMessage(message))
       .filter(Boolean) as any[]
     const queuedMessages = queuedOutgoingMessages.value.map((message) => ({
@@ -588,12 +653,9 @@
       (left, right) =>
         new Date(left.createdAt || 0).getTime() - new Date(right.createdAt || 0).getTime()
     )
-    const hasVisibleActiveAssistant = activeTurnStatuses.includes(
-      getLatestAssistantMessage(combinedMessages, { includeHidden: false })?.metadata?.turnStatus
-    )
     const needsTypingPlaceholder =
       awaitingTurnStart.value ||
-      (hasActiveTurn(chat.messages as any[]) && !hasVisibleActiveAssistant)
+      (hasActiveChatTurn(chat.messages as any[]) && !hasVisibleActiveAnswer(chat.messages as any[]))
 
     if (!needsTypingPlaceholder) {
       return combinedMessages
@@ -657,165 +719,22 @@
       metadata: msg.metadata
     }
   }
-  const applyAssistantTextDelta = (event: {
-    roomId: string
-    turnId: string
-    messageId: string
-    textDelta: string
-    status?: string
-  }) => {
+  const applyAssistantTextDelta = (event: ChatTextDelta & { roomId: string }) => {
     if (!chatPageActive || !event.textDelta || event.roomId !== currentRoomId.value) return
+    const nextMessages = applyChatTextDelta(chat.messages as any[], event)
+    if (nextMessages === chat.messages) return
     awaitingTurnStart.value = false
-
-    const existingMessages = [...(chat.messages as any[])]
-    const existingIndex = existingMessages.findIndex((entry) => entry?.id === event.messageId)
-
-    if (existingIndex >= 0) {
-      const existingMessage = existingMessages[existingIndex]
-      const existingParts = Array.isArray(existingMessage?.parts) ? existingMessage.parts : []
-      const nonTextParts = existingParts.filter((part: any) => part?.type !== 'text')
-      const nextText = `${typeof existingMessage?.content === 'string' ? existingMessage.content : ''}${event.textDelta}`
-      const nextMessages = [...existingMessages]
-      nextMessages[existingIndex] = {
-        ...existingMessage,
-        content: nextText,
-        parts: [
-          ...nonTextParts,
-          {
-            type: 'text',
-            text: nextText
-          }
-        ],
-        metadata: {
-          ...(existingMessage?.metadata || {}),
-          turnId: event.turnId,
-          turnStatus: event.status || 'STREAMING'
-        }
-      }
-      chat.messages = nextMessages as any
-      return
-    }
-
-    chat.messages = [
-      ...existingMessages,
-      {
-        id: event.messageId,
-        role: 'assistant',
-        content: event.textDelta,
-        parts: [{ type: 'text', text: event.textDelta }],
-        createdAt: new Date(),
-        metadata: {
-          turnId: event.turnId,
-          turnStatus: event.status || 'STREAMING',
-          isDraft: true,
-          isRealtimeDraft: true
-        }
-      }
-    ] as any
-  }
-  const mergeRealtimeMessage = (existingMessage: any, incomingMessage: any) => {
-    const existingStatus = existingMessage?.metadata?.turnStatus
-    const incomingStatus = incomingMessage?.metadata?.turnStatus
-    const existingParts = Array.isArray(existingMessage?.parts) ? existingMessage.parts : []
-    const incomingParts = Array.isArray(incomingMessage?.parts) ? incomingMessage.parts : []
-    const existingNonTextParts = existingParts.filter((part: any) => part?.type !== 'text')
-    const incomingHasNonTextParts = incomingParts.some((part: any) => part?.type !== 'text')
-
-    if (!incomingHasNonTextParts && existingNonTextParts.length > 0) {
-      const incomingTextPart = incomingParts.find((part: any) => part?.type === 'text')
-      incomingMessage = {
-        ...incomingMessage,
-        parts: [
-          ...existingNonTextParts,
-          ...(incomingTextPart
-            ? [incomingTextPart]
-            : typeof incomingMessage?.content === 'string'
-              ? [{ type: 'text', text: incomingMessage.content }]
-              : [])
-        ],
-        metadata: {
-          ...(existingMessage?.metadata || {}),
-          ...(incomingMessage?.metadata || {}),
-          toolCalls:
-            incomingMessage?.metadata?.toolCalls || existingMessage?.metadata?.toolCalls || [],
-          toolResults:
-            incomingMessage?.metadata?.toolResults || existingMessage?.metadata?.toolResults || []
-        }
-      }
-    }
-
-    if (
-      terminalTurnStatuses.includes(existingStatus) &&
-      activeTurnStatuses.includes(incomingStatus)
-    ) {
-      return {
-        ...incomingMessage,
-        content:
-          typeof existingMessage?.content === 'string' && existingMessage.content.trim()
-            ? existingMessage.content
-            : incomingMessage.content,
-        parts:
-          Array.isArray(existingMessage?.parts) && existingMessage.parts.length > 0
-            ? existingMessage.parts
-            : incomingMessage.parts,
-        metadata: {
-          ...(incomingMessage?.metadata || {}),
-          ...(existingMessage?.metadata || {}),
-          turnStatus: existingStatus
-        }
-      }
-    }
-
-    const existingText =
-      typeof existingMessage?.content === 'string' ? existingMessage.content.trim() : ''
-    const incomingText =
-      typeof incomingMessage?.content === 'string' ? incomingMessage.content.trim() : ''
-    const existingIsStreaming =
-      activeTurnStatuses.includes(String(existingStatus || '')) ||
-      existingMessage?.metadata?.isRealtimeDraft
-    if (
-      existingIsStreaming &&
-      existingText.length > incomingText.length &&
-      incomingMessage?.role === 'assistant'
-    ) {
-      const existingTextPart = existingParts.find((part: any) => part?.type === 'text')
-      return {
-        ...incomingMessage,
-        content: existingMessage.content,
-        parts: [
-          ...existingNonTextParts,
-          existingTextPart || { type: 'text', text: existingMessage.content }
-        ],
-        metadata: {
-          ...(incomingMessage?.metadata || {}),
-          ...(existingMessage?.metadata || {}),
-          turnStatus: existingStatus || incomingStatus
-        }
-      }
-    }
-
-    return incomingMessage
-  }
-  const mergeLoadedMessages = (existingMessages: any[], loadedMessages: any[]) => {
-    const existingById = new Map(existingMessages.map((message) => [message?.id, message]))
-
-    return loadedMessages.map((loadedMessage) => {
-      const existingMessage = existingById.get(loadedMessage?.id)
-      if (!existingMessage) return loadedMessage
-      return mergeRealtimeMessage(existingMessage, loadedMessage)
-    })
+    chat.messages = nextMessages as any
   }
   const upsertChatMessage = (message: any) => {
     if (!chatPageActive) return
     const transformedMessage = transformStoredMessage(message)
-    if (
-      transformedMessage?.role === 'assistant' ||
-      activeTurnStatuses.includes(transformedMessage?.metadata?.turnStatus)
-    ) {
-      awaitingTurnStart.value = false
-    }
     const existingMessages = [...(chat.messages as any[])]
     const existingIndex = existingMessages.findIndex((entry) => entry?.id === transformedMessage.id)
+    // A late event of the previous answer says nothing about the one that was just asked for.
+    if (!isTerminalTurnStatus(existingMessages[existingIndex]?.metadata?.turnStatus)) {
+      awaitingTurnStart.value = false
+    }
 
     if (existingIndex >= 0) {
       const nextMessages = [...existingMessages]
@@ -828,7 +747,7 @@
       }
       if (
         transformedMessage?.role === 'assistant' &&
-        terminalTurnStatuses.includes(transformedMessage?.metadata?.turnStatus)
+        isTerminalTurnStatus(transformedMessage?.metadata?.turnStatus)
       ) {
         scheduleTerminalMessageSync(currentRoomId.value)
         clearQueueReconcileTimer(currentRoomId.value)
@@ -845,7 +764,7 @@
 
     if (
       transformedMessage?.role === 'assistant' &&
-      terminalTurnStatuses.includes(transformedMessage?.metadata?.turnStatus)
+      isTerminalTurnStatus(transformedMessage?.metadata?.turnStatus)
     ) {
       scheduleTerminalMessageSync(currentRoomId.value)
       clearQueueReconcileTimer(currentRoomId.value)
@@ -853,12 +772,8 @@
     }
   }
   const uiChatStatus = computed(() =>
-    hasActiveTurn(chat.messages as any[]) || awaitingTurnStart.value ? 'streaming' : 'ready'
+    hasActiveChatTurn(chat.messages as any[]) || awaitingTurnStart.value ? 'streaming' : 'ready'
   )
-  const composerStatus = computed(() => {
-    if (queuedMessageCount.value > 0) return 'submitted'
-    return uiChatStatus.value
-  })
 
   // Form submission handler
   const onSubmit = async (
@@ -897,6 +812,9 @@
       trackChatSessionStart(currentRoomId.value)
     }
 
+    // From here on the message field belongs to the next message.
+    if (input.value === submittedText) input.value = ''
+
     const outgoingMessage: QueuedOutgoingMessage = {
       id: crypto.randomUUID(),
       roomId: currentRoomId.value,
@@ -905,17 +823,18 @@
       createdAt: new Date()
     }
 
-    pendingComposerDraft.value = submittedText
-
     if (
       awaitingTurnStart.value ||
-      hasActiveTurn(chat.messages as any[]) ||
+      hasActiveChatTurn(chat.messages as any[]) ||
       queuedMessageCount.value
     ) {
       enqueueOutgoingMessage(outgoingMessage)
-      input.value = ''
+      void processQueuedMessagesForRoom(outgoingMessage.roomId, { retryFailed: true })
     } else {
       awaitingTurnStart.value = true
+      awaitingTurnSince = Date.now()
+      // Messages typed meanwhile must not overtake this one when it fails.
+      setQueueDispatchInFlight(outgoingMessage.roomId, true)
       await dispatchChatOutgoing(outgoingMessage, {
         queued: false,
         getQueued: getQueuedOutgoingMessages,
@@ -927,9 +846,8 @@
             text: submittedText,
             attachments
           }),
-        sent: () => {
-          if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
-        },
+        isRefused: (error) => isReturnedToComposer(outgoingMessage, error),
+        sent: () => {},
         failed: (error) => {
           // The direct-send path bypassed the durable outgoing queue entirely, so a
           // transient failure here used to just restore the composer text and leave
@@ -939,14 +857,20 @@
           // (rather than generating a new one) means a retry can't duplicate a
           // message that actually landed server-side before the client saw the error.
           if (outgoingMessage.roomId === currentRoomId.value) awaitingTurnStart.value = false
-          if (outgoingMessage.roomId === currentRoomId.value) input.value = ''
+          if (isReturnedToComposer(outgoingMessage, error)) returnToComposer(outgoingMessage)
+          else scheduleFailedRetry(outgoingMessage.roomId)
+          if (isChatQuotaError(error)) return
           toast.add({
             title: t.value('toast_send_failed'),
             description: errorText(error) || t.value('toast_send_failed_desc'),
             color: 'error'
           })
+        },
+        settled: () => {
+          setQueueDispatchInFlight(outgoingMessage.roomId, false)
         }
       })
+      void processQueuedMessagesForRoom(outgoingMessage.roomId)
     }
   }
 
@@ -979,18 +903,20 @@
       createdAt: new Date()
     }
     try {
+      unsavedMessageRooms.set(approvalToolMsg.id, approvalRoomId)
       await outgoingSendAttempts.send(approvalRoomId, () => {
         chat.messages = [...(chat.messages as any[]), approvalToolMsg] as any
         return (chat as any).sendMessage(undefined, { body: { roomId: approvalRoomId } })
       })
       if (approvalRoomId !== currentRoomId.value) return
-      awaitingTurnStart.value = true
-      restartTurnPolling({ forceForMs: 15000 })
+      expectTurnStart()
       if (currentRoomId.value) {
         startApprovalSync(currentRoomId.value, approvalToolMsg.createdAt.getTime())
       }
     } catch (error: any) {
       pendingApprovalSubmissions.delete(approval.approvalId)
+      unsavedMessageRooms.delete(approvalToolMsg.id)
+      chat.clearError()
       chat.messages = (chat.messages as any[]).filter(
         (message) => message.id !== approvalToolMsg.id
       ) as any
@@ -1064,7 +990,6 @@
       await loadMessages(currentRoomId.value)
 
       if (response?.regenerateFromEdit) {
-        awaitingTurnStart.value = true
         restartTurnPolling({ forceForMs: 15000 })
       }
 
@@ -1098,6 +1023,7 @@
       const updateViewportHeight = () => {
         const viewportHeight = window.visualViewport?.height || window.innerHeight
         chatViewportHeight.value = `${Math.round(viewportHeight)}px`
+        keyboardOpen.value = window.innerHeight - viewportHeight > 120
       }
 
       updateViewportHeight()
@@ -1131,6 +1057,7 @@
 
     stopTurnPolling()
     cleanupChatWebSocket()
+    clearFailedRetryTimer()
     Object.keys(queueReconcileTimersByRoom).forEach((roomId) => clearQueueReconcileTimer(roomId))
     Object.keys(approvalSyncTimersByRoom).forEach((roomId) => clearApprovalSyncTimer(roomId))
     Object.keys(terminalSyncTimersByRoom).forEach((roomId) => clearTerminalSyncTimer(roomId))
@@ -1186,11 +1113,17 @@
         const data = JSON.parse(event.data)
         if (data.type === 'authenticated') {
           isRealtimeConnected.value = true
-          // Don't stop polling here — loadMessages will call restartTurnPolling()
-          // which correctly decides based on actual state after the fetch.
-          // Stopping eagerly risks missing a turn that completed during the gap.
+          const isReconnect = hasConnectedChatWsOnce
+          hasConnectedChatWsOnce = true
+          const needsResync =
+            isReconnect || awaitingTurnStart.value || hasActiveChatTurn(chat.messages as any[])
+          // Skip the redundant message reload right after initial mount (loadChat() just ran),
+          // while always resyncing after a reconnect or if a turn is already active.
           if (currentRoomId.value) {
-            void loadMessages(currentRoomId.value, { silent: true })
+            if (needsResync) {
+              void loadMessages(currentRoomId.value, { silent: true })
+            }
+            void processQueuedMessagesForRoom(currentRoomId.value, { retryFailed: true })
           }
           return
         }
@@ -1241,8 +1174,14 @@
             return
           }
 
-          if (terminalTurnStatuses.includes(String(data.status || ''))) {
+          if (isTerminalTurnStatus(data.status)) {
             awaitingTurnStart.value = false
+            chat.messages = applyChatTurnStatus(
+              chat.messages as any[],
+              data.turnId,
+              data.status,
+              data.failureReason
+            ) as any
             if (data.quotaExceeded) {
               void handleChatQuotaExceeded()
             }
@@ -1263,7 +1202,7 @@
         chatWsPingTimer = null
       }
 
-      if (hasActiveTurn(chat.messages as any[]) || awaitingTurnStart.value) {
+      if (hasActiveChatTurn(chat.messages as any[]) || awaitingTurnStart.value) {
         restartTurnPolling({ forceForMs: 15000 })
       }
 
@@ -1300,7 +1239,7 @@
     }
 
     stopTurnPolling()
-    const activeTurn = hasActiveTurn(chat.messages as any[])
+    const activeTurn = hasActiveChatTurn(chat.messages as any[])
     const hasAssistantMessage = (chat.messages as any[]).some(
       (message) => message?.role === 'assistant'
     )
@@ -1319,7 +1258,13 @@
         return
       }
 
-      const hadActiveTurnAtPollStart = hasActiveTurn(chat.messages as any[])
+      if (isRealtimeConnected.value && Date.now() - lastChatRealtimeEventAt.value < 5000) return
+      if (awaitingTurnStart.value && Date.now() - awaitingTurnSince > 20000) {
+        awaitingTurnStart.value = false
+        await loadMessages(currentRoomId.value, { silent: true })
+      }
+
+      const hadActiveTurnAtPollStart = hasActiveChatTurn(chat.messages as any[])
       let nextHasActiveTurn = hadActiveTurnAtPollStart
       let nextHasAssistantMessage = (chat.messages as any[]).some(
         (message) => message?.role === 'assistant'
@@ -1330,14 +1275,14 @@
         const roomState = await fetchRoomState(currentRoomId.value)
         const nextSignature = serializePollableRoomState(roomState)
 
-        nextHasActiveTurn = activeTurnStatuses.includes(String(roomState.activeTurnStatus || ''))
+        nextHasActiveTurn = isActiveTurnStatus(roomState.activeTurnStatus)
         nextHasAssistantMessage = roomState.hasAssistantMessage
 
         if (nextSignature !== getPollableRoomStateSignature(currentRoomId.value)) {
           setRoomStateSignature(currentRoomId.value, serializeRoomState(roomState))
           await loadMessages(currentRoomId.value, { silent: true })
           didReloadMessages = true
-          nextHasActiveTurn = hasActiveTurn(chat.messages as any[])
+          nextHasActiveTurn = hasActiveChatTurn(chat.messages as any[])
           nextHasAssistantMessage = (chat.messages as any[]).some(
             (message) => message?.role === 'assistant'
           )
@@ -1346,7 +1291,7 @@
           // the final assistant upsert or approval parts were missed by realtime delivery.
           await loadMessages(currentRoomId.value, { silent: true })
           didReloadMessages = true
-          nextHasActiveTurn = hasActiveTurn(chat.messages as any[])
+          nextHasActiveTurn = hasActiveChatTurn(chat.messages as any[])
           nextHasAssistantMessage = (chat.messages as any[]).some(
             (message) => message?.role === 'assistant'
           )
@@ -1413,7 +1358,11 @@
         ...transformStoredMessage(msg),
         updatedAt: msg.updatedAt || msg.metadata?.updatedAt || null
       }))
-      const mergedMessages = mergeLoadedMessages(chat.messages as any[], transformedMessages)
+      const mergedMessages = mergeLoadedMessages(
+        chat.messages as any[],
+        transformedMessages,
+        (message) => unsavedMessageRooms.get(message.id) === roomId
+      )
 
       // Avoid replacing the entire message list when nothing material changed,
       // because that retriggers internal scroll behavior in the chat UI.
@@ -1421,24 +1370,38 @@
         chat.messages = mergedMessages as any
       }
       setRoomStateSignature(roomId, serializeRoomState(buildRoomStateFromMessages(mergedMessages)))
-      if (
-        transformedMessages.some(
-          (message: any) =>
-            message?.role === 'assistant' ||
-            activeTurnStatuses.includes(message?.metadata?.turnStatus)
+      // The question arrives together with the status of its turn, which takes over from here.
+      for (const message of transformedMessages) {
+        if (message.metadata?.turnId && unsavedMessageRooms.delete(message.id)) {
+          awaitingTurnStart.value = false
+        }
+      }
+      // A message can be saved although the reply to its request was lost.
+      // Without a turn it still needs the next attempt, which starts one.
+      const savedIds = new Set(
+        transformedMessages
+          .filter((message) => message.metadata?.turnId)
+          .map((message) => message.id)
+      )
+      const queuedMessages = getQueuedOutgoingMessages(roomId)
+      if (queuedMessages.some((message) => savedIds.has(message.id))) {
+        setQueuedOutgoingMessages(
+          roomId,
+          queuedMessages.filter((message) => !savedIds.has(message.id))
         )
-      ) {
-        awaitingTurnStart.value = false
       }
       restartTurnPolling()
       void processQueuedMessagesForRoom(roomId)
       messagesLoadError.value = null
     } catch (err: any) {
       console.error('Failed to load messages:', err)
-      messagesLoadError.value = errorText(err) || t.value('error_load_messages')
+      // The failure of a room that was left, or of a refresh behind a shown chat, hides nothing.
+      if (roomId === currentRoomId.value && (!silent || chat.messages.length === 0)) {
+        messagesLoadError.value = errorText(err) || t.value('error_load_messages')
+      }
     } finally {
       loadMessagesInFlight[roomId] = false
-      if (!silent) {
+      if (roomId === currentRoomId.value) {
         loadingMessages.value = false
       }
       // If a refresh was requested while we were loading, run one more time
@@ -1490,10 +1453,10 @@
       let text = initialMessage || ''
       if (workoutId) {
         text = isPlanned
-          ? `I'd like to discuss my upcoming planned workout (ID: ${workoutId}). What should I focus on?`
-          : `Please analyze my completed workout with ID ${workoutId}. How did I perform?`
+          ? t.value('prefill_planned_workout', { id: workoutId })
+          : t.value('prefill_completed_workout', { id: workoutId })
       } else if (recommendationId) {
-        text = `Can you explain this recommendation (ID: ${recommendationId}) in more detail?`
+        text = t.value('prefill_recommendation', { id: recommendationId })
       }
 
       if (text) {
@@ -1524,13 +1487,26 @@
     }
   }
 
-  async function selectRoom(roomId: string) {
+  async function selectRoom(roomId: string, options?: { skipLoad?: boolean }) {
     if (currentRoomId.value && currentRoomId.value !== roomId) {
       clearApprovalSyncTimer(currentRoomId.value)
     }
+    if (roomId !== currentRoomId.value) {
+      chat.messages = []
+      messagesLoadError.value = null
+      clearFailedRetryTimer()
+    }
     currentRoomId.value = roomId
     awaitingTurnStart.value = false
-    await loadMessages(roomId)
+    if (options?.skipLoad) {
+      loadingMessages.value = false
+      messagesLoadError.value = null
+      setRoomStateSignature(roomId, serializeRoomState(buildRoomStateFromMessages([])))
+      stopTurnPolling()
+    } else {
+      await loadMessages(roomId)
+    }
+    void processQueuedMessagesForRoom(roomId, { retryFailed: true })
     chatSidebarRef.value?.close()
     // Focus input after room selection
     nextTick(() => {
@@ -1561,10 +1537,15 @@
       // Track session start
       trackChatSessionStart(newRoom.roomId)
 
-      // Switch to new room
-      await selectRoom(newRoom.roomId)
+      // Switch to new room without fetching messages (a freshly created room is empty)
+      await selectRoom(newRoom.roomId, { skipLoad: true })
     } catch (err: any) {
       console.error('Failed to create new chat:', err)
+      useToast().add({
+        title: t.value('toast_new_chat_failed'),
+        description: errorText(err) || t.value('toast_new_chat_failed_desc'),
+        color: 'error'
+      })
     }
   }
 
@@ -2206,13 +2187,25 @@
     { flush: 'post' }
   )
 
+  /** The turn whose resume or retry request is still running. */
+  const restartingTurnId = ref<string | null>(null)
+
   async function resumeTurn(turnId: string) {
-    if (!turnId) return
+    if (!turnId || restartingTurnId.value) return
+    restartingTurnId.value = turnId
 
     try {
       await $fetch<any, string & {}>(`/api/chat/turns/${turnId}/resume`, {
         method: 'POST'
       })
+      // The answer starts again, so the finished copy must not win over the new one.
+      chat.messages = applyChatTurnStatus(
+        (chat.messages as any[]).filter(
+          (message) => message.role !== 'assistant' || message.metadata?.turnId !== turnId
+        ),
+        turnId,
+        'QUEUED'
+      ) as any
       if (currentRoomId.value) {
         await loadMessages(currentRoomId.value)
       }
@@ -2227,11 +2220,14 @@
         description: serverError(error) || t.value('toast_resume_failed_desc'),
         color: 'error'
       })
+    } finally {
+      restartingTurnId.value = null
     }
   }
 
   async function retryTurn(turnId: string) {
-    if (!turnId) return
+    if (!turnId || restartingTurnId.value) return
+    restartingTurnId.value = turnId
 
     try {
       await $fetch<any, string & {}>(`/api/chat/turns/${turnId}/retry`, {
@@ -2251,6 +2247,8 @@
         description: serverError(error) || t.value('toast_retry_failed_desc'),
         color: 'error'
       })
+    } finally {
+      restartingTurnId.value = null
     }
   }
 </script>
@@ -2259,7 +2257,11 @@
   <UDashboardPanel
     id="chat"
     class="overflow-hidden"
-    :style="{ height: chatViewportHeight }"
+    :style="{
+      height: keyboardOpen
+        ? chatViewportHeight
+        : `calc(${chatViewportHeight} - var(--view-as-bar, 0px))`
+    }"
     :ui="{ body: 'p-0 min-h-0 overflow-hidden' }"
   >
     <template #header>
@@ -2300,7 +2302,6 @@
                 icon="i-ph-chat-circle-dots-bold"
                 :aria-label="t('nav_new_chat')"
                 size="sm"
-                class="font-semibold"
                 @click="
                   () => {
                     void createNewChat()
@@ -2383,6 +2384,7 @@
             :editing-message-id="editingMessage?.id || null"
             :editing-content="editingContent"
             :saving-edited-message="savingEditedMessage"
+            :restarting-turn-id="restartingTurnId"
             @tool-approval="onToolApproval"
             @edit-message="openEditMessageInline"
             @update:editing-content="editingContent = $event"
@@ -2400,7 +2402,6 @@
           <ChatInput
             ref="chatInputRef"
             v-model="input"
-            :status="composerStatus"
             :error="chat.error"
             :disabled="isCurrentRoomReadOnly"
             :queued-count="queuedMessageCount"
@@ -2457,7 +2458,7 @@
               :aria-label="t('memory_search')"
               icon="i-ph-magnifying-glass-bold"
               :placeholder="t('memory_search')"
-              class="min-w-0 flex-1 [&_input]:text-base"
+              class="min-w-0 flex-1 max-sm:basis-full [&_input]:text-base"
             />
             <UButton
               color="neutral"
@@ -2572,7 +2573,7 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto">
             <div class="p-4 sm:p-6">
-              <div class="rounded-xl border border-default bg-default p-5">
+              <div>
                 <template v-if="editingMemory">
                   <div class="mb-4 flex items-center justify-between gap-3">
                     <div>
@@ -2660,9 +2661,7 @@
                           </UBadge>
                         </div>
                       </div>
-                      <div
-                        class="flex items-center gap-1.5 rounded-full border border-default bg-default px-2 py-1"
-                      >
+                      <div class="flex items-center gap-1">
                         <UButton
                           :aria-label="
                             selectedMemory.pinned
@@ -2673,7 +2672,6 @@
                           color="neutral"
                           variant="ghost"
                           :icon="selectedMemory.pinned ? 'i-ph-star-fill' : 'i-ph-star-bold'"
-                          class="rounded-full"
                           @click="
                             () => {
                               void toggleMemoryPinned(selectedMemory)
@@ -2686,7 +2684,6 @@
                           color="neutral"
                           variant="ghost"
                           icon="i-ph-arrow-circle-right-bold"
-                          class="rounded-full"
                           @click="
                             () => {
                               moveMemoryScope(
@@ -2702,7 +2699,6 @@
                           color="neutral"
                           variant="ghost"
                           icon="i-ph-note-pencil-bold"
-                          class="rounded-full"
                           @click="
                             () => {
                               void startEditingMemory(selectedMemory)
@@ -2715,7 +2711,6 @@
                           color="error"
                           variant="ghost"
                           icon="i-ph-trash-bold"
-                          class="rounded-full"
                           @click="
                             () => {
                               void deleteMemory(selectedMemory.id)

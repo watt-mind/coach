@@ -35,13 +35,25 @@
           <div class="text-center">
             <div class="text-xs text-muted mb-1">TSS</div>
             <div class="text-xl font-semibold text-highlighted">
-              {{ Math.round(weekData.totalTSS) }}
+              {{ formatNumber(weekData.totalTSS) }}
             </div>
             <div class="text-xs text-muted">
-              {{ t('week_zones_target', { value: Math.round(weekData.plannedTss || 0) }) }}
+              {{ t('week_zones_target', { value: formatNumber(weekData.plannedTss || 0) }) }}
             </div>
           </div>
         </div>
+
+        <p
+          v-if="weekData.fitness != null"
+          class="border-b border-default pb-4 text-center text-sm tabular-nums text-toned"
+        >
+          {{ t('week_fitness') }} {{ Math.round(weekData.fitness) }}
+          <template v-if="weekData.form != null">
+            · {{ t('week_form') }} {{ weekData.form > 0 ? '+' : ''
+            }}{{ Math.round(weekData.form) }}, {{ weekData.formStatus }}
+            <span class="mt-0.5 block text-xs text-muted">{{ weekData.formHint }}</span>
+          </template>
+        </p>
 
         <!-- Zone Distribution Chart -->
         <div>
@@ -163,6 +175,10 @@
       workoutIds: string[]
       activities: any[]
       plannedActivities?: any[]
+      fitness?: number | null
+      form?: number | null
+      formStatus?: string
+      formHint?: string
     } | null
     userZones: any
     allSportSettings?: any[]

@@ -121,14 +121,33 @@
     }
   )
 
-  async function loadWidget() {
-    if (!widgetId.value) return
+  const requestFetch = useRequestFetch()
+  const {
+    data: loadedWidget,
+    error: loadedWidgetError,
+    pending: widgetPending
+  } = await useAsyncData(
+    () => `analytics-builder-widget-${widgetId.value || 'new'}`,
+    async () => {
+      if (!widgetId.value) return null
+      return await (requestFetch as any)(`/api/analytics/widgets/${widgetId.value}`)
+    },
+    { watch: [widgetId] }
+  )
 
-    loadingWidget.value = true
-    try {
-      const widget = await $fetch<any, string & {}>(`/api/analytics/widgets/${widgetId.value}`)
+  watch(
+    widgetPending,
+    (pending) => {
+      loadingWidget.value = pending
+    },
+    { immediate: true }
+  )
+
+  watch(
+    loadedWidget,
+    (widget) => {
+      if (!widget) return
       const config = (widget as any).config || {}
-
       state.value = {
         name: (widget as any).name || '',
         source: config.source || 'workouts',
@@ -141,19 +160,20 @@
         metrics: Array.isArray(config.metrics) ? [...config.metrics] : [],
         scope: config.scope || { target: 'self' }
       }
-    } catch (e: any) {
+    },
+    { immediate: true }
+  )
+
+  if (loadedWidgetError.value && widgetId.value) {
+    if (import.meta.client) {
       toast.add({
         title: t.value('builder_toast_load_failed'),
-        description: serverError(e),
+        description: serverError(loadedWidgetError.value),
         color: 'error'
       })
-      await router.replace('/analytics')
-    } finally {
-      loadingWidget.value = false
     }
+    await navigateTo('/analytics', { replace: true })
   }
-
-  await loadWidget()
 
   async function saveChart() {
     if (!state.value.name) {
@@ -193,20 +213,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              @click="
-                () => {
-                  void router.back()
-                }
-              "
-            />
-          </div>
+          <UiBackButton to="/analytics/browse" history icon-only />
         </template>
         <template #title>{{ t('chart_builder') }}</template>
         <template #right>
@@ -219,7 +226,7 @@
               class="hidden sm:inline-flex"
               @click="
                 () => {
-                  void router.back()
+                  void goBackOr('/analytics/browse')
                 }
               "
             />
@@ -229,7 +236,6 @@
               :label="widgetId ? t('builder_update') : t('builder_save')"
               icon="i-ph-floppy-disk-bold"
               size="sm"
-              class="font-semibold"
               :loading="saving"
               @click="
                 () => {
@@ -308,7 +314,7 @@
             <div class="border-t border-default" />
 
             <div>
-              <div class="flex items-center justify-between mb-4">
+              <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('builder_metrics') }}
                 </h2>

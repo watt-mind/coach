@@ -14,16 +14,15 @@ function enrichQuotasWithNextTier(
   effectiveTier: SubscriptionTier
 ): QuotaStatus[] {
   const nextTier = getNextTier(effectiveTier)
-  if (!nextTier) return quotas
 
   return quotas.map((quota) => {
     // Only surface an upgrade that actually raises this operation's limit.
-    const upgrade = resolveUpgradeForOperation(quota.operation, effectiveTier)
+    const upgrade = nextTier ? resolveUpgradeForOperation(quota.operation, effectiveTier) : null
     return {
       ...quota,
       // Same feature codes the 429 payload uses, so clients keep one mapping.
       feature: quotaFeatureCode(quota.operation),
-      nextTier: upgrade?.nextTier ?? nextTier,
+      nextTier: upgrade?.nextTier ?? null,
       nextTierLimit: upgrade?.nextTierLimit ?? null
     }
   })

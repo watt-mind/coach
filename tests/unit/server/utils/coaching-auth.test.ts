@@ -105,4 +105,23 @@ describe('requireCoachAccessToAthlete', () => {
     expect(requireAuthMock).toHaveBeenCalledWith({}, ['coaching:write'])
     expect(checkRelationshipMock).toHaveBeenCalledWith('coach-1', 'athlete-1')
   })
+
+  it('requires an own session before resolving coach access to another athlete', async () => {
+    requireAuthMock.mockResolvedValue({ id: 'athlete-1' })
+
+    const { requireCoachAccessToAthlete } = await import('../../../../server/utils/coaching-auth')
+
+    const event = {
+      context: {
+        session: {
+          user: { id: 'athlete-1', isCoaching: true, originalUserId: 'coach-1' }
+        }
+      }
+    } as any
+
+    await expect(requireCoachAccessToAthlete(event, 'athlete-2')).rejects.toMatchObject({
+      statusCode: 403
+    })
+    expect(checkRelationshipMock).not.toHaveBeenCalled()
+  })
 })

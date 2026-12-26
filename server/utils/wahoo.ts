@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
-import { prisma } from './db'
+import { normalizeWahooSport } from './activity-mapping'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface WahooTokenResponse {
@@ -70,10 +71,6 @@ interface WahooWorkout {
  * Refreshes an expired Wahoo access token
  */
 export async function refreshWahooToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new Error('No refresh token available for Wahoo integration')
-  }
-
   const clientId = process.env.WAHOO_CLIENT_ID
   const clientSecret = process.env.WAHOO_CLIENT_SECRET
 
@@ -81,50 +78,51 @@ export async function refreshWahooToken(integration: Integration): Promise<Integ
     throw new Error('Wahoo credentials not configured')
   }
 
-  console.log('[Wahoo] Refreshing token for integration:', integration.id)
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
+    if (!refreshToken) {
+      throw new Error('No refresh token available for Wahoo integration')
+    }
 
-  const response = await fetch('https://api.wahooligan.com/oauth/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken
+    console.log('[Wahoo] Refreshing token for integration:', integrationId)
+
+    const response = await fetch('https://api.wahooligan.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken
+      }),
+      signal
     })
-  })
 
-  if (!response.ok) {
-    const errorText = await response.text()
-    console.error('[Wahoo] Token refresh failed:', excerptUpstreamBody(errorText))
-    throw new Error(`Failed to refresh Wahoo token: ${response.status} ${response.statusText}`)
-  }
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error('[Wahoo] Token refresh failed:', excerptUpstreamBody(errorText))
+      throw new Error(`Failed to refresh Wahoo token: ${response.status} ${response.statusText}`)
+    }
 
-  const tokenData: WahooTokenResponse = await response.json()
-  const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000)
-
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
+    const tokenData: WahooTokenResponse = await response.json()
+    return {
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
-      expiresAt
+      expiresAt: new Date(Date.now() + tokenData.expires_in * 1000)
     }
   })
-
-  return updatedIntegration
 }
 
 /**
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (!integration.expiresAt || integration.expiresAt.getTime() <= Date.now() + 5 * 60 * 1000) {
-    return await refreshWahooToken(integration)
-  }
-  return integration
+  return ensureCurrentToken(
+    integration,
+    ({ expiresAt }) => !expiresAt || expiresAt.getTime() <= Date.now() + 5 * 60 * 1000,
+    refreshWahooToken
+  )
 }
 
 /**
@@ -188,19 +186,7 @@ export async function fetchWahooWorkouts(
 export function normalizeWahooWorkout(workout: WahooWorkout, userId: string) {
   const summary = workout.workout_summary
 
-  // Map Wahoo workout_type_id to our types
-  // 0: Biking, 1: Running, etc. (Need to verify others, but these are the main ones)
-  const typeMapping: Record<number, string> = {
-    0: 'Ride',
-    1: 'Run',
-    2: 'Swim',
-    3: 'Hike',
-    4: 'Walk',
-    11: 'Gym',
-    12: 'Yoga'
-  }
-
-  const normalizedType = typeMapping[workout.workout_type_id] || 'Other'
+  const normalizedType = normalizeWahooSport(workout.workout_type_id)
 
   if (!summary) {
     // Return a minimal workout if no summary is available
@@ -248,7 +234,8 @@ export function normalizeWahooWorkout(workout: WahooWorkout, userId: string) {
     averageSpeed: summary.speed_avg ? parseFloat(summary.speed_avg) : null,
 
     // Training load metrics
-    tss: summary.power_bike_tss_last ? Math.round(parseFloat(summary.power_bike_tss_last)) : null,
+    // 0 without power data
+    tss: Math.round(parseFloat(summary.power_bike_tss_last)) || null,
     kilojoules: summary.work_accum ? Math.round(parseFloat(summary.work_accum) / 1000) : null,
 
     // Environmental

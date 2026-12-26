@@ -56,7 +56,15 @@ export function calculateLapSplits(
   distanceData: number[],
   lapDistance: number = 1000
 ) {
-  const splits = []
+  const splits: Array<{
+    lap: number
+    distance: number
+    time: number
+    pace: string
+    paceSeconds: number
+    /** Distance after this lap that is too short for a lap of its own; counted in the halves. */
+    unlisted?: { distance: number; paceSeconds: number }
+  }> = []
   let currentLap = 1
   let lastLapDistance = 0
   let lastLapTime = 0
@@ -81,7 +89,8 @@ export function calculateLapSplits(
 
         lastLapDistance = distance
         lastLapTime = time
-        currentLap++
+        // A gap in the recording can pass several marks at once
+        currentLap = Math.floor(distance / lapDistance) + 1
       }
     }
   }
@@ -106,6 +115,15 @@ export function calculateLapSplits(
           pace: formatPromptPace(paceSeconds),
           paceSeconds: Math.round(paceSeconds)
         })
+      } else if (splits.length > 0 && remainingDistance > 0) {
+        const speed = remainingDistance / (finalTime - lastLapTime)
+        // Standing at the end with the watch running is no pace
+        if (speed > 0.5 && Number.isFinite(speed)) {
+          splits[splits.length - 1]!.unlisted = {
+            distance: Math.round(remainingDistance),
+            paceSeconds: Math.round(1000 / speed)
+          }
+        }
       }
     }
   }
@@ -215,6 +233,30 @@ export function formatPace(paceMinPerKm: number | null): string {
 }
 
 /**
+ * Average pace (seconds per km) of the first and the second half of the distance. The split that
+ * holds the halfway point counts towards both halves, each with its share of the distance.
+ */
+function halfDistancePaces(lapSplits: any[]): [number, number] {
+  const segments = lapSplits.flatMap((lap) => (lap.unlisted ? [lap, lap.unlisted] : [lap]))
+  // Splits without a distance count as equally long
+  const distanceOf = (lap: any) => (lap.distance > 0 ? lap.distance : 1)
+  const half = segments.reduce((sum, lap) => sum + distanceOf(lap), 0) / 2
+  let covered = 0
+  let firstHalfTime = 0
+  let secondHalfTime = 0
+
+  for (const lap of segments) {
+    const distance = distanceOf(lap)
+    const inFirstHalf = Math.min(distance, Math.max(0, half - covered))
+    firstHalfTime += lap.paceSeconds * inFirstHalf
+    secondHalfTime += lap.paceSeconds * (distance - inFirstHalf)
+    covered += distance
+  }
+
+  return [firstHalfTime / half, secondHalfTime / half]
+}
+
+/**
  * Detect if pacing was even or if there was positive/negative split.
  *
  * These are automatic per-distance splits, not laps and not the workout's work
@@ -257,13 +299,7 @@ export function analyzePacingStrategy(
     }
   }
 
-  const firstHalfLaps = lapSplits.slice(0, Math.floor(lapSplits.length / 2))
-  const secondHalfLaps = lapSplits.slice(Math.floor(lapSplits.length / 2))
-
-  const firstHalfAvgPace =
-    firstHalfLaps.reduce((sum, lap) => sum + lap.paceSeconds, 0) / firstHalfLaps.length
-  const secondHalfAvgPace =
-    secondHalfLaps.reduce((sum, lap) => sum + lap.paceSeconds, 0) / secondHalfLaps.length
+  const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(lapSplits)
 
   const paceDifference = secondHalfAvgPace - firstHalfAvgPace
   const paceVariation = Math.abs(paceDifference)

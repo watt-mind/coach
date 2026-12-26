@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { getUserTimezone, getStartOfYearUTC, getUserLocalDate } from '../../utils/date'
+import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import type { PMCMetrics } from '../../utils/training-stress'
 import {
   calculatePMCForDateRange,
@@ -101,10 +101,14 @@ export default defineEventHandler(async (event) => {
       : 'adjusted'
   const displayMode = requestedDisplayMode || savedDisplayMode
 
+  // This mode promises the values of Intervals.icu, so ours must not correct them.
+  const exactProviderLoads = displayMode === 'intervals'
+
   // Get current fitness summary first to determine the true end date
   const summary = await getCurrentFitnessSummary(userId, undefined, {
     adjustForTodayUncompletedPlannedTSS: displayMode === 'adjusted',
-    timezone
+    timezone,
+    exactProviderLoads
   })
 
   // Default end date is today (User Local Time @ UTC Midnight)
@@ -128,16 +132,19 @@ export default defineEventHandler(async (event) => {
   let startDate = getUserLocalDate(timezone)
 
   if (days === 'YTD') {
-    startDate = getStartOfYearUTC(timezone)
+    // January 1 of the athlete's year, as a calendar day.
+    startDate = new Date(Date.UTC(startDate.getUTCFullYear(), 0, 1))
   } else {
     // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
-    startDate.setUTCDate(startDate.getUTCDate() - days)
+    startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
   }
 
   startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
 
   // Get initial CTL/ATL values from before the date range
-  const initialValues = await getInitialPMCValues(userId, startDate)
+  const initialValues = await getInitialPMCValues(userId, startDate, undefined, {
+    exactProviderLoads
+  })
 
   // Calculate PMC for date range
   const metrics = await calculatePMCForDateRange(
@@ -147,7 +154,7 @@ export default defineEventHandler(async (event) => {
     initialValues.ctl,
     initialValues.atl,
     undefined,
-    { timezone }
+    { timezone, exactProviderLoads }
   )
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
@@ -158,7 +165,7 @@ export default defineEventHandler(async (event) => {
 
   // Calculate average TSS (per workout in the period)
   const totalTSS = metrics.reduce((sum, m) => sum + m.tss, 0)
-  const workoutCount = metrics.filter((m) => m.tss > 0).length
+  const workoutCount = metrics.reduce((sum, m) => sum + (m.workoutCount ?? 0), 0)
   const avgTSS = workoutCount > 0 ? totalTSS / workoutCount : 0
 
   // Format data for chart

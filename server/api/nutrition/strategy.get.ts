@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../../utils/date'
-import { prisma } from '../../utils/db'
+import { remediationService } from '../../utils/services/remediationService'
 import {
   getHydrationAdviceSummary,
   getHydrationRingStatus,
@@ -36,6 +36,11 @@ defineRouteMeta({
                     }
                   }
                 },
+                symptomAlert: {
+                  type: 'string',
+                  nullable: true,
+                  enum: ['gi_distress', 'fatigue']
+                },
                 summary: { type: 'string' }
               }
             }
@@ -54,20 +59,20 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(timezone)
 
   try {
-    // 1. Calculate Fueling Matrix (7 days: Today + 6 ahead)
-    // CW-83: a single batched call for the whole 7-day window instead of 7 sequential
-    // calculateFuelingPlanForDate() calls, each of which independently re-fetched timezone,
-    // nutrition settings, weight and that single day's workouts. (The per-day settings/user/weight
-    // fetches this replaced were already unused by the rest of this handler - calculateFuelingPlansForRange
-    // resolves them itself from the shared context it fetches once.)
+    // 1. Run fueling matrix (7 days), hydration debt wave (last 72h + today), and active symptom
+    // override in parallel rather than sequentially.
     const matrixEndDate = new Date(today)
     matrixEndDate.setUTCDate(today.getUTCDate() + 6)
-    const dayPlans = await metabolicService.calculateFuelingPlansForRange(
-      userId,
-      today,
-      matrixEndDate,
-      { persist: false }
-    )
+    const startDate = new Date(today)
+    startDate.setUTCDate(today.getUTCDate() - 3)
+
+    const [dayPlans, { currentHydrationDebtMl: hydrationDebt }, override] = await Promise.all([
+      metabolicService.calculateFuelingPlansForRange(userId, today, matrixEndDate, {
+        persist: false
+      }),
+      metabolicService.getWaveRange(userId, startDate, today),
+      remediationService.getActiveFuelingOverride(userId, new Date())
+    ])
 
     const fuelingMatrix = []
     for (let i = 0; i < 7; i++) {
@@ -90,25 +95,6 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // 2. Calculate Hydration Debt (Last 72h + Today)
-    const startDate = new Date(today)
-    startDate.setUTCDate(today.getUTCDate() - 3)
-    const { points } = await metabolicService.getWaveRange(userId, startDate, today)
-    const lastPoint = points[points.length - 1]
-
-    const hydrationDebt = lastPoint ? Math.max(0, lastPoint.fluidDeficit) : 0
-
-    // 2.5 Wellness Pattern Analysis (Recent symptoms)
-    const recentSymptoms = await prisma.athleteJourneyEvent.findMany({
-      where: {
-        userId,
-        timestamp: { gte: startDate },
-        eventType: 'SYMPTOM'
-      },
-      orderBy: { timestamp: 'desc' },
-      take: 3
-    })
-
     // 3. Simple Strategic Summary (Static for now, could be AI later)
     const highIntensityDays = fuelingMatrix.filter((d) => d.state >= 2).length
     const performanceDays = fuelingMatrix.filter((d) => d.state === 3).length
@@ -120,16 +106,18 @@ export default defineEventHandler(async (event) => {
       summary += ` Focus on metabolic efficiency and steady endurance.`
     }
 
-    if (recentSymptoms.length > 0) {
-      const mostRecent = recentSymptoms[0]!
-      if (mostRecent.category === 'GI_DISTRESS' && mostRecent.severity >= 7) {
+    let symptomAlert: 'gi_distress' | 'fatigue' | null = null
+    if (override?.isRescueProtocol) {
+      const isActivated = [...dayPlans.values()].some(
+        (day) => day.plan?.dailyTotals?.isRescueProtocol
+      )
+      if (isActivated) {
+        symptomAlert = 'gi_distress'
         summary += ` HEADS UP: You recently logged severe GI distress. We've activated a rescue fueling protocol (low-fiber/liquid) for your next session.`
-      } else if (
-        (mostRecent.category === 'FATIGUE' || mostRecent.category === 'MUSCLE_PAIN') &&
-        mostRecent.severity >= 7
-      ) {
-        summary += ` RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.`
       }
+    } else if (override) {
+      symptomAlert = 'fatigue'
+      summary += ` RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.`
     }
 
     const hydrationAdvice = getHydrationAdviceSummary(hydrationDebt)
@@ -148,6 +136,7 @@ export default defineEventHandler(async (event) => {
           ? 'Your hydration debt is high. Have you been drinking water without logging? Tap to reset to zero.'
           : null,
       fuelingMatrix,
+      symptomAlert,
       summary
     }
   } catch (error: any) {

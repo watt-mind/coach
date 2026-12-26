@@ -270,14 +270,16 @@ describe('POST /api/stripe/webhook customer ownership', () => {
     expect(upsertProviderSubscription).not.toHaveBeenCalled()
   })
 
-  it('keeps unknown products for a Coach Watts customer retryable', async () => {
-    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: user.id } as any)
+  it('accepts and records an unknown product of a Coach Watts customer', async () => {
+    db.seed(user)
 
-    await expect(deliver('customer.subscription.updated', subscription)).rejects.toMatchObject({
-      statusCode: 500,
-      message: 'Webhook processing failed'
+    await expect(deliver('customer.subscription.updated', subscription)).resolves.toEqual({
+      received: true
     })
     expect(resolveSubscriptionTier).toHaveBeenCalled()
+    expect(auditLogRepository.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'STRIPE_PRODUCT_MAPPING_FAILED' })
+    )
     expect(upsertProviderSubscription).not.toHaveBeenCalled()
   })
 
@@ -469,6 +471,37 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         })
       }
     )
+
+    describe('events from the same second', () => {
+      const stored = { ...user, stripeSubscriptionId: 'sub_coach' }
+      const inStripe = (value: object) =>
+        vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(value as any)
+
+      it('do not bring back a subscription that Stripe shows as ended', async () => {
+        db.seed(stored, [stripeRow({ tier: 'PRO' })])
+        inStripe({ ...withPeriods(itemEnd), status: 'canceled' })
+
+        await deliver('customer.subscription.deleted', subscription)
+        await deliver('customer.subscription.updated', withPeriods(itemEnd))
+
+        expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+        expect(db.rows[0]!.status).toBe('EXPIRED')
+      })
+
+      it('do not end a paid subscription with its earlier unpaid state', async () => {
+        db.seed(stored, [stripeRow({ tier: 'PRO' })])
+        inStripe(withPeriods(itemEnd))
+
+        await deliver('customer.subscription.updated', withPeriods(itemEnd))
+        await deliver('customer.subscription.created', {
+          ...withPeriods(itemEnd),
+          status: 'incomplete'
+        })
+
+        expect(accessAt()).toBe('PRO')
+        expect(db.users[0]!.subscriptionStatus).toBe('ACTIVE')
+      })
+    })
 
     it('removes access when the only plan is deleted', async () => {
       db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow({ tier: 'PRO' })])
@@ -766,6 +799,7 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       expect(db.users[0]!.subscriptionStartedAt).toBeNull()
       expect(dispatchTask).not.toHaveBeenCalled()
 
+      vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(withPeriods(itemEnd) as any)
       await deliver('customer.subscription.updated', withPeriods(itemEnd))
       await deliver('customer.subscription.updated', withPeriods(itemEnd))
 

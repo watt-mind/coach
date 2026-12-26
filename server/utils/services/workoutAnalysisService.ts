@@ -91,12 +91,14 @@ export async function runWorkoutAnalysis(
   logger.log('Starting workout analysis', { workoutId, source })
 
   try {
-    if (
-      isRetryAttempt(context) &&
-      !(await workoutRepository.updateAnalysis(workoutId, getStartableAnalysisStatuses(context), {
-        aiAnalysisStatus: 'PROCESSING'
-      }))
-    ) {
+    // A queued run is claimed before the workout is read: an edit from here on marks the row
+    // OUTDATED, and no later write of this run replaces that.
+    const claimed = await workoutRepository.updateAnalysis(
+      workoutId,
+      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+      { aiAnalysisStatus: 'PROCESSING' }
+    )
+    if (!claimed && isRetryAttempt(context)) {
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -127,7 +129,7 @@ export async function runWorkoutAnalysis(
     const todayLocalDate = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
     const workoutLocalDate = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
 
-    const [user, emailPrefs, recentJourneyEvents] = await Promise.all([
+    const [user, recentJourneyEvents] = await Promise.all([
       prisma.user.findUnique({
         where: { id: workout.userId },
         select: {
@@ -143,9 +145,6 @@ export async function runWorkoutAnalysis(
           aiAutoAnalyzeWorkouts: true,
           aiConsentGranted: true
         }
-      }),
-      prisma.emailPreference.findUnique({
-        where: { userId_channel: { userId: workout.userId, channel: 'EMAIL' } }
       }),
       prisma.athleteJourneyEvent.findMany({
         where: {
@@ -165,6 +164,14 @@ export async function runWorkoutAnalysis(
         }
       })
     ])
+
+    // A copy that deduplication has hidden gets no analysis of its own
+    if (source === 'AUTOMATIC' && workout.isDuplicate) {
+      await workoutRepository.updateAnalysis(workoutId, ['PENDING', 'PROCESSING'], {
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
+      return { success: true, skipped: true, reason: 'DUPLICATE' }
+    }
 
     if (workoutLocalDate > todayLocalDate) {
       await workoutRepository.updateStatus(workoutId, 'NOT_STARTED')
@@ -210,7 +217,7 @@ export async function runWorkoutAnalysis(
       throw quotaError
     }
 
-    if (!isRetryAttempt(context)) {
+    if (!claimed) {
       await workoutRepository.updateStatus(workoutId, 'PROCESSING')
     }
 
@@ -281,23 +288,37 @@ export async function runWorkoutAnalysis(
 
     const markdownAnalysis = convertWorkoutAnalysisToMarkdown(structuredAnalysis)
 
-    const saved = await workoutRepository.updateAnalysis(workoutId, ANALYSIS_RESULT_STATUSES, {
-      aiAnalysis: markdownAnalysis,
-      aiAnalysisJson: structuredAnalysis as any,
-      aiAnalysisStatus: 'COMPLETED',
-      aiAnalyzedAt: new Date(),
-      overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
-      technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
-      effortScore: clampAnalysisScore(structuredAnalysis.scores?.effort),
-      pacingScore: clampAnalysisScore(structuredAnalysis.scores?.pacing),
-      executionScore: clampAnalysisScore(structuredAnalysis.scores?.execution),
-      overallQualityExplanation: structuredAnalysis.scores?.overall_explanation,
-      technicalExecutionExplanation: structuredAnalysis.scores?.technical_explanation,
-      effortManagementExplanation: structuredAnalysis.scores?.effort_explanation,
-      pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
-      executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
-    })
+    const saved = await workoutRepository.updateAnalysis(
+      workoutId,
+      ANALYSIS_RESULT_STATUSES,
+      {
+        aiAnalysis: markdownAnalysis,
+        aiAnalysisJson: structuredAnalysis as any,
+        aiAnalysisStatus: 'COMPLETED',
+        aiAnalyzedAt: new Date(),
+        overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
+        technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
+        effortScore: clampAnalysisScore(structuredAnalysis.scores?.effort),
+        pacingScore: clampAnalysisScore(structuredAnalysis.scores?.pacing),
+        executionScore: clampAnalysisScore(structuredAnalysis.scores?.execution),
+        overallQualityExplanation: structuredAnalysis.scores?.overall_explanation,
+        technicalExecutionExplanation: structuredAnalysis.scores?.technical_explanation,
+        effortManagementExplanation: structuredAnalysis.scores?.effort_explanation,
+        pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
+        executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
+      },
+      source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+    )
     if (!saved) {
+      if (source === 'AUTOMATIC') {
+        // Hidden while the model answered: leave nothing waiting on it
+        await workoutRepository.updateAnalysis(
+          workoutId,
+          ['PROCESSING'],
+          { aiAnalysisStatus: 'NOT_STARTED' },
+          { isDuplicate: true }
+        )
+      }
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -333,12 +354,8 @@ export async function runWorkoutAnalysis(
       // ignore publishing error
     }
 
-    if (
-      source === 'AUTOMATIC' &&
-      emailPrefs &&
-      emailPrefs.workoutAnalysis &&
-      !emailPrefs.globalUnsubscribe
-    ) {
+    // The athlete's email preferences are checked there
+    if (source === 'AUTOMATIC') {
       try {
         const planAdherence = await prisma.planAdherence.findUnique({
           where: { workoutId },

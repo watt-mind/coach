@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const {
+  getAthletesForCoach,
+  getPendingRequests,
+  getUserTimezone,
+  workoutFindMany,
+  plannedFindMany,
+  getForUsers
+} = vi.hoisted(() => ({
+  getAthletesForCoach: vi.fn(),
+  getPendingRequests: vi.fn(),
+  getUserTimezone: vi.fn(),
+  workoutFindMany: vi.fn(),
+  plannedFindMany: vi.fn(),
+  getForUsers: vi.fn()
+}))
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('prisma', {
+  workout: { findMany: workoutFindMany },
+  plannedWorkout: { findMany: plannedFindMany }
+})
+
+vi.mock('../../../../../server/utils/auth-guard', () => ({
+  requireAuth: vi.fn(async () => ({ id: 'coach-1' }))
+}))
+vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
+  coachingRepository: {
+    getAthletesForCoach,
+    getPendingCoachingRequestsForCoach: getPendingRequests
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getForUsers }
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../../server/utils/date')>()
+  return {
+    ...actual,
+    getUserTimezone
+  }
+})
+
+describe('GET /api/coaching/overview calendar week bounds', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ now: new Date('2026-06-10T15:00:00.000Z'), toFake: ['Date'] })
+    getAthletesForCoach.mockResolvedValue([
+      { athlete: { id: 'athlete-1', name: 'Alex', image: null } }
+    ])
+    getPendingRequests.mockResolvedValue([])
+    workoutFindMany.mockResolvedValue([])
+    getForUsers.mockResolvedValue([])
+  })
+
+  it('queries Monday planned workouts using UTC calendar dates for a coach west of UTC', async () => {
+    getUserTimezone.mockResolvedValue('America/New_York')
+    plannedFindMany.mockResolvedValue([
+      {
+        id: 'pw-mon',
+        userId: 'athlete-1',
+        date: new Date('2026-06-08T00:00:00.000Z'),
+        type: 'Ride',
+        title: 'Monday Endurance',
+        completed: true
+      }
+    ])
+
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const response = await handler({ context: {} } as any)
+
+    expect(plannedFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          date: {
+            gte: new Date('2026-06-08T00:00:00.000Z'),
+            lte: new Date('2026-06-14T23:59:59.999Z')
+          }
+        })
+      })
+    )
+    expect(response.weekDays[0]).toEqual({
+      label: 'Mon',
+      date: new Date('2026-06-08T00:00:00.000Z')
+    })
+    expect(response.athletes[0].compliance[0]).toMatchObject({
+      date: new Date('2026-06-08T00:00:00.000Z'),
+      status: 'completed',
+      hasPlanned: true
+    })
+  })
+})

@@ -1,12 +1,24 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
-import { dailyBaseWindowKey, mealMatchesWindowSession } from '../../../shared/window-keys'
+import {
+  dailyBaseWindowKey,
+  isMealOfFormerSlotKey,
+  mealMatchesWindowSession
+} from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
-import { remediationService } from './remediationService'
+import {
+  FUELING_CATEGORIES,
+  FUELING_OVERRIDE_MS,
+  remediationService,
+  resolveFuelingOverrideFromEvents,
+  SEVERE_SYMPTOM,
+  type FuelingOverride,
+  type SevereSymptomEvent
+} from './remediationService'
 import {
   getUserTimezone,
   getUserLocalDate,
@@ -14,26 +26,36 @@ import {
   getEndOfLocalDateUTC,
   getTimestampDateKey,
   buildZonedDateTimeFromUtcDate,
+  parseDateTimeInTimezone,
   formatDateUTC,
   formatUserTime
 } from '../date'
 import {
-  calculateEnergyTimeline,
+  simulateEnergyDay,
   calculateGlycogenState,
+  classifyGlycogenPercentage,
   buildDayFuelingPlan,
   carryForwardGlycogen,
+  hasLoggedNutritionData,
   estimateDailyCarbTargetGrams,
   selectRelevantWorkouts,
-  synthesizeRefills,
   ABSORPTION_PROFILES,
   getAbsorbedInInterval,
   getProfileForItem,
   getDateKey
 } from '../nutrition-domain'
-import { DEFAULT_WORKOUT_START_HOUR } from '../nutrition-domain/workout'
-import { HYDRATION_DEBT_NUDGE_THRESHOLD_ML, MEAL_LINKED_WATER_ML } from '../nutrition/hydration'
+import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
+import type { DayCarryOver } from '../nutrition-domain/types'
+import { DEFAULT_WORKOUT_START_HOUR, getWorkoutDate } from '../nutrition-domain/workout'
+import {
+  getCurrentHydrationDebtMl,
+  HYDRATION_DEBT_NUDGE_THRESHOLD_ML,
+  MEAL_LINKED_WATER_ML
+} from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
 import { bodyMetricResolver } from './bodyMetricResolver'
+// The two services use each other, only inside their functions
+import { nutritionPlanService } from './nutritionPlanService'
 
 interface FuelingWindow {
   type: string
@@ -50,11 +72,16 @@ interface FuelingWindow {
 
 async function resolveWeightKg(
   userId: string,
-  user?: { weight?: number | null; weightSourceMode?: string | null } | null
+  user?: {
+    weight?: number | null
+    weightSourceMode?: string | null
+    dashboardSettings?: any
+  } | null
 ) {
   const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
     weight: user?.weight,
-    weightSourceMode: user?.weightSourceMode
+    weightSourceMode: user?.weightSourceMode,
+    ...(user && 'dashboardSettings' in user ? { dashboardSettings: user.dashboardSettings } : {})
   })
 
   return effectiveWeight.value || 75
@@ -83,6 +110,79 @@ interface NutritionPlanSummary {
  * clamp in `extended-wave.get.ts`); this one only exists so that no caller can ever get past it.
  */
 export const MAX_WAVE_RANGE_SPAN_DAYS = 92
+
+/** Lean workout select for metabolic simulation and fueling plan generation (excludes rawJson/aiAnalysisJson). */
+const METABOLIC_WORKOUT_SELECT = {
+  id: true,
+  date: true,
+  title: true,
+  type: true,
+  source: true,
+  durationSec: true,
+  intensity: true,
+  tss: true,
+  calories: true,
+  kilojoules: true,
+  avgTemp: true,
+  plannedWorkoutId: true,
+  plannedWorkout: {
+    select: {
+      fuelingStrategy: true,
+      startTime: true
+    }
+  }
+} as const
+
+const METABOLIC_COMPLETED_WORKOUT_SELECT = {
+  id: true,
+  date: true,
+  title: true,
+  type: true,
+  source: true,
+  durationSec: true,
+  intensity: true,
+  tss: true,
+  calories: true,
+  kilojoules: true,
+  avgTemp: true,
+  plannedWorkoutId: true
+} as const
+
+const METABOLIC_STATE_MAX_DEPTH = 5
+
+interface PreloadedMetabolicAthlete {
+  settings: any
+  timezone: string
+  weightKg: number
+  ftp: number
+}
+
+interface PreloadedMetabolicWindow {
+  /** The first day that was read. */
+  start: Date
+  athlete: PreloadedMetabolicAthlete
+  todayLocal: Date
+  now: Date
+  nutritionByDate: Map<string, any>
+  completedByDate: Map<string, any[]>
+  plannedByDate: Map<string, any[]>
+  severeEvents: SevereSymptomEvent[]
+}
+
+export interface PreloadedMetabolicRangeData {
+  timezone?: string
+  settings?: any
+  user?: {
+    weight?: number | null
+    weightSourceMode?: string | null
+    ftp?: number | null
+    dashboardSettings?: any
+  } | null
+  weightKg?: number
+  nutrition?: any[]
+  workouts?: any[]
+  plannedWorkouts?: any[]
+}
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -128,6 +228,7 @@ export const metabolicService = {
 
     const windowKey = this.getWindowKey(window, timezone)
     if (planMeal.windowType === windowKey) return true
+    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
 
     // Backwards compatibility: rows written before stable keys used the bare window type, which
     // could only ever address the first window of that type on the day.
@@ -217,7 +318,11 @@ export const metabolicService = {
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
     const [completed, planned] = await Promise.all([
-      workoutRepository.getForUser(userId, { startDate: rangeStart, endDate: rangeEnd }),
+      workoutRepository.getForUser(userId, {
+        startDate: rangeStart,
+        endDate: rangeEnd,
+        select: METABOLIC_WORKOUT_SELECT
+      }),
       plannedWorkoutRepository.list(userId, { startDate: date, endDate: date })
     ])
 
@@ -236,7 +341,8 @@ export const metabolicService = {
     return workoutRepository.getForUser(userId, {
       startDate: rangeStart,
       endDate: rangeEnd,
-      includeDuplicates: false
+      includeDuplicates: false,
+      select: METABOLIC_COMPLETED_WORKOUT_SELECT
     })
   },
 
@@ -252,21 +358,22 @@ export const metabolicService = {
    * on, bypassing the fast path and forcing a full re-simulation on every read.
    *
    * Policy for what a day's simulation should include:
-   *  - `includePlannedWorkouts: false` / `synthesizeMealsIfUnlogged: false` - "finalized" mode.
+   *  - `includePlannedWorkouts: false` / `projectPlan: false` - "finalized" mode.
    *    A day that has already ended is closed out on what actually happened: completed workouts and
    *    real logged nutrition. A planned-but-never-completed workout is a ghost session that didn't
-   *    happen and must not drain the tank; a synthetic meal projects a *future* meal-planning
-   *    assumption that no longer applies once the day is over - the real (possibly empty) log is
-   *    what should be trusted instead.
-   *  - `includePlannedWorkouts: true` / `synthesizeMealsIfUnlogged: true` - "projected" mode. Today
-   *    or a future day has no "what actually happened" yet for hours that have not occurred, so
-   *    planned workouts and synthesized meal refills legitimately stand in for real data that
-   *    doesn't exist yet.
+   *    happen and must not drain the tank, and no plan is made up for a day that had none.
+   *  - `includePlannedWorkouts: true` / `projectPlan: true` - "projected" mode. Today or a future
+   *    day has no "what actually happened" yet for hours that have not occurred, so planned
+   *    workouts and the day's fueling plan stand in for real data that doesn't exist yet. The plan
+   *    is the stored one, or the one the day would get, and it is the only source of meals nobody
+   *    has logged.
    *
    * `finalizeDay` always simulates in finalized mode - it exists specifically to close a day out.
    * `getDailyTimeline` picks the mode per call based on whether the requested date is already in
    * the past, so simulating a past day here agrees with what `finalizeDay` persisted for it, while
-   * today/future behavior (planned workouts + synthetic meals) is unchanged.
+   * today/future behavior (planned workouts + projected plan) is unchanged.
+   *
+   * Every day also gets what the day before left unfinished at midnight.
    */
   async simulateDayCore(
     userId: string,
@@ -275,71 +382,130 @@ export const metabolicService = {
     startingFluid: number,
     policy: {
       includePlannedWorkouts: boolean
-      synthesizeMealsIfUnlogged: boolean
+      projectPlan: boolean
       expectOpenMeals?: boolean
     },
-    currentTime: Date = new Date()
+    currentTime: Date = new Date(),
+    ghostMeal?: any
   ): Promise<{
     points: any[]
     dayNutrition: any
+    record: any
     dayWorkouts: any[]
     timezone: string
     settings: any
     weightKg: number
-    user: { weight?: number | null; weightSourceMode?: string | null; ftp?: number | null } | null
   }> {
-    const timezone = await getUserTimezone(userId)
-    const settings = await getUserNutritionSettings(userId)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true }
-    })
+    const [timezone, settings, user] = await Promise.all([
+      getUserTimezone(userId),
+      getUserNutritionSettings(userId),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+      })
+    ])
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const dayWorkouts = policy.includePlannedWorkouts
-      ? await this.getRelevantWorkouts(userId, date, timezone)
-      : await this.getCompletedWorkoutsOnly(userId, date, timezone)
+    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
 
-    const dayNutrition = await nutritionRepository.getByDate(userId, date)
+    const [day, carryOver] = await Promise.all([
+      this.loadSimulationDay(userId, date, athlete, policy, currentTime),
+      this.getCarryOverInto(userId, date, athlete, currentTime)
+    ])
 
-    const hasLogs = !!(
-      dayNutrition &&
-      ((Array.isArray(dayNutrition.breakfast) && dayNutrition.breakfast.length > 0) ||
-        (Array.isArray(dayNutrition.lunch) && dayNutrition.lunch.length > 0) ||
-        (Array.isArray(dayNutrition.dinner) && dayNutrition.dinner.length > 0) ||
-        (Array.isArray(dayNutrition.snacks) && dayNutrition.snacks.length > 0))
-    )
-
-    const simulationMeals =
-      policy.synthesizeMealsIfUnlogged && !hasLogs
-        ? synthesizeRefills(
-            date,
-            dayWorkouts,
-            { weight: weightKg, ftp: user?.ftp || 0, ...settings },
-            timezone
-          )
-        : []
-
-    const points = calculateEnergyTimeline(
-      dayNutrition || {
-        date: date.toISOString(),
-        carbsGoal: settings.fuelState1Min * weightKg
-      },
-      dayWorkouts,
+    const { points } = simulateEnergyDay(
+      day.record,
+      day.dayWorkouts,
       { ...settings, weight: weightKg }, // Inject converted weight
       timezone,
-      undefined,
+      ghostMeal,
       {
         startingGlycogenPercentage: startingGlycogen,
         startingFluidDeficit: startingFluid,
-        crossDayMeals: simulationMeals,
+        carryOver,
         now: currentTime,
         expectOpenMeals: policy.expectOpenMeals
       }
     )
 
-    return { points, dayNutrition, dayWorkouts, timezone, settings, weightKg, user }
+    return { points, ...day, timezone, settings, weightKg }
+  },
+
+  /** Reads one day and builds the record it is simulated from. */
+  async loadSimulationDay(
+    userId: string,
+    date: Date,
+    athlete: { settings: any; timezone: string; weightKg: number; ftp: number },
+    policy: { includePlannedWorkouts: boolean; projectPlan: boolean },
+    now: Date
+  ) {
+    const [dayWorkouts, dayNutrition] = await Promise.all([
+      policy.includePlannedWorkouts
+        ? this.getRelevantWorkouts(userId, date, athlete.timezone)
+        : this.getCompletedWorkoutsOnly(userId, date, athlete.timezone),
+      nutritionRepository.getByDate(userId, date)
+    ])
+    const record = await this.buildSimulationRecord(
+      userId,
+      date,
+      dayNutrition,
+      dayWorkouts,
+      athlete,
+      policy.projectPlan,
+      now
+    )
+
+    return { dayWorkouts, dayNutrition, record }
+  },
+
+  /**
+   * The nutrition record a day is simulated from. Where the plan has to stand in for meals to come
+   * and none is stored, the record gets the plan the day would get, so that the simulation reads
+   * its meals from one place.
+   */
+  async buildSimulationRecord(
+    userId: string,
+    date: Date,
+    dayNutrition: any,
+    dayWorkouts: any[],
+    athlete: { settings: any; timezone: string; weightKg: number; ftp: number },
+    projectPlan: boolean,
+    now: Date,
+    preloadedSevereEvents?: readonly SevereSymptomEvent[]
+  ) {
+    const { settings, timezone, weightKg, ftp } = athlete
+    const isLoggedOrPlanned = dayNutrition && (!projectPlan || dayNutrition.fuelingPlan?.windows)
+    if (isLoggedOrPlanned) return { ...dayNutrition, date }
+
+    const profile = this.buildFuelingProfile(settings, weightKg, ftp)
+    // Only planned rows have a `completed` field
+    const contexts = this.resolveDayWorkoutContexts(
+      dayWorkouts.filter((w) => w.completed === undefined),
+      dayWorkouts.filter((w) => w.completed !== undefined),
+      timezone
+    )
+
+    if (!projectPlan) {
+      // A day without a saved plan still has a real target. Defaulting to the lowest fuel state's
+      // minimum would understate it.
+      return { date, carbsGoal: estimateDailyCarbTargetGrams(profile, contexts, { date }) }
+    }
+
+    const plan = this.buildFuelingPlanFromContexts(
+      profile,
+      contexts,
+      date,
+      this.resolveDayMealSlots(settings, date, timezone),
+      await this.getDayFuelingOverride(userId, date, timezone, now, preloadedSevereEvents),
+      timezone
+    )
+    return {
+      ...dayNutrition,
+      date,
+      fuelingPlan: plan,
+      carbsGoal: dayNutrition?.carbsGoal || plan.dailyTotals.carbs
+    }
   },
 
   /**
@@ -357,17 +523,17 @@ export const metabolicService = {
     const timezone = await getUserTimezone(userId)
     const todayLocal = getUserLocalDate(timezone)
     // CW-76: a day that has already ended agrees with `finalizeDay` - completed workouts and real
-    // logged nutrition only. Today/future behavior (planned workouts + synthetic meal projection
-    // when unlogged) is unchanged.
+    // logged nutrition only. Today/future behavior (planned workouts + projected plan) is
+    // unchanged.
     const isPast = date < todayLocal
 
-    const { points, dayNutrition, dayWorkouts, settings, weightKg, user } =
+    const { points, dayNutrition, record, dayWorkouts, settings, weightKg } =
       await this.simulateDayCore(
         userId,
         date,
         startingGlycogen,
         startingFluid,
-        { includePlannedWorkouts: !isPast, synthesizeMealsIfUnlogged: !isPast },
+        { includePlannedWorkouts: !isPast, projectPlan: !isPast },
         currentTime
       )
 
@@ -396,16 +562,7 @@ export const metabolicService = {
     // Get advice and breakdown using the same data
     // We still use calculateGlycogenState for the breakdown formatting, but force the percentage
     const summary = calculateGlycogenState(
-      dayNutrition || {
-        date: date.toISOString(),
-        // Same reasoning as the projection in getWaveRange: a day without a saved plan still has a
-        // real target, and defaulting to the lowest fuel state's minimum understates it.
-        carbsGoal: estimateDailyCarbTargetGrams(
-          { weight: weightKg, ftp: user?.ftp || 0, ...settings } as any,
-          dayWorkouts as any,
-          { date }
-        )
-      },
+      record,
       dayWorkouts,
       { ...settings, weight: weightKg }, // Inject converted weight
       timezone,
@@ -413,13 +570,17 @@ export const metabolicService = {
       startingGlycogen
     )
 
+    const { state, advice } = classifyGlycogenPercentage(percentage)
+
     return {
       points,
       dayNutrition,
       journeyEvents,
       liveStatus: {
         ...summary,
-        percentage // Force match with chart point
+        percentage, // Force match with chart point
+        state,
+        advice
       }
     }
   },
@@ -527,13 +688,8 @@ export const metabolicService = {
           : []
       return mealItems.map((item: any) => {
         const timeVal = item.logged_at || item.date
-        let at: Date | null = null
-        if (typeof timeVal === 'string' && /^\d{1,2}:\d{2}$/.test(timeVal)) {
-          at = buildZonedDateTimeFromUtcDate(date, timeVal, timezone)
-        } else if (timeVal) {
-          const d = new Date(timeVal)
-          if (!isNaN(d.getTime())) at = d
-        }
+        // Yazio stores the athlete's local time without an offset
+        const at = parseDateTimeInTimezone(timeVal, timezone, date)
         const creditedWindow = at && windowsByCreditOrder.find((w) => at >= w.start && at < w.end)
         return { ...item, at, creditedWindow }
       })
@@ -568,9 +724,16 @@ export const metabolicService = {
       )
 
       const targetCarbs = w.targetCarbs || 0
-      const plannedCarbs = lockedMeal ? (lockedMeal.mealJson as any).totals.carbs : 0
+      // A meal that was eaten is no longer planned. Its carbohydrate counts through the logged food,
+      // or, when it was only ticked off, through the meal itself.
+      const mealJson = lockedMeal?.mealJson as any
+      const isEaten = lockedMeal?.status === 'DONE'
+      const isLogged = Boolean(lockedMeal?.actualNutritionItemId || mealJson?.isLogged)
+      const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
+      const plannedCarbs = isEaten ? 0 : mealCarbs
+      const tickedOffCarbs = isEaten && !isLogged ? mealCarbs : 0
 
-      const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs)
+      const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)
       let carryoverCredit = 0
 
       if (rawUnmetCarbs > 0 && CARRYOVER_TYPES.has(w.type)) {
@@ -624,7 +787,7 @@ export const metabolicService = {
         plannedCarbs,
         planMealId: lockedMeal?.id || null,
         planMealStatus: lockedMeal?.status || null,
-        lockedMeal: markMeal(lockedMeal?.mealJson || null),
+        lockedMeal: isEaten ? null : markMeal(lockedMeal?.mealJson || null),
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
@@ -683,21 +846,227 @@ export const metabolicService = {
   },
 
   /**
+   * Prefetches all severe symptom events in a local-day range (plus the 24h lookback window)
+   * so multi-day loops resolve overrides in memory without per-day DB queries.
+   */
+  async fetchSevereSymptomEventsForRange(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+    timezone: string
+  ): Promise<SevereSymptomEvent[]> {
+    const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
+    const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
+    const lookbackStart = new Date(rangeStart.getTime() - FUELING_OVERRIDE_MS)
+
+    const rows = await prisma.athleteJourneyEvent.findMany({
+      where: {
+        userId,
+        timestamp: {
+          gte: lookbackStart,
+          lte: rangeEnd
+        },
+        severity: { gte: SEVERE_SYMPTOM },
+        category: { in: FUELING_CATEGORIES }
+      },
+      orderBy: { timestamp: 'desc' },
+      select: {
+        category: true,
+        severity: true,
+        timestamp: true
+      }
+    })
+    return (rows ?? []) as SevereSymptomEvent[]
+  },
+
+  /**
+   * Preloads the 7-day lookback window needed by `getMetabolicStateForDate` in one upfront batch
+   * so walking depth 0..5 never repeats per-day user/settings/nutrition/workout queries.
+   */
+  async preloadMetabolicStateWindow(
+    userId: string,
+    targetDate: Date,
+    athleteOverride?: PreloadedMetabolicAthlete
+  ): Promise<PreloadedMetabolicWindow | null> {
+    if (typeof nutritionRepository.getForUser !== 'function') return null
+
+    const now = new Date()
+    let athlete = athleteOverride
+    if (!athlete) {
+      const [timezone, settings, user] = await Promise.all([
+        getUserTimezone(userId),
+        getUserNutritionSettings(userId),
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+        })
+      ])
+      const weightKg = await resolveWeightKg(userId, user)
+      athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    }
+
+    // Depth 0..5 reads days [targetDate - 6d, targetDate] (depth 4 simulates targetDate - 5d
+    // and loads carryOver from targetDate - 6d).
+    const windowStart = new Date(targetDate)
+    windowStart.setUTCDate(targetDate.getUTCDate() - (METABOLIC_STATE_MAX_DEPTH + 1))
+
+    const rangeStart = getStartOfLocalDateUTC(athlete.timezone, formatDateUTC(windowStart))
+    const rangeEnd = getEndOfLocalDateUTC(athlete.timezone, formatDateUTC(targetDate))
+
+    const [allNutrition, allWorkouts, allPlanned, severeEvents] = await Promise.all([
+      nutritionRepository.getForUser(userId, { startDate: windowStart, endDate: targetDate }),
+      workoutRepository.getForUser(userId, {
+        startDate: rangeStart,
+        endDate: rangeEnd,
+        includeDuplicates: false,
+        select: METABOLIC_WORKOUT_SELECT
+      }),
+      plannedWorkoutRepository.list(userId, { startDate: windowStart, endDate: targetDate }),
+      this.fetchSevereSymptomEventsForRange(userId, windowStart, targetDate, athlete.timezone)
+    ])
+
+    // Legacy unit tests may mock `nutritionRepository.getForUser` without a return value.
+    if (!Array.isArray(allNutrition) || !Array.isArray(allWorkouts) || !Array.isArray(allPlanned)) {
+      return null
+    }
+
+    const nutritionByDate = new Map<string, any>()
+    for (const row of allNutrition) {
+      if (row?.date) {
+        nutritionByDate.set(formatDateUTC(new Date(row.date)), row)
+      }
+    }
+
+    const completedByDate = new Map<string, any[]>()
+    for (const workout of allWorkouts) {
+      const key = getDateKey(workout.date, athlete.timezone)
+      const bucket = completedByDate.get(key)
+      if (bucket) bucket.push(workout)
+      else completedByDate.set(key, [workout])
+    }
+
+    const plannedByDate = new Map<string, any[]>()
+    for (const planned of allPlanned) {
+      const key = formatDateUTC(new Date(planned.date))
+      const bucket = plannedByDate.get(key)
+      if (bucket) bucket.push(planned)
+      else plannedByDate.set(key, [planned])
+    }
+
+    return {
+      start: windowStart,
+      athlete,
+      todayLocal: getUserLocalDate(athlete.timezone),
+      now,
+      nutritionByDate,
+      completedByDate,
+      plannedByDate,
+      severeEvents
+    }
+  },
+
+  /** Simulates one day from a preloaded window without issuing DB queries. */
+  async simulateDayFromPreloadedWindow(
+    userId: string,
+    date: Date,
+    startingGlycogen: number,
+    startingFluid: number,
+    preloaded: PreloadedMetabolicWindow
+  ) {
+    const {
+      athlete,
+      todayLocal,
+      now,
+      nutritionByDate,
+      completedByDate,
+      plannedByDate,
+      severeEvents
+    } = preloaded
+
+    const loadDay = async (dayDate: Date, isOpenDay: boolean) => {
+      const dateKey = formatDateUTC(dayDate)
+      const completed = completedByDate.get(dateKey) || []
+      const planned = plannedByDate.get(dateKey) || []
+      const dayWorkouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+      const dayNutrition = nutritionByDate.get(dateKey) ?? null
+      const record = await this.buildSimulationRecord(
+        userId,
+        dayDate,
+        dayNutrition,
+        dayWorkouts,
+        athlete,
+        isOpenDay,
+        now,
+        severeEvents
+      )
+      return { dayWorkouts, record }
+    }
+
+    const dayBefore = new Date(date)
+    dayBefore.setUTCDate(date.getUTCDate() - 1)
+    const isPast = date < todayLocal
+    const isDayBeforeOpen = dayBefore >= todayLocal
+
+    const [day, prevDay] = await Promise.all([
+      loadDay(date, !isPast),
+      loadDay(dayBefore, isDayBeforeOpen)
+    ])
+
+    const carryOver = simulateEnergyDay(
+      prevDay.record,
+      prevDay.dayWorkouts,
+      { ...athlete.settings, weight: athlete.weightKg },
+      athlete.timezone,
+      undefined,
+      { now }
+    ).carryOver
+
+    return simulateEnergyDay(
+      day.record,
+      day.dayWorkouts,
+      { ...athlete.settings, weight: athlete.weightKg },
+      athlete.timezone,
+      undefined,
+      {
+        startingGlycogenPercentage: startingGlycogen,
+        startingFluidDeficit: startingFluid,
+        carryOver,
+        now
+      }
+    )
+  },
+
+  /**
    * Read-only state resolver.
    * Computes starting glycogen/fluid for target day without mutating DB records.
+   * Preserves the exact depth 0..5 validation rules while loading the 7-day window once upfront.
    */
   async getMetabolicStateForDate(
     userId: string,
     targetDate: Date,
-    recursionDepth: number = 0
+    recursionDepth: number = 0,
+    preloadedWindow?: PreloadedMetabolicWindow | null
   ): Promise<{
     startingGlycogen: number
     startingFluid: number
   }> {
-    const targetRecord = await nutritionRepository.getByDate(userId, targetDate)
+    let preloaded = preloadedWindow
+    if (preloaded === undefined && recursionDepth === 0) {
+      preloaded = await this.preloadMetabolicStateWindow(userId, targetDate)
+    }
+
     const yesterday = new Date(targetDate)
     yesterday.setUTCDate(targetDate.getUTCDate() - 1)
-    const yesterdayRecord = await nutritionRepository.getByDate(userId, yesterday)
+
+    // Stored starts that don't fit the day before lead further back than the maximum depth.
+    if (preloaded && yesterday < preloaded.start) preloaded = null
+
+    const targetRecord = preloaded
+      ? (preloaded.nutritionByDate.get(formatDateUTC(targetDate)) ?? null)
+      : await nutritionRepository.getByDate(userId, targetDate)
+    const yesterdayRecord = preloaded
+      ? (preloaded.nutritionByDate.get(formatDateUTC(yesterday)) ?? null)
+      : await nutritionRepository.getByDate(userId, yesterday)
 
     if (
       targetRecord?.startingGlycogenPercentage != null &&
@@ -720,14 +1089,23 @@ export const metabolicService = {
       const yesterdayState = await this.getMetabolicStateForDate(
         userId,
         yesterday,
-        recursionDepth + 1
+        recursionDepth + 1,
+        preloaded ?? null
       )
-      const { points } = await this.getDailyTimeline(
-        userId,
-        yesterday,
-        yesterdayState.startingGlycogen,
-        yesterdayState.startingFluid
-      )
+      const { points } = preloaded
+        ? await this.simulateDayFromPreloadedWindow(
+            userId,
+            yesterday,
+            yesterdayState.startingGlycogen,
+            yesterdayState.startingFluid,
+            preloaded
+          )
+        : await this.getDailyTimeline(
+            userId,
+            yesterday,
+            yesterdayState.startingGlycogen,
+            yesterdayState.startingFluid
+          )
       const lastPoint = points[points.length - 1]
 
       if (!lastPoint) {
@@ -753,9 +1131,11 @@ export const metabolicService = {
       }
     }
 
-    if (recursionDepth >= 5) {
+    if (recursionDepth >= METABOLIC_STATE_MAX_DEPTH) {
       const dbValue = yesterdayRecord?.endingGlycogenPercentage
-      const settings = await getUserNutritionSettings(userId)
+      const settings = preloaded
+        ? preloaded.athlete.settings
+        : await getUserNutritionSettings(userId)
       const metabolicFloor = settings?.metabolicFloor || 0.6
       return {
         startingGlycogen:
@@ -767,18 +1147,29 @@ export const metabolicService = {
     const yesterdayState = await this.getMetabolicStateForDate(
       userId,
       yesterday,
-      recursionDepth + 1
+      recursionDepth + 1,
+      preloaded ?? null
     )
-    const { points } = await this.getDailyTimeline(
-      userId,
-      yesterday,
-      yesterdayState.startingGlycogen,
-      yesterdayState.startingFluid
-    )
+    const { points } = preloaded
+      ? await this.simulateDayFromPreloadedWindow(
+          userId,
+          yesterday,
+          yesterdayState.startingGlycogen,
+          yesterdayState.startingFluid,
+          preloaded
+        )
+      : await this.getDailyTimeline(
+          userId,
+          yesterday,
+          yesterdayState.startingGlycogen,
+          yesterdayState.startingFluid
+        )
 
     const lastPoint = points[points.length - 1]
     if (!lastPoint) {
-      const settings = await getUserNutritionSettings(userId)
+      const settings = preloaded
+        ? preloaded.athlete.settings
+        : await getUserNutritionSettings(userId)
       const metabolicFloor = settings?.metabolicFloor || 0.6
       return {
         startingGlycogen: metabolicFloor * 100,
@@ -806,7 +1197,7 @@ export const metabolicService = {
       dayBefore,
       state.startingGlycogen,
       state.startingFluid,
-      { includePlannedWorkouts: true, synthesizeMealsIfUnlogged: true, expectOpenMeals: true },
+      { includePlannedWorkouts: true, projectPlan: true, expectOpenMeals: true },
       now
     )
 
@@ -978,7 +1369,7 @@ export const metabolicService = {
       date,
       startingGlycogen,
       prevEndingFluid,
-      { includePlannedWorkouts: false, synthesizeMealsIfUnlogged: false }
+      { includePlannedWorkouts: false, projectPlan: false }
     )
 
     const lastPoint = timeline[timeline.length - 1]
@@ -1054,35 +1445,44 @@ export const metabolicService = {
       })
     }
 
-    const startTime = Date.now()
-    const timezone = await getUserTimezone(userId)
-    const settings = await getUserNutritionSettings(userId)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true }
-    })
+    const [timezone, settings, user] = await Promise.all([
+      getUserTimezone(userId),
+      getUserNutritionSettings(userId),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+      })
+    ])
 
     const weightKg = await resolveWeightKg(userId, user)
+    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const now = new Date()
 
     const todayKey = formatDateUTC(getUserLocalDate(timezone))
     const allPoints: any[] = []
     const allWorkoutsInRange: any[] = []
 
-    // 1. Get initial state
-    const firstDayState = await this.getMetabolicStateForDate(userId, startDate)
-    let currentStartingGlycogen = firstDayState.startingGlycogen
-    let currentStartingFluid = firstDayState.startingFluid
-
-    // 2. Fetch all data upfront
+    // 1. Fetch range data, starting state, carry-over, and severe symptoms in parallel
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
 
-    const [allNutrition, allWorkouts, allPlanned, journeyEvents] = await Promise.all([
+    const [
+      firstDayState,
+      carryOverInitial,
+      allNutrition,
+      allWorkouts,
+      allPlanned,
+      journeyEvents,
+      severeEvents
+    ] = await Promise.all([
+      this.getMetabolicStateForDate(userId, startDate),
+      this.getCarryOverInto(userId, startDate, athlete, now),
       nutritionRepository.getForUser(userId, { startDate, endDate }),
       workoutRepository.getForUser(userId, {
         startDate: rangeStart,
         endDate: rangeEnd,
-        includeDuplicates: false
+        includeDuplicates: false,
+        select: METABOLIC_WORKOUT_SELECT
       }),
       plannedWorkoutRepository.list(userId, { startDate, endDate }),
       prisma.athleteJourneyEvent.findMany({
@@ -1094,8 +1494,13 @@ export const metabolicService = {
           }
         },
         orderBy: { timestamp: 'asc' }
-      })
+      }),
+      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
     ])
+
+    let currentStartingGlycogen = firstDayState.startingGlycogen
+    let currentStartingFluid = firstDayState.startingFluid
+    let carryOver = carryOverInitial
 
     const nutritionMap = new Map()
     allNutrition.forEach((n) => nutritionMap.set(n.date.toISOString().split('T')[0] as string, n))
@@ -1124,7 +1529,10 @@ export const metabolicService = {
     allPlanned
       .filter(
         (p: any) =>
-          !p.completed && !completedPlannedIds.has(p.id) && formatDateUTC(p.date) >= todayKey
+          !p.completed &&
+          p.completionStatus !== 'SKIPPED' &&
+          !completedPlannedIds.has(p.id) &&
+          formatDateUTC(p.date) >= todayKey
       )
       .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
 
@@ -1157,45 +1565,19 @@ export const metabolicService = {
         })
       })
 
-      const hasLogs = !!(
-        dayNutrition &&
-        ((Array.isArray(dayNutrition.breakfast) && dayNutrition.breakfast.length > 0) ||
-          (Array.isArray(dayNutrition.lunch) && dayNutrition.lunch.length > 0) ||
-          (Array.isArray(dayNutrition.dinner) && dayNutrition.dinner.length > 0) ||
-          (Array.isArray(dayNutrition.snacks) && dayNutrition.snacks.length > 0))
-      )
-      // synthesizeRefills is forward-looking: it lays out the plan at full target for days still to
-      // come. Past days are inferred inside the simulation instead, where the assumed intake is
-      // scaled to the day's expenditure - feeding unscaled plan targets in here would refill the
-      // tank on every unlogged day and pin it full.
-      const shouldSynthesizeMeals = !hasLogs && dataType !== 'historical'
-      const simulationMeals = shouldSynthesizeMeals
-        ? synthesizeRefills(
-            date,
-            dayWorkouts,
-            { weight: weightKg, ftp: user?.ftp || 0, ...settings },
-            timezone
-          )
-        : []
-
-      // Days the plan has not been generated for still need a believable carbohydrate target.
-      // Defaulting to the lowest fuel state's minimum projected every future session as though the
-      // athlete would under-eat it, so the horizon showed a glycogen crash that the plan avoids.
-      const projectedCarbsGoal = estimateDailyCarbTargetGrams(
-        {
-          weight: weightKg,
-          ftp: user?.ftp || 0,
-          ...settings
-        } as any,
-        dayWorkouts as any,
-        { date }
-      )
-
-      const points = calculateEnergyTimeline(
-        dayNutrition || {
-          date: date.toISOString(),
-          carbsGoal: projectedCarbsGoal
-        },
+      const hasLogs = hasLoggedNutritionData(dayNutrition)
+      const isOpenDay = dataType !== 'historical'
+      const day = simulateEnergyDay(
+        await this.buildSimulationRecord(
+          userId,
+          date,
+          dayNutrition,
+          dayWorkouts,
+          athlete,
+          isOpenDay,
+          now,
+          severeEvents
+        ),
         dayWorkouts,
         { ...settings, weight: weightKg }, // Inject converted weight
         timezone,
@@ -1203,9 +1585,12 @@ export const metabolicService = {
         {
           startingGlycogenPercentage: currentStartingGlycogen,
           startingFluidDeficit: currentStartingFluid,
-          crossDayMeals: simulationMeals
+          carryOver,
+          now
         }
       )
+      const { points } = day
+      carryOver = day.carryOver
 
       allPoints.push(
         ...points.map((p) => ({
@@ -1223,7 +1608,7 @@ export const metabolicService = {
         // real intake data are trusted in full, including ending at zero.
         currentStartingGlycogen = carryForwardGlycogen(
           lastPoint.level,
-          hasLogs || shouldSynthesizeMeals,
+          hasLogs || isOpenDay,
           settings?.metabolicFloor
         )
         currentStartingFluid = lastPoint.fluidDeficit
@@ -1237,8 +1622,41 @@ export const metabolicService = {
     return {
       points: allPoints,
       journeyEvents,
-      workouts: allWorkoutsInRange
+      workouts: allWorkoutsInRange,
+      currentHydrationDebtMl: getCurrentHydrationDebtMl(
+        allPoints,
+        now,
+        nutritionMap.get(todayKey)?.hydrationResetAt
+      )
     }
+  },
+
+  /** What the day before `date` left unfinished at midnight. */
+  async getCarryOverInto(
+    userId: string,
+    date: Date,
+    athlete: { settings: any; timezone: string; weightKg: number; ftp: number },
+    now: Date
+  ): Promise<DayCarryOver> {
+    const dayBefore = new Date(date)
+    dayBefore.setUTCDate(date.getUTCDate() - 1)
+    const isOpenDay = dayBefore >= getUserLocalDate(athlete.timezone)
+    const { record, dayWorkouts } = await this.loadSimulationDay(
+      userId,
+      dayBefore,
+      athlete,
+      { includePlannedWorkouts: isOpenDay, projectPlan: isOpenDay },
+      now
+    )
+
+    return simulateEnergyDay(
+      record,
+      dayWorkouts,
+      { ...athlete.settings, weight: athlete.weightKg },
+      athlete.timezone,
+      undefined,
+      { now }
+    ).carryOver
   },
 
   /**
@@ -1259,6 +1677,7 @@ export const metabolicService = {
       preWorkoutWindow: settings.preWorkoutWindow,
       postWorkoutWindow: settings.postWorkoutWindow,
       fuelingSensitivity: settings.fuelingSensitivity,
+      carbScalingFactor: settings.carbScalingFactor,
       fuelState1Trigger: settings.fuelState1Trigger,
       fuelState1Min: settings.fuelState1Min,
       fuelState1Max: settings.fuelState1Max,
@@ -1275,7 +1694,8 @@ export const metabolicService = {
       nonExerciseBaseCalories: settings.nonExerciseBaseCalories ?? undefined,
       targetAdjustmentPercent: settings.targetAdjustmentPercent ?? 0,
       baseProteinPerKg: settings.baseProteinPerKg,
-      baseFatPerKg: settings.baseFatPerKg
+      baseFatPerKg: settings.baseFatPerKg,
+      dietaryConstraints: dietaryConstraintValues(settings)
     }
   },
 
@@ -1302,29 +1722,24 @@ export const metabolicService = {
         type: completed.type || 'Workout',
         source: completed.source || 'completed',
         date: completed.date,
-        startTime: completed.date,
+        startTime: new Date(getWorkoutDate(completed, timezone)),
         // Windows keep naming the planned session once it is completed.
         plannedWorkoutId: completed.plannedWorkoutId,
         durationHours: (completed.durationSec || 0) / 3600,
         intensity: completed.intensity || 0.6,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
+        avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined
       })
     }
 
     for (const work of remainingPlanned) {
-      let startTimeDate: Date | null = null
-      if (work.startTime && typeof work.startTime === 'string' && work.startTime.includes(':')) {
-        startTimeDate = buildZonedDateTimeFromUtcDate(work.date, work.startTime, timezone, 10, 0)
-      } else if ((work.startTime as any) instanceof Date) {
-        startTimeDate = work.startTime as any as Date
-      }
-
       contexts.push({
         ...work,
         source: 'planned',
-        startTime: startTimeDate,
+        // The same hour as in the simulation, also for a session without a start time
+        startTime: new Date(getWorkoutDate({ ...work, source: 'planned' }, timezone)),
         durationHours: (work.durationSec || 0) / 3600,
         intensity: work.workIntensity || 0.5,
         strategyOverride: work.fuelingStrategy || undefined
@@ -1374,20 +1789,34 @@ export const metabolicService = {
     contexts: any[],
     targetDateStart: Date,
     mealSlots: { name: string; at: Date }[],
-    override: {
-      carbAdjustment?: number
-      strategy?: string
-      notes?: string[]
-      isRescueProtocol?: boolean
-    } | null,
+    dayOverride: FuelingOverride | null,
     timezone: string
   ) {
-    const dayPlan = buildDayFuelingPlan(profile, contexts as any, {
-      date: targetDateStart,
-      mealSlots,
-      carbAdjustment: override?.carbAdjustment ?? 1,
-      strategyOverride: override?.strategy
-    })
+    // A rescue strategy is for the sessions whose fueling falls into its 24 hours. A day that only
+    // has other sessions is planned as usual.
+    const isRescued = (context: any) => {
+      if (!dayOverride?.strategy) return false
+      const start = new Date(context.startTime).getTime()
+      const from = start - (profile.preWorkoutWindow || 90) * 60000
+      const until =
+        start + (context.durationSec || 0) * 1000 + (profile.postWorkoutWindow || 60) * 60000
+      return from < dayOverride.activeUntil.getTime() && until > dayOverride.activeFrom.getTime()
+    }
+    const sessions = contexts.filter((c) => c.type !== 'Rest' && (c.durationSec || 0) > 0)
+    const override =
+      dayOverride?.strategy && sessions.length > 0 && !sessions.some(isRescued) ? null : dayOverride
+
+    const dayPlan = buildDayFuelingPlan(
+      profile,
+      contexts.map((context) =>
+        isRescued(context) ? { ...context, strategyOverride: dayOverride?.strategy } : context
+      ),
+      {
+        date: targetDateStart,
+        mealSlots,
+        carbAdjustment: override?.carbAdjustment ?? 1
+      }
+    )
 
     const labelledWindows = dayPlan.windows.map((w) => ({
       ...w,
@@ -1410,6 +1839,45 @@ export const metabolicService = {
         calories,
         isRescueProtocol: override?.isRescueProtocol || false
       }
+    }
+  },
+
+  /**
+   * The symptom override for one calendar day: the one active right now for today, the one still
+   * active at its first moment for a day to come, and any active on it for a past day.
+   */
+  async getDayFuelingOverride(
+    userId: string,
+    date: Date,
+    timezone: string,
+    now: Date,
+    preloadedSevereEvents?: readonly SevereSymptomEvent[]
+  ) {
+    const dateKey = formatDateUTC(date)
+    const dayStart = getStartOfLocalDateUTC(timezone, dateKey)
+    const dayEnd = getEndOfLocalDateUTC(timezone, dateKey)
+
+    if (dayStart.getTime() > now.getTime() + FUELING_OVERRIDE_MS) return null
+    if (preloadedSevereEvents !== undefined) {
+      if (now < dayStart) return resolveFuelingOverrideFromEvents(preloadedSevereEvents, dayStart)
+      if (now > dayEnd)
+        return resolveFuelingOverrideFromEvents(preloadedSevereEvents, dayStart, dayEnd)
+      return resolveFuelingOverrideFromEvents(preloadedSevereEvents, now)
+    }
+    if (now < dayStart) return remediationService.getActiveFuelingOverride(userId, dayStart)
+    if (now > dayEnd) return remediationService.getActiveFuelingOverride(userId, dayStart, dayEnd)
+    return remediationService.getActiveFuelingOverride(userId, now)
+  },
+
+  /** New windows replace the stored ones, so the saved meals are marked on them again. */
+  async keepSavedMeals(userId: string, dateKey: string, plan: { windows: any[] }) {
+    try {
+      const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateKey)
+      if (mealPlan) {
+        plan.windows = nutritionPlanService.markSavedMeals(plan.windows, mealPlan.meals || [])
+      }
+    } catch (err) {
+      console.warn('[metabolicService] Could not mark the saved meals:', err)
     }
   },
 
@@ -1466,8 +1934,10 @@ export const metabolicService = {
           completed: {
             not: true
           },
+          // Never null: the column defaults to PENDING
+          completionStatus: { not: 'SKIPPED' },
           completedWorkouts: {
-            none: {}
+            none: { isDuplicate: false }
           }
         },
         orderBy: { date: 'asc' }
@@ -1482,20 +1952,13 @@ export const metabolicService = {
           }
         },
         orderBy: { date: 'asc' },
-        include: {
-          plannedWorkout: {
-            select: {
-              fuelingStrategy: true,
-              startTime: true
-            }
-          }
-        }
+        select: METABOLIC_WORKOUT_SELECT
       })
     ])
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true }
+      select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
     })
 
     const weightKg = await resolveWeightKg(userId, user)
@@ -1503,7 +1966,7 @@ export const metabolicService = {
     const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
 
     // Check for symptom-based overrides
-    const override = await remediationService.getActiveFuelingOverride(userId, date)
+    const override = await this.getDayFuelingOverride(userId, targetDateStart, timezone, new Date())
     const contexts = this.resolveDayWorkoutContexts(completedWorkouts, plannedWorkouts, timezone)
     const mealSlots = this.resolveDayMealSlots(settings, targetDateStart, timezone)
 
@@ -1517,6 +1980,7 @@ export const metabolicService = {
     )
 
     if (persist) {
+      await this.keepSavedMeals(userId, dateKey, finalPlan)
       await nutritionRepository.upsert(
         userId,
         targetDateStart,
@@ -1584,6 +2048,7 @@ export const metabolicService = {
     options: { persist?: boolean } = {}
   ): Promise<Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>> {
     const persist = options.persist ?? true
+    const now = new Date()
 
     const dayCursorStart = new Date(startDate)
     dayCursorStart.setUTCHours(0, 0, 0, 0)
@@ -1595,44 +2060,45 @@ export const metabolicService = {
     rangeEnd.setUTCHours(23, 59, 59, 999)
 
     // --- 1. Shared per-user context, fetched ONCE for the whole range ---
-    const settings = await getUserNutritionSettings(userId)
-    const timezone = await getUserTimezone(userId)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true }
-    })
+    const [settings, timezone, user] = await Promise.all([
+      getUserNutritionSettings(userId),
+      getUserTimezone(userId),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+      })
+    ])
     const weightKg = await resolveWeightKg(userId, user)
     const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
 
-    // --- 2. Workouts + existing nutrition for the FULL range, fetched ONCE ---
-    const [plannedWorkouts, completedWorkouts, existingNutritionRows] = await Promise.all([
-      prisma.plannedWorkout.findMany({
-        where: {
-          userId,
-          date: { gte: rangeStart, lte: rangeEnd },
-          completed: { not: true },
-          completedWorkouts: { none: {} }
-        },
-        orderBy: { date: 'asc' }
-      }),
-      prisma.workout.findMany({
-        where: {
-          userId,
-          isDuplicate: false,
-          date: {
-            gte: getStartOfLocalDateUTC(timezone, formatDateUTC(dayCursorStart)),
-            lte: getEndOfLocalDateUTC(timezone, formatDateUTC(dayCursorEnd))
-          }
-        },
-        orderBy: { date: 'asc' },
-        include: {
-          plannedWorkout: {
-            select: { fuelingStrategy: true, startTime: true }
-          }
-        }
-      }),
-      nutritionRepository.getForUser(userId, { startDate: rangeStart, endDate: rangeEnd })
-    ])
+    // --- 2. Workouts + existing nutrition + severe symptom events for the FULL range, fetched ONCE ---
+    const [plannedWorkouts, completedWorkouts, existingNutritionRows, severeEvents] =
+      await Promise.all([
+        prisma.plannedWorkout.findMany({
+          where: {
+            userId,
+            date: { gte: rangeStart, lte: rangeEnd },
+            completed: { not: true },
+            completionStatus: { not: 'SKIPPED' },
+            completedWorkouts: { none: { isDuplicate: false } }
+          },
+          orderBy: { date: 'asc' }
+        }),
+        prisma.workout.findMany({
+          where: {
+            userId,
+            isDuplicate: false,
+            date: {
+              gte: getStartOfLocalDateUTC(timezone, formatDateUTC(dayCursorStart)),
+              lte: getEndOfLocalDateUTC(timezone, formatDateUTC(dayCursorEnd))
+            }
+          },
+          orderBy: { date: 'asc' },
+          select: METABOLIC_WORKOUT_SELECT
+        }),
+        nutritionRepository.getForUser(userId, { startDate: rangeStart, endDate: rangeEnd }),
+        this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, dayCursorEnd, timezone)
+      ])
 
     const plannedByDate = new Map<string, any[]>()
     plannedWorkouts.forEach((w: any) => {
@@ -1680,9 +2146,8 @@ export const metabolicService = {
       const dayCompleted = completedByDate.get(dateKey) || []
       const dayPlanned = plannedByDate.get(dateKey) || []
 
-      // Check for symptom-based overrides - genuinely per-day (a 24h rolling lookback), so this
-      // stays a per-day call rather than something batchable from the shared context above.
-      const override = await remediationService.getActiveFuelingOverride(userId, date)
+      // Resolve symptom-based overrides in memory from the prefetched severe-event range.
+      const override = await this.getDayFuelingOverride(userId, date, timezone, now, severeEvents)
       const contexts = this.resolveDayWorkoutContexts(dayCompleted, dayPlanned, timezone)
       const mealSlots = this.resolveDayMealSlots(settings, date, timezone)
 
@@ -1696,6 +2161,7 @@ export const metabolicService = {
       )
 
       if (persist) {
+        await this.keepSavedMeals(userId, dateKey, finalPlan)
         await nutritionRepository.upsert(
           userId,
           date,
@@ -1734,48 +2200,55 @@ export const metabolicService = {
    * before a big session, and hydration debt carried in from yesterday.
    */
   async getUpcomingFuelingWindows(userId: string, daysAhead: number = 7) {
-    const timezone = await getUserTimezone(userId)
+    const [timezone, user] = await Promise.all([
+      getUserTimezone(userId),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { weight: true, weightSourceMode: true, dashboardSettings: true }
+      })
+    ])
     const today = getUserLocalDate(timezone)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true }
-    })
     const weightKg = await resolveWeightKg(userId, user)
 
     const weight = weightKg
     const MEAL_CAP = weight * 2.0 // 2.0g/kg per sitting
-    const { points: hydrationBaselineProbe } = await this.getWaveRange(
-      userId,
-      new Date(today.getTime() - 24 * 60 * 60 * 1000),
-      today
-    )
-    const hydrationDebt = Math.max(
-      0,
-      Math.round(hydrationBaselineProbe[hydrationBaselineProbe.length - 1]?.fluidDeficit || 0)
-    )
+    const now = Date.now()
+    const isOver = (window: any) => new Date(window.endTime).getTime() <= now
+
+    const endDate = new Date(today)
+    endDate.setUTCDate(today.getUTCDate() + Math.max(0, daysAhead - 1))
+
+    const [{ currentHydrationDebtMl }, rangePlans, planRecords] = await Promise.all([
+      this.getWaveRange(userId, new Date(today.getTime() - 24 * 60 * 60 * 1000), today),
+      daysAhead > 0
+        ? this.calculateFuelingPlansForRange(userId, today, endDate, { persist: false })
+        : Promise.resolve(new Map()),
+      daysAhead > 0
+        ? prisma.nutritionPlan.findMany({
+            where: {
+              userId,
+              startDate: { lte: endDate },
+              endDate: { gte: today }
+            },
+            include: { meals: true }
+          })
+        : Promise.resolve([])
+    ])
+    const hydrationDebt = Math.round(currentHydrationDebtMl)
 
     const days: any[] = []
     let markMeal: Awaited<ReturnType<typeof loadMealMarker>> | undefined
 
-    // Pass 1: Generate daily plans
+    // Pass 1: Build daily entries from the batched range plans and nutrition plans
     for (let i = 0; i < daysAhead; i++) {
       const date = new Date(today)
       date.setUTCDate(today.getUTCDate() + i)
       const dateStr = formatDateUTC(date)
 
-      const [dayPlan, planRecord] = await Promise.all([
-        this.calculateFuelingPlanForDate(userId, date, { persist: false }),
-        prisma.nutritionPlan.findFirst({
-          where: {
-            userId,
-            startDate: { lte: date },
-            endDate: { gte: date }
-          },
-          include: { meals: true }
-        })
-      ])
+      const dayPlan = rangePlans.get(dateStr)
+      const planRecord = planRecords.find((p) => p.startDate <= date && p.endDate >= date) ?? null
 
-      const plan = dayPlan.plan as any
+      const plan = dayPlan?.plan as any
       const windows = [...(plan?.windows || [])]
       if (planRecord?.meals.length) markMeal ??= await loadMealMarker(userId)
 
@@ -1799,9 +2272,7 @@ export const metabolicService = {
       days.push({
         date,
         dateKey: dateStr,
-        carbsGoal: plan.dailyTotals.carbs,
-        proteinGoal: plan.dailyTotals.protein,
-        fatGoal: plan.dailyTotals.fat,
+        unplacedCarbs: Number(plan?.dailyTotals?.unplacedCarbs || 0),
         windows: windowsWithLocks
       })
     }
@@ -1813,37 +2284,24 @@ export const metabolicService = {
     for (let i = days.length - 1; i >= 0; i--) {
       const day = days[i]
       const eatingWindows = day.windows.filter(
-        (w: any) => w.type !== 'INTRA_WORKOUT' && w.type !== 'WORKOUT_EVENT'
-      )
-
-      const allocated = day.windows.reduce(
-        (sum: number, w: any) => sum + Number(w.targetCarbs || 0),
-        0
-      )
-      const shortfall = Math.max(0, day.carbsGoal - allocated)
-
-      // Headroom left in this day's eating windows, which we use to absorb the next day's overflow.
-      let headroom = eatingWindows.reduce(
-        (sum: number, w: any) => sum + Math.max(0, MEAL_CAP - Number(w.targetCarbs || 0)),
-        0
+        (w: any) => w.type !== 'INTRA_WORKOUT' && w.type !== 'WORKOUT_EVENT' && !isOver(w)
       )
 
       let toPlace = carryOverDebt
-      if (toPlace > 0 && headroom > 0 && eatingWindows.length > 0) {
-        for (const w of eatingWindows) {
-          if (toPlace <= 0) break
-          const capacity = Math.max(0, MEAL_CAP - Number(w.targetCarbs || 0))
-          const add = Math.min(capacity, toPlace)
-          if (add <= 0) continue
-          w.targetCarbs = Math.round(Number(w.targetCarbs || 0) + add)
-          w.advice = 'Carb loading: extra carbohydrate moved here for a big day ahead.'
-          toPlace -= add
-          headroom -= add
-        }
+      for (const w of eatingWindows) {
+        if (toPlace <= 0) break
+        const planned = Number(w.targetCarbs || 0)
+        const capacity = Math.floor(Math.min(MEAL_CAP, w.maxCarbs ?? MEAL_CAP) - planned)
+        const add = Math.min(capacity, toPlace)
+        if (add <= 0) continue
+        w.targetCarbs = planned + add
+        if (w.targetKcal !== undefined) w.targetKcal += add * 4
+        w.advice = 'Carb loading: extra carbohydrate moved here for a big day ahead.'
+        toPlace -= add
       }
 
       // What this day could not hold flows further back.
-      carryOverDebt = toPlace + shortfall
+      carryOverDebt = toPlace + day.unplacedCarbs
     }
 
     // Pass 3: Flatten, then apply hydration debt
@@ -1856,7 +2314,7 @@ export const metabolicService = {
       let nudgesApplied = 0
       for (const window of allWindowsSorted) {
         if (remainingDebt <= 0) break
-        if (window.type === 'INTRA_WORKOUT') continue
+        if (window.type === 'INTRA_WORKOUT' || isOver(window)) continue
 
         const addFluid = Math.min(MEAL_LINKED_WATER_ML + 100, remainingDebt)
         window.targetFluid = Math.max(0, (window.targetFluid || 0) + addFluid)
@@ -1910,35 +2368,61 @@ export const metabolicService = {
 
   /**
    * Efficiently computes metabolic states for a date range in a single pass.
-   * Avoids N+1 queries by fetching all data upfront.
+   * Avoids N+1 queries by fetching all data upfront (or reusing caller-preloaded data) and matches
+   * `getWaveRange`'s CW-76 finalized-past-day and unlogged-day carry-forward policy.
    */
-  async getMetabolicStatesForRange(userId: string, startDate: Date, endDate: Date) {
-    const startTime = Date.now()
-    const timezone = await getUserTimezone(userId)
-    const settings = await getUserNutritionSettings(userId)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true }
-    })
+  async getMetabolicStatesForRange(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+    preloaded?: PreloadedMetabolicRangeData
+  ) {
+    const [timezone, settings, user] = await Promise.all([
+      preloaded?.timezone !== undefined
+        ? Promise.resolve(preloaded.timezone)
+        : getUserTimezone(userId),
+      preloaded?.settings !== undefined
+        ? Promise.resolve(preloaded.settings)
+        : getUserNutritionSettings(userId),
+      preloaded?.user !== undefined
+        ? Promise.resolve(preloaded.user)
+        : prisma.user.findUnique({
+            where: { id: userId },
+            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+          })
+    ])
 
-    const weightKg = await resolveWeightKg(userId, user)
+    const weightKg =
+      preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
 
-    // 1. Get starting state for the range (recursive but only once)
-    const initialDayState = await this.getMetabolicStateForDate(userId, startDate)
+    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const now = new Date()
+    const today = getUserLocalDate(timezone)
+    const todayKey = formatDateUTC(today)
 
-    // 2. Fetch ALL nutrition and workouts for the entire range upfront
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(startDate))
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
 
-    const [allNutrition, allWorkouts, allPlanned] = await Promise.all([
-      nutritionRepository.getForUser(userId, { startDate, endDate }),
-      workoutRepository.getForUser(userId, {
-        startDate: rangeStart,
-        endDate: rangeEnd,
-        includeDuplicates: false
-      }),
-      plannedWorkoutRepository.list(userId, { startDate, endDate })
-    ])
+    const [initialDayState, carryOverInitial, allNutrition, allWorkouts, allPlanned, severeEvents] =
+      await Promise.all([
+        this.getMetabolicStateForDate(userId, startDate),
+        this.getCarryOverInto(userId, startDate, athlete, now),
+        preloaded?.nutrition !== undefined
+          ? Promise.resolve(preloaded.nutrition)
+          : nutritionRepository.getForUser(userId, { startDate, endDate }),
+        preloaded?.workouts !== undefined
+          ? Promise.resolve(preloaded.workouts)
+          : workoutRepository.getForUser(userId, {
+              startDate: rangeStart,
+              endDate: rangeEnd,
+              includeDuplicates: false,
+              select: METABOLIC_WORKOUT_SELECT
+            }),
+        preloaded?.plannedWorkouts !== undefined
+          ? Promise.resolve(preloaded.plannedWorkouts)
+          : plannedWorkoutRepository.list(userId, { startDate, endDate }),
+        this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
+      ])
 
     // Map data for fast lookup
     const nutritionMap = new Map()
@@ -1958,16 +2442,22 @@ export const metabolicService = {
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) to line up with the day-by-day simulation below.
     allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
-    // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
-    // already keyed by day and does not need timezone conversion.
+    // CW-76: match `getWaveRange` — skip planned-but-uncompleted ghost sessions on past days.
     allPlanned
-      .filter((p: any) => !p.completed && !completedPlannedIds.has(p.id))
+      .filter(
+        (p: any) =>
+          !p.completed &&
+          p.completionStatus !== 'SKIPPED' &&
+          !completedPlannedIds.has(p.id) &&
+          formatDateUTC(p.date) >= todayKey
+      )
       .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
 
     // 3. Single-pass simulation through the range
     const statesByDate = new Map<string, { startingGlycogen: number; startingFluid: number }>()
     let currentGlycogen = initialDayState.startingGlycogen
     let currentFluid = initialDayState.startingFluid
+    let carryOver = carryOverInitial
 
     const daysDiff = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
     for (let i = 0; i <= daysDiff; i++) {
@@ -1983,26 +2473,46 @@ export const metabolicService = {
       // Simulate the day to get the STARTING state for the next day
       const dayNutrition = nutritionMap.get(dateKey)
       const dayWorkouts = workoutsByDate.get(dateKey) || []
+      const hasLogs = hasLoggedNutritionData(dayNutrition)
+      const isOpenDay = dateKey >= todayKey
 
-      const points = calculateEnergyTimeline(
-        dayNutrition || {
-          date: date.toISOString(),
-          carbsGoal: settings.fuelState1Min * weightKg
-        },
+      const day = simulateEnergyDay(
+        await this.buildSimulationRecord(
+          userId,
+          date,
+          dayNutrition,
+          dayWorkouts,
+          athlete,
+          isOpenDay,
+          now,
+          severeEvents
+        ),
         dayWorkouts,
         { ...settings, weight: weightKg }, // Inject converted weight
         timezone,
         undefined,
         {
           startingGlycogenPercentage: currentGlycogen,
-          startingFluidDeficit: currentFluid
+          startingFluidDeficit: currentFluid,
+          carryOver,
+          now
         }
       )
+      const { points } = day
+      carryOver = day.carryOver
 
       const lastPoint = points[points.length - 1]
       if (lastPoint) {
-        currentGlycogen = lastPoint.level
+        currentGlycogen = carryForwardGlycogen(
+          lastPoint.level,
+          hasLogs || isOpenDay,
+          settings?.metabolicFloor
+        )
         currentFluid = Math.max(0, lastPoint.fluidDeficit)
+      } else {
+        const metabolicFloor = settings?.metabolicFloor || 0.6
+        currentGlycogen = metabolicFloor * 100
+        currentFluid = 0
       }
     }
 
@@ -2104,44 +2614,18 @@ export const metabolicService = {
     }
   ) {
     const state = await this.getMetabolicStateForDate(userId, date)
-    const { points } = await this.getDailyTimeline(
+    const isOpenDay = date >= getUserLocalDate(await getUserTimezone(userId))
+    const { points } = await this.simulateDayCore(
       userId,
       date,
       state.startingGlycogen,
       state.startingFluid,
-      new Date()
+      { includePlannedWorkouts: isOpenDay, projectPlan: isOpenDay },
+      new Date(),
+      meal
     )
 
-    // Re-simulate with the ghost meal
-    const timezone = await getUserTimezone(userId)
-    const settings = await getUserNutritionSettings(userId)
-    const dayWorkouts = await this.getRelevantWorkouts(userId, date, timezone)
-    const dayNutrition = await nutritionRepository.getByDate(userId, date)
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { weight: true, weightSourceMode: true }
-    })
-
-    const weightKg = await resolveWeightKg(userId, user)
-
-    const ghostPoints = calculateEnergyTimeline(
-      dayNutrition || {
-        date: date.toISOString(),
-        carbsGoal: settings.fuelState1Min * weightKg
-      },
-      dayWorkouts,
-      { ...settings, weight: weightKg }, // Inject converted weight
-      timezone,
-      meal,
-      {
-        startingGlycogenPercentage: state.startingGlycogen,
-        startingFluidDeficit: state.startingFluid,
-        now: new Date()
-      }
-    )
-
-    return ghostPoints
+    return points
   },
 
   /**

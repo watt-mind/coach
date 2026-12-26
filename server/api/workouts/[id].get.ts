@@ -1,6 +1,8 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { isAnalysisOutdated } from '../../../shared/analysis-status'
+import { withSportRecordTypes } from '../../../shared/personal-best-types'
 import { withLapPaceUnits } from '../../utils/pacing'
 import {
   buildWorkoutAnalysisFacts,
@@ -188,22 +190,19 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Find associated LLM usage
-  const llmUsage = await prisma.llmUsage.findFirst({
-    where: {
-      entityId: workout.id,
-      entityType: 'Workout'
-    },
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      feedback: true,
-      feedbackText: true
-    }
-  })
-
-  // Find neighbors (excluding duplicates)
-  const [prevWorkout, nextWorkout] = await Promise.all([
+  const [llmUsage, prevWorkout, nextWorkout, sportSettings, storedStreams] = await Promise.all([
+    prisma.llmUsage.findFirst({
+      where: {
+        entityId: workout.id,
+        entityType: 'Workout'
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        feedback: true,
+        feedbackText: true
+      }
+    }),
     prisma.workout.findFirst({
       where: {
         userId: user.id,
@@ -221,28 +220,21 @@ export default defineEventHandler(async (event) => {
       },
       orderBy: { date: 'asc' },
       select: { id: true }
-    })
-  ])
-
-  const [sportSettings, userProfile] = await Promise.all([
+    }),
     sportSettingsRepository.getForActivityType(user.id, workout.type || ''),
-    prisma.user.findUnique({
-      where: { id: user.id },
-      select: {
-        weight: true,
-        weightUnits: true,
-        distanceUnits: true,
-        language: true
-      }
-    })
+    includeStreams ? workoutStreamRepository.findByWorkoutId(workout.id) : Promise.resolve(null)
   ])
 
-  const storedStreams = includeStreams
-    ? await workoutStreamRepository.findByWorkoutId(workout.id)
-    : null
+  const userProfile = {
+    weight: user.weight,
+    weightUnits: user.weightUnits,
+    distanceUnits: user.distanceUnits,
+    language: user.language
+  }
+
   const streams = storedStreams && {
     ...storedStreams,
-    lapSplits: withLapPaceUnits(storedStreams.lapSplits, userProfile?.distanceUnits)
+    lapSplits: withLapPaceUnits(storedStreams.lapSplits, userProfile.distanceUnits)
   }
   if (streams) {
     workout.streams = streams
@@ -263,6 +255,9 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...workout,
+    plannedMatchDisabled: Boolean(workout.autoLinkDisabledAt),
+    analysisOutdated: isAnalysisOutdated(workout),
+    personalBests: withSportRecordTypes(workout.personalBests ?? []),
     streams,
     analysisFacts,
     analysisFactsV2,

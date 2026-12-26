@@ -1,5 +1,6 @@
 import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
 import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
 import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
 
 export interface PlannedBlock {
@@ -10,6 +11,8 @@ export interface PlannedBlock {
   from: number
   to: number
   isWork: boolean
+  /** Name that the interval detection gives to this step. */
+  stepId?: string
 }
 
 const EASY_STEPS = /^(warm|cool|rest|recover)/i
@@ -47,7 +50,7 @@ export function getPlannedBlocks(
 
   const blocks: PlannedBlock[] = []
   let start = 0
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
     const end = start + getStepDuration(step)
     const targets = {
       ...step,
@@ -56,7 +59,11 @@ export function getPlannedBlocks(
       pace: asTarget(step.pace)
     }
     const target = { power: targets.power, hr: targets.heartRate, pace: targets.pace }[metric]
-    const isShareOfMaxHr = metric === 'hr' && /max/i.test(String(target?.units ?? ''))
+    // With both heart rates known, a share of the maximum was converted to one of the threshold.
+    const isShareOfMaxHr =
+      metric === 'hr' &&
+      isMaxHeartRateUnit(target?.units) &&
+      !(settings.lthr > 0 && settings.maxHr > 0)
     const middle =
       resolveStepChartIntensity(targets, metric, settings, zones) *
       (isShareOfMaxHr ? settings.maxHr : references[metric])
@@ -69,7 +76,8 @@ export function getPlannedBlocks(
         end,
         from: isRamp ? (middle * 2 * low) / (low + high) : middle,
         to: isRamp ? (middle * 2 * high) / (low + high) : middle,
-        isWork: !EASY_STEPS.test(String(step.type ?? ''))
+        isWork: !EASY_STEPS.test(String(step.type ?? '')),
+        stepId: `step-${index}`
       })
     }
     start = end
@@ -104,6 +112,64 @@ export function matchIntervalTargets(blocks: PlannedBlock[], intervalCount: numb
   const hardest = Math.max(...targets)
   const mainSet = targets.filter((target) => target >= hardest * SAME_SET_RATIO)
   return mainSet.length === intervalCount ? mainSet : []
+}
+
+export interface WorkIntervalRow {
+  number: number
+  /** Seconds. */
+  duration: number
+  /** Watts, bpm or m/s, depending on the metric. */
+  average: number
+  heartRate: number
+  target?: number
+}
+
+const AVERAGE_FIELD = { power: 'avg_power', hr: 'avg_heartrate', pace: 'avg_pace' }
+
+/** The recorded work intervals, each with its target when the plan says which one it was. */
+export function getWorkIntervalRows(
+  intervals: any[],
+  blocks: PlannedBlock[],
+  metric: ChartMetric
+): WorkIntervalRow[] {
+  const work = intervals.filter(({ type }) => type === 'WORK')
+  // Detected intervals know their step. A skipped one leaves fewer intervals than planned.
+  const detectedAs = work.map(({ planned_step_id: id }) =>
+    id ? blocks.find(({ isWork, stepId }) => isWork && stepId === id) : undefined
+  )
+  const targets = detectedAs.every((block) => block)
+    ? detectedAs.map((block) => (block!.from + block!.to) / 2)
+    : matchIntervalTargets(blocks, work.length)
+  return work
+    .map((interval, index) => ({
+      number: index + 1,
+      duration: Number(interval.duration),
+      average: Number(interval[AVERAGE_FIELD[metric]]) || 0,
+      heartRate: Number(interval.avg_heartrate) || 0,
+      target: targets[index]
+    }))
+    .filter(({ average }) => average > 0)
+}
+
+/**
+ * The average of a set of intervals against its target. Intervals with different targets have no
+ * common average that says something, so they give null.
+ */
+export function summarizeIntervalSet(
+  rows: WorkIntervalRow[]
+): { count: number; average: number; target: number } | null {
+  if (!rows.length || rows.some(({ target }) => !target)) return null
+  const targets = rows.map(({ target }) => target!)
+  if (Math.min(...targets) < Math.max(...targets) * SAME_SET_RATIO) return null
+
+  const weigh = (value: (row: WorkIntervalRow) => number) =>
+    rows.reduce((sum, row) => sum + value(row) * row.duration, 0) /
+    rows.reduce((sum, { duration }) => sum + duration, 0)
+  return {
+    count: rows.length,
+    average: weigh(({ average }) => average),
+    target: weigh(({ target }) => target!)
+  }
 }
 
 /** The metric that shows best whether the workout went as planned. */

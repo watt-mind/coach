@@ -39,6 +39,7 @@
     "cancel": "Cancelar",
     "confirm_change": "Confirmar cambio",
     "description": "Revisa los cambios en tu plan de suscripción",
+    "due_today": "A pagar hoy: {amount}.",
     "keep_plan": "Mantener mi plan actual",
     "stripe_note": "Stripe calculará automáticamente los créditos por el tiempo no utilizado y los aplicará a tus facturas futuras.",
     "switch_to": "¿Cambiar a {name}?",
@@ -48,8 +49,9 @@
     "upgrade_warning": "Ahora se te cobrará la diferencia prorrateada del resto del periodo de facturación actual y, después, {price} en cada renovación.",
     "warning": "Vas a pasar a un nivel inferior. Algunas funciones (como el análisis profundo de IA) quedarán restringidas cuando se aplique el cambio.",
     "interval_confirm": "Confirmar cambio",
+    "interval_credit_warning": "Pasarás a la facturación {interval} por {price}. El tiempo no utilizado de tu plan actual se abona en tus próximas facturas.",
     "interval_title": "Confirmar cambio de facturación",
-    "interval_warning": "Pasarás a la facturación {interval} por {price}. La diferencia prorrateada se aplica a tu próxima factura; no se te cobrará de inmediato."
+    "interval_warning": "Pasarás a la facturación {interval} por {price}. Ahora pagas el nuevo periodo de facturación, menos un crédito por el tiempo no utilizado de tu plan actual. Si queda crédito, se aplica a tus próximas facturas."
   },
   "plan": {
     "free": {

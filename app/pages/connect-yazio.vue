@@ -1,141 +1,63 @@
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="p('title', 'Connect Yazio')">
-        <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            variant="ghost"
-            color="neutral"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ back() }}
-          </UButton>
-        </template>
-      </UDashboardNavbar>
+  <SettingsConnectServiceCard
+    :title="p('title', 'Connect Yazio')"
+    provider="Yazio"
+    logo="/images/logos/yazio_square.webp"
+    :description="p('subtitle', 'Track your nutrition and fueling for optimized performance.')"
+    back-to="/dashboard"
+    :submit-text="p('button', 'Connect Yazio')"
+    :loading="loading"
+    :features="[
+      p('access_macros', 'Daily calorie and macro tracking'),
+      p('access_meals', 'Meal breakdowns (breakfast, lunch, dinner, snacks)'),
+      p('access_water', 'Water intake'),
+      p('access_goals', 'Nutrition goals vs actual')
+    ]"
+    :info="`${p('encrypted', 'Your credentials are encrypted and stored securely.')} ${p('no_share', 'We never share your data with third parties.')}`"
+    :disabled="!username || !password"
+    @connect="handleConnect"
+  >
+    <template v-if="error || success" #notice>
+      <UAlert
+        :color="error ? 'error' : 'success'"
+        variant="soft"
+        :title="error || p('success', 'Successfully connected to Yazio!')"
+      />
     </template>
+    <form class="space-y-4" @submit.prevent="handleConnect">
+      <UFormField :label="p('username', 'Yazio Username')" required>
+        <UInput
+          id="yazio-username"
+          v-model="username"
+          class="w-full"
+          :placeholder="p('username_placeholder', 'Enter your email or username')"
+          size="lg"
+          autocomplete="username"
+        />
+      </UFormField>
 
-    <template #body>
-      <div class="w-full max-w-2xl mx-auto">
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-4">
-              <div
-                class="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20"
-              >
-                <img
-                  src="/images/logos/yazio_square.webp"
-                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Yazio' })"
-                  class="w-8 h-8 object-contain"
-                />
-              </div>
-              <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ p('title', 'Connect Yazio') }}
-                </h2>
-                <p class="text-sm text-muted">
-                  {{ p('subtitle', 'Track your nutrition and fueling for optimized performance.') }}
-                </p>
-              </div>
-            </div>
-          </template>
-
-          <div class="space-y-6">
-            <div v-if="error" class="p-4 bg-error/5 rounded-lg">
-              <p class="text-sm text-error">{{ error }}</p>
-            </div>
-
-            <div v-if="success" class="p-4 bg-muted rounded-lg">
-              <p class="text-sm text-success">
-                {{ p('success', 'Successfully connected to Yazio!') }}
-              </p>
-            </div>
-
-            <div>
-              <h3 class="text-base font-semibold text-default mb-2">
-                {{ p('access_title', `What we'll access:`) }}
-              </h3>
-              <ul class="text-sm text-default space-y-1">
-                <li>• {{ p('access_macros', 'Daily calorie and macro tracking') }}</li>
-                <li>
-                  • {{ p('access_meals', 'Meal breakdowns (breakfast, lunch, dinner, snacks)') }}
-                </li>
-                <li>• {{ p('access_water', 'Water intake') }}</li>
-                <li>• {{ p('access_goals', 'Nutrition goals vs actual') }}</li>
-              </ul>
-            </div>
-
-            <form class="space-y-4" @submit.prevent="handleConnect">
-              <UFormField :label="p('username', 'Yazio Username')" required>
-                <UInput
-                  id="yazio-username"
-                  v-model="username"
-                  class="w-full"
-                  :placeholder="p('username_placeholder', 'Enter your email or username')"
-                  size="lg"
-                  autocomplete="username"
-                />
-              </UFormField>
-
-              <UFormField :label="p('password', 'Yazio Password')" required>
-                <UInput
-                  id="yazio-password"
-                  v-model="password"
-                  class="w-full"
-                  type="password"
-                  :placeholder="p('password_placeholder', 'Enter your password')"
-                  size="lg"
-                  autocomplete="current-password"
-                />
-              </UFormField>
-            </form>
-
-            <div class="text-xs text-muted text-center">
-              <p>{{ p('encrypted', 'Your credentials are encrypted and stored securely.') }}</p>
-              <p>{{ p('no_share', 'We never share your data with third parties.') }}</p>
-            </div>
-          </div>
-
-          <template #footer>
-            <div class="flex justify-end gap-3">
-              <UButton
-                color="neutral"
-                variant="outline"
-                @click="
-                  () => {
-                    void goBack()
-                  }
-                "
-                >{{ cancel() }}</UButton
-              >
-              <UButton
-                :loading="loading"
-                :disabled="!username || !password"
-                color="primary"
-                @click="
-                  () => {
-                    void handleConnect()
-                  }
-                "
-              >
-                {{ p('button', 'Connect Yazio') }}
-              </UButton>
-            </div>
-          </template>
-        </UCard>
-      </div>
-    </template>
-  </UDashboardPanel>
+      <UFormField :label="p('password', 'Yazio Password')" required>
+        <UInput
+          id="yazio-password"
+          v-model="password"
+          class="w-full"
+          type="password"
+          :placeholder="p('password_placeholder', 'Enter your password')"
+          size="lg"
+          autocomplete="current-password"
+        />
+      </UFormField>
+    </form>
+  </SettingsConnectServiceCard>
 </template>
 
 <script setup lang="ts">
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { serverError } = useServerMessage()
-  const router = useRouter()
-  const { p, tr, back, cancel } = useConnectI18n('yazio')
+  const { p, tr } = useConnectI18n('yazio')
 
   useHead({
     title: () => p('title', 'Connect Yazio'),
@@ -153,10 +75,6 @@
   const loading = ref(false)
   const error = ref('')
   const success = ref(false)
-
-  const goBack = () => {
-    router.push('/dashboard')
-  }
 
   const handleConnect = async () => {
     if (!username.value || !password.value) return

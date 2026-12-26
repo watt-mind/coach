@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { planResult } from '../../../../app/utils/plan-vs-done'
+
+const plan = { durationSec: 3600, tss: 60 }
+
+describe('planResult', () => {
+  it.each([
+    [{ durationSec: 3700, tss: 62 }, 'as_planned'],
+    [{ durationSec: 3000, tss: 80 }, 'shorter'],
+    [{ durationSec: 4200, tss: 60 }, 'longer'],
+    [{ durationSec: 3600, tss: 45 }, 'easier'],
+    [{ durationSec: 3600, tss: 75 }, 'harder']
+  ])('compares %o with the plan', (done, result) => {
+    expect(planResult(plan, done)).toBe(result)
+  })
+
+  it('does not compare a TRIMP load with a planned TSS', () => {
+    expect(planResult(plan, { durationSec: 3600, trimp: 140 })).toBe('as_planned')
+  })
+
+  it('says nothing without a plan or without comparable numbers', () => {
+    expect(planResult(null, { durationSec: 3600 })).toBeNull()
+    expect(planResult({}, { durationSec: 3600, tss: 60 })).toBeNull()
+    expect(planResult(plan, {})).toBeNull()
+  })
+})

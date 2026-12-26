@@ -1,8 +1,8 @@
 <template>
   <div class="space-y-6 animate-fade-in">
-    <UCard :ui="{ ...profileSettingsCardUi, body: 'p-0 sm:p-0' }">
+    <UCard :ui="{ ...profileSettingsCardUi, header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }">
       <template #header>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h2 class="text-base font-semibold text-highlighted">
               {{ t('sports_header') }}
@@ -11,7 +11,7 @@
               {{ t('sports_description') }}
             </p>
           </div>
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap gap-2 lg:shrink-0">
             <UButton
               icon="i-ph-arrows-clockwise-bold"
               size="sm"
@@ -19,7 +19,7 @@
               color="neutral"
               :loading="autodetecting"
               :label="t('sports_autodetect')"
-              class="flex-1 sm:flex-none justify-center"
+              class="flex-auto sm:flex-none justify-center"
               @click="
                 () => {
                   void autodetectProfile()
@@ -32,7 +32,7 @@
               variant="outline"
               color="neutral"
               :label="t('sports_add_sport')"
-              class="flex-1 sm:flex-none justify-center"
+              class="flex-auto sm:flex-none justify-center"
               @click="
                 () => {
                   void openAddModal()
@@ -120,7 +120,7 @@
                     v-if="item.content.name"
                     class="text-sm font-semibold text-highlighted flex items-center gap-2"
                   >
-                    {{ item.content.name }}
+                    {{ profileLabel(item.content) }}
                     <UBadge
                       v-if="item.content.isDefault"
                       color="primary"
@@ -130,7 +130,7 @@
                     >
                   </h3>
                 </div>
-                <div class="flex gap-2 shrink-0 self-end sm:self-auto">
+                <div class="flex flex-wrap justify-end gap-2 self-end sm:shrink-0 sm:self-auto">
                   <template v-if="editingIndex !== index">
                     <UButton
                       v-if="!item.content.isDefault"
@@ -223,7 +223,8 @@
                 <UFormField :label="t('sports_form_assign_types')" name="types" required>
                   <USelectMenu
                     v-model="editForm.types"
-                    :items="availableSports"
+                    :items="sportOptions"
+                    value-key="value"
                     multiple
                     :placeholder="t('sports_form_assign_types_placeholder')"
                     class="w-full"
@@ -621,7 +622,9 @@
                     <template v-else>
                       <div class="text-xs text-muted mb-1">W'</div>
                       <div class="text-xl font-semibold h-7">
-                        {{ item.content.wPrime ? (item.content.wPrime / 1000).toFixed(1) : '-' }}
+                        {{
+                          item.content.wPrime ? formatNumber(item.content.wPrime / 1000, 1) : '-'
+                        }}
                         <span v-if="item.content.wPrime" class="text-xs text-muted">kJ</span>
                       </div>
                       <div class="text-2xs text-muted mt-1">
@@ -923,6 +926,7 @@
                       <UFormField
                         :label="t('sports_form_threshold_pace')"
                         :help="t('sports_form_threshold_pace_help_hint')"
+                        :error="editThresholdPaceError"
                       >
                         <div class="flex gap-2">
                           <UInput
@@ -969,9 +973,7 @@
                     :format-value="
                       (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(editForm))
                     "
-                    :parse-value="
-                      (value) => parsePaceTextToMps(value, getPaceUnitForForm(editForm))
-                    "
+                    :parse-value="(value) => parsePaceZoneText(value, editForm)"
                   >
                     <template #actions>
                       <USelectMenu
@@ -1044,9 +1046,7 @@
             >
               <div class="flex items-center gap-2 mb-2">
                 <UIcon :name="getIconForTypes(sport.types)" class="w-4 h-4 text-primary" />
-                <span class="font-semibold text-highlighted">{{
-                  sport.name || sport.types.join(', ')
-                }}</span>
+                <span class="font-semibold text-highlighted">{{ profileLabel(sport) }}</span>
                 <UBadge v-if="!sport.id" color="success" variant="subtle" size="xs" class="ml-auto">
                   {{ t('sports_badge_new_profile') }}
                 </UBadge>
@@ -1058,16 +1058,18 @@
               <div class="grid grid-cols-2 gap-2 text-xs text-toned pl-6">
                 <div v-if="sport.ftp" class="flex justify-between">
                   <span>FTP:</span>
-                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }}W</span>
+                  <span class="tabular-nums font-medium text-highlighted">{{ sport.ftp }} W</span>
                 </div>
                 <div v-if="sport.lthr" class="flex justify-between">
                   <span>LTHR:</span>
-                  <span class="tabular-nums font-medium text-highlighted">{{ sport.lthr }}bpm</span>
+                  <span class="tabular-nums font-medium text-highlighted"
+                    >{{ sport.lthr }} bpm</span
+                  >
                 </div>
                 <div v-if="sport.maxHr" class="flex justify-between">
                   <span>{{ t('sports_max_hr_label') }}</span>
                   <span class="tabular-nums font-medium text-highlighted"
-                    >{{ sport.maxHr }}bpm</span
+                    >{{ sport.maxHr }} bpm</span
                   >
                 </div>
                 <div v-if="sport.powerZones" class="flex justify-between col-span-2">
@@ -1264,7 +1266,8 @@
             >
               <USelectMenu
                 v-model="addForm.types"
-                :items="availableSports"
+                :items="sportOptions"
+                value-key="value"
                 multiple
                 :placeholder="t('sports_form_assign_types_placeholder')"
                 class="w-full"
@@ -1457,6 +1460,7 @@
                   :label="t('sports_form_threshold_pace')"
                   name="thresholdPace"
                   :help="t('sports_form_threshold_pace_help')"
+                  :error="addThresholdPaceError"
                 >
                   <div class="flex gap-2">
                     <UInput
@@ -1608,7 +1612,7 @@
                   :format-value="
                     (value) => formatThresholdPaceForInput(value, getPaceUnitForForm(addForm))
                   "
-                  :parse-value="(value) => parsePaceTextToMps(value, getPaceUnitForForm(addForm))"
+                  :parse-value="(value) => parsePaceZoneText(value, addForm)"
                 >
                   <template #actions>
                     <USelectMenu
@@ -1662,13 +1666,24 @@
 </template>
 
 <script setup lang="ts">
-  import { isImplausibleThresholdPace } from '#shared/threshold-pace-plausibility'
-  import { buildHrZonesFromThreshold, buildPowerZonesFromFtp } from '#shared/sport-zones'
+  import {
+    isImplausibleThresholdPace,
+    maxThresholdPaceMps,
+    MIN_THRESHOLD_PACE_MPS
+  } from '#shared/threshold-pace-plausibility'
+  import { parsePaceText, paceUnitDistanceMeters, type PaceDisplayUnit } from '~/utils/pace-input'
+  import {
+    buildHrZonesFromThreshold,
+    buildPaceZonesFromThreshold,
+    buildPowerZonesFromFtp
+  } from '#shared/sport-zones'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { changedFields } from '~/utils/sportSettings'
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
+  const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
     settings: any[]
@@ -1683,6 +1698,8 @@
   const toast = useToast()
   const editingIndex = ref<number | null>(null)
   const editForm = ref<any>({})
+  /** The form as it was opened, with its defaults filled in. */
+  let openedForm: any = {}
   const editThresholdPaceInput = ref('')
 
   const addFormId = useId()
@@ -1747,7 +1764,19 @@
     recalculateHrZones: true
   })
 
-  const availableSports = Object.keys(WORKOUT_ICONS).sort()
+  const sportOptions = computed(() =>
+    Object.keys(WORKOUT_ICONS)
+      .sort()
+      .map((value) => ({ value, label: activityTypeLabel(value) }))
+  )
+
+  /** Profiles without a name of their own are stored as their sport types. */
+  function profileLabel(sport: any) {
+    if (sport.isDefault) return t.value('sports_default_profile')
+    const types: string[] = sport.types || []
+    if (sport.name && sport.name !== types.join(', ')) return sport.name
+    return types.map(activityTypeLabel).join(', ')
+  }
 
   const accordionItems = computed(() => {
     // Sort: Default first, then others
@@ -1758,7 +1787,7 @@
     })
 
     return sorted.map((s, i) => ({
-      label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
+      label: profileLabel(s),
       icon: isImplausibleThresholdPace(s)
         ? 'i-ph-warning-bold'
         : s.isDefault
@@ -1838,23 +1867,12 @@
   const POWER_TARGET_FORMATS = ['percentFtp', 'zone', 'watts']
   const PACE_TARGET_FORMATS = ['percentPace', 'zone', 'absolutePace']
   const CADENCE_TARGET_FORMATS = ['none', 'rpm', 'rpmRange']
-  const PACE_ZONE_PCT = [0.78, 0.88, 0.95, 1.02, 1.08, 1.15]
-  const PACE_ZONE_NAMES = [
-    'Z1 Easy',
-    'Z2 Endurance',
-    'Z3 Tempo',
-    'Z4 Threshold',
-    'Z5 VO2',
-    'Z6 Fast'
-  ]
   const PACE_DISPLAY_UNITS = [
     { label: 'min/km', value: 'PER_KM' },
     { label: 'min/mi', value: 'PER_MILE' },
     { label: 'min/500m', value: 'PER_500M' },
     { label: 'min/250m', value: 'PER_250M' }
   ] as const
-
-  type PaceDisplayUnit = 'PER_KM' | 'PER_MILE' | 'PER_500M' | 'PER_250M'
 
   function openAddModal() {
     showAddModal.value = true
@@ -1968,6 +1986,7 @@
       editForm.value.thresholdPace,
       getPaceUnitForForm(editForm.value)
     )
+    openedForm = JSON.parse(JSON.stringify(editForm.value))
   }
 
   function cancelEdit() {
@@ -1979,8 +1998,14 @@
     const item = accordionItems.value[index]
     if (!item) return
 
+    if (editThresholdPaceError.value) {
+      toast.add({ title: editThresholdPaceError.value, color: 'error' })
+      return
+    }
+
     // Find the original item in props.settings to update
     const modifiedItem = item.content
+    const changes = changedFields(openedForm, editForm.value)
     // Map back to original array
     const newSettings = props.settings.map((s) => {
       // Match by ID if exists, or reference equality if simple object
@@ -1989,7 +2014,7 @@
         (s.id && s.id === modifiedItem.id) ||
         (s.externalId && s.externalId === modifiedItem.externalId)
       ) {
-        return { ...s, ...editForm.value }
+        return { ...s, ...changes }
       }
       return s
     })
@@ -2034,6 +2059,7 @@
 
     // Clone target to editForm first to keep its identity (name/types)
     editForm.value = JSON.parse(JSON.stringify(targetProfile))
+    openedForm = JSON.parse(JSON.stringify(targetProfile))
 
     // List of fields to copy (everything except identity and ID)
     const fieldsToCopy = [
@@ -2066,12 +2092,15 @@
         editForm.value[field] = JSON.parse(JSON.stringify(sourceProfile[field]))
       }
     })
+    editThresholdPaceInput.value = formatThresholdPaceForInput(
+      editForm.value.thresholdPace,
+      getPaceUnitForForm(editForm.value)
+    )
 
     toast.add({
       title: t.value('sports_toast_settings_copied_title'),
       description: t.value('sports_toast_settings_copied_desc', {
-        name:
-          sourceProfile.name || sourceProfile.types?.join(', ') || t.value('sports_another_profile')
+        name: profileLabel(sourceProfile) || t.value('sports_another_profile')
       }),
       color: 'primary'
     })
@@ -2089,7 +2118,7 @@
 
     return [
       otherSports.map((s) => ({
-        label: s.name || (s.isDefault ? t.value('sports_default_profile') : s.types.join(', ')),
+        label: profileLabel(s),
         icon: isImplausibleThresholdPace(s)
           ? 'i-ph-warning-bold'
           : s.isDefault
@@ -2098,13 +2127,6 @@
         onSelect: () => copySettings(index, s)
       }))
     ]
-  }
-
-  function paceUnitDistanceMeters(unit: PaceDisplayUnit) {
-    if (unit === 'PER_MILE') return 1609.344
-    if (unit === 'PER_500M') return 500
-    if (unit === 'PER_250M') return 250
-    return 1000
   }
 
   function ensurePaceConfig(form: any) {
@@ -2121,27 +2143,47 @@
     return form.zoneConfiguration.paceDisplayUnit
   }
 
-  function parsePaceTextToMps(value: string, unit: PaceDisplayUnit): number | null {
-    const raw = value.trim()
-    if (!raw) return null
+  // The zone columns are headed /km or /mi, so a bare 4.5 may be meant as minutes: only min:sec is
+  // read here. Zones reach above and below the threshold, so they get more room than it does.
+  function parsePaceZoneText(value: string, form: any): number | null {
+    const speed = value.includes(':') ? parsePaceText(value, getPaceUnitForForm(form)) : null
+    const max = maxThresholdPaceMps(form) * 1.5
+    if (speed !== null && speed >= MIN_THRESHOLD_PACE_MPS / 2 && speed <= max) return speed
 
-    let totalSeconds = NaN
-    if (raw.includes(':')) {
-      const [mRaw, sRaw] = raw.split(':')
-      const minutes = Number(mRaw)
-      const seconds = Number(sRaw)
-      if (Number.isFinite(minutes) && Number.isFinite(seconds) && minutes >= 0 && seconds >= 0) {
-        totalSeconds = minutes * 60 + seconds
-      }
-    } else {
-      totalSeconds = Number(raw)
-    }
-
-    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return null
-
-    const meters = paceUnitDistanceMeters(unit)
-    return meters / totalSeconds
+    if (value.trim()) toast.add({ title: t.value('sports_pace_zone_error'), color: 'error' })
+    return null
   }
+
+  function paceTextError(value: string, form: any): string | undefined {
+    if (!value.trim()) return undefined
+    const speed = parsePaceText(value, getPaceUnitForForm(form))
+    if (speed === null) return t.value('sports_pace_error_format')
+    const max = maxThresholdPaceMps(form)
+    if (speed < MIN_THRESHOLD_PACE_MPS || speed > max) {
+      return t.value('sports_pace_error_range', {
+        min: formatNumber(MIN_THRESHOLD_PACE_MPS, 2, { trimZeros: true }),
+        max: formatNumber(max, 2, { trimZeros: true })
+      })
+    }
+    return undefined
+  }
+
+  // A value that was loaded and not retyped is left to the profile warning.
+  function thresholdPaceError(input: string, form: any) {
+    if (input === formatThresholdPaceForInput(form?.thresholdPace, getPaceUnitForForm(form))) {
+      return undefined
+    }
+    return paceTextError(input, form)
+  }
+
+  const editThresholdPaceError = computed(() =>
+    editingIndex.value === null
+      ? undefined
+      : thresholdPaceError(editThresholdPaceInput.value, editForm.value)
+  )
+  const addThresholdPaceError = computed(() =>
+    thresholdPaceError(addThresholdPaceInput.value, addForm.value)
+  )
 
   function formatSecondsAsPace(totalSeconds: number) {
     if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '-'
@@ -2193,13 +2235,16 @@
 
   function onThresholdPaceInputChange(mode: 'add' | 'edit', value: string) {
     const form = mode === 'add' ? addForm.value : editForm.value
-    const unit = getPaceUnitForForm(form)
-    const parsed = parsePaceTextToMps(value || '', unit)
+    const text = String(value ?? '')
 
-    if (mode === 'add') addThresholdPaceInput.value = value || ''
-    else editThresholdPaceInput.value = value || ''
+    if (mode === 'add') addThresholdPaceInput.value = text
+    else editThresholdPaceInput.value = text
 
-    form.thresholdPace = parsed ? Number(parsed.toFixed(3)) : null
+    // Only an emptied field clears the threshold; text that is rejected keeps the last value.
+    if (!text.trim()) form.thresholdPace = null
+    else if (!paceTextError(text, form)) {
+      form.thresholdPace = Number(parsePaceText(text, getPaceUnitForForm(form))!.toFixed(3))
+    }
   }
 
   function onThresholdPaceUnitChange(mode: 'add' | 'edit', unit: PaceDisplayUnit) {
@@ -2210,17 +2255,6 @@
     const formatted = formatThresholdPaceForInput(form.thresholdPace, unit)
     if (mode === 'add') addThresholdPaceInput.value = formatted
     else editThresholdPaceInput.value = formatted
-  }
-
-  function buildPaceZonesFromThreshold(thresholdPace: number) {
-    return PACE_ZONE_PCT.map((pct, i) => {
-      const prevPct = i === 0 ? 0.6 : (PACE_ZONE_PCT[i - 1] ?? 0.6)
-      return {
-        name: PACE_ZONE_NAMES[i],
-        min: Number((thresholdPace * prevPct).toFixed(2)),
-        max: Number((thresholdPace * pct).toFixed(2))
-      }
-    })
   }
 
   function recalculateZones(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
@@ -2241,6 +2275,11 @@
 
   function addSport() {
     if (!addForm.value.types.length) return
+
+    if (addThresholdPaceError.value) {
+      toast.add({ title: addThresholdPaceError.value, color: 'error' })
+      return
+    }
 
     const newSport = {
       ...addForm.value,
@@ -2391,7 +2430,7 @@
 
   function formatDetectedMetricValue(metric: string, value: number | null | undefined) {
     if (value === null || value === undefined) return '-'
-    if (metric === 'ftp') return `${Math.round(value)}W`
+    if (metric === 'ftp') return `${formatNumber(value)} W`
     if (metric === 'lthr' || metric === 'maxHr') return `${Math.round(value)} bpm`
     if (metric === 'thresholdPace') {
       const detectUnit =
@@ -2585,7 +2624,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('sports_toast_autodetect_failed_title'),
-        description: error.message || t.value('sports_toast_autodetect_failed_desc'),
+        description: t.value('sports_toast_autodetect_failed_desc'),
         color: 'error'
       })
     } finally {

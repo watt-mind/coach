@@ -22,7 +22,7 @@
   "meta_description": "A sportteljesítményed részletes elemzése: az FTP alakulása, az edzésterhelés, a táplálkozás minősége és az edzések végrehajtása.",
   "nav_customize": "Testreszabás",
   "nav_generate_insights": "Elemzések generálása",
-  "no_insights_available": "Nincsenek elérhető elemzések. Kattints az „Elemzések generálása” gombra a létrehozásukhoz.",
+  "no_insights_available": "Még nincs elemzés.",
   "nutrition_adherence_full": "Célok követése",
   "nutrition_adherence_title": "Tervkövetés",
   "nutrition_header": "Táplálkozás minősége",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "Ebben az időszakban nincs pulzusadat. Válts teljesítményre, vagy szinkronizálj pulzusmérővel rögzített edzéseket.",
   "bests_meta_title": "Egyéni csúcsok | Coach Watts",
   "bests_meta_description": "Nézd meg a Coach Watts által észlelt csúcsaidat és legjobb teljesítményeidet.",
-  "bests_page_title": "Minden idők egyéni csúcsai",
+  "bests_page_title": "Egyéni csúcsok",
   "bests_back": "Vissza a Teljesítmény oldalra",
-  "bests_trophy_case": "Trófeaszekrény",
   "bests_load_failed": "Nem sikerült betölteni az egyéni csúcsokat.",
   "bests_retry": "Újra",
   "power_curve_explain_aria": "A teljesítménygörbe magyarázata",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "Nagy kockázat",
   "highlights_low_load": "Alacsony terhelés",
   "highlights_caution": "Óvatosság",
-  "bests_summary_full_case": "Teljes trófeaszekrény",
+  "bests_summary_full_case": "Összes",
   "bests_summary_running": "Futás",
   "bests_summary_cycling": "Kerékpározás",
   "bests_summary_swimming": "Úszás",
@@ -230,5 +229,6 @@
   "scope_tags": "Címkék",
   "generation_failed": "A generálás sikertelen",
   "zones_empty": "Ebben az időszakban nincsenek edzésadatok.",
-  "highlights_too_little_data": "Kevés az adat"
+  "highlights_too_little_data": "Kevés az adat",
+  "insights_unavailable_selection": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el, az összes sportágra és címkeszűrő nélkül."
 }

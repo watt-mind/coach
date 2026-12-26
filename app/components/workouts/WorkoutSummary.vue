@@ -91,8 +91,8 @@
   function metricValueLabel(key: MetricKey): string {
     const value = metricValue(key)
     if (value === null) return '-'
-    if (key === 'avgScore') return Number.isInteger(value) ? String(value) : value.toFixed(1)
-    return String(Math.round(value))
+    if (key === 'avgScore') return formatNumber(value, Number.isInteger(value) ? 0 : 1)
+    return formatNumber(value)
   }
 
   function metricTrend(key: MetricKey) {

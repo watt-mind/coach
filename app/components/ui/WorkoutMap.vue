@@ -11,7 +11,7 @@
         <div
           class="absolute bottom-4 right-4 z-[1000] flex flex-col gap-2 opacity-100 transition-opacity sm:bottom-auto sm:top-4 sm:opacity-0 sm:group-hover:opacity-100"
         >
-          <div class="rounded-xl border border-white/10 bg-black/55 p-2 backdrop-blur-xl">
+          <div class="rounded-xl border border-default bg-default p-1.5">
             <UFieldGroup size="xs" variant="solid">
               <UButton
                 v-for="mode in availableModes"
@@ -200,6 +200,15 @@
 
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
+  import {
+    LCircleMarker,
+    LMap,
+    LMarker,
+    LPolyline,
+    LTileLayer,
+    LTooltip
+  } from '~/utils/leaflet-components'
+  import { mergeColoredSegments } from '~/utils/map-segments'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 
@@ -384,7 +393,7 @@
 
   const attribution =
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  const primaryColor = chartColors.green
+  const primaryColor = computed(() => chartColors.green)
 
   const latLngs = computed(() => {
     if (!props.coordinates || !Array.isArray(props.coordinates)) return []
@@ -499,7 +508,7 @@
       })
     }
 
-    return segments
+    return mergeColoredSegments(segments as { points: [number, number][]; color: string }[])
   })
 
   const startPoint = computed(() => (latLngs.value.length > 0 ? latLngs.value[0] : null))
@@ -556,40 +565,6 @@
     mapObject.value = map
     fitBounds()
   }
-
-  watch(
-    [() => props.highlightRange, () => props.highlightRanges, () => props.coordinates],
-    ([highlightRange, highlightRanges]) => {
-      console.log('[WorkoutMap] Highlight input:', {
-        coordinateCount: Array.isArray(props.coordinates) ? props.coordinates.length : null,
-        latLngCount: latLngs.value.length,
-        highlightRange,
-        highlightRanges
-      })
-    },
-    { deep: true }
-  )
-
-  watch(
-    [highlightSegmentParts, highlightSegments],
-    ([singleSegments, multiSegments]) => {
-      console.log('[WorkoutMap] Highlight render segments:', {
-        singleSegmentParts: singleSegments?.map((segment, index) => ({
-          index,
-          pointCount: segment.length,
-          start: segment[0],
-          end: segment[segment.length - 1]
-        })),
-        multiSegments: multiSegments?.map((segment, index) => ({
-          index,
-          pointCount: segment.length,
-          start: segment[0],
-          end: segment[segment.length - 1]
-        }))
-      })
-    },
-    { deep: true }
-  )
 
   const fitBounds = () => {
     if (mapObject.value && baseRoutePoints.value.length > 0) {

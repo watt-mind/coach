@@ -3,22 +3,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   defaultStartTime: '06:00' as string | null,
   createWorkout: vi.fn(),
-  createIntervals: vi.fn()
+  updateWorkout: vi.fn(),
+  sync: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: async () => ({ defaultWorkoutStartTime: h.defaultStartTime }) },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
-    plannedWorkout: { create: h.createWorkout }
+    plannedWorkout: { create: h.createWorkout, update: h.updateWorkout }
   }
 }))
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/intervals', () => ({
-  createIntervalsPlannedWorkout: h.createIntervals
+  isIntervalsEventId: vi.fn()
 }))
 vi.mock('../../../../../server/utils/intervals-sync', () => ({
-  syncPlannedWorkoutToIntervals: vi.fn()
+  syncPlannedWorkoutToIntervals: h.sync
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({ metabolicService: {} }))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
@@ -40,8 +41,10 @@ describe('default workout start time (CW-596)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     h.defaultStartTime = '06:00'
-    h.createWorkout.mockImplementation(async ({ data }: any) => ({ id: 'new', ...data }))
-    h.createIntervals.mockResolvedValue({ id: 123 })
+    let saved: object
+    h.createWorkout.mockImplementation(async ({ data }: any) => (saved = { id: 'new', ...data }))
+    h.updateWorkout.mockImplementation(async ({ data }: any) => ({ ...saved, ...data }))
+    h.sync.mockResolvedValue({ success: true, synced: true, result: { id: 123 } })
   })
 
   it.each([
@@ -51,7 +54,7 @@ describe('default workout start time (CW-596)', () => {
     ['a rest day', { type: 'Rest' }, null]
   ])('saves and publishes %s', async (_name, body, startTime) => {
     await expect(create(body)).resolves.toMatchObject({ workout: { startTime } })
-    expect(h.createIntervals.mock.calls[0]![1]).toMatchObject({ startTime })
+    expect(h.sync.mock.calls[0]![1]).toMatchObject({ startTime })
   })
 
   it('leaves the time open without a default', async () => {

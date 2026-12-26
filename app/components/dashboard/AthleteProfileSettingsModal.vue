@@ -66,8 +66,9 @@
             :animation="200"
             ghost-class="opacity-50"
             class="divide-y divide-default"
+            data-reorder-list
           >
-            <template #item="{ element: metric }">
+            <template #item="{ element: metric, index }">
               <div class="flex items-center justify-between gap-4 py-3">
                 <div class="flex items-center gap-3">
                   <UIcon
@@ -93,6 +94,19 @@
                     </span>
                   </div>
                 </div>
+                <UiReorderButtons
+                  class="ml-auto"
+                  :index="index"
+                  :length="settings[section.key].metrics.length"
+                  :label="metricLabels[metric.key] || metric.label"
+                  @move="
+                    settings[section.key].metrics = moveItem(
+                      settings[section.key].metrics,
+                      index,
+                      $event
+                    )
+                  "
+                />
                 <USwitch
                   v-model="metric.visible"
                   :aria-label="metricLabels[metric.key] || metric.label"
@@ -132,10 +146,13 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { normalizeStressScore } from '~/utils/wellness'
 
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
   import { formatHeight } from '~/utils/metrics'
 
@@ -247,17 +264,27 @@
     }
   }
 
-  // Fetch PMC data for values
-  const { data: pmcData } = (useFetch as any)('/api/performance/pmc', {
+  // Fetch PMC data for values only when the modal is open
+  const { data: pmcData, execute: fetchPmcData } = (useFetch as any)('/api/performance/pmc', {
     query: computed(() => ({
       days: 1,
       displayMode: trainingLoadDisplayMode.value
     })),
-    immediate: true,
+    immediate: false,
     lazy: true,
     server: false,
-    watch: [trainingLoadDisplayMode]
+    watch: false
   })
+
+  watch(
+    [isOpen, trainingLoadDisplayMode],
+    ([open]) => {
+      if (open) {
+        void fetchPmcData()
+      }
+    },
+    { immediate: true }
+  )
 
   const metricConfigs: Record<string, any> = {
     // Profile Info
@@ -404,38 +431,47 @@
       return formatHeight(userStore.profile.height, userStore.profile.heightUnits)
 
     // Training load
-    if (key === 'ctl') return (pmcData.value?.summary?.currentCTL ?? 0).toFixed(0)
-    if (key === 'atl') return (pmcData.value?.summary?.currentATL ?? 0).toFixed(0)
-    if (key === 'tsb') return (pmcData.value?.summary?.currentTSB ?? 0).toFixed(0)
+    if (key === 'ctl') return formatNumber(pmcData.value?.summary?.currentCTL ?? 0)
+    if (key === 'atl') return formatNumber(pmcData.value?.summary?.currentATL ?? 0)
+    if (key === 'tsb') return formatNumber(pmcData.value?.summary?.currentTSB ?? 0)
 
     // Core performance
-    if (key === 'ftp') return (userStore.defaultProfileFtp || '?') + 'W'
-    if (key === 'rideFtp') return (userStore.rideFtp || '?') + 'W'
-    if (key === 'runFtp') return (userStore.runFtp || '?') + 'W'
-    if (key === 'swimFtp') return (userStore.swimFtp || '?') + 'W'
-    if (key === 'skiFtp') return (userStore.skiFtp || '?') + 'W'
+    if (key === 'ftp') return (userStore.defaultProfileFtp || '?') + ' W'
+    if (key === 'rideFtp') return (userStore.rideFtp || '?') + ' W'
+    if (key === 'runFtp') return (userStore.runFtp || '?') + ' W'
+    if (key === 'swimFtp') return (userStore.swimFtp || '?') + ' W'
+    if (key === 'skiFtp') return (userStore.skiFtp || '?') + ' W'
     if (key === 'weight')
-      return (userStore.displayWeight?.toFixed(1) || '?') + userStore.weightUnitLabel
+      return `${userStore.displayWeight == null ? '?' : formatNumber(userStore.displayWeight, 1)} ${userStore.weightUnitLabel}`
     if (key === 'wKg') {
       if (!userStore.currentWkg) return '?'
-      return userStore.currentWkg.toFixed(2)
+      return formatNumber(userStore.currentWkg, 2)
     }
     if (key === 'wPrime')
-      return userStore.currentWPrime ? (userStore.currentWPrime / 1000).toFixed(1) + 'kJ' : '?'
+      return userStore.currentWPrime ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ' : '?'
     if (key === 'thresholdPace') return userStore.currentThresholdPace || '?'
 
     // Wellness
     if (key === 'sleep')
-      return userStore.profile.recentSleep ? userStore.profile.recentSleep.toFixed(1) + 'h' : '?'
+      return userStore.profile.recentSleep
+        ? formatNumber(userStore.profile.recentSleep, 1) + ' h'
+        : '?'
     if (key === 'hrv')
-      return userStore.profile.recentHRV ? Math.round(userStore.profile.recentHRV) + 'ms' : '?'
+      return userStore.profile.recentHRV ? formatNumber(userStore.profile.recentHRV) + ' ms' : '?'
     if (key === 'rhr') return (userStore.profile.restingHr || '?') + ' bpm'
     if (key === 'bodyFat')
       return userStore.profile.recentBodyFat != null
-        ? userStore.profile.recentBodyFat.toFixed(1) + '%'
+        ? formatNumber(userStore.profile.recentBodyFat, 1) + '%'
         : '?'
     if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
-    if (key === 'readiness') return userStore.profile.recentReadiness || '?'
+    if (key === 'readiness') {
+      const readiness = userStore.profile.recentReadiness
+      return readiness != null
+        ? formatReadiness(readiness, {
+            readinessOutOf: userStore.profile.recentReadinessOutOf
+          })
+        : '?'
+    }
     if (key === 'fatigue') return userStore.profile.recentFatigue || '?'
     if (key === 'stress') return normalizeStressScore(userStore.profile.recentStress) || '?'
     if (key === 'mood') return userStore.profile.recentMood || '?'
@@ -502,7 +538,8 @@
       if (open) {
         settings.value = buildSettings()
       }
-    }
+    },
+    { immediate: true }
   )
 
   function getSelectedCount(sectionKey: string) {

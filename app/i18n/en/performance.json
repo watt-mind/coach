@@ -22,7 +22,7 @@
   "meta_description": "Detailed analysis of your athletic performance, including FTP evolution, training load, nutrition quality, and workout execution.",
   "nav_customize": "Customize",
   "nav_generate_insights": "Generate insights",
-  "no_insights_available": "No insights available. Click \"Generate Insights\" to create them.",
+  "no_insights_available": "There is no analysis yet.",
   "nutrition_adherence_full": "Goal adherence",
   "nutrition_adherence_title": "Adherence",
   "nutrition_header": "Nutrition quality",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "No heart rate recordings in this period. Switch to Power, or sync workouts recorded with a heart rate monitor.",
   "bests_meta_title": "Personal bests | Coach Watts",
   "bests_meta_description": "View your all-time records and peak performances detected by Coach Watts.",
-  "bests_page_title": "All-time personal bests",
+  "bests_page_title": "Personal bests",
   "bests_back": "Back to performance",
-  "bests_trophy_case": "Trophy case",
   "bests_load_failed": "Failed to load personal bests.",
   "bests_retry": "Retry",
   "power_curve_explain_aria": "Explain power duration curve",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "High risk",
   "highlights_low_load": "Low load",
   "highlights_caution": "Caution",
-  "bests_summary_full_case": "Full trophy case",
+  "bests_summary_full_case": "All",
   "bests_summary_running": "Running",
   "bests_summary_cycling": "Cycling",
   "bests_summary_swimming": "Swimming",
@@ -230,5 +229,6 @@
   "scope_tags": "Tags",
   "generation_failed": "Generation failed",
   "zones_empty": "No training data found for this period.",
-  "highlights_too_little_data": "Not enough data"
+  "highlights_too_little_data": "Not enough data",
+  "insights_unavailable_selection": "Detailed AI insights are available for the last 7, 14, 30 or 90 days, across all sports and without tag filters."
 }

@@ -8,12 +8,9 @@
     <template #body>
       <UForm :id="formId" :schema="schema" :state="state" class="space-y-8" @submit="onSubmit">
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-calendar-dots-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_metadata') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_metadata') }}
+          </h3>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <UFormField
@@ -52,12 +49,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_recovery') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_recovery') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField
@@ -94,17 +88,6 @@
               </UInput>
             </UFormField>
             <UFormField
-              :label="t('wellness_edit_sleep_secs')"
-              name="sleepSecs"
-              :description="t('wellness_edit_sleep_secs_help')"
-            >
-              <UInput v-model="state.sleepSecs" type="number" min="0" step="1" class="w-full">
-                <template #trailing>
-                  <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_sec') }}</span>
-                </template>
-              </UInput>
-            </UFormField>
-            <UFormField
               :label="t('wellness_edit_sleep_score')"
               name="sleepScore"
               :description="t('wellness_edit_sleep_score_help')"
@@ -130,12 +113,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-heart-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_cardio') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_cardio') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField label="HRV (rMSSD)" name="hrv" :description="t('wellness_edit_hrv_help')">
@@ -218,12 +198,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-smiley-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_subjective') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_subjective') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
             <UFormField
@@ -285,12 +262,9 @@
         </section>
 
         <section class="space-y-4">
-          <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
-            <UIcon name="i-ph-flask-bold" class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-semibold text-highlighted">
-              {{ t('wellness_edit_section_body') }}
-            </h3>
-          </div>
+          <h3 class="text-base font-semibold text-highlighted">
+            {{ t('wellness_edit_section_body') }}
+          </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField
@@ -461,6 +435,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
+  import { readinessPercent } from '#shared/readiness'
 
   const { errorText } = useServerMessage()
 
@@ -493,7 +468,6 @@
     hrvSdnn: '',
     restingHr: '',
     avgSleepingHr: '',
-    sleepSecs: '',
     sleepHours: '',
     sleepScore: '',
     sleepQuality: '',
@@ -523,6 +497,10 @@
     vo2max: ''
   })
 
+  // What the form showed when it opened. Saving sends only what differs from it, so a reading
+  // that a device synced in the meantime is neither overwritten nor marked as a manual one.
+  let openedBody: ReturnType<typeof formBody> | null = null
+
   watch(
     [isOpen, () => props.wellness],
     ([open]) => {
@@ -535,11 +513,12 @@
       state.hrvSdnn = numberOrEmpty(props.wellness.hrvSdnn)
       state.restingHr = numberOrEmpty(props.wellness.restingHr)
       state.avgSleepingHr = numberOrEmpty(props.wellness.avgSleepingHr)
-      state.sleepSecs = numberOrEmpty(props.wellness.sleepSecs)
       state.sleepHours = numberOrEmpty(props.wellness.sleepHours)
       state.sleepScore = numberOrEmpty(props.wellness.sleepScore)
       state.sleepQuality = numberOrEmpty(props.wellness.sleepQuality)
-      state.readiness = numberOrEmpty(props.wellness.readiness)
+      state.readiness = numberOrEmpty(
+        props.wellness.readiness && readinessPercent(props.wellness.readiness, props.wellness)
+      )
       state.recoveryScore = numberOrEmpty(props.wellness.recoveryScore)
       state.soreness = numberOrEmpty(props.wellness.soreness)
       state.fatigue = numberOrEmpty(props.wellness.fatigue)
@@ -563,6 +542,7 @@
       state.skinTemp = numberOrEmpty(props.wellness.skinTemp)
       state.systolic = numberOrEmpty(props.wellness.systolic)
       state.vo2max = numberOrEmpty(props.wellness.vo2max)
+      openedBody = formBody()
     },
     { immediate: true }
   )
@@ -599,6 +579,60 @@
     return trimmed.length > 0 ? trimmed : null
   }
 
+  /** The form asks for hours only. The stored seconds are kept unless the hours were changed. */
+  function sleepSecsFor(hours: number | null) {
+    if (hours === (props.wellness?.sleepHours ?? null)) return props.wellness?.sleepSecs ?? null
+    return hours === null ? null : Math.round(hours * 3600)
+  }
+
+  function formBody() {
+    return {
+      date: state.date,
+      comments: parseStringOrNull(state.comments),
+      tags: parseStringOrNull(state.tags),
+      hrv: parseFloatOrNull(state.hrv),
+      hrvSdnn: parseFloatOrNull(state.hrvSdnn),
+      restingHr: parseIntOrNull(state.restingHr),
+      avgSleepingHr: parseIntOrNull(state.avgSleepingHr),
+      sleepSecs: sleepSecsFor(parseFloatOrNull(state.sleepHours)),
+      sleepHours: parseFloatOrNull(state.sleepHours),
+      sleepScore: parseIntOrNull(state.sleepScore),
+      sleepQuality: parseIntOrNull(state.sleepQuality),
+      readiness: parseIntOrNull(state.readiness),
+      recoveryScore: parseIntOrNull(state.recoveryScore),
+      soreness: parseIntOrNull(state.soreness),
+      fatigue: parseIntOrNull(state.fatigue),
+      stress: parseIntOrNull(state.stress),
+      mood: parseIntOrNull(state.mood),
+      motivation: parseIntOrNull(state.motivation),
+      weight: parseFloatOrNull(state.weight),
+      spO2: parseFloatOrNull(state.spO2),
+      ctl: parseFloatOrNull(state.ctl),
+      atl: parseFloatOrNull(state.atl),
+      abdomen: parseFloatOrNull(state.abdomen),
+      bloodGlucose: parseFloatOrNull(state.bloodGlucose),
+      bodyFat: parseFloatOrNull(state.bodyFat),
+      diastolic: parseIntOrNull(state.diastolic),
+      hydration: parseStringOrNull(state.hydration),
+      hydrationVolume: parseFloatOrNull(state.hydrationVolume),
+      injury: parseStringOrNull(state.injury),
+      lactate: parseFloatOrNull(state.lactate),
+      menstrualPhase: parseStringOrNull(state.menstrualPhase),
+      respiration: parseFloatOrNull(state.respiration),
+      skinTemp: parseFloatOrNull(state.skinTemp),
+      systolic: parseIntOrNull(state.systolic),
+      vo2max: parseFloatOrNull(state.vo2max)
+    }
+  }
+
+  function changedSinceOpened() {
+    return Object.fromEntries(
+      Object.entries(formBody()).filter(
+        ([key, value]) => value !== openedBody?.[key as keyof typeof openedBody]
+      )
+    )
+  }
+
   async function onSubmit() {
     if (!props.wellness?.id) return
 
@@ -606,43 +640,7 @@
     try {
       await $fetch<any, string & {}>(`/api/wellness/${props.wellness.id}`, {
         method: 'PATCH',
-        body: {
-          date: state.date,
-          comments: parseStringOrNull(state.comments),
-          tags: parseStringOrNull(state.tags),
-          hrv: parseFloatOrNull(state.hrv),
-          hrvSdnn: parseFloatOrNull(state.hrvSdnn),
-          restingHr: parseIntOrNull(state.restingHr),
-          avgSleepingHr: parseIntOrNull(state.avgSleepingHr),
-          sleepSecs: parseIntOrNull(state.sleepSecs),
-          sleepHours: parseFloatOrNull(state.sleepHours),
-          sleepScore: parseIntOrNull(state.sleepScore),
-          sleepQuality: parseIntOrNull(state.sleepQuality),
-          readiness: parseIntOrNull(state.readiness),
-          recoveryScore: parseIntOrNull(state.recoveryScore),
-          soreness: parseIntOrNull(state.soreness),
-          fatigue: parseIntOrNull(state.fatigue),
-          stress: parseIntOrNull(state.stress),
-          mood: parseIntOrNull(state.mood),
-          motivation: parseIntOrNull(state.motivation),
-          weight: parseFloatOrNull(state.weight),
-          spO2: parseFloatOrNull(state.spO2),
-          ctl: parseFloatOrNull(state.ctl),
-          atl: parseFloatOrNull(state.atl),
-          abdomen: parseFloatOrNull(state.abdomen),
-          bloodGlucose: parseFloatOrNull(state.bloodGlucose),
-          bodyFat: parseFloatOrNull(state.bodyFat),
-          diastolic: parseIntOrNull(state.diastolic),
-          hydration: parseStringOrNull(state.hydration),
-          hydrationVolume: parseFloatOrNull(state.hydrationVolume),
-          injury: parseStringOrNull(state.injury),
-          lactate: parseFloatOrNull(state.lactate),
-          menstrualPhase: parseStringOrNull(state.menstrualPhase),
-          respiration: parseFloatOrNull(state.respiration),
-          skinTemp: parseFloatOrNull(state.skinTemp),
-          systolic: parseIntOrNull(state.systolic),
-          vo2max: parseFloatOrNull(state.vo2max)
-        }
+        body: changedSinceOpened()
       })
 
       toast.add({

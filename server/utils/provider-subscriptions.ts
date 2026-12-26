@@ -7,6 +7,7 @@ import type {
   SubscriptionTier
 } from '@prisma/client'
 import {
+  baseProductId,
   isProviderSubscriptionEntitled,
   pickStripeSubscriptionId,
   projectProviderSubscriptions,
@@ -16,6 +17,7 @@ import { prisma } from './db'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { getUserEntitlements } from './entitlements'
 import { getActivePromotionalGrant } from './partner-campaigns'
+import { LIVE_STRIPE_PRODUCT_IDS, parseIdList } from './subscription-tier'
 
 export { pickStripeSubscriptionId, providerSubscriptionExternalId }
 
@@ -61,26 +63,26 @@ export function findKeptOldStripeRow(userId: string) {
 
 export const PRODUCT_MAPPING_DOC = 'docs/06-plans/subscription-operations.md'
 
-function csv(value: unknown): string[] {
-  return typeof value === 'string'
-    ? value
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean)
-    : []
-}
-
 export function resolveProviderProductTier(
   productId: string,
   entitlementIds: string[] = [],
-  config = useRuntimeConfig()
+  config: {
+    subscriptionSupporterProductIds?: string
+    subscriptionProProductIds?: string
+  } = useRuntimeConfig()
 ): SubscriptionTier {
   if (entitlementIds.includes('pro')) return 'PRO'
   if (entitlementIds.includes('supporter')) return 'SUPPORTER'
-  const supporter = csv(config.subscriptionSupporterProductIds)
-  const pro = csv(config.subscriptionProProductIds)
+  const supporter = parseIdList(config.subscriptionSupporterProductIds)
+  const pro = parseIdList(config.subscriptionProProductIds)
   if (pro.includes(productId)) return 'PRO'
   if (supporter.includes(productId)) return 'SUPPORTER'
+  // The setting and RevenueCat can name a Google product with or without its base plan.
+  const isSameProduct = (id: string) => baseProductId(id) === baseProductId(productId)
+  const isPro = pro.some(isSameProduct)
+  if (isPro !== supporter.some(isSameProduct)) return isPro ? 'PRO' : 'SUPPORTER'
+  if (LIVE_STRIPE_PRODUCT_IDS.PRO.includes(productId)) return 'PRO'
+  if (LIVE_STRIPE_PRODUCT_IDS.SUPPORTER.includes(productId)) return 'SUPPORTER'
   throw createError({
     statusCode: 422,
     message: `Unknown subscription product '${productId}'; update ${PRODUCT_MAPPING_DOC}`
@@ -112,6 +114,13 @@ export function normalizeRevenueCatStatus(input: {
   }
   if (input.unsubscribeDetected || input.type === 'CANCELLATION') return 'CANCELED'
   return 'ACTIVE'
+}
+
+/** Stores keep access on during the grace period of a failed renewal. */
+export function revenueCatAccessEnd(expiration: Date | null, gracePeriodEnd: Date | null) {
+  return gracePeriodEnd && gracePeriodEnd > (expiration ?? new Date(0))
+    ? gracePeriodEnd
+    : expiration
 }
 
 function legacyStatus(status: ProviderSubscriptionStatus) {
@@ -264,6 +273,55 @@ export async function expireSupersededStripeProviderRows(
   return result.count
 }
 
+/** Google rows from before the base plan was left out of `externalId`. */
+function findGoogleCopies(tx: Prisma.TransactionClient, input: ProviderSubscriptionInput) {
+  if (input.provider !== 'GOOGLE') return []
+  return tx.providerSubscription.findMany({
+    where: {
+      userId: input.userId,
+      provider: 'GOOGLE',
+      externalId: { startsWith: `${input.externalId}:` }
+    }
+  })
+}
+
+/**
+ * After a change of the Google base plan, the end of the old one is still reported. Only events
+ * (`lastEventId`) can be about the old plan, a reconcile reads the current one.
+ */
+function isAboutReplacedGooglePlan(input: ProviderSubscriptionInput, rows: ProviderSubscription[]) {
+  if (input.provider !== 'GOOGLE' || !input.lastEventId || input.status === 'ACTIVE') return false
+  if (!input.productId.includes(':')) return false
+  const entitled = rows.filter((row) => isProviderSubscriptionEntitled(row))
+  return (
+    entitled.some((row) => row.productId.includes(':')) &&
+    entitled.every((row) => row.productId !== input.productId)
+  )
+}
+
+/**
+ * The end or cancellation of a replaced Google base plan can arrive before the older purchase or
+ * renewal of the new one. A late renewal of the replaced plan looks the same, so only RevenueCat
+ * knows which of the two is current.
+ */
+function isUnclearGooglePlanChange(
+  input: ProviderSubscriptionInput,
+  newer: ProviderSubscription[]
+) {
+  if (input.provider !== 'GOOGLE' || !input.lastEventId || input.status !== 'ACTIVE') return false
+  if (!input.productId.includes(':')) return false
+  const { status, entitlementEnd = null } = input
+  return (
+    isProviderSubscriptionEntitled({ status, entitlementEnd }) &&
+    newer.every(
+      (row) =>
+        ['EXPIRED', 'CANCELED', 'GRACE_PERIOD', 'BILLING_RETRY'].includes(row.status) &&
+        row.productId.includes(':') &&
+        row.productId !== input.productId
+    )
+  )
+}
+
 type ProviderSubscriptionInput = {
   userId: string
   provider: SubscriptionProvider
@@ -284,11 +342,19 @@ type ProviderSubscriptionInput = {
 /**
  * `supersede: false` leaves RevenueCat copies of the user's Stripe plan alone. A refunded Stripe
  * row stays revoked unless `paymentSettled` says that Stripe shows a payment for it again.
+ * `rejectTie: true` stores nothing and returns `tied` when the row holds something else from the
+ * same moment, so that the caller can read which of the two is current.
+ * `unclear` marks a stale event that may still name the current plan: the caller reconciles.
  */
 export async function upsertProviderSubscription(
   input: ProviderSubscriptionInput,
-  { supersede = true, paymentSettled = false } = {}
-): Promise<{ subscription: ProviderSubscription; stale: boolean }> {
+  { supersede = true, paymentSettled = false, rejectTie = false } = {}
+): Promise<{
+  subscription: ProviderSubscription
+  stale: boolean
+  tied?: boolean
+  unclear?: boolean
+}> {
   const { projection, ...result } = await withUserLock(input.userId, async (tx) => {
     const externalId =
       input.provider === 'STRIPE'
@@ -306,18 +372,54 @@ export async function upsertProviderSubscription(
       externalId,
       ...(isRefundHeld ? { status: 'REVOKED', rawStatus: STRIPE_REFUNDED_STATUS } : {})
     }
+    const copies = await findGoogleCopies(tx, payload)
+    const stored = existing ? [existing, ...copies] : copies
+    const newer = stored.filter(
+      (row) => row.lastEventAt && payload.lastEventAt && row.lastEventAt > payload.lastEventAt
+    )
+    if (newer.length > 0) {
+      const unclear = isUnclearGooglePlanChange(payload, newer)
+      return { subscription: newer[0]!, stale: true, unclear, projection: null }
+    }
+    if (isAboutReplacedGooglePlan(payload, stored)) {
+      return { subscription: stored[0]!, stale: true, projection: null }
+    }
     if (
+      rejectTie &&
       existing?.lastEventAt &&
-      payload.lastEventAt &&
-      existing.lastEventAt > payload.lastEventAt
+      existing.lastEventAt.getTime() === payload.lastEventAt?.getTime() &&
+      (existing.status !== payload.status ||
+        existing.tier !== payload.tier ||
+        existing.entitlementEnd?.getTime() !== payload.entitlementEnd?.getTime())
     ) {
-      return { subscription: existing, stale: true, projection: null }
+      return { subscription: existing, stale: false, tied: true, projection: null }
+    }
+    // The cancellation reported with a failed renewal does not repeat the grace period.
+    const graceRow = stored.find(
+      (row) => row.status === 'GRACE_PERIOD' && isProviderSubscriptionEntitled(row)
+    )
+    if (graceRow && payload.lastEventId && payload.status === 'CANCELED') {
+      payload.status = 'GRACE_PERIOD'
+      payload.entitlementEnd = revenueCatAccessEnd(
+        payload.entitlementEnd ?? null,
+        graceRow.entitlementEnd
+      )
     }
     const subscription = await tx.providerSubscription.upsert({
       where: { provider_externalId: { provider: payload.provider, externalId } },
       create: { ...payload, environment: payload.environment ?? 'PRODUCTION' },
       update: payload
     })
+    if (copies.length > 0) {
+      await tx.providerSubscription.updateMany({
+        where: {
+          provider: 'GOOGLE',
+          externalId: { in: copies.map((row) => row.externalId) },
+          status: { notIn: ['EXPIRED', 'REVOKED'] }
+        },
+        data: { status: 'EXPIRED', rawStatus: 'SUPERSEDED_DUPLICATE_STORE_ROW', autoRenew: false }
+      })
+    }
     if (payload.provider === 'STRIPE' && supersede) {
       await expireSupersededStripeProviderRows(payload.userId, externalId, tx)
     }
@@ -347,11 +449,16 @@ export async function findRecordedTier(
   externalId: string | null
 ): Promise<SubscriptionTier | null> {
   if (!externalId) return null
-  const row = await prisma.providerSubscription.findUnique({
-    where: { provider_externalId: { provider, externalId } },
-    select: { userId: true, tier: true }
+  const row = await prisma.providerSubscription.findFirst({
+    where: {
+      userId,
+      provider,
+      OR: [{ externalId }, { externalId: { startsWith: `${externalId}:` } }]
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: { tier: true }
   })
-  return row?.userId === userId ? row.tier : null
+  return row?.tier ?? null
 }
 
 /**
@@ -361,7 +468,7 @@ export async function findRecordedTier(
 export async function recordRevenueCatSubscription(
   input: ProviderSubscriptionInput,
   stripeId: string | null
-): Promise<{ subscription: ProviderSubscription | null; stale: boolean }> {
+): Promise<{ subscription: ProviderSubscription | null; stale: boolean; unclear?: boolean }> {
   if (input.provider !== 'STRIPE') return upsertProviderSubscription(input)
   if (input.status === 'REVOKED' && stripeId) {
     return upsertProviderSubscription({ ...input, externalId: stripeId }, { supersede: false })
@@ -419,24 +526,30 @@ export async function subscriptionSummary(userId: string) {
   }
 }
 
-/**
- * Backfill the row of a Stripe subscription that predates provider rows. The user's plan is
- * a projection of all rows, so it is never copied when a row already accounts for it.
- */
-export async function ensureLegacyStripeSubscription(userId: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      stripeSubscriptionId: true,
-      subscriptionTier: true,
-      subscriptionStatus: true,
-      subscriptionPeriodEnd: true,
-      providerSubscriptions: {
-        select: { provider: true, tier: true, status: true, entitlementEnd: true }
-      }
-    }
-  })
-  if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
+/** What `missingLegacyStripeRow` reads of a user. */
+export const LEGACY_STRIPE_FIELDS = {
+  id: true,
+  stripeSubscriptionId: true,
+  subscriptionTier: true,
+  subscriptionStatus: true,
+  subscriptionPeriodEnd: true,
+  providerSubscriptions: {
+    select: { provider: true, tier: true, status: true, entitlementEnd: true }
+  }
+} as const
+
+/** The row to add for a Stripe plan that is only stored on the user, or null. Writes nothing. */
+export function missingLegacyStripeRow(
+  user: Prisma.UserGetPayload<{ select: typeof LEGACY_STRIPE_FIELDS }>
+) {
+  if (!user.stripeSubscriptionId || user.subscriptionTier === 'FREE') return null
+  if (user.subscriptionStatus === 'CONTRIBUTOR') return null
+  const planHasRow = user.providerSubscriptions.some(
+    (row) =>
+      row.tier === user.subscriptionTier &&
+      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
+  )
+  if (planHasRow) return null
   const status: ProviderSubscriptionStatus =
     user.subscriptionStatus === 'ACTIVE'
       ? 'ACTIVE'
@@ -445,28 +558,32 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         : user.subscriptionStatus === 'PAST_DUE'
           ? 'PAST_DUE'
           : 'UNKNOWN'
-  const planHasRow = user.providerSubscriptions.some(
-    (row) =>
-      row.tier === user.subscriptionTier &&
-      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
-  )
-  if (!planHasRow && user.subscriptionStatus !== 'CONTRIBUTOR') {
-    await prisma.providerSubscription.createMany({
-      data: [
-        {
-          userId,
-          provider: 'STRIPE',
-          externalId: user.stripeSubscriptionId,
-          productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
-          tier: user.subscriptionTier,
-          status,
-          rawStatus: user.subscriptionStatus,
-          entitlementEnd: user.subscriptionPeriodEnd,
-          environment: 'PRODUCTION'
-        }
-      ],
-      skipDuplicates: true
-    })
+  return {
+    userId: user.id,
+    provider: 'STRIPE' as const,
+    externalId: user.stripeSubscriptionId,
+    productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
+    tier: user.subscriptionTier,
+    status,
+    rawStatus: user.subscriptionStatus,
+    entitlementEnd: user.subscriptionPeriodEnd,
+    environment: 'PRODUCTION' as const
+  }
+}
+
+/**
+ * Backfill the row of a Stripe subscription that predates provider rows. The user's plan is
+ * a projection of all rows, so it is never copied when a row already accounts for it.
+ */
+export async function ensureLegacyStripeSubscription(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: LEGACY_STRIPE_FIELDS
+  })
+  if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
+  const missingRow = missingLegacyStripeRow(user)
+  if (missingRow) {
+    await prisma.providerSubscription.createMany({ data: [missingRow], skipDuplicates: true })
   }
   const end = user.subscriptionPeriodEnd
   const isFromStore = isStorePlan(user.providerSubscriptions, user.subscriptionTier, end)

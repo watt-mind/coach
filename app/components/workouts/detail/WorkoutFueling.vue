@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { readWorkoutEnergy } from '~~/shared/workout-energy'
 
   const props = defineProps<{
     workout: any
@@ -16,7 +17,7 @@
   const stomachFeel = ref<number | null>(props.workout.customMetrics?.stomachFeel ?? null)
 
   const energy = computed(() => {
-    const used = Number(props.workout.kilojoules) || 0
+    const used = Number(readWorkoutEnergy(props.workout).kilojoules) || 0
     const planned = props.plannedKilojoules
     if (!used || !planned) return null
     const scale = Math.max(used, planned) * 1.15
@@ -35,7 +36,7 @@
     const difference = energy.value?.difference ?? 0
     if (difference === 0) return t.value('fueling_as_planned')
     return t.value(difference > 0 ? 'fueling_over' : 'fueling_under', {
-      value: Math.abs(difference)
+      value: formatNumber(Math.abs(difference))
     })
   })
 
@@ -66,7 +67,8 @@
         <div v-for="item in estimate" :key="item.key">
           <dt class="text-sm text-muted">{{ item.label }}</dt>
           <dd class="text-2xl font-semibold tabular-nums text-highlighted">
-            {{ item.value }}<span class="ml-1 text-sm font-normal text-muted">{{ item.unit }}</span>
+            {{ formatNumber(item.value)
+            }}<span class="ml-1 text-sm font-normal text-muted">{{ item.unit }}</span>
           </dd>
         </div>
       </dl>

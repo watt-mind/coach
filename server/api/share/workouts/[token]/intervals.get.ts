@@ -10,6 +10,7 @@ import {
   calculateAerobicDecoupling,
   calculateCoastingStats,
   detectSurgesAndFades,
+  hasReadings,
   calculateRecoveryRateTrend,
   resolveHrWorkThreshold
 } from '../../../../utils/interval-detection'
@@ -153,7 +154,7 @@ export default defineEventHandler(async (event) => {
   const cadenceStream = getStreamData(streams.cadence)
   const velocityStream = getStreamData(streams.velocity)
 
-  const hasWatts = !!(wattsStream && wattsStream.length > 0)
+  const hasWatts = hasReadings(wattsStream)
   const hasHr = !!(hrStream && hrStream.length > 0)
   const hasCadence = !!(cadenceStream && cadenceStream.length > 0)
 
@@ -179,21 +180,22 @@ export default defineEventHandler(async (event) => {
       undefined,
       cadenceStream || undefined
     )
-  } else if (velocityStream && velocityStream.length > 0) {
+  } else if (
+    hasReadings(velocityStream) &&
+    (workout.type === 'Run' || workout.type === 'Swim' || workout.type === 'Walk')
+  ) {
     // Detect based on Pace (Velocity)
     // Only for runs/swims typically
-    if (workout.type === 'Run' || workout.type === 'Swim' || workout.type === 'Walk') {
-      detectionMetric = 'pace'
-      detectedIntervals = detectIntervals(
-        time,
-        velocityStream!,
-        'pace',
-        undefined,
-        undefined,
-        undefined,
-        cadenceStream || undefined
-      )
-    }
+    detectionMetric = 'pace'
+    detectedIntervals = detectIntervals(
+      time,
+      velocityStream!,
+      'pace',
+      undefined,
+      undefined,
+      undefined,
+      cadenceStream || undefined
+    )
   } else if (hasHr) {
     // Detect based on HR (least reliable for short intervals due to lag, but good for steady state)
     detectionMetric = 'heartrate'

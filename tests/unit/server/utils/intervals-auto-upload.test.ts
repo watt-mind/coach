@@ -6,7 +6,12 @@ import { plannedWorkoutPublishRepository } from '../../../../server/utils/reposi
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     integration: { findFirst: vi.fn() },
-    plannedWorkout: { update: vi.fn() },
+    user: { findUnique: vi.fn() },
+    plannedWorkout: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 1 }))
+    },
     syncQueue: { create: vi.fn() }
   }
 }))
@@ -20,8 +25,8 @@ vi.mock('../../../../server/utils/repositories/plannedWorkoutPublishRepository',
 // The real event builder runs; only the request itself is replaced.
 const request = vi.fn()
 
-const upload = (fields: Record<string, unknown>) =>
-  autoUploadPlannedWorkoutToIntervalsIfEnabled({
+const upload = (fields: Record<string, unknown>) => {
+  const workout = {
     id: 'planned-1',
     userId: 'user-1',
     externalId: 'ai_gen_1',
@@ -29,7 +34,10 @@ const upload = (fields: Record<string, unknown>) =>
     title: 'Workout',
     type: 'Ride',
     ...fields
-  })
+  }
+  vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(workout as any)
+  return autoUploadPlannedWorkoutToIntervalsIfEnabled(workout)
+}
 const sentEvent = () => JSON.parse(request.mock.calls[0]![1].body)
 
 describe('automatic Intervals.icu upload', () => {

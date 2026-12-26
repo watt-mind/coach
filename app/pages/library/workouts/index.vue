@@ -20,7 +20,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ $t({ key: 'navigation_library_workouts', ns: 'common' }) }}
@@ -34,8 +34,8 @@
                 size="xs"
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'solid' : 'ghost'"
-                class="shrink-0 rounded-xl px-3"
+                :variant="librarySource === option.value ? 'soft' : 'ghost'"
+                class="shrink-0 px-3"
                 @click="
                   () => {
                     librarySource = option.value
@@ -130,7 +130,7 @@
                     size="xs"
                     :aria-pressed="selectedType === 'all'"
                     :color="selectedType === 'all' ? 'primary' : 'neutral'"
-                    :variant="selectedType === 'all' ? 'solid' : 'ghost'"
+                    :variant="selectedType === 'all' ? 'soft' : 'ghost'"
                     icon="i-ph-squares-four-bold"
                     :aria-label="tl('workouts_all_types_aria')"
                     class="size-11 min-h-11 min-w-11 justify-center md:size-auto md:min-h-0 md:min-w-0"
@@ -146,7 +146,7 @@
                     size="xs"
                     :aria-pressed="selectedType === type.value"
                     :color="selectedType === type.value ? 'primary' : 'neutral'"
-                    :variant="selectedType === type.value ? 'solid' : 'ghost'"
+                    :variant="selectedType === type.value ? 'soft' : 'ghost'"
                     :icon="type.icon"
                     :aria-label="type.label"
                     class="size-11 min-h-11 min-w-11 justify-center md:size-auto md:min-h-0 md:min-w-0"
@@ -168,8 +168,8 @@
                   size="xs"
                   :aria-pressed="selectedDuration === range.value"
                   :color="selectedDuration === range.value ? 'primary' : 'neutral'"
-                  :variant="selectedDuration === range.value ? 'solid' : 'ghost'"
-                  class="text-xs font-semibold px-2"
+                  :variant="selectedDuration === range.value ? 'soft' : 'ghost'"
+                  class="px-2"
                   @click="
                     () => {
                       selectedDuration = range.value
@@ -814,6 +814,10 @@
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import { getWorkoutIcon } from '~/utils/activity-types'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  definePageMeta({
+    middleware: 'auth'
+  })
 
   const { serverError } = useServerMessage()
 

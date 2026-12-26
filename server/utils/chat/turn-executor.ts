@@ -15,9 +15,11 @@ import {
   expandStoredChatMessage
 } from './history'
 import { dispatchTask } from '../task-dispatcher'
+import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   CHAT_TURN_EVENT_TYPE,
   CHAT_TURN_EXECUTION_TIMEOUT_MS,
+  CHAT_TURN_TOTAL_TIMEOUT_MS,
   CHAT_TURN_SLOW_RESPONSE_THRESHOLD_MS,
   CHAT_TURN_STATUS,
   CHAT_TURN_TIMEOUT_REASON,
@@ -55,6 +57,9 @@ const CHAT_TURN_HEARTBEAT_INTERVAL_MS = Number(
 const CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS = Number(
   process.env.CHAT_TURN_EXECUTION_TIMEOUT_MS || CHAT_TURN_EXECUTION_TIMEOUT_MS
 )
+const CHAT_TURN_TOTAL_TIMEOUT_LIMIT_MS = Number(
+  process.env.CHAT_TURN_TOTAL_TIMEOUT_MS || CHAT_TURN_TOTAL_TIMEOUT_MS
+)
 const CHAT_TURN_SLOW_RESPONSE_LIMIT_MS = Number(
   process.env.CHAT_TURN_SLOW_RESPONSE_THRESHOLD_MS || CHAT_TURN_SLOW_RESPONSE_THRESHOLD_MS
 )
@@ -65,7 +70,17 @@ function createAbortError(message: string) {
   return error
 }
 
+const DRAFT_PERSIST_INTERVAL_MS = 250
+/** Coalesce streaming text deltas for at most 50 ms to reduce WebSocket/Redis chatter. */
+export const TEXT_DELTA_COALESCE_MS = 50
+const TERMINAL_PERSIST_STATUSES = new Set<string>([
+  CHAT_TURN_STATUS.COMPLETED,
+  CHAT_TURN_STATUS.FAILED,
+  CHAT_TURN_STATUS.INTERRUPTED
+])
+
 /** Shown to the athlete. The technical error goes to the log and the usage record only. */
+const TOOL_FAILED_MESSAGE = 'This step could not be completed.'
 const TURN_FAILED_MESSAGE = 'The coach could not finish this answer. Please try again.'
 
 function getTimeoutFailureMessage(reason: string) {
@@ -204,7 +219,6 @@ export async function buildTurnExecutionSkillConfig(input: {
   })
   const selectedToolNames = Object.keys(tools)
   const approvalToolNames = await resolveApprovalToolNamesForSelection(tools, {
-    aiRequireToolApproval: input.aiRequireToolApproval,
     useTools: input.skillSelection.useTools
   })
 
@@ -463,6 +477,28 @@ export function buildReadRepairSystemInstruction(systemInstruction: string) {
 - If tools already answered the question, summarize the key guidance now.`
 }
 
+/** Results of one step. A call that failed is a `tool-error`, which the SDK leaves out of `toolResults`. */
+function collectStepToolResults(content: readonly any[] = []) {
+  return content.flatMap((part) => {
+    if (part.type !== 'tool-result' && part.type !== 'tool-error') return []
+    const { toolCallId, toolName, input } = part
+    const result =
+      part.type === 'tool-result' ? part.output : { success: false, error: TOOL_FAILED_MESSAGE }
+    return [{ toolCallId, toolName, args: input, result }]
+  })
+}
+
+/** Calls that wait for the athlete. A call without a result can also be one that failed. */
+function collectPendingApprovals(content: readonly any[] = []) {
+  return content
+    .filter((part) => part.type === 'tool-approval-request' && !part.isAutomatic)
+    .map(({ toolCall }) => ({
+      toolCallId: toolCall.toolCallId,
+      toolName: toolCall.toolName,
+      args: toolCall.input
+    }))
+}
+
 function truncateFallbackText(value: string, maxChars: number) {
   const trimmed = value.trim()
   if (trimmed.length <= maxChars) return trimmed
@@ -671,9 +707,14 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
   const title = analysis?.title || structured?.title || 'Workout analysis'
   const lines = [`## ${title}`]
   if (analysis?.date) lines.push('', `Date: ${analysis.date}`)
+  const isOutdated = isAnalysisOutdated({ ...analysis, aiAnalysisStatus: status })
+  if (isOutdated) {
+    lines.push('', 'The workout was edited after this analysis, so it describes the old values.')
+  }
   if (summary) lines.push('', summary)
 
-  const scores = structured?.scores || {}
+  // The scores of an outdated analysis are withdrawn.
+  const scores = (!isOutdated && structured?.scores) || {}
   const scoreEntries = [
     ['Overall', analysis?.overallScore ?? scores.overall],
     ['Technical', analysis?.technicalScore ?? scores.technical],
@@ -912,14 +953,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   const activeTurn = turn
 
   const failBeforeExecution = async (reason: string, quotaExceeded = false) => {
-    const finishedAt = new Date()
+    const failure = { finishedAt: new Date(), failureReason: reason }
 
-    await chatTurnService
-      .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, {
-        finishedAt,
-        failureReason: reason
-      })
-      .catch(() => null)
+    if (expectedRunId) {
+      const update = await chatTurnService
+        .updateStatusIfOwned(turn.id, expectedRunId, CHAT_TURN_STATUS.FAILED, failure)
+        .catch(() => null)
+      // Another run has the turn by now and answers it.
+      if (update?.count === 0) return
+    } else {
+      await chatTurnService
+        .updateStatus(turn.id, CHAT_TURN_STATUS.FAILED, failure)
+        .catch(() => null)
+    }
 
     await sendToUser(turn.userId, {
       type: 'chat_turn_status',
@@ -1099,20 +1145,35 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       })
   }, CHAT_TURN_HEARTBEAT_INTERVAL_MS)
 
-  const executionTimeoutTimer = setTimeout(() => {
+  const stopForTimeout = () => {
+    if (executionAbortController.signal.aborted) return
     terminalTimeoutReason = firstVisibleOutputAt
       ? CHAT_TURN_TIMEOUT_REASON.EXECUTION_TIMEOUT
       : CHAT_TURN_TIMEOUT_REASON.FIRST_OUTPUT_TIMEOUT
     terminalFailureReason = getTimeoutFailureMessage(terminalTimeoutReason)
     executionAbortController.abort(terminalFailureReason)
-  }, CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS)
+  }
+  // An answer with several tool steps can take longer than the limit, so only a pause that long
+  // ends it. The total limit frees the worker in any case.
+  let executionTimeoutTimer = setTimeout(stopForTimeout, CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS)
+  const totalTimeoutTimer = setTimeout(stopForTimeout, CHAT_TURN_TOTAL_TIMEOUT_LIMIT_MS)
+  const markProgress = () => {
+    clearTimeout(executionTimeoutTimer)
+    executionTimeoutTimer = setTimeout(stopForTimeout, CHAT_TURN_EXECUTION_TIMEOUT_LIMIT_MS)
+  }
 
   let slowResponseTimer: ReturnType<typeof setTimeout> | undefined
+  let textDeltaFlushTimer: ReturnType<typeof setTimeout> | null = null
   const clearExecutionTimers = () => {
     clearInterval(heartbeatTimer)
     clearTimeout(executionTimeoutTimer)
+    clearTimeout(totalTimeoutTimer)
     if (slowResponseTimer !== undefined) {
       clearTimeout(slowResponseTimer)
+    }
+    if (textDeltaFlushTimer !== null) {
+      clearTimeout(textDeltaFlushTimer)
+      textDeltaFlushTimer = null
     }
   }
 
@@ -1124,16 +1185,21 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         turnId: turn.id,
         roomId: turn.roomId,
         status: CHAT_TURN_STATUS.RUNNING,
+        runId: ownedRunId,
         existingMessageId: turn.assistantMessageId
       })
 
-      const { systemInstruction: baseSystemInstruction } = await buildAthleteContext(turn.userId, {
+      const {
+        systemInstruction: baseSystemInstruction,
+        userProfile: contextUserProfile,
+        aiSettings: contextAiSettings
+      } = await buildAthleteContext(turn.userId, {
         includeDomainToolInstructions: false
       })
       ensureTurnNotAborted()
-      const timezone = await getUserTimezone(turn.userId)
+      const timezone = contextUserProfile?.timezone || (await getUserTimezone(turn.userId))
       ensureTurnNotAborted()
-      const aiSettings = await getUserAiSettings(turn.userId)
+      const aiSettings = contextAiSettings || (await getUserAiSettings(turn.userId))
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
       const { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock } =
@@ -1155,7 +1221,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         .join('\n\n')
 
       const google = createGeminiProvider()
-      const opSettings = await getLlmOperationSettings(turn.userId, 'chat')
+      const opSettings = await getLlmOperationSettings(
+        turn.userId,
+        'chat',
+        aiSettings?.aiModelPreference
+      )
       ensureTurnNotAborted()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
@@ -1171,7 +1241,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         messages: submittedMessages,
         roomMetadata,
         requireToolApproval: !!aiSettings?.aiRequireToolApproval,
-        nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false
+        nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false,
+        abortSignal: executionAbortController.signal
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
@@ -1225,6 +1296,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let assistantText = ''
       let persistedText = draft.content || ' '
       let lastPersistAt = 0
+      let pendingTextDelta = ''
+      let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
+      let firstDeltaSent = false
+      let textDeltaFlushChain: Promise<void> = Promise.resolve()
       let latestUsage: any = null
       const persistToolResultMessages = async (toolResults: any[]) => {
         if (!toolResults.length) return
@@ -1337,7 +1412,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           const finishedAt = new Date()
           const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
 
-          await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+          const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
             hideUntilContent: false,
             hiddenBecauseEmptyFailure: false,
             executionPhase: currentPhase,
@@ -1373,7 +1448,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               content: assistantText,
               createdAt: draft.createdAt,
               metadata: {
-                ...((draft.metadata as any) || {}),
+                ...((completedDraft?.metadata as any) || {}),
                 isDraft: false
               }
             },
@@ -1472,15 +1547,53 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         })
       }
 
-      async function broadcastAssistantTextDelta(textDelta: string, status: string) {
+      async function broadcastAssistantTextDelta(
+        textDelta: string,
+        status: string,
+        textLength = assistantText.length
+      ) {
         await sendToUser(activeTurn.userId, {
           type: 'chat_assistant_text_delta',
           roomId: activeTurn.roomId,
           turnId: activeTurn.id,
           messageId: draft.id,
           textDelta,
+          // Lets the client drop a piece that its copy of the message already has.
+          textLength,
+          runId: ownedRunId,
           status
         })
+      }
+
+      function flushPendingTextDelta(): Promise<void> {
+        if (textDeltaFlushTimer !== null) {
+          clearTimeout(textDeltaFlushTimer)
+          textDeltaFlushTimer = null
+        }
+        if (!pendingTextDelta) return textDeltaFlushChain
+        const delta = pendingTextDelta
+        const status = pendingTextDeltaStatus
+        const textLength = assistantText.length
+        pendingTextDelta = ''
+        textDeltaFlushChain = textDeltaFlushChain.then(() =>
+          broadcastAssistantTextDelta(delta, status, textLength)
+        )
+        return textDeltaFlushChain
+      }
+
+      function queueAssistantTextDelta(textDelta: string, status: string): Promise<void> | void {
+        pendingTextDelta += textDelta
+        pendingTextDeltaStatus = status
+        if (!firstDeltaSent) {
+          firstDeltaSent = true
+          return flushPendingTextDelta()
+        }
+        if (textDeltaFlushTimer === null) {
+          textDeltaFlushTimer = setTimeout(() => {
+            textDeltaFlushTimer = null
+            void flushPendingTextDelta()
+          }, TEXT_DELTA_COALESCE_MS)
+        }
       }
 
       async function broadcastTurnStatus(reason: string, extra: Record<string, any> = {}) {
@@ -1634,7 +1747,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         extraMetadata: Record<string, any> = {}
       ) {
         const now = Date.now()
-        if (!force && assistantText === persistedText && now - lastPersistAt < 250) return
+        if (!force && now - lastPersistAt < DRAFT_PERSIST_INTERVAL_MS) return
+
+        // Flush any buffered delta before saving and broadcasting the full draft so clients that
+        // append deltas blindly never receive a buffered piece again after the draft upsert.
+        await flushPendingTextDelta()
 
         const toolCallsUsed = buildPersistedToolCalls(
           Array.from(currentTurnToolCalls.values()),
@@ -1658,7 +1775,14 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         persistedText = assistantText || ' '
         lastPersistAt = now
 
-        const lease = await chatTurnService.heartbeat(activeTurn.id, undefined, ownedRunId)
+        const isTerminalStatus = TERMINAL_PERSIST_STATUSES.has(status)
+        // Terminal statuses keep the two-step order (lease check -> save draft -> status) so a
+        // crash in between can never mark a turn finished with partial text.
+        const lease = await chatTurnService.heartbeat(
+          activeTurn.id,
+          isTerminalStatus ? undefined : (status as any),
+          ownedRunId
+        )
         if (lease.count === 0) {
           throw createAbortError('Turn ownership changed while persisting the response.')
         }
@@ -1670,6 +1794,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             isDraft: status !== CHAT_TURN_STATUS.COMPLETED,
             turnId: activeTurn.id,
             turnStatus: status,
+            runId: ownedRunId,
             toolCalls: toolCallsUsed,
             toolsUsed: toolCallsUsed.map((entry: any) => entry.name),
             toolCallCount: toolCallsUsed.length,
@@ -1687,18 +1812,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           } as any
         })
 
-        const statusHeartbeat = await chatTurnService.heartbeat(
-          activeTurn.id,
-          status as any,
-          ownedRunId
-        )
-        if (statusHeartbeat.count === 0) {
-          throw createAbortError('Turn ownership changed while updating response status.')
+        if (isTerminalStatus) {
+          const statusHeartbeat = await chatTurnService.heartbeat(
+            activeTurn.id,
+            status as any,
+            ownedRunId
+          )
+          if (statusHeartbeat.count === 0) {
+            throw createAbortError('Turn ownership changed while updating response status.')
+          }
         }
+
         await broadcastAssistantMessage(updatedDraft, status, {
           failureReason:
             typeof extraMetadata.failureReason === 'string' ? extraMetadata.failureReason : null
         })
+        return updatedDraft
       }
 
       const markSlowResponse = async () => {
@@ -1773,6 +1902,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         let turnCompleted = false
         let providerError: unknown
         let endError: unknown
+        let startsNewStep = false
         // The AI SDK swallows errors from its callbacks, so `onEnd` keeps its own.
         const keepEndError = async (finish: () => Promise<void>) => {
           try {
@@ -1818,7 +1948,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               error: formatErrorForLog(error)
             })
           },
-          experimental_repairToolCall: async ({ toolCall, error }) => {
+          repairToolCall: async ({ toolCall, error }) => {
             if (!NoSuchToolError.isInstance(error)) {
               return null
             }
@@ -1841,27 +1971,36 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               toolName: repair.repairedName
             }
           },
-          stopWhen: isStepCount(opSettings.maxSteps),
+          // One more step than the setting allows, without tools, so that a turn that used all its
+          // steps on tools still ends with an answer.
+          stopWhen: isStepCount(opSettings.maxSteps + 1),
+          prepareStep: ({ stepNumber }) =>
+            stepNumber >= opSettings.maxSteps ? { toolChoice: 'none' } : undefined,
           providerOptions: attemptProviderOptions,
           onChunk: async ({ chunk }) => {
+            markProgress()
             if (chunk.type === 'text-delta') {
-              const deltaText = chunk.text
+              if (!chunk.text) return
+              const deltaText = startsNewStep && assistantText ? `\n\n${chunk.text}` : chunk.text
+              startsNewStep = false
               await markFirstVisibleOutput('text_delta')
               assistantText += deltaText
               currentPhase = 'streaming'
-              await broadcastAssistantTextDelta(deltaText, CHAT_TURN_STATUS.STREAMING)
+              await queueAssistantTextDelta(deltaText, CHAT_TURN_STATUS.STREAMING)
               await persistDraft(CHAT_TURN_STATUS.STREAMING)
-              await chatTurnService.recordEvent(
-                activeTurn.id,
-                CHAT_TURN_EVENT_TYPE.ASSISTANT_TEXT_DELTA,
-                {
-                  textDelta: deltaText
-                } as any
-              )
             }
           },
-          onStepEnd: async ({ toolCalls, toolResults, usage, finishReason }) => {
+          onStepEnd: async ({
+            content: stepContent,
+            toolCalls,
+            toolResults,
+            usage,
+            finishReason
+          }) => {
+            markProgress()
+            await flushPendingTextDelta()
             latestUsage = usage
+            startsNewStep = true
             // The SDK can go on after a step that failed. Only an error with no good step after it
             // leaves the answer unfinished.
             if (finishReason !== 'error') providerError = undefined
@@ -1871,16 +2010,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 currentTurnToolCalls.set(tc.toolCallId, tc)
               })
             }
-            if (toolResults) {
-              const detailed = toolResults.map((tr: any) => {
-                const call = historyToolCalls.get(tr.toolCallId)
-                return {
-                  ...tr,
-                  args: (tr as any).args || (tr as any).input || call?.args || call?.input,
-                  toolName: tr.toolName || call?.toolName,
-                  result: (tr as any).result || (tr as any).output
-                }
-              })
+            const detailed = collectStepToolResults(stepContent)
+            if (detailed.length > 0) {
               allToolResults.push(...detailed)
               await persistToolResultMessages(allToolResults)
             }
@@ -1908,29 +2039,16 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           onEnd: (event) =>
             keepEndError(async () => {
               responseEnded = true
-              const {
-                text,
-                toolResults: finalStepResults,
-                usage,
-                toolCalls: finalCalls,
-                finishReason
-              } = event
+              await flushPendingTextDelta()
+              // `content` and `toolCalls` cover all steps, but `text` is only the last step's. The
+              // answer is everything that was streamed.
+              const { usage, toolCalls: finalCalls, finishReason } = event
               latestUsage = usage
-              assistantText = text || assistantText
+              if (!assistantText.trim()) assistantText = event.text || ''
               currentPhase = 'completed'
               const hasMeaningfulText =
                 typeof assistantText === 'string' && assistantText.trim().length > 0
-              const executedToolCallIds = new Set([
-                ...(finalStepResults || []).map((result: any) => result.toolCallId),
-                ...allToolResults.map((result: any) => result.toolCallId)
-              ])
-              const pendingApprovals = (finalCalls || [])
-                .filter((call: any) => !executedToolCallIds.has(call.toolCallId))
-                .map((call: any) => ({
-                  toolCallId: call.toolCallId,
-                  toolName: call.toolName,
-                  args: call.args || call.input
-                }))
+              const pendingApprovals = collectPendingApprovals(event.content)
               const shouldFallbackForEmptyResponse =
                 !hasMeaningfulText && pendingApprovals.length === 0
 
@@ -2010,35 +2128,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               const recoveredEmptyResponse =
                 shouldFallbackForEmptyResponse && assistantText !== EMPTY_RESPONSE_FALLBACK
 
-              if (finalStepResults?.length) {
-                const finalDetailedResults = finalStepResults.map((tr: any) => {
-                  const call =
-                    finalCalls?.find((tc: any) => tc.toolCallId === tr.toolCallId) ||
-                    historyToolCalls.get(tr.toolCallId)
-                  return {
-                    ...tr,
-                    args: tr.args || call?.args || call?.input,
-                    toolName: tr.toolName || call?.toolName,
-                    result: tr.result || tr.output
-                  }
-                })
-                allToolResults.push(...finalDetailedResults)
-                await persistToolResultMessages(allToolResults)
-              }
-
               if (
                 !firstVisibleOutputAt &&
                 hasVisibleAssistantArtifacts({
                   assistantText,
                   toolCalls: finalCalls,
-                  toolResults: finalStepResults
+                  toolResults: allToolResults
                 })
               ) {
                 await markFirstVisibleOutput(
                   assistantText.trim().length > 0 ? 'text_delta' : 'tool_step',
                   {
                     toolCallCount: finalCalls?.length || 0,
-                    toolResultCount: finalStepResults?.length || 0
+                    toolResultCount: allToolResults.length
                   }
                 )
               }
@@ -2046,8 +2148,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               const finishedAt = new Date()
               const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
 
-              // Detect tool calls blocked by needsApproval: present in finalCalls but absent from results
-              await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+              const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
                 hideUntilContent: false,
                 hiddenBecauseEmptyFailure: false,
                 executionPhase: currentPhase,
@@ -2088,7 +2189,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                   content: assistantText || ' ',
                   createdAt: draft.createdAt,
                   metadata: {
-                    ...((draft.metadata as any) || {}),
+                    ...((completedDraft?.metadata as any) || {}),
                     isDraft: false
                   }
                 },
@@ -2255,6 +2356,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           assistantText = ''
           persistedText = draft.content || ' '
           lastPersistAt = 0
+          pendingTextDelta = ''
+          firstDeltaSent = false
           latestUsage = null
           currentPhase = 'awaiting_first_output'
         }
@@ -2309,7 +2412,8 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           currentPhase = 'failed'
         }
 
-        await persistDraft(terminalStatus, true, {
+        await flushPendingTextDelta().catch(() => null)
+        const terminalDraft = await persistDraft(terminalStatus, true, {
           interrupted: terminalStatus === CHAT_TURN_STATUS.INTERRUPTED,
           failureReason: reason,
           timeoutReason: terminalTimeoutReason,
@@ -2348,7 +2452,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             content: assistantText || ' ',
             createdAt: draft.createdAt,
             metadata: {
-              ...((draft.metadata as any) || {}),
+              ...(((terminalDraft ?? draft).metadata as any) || {}),
               isDraft: false,
               interrupted: terminalStatus === CHAT_TURN_STATUS.INTERRUPTED,
               failureReason: reason

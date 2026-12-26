@@ -8,7 +8,11 @@ vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
 }))
 
-const openWith = async (checkin: Record<string, unknown>, today?: () => unknown) => {
+const openWith = async (
+  checkin: Record<string, unknown>,
+  today?: (() => unknown) | null,
+  shown = 1
+) => {
   const fetchMock: any = vi.fn(async (url: string) => {
     if (url.includes('today')) return today ? today() : checkin
     if (url.includes('generate')) return checkin
@@ -19,7 +23,7 @@ const openWith = async (checkin: Record<string, unknown>, today?: () => unknown)
   const wrapper = await mountSuspended(DailyCheckinModal, { shallow: true, props: { open: false } })
   await wrapper.setProps({ open: true })
   const vm = wrapper.vm as any
-  await vi.waitFor(() => expect(vm.localQuestions).toHaveLength(1))
+  await vi.waitFor(() => expect(vm.localQuestions).toHaveLength(shown))
   const sentBody = async () => {
     await vm.submit()
     return fetchMock.mock.calls.find(([url]: [string]) => url.includes('answer'))?.[1].body
@@ -93,5 +97,35 @@ describe('DailyCheckinModal notes', () => {
     await vm.generate(false)
 
     expect(vm.userNotes).toBe('Saved note')
+  })
+
+  it('saves the reduced list after a question was removed', async () => {
+    const questions = [
+      { id: 'q', text: 'Rested?', answer: 'YES' },
+      { id: 'r', text: 'Sore?' }
+    ]
+    const { vm, fetchMock } = await openWith(
+      { ...checkin, status: 'COMPLETED', questions },
+      null,
+      2
+    )
+
+    vm.removeQuestion('r')
+    await vm.submit()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/checkin/c1', {
+      method: 'PATCH',
+      body: { questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }] }
+    })
+  })
+
+  it('does not carry answers from a history entry over to today', async () => {
+    const today = { ...checkin, status: 'COMPLETED', questions: [{ id: 'q', text: 'Rested?' }] }
+    const { vm, sentBody } = await openWith(today)
+
+    vm.loadCheckinIntoEditor({ ...checkin, id: 'old', status: 'COMPLETED' })
+    await vm.fetchToday()
+
+    expect(await sentBody()).toMatchObject({ checkinId: 'c1', answers: {} })
   })
 })

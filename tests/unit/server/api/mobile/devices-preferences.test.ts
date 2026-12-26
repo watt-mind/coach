@@ -44,7 +44,7 @@ describe('GET/PUT /api/mobile/devices/preferences', () => {
 
   it('GET returns preferences for the authenticated user', async () => {
     const mod = await import('../../../../../server/api/mobile/devices/preferences.get')
-    const result = await mod.default({} as any)
+    const result = await mod.default({ context: {} } as any)
 
     expect(requireAuth).toHaveBeenCalledWith(expect.anything(), ['profile:read'])
     expect(getOrCreateMobilePushPreferences).toHaveBeenCalledWith('user-1')
@@ -58,7 +58,7 @@ describe('GET/PUT /api/mobile/devices/preferences', () => {
     })
 
     const mod = await import('../../../../../server/api/mobile/devices/preferences.put')
-    const result = await mod.default({} as any)
+    const result = await mod.default({ context: {} } as any)
 
     expect(requireAuth).toHaveBeenCalledWith(expect.anything(), ['profile:write'])
     expect(updateMobilePushPreferences).toHaveBeenCalledWith('user-1', {
@@ -71,7 +71,7 @@ describe('GET/PUT /api/mobile/devices/preferences', () => {
     readBody.mockResolvedValue({ COACH_MESSAGE: false })
 
     const mod = await import('../../../../../server/api/mobile/devices/preferences.put')
-    await mod.default({} as any)
+    await mod.default({ context: {} } as any)
 
     expect(updateMobilePushPreferences).toHaveBeenCalledWith('user-1', {
       COACH_MESSAGE: false

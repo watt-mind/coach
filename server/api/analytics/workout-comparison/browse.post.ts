@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { coachingRepository } from '../../../utils/repositories/coachingRepository'
@@ -36,8 +37,9 @@ export default defineEventHandler(async (event) => {
 
   const filters = result.data
   const timezone = filters.startDate || filters.endDate ? await getUserTimezone(user.id) : 'UTC'
-  const coachedAthletes = await coachingRepository.getAthletesForCoach(user.id).catch(() => [])
-  const accessibleAthletes = coachedAthletes.map((relationship: any) => relationship.athlete)
+  const accessibleAthletes = await coachingRepository
+    .getAthleteNamesForCoach(user.id)
+    .catch(() => [])
   const accessibleUserIds = Array.from(
     new Set([user.id, ...accessibleAthletes.map((athlete: any) => athlete.id)])
   )
@@ -90,8 +92,7 @@ export default defineEventHandler(async (event) => {
       averageWatts: true,
       normalizedPower: true,
       averageHr: true,
-      tss: true,
-      trainingLoad: true,
+      ...WORKOUT_LOAD_SELECT,
       user: {
         select: {
           id: true,

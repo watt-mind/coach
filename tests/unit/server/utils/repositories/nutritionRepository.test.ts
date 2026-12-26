@@ -33,6 +33,68 @@ describe('nutritionRepository', () => {
     vi.restoreAllMocks()
   })
 
+  describe('analysis of changed intake', () => {
+    const snapshot = { id: 'n-1', updatedAt: new Date('2026-07-21T08:00:00Z') }
+    const save = async (data: Prisma.NutritionUpdateInput) => {
+      const update = vi.fn(async (_args: any) => ({}))
+      vi.mocked(prisma.$transaction).mockImplementation((run: any) =>
+        run({ nutrition: { update } })
+      )
+      await nutritionRepository.updateWithVersionCheck(snapshot.id, snapshot.updatedAt, data)
+      return update.mock.calls[0]![0].data
+    }
+
+    it('is cleared in the same write', async () => {
+      await expect(save({ lunch: [] })).resolves.toMatchObject({
+        aiAnalysisStatus: 'NOT_STARTED',
+        aiAnalysis: null,
+        overallScore: null
+      })
+    })
+
+    it('stays when the write changes no intake', async () => {
+      await expect(save({ notes: 'x' })).resolves.not.toHaveProperty('aiAnalysisStatus')
+    })
+
+    it('is cleared by a merged upload too', async () => {
+      vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
+      await nutritionRepository.saveWithVersionCheck(
+        userId,
+        new Date('2026-07-21T00:00:00Z'),
+        snapshot,
+        { calories: 500 },
+        'manual'
+      )
+      expect(vi.mocked(prisma.nutrition.update).mock.calls[0]![0].data).toMatchObject({
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
+    })
+  })
+
+  it('keeps the analysis when an upload repeats the stored intake', async () => {
+    vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
+    const stored = {
+      id: 'n-1',
+      updatedAt: new Date('2026-07-21T08:00:00Z'),
+      calories: 500,
+      lunch: [{ id: 'a', calories: 500.4 }],
+      dinner: null
+    }
+    const save = (data: Prisma.NutritionUncheckedUpdateInput) =>
+      nutritionRepository.saveWithVersionCheck(userId, new Date('2026-07-21'), stored, data)
+    const written = () => vi.mocked(prisma.nutrition.update).mock.lastCall![0].data
+
+    await save({
+      calories: 500.4,
+      lunch: [{ calories: 500.4, id: 'a', brand: undefined }],
+      dinner: null as any
+    })
+    expect(written()).not.toHaveProperty('aiAnalysisStatus')
+
+    await save({ lunch: [{ id: 'a', calories: 300 }] })
+    expect(written()).toMatchObject({ aiAnalysisStatus: 'NOT_STARTED' })
+  })
+
   describe('getPendingAnalysis', () => {
     it('includes QUOTA_EXCEEDED alongside the other pending statuses so rate-limited records are re-processed', async () => {
       vi.mocked(prisma.nutrition.findMany).mockResolvedValue([])
@@ -105,7 +167,7 @@ describe('nutritionRepository', () => {
       })
       expect(edited).not.toBe(CONCURRENT_UPDATE_CONFLICT)
       expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-      const committed = structuredClone(row)
+      const committed = { ...row }
       expect(
         await nutritionRepository.saveWithVersionCheck(
           userId,

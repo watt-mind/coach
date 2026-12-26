@@ -1,6 +1,9 @@
 <template>
   <div class="workout-chart-container">
-    <div v-if="normalizedSteps.length === 0" class="rounded-xl border border-default bg-muted p-5">
+    <div
+      v-if="normalizedSteps.length === 0 && activeStepsTab !== 'edit'"
+      class="rounded-xl border border-default bg-muted p-5"
+    >
       <div class="text-sm font-semibold text-highlighted">{{ t('chart_no_steps_title') }}</div>
       <p class="mt-2 text-sm text-muted">
         {{ structureDescription || t('chart_no_steps_desc') }}
@@ -15,19 +18,16 @@
 
       <!-- Legend -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <div class="flex items-center gap-2">
-          <div class="w-3 h-3 rounded-xs bg-data-amber" />
-          <span class="text-xs text-muted">{{
-            t('chart_planned_intensity', {
-              unit:
-                chartPreference === 'hr'
-                  ? 'LTHR'
-                  : chartPreference === 'pace'
-                    ? t('chart_pace')
-                    : 'FTP'
-            })
-          }}</span>
-        </div>
+        <span class="text-muted">{{
+          t('chart_planned_intensity', {
+            unit:
+              chartPreference === 'hr'
+                ? 'LTHR'
+                : chartPreference === 'pace'
+                  ? t('chart_pace')
+                  : 'FTP'
+          })
+        }}</span>
         <div v-if="cadencePath" class="flex items-center gap-1.5">
           <div class="h-0.5 w-3 bg-data-blue" />
           <span class="text-muted">{{ t('detail_cadence') }}</span>
@@ -159,21 +159,23 @@
 
       <!-- Step breakdown -->
       <div class="space-y-2">
-        <div class="flex items-center justify-between border-b border-default pb-2 mb-4">
-          <h3 class="text-sm font-semibold text-highlighted">{{ t('chart_steps_title') }}</h3>
-          <UTabs
-            v-if="allowEdit"
-            v-model="activeStepsTab"
-            :items="[
-              { label: t('chart_view'), value: 'view', icon: 'i-ph-list-bullets-bold' },
-              { label: t('chart_edit'), value: 'edit', icon: 'i-ph-note-pencil-bold' }
-            ]"
-            size="xs"
-            :ui="{ list: 'w-auto' }"
-          />
-        </div>
+        <h3 class="border-b border-default pb-2 mb-4 text-sm font-semibold text-highlighted">
+          {{ t('chart_steps_title') }}
+        </h3>
 
         <div v-if="activeStepsTab === 'view'" class="space-y-1">
+          <div
+            class="hidden sm:grid items-center gap-4 px-2 text-xs font-medium text-muted"
+            :class="stepRowColumns"
+          >
+            <div />
+            <div>{{ t('chart_col_step') }}</div>
+            <div class="text-right">{{ t('chart_col_duration') }}</div>
+            <div class="text-center">{{ t('chart_col_zone') }}</div>
+            <div class="text-center">{{ hasCadence ? t('chart_col_cadence') : '' }}</div>
+            <div class="text-right">{{ t('chart_col_target') }}</div>
+            <div v-if="hasRefValue" class="text-right">{{ t('chart_avg') }}</div>
+          </div>
           <div
             v-for="(step, index) in normalizedSteps"
             :key="index"
@@ -197,7 +199,7 @@
               </div>
 
               <div class="flex flex-wrap items-center justify-between text-xs pl-5">
-                <div class="text-muted">{{ enumLabel(step.type) }}</div>
+                <div class="text-muted">{{ getStepTypeLabel(step) }}</div>
 
                 <div class="flex items-center text-right">
                   <!-- Zone -->
@@ -213,14 +215,14 @@
                         'text-default': getStepCadenceMeta(step).inferred
                       }"
                     >
-                      <template v-if="!getStepCadenceMeta(step).inferred"
-                        >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</template
-                      >
+                      <template v-if="!getStepCadenceMeta(step).inferred">{{
+                        formatStepCadence(step)
+                      }}</template>
                     </span>
                   </div>
 
                   <!-- Avg Watts -->
-                  <div v-if="hasRefValue" class="w-12 text-primary font-medium flex-shrink-0">
+                  <div v-if="hasRefValue" class="w-14 whitespace-nowrap text-muted flex-shrink-0">
                     {{ getAvgLabel(step) }}
                   </div>
 
@@ -233,21 +235,19 @@
             </div>
 
             <!-- Desktop View -->
-            <div
-              class="hidden sm:grid items-center gap-4"
-              :class="
-                userFtp
-                  ? 'grid-cols-[12px_1fr_54px_80px_110px_70px]'
-                  : 'grid-cols-[12px_1fr_54px_80px_110px]'
-              "
-            >
+            <div class="hidden sm:grid items-center gap-4" :class="stepRowColumns">
               <div
                 class="w-3 h-3 rounded-full flex-shrink-0 mt-1"
                 :style="{ backgroundColor: getStepColor(step) }"
               />
               <div class="min-w-0" :style="getStepIndentStyle(step)">
                 <div class="text-sm font-medium truncate">{{ getStepName(step) }}</div>
-                <div class="text-xs text-muted">{{ enumLabel(step.type) }}</div>
+                <div v-if="getStepTypeLabel(step)" class="text-xs text-muted">
+                  {{ getStepTypeLabel(step) }}
+                </div>
+              </div>
+              <div class="text-right text-sm tabular-nums whitespace-nowrap">
+                {{ formatDuration(step.durationSeconds || step.duration || 0) }}
               </div>
               <div class="text-center text-sm font-semibold text-muted">
                 {{ getStepZone(step)?.name || '-' }}
@@ -258,25 +258,18 @@
                   'text-default': getStepCadenceMeta(step).inferred
                 }"
               >
-                <span v-if="!getStepCadenceMeta(step).inferred"
-                  >{{ Math.round(getStepCadenceMeta(step).value) }} rpm</span
-                >
+                <span v-if="!getStepCadenceMeta(step).inferred">{{ formatStepCadence(step) }}</span>
               </div>
-              <div class="text-right">
-                <div class="text-sm font-semibold whitespace-nowrap">
-                  <span>{{ formatPowerTarget(step) }}</span>
-                </div>
-                <div class="text-2xs text-muted">
-                  {{ formatDuration(step.durationSeconds || step.duration || 0) }}
-                </div>
+              <div class="text-right text-sm font-semibold tabular-nums whitespace-nowrap">
+                {{ formatPowerTarget(step) }}
               </div>
 
               <!-- Average Value -->
-              <div v-if="hasRefValue" class="text-right">
-                <div class="text-sm font-semibold text-primary">
-                  {{ getAvgLabel(step) }}
-                </div>
-                <div class="text-xs text-muted">{{ t('chart_avg') }}</div>
+              <div
+                v-if="hasRefValue"
+                class="text-right text-sm tabular-nums text-muted whitespace-nowrap"
+              >
+                {{ getAvgLabel(step) }}
               </div>
             </div>
           </div>
@@ -285,10 +278,12 @@
         <!-- Editor Tab -->
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
-            :steps="getStructuredWorkoutPayload(workout)?.steps || []"
+            :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :workout-type="workout?.type"
+            :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
             @cancel="activeStepsTab = 'view'"
@@ -337,11 +332,11 @@
           <div class="text-lg font-semibold">{{ formatDuration(totalDuration) }}</div>
         </div>
         <div v-if="!isAbsoluteScale" class="text-center">
-          <div class="text-xs text-muted">{{ t('chart_avg_power') }}</div>
+          <div class="text-xs text-muted">{{ t('chart_avg_intensity') }}</div>
           <div class="text-lg font-semibold">{{ Math.round(avgPower * 100) }}%</div>
         </div>
         <div v-if="!isAbsoluteScale" class="text-center">
-          <div class="text-xs text-muted">{{ t('chart_max_power') }}</div>
+          <div class="text-xs text-muted">{{ t('chart_max_intensity') }}</div>
           <div class="text-lg font-semibold">{{ Math.round(maxPower * 100) }}%</div>
         </div>
         <div v-if="hasRefValue" class="text-center">
@@ -352,7 +347,7 @@
                   ? 'chart_avg_hr'
                   : chartPreference === 'pace'
                     ? 'chart_avg_pace'
-                    : 'chart_avg_watts'
+                    : 'chart_avg_power'
               )
             }}
           </div>
@@ -373,6 +368,11 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    formatCadenceWithUnit,
+    isRunningCadenceFamily,
+    toCanonicalCadence
+  } from '#shared/cadence'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -390,6 +390,10 @@
     toThresholdShare,
     type TargetMetric
   } from '~/utils/workout-target-share'
+  import { getStepRepeats } from '~/utils/workout-analytics'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
+  import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
   const { enumLabel } = useEnumLabel()
@@ -401,6 +405,7 @@
     userFtp?: number
     sportSettings?: any
     allowEdit?: boolean
+    saving?: boolean
     stepsTab?: 'view' | 'edit'
   }>()
 
@@ -515,18 +520,11 @@
         const target = getStepTarget(step)
 
         if (target && typeof target === 'object') {
-          const range = target.range || (target.end !== undefined ? target : null)
-          const current = Number(range ? range.end : target.value) || 0
+          const current = targetTop(target)
           dragFactor.value ??= dragStartIntensity.value ? current / dragStartIntensity.value : 1
           const factor = dragFactor.value || 1
           // Watts, bpm and percentages are whole numbers.
-          const written = factor > 10 ? Math.round(newValue * factor) : newValue * factor
-          if (range) {
-            range.start = Math.max(0, Number(range.start) + written - current)
-            range.end = written
-          } else {
-            target.value = written
-          }
+          moveTargetTop(target, factor > 10 ? Math.round(newValue * factor) : newValue * factor)
           found = true
         }
       }
@@ -540,7 +538,11 @@
     return found
   }
 
+  /** The draft the chart and the editor share, from the first edit until editing ends. */
   const previewSteps = ref<any[] | null>(null)
+  watch(activeStepsTab, (tab) => {
+    if (tab !== 'edit') previewSteps.value = null
+  })
 
   const workoutData = computed(() => {
     const base = getStructuredWorkoutPayload(props.workout)
@@ -869,6 +871,14 @@
     return targetMidpoint(getStepTarget(step))
   }
 
+  function formatStepCadence(step: any): string {
+    const type = props.workout?.type
+    return formatCadenceWithUnit(
+      toCanonicalCadence(getStepCadenceMeta(step).value, isRunningCadenceFamily(type)),
+      type
+    )
+  }
+
   function getStepCadenceMeta(step: any): { value: number; inferred: boolean } {
     const cadenceRangeStart = Number(step?.cadenceRange?.start)
     const cadenceRangeEnd = Number(step?.cadenceRange?.end)
@@ -926,22 +936,28 @@
       const children = Array.isArray(step.steps) ? step.steps : []
       const hasChildren = children.length > 0
 
+      const reps = getStepRepeats(step)
       if (hasChildren) {
-        const repsRaw = Number(step.reps ?? step.repeat ?? step.intervals)
-        const reps = repsRaw > 1 ? repsRaw : 1
         for (let i = 0; i < reps; i++) {
           flattened.push(...flattenWorkoutSteps(children, depth + 1))
         }
         return
       }
 
-      flattened.push({
+      const flat = {
         ...step,
         _depth: depth,
         power: normalizeStepTarget(step, 'power'),
         heartRate: normalizeStepTarget(step, 'heartRate'),
         pace: normalizeStepTarget(step, 'pace')
-      })
+      }
+      if (!(Number(flat.durationSeconds || flat.duration) > 0) && Number(flat.distance) > 0) {
+        flat.durationSeconds = estimateDistanceStepSeconds(step, {
+          refs: chartTargetRefs.value,
+          workoutType: props.workout?.type
+        })
+      }
+      for (let i = 0; i < reps; i++) flattened.push(flat)
     })
 
     return flattened
@@ -950,6 +966,21 @@
   function getStepName(step: any): string {
     return step?.name || t.value(step?.type === 'Rest' ? 'chart_rest' : 'chart_col_step')
   }
+
+  function getStepTypeLabel(step: any): string {
+    const label = enumLabel(step?.type)
+    return stepTypeRepeatsName(getStepName(step), step?.type, label) ? '' : label
+  }
+
+  const stepRowColumns = computed(() =>
+    hasRefValue.value
+      ? 'grid-cols-[12px_1fr_64px_40px_72px_110px_72px]'
+      : 'grid-cols-[12px_1fr_64px_40px_72px_110px]'
+  )
+
+  const hasCadence = computed(() =>
+    normalizedSteps.value.some((step: any) => !getStepCadenceMeta(step).inferred)
+  )
 
   function getStepIndentStyle(step: any) {
     const depth = Number(step?._depth) || 0

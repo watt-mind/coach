@@ -4,6 +4,7 @@ import { prisma } from '../../../server/utils/db'
 import { generateText } from 'ai'
 import { summarizeChatTask } from '../../../trigger/summarize-chat'
 import { extractMemoryCandidatesFromConversation } from '../../../server/utils/chat/memory-extraction'
+import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 import { userMemoryService } from '../../../server/utils/services/userMemoryService'
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -23,10 +24,12 @@ vi.mock('../../../server/utils/services/userMemoryService', () => ({
     lockUserMemories: vi.fn()
   }
 }))
+vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi.fn() }))
 vi.mock('../../../server/utils/db', () => {
   const client: any = {
     chatRoom: { findUnique: vi.fn(), update: vi.fn() },
     chatMessage: { findMany: vi.fn(), findUnique: vi.fn() },
+    chatTurn: { findMany: vi.fn(async () => []) },
     llmUsage: { create: vi.fn() },
     $queryRaw: vi.fn()
   }
@@ -46,6 +49,7 @@ const summarizedRoom = (history: any[]) => {
 describe('summarize-chat forced rename', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiMemoryEnabled: true } as any)
     vi.mocked(prisma.chatRoom.findUnique).mockResolvedValue({
       name: 'Old name',
       metadata: { lastSummarizedMessageId: 'm2', titleGeneratedAt: '2026-01-01T00:00:00Z' }
@@ -111,6 +115,17 @@ describe('summarize-chat incremental summary', () => {
     vi.mocked(generateText).mockResolvedValue({ text: 'Updated goals', usage: {} } as any)
     vi.mocked(userMemoryService.listMemories).mockResolvedValue([])
     vi.mocked(extractMemoryCandidatesFromConversation).mockResolvedValue({ candidates: [] } as any)
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiMemoryEnabled: true } as any)
+  })
+
+  it('summarizes without collecting memories while memory is off', async () => {
+    vi.mocked(getUserAiSettings).mockResolvedValue({ aiMemoryEnabled: false } as any)
+    newMessages(batch(12))
+
+    await expect(run(false)).resolves.toMatchObject({ success: true, summary: 'Updated goals' })
+
+    expect(extractMemoryCandidatesFromConversation).not.toHaveBeenCalled()
+    expect(userMemoryService.saveMemoryCandidates).not.toHaveBeenCalled()
   })
 
   it('builds on the previous summary and advances the cursor and count', async () => {
@@ -159,6 +174,36 @@ describe('summarize-chat incremental summary', () => {
     })
   })
 
+  it('stops before an answer that is still being written', async () => {
+    const list = batch(14).map((message, i) => ({ ...message, turnId: `turn-${i >> 1}` }))
+    newMessages(list)
+    // The question of the open turn has no turn id yet, its answer has.
+    list[12]!.turnId = null as any
+    vi.mocked(prisma.chatTurn.findMany).mockResolvedValueOnce([
+      { id: 'turn-6', userMessageId: 'new-12' }
+    ] as any)
+
+    await expect(run(false)).resolves.toMatchObject({ success: true })
+
+    const { prompt } = vi.mocked(generateText).mock.calls[0]![0] as any
+    expect(prompt).toContain('New context 11')
+    expect(prompt).not.toContain('New context 12')
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.metadata.lastSummarizedMessageId).toBe('new-11')
+  })
+
+  it('discards its result when an answer changed meanwhile', async () => {
+    const list = batch(12)
+    vi.mocked(prisma.chatMessage.findMany)
+      .mockResolvedValueOnce(list as any)
+      .mockResolvedValueOnce(
+        list.map((m) => (m.id === 'new-11' ? { ...m, content: 'Rewritten' } : m)) as any
+      )
+
+    await expect(run(false)).resolves.toMatchObject({ reason: 'conversation_changed' })
+    expect(prisma.chatRoom.update).not.toHaveBeenCalled()
+  })
+
   it('leaves the cursor alone below both thresholds', async () => {
     newMessages(batch(11))
 
@@ -198,5 +243,79 @@ describe('summarize-chat incremental summary', () => {
 
     await expect(run(false)).rejects.toThrow('blocked by a content filter')
     expect(prisma.chatRoom.update).not.toHaveBeenCalled()
+  })
+
+  it('runs summary, title, and memory extraction in parallel with abort signals', async () => {
+    newMessages(batch(12))
+    let inFlight = 0
+    let maxInFlight = 0
+    const seenSignals: unknown[] = []
+
+    const deferred = () => {
+      let resolve!: () => void
+      const promise = new Promise<void>((r) => {
+        resolve = r
+      })
+      return { promise, resolve }
+    }
+    const gate = deferred()
+
+    vi.mocked(generateText).mockImplementation((async (opts: any) => {
+      seenSignals.push(opts.abortSignal)
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      if (maxInFlight >= 3) gate.resolve()
+      await gate.promise
+      inFlight--
+      return {
+        text: opts.instructions.includes('title') ? 'Race Prep' : 'Summary text',
+        usage: { inputTokens: 10, outputTokens: 5 }
+      }
+    }) as any)
+
+    vi.mocked(extractMemoryCandidatesFromConversation).mockImplementation((async () => {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      if (maxInFlight >= 3) gate.resolve()
+      await gate.promise
+      inFlight--
+      return { candidates: [{ content: 'Trains in mornings' }] }
+    }) as any)
+
+    const result = await run(true)
+    expect(result).toMatchObject({
+      success: true,
+      summary: 'Summary text',
+      newTitle: 'Race Prep'
+    })
+    expect(maxInFlight).toBe(3)
+    expect(seenSignals).toHaveLength(2)
+    for (const signal of seenSignals) {
+      expect(signal).toBeInstanceOf(AbortSignal)
+    }
+  })
+
+  it('keeps and saves the paid summary when title generation or memory extraction fails', async () => {
+    newMessages(batch(12))
+    vi.mocked(generateText).mockImplementation((async (opts: any) => {
+      if (opts.instructions.includes('title')) {
+        throw new Error('title model timeout')
+      }
+      return { text: 'Paid summary text', usage: { inputTokens: 20, outputTokens: 10 } }
+    }) as any)
+    vi.mocked(extractMemoryCandidatesFromConversation).mockRejectedValueOnce(
+      new Error('memory extraction failed')
+    )
+
+    const result = await run(true)
+
+    expect(result).toMatchObject({
+      success: true,
+      summary: 'Paid summary text',
+      newTitle: null
+    })
+    const { data } = vi.mocked(prisma.chatRoom.update).mock.calls[0]![0] as any
+    expect(data.metadata.historySummary).toBe('Paid summary text')
+    expect(data.name).toBeUndefined()
   })
 })

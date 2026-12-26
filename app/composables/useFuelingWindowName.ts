@@ -39,21 +39,23 @@ export const useFuelingWindowName = () => {
   const slotNames = (window: NamedWindow) => {
     if (window.slotName) return [window.slotName]
     if (window.meals?.length) return window.meals
-    const slug = window.windowKey?.match(/^DAILY_BASE:(.+)$/)?.[1]
+    const slug = (window.windowKey || window.type).match(/^DAILY_BASE:(.+)$/)?.[1]
     return slug && slug in MEAL_KEYS ? [slug] : []
   }
 
   const windowName = (window: NamedWindow, { withWorkout = true } = {}) => {
-    if (window.type === 'DAILY_BASE') {
+    // Meals of a stored plan carry the whole key as type: `DAILY_BASE:lunch`, `PRE_WORKOUT#1`.
+    const kind = window.type.split(/[:#]/)[0]!
+    if (kind === 'DAILY_BASE') {
       return slotNames(window).map(mealName).join(' & ') || t.value('window_daily_base')
     }
 
-    const key = WINDOW_KEYS[window.type]
+    const key = WINDOW_KEYS[kind]
     const meals = window.meals?.map(mealName).join(' & ')
-    const type = key ? t.value(key) : enumLabel(window.type)
+    const type = key ? t.value(key) : enumLabel(kind)
     const name = meals ? `${type} (${meals})` : type
     const workout = window.workoutTitle || window.workout?.title
-    return withWorkout && workout && window.type !== 'TRANSITION' ? `${name}: ${workout}` : name
+    return withWorkout && workout && kind !== 'TRANSITION' ? `${name}: ${workout}` : name
   }
 
   return { windowName }

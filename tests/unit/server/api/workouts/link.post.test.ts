@@ -107,6 +107,8 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
         updateMany: vi.fn(),
@@ -155,6 +157,8 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
         updateMany: vi.fn(),
@@ -189,7 +193,7 @@ describe('POST /api/workouts/[id]/link', () => {
       data: { completed: true, completionStatus: 'COMPLETED' }
     })
     expect(tx.workout.count).toHaveBeenCalledWith({
-      where: { plannedWorkoutId: 'planned-old', id: { not: 'workout-1' } }
+      where: { plannedWorkoutId: 'planned-old', isDuplicate: false }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-old' },
@@ -214,6 +218,8 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
         updateMany: vi.fn(),
@@ -234,7 +240,7 @@ describe('POST /api/workouts/[id]/link', () => {
 
     expect(result).toEqual({ success: true })
     expect(tx.workout.count).toHaveBeenCalledWith({
-      where: { plannedWorkoutId: 'planned-old', id: { not: 'workout-1' } }
+      where: { plannedWorkoutId: 'planned-old', isDuplicate: false }
     })
     expect(tx.plannedWorkout.update).toHaveBeenCalledTimes(1)
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
@@ -259,6 +265,8 @@ describe('POST /api/workouts/[id]/link', () => {
     } as any)
 
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
         updateMany: vi.fn(),
@@ -310,6 +318,8 @@ describe('POST /api/workouts/[id]/link', () => {
     const persisted = { link: 'planned-old', oldCompleted: true, newCompleted: false }
     let staged = { ...persisted }
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn(() => prisma.workout.findFirst({})),
         updateMany: vi.fn(),
@@ -401,6 +411,8 @@ describe('POST /api/workouts/[id]/link', () => {
       // Transaction entry is the deterministic interleaving point: a competing
       // request has committed W -> C since preflight (including same-target preflight).
       const tx = {
+        planAdherence: { deleteMany: vi.fn() },
+        $queryRaw: vi.fn(),
         workout: {
           updateMany: vi.fn(),
           findFirst: vi.fn().mockResolvedValue({
@@ -428,7 +440,7 @@ describe('POST /api/workouts/[id]/link', () => {
         where: { id: 'workout-1', userId: 'user-1' }
       })
       expect(tx.workout.count).toHaveBeenCalledWith({
-        where: { plannedWorkoutId: 'planned-C', id: { not: 'workout-1' } }
+        where: { plannedWorkoutId: 'planned-C', isDuplicate: false }
       })
       expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
         where: { id: 'planned-C' },
@@ -452,6 +464,8 @@ describe('POST /api/workouts/[id]/link', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn().mockResolvedValue(workout),
         update: vi.fn(),
@@ -494,6 +508,8 @@ describe('POST /api/workouts/[id]/link', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(workout as any)
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(plan as any)
     const tx = {
+      planAdherence: { deleteMany: vi.fn() },
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn().mockResolvedValue(workout),
         update: vi.fn(),

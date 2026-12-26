@@ -72,12 +72,12 @@ describe('formatElevation', () => {
     // 100m * 3.28084 = 328.084 -> rounds to 328
     expect(formatElevation(100, 'Miles')).toBe('328 ft')
     // 1500m * 3.28084 = 4921.26 -> rounds to 4921
-    expect(formatElevation(1500, 'Miles')).toBe('4921 ft')
+    expect(formatElevation(1500, 'Miles')).toBe('4,921 ft')
   })
 
   it('leaves a Kilometers-preference athlete unaffected (existing behavior preserved)', () => {
     expect(formatElevation(100, 'Kilometers')).toBe('100 m')
-    expect(formatElevation(1500, 'Kilometers')).toBe('1500 m')
+    expect(formatElevation(1500, 'Kilometers')).toBe('1,500 m')
     expect(formatElevation(100, null)).toBe('100 m')
     expect(formatElevation(100, undefined)).toBe('100 m')
     expect(formatElevation(100, 'SomethingElse')).toBe('100 m')

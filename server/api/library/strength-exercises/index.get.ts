@@ -34,7 +34,8 @@ export default defineEventHandler(async (event) => {
         : {})
     },
     orderBy: [{ updatedAt: 'desc' }, { title: 'asc' }],
-    take: 50
+    // The library page filters in the browser, so it asks for every item.
+    take: query.all === 'true' ? undefined : 50
   })
 
   return items.map((item: any) => annotateLibraryOwner(context, item))

@@ -181,6 +181,24 @@ describe('Training Stress Utils', () => {
     })
   })
 
+  describe('sessions per day', () => {
+    it('counts each workout with a load, not each active day', async () => {
+      const at = (hour: number, tss: number) => ({
+        date: new Date(Date.UTC(2023, 0, 1, hour)),
+        tss,
+        ctl: null,
+        atl: null
+      })
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([at(8, 30), at(17, 70)] as any)
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+
+      const day = new Date('2023-01-01T00:00:00Z')
+      const [metric] = await calculatePMCForDateRange(day, day, 'user1', 0, 0)
+
+      expect(metric).toMatchObject({ tss: 100, workoutCount: 2 })
+    })
+  })
+
   describe('getInitialPMCValues', () => {
     it('should return 0,0 if no data found', async () => {
       vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
@@ -329,6 +347,50 @@ describe('Training Stress Utils', () => {
       // Day 2 (0 TSS)
       expect(result[1].ctl).toBeCloseTo(49.97, 2) // Calculated from Day 1 values
       expect(result[1].atl).toBeCloseTo(48.98, 2)
+    })
+  })
+
+  describe('with only one load entered by hand', () => {
+    const date = new Date('2026-03-02T00:00:00Z')
+    const entry = { date, ctl: 45, atl: null }
+    const range = [date, date] as const
+
+    it('shows the entered value and calculates the other', async () => {
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+        { ...entry, history: [{ source: 'manual', changes: 'created', changedFields: ['ctl'] }] }
+      ] as any)
+
+      const [day] = await calculatePMCForDateRange(...range, 'user1', 0, 7, undefined, {
+        timezone: 'UTC'
+      })
+
+      expect(day).toMatchObject({ ctl: 45, atl: 6 })
+    })
+
+    it('leaves a provider record with a missing value alone', async () => {
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+        { ...entry, history: [{ source: 'intervals', changes: 'created' }] }
+      ] as any)
+
+      const [day] = await calculatePMCForDateRange(...range, 'user1', 0, 7, undefined, {
+        timezone: 'UTC'
+      })
+
+      expect(day).toMatchObject({ ctl: 0, atl: 6 })
+    })
+
+    it('starts the calculation from it when there is nothing else', async () => {
+      vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.wellness.findFirst)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ date } as any)
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+        { ...entry, history: [{ source: 'manual', changes: 'created', changedFields: ['ctl'] }] }
+      ] as any)
+
+      const summary = await getCurrentFitnessSummary('user1', undefined, { timezone: 'UTC' })
+
+      expect(summary.ctl).toBeGreaterThan(0)
     })
   })
 })

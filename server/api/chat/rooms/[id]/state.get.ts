@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Room not found or access denied' })
   }
 
-  const [latestMessage, activeTurn, assistantMessageCount] = await prisma.$transaction([
+  const [latestMessage, activeTurn, assistantMessage] = await Promise.all([
     prisma.chatMessage.findFirst({
       where: { roomId },
       orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
@@ -56,10 +56,13 @@ export default defineEventHandler(async (event) => {
         updatedAt: true
       }
     }),
-    prisma.chatMessage.count({
+    prisma.chatMessage.findFirst({
       where: {
         roomId,
         senderId: 'ai_agent'
+      },
+      select: {
+        id: true
       }
     })
   ])
@@ -72,6 +75,6 @@ export default defineEventHandler(async (event) => {
     activeTurnId: activeTurn?.id || null,
     activeTurnStatus: activeTurn?.status || null,
     activeTurnUpdatedAt: activeTurn?.updatedAt?.toISOString() || null,
-    hasAssistantMessage: assistantMessageCount > 0
+    hasAssistantMessage: Boolean(assistantMessage)
   }
 })

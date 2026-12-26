@@ -1,0 +1,252 @@
+import { afterAll, beforeEach, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))
+
+vi.mock('../../server/utils/auth-guard', () => ({
+  requireAuth: async (event: any) => ({ id: event.userId })
+}))
+
+const { prisma } = await import('../../server/utils/db')
+vi.stubGlobal('prisma', prisma)
+const patchProfile = (await import('../../server/api/profile/index.patch')).default as any
+const { profileTools } = await import('../../server/utils/ai-tools/profile')
+
+const { sportSettingsRepository } =
+  await import('../../server/utils/repositories/sportSettingsRepository')
+const { calculatePaceZones } = await import('../../server/utils/zones')
+
+const { transferUserData } = await import('../../server/utils/data-management/user-data-transfer')
+
+const ids = ['profile-settings', 'profile-chat']
+
+async function clear() {
+  await prisma.user.deleteMany({ where: { id: { in: ids } } })
+}
+
+async function savedState(userId: string) {
+  const [user, profile, goals, history, wellness, measurements] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { ftp: true, lthr: true, weight: true, height: true, city: true }
+    }),
+    prisma.sportSettings.findFirstOrThrow({
+      where: { userId, isDefault: true },
+      select: { ftp: true, lthr: true, powerZones: true, hrZones: true }
+    }),
+    prisma.goal.findMany({ where: { userId }, select: { currentValue: true } }),
+    prisma.metricHistory.findMany({
+      where: { userId },
+      orderBy: { type: 'asc' },
+      select: { type: true, value: true, oldValue: true }
+    }),
+    prisma.wellness.findMany({ where: { userId }, select: { weight: true } }),
+    prisma.bodyMeasurementEntry.findMany({
+      where: { userId },
+      orderBy: { metricKey: 'asc' },
+      select: { metricKey: true, value: true, unit: true, source: true }
+    })
+  ])
+  return { user, profile, goals, history, wellness, measurements }
+}
+
+beforeEach(async () => {
+  await clear()
+  for (const id of ids) {
+    await prisma.user.create({
+      data: { id, email: `${id}@example.test`, ftp: 200, weight: 75, weightUnits: 'Pounds' }
+    })
+    await prisma.goal.create({
+      data: { userId: id, type: 'PERFORMANCE', title: 'FTP', metric: 'FTP', targetValue: 300 }
+    })
+  }
+})
+afterAll(async () => {
+  await clear()
+  await prisma.$disconnect()
+})
+
+it('saves the same from the chat as from Settings (CW-1342)', async () => {
+  const [settingsUser, chatUser] = ids as [string, string]
+  const values = { ftp: 250, lthr: 165, weight: 154, height: 180, city: 'Boulder' }
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+
+  await patchProfile({ userId: settingsUser, body: { ...values, weightUnits: 'Pounds' } })
+  const tools = profileTools(chatUser, 'UTC', { aiRequireToolApproval: false } as any)
+  expect(await tools.update_user_profile.execute!(values, call)).toMatchObject({ success: true })
+
+  const chat = await savedState(chatUser)
+  expect(chat).toEqual(await savedState(settingsUser))
+  expect(chat).toMatchObject({
+    user: { ftp: 250, weight: 69.85 },
+    profile: { ftp: 250, lthr: 165 },
+    goals: [{ currentValue: 250 }],
+    wellness: [{ weight: 69.85 }]
+  })
+  expect(chat.history).toHaveLength(2)
+  expect(chat.measurements).toHaveLength(2)
+
+  const profile = await prisma.sportSettings.findFirstOrThrow({ where: { userId: chatUser } })
+  await tools.update_sport_settings.execute!({ id: profile.id, ftp: 260 }, call)
+  const after = await savedState(chatUser)
+  expect(after).toMatchObject({
+    user: { ftp: 260 },
+    profile: { ftp: 260 },
+    goals: [{ currentValue: 260 }]
+  })
+  expect(after.profile.powerZones).not.toEqual(chat.profile.powerZones)
+})
+
+it('stores a height in inches as whole centimetres, once (CW-1342)', async () => {
+  const userId = ids[1]!
+  await prisma.user.update({ where: { id: userId }, data: { heightUnits: 'ft/in' } })
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+
+  // 177.8 cm
+  await tools.update_user_profile.execute!({ height: 70 }, call)
+  await tools.update_user_profile.execute!({ height: 70 }, call)
+
+  const { user, measurements } = await savedState(userId)
+  expect(user.height).toBe(178)
+  expect(measurements).toMatchObject([{ metricKey: 'height', value: 178 }])
+})
+
+it('keeps the pace zones of an unchanged pace, and renamed zones their names (CW-1342)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+  const paceZones = calculatePaceZones(4).map((zone, i) => ({
+    ...zone,
+    name: `Mine ${i}`,
+    max: i === 1 ? 3.6 : zone.max
+  }))
+  const { id } = await prisma.sportSettings.create({
+    data: { userId, name: 'Run', types: ['Run'], externalId: 'run', thresholdPace: 4, paceZones }
+  })
+  const stored = async () =>
+    (await prisma.sportSettings.findUniqueOrThrow({ where: { id } })).paceZones as any[]
+
+  await tools.update_sport_settings.execute!({ id, name: 'Running', thresholdPace: 4 }, call)
+  expect(await stored()).toEqual(paceZones)
+
+  const renamed = calculatePaceZones(4).map((zone, i) => ({ ...zone, name: `Mine ${i}` }))
+  await prisma.sportSettings.update({ where: { id }, data: { paceZones: renamed } })
+  await tools.update_sport_settings.execute!({ id, thresholdPace: 5 }, call)
+  const moved = await stored()
+  expect(moved.map(({ name }) => name)).toEqual(paceZones.map(({ name }) => name))
+  expect(moved[0].max).toBe(4)
+})
+
+it('keeps the heart rates and FTP of the user and the Default profile the same (CW-1344)', async () => {
+  const [settingsUser, chatUser] = ids as [string, string]
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+  const select = { ftp: true, lthr: true, maxHr: true, restingHr: true }
+  const both = async (userId: string) => [
+    await prisma.user.findUniqueOrThrow({ where: { id: userId }, select }),
+    await prisma.sportSettings.findFirstOrThrow({ where: { userId, isDefault: true }, select })
+  ]
+  const first = { ftp: 250, lthr: 165, maxHr: 188, restingHr: 52 }
+  const second = { ftp: 260, lthr: 168, maxHr: 190, restingHr: 50 }
+  const tools = profileTools(chatUser, 'UTC', { aiRequireToolApproval: false } as any)
+  const defaultOf = (userId: string) =>
+    prisma.sportSettings.findFirstOrThrow({ where: { userId, isDefault: true } })
+
+  await patchProfile({ userId: settingsUser, body: first })
+  await tools.update_user_profile.execute!(first, call)
+  expect(await both(settingsUser)).toEqual([first, first])
+  expect(await both(chatUser)).toEqual([first, first])
+
+  const { id } = await defaultOf(chatUser)
+  await tools.update_sport_settings.execute!({ id, name: 'Everything' }, call)
+  expect(await both(chatUser)).toEqual([first, first])
+
+  await tools.update_sport_settings.execute!({ id, ...second }, call)
+  await patchProfile({
+    userId: settingsUser,
+    body: { sportSettings: [{ id: (await defaultOf(settingsUser)).id, types: [], ...second }] }
+  })
+  expect(await both(chatUser)).toEqual([second, second])
+  expect(await both(settingsUser)).toEqual([second, second])
+})
+
+it('does not bring back an older value that the Default profile still has (CW-1344)', async () => {
+  const userId = ids[1]!
+  const { id } = await sportSettingsRepository.getDefault(userId)
+  await prisma.sportSettings.update({ where: { id }, data: { restingHr: 60 } })
+  await prisma.user.update({ where: { id: userId }, data: { restingHr: 52 } })
+
+  // The Settings form sends every value of the profile
+  await patchProfile({
+    userId,
+    body: { sportSettings: [{ id, types: [], name: 'Everything', restingHr: 60, lthr: 165 }] }
+  })
+
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } })
+  expect(user).toMatchObject({ restingHr: 52, lthr: 165 })
+})
+
+it('keeps newer values of a profile whose form sends only a new name (CW-1346)', async () => {
+  const userId = ids[0]!
+  const { id } = await sportSettingsRepository.getDefault(userId)
+  const values = { types: ['Ride'], ftp: 280, lthr: 165, thresholdPace: 4 }
+  await patchProfile({
+    userId,
+    body: { sportSettings: [{ id, ...values, paceZones: calculatePaceZones(4) }] }
+  })
+  const before = await prisma.sportSettings.findUniqueOrThrow({ where: { id } })
+
+  await patchProfile({ userId, body: { sportSettings: [{ id, name: 'Mine' }] } })
+
+  const after = await prisma.sportSettings.findUniqueOrThrow({ where: { id } })
+  expect(after).toEqual({ ...before, name: 'Mine', updatedAt: after.updatedAt })
+  expect(await prisma.user.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+    ftp: 280,
+    lthr: 165
+  })
+})
+
+it('does not create a deleted profile again from a few changes (CW-1346)', async () => {
+  const userId = ids[0]!
+  const save = (setting: object) => patchProfile({ userId, body: { sportSettings: [setting] } })
+
+  await expect(save({ id: 'gone', ftp: 300 })).rejects.toMatchObject({ statusCode: 404 })
+  await expect(save({ ftp: 300 })).rejects.toMatchObject({ statusCode: 400 })
+  expect(await prisma.sportSettings.count({ where: { userId, isDefault: false } })).toBe(0)
+})
+
+it('tells in the chat when custom zones of the Default profile stay (CW-1346)', async () => {
+  const userId = ids[1]!
+  const tools = profileTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+  const call = { toolCallId: '1', messages: [], context: {} } as any
+  const { id } = await sportSettingsRepository.getDefault(userId)
+  const powerZones = [{ name: 'Mine', min: 0, max: 150 }]
+  await prisma.sportSettings.update({ where: { id }, data: { powerZones } })
+
+  expect(await tools.update_user_profile.execute!({ ftp: 260 }, call)).toMatchObject({
+    success: true,
+    zones_not_moved: ['power']
+  })
+})
+
+it('copies an account without making a second Default profile (CW-1346)', async () => {
+  const [sourceUserId, targetUserId] = ids as [string, string]
+  await sportSettingsRepository.getDefault(sourceUserId)
+  await sportSettingsRepository.getDefault(targetUserId)
+
+  // Another database: its row has an id that the target doesn't have
+  const source = prisma.$extends({
+    query: {
+      sportSettings: {
+        findMany: async ({ args, query }) =>
+          (await query(args)).map((row) => ({ ...row, id: `copy-${row.id}` }))
+      }
+    }
+  })
+  await transferUserData(source, prisma, { sourceUserId, targetUserId, sections: ['settings'] })
+
+  const where = { userId: targetUserId, isDefault: true }
+  expect(await prisma.sportSettings.count({ where })).toBe(1)
+})

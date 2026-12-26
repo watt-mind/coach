@@ -9,9 +9,18 @@ const subscription = vi.hoisted(() => ({
   data: null as any,
   refresh: vi.fn()
 }))
+const trackPurchase = vi.hoisted(() => vi.fn())
 
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
+}))
+
+mockNuxtImport('useAnalytics', () => () => ({
+  trackPurchase,
+  trackBillingPortalView: vi.fn(),
+  trackUpgradeView: vi.fn(),
+  trackCheckoutStart: vi.fn(),
+  trackPricingView: vi.fn()
 }))
 
 mockNuxtImport('useAsyncData', (original) => (...args: any[]) => {
@@ -105,5 +114,118 @@ describe('Billing page for a plan from the old Stripe account (CW-1191)', () => 
     expect(wrapper.text().includes('billing_button_portal_manage')).toBe(!oldStripeAccount)
     expect(wrapper.text().includes('billing_button_invoices')).toBe(!oldStripeAccount)
     expect(wrapper.text()).toContain('billing_button_change_plan')
+  })
+})
+
+describe('Billing page with lifetime access (CW-1223)', () => {
+  it.each([
+    ['CONTRIBUTOR', false],
+    ['ACTIVE', true]
+  ])('for status %s offers another plan: %s', async (subscriptionStatus, offered) => {
+    const fetchMock: any = vi.fn().mockResolvedValue({})
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    const userStore = useUserStore()
+    userStore.user = {
+      stripeCustomerId: 'cus_1',
+      subscriptionStatus,
+      subscriptionTier: 'PRO'
+    } as any
+    vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, {
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' },
+          UButton: { template: '<button><slot /></button>' }
+        }
+      }
+    })
+
+    expect(wrapper.text().includes('billing_button_change_plan')).toBe(offered)
+    expect(wrapper.text()).toContain('billing_button_portal_manage')
+  })
+})
+
+describe('Billing display for trials, plan changes, and manual sync (CW-1314)', () => {
+  let fetchMock: any
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fetchMock = vi.fn().mockResolvedValue({})
+    fetchMock.raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+
+  it('shows active trial and promotional grant entitlements from userStore', async () => {
+    const userStore = useUserStore()
+    userStore.user = {
+      subscriptionStatus: 'NONE',
+      subscriptionTier: 'FREE',
+      subscriptionPeriodEnd: null,
+      trialEndsAt: new Date(Date.now() + 5 * 86_400_000),
+      entitlements: {
+        tier: 'SUPPORTER',
+        autoSync: true,
+        autoAnalysis: true,
+        aiModel: 'flash',
+        priorityProcessing: true,
+        proactivity: false
+      }
+    } as any
+    vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, {
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' },
+          UButton: { template: '<button><slot /></button>' }
+        }
+      }
+    })
+
+    expect(wrapper.text()).toContain('billing_entitlements_automatic')
+    expect(wrapper.text()).toContain('billing_entitlements_always_on')
+    expect(wrapper.text()).not.toContain('billing_entitlements_manual')
+  })
+
+  it('refreshes user and subscription when a plan change finishes on the billing page', async () => {
+    const userStore = useUserStore()
+    userStore.user = {
+      stripeCustomerId: 'cus_1',
+      subscriptionStatus: 'ACTIVE',
+      subscriptionTier: 'SUPPORTER'
+    } as any
+    const fetchUserSpy = vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, { shallow: true })
+    await vi.waitFor(() => expect(subscription.refresh).toHaveBeenCalledTimes(1))
+    fetchUserSpy.mockClear()
+    subscription.refresh.mockClear()
+    fetchMock.mockClear()
+
+    await (wrapper.vm as any).handlePlanChanged()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/stripe/sync', { method: 'POST' })
+    expect(fetchUserSpy).toHaveBeenCalledWith(true)
+    expect(subscription.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not show celebration or track a purchase when syncing an already active subscription', async () => {
+    const userStore = useUserStore()
+    userStore.user = {
+      stripeSubscriptionId: 'sub_1',
+      subscriptionStatus: 'ACTIVE',
+      subscriptionTier: 'PRO'
+    } as any
+    vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, { shallow: true })
+    await vi.waitFor(() => expect(subscription.refresh).toHaveBeenCalledTimes(1))
+
+    await (wrapper.vm as any).handleSync(true)
+
+    expect((wrapper.vm as any).showSuccessMessage).toBe(false)
+    expect(trackPurchase).not.toHaveBeenCalled()
   })
 })

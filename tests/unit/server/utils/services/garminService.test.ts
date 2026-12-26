@@ -786,7 +786,7 @@ describe('GarminService.processStressDetails', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     const upsertSpy = vi
       .spyOn(wellnessRepoModule.wellnessRepository, 'upsert')
-      .mockResolvedValue({ record: {} as any, isNew: true })
+      .mockResolvedValue({ record: {} as any, isNew: true, isChanged: true })
 
     await GarminService.processStressDetails('user-1', [
       {
@@ -817,7 +817,7 @@ describe('GarminService.processStressDetails', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     const upsertSpy = vi
       .spyOn(wellnessRepoModule.wellnessRepository, 'upsert')
-      .mockResolvedValue({ record: {} as any, isNew: true })
+      .mockResolvedValue({ record: {} as any, isNew: true, isChanged: true })
 
     await GarminService.processStressDetails('user-1', [
       { calendarDate: '2026-03-10', averageStressLevel: 20 }
@@ -835,7 +835,8 @@ describe('GarminService.processBodyComp measurements', () => {
       await import('../../../../../server/utils/services/bodyMeasurementService')
     vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({
       record: { id: 'wellness-1', date: new Date('2026-03-10'), weight: 70, bodyFat: 18 } as any,
-      isNew: false
+      isNew: false,
+      isChanged: true
     })
     const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
 
@@ -905,6 +906,29 @@ describe('GarminService.runIngestGarmin', () => {
         })
       })
     )
+  })
+})
+
+describe('GarminService.runIngestGarmin with wellness turned off', () => {
+  it('fails when the only request it makes fails', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue({
+      id: 'int-123',
+      userId: 'user-123',
+      provider: 'garmin',
+      ingestWorkouts: true,
+      settings: { ingestWellness: false }
+    })
+    prismaMock.integration.update.mockReset().mockResolvedValue({})
+    const fetchers = await import('../../../../../server/utils/garmin')
+    vi.spyOn(fetchers, 'refreshGarminIntegrationPermissions').mockImplementation(
+      async (int: any) => int
+    )
+    vi.spyOn(fetchers, 'fetchGarminActivities').mockRejectedValue(new Error('Garmin is down'))
+
+    await expect(GarminService.runIngestGarmin({ userId: 'user-123' })).rejects.toThrow(
+      'Garmin is down'
+    )
+    expect(prismaMock.integration.update.mock.lastCall?.[0].data.syncStatus).toBe('FAILED')
   })
 })
 
@@ -1715,6 +1739,15 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       expect(row).toMatchObject({ tss: 55 })
     })
 
+    it('keeps a 0 that the athlete entered', async () => {
+      fit.sessions[0].training_stress_score = 55
+      await steps.summary()
+      Object.assign(row!, { tss: 0, manuallyEditedFields: ['tss', 'trainingLoad'] })
+      await steps.fit()
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 0 })
+    })
+
     it('keeps one that came from elsewhere', async () => {
       await steps.summary()
       row!.tss = 70
@@ -1780,6 +1813,14 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       Object.assign(summary, { parentSummaryId: 900 })
       await steps.summary()
       expect(row!.tss).toBeNull()
+    })
+
+    it('keeps a corrected training load when it replaces another session', async () => {
+      await steps.fit()
+      Object.assign(row!, { tss: 40, manuallyEditedFields: ['tss', 'trainingLoad'] })
+      Object.assign(summary, { parentSummaryId: 900 })
+      await steps.summary()
+      expect(row).toMatchObject({ tss: 40 })
     })
 
     it('keeps power that is already known when the file has none', async () => {

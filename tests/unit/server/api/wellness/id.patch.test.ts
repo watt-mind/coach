@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
+import { formatReadiness } from '../../../../../shared/readiness'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -54,6 +55,36 @@ describe('PATCH /api/wellness/:id', () => {
       userId: 'user-1'
     } as any)
   })
+
+  it.each([
+    ['session', 1],
+    ['oauth', 0]
+  ])(
+    'takes the unchanged number of a device score as a percentage only from our form (%s)',
+    async (authType, updates) => {
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+        id: '11111111-1111-4111-8111-111111111111',
+        date: new Date('2026-03-04T00:00:00Z'),
+        userId: 'user-1',
+        readiness: 7,
+        lastSource: 'garmin',
+        history: [{ source: 'garmin', changes: 'created' }]
+      } as any)
+      const handler = await getHandler()
+
+      await handler({
+        context: { authType },
+        params: { id: '11111111-1111-4111-8111-111111111111' },
+        body: { readiness: 7 }
+      } as any)
+
+      expect(prisma.wellness.update).toHaveBeenCalledTimes(updates)
+      if (updates) {
+        const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0] as any
+        expect(formatReadiness(7, data)).toBe('7%')
+      }
+    }
+  )
 
   it('accepts manual SpO2 updates without rejecting the request', async () => {
     const handler = await getHandler()
@@ -383,6 +414,32 @@ describe('PATCH /api/wellness/:id', () => {
     expect(prisma.wellness.update).not.toHaveBeenCalled()
   })
 
+  // Garmin saves only the seconds, so the form fills in the hours.
+  it.each([
+    ['a note', { comments: 'x', sleepHours: 7.5, sleepSecs: 27120 }, {}],
+    ['the hours', { sleepHours: 8, sleepSecs: 27120 }, { sleepHours: 8, sleepSecs: 28800 }],
+    ['the seconds', { sleepHours: 7.5, sleepSecs: 28800 }, { sleepHours: 8, sleepSecs: 28800 }]
+  ])('reads an edit of %s when only seconds are stored', async (_label, body, saved) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      userId: 'user-1',
+      date: new Date('2026-03-04T00:00:00Z'),
+      sleepHours: null,
+      sleepSecs: 27120
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body } as any)
+
+    const { sleepHours, sleepSecs }: any = vi.mocked(prisma.wellness.update).mock.calls[0]![0].data
+    expect({ sleepHours, sleepSecs }).toEqual({
+      sleepHours: undefined,
+      sleepSecs: undefined,
+      ...saved
+    })
+  })
+
   it('does not retire another user’s measurements', async () => {
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue({ userId: 'other' } as any)
     const handler = await getHandler()
@@ -393,5 +450,61 @@ describe('PATCH /api/wellness/:id', () => {
       } as any)
     ).rejects.toMatchObject({ statusCode: 404 })
     expect(prisma.bodyMeasurementEntry.updateMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      { sleepHours: 8, sleepSecs: 25200 },
+      { sleepHours: 8, sleepSecs: 28800 }
+    ],
+    [
+      { sleepHours: 7, sleepSecs: 30600 },
+      { sleepHours: 8.5, sleepSecs: 30600 }
+    ]
+  ])('derives the other sleep duration from the edited one in %o', async (body, saved) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      userId: 'user-1',
+      date: new Date('2026-03-04T00:00:00Z'),
+      sleepHours: 7,
+      sleepSecs: 25200
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body } as any)
+
+    expect(prisma.wellness.update).toHaveBeenCalledWith({
+      where: { id },
+      data: expect.objectContaining(saved)
+    })
+  })
+
+  it('starts again from the new row when an import wrote in between', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const row = { id, userId: 'user-1', date: new Date('2026-03-04T00:00:00Z'), weight: 70 }
+    const imported = { source: 'garmin', changes: { weight: { old: 70, new: 74 } } }
+    vi.mocked(prisma.wellness.findUnique)
+      .mockResolvedValueOnce({ ...row, updatedAt: new Date(1), history: [] } as any)
+      .mockResolvedValueOnce({
+        ...row,
+        weight: 74,
+        updatedAt: new Date(2),
+        history: [imported]
+      } as any)
+    vi.mocked(prisma.wellness.update).mockRejectedValueOnce(
+      Object.assign(new Error('not found'), { code: 'P2025' })
+    )
+
+    const handler = await getHandler()
+    await handler({ params: { id }, body: { weight: 72 } } as any)
+
+    expect(prisma.wellness.update).toHaveBeenLastCalledWith({
+      where: { id, updatedAt: new Date(2) },
+      data: expect.objectContaining({
+        weight: 72,
+        history: [imported, expect.objectContaining({ source: 'manual_edit' })]
+      })
+    })
   })
 })

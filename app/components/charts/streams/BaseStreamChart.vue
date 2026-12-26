@@ -25,11 +25,9 @@
     Title,
     Tooltip,
     Legend,
-    TimeScale,
     Filler
   } from 'chart.js'
   import { Line } from 'vue-chartjs'
-  import 'chartjs-adapter-date-fns'
 
   const { t } = useTranslate('performance')
 
@@ -41,7 +39,6 @@
     Title,
     Tooltip,
     Legend,
-    TimeScale,
     Filler
   )
 
@@ -199,7 +196,7 @@
               { x: element.x, y: element.y }
             )
           }
-          chart.update()
+          chart.update('none')
         }
       } else {
         // Clear tooltip and hover state
@@ -208,7 +205,7 @@
         if (tooltip) {
           tooltip.setActiveElements([], { x: 0, y: 0 })
         }
-        chart.update()
+        chart.update('none')
       }
     }
   )
@@ -261,6 +258,12 @@
     }
   })
 
+  function withUnit(value: number, unit?: string) {
+    const name = unit?.trim()
+    if (!name) return `${value}`
+    return name === '%' ? `${value}%` : `${value} ${name}`
+  }
+
   const chartOptions = computed<any>(() => {
     // Generate scale configurations for each unique unit
     const unitScales: Record<string, any> = {}
@@ -269,13 +272,15 @@
       uniqueUnits.forEach((unit, idx) => {
         unitScales[`y-${unit}`] = {
           type: 'linear',
-          display: idx === 0, // Only display first unit axis by default
-          position: 'left',
+          // One axis on each side; more would leave no room for the lines.
+          display: idx < 2,
+          position: idx === 0 ? 'left' : 'right',
           grid: {
             drawOnChartArea: idx === 0
           },
           ticks: {
-            display: idx === 0
+            maxTicksLimit: 6,
+            callback: (value: any) => withUnit(value, unit === 'default' ? '' : unit)
           }
         }
       })
@@ -320,7 +325,7 @@
               }
               if (context.parsed.y !== null) {
                 const unit = props.datasets?.[context.datasetIndex]?.unit || props.yAxisLabel || ''
-                label += context.parsed.y + unit
+                label += withUnit(context.parsed.y, unit)
               }
               return label
             }
@@ -368,7 +373,7 @@
           ticks: {
             callback: (value: any) => {
               if (props.datasets?.length) return value
-              return `${value}${props.yAxisLabel || ''}`
+              return withUnit(value, props.yAxisLabel)
             }
           },
           title: {

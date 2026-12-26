@@ -41,13 +41,14 @@ vi.mock('../../../../../server/utils/repositories/coachingRepository', () => ({
   }
 }))
 
-function owner(visibility: string | null) {
+function owner(visibility: string | null, deactivatedAt: Date | null = null) {
   const coachPage = buildDefaultCoachPublicProfile()
   return {
     id: 'owner-1',
     name: 'Jane',
     email: 'jane@example.com',
     visibility,
+    deactivatedAt,
     coachProfileEnabled: true,
     coachProfileSlug: 'jane',
     // Stale stored copy: the user column decides.
@@ -114,6 +115,38 @@ describe.each(Object.entries(readEndpoints))('public %s page visibility', (_name
 
     await expect(call(load)).resolves.toBeTruthy()
   })
+
+  it('returns 404 while the account is deactivated and serves again after reactivation', async () => {
+    findFirst.mockResolvedValueOnce(owner('Public', new Date('2026-04-01T00:00:00Z')))
+    await expect(call(load)).rejects.toMatchObject({ statusCode: 404 })
+    expect(JSON.stringify(findFirst.mock.calls[0]?.[0]?.where)).toContain('"deactivatedAt":null')
+
+    findFirst.mockResolvedValueOnce(owner('Public', null))
+    await expect(call(load)).resolves.toBeTruthy()
+  })
+})
+
+describe('public profile viewer ownership while acting as an athlete', () => {
+  it.each([
+    ['coach', readEndpoints.coach],
+    ['athlete', readEndpoints.athlete]
+  ])(
+    'does not mark the coach as owner on %s profile while acting as another user',
+    async (_, load) => {
+      findFirst.mockResolvedValue(owner('Public'))
+      session.userId = 'owner-1'
+
+      const response = await call(load, {
+        node: {
+          req: {
+            headers: { cookie: 'coach_wattz_act_as_user=athlete-1' }
+          }
+        }
+      })
+
+      expect(response.viewer.isOwner).toBe(false)
+    }
+  )
 })
 
 describe('public coach start request visibility', () => {
@@ -130,6 +163,13 @@ describe('public coach start request visibility', () => {
 
     await expect(call(load)).rejects.toMatchObject({ statusCode: 404 })
   })
+
+  it('returns 404 while the coach account is deactivated', async () => {
+    findFirst.mockResolvedValue(owner('Public', new Date('2026-04-01T00:00:00Z')))
+
+    await expect(call(load)).rejects.toMatchObject({ statusCode: 404 })
+    expect(JSON.stringify(findFirst.mock.calls[0]?.[0]?.where)).toContain('"deactivatedAt":null')
+  })
 })
 
 describe.each(['coach', 'athlete'])('%s contact form visibility', (role) => {
@@ -144,6 +184,14 @@ describe.each(['coach', 'athlete'])('%s contact form visibility', (role) => {
 
     // A distinct slug per case stays clear of the submission rate limit.
     await expect(send(`jane-${visibility}`)).rejects.toMatchObject({ statusCode: 404 })
+    expect(sendEmail).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 and sends nothing while the account is deactivated', async () => {
+    findFirst.mockResolvedValue(owner('Public', new Date('2026-04-01T00:00:00Z')))
+
+    await expect(send(`jane-deactivated-${role}`)).rejects.toMatchObject({ statusCode: 404 })
+    expect(JSON.stringify(findFirst.mock.calls[0]?.[0]?.where)).toContain('"deactivatedAt":null')
     expect(sendEmail).not.toHaveBeenCalled()
   })
 })

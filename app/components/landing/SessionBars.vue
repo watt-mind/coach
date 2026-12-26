@@ -14,7 +14,8 @@
   }>()
 
   const HEIGHT = 1.15
-  const zone = (step: SessionStep) => `var(--zone-${step.zone})`
+  const EFFORT = { 2: 'easy', 3: 'tempo', 4: 'threshold', 5: 'max' } as const
+  const zone = (step: SessionStep) => `var(--effort-${EFFORT[step.zone]})`
 
   /** Neighbours of the same height are drawn as one block. */
   const joinsNext = (index: number) => {

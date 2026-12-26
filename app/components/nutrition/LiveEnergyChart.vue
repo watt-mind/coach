@@ -68,14 +68,14 @@
     HUNGER: '🍴'
   }
 
-  const categoryColors: Record<string, string> = {
+  const categoryColors = computed<Record<string, string>>(() => ({
     GI_DISTRESS: chartColors.orange, // Orange
     MUSCLE_PAIN: chartColors.red, // Red
     FATIGUE: chartColors.purple, // Purple
     CRAMPING: chartColors.red,
     DIZZINESS: chartColors.amber, // Yellow
     HUNGER: chartColors.blue // Blue
-  }
+  }))
 
   const chartData = computed(() => {
     const isKcal = props.viewMode === 'kcal'
@@ -178,7 +178,7 @@
             if (pTime === undefined) return false
             return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
           })
-          return event ? categoryColors[event.category] || chartColors.orange : 'transparent'
+          return event ? categoryColors.value[event.category] || chartColors.orange : 'transparent'
         },
         pointStyle: 'rectRounded',
         showLine: false
@@ -273,10 +273,16 @@
               // Only show value for main dataset
               if (context.dataset.isGhost) return ''
               if (isKcal)
-                return t.value('chart_balance_kcal', { value: `${val > 0 ? '+' : ''}${val}` })
+                return t.value('chart_balance_kcal', {
+                  value: `${val > 0 ? '+' : ''}${formatNumber(val, 1, { trimZeros: true })}`
+                })
               if (isCarbs)
-                return t.value('chart_balance_carbs', { value: `${val > 0 ? '+' : ''}${val}` })
-              return t.value('chart_fuel_tank', { value: val })
+                return t.value('chart_balance_carbs', {
+                  value: `${val > 0 ? '+' : ''}${formatNumber(val, 1, { trimZeros: true })}`
+                })
+              return t.value('chart_fuel_tank', {
+                value: formatNumber(val, 1, { trimZeros: true })
+              })
             },
             afterBody: (context: any) => {
               const idx = context[0].dataIndex
@@ -311,10 +317,10 @@
                 const carbs =
                   p.eventCarbs !== undefined
                     ? t.value('chart_impact_carbs', {
-                        value: `${p.eventCarbs > 0 ? '+' : ''}${p.eventCarbs}`
+                        value: `${p.eventCarbs > 0 ? '+' : ''}${formatNumber(p.eventCarbs, 1, { trimZeros: true })}`
                       })
                     : ''
-                const fluid = p.eventFluid !== undefined ? `${p.eventFluid}ml` : ''
+                const fluid = p.eventFluid !== undefined ? `${formatNumber(p.eventFluid)} ml` : ''
                 details += `\n${t.value('chart_impact', { value: [carbs, fluid].filter(Boolean).join(', ') })}`
               }
 

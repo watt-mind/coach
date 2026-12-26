@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { COACHING_ACCESS_REVOKED_EVENT, sendToUser } from '../../../utils/ws-state'
 
 defineRouteMeta({
   openAPI: {
@@ -48,6 +49,10 @@ export default defineEventHandler(async (event) => {
   if (result.count === 0) {
     throw createError({ statusCode: 404, message: 'Coaching relationship not found' })
   }
+
+  await sendToUser(athleteId, { type: COACHING_ACCESS_REVOKED_EVENT, actorId: user.id }).catch(
+    () => undefined
+  )
 
   return { success: true }
 })

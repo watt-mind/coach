@@ -71,7 +71,7 @@
     </template>
 
     <template #footer>
-      <div class="flex justify-between w-full">
+      <div class="flex w-full justify-end gap-2">
         <UButton
           color="neutral"
           variant="outline"
@@ -84,7 +84,7 @@
           {{ t('bulk_delete_cancel') }}
         </UButton>
 
-        <div class="flex gap-2">
+        <div class="contents">
           <UButton
             v-if="step === 'confirm'"
             color="neutral"

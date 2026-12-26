@@ -56,7 +56,9 @@
   const selectedOverlayIds = ref<string[]>(ANALYTICS_SYSTEM_PRESETS[0]?.defaultOverlays || [])
 
   const { data: roster, error: rosterError } = await useFetch<any[]>('/api/coaching/athletes', {
-    key: 'analytics-browse-roster'
+    key: 'analytics-browse-roster',
+    // A coach who views as an athlete sees that athlete's charts only
+    immediate: !useCoachingStore().isCoachingMode
   })
   athletes.value = roster.value || []
   // Without athletes of their own there is nobody to choose, so the charts come first.
@@ -459,7 +461,7 @@
                 icon="i-ph-chart-bar-bold"
                 :label="$t({ key: 'navigation_analytics', ns: 'common' })"
                 size="sm"
-                class="hidden font-semibold sm:flex"
+                class="hidden sm:flex"
               />
               <UButton
                 v-if="selectedWidget?.isCustom"
@@ -468,7 +470,7 @@
                 icon="i-ph-pencil-simple-bold"
                 :label="t('browse_edit_source')"
                 size="sm"
-                class="hidden font-semibold md:flex"
+                class="hidden md:flex"
                 @click="
                   () => {
                     void editWidget()
@@ -483,7 +485,6 @@
                 icon="i-ph-push-pin-bold"
                 :aria-label="t('pin_to_dashboard')"
                 size="sm"
-                class="font-semibold"
                 :loading="saving"
                 @click="
                   () => {
@@ -615,7 +616,7 @@
                           variant="ghost"
                           icon="i-ph-calendar-dots-bold"
                           size="xs"
-                          class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
+                          class="h-auto px-0 py-0 text-muted hover:bg-transparent hover:text-toned"
                         >
                           {{ t('date') }}
                           <span class="text-toned">{{ rangeLabel }}</span>
@@ -708,7 +709,7 @@
                           variant="ghost"
                           icon="i-ph-sliders-horizontal-bold"
                           size="xs"
-                          class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
+                          class="h-auto px-0 py-0 text-muted hover:bg-transparent hover:text-toned"
                         >
                           {{ t('browse_overlays_label') }}
                           <span class="text-toned">{{ overlayLabel }}</span>
@@ -801,7 +802,7 @@
                         variant="ghost"
                         icon="i-ph-sliders-horizontal-bold"
                         size="xs"
-                        class="h-auto px-0 py-0 font-semibold text-muted hover:bg-transparent hover:text-toned"
+                        class="h-auto px-0 py-0 text-muted hover:bg-transparent hover:text-toned"
                         @click="
                           () => {
                             isSettingsModalOpen = true

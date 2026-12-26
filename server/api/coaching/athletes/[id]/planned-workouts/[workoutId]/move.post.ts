@@ -9,7 +9,9 @@ const paramsSchema = z.object({
 })
 
 const bodySchema = z.object({
-  targetDate: z.string().datetime()
+  targetDate: z.string().datetime(),
+  targetWorkoutId: z.string().optional(), // The workout on that day to swap dates with
+  sourceDate: z.string().datetime().optional() // The day the workout is expected to be on
 })
 
 export default defineEventHandler(async (event) => {
@@ -18,5 +20,11 @@ export default defineEventHandler(async (event) => {
   await requireCoachAccessToAthlete(event, athleteId, ['coaching:write'])
   const body = await readBody(event)
   const parsed = bodySchema.parse(body)
-  return await movePlannedWorkoutForUser(athleteId, workoutId, parsed.targetDate)
+  return await movePlannedWorkoutForUser(
+    athleteId,
+    workoutId,
+    parsed.targetDate,
+    parsed.targetWorkoutId,
+    parsed.sourceDate
+  )
 })

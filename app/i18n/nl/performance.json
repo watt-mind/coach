@@ -22,7 +22,7 @@
   "meta_description": "Gedetailleerde analyse van je sportprestaties, inclusief FTP-evolutie, trainingsbelasting, voedingskwaliteit en trainingsuitvoering.",
   "nav_customize": "Aanpassen",
   "nav_generate_insights": "Inzichten genereren",
-  "no_insights_available": "Geen inzichten beschikbaar. Klik op “Inzichten genereren” om deze aan te maken.",
+  "no_insights_available": "Er is nog geen analyse.",
   "nutrition_adherence_full": "Doelnaleving",
   "nutrition_adherence_title": "Naleving",
   "nutrition_header": "Voedingskwaliteit",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "Geen hartslaggegevens in deze periode. Schakel over naar vermogen of synchroniseer trainingen met een hartslagmeter.",
   "bests_meta_title": "Persoonlijke records | Coach Watts",
   "bests_meta_description": "Bekijk je records en topprestaties die Coach Watts heeft gevonden.",
-  "bests_page_title": "Persoonlijke records aller tijden",
+  "bests_page_title": "Persoonlijke records",
   "bests_back": "Terug naar prestaties",
-  "bests_trophy_case": "Prijzenkast",
   "bests_load_failed": "Persoonlijke records konden niet worden geladen.",
   "bests_retry": "Opnieuw proberen",
   "power_curve_explain_aria": "Uitleg over de vermogenscurve",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "Hoog risico",
   "highlights_low_load": "Lage belasting",
   "highlights_caution": "Let op",
-  "bests_summary_full_case": "Volledige prijzenkast",
+  "bests_summary_full_case": "Alle",
   "bests_summary_running": "Hardlopen",
   "bests_summary_cycling": "Fietsen",
   "bests_summary_swimming": "Zwemmen",
@@ -230,5 +229,6 @@
   "scope_tags": "Tags",
   "generation_failed": "Genereren mislukt",
   "zones_empty": "Geen trainingsgegevens gevonden voor deze periode.",
-  "highlights_too_little_data": "Te weinig gegevens"
+  "highlights_too_little_data": "Te weinig gegevens",
+  "insights_unavailable_selection": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen, voor alle sporten samen en zonder tagfilter."
 }

@@ -8,7 +8,6 @@ import {
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
 import {
   getStartOfDayUTC,
-  getEndOfDayUTC,
   formatUserDate,
   formatUserTime,
   formatDateUTC,
@@ -25,8 +24,14 @@ import { getIntraWorkoutFluidTargetByNowMl } from '../nutrition/hydration'
 import { mealRecommendationService } from '../services/mealRecommendationService'
 import { nutritionPlanService } from '../services/nutritionPlanService'
 import type { AiSettings } from '../ai-user-settings'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../nutrition/totals'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../nutrition/totals'
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
+import { loadMealMarker } from '../nutrition/excluded-meals'
+import { knownIntake } from '../../../shared/nutrition-intake'
 import { pickMealScheduledTime, pickSlotScheduledTime } from '../nutrition/meal-pattern'
 import {
   nutritionDatabaseService,
@@ -104,9 +109,44 @@ async function changeNutritionDay(
   return { rejected: SAVE_CONFLICT }
 }
 
+/** A sports drink or a shake is food as well as fluid. */
+const holdsNutrients = (item: any) =>
+  ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
+
+/** The average over the days on which this value is known, zeros included. */
+const averageIntake = (days: any[], field: 'calories' | 'protein' | 'carbs') => {
+  const values = days.map((day) => knownIntake(day, field)).filter((value) => value !== null)
+  return Math.round(values.reduce((sum, value) => sum + value, 0) / (values.length || 1))
+}
+
+const roundedIntake = (day: any, field: 'protein' | 'carbs' | 'fat') => {
+  const value = knownIntake(day, field)
+  return value === null ? null : Math.round(value)
+}
+
 /** Accepts HH:mm on the given day, or a full ISO timestamp, in the athlete's timezone. */
 const toInstant = (value: string, date: Date, timezone: string) =>
   parseDateTimeInTimezone(value, timezone, date)?.toISOString() ?? value
+
+/**
+ * The moment an item was consumed, on the day it is logged for. Without an offset the time is local.
+ * A timestamp on another local day keeps its clock time only: the model often names a wrong day.
+ */
+const toLoggedInstant = (value: string, day: string, dateUtc: Date, timezone: string) => {
+  const parsed = parseDateTimeInTimezone(value, timezone, dateUtc)
+  if (!parsed) return value
+  return formatUserDate(parsed, timezone) === day
+    ? parsed.toISOString()
+    : toInstant(formatUserTime(parsed, timezone, 'HH:mm:ss'), dateUtc, timezone)
+}
+
+/** The time the model passed, if it is one: a bare date or words such as "noon" are not. */
+const passedTime = (value: string | undefined, day: Date, timezone: string) =>
+  value &&
+  /^(\d{4}-\d{2}-\d{2}[T ])?\d{1,2}:\d{2}/.test(value.trim()) &&
+  parseDateTimeInTimezone(value, timezone, day)
+    ? value
+    : undefined
 
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
@@ -170,9 +210,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           date: formatDateUTC(entry.date),
           macros: {
             calories: entry.calories,
-            protein: entry.protein ? Math.round(entry.protein) : null,
-            carbs: entry.carbs ? Math.round(entry.carbs) : null,
-            fat: entry.fat ? Math.round(entry.fat) : null,
+            protein: roundedIntake(entry, 'protein'),
+            carbs: roundedIntake(entry, 'carbs'),
+            fat: roundedIntake(entry, 'fat'),
             fiber: entry.fiber ? Math.round(entry.fiber) : null,
             sugar: entry.sugar ? Math.round(entry.sugar) : null,
             water_ml: entry.waterMl
@@ -194,24 +234,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         },
         averages: {
           // Average based only on days where something was actually logged, matching dashboard history
-          calories: Math.round(
-            nutritionEntries
-              .filter((e) => (e.calories || 0) > 0)
-              .reduce((sum, e) => sum + (e.calories || 0), 0) /
-              (nutritionEntries.filter((e) => (e.calories || 0) > 0).length || 1)
-          ),
-          protein: Math.round(
-            nutritionEntries
-              .filter((e) => (e.protein || 0) > 0)
-              .reduce((sum, e) => sum + (e.protein || 0), 0) /
-              (nutritionEntries.filter((e) => (e.protein || 0) > 0).length || 1)
-          ),
-          carbs: Math.round(
-            nutritionEntries
-              .filter((e) => (e.carbs || 0) > 0)
-              .reduce((sum, e) => sum + (e.carbs || 0), 0) /
-              (nutritionEntries.filter((e) => (e.carbs || 0) > 0).length || 1)
-          )
+          calories: averageIntake(nutritionEntries, 'calories'),
+          protein: averageIntake(nutritionEntries, 'protein'),
+          carbs: averageIntake(nutritionEntries, 'carbs')
         }
       }
     }
@@ -219,7 +244,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   log_nutrition_meal: tool({
     description:
-      'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. For "instant" or "just now" logging, you MUST first call `get_current_time` to get the current time, and pass the local time (HH:mm) as `logged_at`. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
+      'Log food and drink items to a specific meal (breakfast, lunch, dinner, snacks, or custom slots like "Sport"). Call this when the user says "I ate X", "Add X to my lunch", or when logging beverages consumed with a meal. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. If the user says a meal is the same as a past meal or date (for example, "same as yesterday" or "same as 2026-03-01"), first call `get_nutrition_log` for that historical date and reuse the actual logged meal data instead of estimating from memory. If the portion differs, scale the retrieved calories and macros proportionally to the new amount. If the user names a time ("at 09:15", "around noon"), you MUST pass it as `logged_at` in 24-hour HH:mm ("12:00" for "around noon"); without it the current time is saved for today, and the scheduled time of the meal for other days. For "instant" or "just now" logging, you MUST first call `get_current_time` and pass its `iso` value as `logged_at`; HH:mm is for a clock time the user names. The AI should estimate macros for the items only when no historical reference or exact nutrition data is available. Water and zero-calorie drinks MUST be logged with 0 calories and 0 macros.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z
@@ -249,7 +274,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             .string()
             .optional()
             .describe(
-              'ISO timestamp or time string (e.g. "08:30") when the item was consumed. For "instant" or "just now" logging, obtain the current time using get_current_time and pass it here in HH:mm format.'
+              'Local time (e.g. "08:30") or ISO timestamp when the item was consumed. Required whenever the user names a time: pass that time in 24-hour HH:mm ("12:00" for "around noon"). For "instant" or "just now" logging, pass the `iso` value of get_current_time unchanged.'
             )
         })
       )
@@ -275,14 +300,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       // Add IDs to items and normalize logged_at
       const itemsWithIds = items.map((item) => {
-        let normalizedLoggedAt = item.logged_at
+        let normalizedLoggedAt = passedTime(item.logged_at, dateUtc, timezone)
 
         // If no time is provided:
         // 1. If today, default to current local time (High fidelity)
         // 2. If past/future, anchor to configured meal schedule (Best guess)
         if (!normalizedLoggedAt) {
           if (isToday) {
-            normalizedLoggedAt = formatUserTime(new Date(), timezone)
+            // The instant, as a clock time names two of them when the clocks go back
+            normalizedLoggedAt = new Date().toISOString()
           } else {
             // A custom slot is stored under 'snacks', but its own scheduled time is in the meal
             // pattern - anchoring it to the snack slot instead put the item at the wrong time of
@@ -293,13 +319,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           }
         }
 
-        if (normalizedLoggedAt.includes('T')) {
-          // If it's a full ISO string, ensure the date part matches the intended date
-          const timePart = normalizedLoggedAt.split('T')[1]
-          normalizedLoggedAt = `${date}T${timePart}`
-        } else if (/^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-          normalizedLoggedAt = toInstant(normalizedLoggedAt, dateUtc, timezone)
-        }
+        normalizedLoggedAt = toLoggedInstant(normalizedLoggedAt, date, dateUtc, timezone)
 
         return normalizeFluidFields({
           id: crypto.randomUUID(),
@@ -312,12 +332,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
         const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
-        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
+        return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
 
       const updatedNutrition = write.saved
-      const totals = recalculateNutritionTotals(updatedNutrition)
 
       try {
         await prisma.auditLog.create({
@@ -330,7 +349,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               date,
               meal_type,
               itemCount: items.length,
-              calories: totals.calories
+              calories: updatedNutrition.calories
             }
           }
         })
@@ -346,6 +365,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           carbs: Math.round(updatedNutrition.carbs || 0),
           fat: Math.round(updatedNutrition.fat || 0)
         },
+        logged_times: itemsWithIds.map(({ id, name, logged_at }, index) => ({
+          item_id: id,
+          name,
+          // A scheduled time from the settings may be unreadable, and the meal is saved by now.
+          local_time: Number.isNaN(Date.parse(logged_at))
+            ? logged_at
+            : formatUserTime(new Date(logged_at), timezone),
+          assumed: !passedTime(items[index]?.logged_at, dateUtc, timezone)
+        })),
+        ...(items.some((item) => !passedTime(item.logged_at, dateUtc, timezone)) && {
+          time_note: `No readable time was passed for the items marked assumed. If the user named one, correct it now with patch_nutrition_items (meal_type "${targetMealType}", HH:mm); otherwise mention the saved time.`
+        }),
         current_meal_items: (updatedNutrition as any)[targetMealType]
       }
     }
@@ -356,7 +387,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       'Log hydration volume in ml/L/oz. Use mode="SET" to overwrite the daily total or mode="ADD" (default) to append. If the user references a relative day like "yesterday" or "last night", first call `resolve_temporal_reference` and pass its `resolved_date` here. DO NOT use this for drinks consumed as part of a meal (e.g. breakfast coffee); use log_nutrition_meal for those instead.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
-      volume_ml: z.number().describe('Hydration volume in ml'),
+      volume_ml: z.number().min(0).describe('Hydration volume in ml'),
       mode: z
         .enum(['ADD', 'SET'])
         .default('ADD')
@@ -364,28 +395,34 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       logged_at: z
         .string()
         .optional()
-        .describe('ISO timestamp or time string (HH:mm) when the fluid was consumed')
+        .describe(
+          'Local 24-hour time (HH:mm, "12:00" for "around noon") or ISO timestamp when the fluid was consumed. Required whenever the user names a time; without it the current time is saved.'
+        )
     }),
+    // SET removes the plain drinks logged so far.
+    needsApproval: async (input) => input?.mode === 'SET' && aiSettings.aiRequireToolApproval,
     execute: async ({ date, volume_ml, mode, logged_at }) => {
       const parsedDate = parseToolDateInput('date', date, { date, volume_ml, mode, logged_at })
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
-      let normalizedLoggedAt = logged_at
-
-      if (!normalizedLoggedAt) {
-        normalizedLoggedAt = formatUserTime(new Date(), timezone)
+      const volume = Math.round(volume_ml)
+      // A day's total can be zero, a drink can't.
+      if (!(volume >= (mode === 'SET' ? 0 : 1))) {
+        return {
+          success: false,
+          error:
+            'The amount must be greater than zero. Nothing was saved. To take a drink back, use delete_hydration, or mode="SET" with the right total of the day.'
+        }
       }
 
-      if (normalizedLoggedAt.includes('T')) {
-        const timePart = normalizedLoggedAt.split('T')[1]
-        normalizedLoggedAt = `${date}T${timePart}`
-      } else if (/^\d{2}:\d{2}/.test(normalizedLoggedAt)) {
-        normalizedLoggedAt = toInstant(normalizedLoggedAt, dateUtc, timezone)
-      }
-
+      const normalizedLoggedAt = toLoggedInstant(
+        passedTime(logged_at, dateUtc, timezone) || new Date().toISOString(),
+        date,
+        dateUtc,
+        timezone
+      )
       const loggedAtDate = new Date(normalizedLoggedAt)
-      const volume = Math.max(0, Math.round(volume_ml))
       const hydrationItem = normalizeFluidFields({
         id: crypto.randomUUID(),
         name: 'Water',
@@ -401,15 +438,16 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
         const changes: Record<string, any> = {}
-        let added = hydrationItem
+        let added: Record<string, any> =
+          mode === 'ADD' ? { ...hydrationItem, addsToSyncedTotal: true } : hydrationItem
 
-        // SET clears the hydration items; the new total covers everything else logged so far
+        // SET clears the plain drinks; the new total covers everything else logged so far
         if (day && mode === 'SET') {
           for (const m of ['breakfast', 'lunch', 'dinner', 'snacks'] as const) {
             const items = (day[m] as any[]) || []
             if (items.length > 0) {
               changes[m] = items
-                .filter((i) => i.entryType !== 'HYDRATION')
+                .filter((i) => i?.entryType !== 'HYDRATION' || holdsNutrients(i))
                 .map((i) =>
                   i && typeof i === 'object' ? { ...i, coveredByHydrationTotal: true } : i
                 )
@@ -419,49 +457,61 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
 
         changes.snacks = [...(changes.snacks || day?.snacks || []), added]
-        const { waterMl } = recalculateNutritionTotals({ ...day, ...changes })
+        // SET is the whole amount of the day; otherwise a synced total without items stays.
+        const { waterMl } =
+          mode === 'SET'
+            ? recalculateNutritionTotals({ ...day, ...changes })
+            : recalculateTotalsAfterItemChange(day || {}, changes)
         return { data: { ...changes, waterMl } }
       })
       if ('rejected' in write) return write.rejected
 
       const nutrition = write.saved
 
-      const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, dateUtc, {
-        persist: false
-      })
-      const windows = ((dayPlan.plan as any)?.windows || []) as any[]
-      const intraWindow = windows.find((window) => {
-        if (window.type !== 'INTRA_WORKOUT') return false
-        const start = new Date(window.startTime)
-        const end = new Date(window.endTime)
-        return loggedAtDate >= start && loggedAtDate <= end
-      })
-
       let intraStatus: any = null
-      if (intraWindow) {
-        const start = new Date(intraWindow.startTime)
-        const end = new Date(intraWindow.endTime)
-        const elapsedHours = Math.max(
-          0,
-          Math.min(
-            (loggedAtDate.getTime() - start.getTime()) / 3600000,
-            (end.getTime() - start.getTime()) / 3600000
+      // The drink is saved by now. An error here would make the model log it again.
+      try {
+        const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, dateUtc, {
+          persist: false
+        })
+        const windows = ((dayPlan.plan as any)?.windows || []) as any[]
+        const intraWindow = windows.find((window) => {
+          if (window.type !== 'INTRA_WORKOUT') return false
+          const start = new Date(window.startTime)
+          const end = new Date(window.endTime)
+          return loggedAtDate >= start && loggedAtDate <= end
+        })
+
+        if (intraWindow) {
+          const start = new Date(intraWindow.startTime)
+          const end = new Date(intraWindow.endTime)
+          const elapsedHours = Math.max(
+            0,
+            Math.min(
+              (loggedAtDate.getTime() - start.getTime()) / 3600000,
+              (end.getTime() - start.getTime()) / 3600000
+            )
           )
-        )
-        const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-        intraStatus = {
-          targetByNowMl,
-          loggedMl: Math.round(volume_ml),
-          completionPercent:
-            targetByNowMl > 0 ? Math.round((Math.round(volume_ml) / targetByNowMl) * 100) : 100
+          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
+          intraStatus = {
+            targetByNowMl,
+            loggedMl: volume,
+            completionPercent: targetByNowMl > 0 ? Math.round((volume / targetByNowMl) * 100) : 100
+          }
         }
+      } catch (e) {
+        console.error('[NutritionTool] Failed to compare the drink with the fueling plan:', e)
       }
 
       return {
         message:
           mode === 'SET'
-            ? `Set total hydration to ${Math.round(volume_ml)}ml for ${date}.`
-            : `Logged ${Math.round(volume_ml)}ml hydration for ${date}.`,
+            ? `Set total hydration to ${volume}ml for ${date}.`
+            : `Logged ${volume}ml hydration for ${date}.`,
+        logged_time: {
+          local_time: formatUserTime(loggedAtDate, timezone),
+          assumed: !passedTime(logged_at, dateUtc, timezone)
+        },
         total_water_ml: nutrition.waterMl || 0,
         intra_workout: intraStatus
       }
@@ -554,8 +604,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           return { message: 'No hydration entries found to delete.' }
         }
 
-        const { waterMl } = recalculateNutritionTotals({ ...day, ...updates })
-        return { data: { ...updates, waterMl } }
+        const totals = recalculateTotalsAfterItemChange(day, updates)
+        const { waterMl } =
+          item_id || volume_ml ? totals : recalculateNutritionTotals({ ...day, ...updates })
+        // A sports drink takes its calories and macros along
+        return {
+          data: { ...updates, ...(targets.some(holdsNutrients) ? totals : {}), waterMl }
+        }
       })
       if ('rejected' in write) return write.rejected
       if (separatedMessage) return { message: separatedMessage }
@@ -606,6 +661,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
+        const itemLabel = (item: any) => String(item?.name || item?.product_name || '')
         separatedMessage = ''
 
         if (item_id) {
@@ -615,19 +671,20 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           }
           if (matches > 1) {
             const changes = separateDuplicateIds(day)
-            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${i.name} (${i.id})`).join(', ')}.`
+            separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${itemLabel(i)} (${i.id})`).join(', ')}.`
             return { data: changes }
           }
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {
           // Remove specific item (filter out matches)
+          const targetName = item_name.toLowerCase()
           updatedItems = currentItems.filter(
-            (item: any) => item.name.toLowerCase() !== item_name.toLowerCase()
+            (item: any) => itemLabel(item).toLowerCase() !== targetName
           )
           if (updatedItems.length === currentItems.length) {
             return {
-              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => i.name).join(', ')}`
+              message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => itemLabel(i)).join(', ')}`
             }
           }
           message = `Removed "${item_name}" from ${meal_type}.`
@@ -638,13 +695,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
 
         const meals = { [meal_type]: updatedItems }
-        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
+        return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
       if (separatedMessage) return { message: separatedMessage }
 
       const updatedNutrition = write.saved
-      const totals = recalculateNutritionTotals(updatedNutrition)
 
       try {
         await prisma.auditLog.create({
@@ -658,7 +714,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               meal_type,
               item_name,
               item_id,
-              calories: totals.calories
+              calories: updatedNutrition.calories
             }
           }
         })
@@ -682,13 +738,19 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   patch_nutrition_items: tool({
     description:
-      'Update specific properties (name, quantity, amount/unit, calories, macros, hydration, or time) of one or more existing food items. Use this for corrections instead of deleting and re-logging. You MUST provide the item_id for each update.',
+      'Update specific properties (name, quantity, amount/unit, calories, macros, hydration, or time) of one or more existing food items. Use this for corrections instead of deleting and re-logging. A new amount or quantity in the same unit scales the calories, macros and fluid you leave out; in another unit, pass the new values as well. You MUST provide the item_id for each update.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).describe('The meal category'),
       updates: z.array(
         z.object({
           item_id: z.string().describe('The unique ID of the item to update'),
+          replaced: z
+            .boolean()
+            .optional()
+            .describe(
+              'True when the item now is another food or drink, not a correction of the same one. Then pass its name, portion, calories and macros, and water_ml if it is a drink.'
+            ),
           name: z.string().optional(),
           quantity: z
             .string()
@@ -716,6 +778,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('error' in parsedDate) return parsedDate.error
 
       const dateUtc = parsedDate.date
+      const unreadable = updates.find(
+        ({ logged_at }) => logged_at && !passedTime(logged_at, dateUtc, timezone)
+      )
+      if (unreadable) {
+        return {
+          error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
+        }
+      }
+
       let updatedCount = 0
       let separatedMessage = ''
 
@@ -736,7 +807,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           return { data: changes }
         }
 
-        for (const { item_id, logged_at, ...fields } of updates) {
+        for (const { item_id, logged_at, replaced, ...fields } of updates) {
           const index = updatedItems.findIndex((i) => i.id === item_id)
           if (index === -1) continue
 
@@ -747,14 +818,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           // Only a supplied time changes: a full timestamp as given, HH:mm on the meal's date
           if (logged_at) edit.logged_at = toInstant(logged_at, dateUtc, timezone)
 
-          updatedItems[index] = applyItemEdit(updatedItems[index], edit)
+          updatedItems[index] = applyItemEdit(updatedItems[index], edit, { replaced })
           updatedCount++
         }
 
         if (updatedCount === 0) return { message: 'No matching items found to update.' }
 
         const meals = { [meal_type]: updatedItems }
-        return { data: { ...meals, ...recalculateNutritionTotals({ ...day, ...meals }) } }
+        return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
       if (separatedMessage) return { message: separatedMessage }
@@ -830,6 +901,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
       }
 
+      const storedWindows = (nutrition.fuelingPlan as any).windows
+      const markMeal =
+        Array.isArray(storedWindows) && storedWindows.some((window: any) => window.lockedMeal)
+          ? await loadMealMarker(userId)
+          : <T>(meal: T) => meal
+
       return {
         status: 'FOUND',
         plan: {
@@ -841,6 +918,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
                 return {
                   ...window,
+                  ...(window.lockedMeal && { lockedMeal: markMeal(window.lockedMeal) }),
                   startTime: start ? formatUserTime(start, timezone) : window.startTime,
                   endTime: end ? formatUserTime(end, timezone) : window.endTime,
                   startDate: start ? formatUserDate(start, timezone) : undefined,
@@ -904,13 +982,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       // Calculate persistent hydration debt
       const startDate = new Date(today)
       startDate.setUTCDate(today.getUTCDate() - 3)
-      const { points } = await metabolicService.getWaveRange(userId, startDate, today)
-      const lastPoint = points[points.length - 1]
-      const hydrationDebt = lastPoint ? Math.max(0, lastPoint.fluidDeficit) : 0
+      const { currentHydrationDebtMl } = await metabolicService.getWaveRange(
+        userId,
+        startDate,
+        today
+      )
 
       return {
         strategy,
-        hydration_debt_ml: Math.round(hydrationDebt),
+        hydration_debt_ml: Math.round(currentHydrationDebtMl),
         user_weight_kg: weight,
         current_date: formatDateUTC(today),
         settings: {
@@ -942,7 +1022,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const now = new Date()
       let simTime = now
       if (!isToday) {
-        simTime = getEndOfDayUTC(timezone, dateUtc)
+        simTime = getEndOfLocalDateUTC(timezone, queryDateStr)
       }
 
       // Use canonical chain + timeline path to keep AI tool output aligned with UI/API.
@@ -1153,7 +1233,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         startParsed.date,
         endParsed.date
       )
-      return { success: true, grocery }
+      return {
+        success: true,
+        grocery,
+        ...(grocery.excludedMeals.length > 0 && {
+          warning:
+            'The meals in excludedMeals name a food the user excludes (an allergy, an intolerance or a diet), so their ingredients are not in the list. Tell the user which meals these are, do not add their ingredients, and offer to replace them with swap_planned_meal.'
+        })
+      }
     }
   }),
 

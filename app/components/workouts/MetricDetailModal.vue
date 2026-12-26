@@ -36,28 +36,24 @@
         </div>
 
         <!-- Metric Explanation -->
-        <div class="bg-muted rounded-xl p-5 border border-default">
-          <h4 class="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
-            <UIcon name="i-ph-info-bold" class="w-4 h-4" />
+        <div v-if="metricInfo.description" class="max-w-prose space-y-2">
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('metric_modal_understanding') }}
           </h4>
-          <p class="text-sm font-medium text-default leading-relaxed">
+          <p class="text-sm leading-relaxed text-default">
             {{ metricInfo.description }}
           </p>
-          <div v-if="metricInfo.coachingTip" class="mt-4 pt-4 border-t border-default">
-            <p class="text-xs text-toned">
-              {{ metricInfo.coachingTip }}
-            </p>
-          </div>
+          <p v-if="metricInfo.coachingTip" class="text-sm leading-relaxed text-muted">
+            {{ metricInfo.coachingTip }}
+          </p>
         </div>
 
         <!-- Dynamic Visualization (Chart) -->
         <div v-if="hasStreamData && streamData.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-ph-chart-bar-bold" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-highlighted">
             {{ t('metric_modal_timeline') }}
           </h4>
-          <div class="h-[280px] w-full bg-default rounded-xl border border-default p-4">
+          <div class="h-[280px] w-full">
             <ClientOnly>
               <BaseStreamChart
                 :label="streamLabel"
@@ -77,16 +73,15 @@
 
         <!-- Historical Comparison -->
         <div v-if="history.points.length > 0" class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted flex items-center gap-2">
-            <UIcon name="i-ph-clock-bold" class="w-4 h-4" />
+          <h4 class="text-sm font-semibold text-highlighted">
             {{
               history.activityType
-                ? t('metric_modal_previous', { type: history.activityType })
+                ? t('metric_modal_previous', { type: activityTypeLabel(history.activityType) })
                 : t('metric_modal_previous_same_type')
             }}
           </h4>
           <div class="space-y-4">
-            <div class="h-[220px] w-full bg-default rounded-xl border border-default p-4">
+            <div class="h-[220px] w-full">
               <ClientOnly>
                 <BaseStreamChart
                   :label="t('metric_modal_trend', { metric: metricInfo.label })"
@@ -101,12 +96,12 @@
               </ClientOnly>
             </div>
 
-            <div class="bg-muted rounded-xl border border-default divide-y divide-default">
+            <div class="divide-y divide-default border-t border-default">
               <NuxtLink
                 v-for="point in history.points"
                 :key="point.workoutId"
                 :to="`/workouts/${point.workoutId}`"
-                class="px-4 py-3 flex items-center justify-between hover:bg-muted transition-colors"
+                class="flex items-center gap-4 py-3 justify-between hover:bg-muted transition-colors"
               >
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-highlighted truncate">
@@ -134,10 +129,24 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    isRunningCadenceFamily,
+    resolveCadenceUnit,
+    toCanonicalCadence,
+    toCanonicalCadenceStream
+  } from '#shared/cadence'
+  import { currentDateLocale } from '~/utils/date-locale'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
+    convertDistance,
+    convertElevation,
     convertVelocity,
+    formatPace,
+    formatTemperature,
+    getDistanceUnitLabel,
+    getElevationUnitLabel,
     getVelocityUnitLabel,
     isRideWorkoutType,
     metricDefinitions,
@@ -146,6 +155,7 @@
   import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
   const { t } = useTranslate('workout')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
@@ -157,6 +167,8 @@
     /** Translated name to show in place of the definition's label. */
     label?: string
     value: string | number
+    /** The value in the unit of the history. Without it the number is read from the text. */
+    numericValue?: number
     unit?: string
     rating?: string
     ratingColor?: 'success' | 'warning' | 'error' | 'neutral'
@@ -215,7 +227,7 @@
 
     return {
       label: props.metricKey || t.value('metric_modal_fallback_label'),
-      description: tooltipKey ? tt.value(tooltipKey) : t.value('metric_modal_no_context'),
+      description: tooltipKey ? tt.value(tooltipKey) : '',
       coachingTip: undefined
     }
   })
@@ -226,7 +238,7 @@
   }))
 
   const modalDescription = computed(() =>
-    t.value('metric_modal_description', { metric: metricInfo.value.label })
+    hasComparisonStats.value ? t.value('metric_modal_description') : undefined
   )
 
   const streamKey = computed(() => {
@@ -285,6 +297,9 @@
     }
 
     if (!streamKey.value) return []
+    if (streamKey.value === 'cadence') {
+      return toCanonicalCadenceStream(props.streams.cadence || [], props.activityType)
+    }
     return props.streams[streamKey.value] || []
   })
 
@@ -303,13 +318,86 @@
     () => streamKey.value === 'velocity' && isRideWorkoutType(props.activityType)
   )
 
+  /** A speed without a unit of its own is in meters per second. */
+  const isRawVelocity = computed(
+    () => showVelocityAsSpeed.value && (!props.unit || props.unit === 'm/s')
+  )
+
   function normalizeVelocityValue(value: number) {
     return convertVelocity(value, distanceUnits.value)
   }
 
+  type HistoryDisplay = {
+    unit: string
+    digits?: number
+    convert: (value: number) => number
+    format?: (value: number) => string
+    /** A percentage of a temperature says nothing: its zero point is arbitrary. */
+    hasNoRatio?: boolean
+  }
+
+  /** How to show the history of metrics that are stored in another unit than they are read in. */
+  const historyDisplay = computed((): HistoryDisplay | null => {
+    const units = distanceUnits.value
+    switch (normalizedMetricKey.value) {
+      case 'duration':
+      case 'elapsed time':
+      case 'timer time':
+        return { unit: 'min', convert: (seconds) => seconds / 60, format: formatSeconds }
+      case 'distance':
+        return {
+          unit: getDistanceUnitLabel(units),
+          digits: 2,
+          convert: (meters) => convertDistance(meters, units)
+        }
+      case 'elevation':
+      case 'total ascent':
+      case 'total descent':
+        return {
+          unit: getElevationUnitLabel(units),
+          convert: (meters) => convertElevation(meters, units)
+        }
+      case 'average pace':
+        return {
+          unit: `min/${getDistanceUnitLabel(units)}`,
+          convert: (secondsPerKm) => secondsPerKm / 60 / convertDistance(1000, units),
+          format: (secondsPerKm) => formatPace(secondsPerKm, units)
+        }
+      case 'avg temp':
+      case 'avg temperature': {
+        const isFahrenheit = userStore.profile?.temperatureUnits === 'Fahrenheit'
+        return {
+          unit: isFahrenheit ? '°F' : '°C',
+          convert: (celsius) => (isFahrenheit ? (celsius * 9) / 5 + 32 : celsius),
+          format: (celsius) => formatTemperature(celsius, isFahrenheit ? 'Fahrenheit' : 'Celsius'),
+          hasNoRatio: true
+        }
+      }
+      case 'work > ftp':
+      case "w'":
+      case "w' bal depletion":
+        return { unit: 'kJ', digits: 1, convert: (joules) => joules / 1000 }
+      default:
+        return null
+    }
+  })
+
+  function formatSeconds(value: number) {
+    const total = Math.round(value)
+    const hours = Math.floor(total / 3600)
+    const minutes = Math.floor((total % 3600) / 60)
+    const parts = [hours && `${hours}h`, (hours || minutes) && `${minutes}m`, `${total % 60}s`]
+    return parts.filter(Boolean).join(' ')
+  }
+
+  function convertHistoryValue(value: number) {
+    if (historyDisplay.value) return historyDisplay.value.convert(value)
+    return showVelocityAsSpeed.value ? normalizeVelocityValue(value) : value
+  }
+
   function formatConvertedValue(value: number) {
     const normalized = showVelocityAsSpeed.value ? normalizeVelocityValue(value) : value
-    return Number.isInteger(normalized) ? normalized.toString() : normalized.toFixed(1)
+    return formatNumber(normalized, Number.isInteger(normalized) ? 0 : 1)
   }
 
   const chartUnit = computed(() => {
@@ -320,14 +408,15 @@
     if (streamKey.value === 'velocity') {
       return showVelocityAsSpeed.value ? getVelocityUnitLabel(distanceUnits.value) : 'm/s'
     }
-    if (streamKey.value === 'cadence') return 'rpm'
+    if (streamKey.value === 'cadence') return resolveCadenceUnit(props.activityType)
     return ''
   })
 
   /** The load metrics are points. They are drawn from watts or heart rate, but not measured in them. */
   const isLoadMetric = computed(() => /tss|load|trimp/.test(normalizedMetricKey.value))
   const historyUnit = computed(
-    () => displayUnit.value || (isLoadMetric.value ? '' : chartUnit.value)
+    () =>
+      historyDisplay.value?.unit || displayUnit.value || (isLoadMetric.value ? '' : chartUnit.value)
   )
 
   const chartColor = computed(() => {
@@ -364,9 +453,7 @@
 
   const historyChartPoints = computed(() => [...history.value.points].reverse())
   const historyChartValues = computed(() =>
-    historyChartPoints.value.map((p) =>
-      showVelocityAsSpeed.value ? normalizeVelocityValue(p.value) : p.value
-    )
+    historyChartPoints.value.map((p) => convertHistoryValue(p.value))
   )
   const historyChartLabels = computed(() =>
     historyChartPoints.value.map((p) => {
@@ -379,6 +466,10 @@
   }
 
   function formatHistoryValue(value: number) {
+    if (historyDisplay.value) {
+      const { convert, digits, format, unit } = historyDisplay.value
+      return format?.(value) ?? `${formatNumber(convert(value), digits)} ${unit}`
+    }
     const rounded = formatConvertedValue(value)
     return historyUnit.value ? `${rounded} ${historyUnit.value}` : rounded
   }
@@ -386,7 +477,12 @@
   function parseCurrentValue(raw: string | number): number | null {
     if (typeof raw === 'number' && Number.isFinite(raw)) return raw
     if (typeof raw !== 'string') return null
-    const numeric = Number(raw.replace(/[^0-9.+-]/g, ''))
+    // The text is written the way the interface language writes numbers: 1.234,5 in German.
+    const parts = new Intl.NumberFormat(currentDateLocale().code).formatToParts(1234567.8)
+    const group = parts.find((part) => part.type === 'group')?.value ?? ','
+    const decimal = parts.find((part) => part.type === 'decimal')?.value ?? '.'
+    const plain = raw.replaceAll(group, '').replaceAll(decimal, '.')
+    const numeric = Number(plain.replace(/[^0-9.+-]/g, ''))
     return Number.isFinite(numeric) ? numeric : null
   }
 
@@ -419,7 +515,12 @@
       .filter((v) => Number.isFinite(v))
   }
 
-  const currentNumericValue = computed(() => parseCurrentValue(props.value))
+  /** In the unit that is shown, like the averages it is compared with. */
+  const currentNumericValue = computed(() => {
+    if (props.numericValue != null) return convertHistoryValue(props.numericValue)
+    const numeric = parseCurrentValue(props.value)
+    return numeric !== null && isRawVelocity.value ? normalizeVelocityValue(numeric) : numeric
+  })
   const avg7d = computed(() => computeAverageInDays(7))
   const avg45d = computed(() => computeAverageInDays(45))
   const min45d = computed(() => {
@@ -433,16 +534,16 @@
     return Math.max(...values)
   })
 
-  const delta7d = computed(() => {
-    if (currentNumericValue.value === null || avg7d.value === null || avg7d.value === 0) return null
-    return ((currentNumericValue.value - avg7d.value) / avg7d.value) * 100
-  })
-
-  const delta45d = computed(() => {
-    if (currentNumericValue.value === null || avg45d.value === null || avg45d.value === 0)
+  function percentFrom(average: number | null) {
+    if (currentNumericValue.value === null || !average || historyDisplay.value?.hasNoRatio) {
       return null
-    return ((currentNumericValue.value - avg45d.value) / avg45d.value) * 100
-  })
+    }
+    const converted = convertHistoryValue(average)
+    return ((currentNumericValue.value - converted) / converted) * 100
+  }
+
+  const delta7d = computed(() => percentFrom(avg7d.value))
+  const delta45d = computed(() => percentFrom(avg45d.value))
 
   const hasComparisonStats = computed(
     () =>
@@ -453,16 +554,20 @@
   )
 
   function formatComparisonValue(value: number | null) {
-    if (value === null) return '-'
-    const rounded = formatConvertedValue(value)
-    return historyUnit.value ? `${rounded} ${historyUnit.value}` : rounded
+    return value === null ? '-' : formatHistoryValue(value)
   }
 
   function formatPercent(value: number) {
-    return `${Math.abs(value).toFixed(1)}%`
+    return `${formatNumber(Math.abs(value), 1)}%`
   }
 
+  const emptyHistory = () => ({ activityType: null, currentDate: null, points: [] })
+  // Only the answer asked for last may fill the modal
+  let latestFetch = 0
+
   async function fetchMetricHistory() {
+    const request = ++latestFetch
+    history.value = emptyHistory()
     if (!props.workoutId || !props.metricKey) return
 
     try {
@@ -475,13 +580,21 @@
           }
         }
       )
+      if (request !== latestFetch) return
       history.value = {
         activityType: (result as any)?.activityType || null,
         currentDate: (result as any)?.currentDate || null,
-        points: ((result as any)?.points || []) as HistoryPoint[]
+        points: (((result as any)?.points || []) as HistoryPoint[]).map((point) =>
+          streamKey.value === 'cadence'
+            ? {
+                ...point,
+                value: toCanonicalCadence(point.value, isRunningCadenceFamily(props.activityType))!
+              }
+            : point
+        )
       }
     } catch (e: any) {
-      history.value = { activityType: null, currentDate: null, points: [] }
+      if (request === latestFetch) history.value = emptyHistory()
     }
   }
 
@@ -495,14 +608,13 @@
   )
 
   const displayValue = computed(() => {
-    if (!showVelocityAsSpeed.value) return props.value
-    if (props.unit && props.unit !== 'm/s') return props.value
+    if (!isRawVelocity.value) return props.value
     const numeric = parseCurrentValue(props.value)
     return numeric === null ? props.value : formatConvertedValue(numeric)
   })
 
   const displayUnit = computed(() => {
-    if (showVelocityAsSpeed.value && (!props.unit || props.unit === 'm/s')) {
+    if (isRawVelocity.value) {
       return getVelocityUnitLabel(distanceUnits.value)
     }
     return props.unit

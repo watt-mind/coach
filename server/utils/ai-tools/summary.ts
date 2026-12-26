@@ -19,6 +19,8 @@ import {
   getLoadTimezone,
   startOfLoadDay
 } from '../training-stress'
+import { formatReadiness } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 
 const round = (value: number) => Math.round(value * 10) / 10
 
@@ -95,8 +97,11 @@ export const summaryTools = (userId: string, timezone: string) => ({
               hrv: true,
               restingHr: true,
               sleepHours: true,
+              sleepSecs: true,
               sleepScore: true,
               readiness: true,
+              lastSource: true,
+              history: true,
               fatigue: true,
               soreness: true,
               stress: true,
@@ -150,7 +155,24 @@ export const summaryTools = (userId: string, timezone: string) => ({
           category: rec.category,
           priority: rec.priority
         })),
-        wellness: wellness || null,
+        wellness: wellness
+          ? {
+              ...wellness,
+              sleepHours:
+                wellness.sleepHours ??
+                (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
+              readiness:
+                wellness.readiness == null
+                  ? null
+                  : formatReadiness(wellness.readiness, {
+                      ...wellness,
+                      readinessScale: await getReadinessScale(userId)
+                    }),
+              sleepSecs: undefined,
+              // Only needed for the scale above
+              history: undefined
+            }
+          : null,
         training_load: {
           ctl: loads ? round(loads.ctl) : null,
           atl: loads ? round(loads.atl) : null,

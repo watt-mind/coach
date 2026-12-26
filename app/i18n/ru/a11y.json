@@ -45,6 +45,7 @@
   "status_completed": "Выполнено",
   "status_missed": "Пропущено",
   "status_planned": "Запланировано",
+  "status_skipped": "Пропущено намеренно",
   "step_type": "Тип шага",
   "stream_field": "Ряд данных",
   "time_period": "Период",

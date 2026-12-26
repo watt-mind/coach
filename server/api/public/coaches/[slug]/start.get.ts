@@ -1,4 +1,5 @@
 import { getServerSession } from '#auth'
+import { hasActAsAthleteSelection } from '../../../../utils/acting-as-athlete'
 import { prisma } from '../../../../utils/db'
 import { buildCoachStartExperience } from '../../../../utils/public-start'
 import { canViewPublicPage, resolveCoachPublicProfile } from '../../../../utils/public-presence'
@@ -10,12 +11,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const session = await getServerSession(event)
+  const sessionUserId = (session?.user as any)?.id || null
+  const viewerId = hasActAsAthleteSelection(event, sessionUserId) ? null : sessionUserId
 
   const user = await prisma.user.findFirst({
     where: {
       AND: [
         { OR: [{ coachProfileSlug: slug }, { publicAuthorSlug: slug }] },
-        { coachProfileEnabled: true }
+        { coachProfileEnabled: true },
+        { deactivatedAt: null }
       ]
     },
     select: {
@@ -24,6 +28,7 @@ export default defineEventHandler(async (event) => {
       email: true,
       image: true,
       visibility: true,
+      deactivatedAt: true,
       publicAuthorSlug: true,
       publicDisplayName: true,
       publicBio: true,
@@ -37,11 +42,10 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
+  if (!user || !canViewPublicPage(user, viewerId)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 
-  const viewerId = (session?.user as any)?.id || null
   const activeRelationships = viewerId
     ? await (prisma as any).coachingRelationship.findMany({
         where: {

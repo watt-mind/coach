@@ -10,7 +10,12 @@ const state = vi.hoisted(() => {
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.statusMessage), err))
 
-  return { viewerId: 'athlete', settings: {} as Record<string, any>, streams: {} as any }
+  return {
+    viewerId: 'athlete',
+    type: 'Ride',
+    settings: {} as Record<string, any>,
+    streams: {} as any
+  }
 })
 
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
@@ -18,7 +23,14 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
 }))
 
 vi.mock('../../../../../../server/utils/db', () => {
-  const workout = { id: 'w-1', userId: 'athlete', type: 'Ride', isDuplicate: false }
+  const workout = {
+    id: 'w-1',
+    userId: 'athlete',
+    get type() {
+      return state.type
+    },
+    isDuplicate: false
+  }
   return {
     prisma: {
       workout: {
@@ -47,7 +59,11 @@ vi.mock('../../../../../../server/utils/repositories/analyticsRepository', () =>
 vi.mock('../../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     findByWorkoutId: vi.fn(async () => state.streams),
-    findManyByWorkoutIds: vi.fn(async (ids: string[]) => new Map([[ids[0], state.streams]]))
+    findManyByWorkoutIds: vi.fn(async (ids: string[]) => new Map([[ids[0], state.streams]])),
+    findZoneTimesByWorkoutIds: vi.fn(async (ids: string[]) => new Map([[ids[0], state.streams]])),
+    findZoneFallbackSeriesByWorkoutIds: vi.fn(
+      async (ids: string[]) => new Map([[ids[0], state.streams]])
+    )
   },
   attachStreamToWorkout: vi.fn(async (workout: any) => ({ ...workout, streams: state.streams }))
 }))
@@ -92,6 +108,7 @@ const run = (viewerId: string, options: object) => {
 describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    state.type = 'Ride'
     vi.mocked(coachingRepository.checkRelationship).mockImplementation(
       async (viewerId: string) => viewerId === 'coach'
     )
@@ -143,6 +160,22 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     })
 
     expect(surges).toMatchObject({ datasets: [], unsupportedReason: 'Set an FTP to see surges.' })
+  })
+
+  it.each([
+    ['steps per minute', [166, 166, 166, 105, 105], 105],
+    ['one leg', [83, 83, 83, 52, 52], 104]
+  ])('gives the cadence of a walked segment of a run stored in %s', async (_name, cadence, spm) => {
+    state.settings = { athlete: settings(220, 150) }
+    state.type = 'Run'
+    state.streams = { time: [0, 1, 2, 3, 4], cadence }
+
+    const summary = await run('athlete', {
+      metrics: [{ field: 'averageCadence' }],
+      range: { start: 3, end: 4 }
+    })
+
+    expect(summary.datasets[0].data).toEqual([spm])
   })
 
   it('denies an unrelated viewer before reading any settings', async () => {

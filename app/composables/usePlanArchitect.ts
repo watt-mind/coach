@@ -34,6 +34,7 @@ export function usePlanArchitect(planId: string) {
   const workoutTemplates = ref<any[]>([])
   const workoutTemplateStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   async function refreshWorkoutTemplates() {
+    if (import.meta.server) return
     workoutTemplateStatus.value = 'pending'
     try {
       workoutTemplates.value = ((await fetchAny('/api/library/workouts', {
@@ -57,11 +58,8 @@ export function usePlanArchitect(planId: string) {
   // State
   const loading = computed(() => status.value === 'pending' && !draftPlan.value)
   const saving = ref(false)
-  const isWorkoutDrawerOpen = ref(true)
-  onMounted(() => {
-    // On phones and tablets the open drawer would cover the plan itself.
-    if (window.matchMedia('(max-width: 1023px)').matches) isWorkoutDrawerOpen.value = false
-  })
+  // Closed at first: open, it covers half of the plan.
+  const isWorkoutDrawerOpen = ref(false)
   const dragOverDayKey = ref<string | null>(null)
 
   const activeWeekId = ref<string | null>(null)
@@ -478,6 +476,7 @@ export function usePlanArchitect(planId: string) {
 
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
     const isNote = kind === 'note'
+    const hasTss = source.tss !== undefined && source.tss !== null && source.tss !== ''
     const item = {
       id: tempId('workout'),
       dayIndex,
@@ -489,7 +488,7 @@ export function usePlanArchitect(planId: string) {
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
       // Without a TSS of its own, a structured session is estimated from its steps on save.
-      tss: isNote ? 0 : Number(source.tss) || (source.structuredWorkout ? 0 : 20),
+      tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? 0 : 20,
       category: source.category || (isNote ? 'Note' : 'Workout'),
       structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
       // Only library sessions have an id here; the server counts their use on save
@@ -639,7 +638,7 @@ export function usePlanArchitect(planId: string) {
         type: editingWorkout.value.type,
         category: editingWorkout.value.category,
         durationSec: isNote ? 0 : (Number(editingWorkout.value.durationMinutes) || 0) * 60,
-        tss: isNote ? 0 : Number(editingWorkout.value.tss) || 0
+        tss: isNote ? 0 : editingWorkout.value.tss
       })
       closeWorkoutEditor()
       toast.add({

@@ -16,7 +16,7 @@ vi.mock('@tolgee/vue', () => ({
 
 vi.mock('../../../../../app/composables/useFormat', () => ({
   useFormat: () => ({
-    formatDateUTC: (date: string | Date) => String(date),
+    formatDateUTC: (date: string | Date) => new Date(date).toISOString().slice(0, 10),
     getUserLocalDate: () => new Date('2026-07-29T00:00:00Z')
   })
 }))
@@ -74,6 +74,76 @@ describe('CoachCalendarPanel drop handling', () => {
     expect(wrapper.emitted('movePlannedWorkout')).toBeUndefined()
     expect(wrapper.emitted('scheduleTemplate')).toBeUndefined()
     expect(wrapper.emitted('duplicatePlannedWorkout')).toBeUndefined()
+
+    wrapper.unmount()
+  })
+})
+
+describe('CoachCalendarPanel copy without dragging', () => {
+  it('asks for the same copy as a drop on the other calendar', () => {
+    const wrapper = mountPanel()
+    const firstDayCard = wrapper.findComponent(CoachCalendarDayCard)
+
+    firstDayCard.vm.$emit('copy-activity', 'athlete-2', { id: 'workout-1' })
+
+    expect(wrapper.emitted('duplicatePlannedWorkout')).toEqual([
+      [
+        {
+          sourceAthleteId: 'athlete-1',
+          targetAthleteId: 'athlete-2',
+          workoutId: 'workout-1',
+          date: new Date('2026-07-27T00:00:00Z')
+        }
+      ]
+    ])
+
+    wrapper.unmount()
+  })
+})
+
+describe('CoachCalendarPanel timezone-aware bucketing', () => {
+  it('places completed activities on their server dateKey even when UTC date is the next day', () => {
+    const wrapper = mount(CoachCalendarPanel, {
+      props: {
+        athlete: { id: 'athlete-1', name: 'Athlete One', image: null },
+        athleteOptions: [],
+        selectedAthleteId: 'athlete-1',
+        viewMode: 'week-board',
+        currentDate: new Date('2026-07-27T00:00:00Z'),
+        data: {
+          activities: [
+            {
+              id: 'w-evening',
+              title: 'Evening Ride',
+              date: '2026-07-28T01:30:00.000Z',
+              dateKey: '2026-07-27',
+              source: 'completed',
+              status: 'completed'
+            }
+          ],
+          daySummaries: {
+            '2026-07-27': { completedCount: 1, completedTss: 65 }
+          }
+        }
+      },
+      global: {
+        stubs: {
+          UAvatar: { template: '<div />' },
+          USelectMenu: { template: '<div />' },
+          UBadge: { template: '<div><slot /></div>' },
+          USkeleton: { template: '<div />' },
+          UAlert: { template: '<div />' },
+          CoachCalendarDayCard: true
+        }
+      }
+    })
+
+    const dayCards = wrapper.findAllComponents(CoachCalendarDayCard)
+    const mondayActivities = dayCards[0]!.props('activities') as any[]
+    const tuesdayActivities = dayCards[1]!.props('activities') as any[]
+
+    expect(mondayActivities.map((a) => a.id)).toEqual(['w-evening'])
+    expect(tuesdayActivities).toEqual([])
 
     wrapper.unmount()
   })

@@ -1,11 +1,18 @@
 import { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
+import {
+  getLibraryAccessContext,
+  getReadableLibraryOwnerIds
+} from '../../../../utils/library-access'
+import { templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { processQueuedRemovals } from '../../../../utils/planned-workout-service'
+import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
 
 const architectPatchSchema = z.object({
   name: z.string().optional(),
@@ -59,7 +66,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const id = getRouterParam(event, 'id')
-  const userId = session.user.id
+  const context = getLibraryAccessContext(session.user)
+  const ownerIds = getReadableLibraryOwnerIds(context, context.isCoaching ? 'all' : 'athlete')
   const body = await readBody(event)
 
   const validation = architectPatchSchema.safeParse(body)
@@ -67,8 +75,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const plan = await (prisma as any).trainingPlan.findUnique({
-    where: { id, userId },
+  const plan = await (prisma as any).trainingPlan.findFirst({
+    where: { id, userId: { in: ownerIds } },
     include: {
       blocks: {
         include: { weeks: { include: { workouts: true } } }
@@ -77,6 +85,7 @@ export default defineEventHandler(async (event) => {
   })
 
   if (!plan) throw createError({ statusCode: 404, message: 'Plan not found' })
+  const planOwnerId = plan.userId || session.user.id
 
   const {
     name,
@@ -164,7 +173,30 @@ export default defineEventHandler(async (event) => {
     (oid) => !detachedWorkoutIds.has(oid)
   )
 
-  return await prisma.$transaction(async (tx) => {
+  const isActivePlan = plan.isTemplate === false
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const toUtcMidnight = (value: Date | string) => {
+    const parsed = new Date(value)
+    return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()))
+  }
+  const addUtcDays = (base: Date, days: number) => new Date(base.getTime() + days * DAY_MS)
+  const existingBlocksById = new Map<string, any>(
+    (plan.blocks || []).map((b: any) => [b.id as string, b])
+  )
+  const existingWeeksById = new Map<string, any>(
+    (plan.blocks || []).flatMap((b: any) => (b.weeks || []).map((w: any) => [w.id as string, w]))
+  )
+  const activePlanBaseStart = (() => {
+    if (!isActivePlan) return new Date(0)
+    if (plan.startDate) return toUtcMidnight(plan.startDate)
+    const firstBlockStart = (plan.blocks || [])
+      .map((b: any) => b.startDate)
+      .find((d: any) => d && new Date(d).getTime() > 0)
+    return firstBlockStart ? toUtcMidnight(firstBlockStart) : toUtcMidnight(new Date())
+  })()
+
+  let queuedRemovals = 0
+  const result = await prisma.$transaction(async (tx) => {
     // Client temp ID -> database ID, so the editor can keep referring to new rows
     const idMap: Record<string, string> = {}
     const usedTemplateIds: string[] = []
@@ -187,6 +219,17 @@ export default defineEventHandler(async (event) => {
     // 2. Iterate Blocks
     for (const bData of incomingBlocks) {
       let blockId = bData.id
+      const weeksBefore = incomingBlocks
+        .filter((candidate) => candidate.order < bData.order)
+        .reduce((sum, candidate) => sum + Math.max(0, candidate.durationWeeks || 0), 0)
+      const computedBlockStart = isActivePlan
+        ? addUtcDays(activePlanBaseStart, weeksBefore * 7)
+        : new Date(0)
+      const existingBlock = blockId ? existingBlocksById.get(blockId) : null
+      const blockStartDate =
+        isActivePlan && existingBlock?.startDate && new Date(existingBlock.startDate).getTime() > 0
+          ? toUtcMidnight(existingBlock.startDate)
+          : computedBlockStart
 
       if (blockId && !blockId.startsWith('temp-')) {
         // Update existing block (id already verified against this plan)
@@ -210,7 +253,7 @@ export default defineEventHandler(async (event) => {
             primaryFocus: bData.primaryFocus,
             durationWeeks: bData.durationWeeks,
             order: bData.order,
-            startDate: new Date(0)
+            startDate: blockStartDate
           }
         })
         blockId = newBlock.id
@@ -220,6 +263,15 @@ export default defineEventHandler(async (event) => {
       // 3. Iterate Weeks
       for (const wData of bData.weeks) {
         let weekId = wData.id
+        const computedWeekStart = isActivePlan
+          ? addUtcDays(blockStartDate, Math.max(0, wData.weekNumber - 1) * 7)
+          : new Date(0)
+        const computedWeekEnd = isActivePlan ? addUtcDays(computedWeekStart, 6) : new Date(0)
+        const existingWeek = weekId ? existingWeeksById.get(weekId) : null
+        const weekStartDate =
+          isActivePlan && existingWeek?.startDate && new Date(existingWeek.startDate).getTime() > 0
+            ? toUtcMidnight(existingWeek.startDate)
+            : computedWeekStart
 
         if (weekId && !weekId.startsWith('temp-')) {
           // id already verified against this plan's weeks
@@ -241,8 +293,8 @@ export default defineEventHandler(async (event) => {
               volumeTargetMinutes: wData.volumeTargetMinutes,
               tssTarget: wData.tssTarget,
               focus: wData.focus,
-              startDate: new Date(0),
-              endDate: new Date(0)
+              startDate: computedWeekStart,
+              endDate: computedWeekEnd
             }
           })
           weekId = newWeek.id
@@ -252,7 +304,7 @@ export default defineEventHandler(async (event) => {
         // 4. Iterate Workouts
         for (const woData of wData.workouts) {
           const sportSettings = await sportSettingsRepository.getForActivityType(
-            userId,
+            planOwnerId,
             woData.type || ''
           )
           const canonicalWrite = woData.structuredWorkout
@@ -293,16 +345,23 @@ export default defineEventHandler(async (event) => {
                 tss: woData.tss,
                 category: woData.category,
                 ...structureFields,
+                // An editor opened before this save must not overwrite the new structure.
+                ...(canonicalWrite || clearsStructure
+                  ? { structureRevision: { increment: 1 } }
+                  : {}),
                 modifiedLocally: true // Explicitly set if updating
               }
             })
           } else {
+            const workoutDate = isActivePlan
+              ? templateWorkoutDate(weekStartDate, woData.dayIndex)
+              : new Date(woData.dayIndex * DAY_MS)
             const newWorkout = await tx.plannedWorkout.create({
               data: {
-                userId,
+                userId: planOwnerId,
                 trainingWeekId: weekId,
                 externalId: `tmpl_${id}_${Math.random().toString(36).substr(2, 9)}`,
-                date: new Date(woData.dayIndex * 24 * 60 * 60 * 1000),
+                date: workoutDate,
                 dayIndex: woData.dayIndex,
                 weekIndex: woData.weekIndex,
                 title: woData.title,
@@ -326,12 +385,11 @@ export default defineEventHandler(async (event) => {
     // 5. Handle Deletions last, once moved workouts and weeks have left their old parent.
     // Workouts go first: deleting a week only detaches the workouts still in it.
     if (workoutsToDelete.length > 0) {
-      await tx.plannedWorkout.deleteMany({
-        where: {
-          id: { in: workoutsToDelete },
-          trainingWeek: { block: { trainingPlanId: id } }
-        }
+      const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, planOwnerId, {
+        id: { in: workoutsToDelete },
+        trainingWeek: { block: { trainingPlanId: id } }
       })
+      queuedRemovals = removal.queued
     }
     if (weeksToDelete.length > 0) {
       await tx.trainingWeek.deleteMany({
@@ -349,4 +407,6 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, idMap }
   })
+  await processQueuedRemovals(queuedRemovals)
+  return result
 })

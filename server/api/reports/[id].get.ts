@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 
 defineRouteMeta({
@@ -68,7 +69,7 @@ export default defineEventHandler(async (event) => {
               date: true,
               durationSec: true,
               averageWatts: true,
-              tss: true,
+              ...WORKOUT_LOAD_SELECT,
               distanceMeters: true
             }
           }

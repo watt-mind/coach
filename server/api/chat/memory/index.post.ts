@@ -4,6 +4,18 @@ import { getServerSession } from '../../../utils/session'
 import { chatService } from '../../../utils/services/chatService'
 import { buildMemoryCandidate, userMemoryService } from '../../../utils/services/userMemoryService'
 
+const memoryCreateSchema = z.object({
+  content: z.string().trim().min(1),
+  scope: z.enum(['GLOBAL', 'ROOM']).optional().default('GLOBAL'),
+  roomId: z.string().min(1).nullable().optional(),
+  category: z
+    .enum(['PREFERENCE', 'GOAL', 'CONSTRAINT', 'PROFILE', 'COMMUNICATION', 'TEMPORARY'])
+    .optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  sensitive: z.boolean().optional(),
+  pinned: z.boolean().optional()
+})
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user) {
@@ -11,15 +23,19 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const body = await readBody(event)
-  const content = typeof body?.content === 'string' ? body.content.trim() : ''
-
-  if (!content) {
+  const rawBody = await readBody(event)
+  if (!rawBody || typeof rawBody.content !== 'string' || !rawBody.content.trim()) {
     throw createError({ statusCode: 400, message: 'Content is required.' })
   }
 
-  const scope: UserMemoryScope = body?.scope === 'ROOM' ? 'ROOM' : 'GLOBAL'
-  const roomId = typeof body?.roomId === 'string' ? body.roomId : null
+  const parsed = memoryCreateSchema.safeParse(rawBody)
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, message: 'Invalid memory payload.' })
+  }
+
+  const body = parsed.data
+  const scope: UserMemoryScope = body.scope
+  const roomId = body.roomId ?? null
 
   if (scope === 'ROOM') {
     if (!roomId) {
@@ -29,14 +45,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const candidate = buildMemoryCandidate({
-    content,
+    content: body.content,
     source: 'MANUAL_UI',
     scope,
     roomId,
-    category: body?.category as UserMemoryCategory | undefined,
-    confidence: typeof body?.confidence === 'number' ? body.confidence : 1,
-    sensitive: typeof body?.sensitive === 'boolean' ? body.sensitive : undefined,
-    pinned: typeof body?.pinned === 'boolean' ? body.pinned : false,
+    category: body.category as UserMemoryCategory | undefined,
+    confidence: body.confidence ?? 1,
+    sensitive: body.sensitive,
+    pinned: body.pinned ?? false,
     metadata: {
       createdFrom: 'ui'
     }

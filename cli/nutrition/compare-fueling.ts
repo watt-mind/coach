@@ -81,6 +81,7 @@ const compareFuelingCommand = new Command('compare-fueling')
         preWorkoutWindow: settings.preWorkoutWindow,
         postWorkoutWindow: settings.postWorkoutWindow,
         fuelingSensitivity: settings.fuelingSensitivity,
+        carbScalingFactor: settings.carbScalingFactor,
         fuelState1Trigger: settings.fuelState1Trigger,
         fuelState1Min: settings.fuelState1Min,
         fuelState1Max: settings.fuelState1Max,

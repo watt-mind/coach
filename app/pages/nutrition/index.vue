@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :aria-label="t('nav_history')"
             >
               <span class="hidden md:inline">{{ t('nav_history') }}</span>
@@ -28,7 +27,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :loading="loading"
               :aria-label="t('nav_refresh')"
               @click="refresh"
@@ -42,7 +40,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
             >
               <span class="hidden md:inline">{{ t('nav_new_chat') }}</span>
               <span class="md:hidden">{{ t('nav_chat') }}</span>
@@ -143,6 +140,7 @@
                         @add="logFood"
                         @edit="editItem"
                       />
+                      <USkeleton v-else-if="dayLoading" class="h-64 w-full" />
                       <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
                     </ClientOnly>
                   </section>
@@ -227,7 +225,7 @@
                       />
                       <p class="text-sm text-toned">{{ hydrationAdvice }}</p>
                       <div v-if="strategy?.showHydrationFlushPrompt" class="space-y-2">
-                        <p class="text-sm text-warning">{{ strategy.hydrationFlushPrompt }}</p>
+                        <p class="text-sm text-warning">{{ t('fluid_flush_prompt') }}</p>
                         <UButton
                           size="sm"
                           color="neutral"
@@ -288,12 +286,12 @@
                   </UiFold>
 
                   <UiFold
-                    v-if="strategy?.summary"
+                    v-if="weekOverview"
                     class="order-10"
                     :title="t('summary_header')"
-                    :summary="strategy.summary"
+                    :summary="weekOverview"
                   >
-                    <p class="max-w-prose text-base text-default">{{ strategy.summary }}</p>
+                    <p class="max-w-prose text-base text-default">{{ weekOverview }}</p>
                   </UiFold>
                 </div>
               </div>
@@ -355,7 +353,7 @@
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
           :current-assigned-carbs="recommendationContext.currentAssignedCarbs"
-          @updated="refresh"
+          @updated="onRecommendationUpdated"
         />
       </div>
     </template>
@@ -376,6 +374,7 @@
   import { chartAlpha } from '~/utils/chart-colors'
   import { format, parseISO, addDays, startOfWeek, subDays } from 'date-fns'
   import { useTranslate } from '@tolgee/vue'
+  import { useDocumentVisibility } from '@vueuse/core'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
   import {
@@ -413,7 +412,8 @@
   ])
 
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
-  const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  const currentDateKey = () => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  const today = ref(currentDateKey())
   const {
     nutrition: dayNutrition,
     settings: nutritionSettings,
@@ -422,7 +422,7 @@
     timeline,
     fuelState,
     load: loadDay
-  } = useNutritionDay(() => today)
+  } = useNutritionDay(() => today.value)
 
   const loadingWave = ref(true)
   const loadingStrategy = ref(true)
@@ -485,7 +485,26 @@
   const itemModalMode = ref<'add' | 'edit'>('add')
   const itemModalData = ref<any>(null)
 
+  /** A tab can stay open past midnight. An open dialog keeps the day it was opened for. */
+  function syncToday() {
+    const next = currentDateKey()
+    if (next === today.value) return
+    if (showItemModal.value || showAiHelper.value || showRecommendations.value) return
+
+    // The week view follows only while it shows the current week, not one the athlete paged to
+    const weekOf = (date: Date) => format(startOfWeek(date, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+    if (weekOf(baseDate.value) === weekOf(parseISO(today.value))) baseDate.value = parseISO(next)
+
+    today.value = next
+    refresh()
+  }
+
+  watch(useDocumentVisibility(), (visibility) => {
+    if (visibility === 'visible') syncToday()
+  })
+
   function logFood(window: any) {
+    syncToday()
     itemModalMode.value = 'add'
     const meals = window?.meals ?? (window?.slotName ? [window.slotName] : [])
     itemModalData.value = { mealType: mealTypeForWindow({ type: window?.type, meals }) }
@@ -493,6 +512,7 @@
   }
 
   function logWithAi(window: any) {
+    syncToday()
     aiHelperContext.value = { mealType: mealTypeForWindow(window) }
     showAiHelper.value = true
   }
@@ -505,7 +525,7 @@
 
   const showRecommendations = ref(false)
   const recommendationContext = ref({
-    date: format(new Date(), 'yyyy-MM-dd'),
+    date: today.value,
     targetCarbs: 0,
     targetProtein: 0,
     targetKcal: 0,
@@ -517,7 +537,7 @@
     dayPlannedCarbs: 0,
     currentAssignedCarbs: 0
   })
-  const baseDate = ref(new Date())
+  const baseDate = ref(parseISO(today.value))
   const weekStartDate = computed(() =>
     format(startOfWeek(baseDate.value, { weekStartsOn: 1 }), 'yyyy-MM-dd')
   )
@@ -611,8 +631,8 @@
     }
 
     return {
-      startDate: format(addDays(new Date(), -1), 'yyyy-MM-dd'),
-      endDate: format(addDays(new Date(), 3), 'yyyy-MM-dd')
+      startDate: format(addDays(parseISO(today.value), -1), 'yyyy-MM-dd'),
+      endDate: format(addDays(parseISO(today.value), 3), 'yyyy-MM-dd')
     }
   }
 
@@ -679,6 +699,11 @@
     ])
   }
 
+  async function onRecommendationUpdated() {
+    planDashboard.value?.refresh()
+    await refresh()
+  }
+
   async function generatePlan() {
     generatingPlan.value = true
     try {
@@ -718,10 +743,11 @@
   })
 
   function openAiHelper(context: any) {
+    syncToday()
     // If we have targetCarbs and windowType, it's a recommendation request
     if ((context.carbs || context.targetCarbs) && (context.basedOnWindowType || context.type)) {
       recommendationContext.value = {
-        date: context.date || format(new Date(), 'yyyy-MM-dd'),
+        date: context.date || today.value,
         targetCarbs: context.carbs || context.targetCarbs,
         targetProtein: context.protein || context.targetProtein || 0,
         targetKcal: context.kcal || context.targetKcal || 0,
@@ -754,12 +780,13 @@
   }
 
   function openAiHelperForWindow(window: any) {
+    syncToday()
     // This is the new recommendation flow
     const dateFromWindow =
       window.dateKey ||
       (typeof window.startTime === 'string' && window.startTime.length >= 10
         ? window.startTime.slice(0, 10)
-        : format(new Date(), 'yyyy-MM-dd'))
+        : today.value)
 
     recommendationContext.value = {
       date: dateFromWindow,
@@ -777,6 +804,22 @@
     showRecommendations.value = true
   }
 
+  // Fluid advice is left out: the fluid balance section has it.
+  const weekOverview = computed(() => {
+    const days: { state: number }[] = strategy.value?.fuelingMatrix ?? []
+    if (!days.length) return ''
+    const count = days.filter((day) => day.state >= 2).length
+    const alert = strategy.value.symptomAlert
+    // A fatigue alert raises the targets, so "no extra carbs" would contradict it.
+    const hasDays = count > 0 || alert !== 'fatigue'
+    return [
+      hasDays && t.value('week_overview', { count }),
+      alert && t.value(`week_overview_${alert}`)
+    ]
+      .filter(Boolean)
+      .join(' ')
+  })
+
   const hydrationAdvice = computed(() => {
     if (!strategy.value) return t.value('hydration_advice_unavailable')
     const debt = strategy.value.hydrationDebt
@@ -793,7 +836,7 @@
       strategy.value.hydrationStatus as string
     ]
     if (!level) return t.value('hydration_level_balanced')
-    return `${t.value('hydration_status_debt')}: ${(debt / 1000).toFixed(1)} L`
+    return `${t.value('hydration_status_debt')}: ${formatNumber(debt / 1000, 1)} L`
   })
 
   const recentSummary = computed(() => {

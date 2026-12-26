@@ -13,7 +13,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
   prisma: { workout: { findMany: mocks.findMany }, user: { findUnique: mocks.findUnique } }
 }))
 vi.mock('../../../../../../server/utils/repositories/coachingRepository', () => ({
-  coachingRepository: { getAthletesForCoach: vi.fn().mockResolvedValue([]) }
+  coachingRepository: { getAthleteNamesForCoach: vi.fn().mockResolvedValue([]) }
 }))
 vi.mock('../../../../../../server/utils/analyticsScope', () => ({
   assertWorkoutComparisonAccess: vi.fn(async (_userId: string, ids: string[]) => ids)
@@ -83,5 +83,28 @@ describe('compared streams', () => {
       [36, 18],
       [9, 0]
     ])
+  })
+
+  it('keeps the first and the last sample of a long recording', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    const time = Array.from({ length: 3601 }, (_, i) => i)
+    const watts = time.map((second) => (second > 3590 ? 500 : 100))
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(new Map(['a', 'b'].map((id) => [id, { time, watts }])))
+    body = {
+      comparison: {
+        type: 'workouts',
+        mode: 'stream',
+        workoutIds: ['a', 'b'],
+        alignment: 'percent_complete'
+      }
+    }
+
+    const { data } = (await (handler as any)({})).datasets[0]
+
+    expect(data).toHaveLength(180)
+    expect(data[0]).toEqual({ x: 0, y: 100 })
+    expect(data.at(-1)).toEqual({ x: 100, y: 500 })
   })
 })

@@ -4,6 +4,8 @@ import 'dotenv/config'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
+import { readIntervalsLoad } from '../../server/utils/intervals-loads'
+import { keepManualEdits } from '../../server/utils/workout-edits'
 
 const backfillMetricsCommand = new Command('metrics')
   .description('Backfill advanced metrics (strain, work, etc.) from raw JSON')
@@ -52,7 +54,8 @@ const backfillMetricsCommand = new Command('metrics')
           wBalDepletion: true,
           wPrime: true,
           carbsUsed: true,
-          tss: true // Added for comparison
+          tss: true, // Added for comparison
+          manuallyEditedFields: true
         }
       })
 
@@ -62,7 +65,7 @@ const backfillMetricsCommand = new Command('metrics')
 
       for (const workout of workouts) {
         const raw = workout.rawJson as any
-        const updates: any = {}
+        let updates: any = {}
 
         if (!raw) continue
 
@@ -76,11 +79,8 @@ const backfillMetricsCommand = new Command('metrics')
           // TSS Mapping for Intervals
           // Intervals 'Load' (icu_training_load) is their calculated TSS
           // We prioritize icu_training_load as it's the main 'Load' field in Intervals
-          if (raw.icu_training_load !== undefined && raw.icu_training_load !== null) {
-            updates.tss = raw.icu_training_load
-          } else if (raw.tss !== undefined && raw.tss !== null) {
-            updates.tss = raw.tss
-          }
+          const tss = readIntervalsLoad(raw, 'icu_training_load') ?? readIntervalsLoad(raw, 'tss')
+          if (tss !== null) updates.tss = tss
 
           // HR Load
 
@@ -104,6 +104,8 @@ const backfillMetricsCommand = new Command('metrics')
           // Carbs (g)
           if (raw.carbs_used !== undefined) updates.carbsUsed = raw.carbs_used
         }
+
+        updates = keepManualEdits(updates, workout)
 
         // Check if update is needed
         let hasChanges = false

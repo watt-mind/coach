@@ -100,7 +100,7 @@
     const suffix = t.value(
       zoneType.value === 'hr' ? 'zone_summary_suffix_hr' : 'zone_summary_suffix_power'
     )
-    return `${zone.name}: ${timeStr} (${segment.percentage.toFixed(1)}%) ${suffix}`
+    return `${zone.name}: ${timeStr} (${formatNumber(segment.percentage, 1)}%) ${suffix}`
   }
 
   async function fetchData() {

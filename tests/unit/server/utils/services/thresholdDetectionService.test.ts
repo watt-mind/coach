@@ -15,23 +15,30 @@ import {
   thresholdDetectionService
 } from '../../../../../server/utils/services/thresholdDetectionService'
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    $transaction: (run: any) => run(prisma),
+    $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     metricHistory: {
       create: vi.fn(),
-      createMany: vi.fn()
+      createMany: vi.fn(),
+      deleteMany: vi.fn()
     },
     recommendation: {
-      findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
-      update: vi.fn()
+      updateMany: vi.fn(async () => ({ count: 1 }))
     }
   }
-}))
+  return { prisma }
+})
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
-    getForActivityType: vi.fn()
+    getForActivityType: vi.fn(),
+    getDefault: vi.fn(),
+    getByUserId: vi.fn()
   }
 }))
 
@@ -150,7 +157,7 @@ function loggedMetrics(): unknown[] {
 describe('thresholdDetectionService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(prisma.recommendation.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.recommendation.findMany).mockResolvedValue([])
     vi.mocked(prisma.recommendation.create).mockResolvedValue({ id: 'rec-1' } as any)
     vi.mocked(prisma.metricHistory.create).mockResolvedValue({ id: 'mh-1' } as any)
     vi.mocked(prisma.metricHistory.createMany).mockResolvedValue({ count: 0 } as any)
@@ -1398,6 +1405,93 @@ describe('thresholdDetectionService', () => {
     })
   })
 
+  it.each([
+    [false, 0],
+    [true, 1]
+  ])(
+    'tells about a new maximum heart rate only when it is recommended: %s (CW-1338)',
+    async (isRecommended, notifications) => {
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        id: 'ride',
+        name: 'Ride',
+        maxHr: 180
+      } as any)
+      const create = vi
+        .spyOn(thresholdDetectionService, 'createThresholdRecommendation')
+        .mockResolvedValue(isRecommended)
+      const time = Array.from({ length: 600 }, (_, second) => second)
+
+      await thresholdDetectionService.detectThresholdIncreases({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2026-03-01T06:00:00Z'),
+        user: {},
+        streams: { time, heartrate: time.map(() => 185) }
+      })
+
+      expect(create).toHaveBeenCalledWith(
+        ...['user-1', 'workout-1', 'MAX_HR', 180, 185],
+        ...Array(7).fill(expect.toSatisfy(() => true))
+      )
+      create.mockRestore()
+      expect(createUserNotification).toHaveBeenCalledTimes(notifications)
+    }
+  )
+
+  describe('createThresholdRecommendation with one already open', () => {
+    const profiles = [
+      { id: 'default', name: 'Default', isDefault: true, types: [] },
+      { id: 'ride', name: 'Ride', types: ['Ride', 'VirtualRide'] },
+      { id: 'run', name: 'Run', types: ['Run'] }
+    ]
+    const open = {
+      ride: { id: 'rec-ride', history: { sportProfileId: 'ride', sportName: 'Ride' } },
+      run: { id: 'rec-run', history: { sportProfileId: 'run', sportName: 'Run' } },
+      // Stored before the profile id was recorded
+      oldRun: { id: 'rec-old-run', history: { sportName: 'Run' } }
+    }
+
+    it.each([
+      ['a run next to an open ride', 'LTHR', 'run', [open.ride], null],
+      ['a ride next to an open run', 'LTHR', 'ride', [open.run], null],
+      ['a second run', 'LTHR', 'run', [open.ride, open.run], 'rec-run'],
+      ['a run after an older one without a profile id', 'FTP', 'run', [open.oldRun], 'rec-old-run'],
+      ['the general value from another profile', 'FTP', 'default', [open.ride], 'rec-ride'],
+      ['a maximum heart rate of another sport', 'MAX_HR', 'ride', [open.run], null],
+      ['a second maximum heart rate of a run', 'MAX_HR', 'run', [open.ride, open.run], 'rec-run']
+    ] as const)('handles %s (CW-1327)', async (_case, metric, profileId, active, updatedId) => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([...active] as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profiles[0] as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue(profiles as any)
+
+      await thresholdDetectionService.createThresholdRecommendation(
+        'user-1',
+        'workout-1',
+        metric,
+        160,
+        172,
+        180,
+        profiles.find((profile) => profile.id === profileId)!.name,
+        new Date('2026-03-01T06:00:00Z'),
+        undefined,
+        true,
+        undefined,
+        profileId
+      )
+
+      if (updatedId) {
+        expect(prisma.recommendation.create).not.toHaveBeenCalled()
+        expect(vi.mocked(prisma.recommendation.updateMany).mock.calls[0]![0].where!.id).toBe(
+          updatedId
+        )
+      } else {
+        expect(prisma.recommendation.updateMany).not.toHaveBeenCalled()
+        expect(prisma.recommendation.create).toHaveBeenCalledTimes(1)
+      }
+    })
+  })
+
   describe('createThresholdRecommendation copy', () => {
     const workoutDate = new Date('2025-03-01T06:00:00Z')
 
@@ -1545,6 +1639,116 @@ describe('thresholdDetectionService', () => {
       })
 
       expect(description).toBe('We detected your FTP: 265W.')
+    })
+  })
+
+  describe('metricHistory idempotency on re-analysis', () => {
+    it('replaces the automatic rows it writes again', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+
+      const workout = {
+        id: 'w-reanalyze',
+        userId: 'u-1',
+        title: 'FTP Test',
+        type: 'Ride',
+        date: new Date('2026-06-15T08:00:00Z'),
+        durationSec: 1500,
+        user: { id: 'u-1', ftp: 250, lthr: 170, maxHr: 190 },
+        streams: { time, watts }
+      }
+
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 250,
+        lthr: 170,
+        maxHr: 190
+      } as any)
+
+      await thresholdDetectionService.detectThresholdIncreases(workout, { noNotify: true })
+
+      const deleted = vi
+        .mocked(prisma.metricHistory.deleteMany)
+        .mock.calls.flatMap(([args]) => (args!.where!.type as { in: string[] }).in)
+      const created = [
+        ...vi.mocked(prisma.metricHistory.create).mock.calls.map(([args]) => args.data.type),
+        ...vi
+          .mocked(prisma.metricHistory.createMany)
+          .mock.calls.flatMap(([args]) => (args!.data as { type: string }[]).map((d) => d.type))
+      ]
+      expect(created).toContain('FTP')
+      expect(deleted.sort()).toEqual(created.sort())
+      expect(prisma.metricHistory.deleteMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'u-1',
+          workoutId: 'w-reanalyze',
+          source: 'AUTOMATIC',
+          type: { in: ['FTP'] }
+        }
+      })
+    })
+
+    it('keeps the row of a threshold the athlete accepted since', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        name: 'Cycling',
+        ftp: 285,
+        lthr: 170,
+        maxHr: 190
+      } as any)
+
+      await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w-accepted',
+          userId: 'u-1',
+          title: 'FTP Test',
+          type: 'Ride',
+          date: new Date('2026-06-15T08:00:00Z'),
+          durationSec: 1500,
+          user: { id: 'u-1', ftp: 285, lthr: 170, maxHr: 190 },
+          streams: { time, watts }
+        },
+        { noNotify: true }
+      )
+
+      const deleted = vi
+        .mocked(prisma.metricHistory.deleteMany)
+        .mock.calls.flatMap(([args]) => (args!.where!.type as { in: string[] }).in)
+      expect(deleted).not.toContain('FTP')
+    })
+
+    it('does not delete metricHistory rows during dryRun', async () => {
+      const { time, values: watts } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 180,
+        effortSec: 1200,
+        effortValue: 300
+      })
+
+      await thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w-dry',
+          userId: 'u-1',
+          title: 'Dry Run',
+          type: 'Ride',
+          date: new Date('2026-06-15T08:00:00Z'),
+          durationSec: 1500,
+          user: { id: 'u-1', ftp: 250, lthr: 170, maxHr: 190 },
+          streams: { time, watts }
+        },
+        { dryRun: true, noNotify: true }
+      )
+
+      expect(prisma.metricHistory.deleteMany).not.toHaveBeenCalled()
     })
   })
 })

@@ -6,6 +6,7 @@ import {
   fetchWhoopSleep,
   fetchWhoopWorkouts,
   normalizeWhoopRecovery,
+  resolveWhoopRecoveryDay,
   normalizeWhoopWorkout,
   extractWhoopHrZones
 } from '../server/utils/whoop'
@@ -18,9 +19,11 @@ import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/in
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
+import { getUserTimezone } from '../server/utils/date'
 import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
+import { IntegrationAuthError } from '../server/utils/integration-errors'
 import type { IngestionResult } from './types'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -93,18 +96,21 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
     let skippedCount = 0
 
     if (wellnessEnabled) {
+      const timezone = await getUserTimezone(userId)
       for (const recovery of recoveryData) {
         let sleepData = null
         if (recovery.sleep_id) {
           sleepData = await fetchWhoopSleep(updatedIntegration, recovery.sleep_id)
         }
 
-        const wellness = normalizeWhoopRecovery(recovery, userId, sleepData)
+        const wellness = normalizeWhoopRecovery(recovery, userId, sleepData, timezone)
 
         if (!wellness) {
           skippedCount++
           continue
         }
+
+        wellness.date = await resolveWhoopRecoveryDay(userId, recovery, wellness.date)
 
         await wellnessRepository.upsert(
           userId,
@@ -136,11 +142,20 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
       updatedIntegration = await prisma.integration.findUnique({ where: { id: integration.id } })
       if (!updatedIntegration) throw new Error('Integration lost')
 
-      const workouts = await fetchWhoopWorkouts(
+      const { workouts, denied, error } = await fetchWhoopWorkouts(
         updatedIntegration,
         new Date(startDate),
         new Date(endDate)
       )
+
+      // Without wellness this was the only request, so nothing at all can be imported.
+      if (denied && !wellnessEnabled) {
+        throw new IntegrationAuthError({
+          provider: 'whoop',
+          integrationId: integration.id,
+          message: 'Whoop does not allow access to workouts. Please reconnect Whoop.'
+        })
+      }
 
       logger.log(`[Whoop Ingest] Fetched ${workouts.length} workout records`)
 
@@ -201,6 +216,9 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
       }
 
       logger.log(`[Whoop Ingest] Workouts Complete - Upserted: ${workoutUpsertCount}`)
+
+      // What arrived is saved; the rest needs another attempt.
+      if (error) throw error
     } else {
       logger.log(`[Whoop Ingest] Workouts Disabled - Skipping workout ingestion`)
     }
@@ -230,6 +248,12 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
         integrationId: integration.id,
         message: authFailure.message
       })
+      // The error can come from a data request, which writes no status itself.
+      await writeSyncStatus(
+        integration.id,
+        { syncStatus: 'FAILED', errorMessage: authFailure.message },
+        { ingestionFailed: true }
+      )
       return authFailure
     }
 

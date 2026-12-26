@@ -24,7 +24,7 @@
               <UIcon name="i-ph-trophy-bold" class="w-4 h-4 text-warning" />
               {{ t('overview_goal', { title: plan.goal.title }) }}
             </div>
-            <div v-if="plan.startDate" class="flex items-center gap-1">
+            <div v-if="plan.startDate && !plan.isTemplate" class="flex items-center gap-1">
               <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
               {{ t('overview_starts', { date: formatDate(plan.startDate) }) }}
             </div>
@@ -41,8 +41,7 @@
         <!-- Blocks and Weeks -->
         <div v-for="block in plan.blocks" :key="block.id" class="space-y-4">
           <div class="flex items-center justify-between">
-            <h2 class="text-lg font-semibold text-highlighted flex items-center gap-2">
-              <UIcon name="i-ph-package-bold" class="w-6 h-6 text-primary" />
+            <h2 class="text-lg font-semibold text-highlighted">
               {{ block.name }}
             </h2>
             <UBadge color="neutral" variant="soft">{{
@@ -62,7 +61,7 @@
                 <h3 class="text-base font-semibold text-highlighted">
                   {{ t('dashboard_week_number', { number: week.weekNumber }) }}
                 </h3>
-                <span class="text-xs text-muted">
+                <span v-if="!plan.isTemplate" class="text-xs text-muted">
                   {{ formatDateRange(week.startDate, week.endDate) }}
                 </span>
               </div>
@@ -129,7 +128,7 @@
                           <UIcon name="i-ph-clock-bold" class="w-3 h-3" />
                           {{ formatDuration(workout.durationSec) }}
                         </span>
-                        <span v-if="workout.tss" class="flex items-center gap-1 text-warning">
+                        <span v-if="workout.tss" class="flex items-center gap-1">
                           <UIcon name="i-ph-gauge-bold" class="w-3 h-3" />
                           {{ Math.round(workout.tss) }} TSS
                         </span>
@@ -202,7 +201,7 @@
   function formatDateRange(start: string | Date, end: string | Date) {
     if (!start || !end) return ''
     const options = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const
-    return `${formatLocalizedDate(start, options)} - ${formatLocalizedDate(end, options)}`
+    return `${formatLocalizedDate(start, options)} – ${formatLocalizedDate(end, options)}`
   }
 
   function formatFocus(focus: string) {

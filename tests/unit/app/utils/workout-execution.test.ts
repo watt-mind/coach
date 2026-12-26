@@ -4,8 +4,10 @@ import {
   getPlannedBlocks,
   getPlannedKilojoules,
   getPlannedValueAt,
+  getWorkIntervalRows,
   matchIntervalTargets,
-  smoothOverTime
+  smoothOverTime,
+  summarizeIntervalSet
 } from '../../../../app/utils/workout-execution'
 
 const warmup = { type: 'Warmup', durationSeconds: 1080, power: { value: 0.55 } }
@@ -62,12 +64,13 @@ describe('planned blocks', () => {
     const steps = [
       { type: 'Active', durationSeconds: 60, heartRate: { value: 0.8 } },
       { type: 'Active', durationSeconds: 60, heartRate: { value: 0.8, units: '%hrmax' } },
+      { type: 'Active', durationSeconds: 60, heartRate: { value: 0.8, units: 'HR' } },
       { type: 'Active', durationSeconds: 60, heartRate: { value: 150, units: 'bpm' } }
     ]
     const targets = getPlannedBlocks(plan(steps), 'hr', SETTINGS).map(({ from }) =>
       Math.round(from)
     )
-    expect(targets).toEqual([136, 152, 150])
+    expect(targets).toEqual([136, 152, 152, 150])
   })
 
   it('draws nothing when the place of a step is unknown or the reference is missing', () => {
@@ -93,6 +96,26 @@ describe('interval targets', () => {
     })
     expect(matchIntervalTargets(mixed, 2)).toEqual([196, 196])
   })
+
+  it('gives detected intervals the target of their own step when one was skipped', () => {
+    const steps = [warmup, 0.9, easy, 1, easy, 1.1].map((step) =>
+      typeof step === 'number' ? { ...threshold, power: { value: step } } : step
+    )
+    const mixed = getPlannedBlocks(plan(steps), 'power', { ftp: 200 })
+    const interval = (planned_step_id?: string) => ({
+      type: 'WORK',
+      duration: 480,
+      avg_power: 200,
+      planned_step_id
+    })
+    const targets = (intervals: unknown[]) =>
+      getWorkIntervalRows(intervals as any[], mixed, 'power').map(({ target }) => target)
+    expect(targets([interval('step-1'), interval('step-5')])).toEqual([
+      expect.closeTo(180),
+      expect.closeTo(220)
+    ])
+    expect(targets([interval(), interval()])).toEqual([undefined, undefined])
+  })
 })
 
 describe('execution metric', () => {
@@ -114,4 +137,28 @@ describe('execution metric', () => {
 it('averages over the time window, not over a number of samples', () => {
   expect(smoothOverTime([0, 10, 60], [100, 200, 300], 30)).toEqual([100, 150, 300])
   expect(smoothOverTime([0, 1], [null, 50], 30)).toEqual([null, 50])
+})
+
+describe('a set of intervals against its target', () => {
+  const row = (number: number, average: number, target?: number, duration = 480) => ({
+    number,
+    average,
+    target,
+    duration,
+    heartRate: 0
+  })
+
+  it('weighs the average by duration', () => {
+    expect(summarizeIntervalSet([row(1, 270, 257), row(2, 240, 257, 240)])).toEqual({
+      count: 2,
+      average: 260,
+      target: 257
+    })
+  })
+
+  it('says nothing for missing or different targets', () => {
+    expect(summarizeIntervalSet([])).toBeNull()
+    expect(summarizeIntervalSet([row(1, 270), row(2, 260)])).toBeNull()
+    expect(summarizeIntervalSet([row(1, 270, 257), row(2, 330, 320)])).toBeNull()
+  })
 })

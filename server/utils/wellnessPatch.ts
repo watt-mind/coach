@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
+import { readinessOutOf } from '../../shared/readiness'
 import { requireAuth } from './auth-guard'
 import { prisma } from './db'
 import { bodyMeasurementService } from './services/bodyMeasurementService'
@@ -58,7 +59,12 @@ export const wellnessPatchSchema = z.object({
   customMetrics: z.record(z.string(), z.any()).optional()
 })
 
-export async function handleWellnessPatch(event: H3Event) {
+const MAX_WRITE_ATTEMPTS = 5
+
+export async function handleWellnessPatch(
+  event: H3Event,
+  attempt = 1
+): Promise<{ success: boolean; wellness: any }> {
   const user = await requireAuth(event, ['health:write'])
   const param = getRouterParam(event, 'wellnessId') || getRouterParam(event, 'id')
 
@@ -139,6 +145,34 @@ export async function handleWellnessPatch(event: H3Event) {
     )
   }
 
+  // The form always sends both sleep durations. When one was edited, the other follows it.
+  // It fills in missing hours from the seconds, rounded to a tenth. That is not an edit.
+  const shownHours =
+    wellness.sleepHours ??
+    (wellness.sleepSecs != null ? Math.round(wellness.sleepSecs / 360) / 10 : null)
+  if (incomingData.sleepHours !== undefined && incomingData.sleepHours === shownHours) {
+    incomingData.sleepHours = wellness.sleepHours
+  }
+  const isEdited = (key: 'sleepSecs' | 'sleepHours') =>
+    incomingData[key] !== undefined && incomingData[key] !== wellness[key]
+  const secsEdited = isEdited('sleepSecs')
+  if (secsEdited !== isEdited('sleepHours')) {
+    const { sleepSecs, sleepHours } = incomingData
+    if (secsEdited) {
+      incomingData.sleepHours = sleepSecs === null ? null : sleepSecs / 3600
+    } else {
+      incomingData.sleepSecs = sleepHours === null ? null : Math.round(sleepHours * 3600)
+    }
+  }
+
+  // Our own form sends only what was changed, as a percentage. So a 7 over a device's 7/10 is an edit
+  // to 7%. Other clients may send the stored number back.
+  const isRescaledReadiness =
+    event.context?.authType === 'session' &&
+    incomingData.readiness != null &&
+    incomingData.readiness === wellness.readiness &&
+    readinessOutOf(wellness.readiness, wellness) === 10
+
   const updateData: Record<string, any> = {}
   const changes: Record<string, { old: any; new: any }> = {}
 
@@ -150,7 +184,7 @@ export async function handleWellnessPatch(event: H3Event) {
         ? currentValue instanceof Date &&
           nextValue instanceof Date &&
           currentValue.toISOString().slice(0, 10) === nextValue.toISOString().slice(0, 10)
-        : currentValue === nextValue
+        : currentValue === nextValue && !(key === 'readiness' && isRescaledReadiness)
 
     if (!isSame) {
       updateData[key] = nextValue
@@ -200,7 +234,8 @@ export async function handleWellnessPatch(event: H3Event) {
   try {
     const updated = await prisma.$transaction(async (tx) => {
       const updated = await tx.wellness.update({
-        where: { id: wellness.id },
+        // An import may have written since the read above; its history must not get lost.
+        where: { id: wellness.id, updatedAt: wellness.updatedAt },
         data: {
           ...updateData,
           ...analysisReset,
@@ -247,6 +282,10 @@ export async function handleWellnessPatch(event: H3Event) {
         statusCode: 409,
         message: 'A wellness record already exists for that date.'
       })
+    }
+
+    if ((error as { code?: string }).code === 'P2025' && attempt < MAX_WRITE_ATTEMPTS) {
+      return handleWellnessPatch(event, attempt + 1)
     }
 
     console.error('Error updating wellness record:', error)

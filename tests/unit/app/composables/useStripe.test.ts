@@ -2,7 +2,6 @@
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
 import { useStripe } from '../../../../app/composables/useStripe'
 
 const STORE_SUBSCRIBER_409 =
@@ -26,29 +25,30 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
   }
 })
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
-mockNuxtImport('useFetch', () => mockFetch)
 
 function fetchError(bodyMessage: string) {
   return {
-    data: ref(null),
-    error: ref({
-      message: '[POST] "/api/stripe/checkout-session": 409 Conflict',
-      data: {
-        statusCode: 409,
-        message: bodyMessage,
-        data: { code: 'STORE_SUBSCRIPTION_ACTIVE', provider: 'APPLE' }
-      }
-    })
+    message: '[POST] "/api/stripe/checkout-session": 409 Conflict',
+    data: {
+      statusCode: 409,
+      message: bodyMessage,
+      data: { code: 'STORE_SUBSCRIPTION_ACTIVE', provider: 'APPLE' }
+    }
   }
 }
 
 describe('useStripe', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubGlobal('$fetch', mockFetch)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('surfaces error.data.message in checkout toast for store-subscriber 409', async () => {
-    mockFetch.mockResolvedValue(fetchError(STORE_SUBSCRIBER_409))
+    mockFetch.mockRejectedValue(fetchError(STORE_SUBSCRIBER_409))
 
     const { createCheckoutSession } = useStripe()
     await createCheckoutSession('price_test')
@@ -63,12 +63,9 @@ describe('useStripe', () => {
   })
 
   it('surfaces error.data.message in portal toast', async () => {
-    mockFetch.mockResolvedValue({
-      data: ref(null),
-      error: ref({
-        message: '[POST] "/api/stripe/portal-session": 409 Conflict',
-        data: { message: STORE_SUBSCRIBER_409 }
-      })
+    mockFetch.mockRejectedValue({
+      message: '[POST] "/api/stripe/portal-session": 409 Conflict',
+      data: { message: STORE_SUBSCRIBER_409 }
     })
 
     const { openCustomerPortal } = useStripe()
@@ -84,9 +81,8 @@ describe('useStripe', () => {
   })
 
   it('shows a note instead of an error when the plan comes from the old Stripe account', async () => {
-    mockFetch.mockResolvedValue({
-      data: ref(null),
-      error: ref({ data: { message: 'Conflict', data: { code: 'OLD_STRIPE_ACCOUNT' } } })
+    mockFetch.mockRejectedValue({
+      data: { message: 'Conflict', data: { code: 'OLD_STRIPE_ACCOUNT' } }
     })
 
     await useStripe().openCustomerPortal()
@@ -100,12 +96,9 @@ describe('useStripe', () => {
   })
 
   it('surfaces error.data.message in changePlan toast', async () => {
-    mockFetch.mockResolvedValue({
-      data: ref(null),
-      error: ref({
-        message: '[POST] "/api/stripe/change-plan": 409 Conflict',
-        data: { message: STORE_SUBSCRIBER_409 }
-      })
+    mockFetch.mockRejectedValue({
+      message: '[POST] "/api/stripe/change-plan": 409 Conflict',
+      data: { message: STORE_SUBSCRIBER_409 }
     })
 
     const { changePlan } = useStripe()
@@ -121,12 +114,43 @@ describe('useStripe', () => {
     )
   })
 
+  it.each([
+    ['CHARGE_NOT_CONFIRMED', 'billing_charge_unconfirmed_desc'],
+    ['AMOUNT_OUTDATED', 'billing_amount_outdated_desc']
+  ])('asks in the own language to confirm again after %s', async (code, description) => {
+    mockFetch.mockRejectedValue({ data: { message: 'Conflict', data: { code } } })
+
+    expect(await useStripe().changePlan('price_test', 'downgrade')).toBe(false)
+
+    expect(toastAdd).toHaveBeenCalledTimes(1)
+    expect(toastAdd).toHaveBeenCalledWith({
+      title: 'billing_charge_unconfirmed_title',
+      description,
+      color: 'warning'
+    })
+  })
+
+  it.each([true, false])('sends whether the charge was confirmed (%s)', async (confirmed) => {
+    mockFetch.mockResolvedValue({ status: 'success' })
+
+    const preview = {
+      amount: 4.35,
+      currency: 'usd',
+      prorationDate: 1_800_000_000,
+      currentPriceId: 'price_old'
+    }
+    await useStripe().changePlan('price_test', 'upgrade', confirmed, preview)
+
+    expect(mockFetch.mock.calls[0]![1].body).toMatchObject({
+      chargeNowConfirmed: confirmed,
+      prorationDate: 1_800_000_000,
+      currentPriceId: 'price_old'
+    })
+  })
+
   it('falls back to generic message when error.data.message is absent', async () => {
-    mockFetch.mockResolvedValue({
-      data: ref(null),
-      error: ref({
-        message: '[POST] "/api/stripe/checkout-session": 500 Internal Server Error'
-      })
+    mockFetch.mockRejectedValue({
+      message: '[POST] "/api/stripe/checkout-session": 500 Internal Server Error'
     })
 
     const { createCheckoutSession } = useStripe()
@@ -142,12 +166,10 @@ describe('useStripe', () => {
   })
 
   describe('changePlan outcomes', () => {
-    const answer = (data: object) =>
-      mockFetch.mockResolvedValue({ data: ref(data), error: ref(null) })
+    const answer = (data: object) => mockFetch.mockResolvedValue(data)
 
     afterEach(() => {
       vi.useRealTimers()
-      vi.unstubAllGlobals()
     })
 
     it('opens the invoice page when the payment is not finished', async () => {

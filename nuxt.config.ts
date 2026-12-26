@@ -1,9 +1,17 @@
 import pkg from './package.json'
 import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WORKOUT_ICONS } from './app/utils/activity-types'
 import { isLocalizedPublicPath, PREFIXED_LOCALES } from './shared/public-locale'
+import { mergeTranslationFallback } from './shared/i18n-fallback'
 import { activeNavIcon, getAppNavigation } from './app/utils/app-navigation'
+
+const I18N_ROOT_DIR = fileURLToPath(new URL('./app/i18n', import.meta.url))
+const VUE_CHARTJS_ENTRY = fileURLToPath(
+  new URL('./app/utils/vue-chartjs-entry.ts', import.meta.url)
+)
 
 const NAV_ICONS = getAppNavigation({ nutritionEnabled: true, isCoach: true }).flatMap(
   ({ icon, pages }) => [icon, activeNavIcon(icon), ...pages.map((page) => page.icon)]
@@ -159,9 +167,12 @@ export default defineNuxtConfig({
 
   icon: {
     clientBundle: {
-      // The menu and the sport tiles would otherwise stand empty until their figures arrive.
+      // Bundle statically referenced icons plus dynamic nav and sport icons; server-sent
+      // icon names (such as legacy notifications) still resolve from the local collections.
+      scan: true,
+      sizeLimitKb: 512,
       icons: [...new Set([...Object.values(WORKOUT_ICONS), ...NAV_ICONS])].map((name) =>
-        name.replace(/^i-(material-symbols|ph)-/, '$1:')
+        name.replace(/^i-(material-symbols|ph|simple-icons)-/, '$1:')
       )
     }
   },
@@ -187,8 +198,6 @@ export default defineNuxtConfig({
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }
       ],
       link: [
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
         { rel: 'manifest', href: '/manifest.json' }
@@ -283,9 +292,18 @@ export default defineNuxtConfig({
     logging: { compressedSizes: process.env.SOURCEMAP !== 'false' },
     routeRules: {
       '/stories': { redirect: { to: '/', statusCode: 301 } },
+      // The list of plans is part of the plan library since December 2026.
+      // Onboarding reminders already sent link here
+      '/settings/integrations': { redirect: '/settings/apps' },
+      '/plans': { redirect: { to: '/library/plans', statusCode: 301 } },
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
-      '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } }
+      '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
+      '/favicon.ico': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/manifest.json': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/apple-touch-icon.png': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/icon.png': { headers: { 'cache-control': 'public, max-age=86400' } },
+      '/api/_nuxt_icon/**': { headers: { 'cache-control': 'public, max-age=86400' } }
     },
     prerender: {
       crawlLinks: false,
@@ -359,7 +377,8 @@ export default defineNuxtConfig({
       type: 'authjs'
     },
     sessionRefresh: {
-      enablePeriodically: true,
+      // Milliseconds: `true` means every second. Navigation and window focus refresh it too.
+      enablePeriodically: 5 * 60 * 1000,
       enableOnWindowFocus: true
     }
   },
@@ -376,8 +395,6 @@ export default defineNuxtConfig({
     mcpReadEnabled: process.env.NUXT_MCP_READ_ENABLED !== 'false',
     mcpWriteEnabled: process.env.NUXT_MCP_WRITE_ENABLED !== 'false',
     mcpAsyncEnabled: process.env.NUXT_MCP_ASYNC_ENABLED !== 'false',
-    // SHA-256 of the upload and app signing certificates (Play Console, App signing), comma-separated
-    androidAppCertFingerprints: process.env.NUXT_ANDROID_APP_CERT_FINGERPRINTS || '',
     mcpDcrEnabled: process.env.NUXT_MCP_DCR_ENABLED !== 'false',
     mcpDcrOwnerUserId: process.env.NUXT_MCP_DCR_OWNER_USER_ID || '',
     mcpDcrOwnerEmail: process.env.NUXT_MCP_DCR_OWNER_EMAIL || '',
@@ -484,6 +501,63 @@ export default defineNuxtConfig({
   },
 
   vite: {
+    plugins: [
+      {
+        name: 'coach-lazy-chartjs',
+        // Before Vite's own resolver, which would find the package itself
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (source !== 'vue-chartjs' || !importer) return null
+          const cleanImporter = importer.split('?')[0] || ''
+          if (
+            cleanImporter === VUE_CHARTJS_ENTRY ||
+            cleanImporter.endsWith('/vue-chartjs-entry.ts')
+          ) {
+            return null
+          }
+          if (!cleanImporter.includes('/app/')) return null
+          return VUE_CHARTJS_ENTRY
+        }
+      },
+      {
+        name: 'coach-i18n-fallback',
+        load(id) {
+          const cleanId = id.split('?')[0] || ''
+          const match = /\/app\/locale-messages\/([a-z]{2})\.ts$/.exec(cleanId)
+          if (!match) return null
+          const locale = match[1]!
+          if (locale === 'en') return null
+
+          const enDir = join(I18N_ROOT_DIR, 'en')
+          const localeDir = join(I18N_ROOT_DIR, locale)
+          if (!existsSync(localeDir)) return null
+
+          const enFiles = readdirSync(enDir).filter((file) => file.endsWith('.json'))
+          const entries: Record<string, Record<string, unknown>> = {}
+
+          for (const file of enFiles) {
+            const enPath = join(enDir, file)
+            const localePath = join(localeDir, file)
+            this.addWatchFile(enPath)
+            const enJson = JSON.parse(readFileSync(enPath, 'utf8')) as Record<string, unknown>
+            let merged: Record<string, unknown>
+            if (existsSync(localePath)) {
+              this.addWatchFile(localePath)
+              const localeJson = JSON.parse(readFileSync(localePath, 'utf8')) as Record<
+                string,
+                unknown
+              >
+              merged = mergeTranslationFallback(enJson, localeJson)
+            } else {
+              merged = enJson
+            }
+            entries[`../i18n/${locale}/${file}`] = merged
+          }
+
+          return `export default ${JSON.stringify(entries)}`
+        }
+      }
+    ],
     server: {
       watch: {
         ignored: [

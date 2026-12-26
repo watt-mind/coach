@@ -6,10 +6,19 @@ import {
   isIntervalsEventId,
   normalizeIntervalsSportType
 } from './intervals'
-import { removeReplacedPlannedWorkoutsFromIntervals } from './intervals-sync'
+import {
+  removeReplacedPlannedWorkoutsFromIntervals,
+  intervalsPublishTarget
+} from './intervals-sync'
+import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
-import { buildStructurePublishFields } from './planned-workout-structure-sync'
+import { savePublishedEvent } from './canonical-planned-workout-write'
+import { requeuePendingPublication } from './planned-workout-manual-structure-edit'
+import {
+  buildPublishedEventFields,
+  buildStructurePublishFields
+} from './planned-workout-structure-sync'
 import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import {
@@ -20,6 +29,8 @@ import {
 } from './planned-workout-publish-guards'
 import type { SettingsStaleness } from '../../shared/workout-settings-staleness'
 
+const MAX_PUBLISH_ATTEMPTS = 3
+
 export type PublishPlannedWorkoutIntervalsCode =
   | 'not_found'
   | 'no_integration'
@@ -27,6 +38,7 @@ export type PublishPlannedWorkoutIntervalsCode =
   | 'generation_in_flight'
   | 'sync_conflict'
   | 'export_blocked'
+  | 'publish_in_progress'
   | 'publish_failed'
 
 export type PublishPlannedWorkoutToIntervalsSuccess = {
@@ -83,6 +95,10 @@ function buildIntervalsPayload(
   }
 }
 
+/**
+ * Returns false when the structure was edited meanwhile, so that Intervals.icu has an older one, or
+ * when an import found a conflict.
+ */
 async function markIntervalsPublishSuccess(
   workoutId: string,
   userId: string,
@@ -90,43 +106,101 @@ async function markIntervalsPublishSuccess(
   externalId: string,
   structuredWorkout: unknown,
   structureRevision: number | null | undefined,
-  created: boolean
-) {
+  created: boolean,
+  event: unknown
+): Promise<boolean> {
   const syncedAt = new Date()
   const publishFields = buildStructurePublishFields(structuredWorkout, syncedAt)
   const data = {
     externalId,
     syncStatus: 'SYNCED',
     lastSyncedAt: syncedAt,
-    ...publishFields
+    ...publishFields,
+    ...buildPublishedEventFields(event, syncedAt)
   }
 
-  if (typeof structureRevision === 'number') {
-    await prisma.plannedWorkout.updateMany({
-      where: { id: workoutId, userId, structureRevision },
-      data
+  // A new event and the record that Coach Watts created it are saved in one write.
+  if (created) {
+    await prisma.plannedWorkout.update({
+      where: { id: workoutId, userId },
+      data: { externalId, publishTargets: intervalsPublishTarget(workoutId, externalId) }
     })
+  }
+
+  let isLatest = true
+  if (typeof structureRevision === 'number') {
+    const mark = async () => {
+      const { count } = await prisma.plannedWorkout.updateMany({
+        where: { id: workoutId, userId, structureRevision, syncConflict: false },
+        data
+      })
+      return count > 0
+    }
+    isLatest =
+      (await mark()) || ((await savePublishedEvent(workoutId, event, syncedAt)) && (await mark()))
+    if (!isLatest) {
+      await prisma.plannedWorkout.updateMany({
+        where: { id: workoutId, userId, syncStatus: 'LOCAL_ONLY' },
+        data: { syncStatus: 'PENDING' }
+      })
+    }
   } else {
     await plannedWorkoutRepository.update(workoutId, userId, data)
   }
 
   if (!created) {
     await plannedWorkoutPublishRepository.markUpdated(workoutId, provider, externalId)
-    return
   }
-  await plannedWorkoutPublishRepository.upsert(workoutId, provider, {
-    externalId,
-    createdByCoachWatts: true,
-    status: 'SYNCED',
-    error: null,
-    lastSyncedAt: syncedAt
+  return isLatest
+}
+
+/** Publishes the workout again, because it was edited while an older structure was being sent. */
+async function publishNewerRevision(
+  userId: string,
+  workoutId: string,
+  action: PublishPlannedWorkoutToIntervalsSuccess['action'],
+  attempt: number
+): Promise<PublishPlannedWorkoutToIntervalsResult> {
+  const result: PublishPlannedWorkoutToIntervalsResult =
+    attempt < MAX_PUBLISH_ATTEMPTS
+      ? await publishSavedWorkout(userId, workoutId, attempt + 1)
+      : {
+          success: false,
+          code: 'publish_in_progress',
+          error: 'This workout was changed while it was being published. Try again in a moment.'
+        }
+  if (result.success) return { ...result, action }
+  if (attempt > 1) return result
+
+  const latest = await prisma.plannedWorkout.findUnique({
+    where: { id: workoutId },
+    select: { externalId: true, structureRevision: true, syncStatus: true }
   })
+  if (latest && latest.syncStatus !== 'SYNCED') {
+    await requeuePendingPublication(userId, workoutId, latest)
+  }
+  return result
 }
 
 /** Shared Intervals.icu publish/update path for HTTP routes and chat tools. */
 export async function publishPlannedWorkoutToIntervals(
   userId: string,
   workoutId: string
+): Promise<PublishPlannedWorkoutToIntervalsResult> {
+  try {
+    return await withPlannedWorkoutPublishLock(workoutId, () =>
+      publishSavedWorkout(userId, workoutId)
+    )
+  } catch (error) {
+    if (!(error instanceof PublishLockBusyError)) throw error
+    return { success: false, code: 'publish_in_progress', error: error.message }
+  }
+}
+
+async function publishSavedWorkout(
+  userId: string,
+  workoutId: string,
+  attempt = 1
 ): Promise<PublishPlannedWorkoutToIntervalsResult> {
   const precondition = await loadPlannedWorkoutPublishContext(userId, workoutId)
   if (!precondition.ok) {
@@ -190,32 +264,39 @@ export async function publishPlannedWorkoutToIntervals(
   try {
     let action: 'created' | 'updated' | 'recreated' = 'created'
     let message = 'Workout published to Intervals.icu.'
+    let isLatest: boolean
 
     if (isLocal) {
       const intervalsWorkout = await createIntervalsPlannedWorkout(integration, payload)
       createdEventId = String(intervalsWorkout.id)
-      await markIntervalsPublishSuccess(
+      isLatest = await markIntervalsPublishSuccess(
         workoutId,
         userId,
         provider,
         createdEventId,
         workout.structuredWorkout,
         workout.structureRevision,
-        true
+        true,
+        intervalsWorkout
       )
     } else {
       try {
-        await updateIntervalsPlannedWorkout(integration, existingExternalId!, payload)
+        const intervalsWorkout = await updateIntervalsPlannedWorkout(
+          integration,
+          existingExternalId!,
+          payload
+        )
         action = 'updated'
         message = 'Workout updated on Intervals.icu.'
-        await markIntervalsPublishSuccess(
+        isLatest = await markIntervalsPublishSuccess(
           workoutId,
           userId,
           provider,
           existingExternalId!,
           workout.structuredWorkout,
           workout.structureRevision,
-          false
+          false,
+          intervalsWorkout
         )
       } catch (updateError: any) {
         if (!isIntervalsNotFoundError(updateError)) throw updateError
@@ -224,17 +305,20 @@ export async function publishPlannedWorkoutToIntervals(
         createdEventId = String(intervalsWorkout.id)
         action = 'recreated'
         message = 'Workout recreated on Intervals.icu.'
-        await markIntervalsPublishSuccess(
+        isLatest = await markIntervalsPublishSuccess(
           workoutId,
           userId,
           provider,
           createdEventId,
           workout.structuredWorkout,
           workout.structureRevision,
-          true
+          true,
+          intervalsWorkout
         )
       }
     }
+
+    if (!isLatest) return await publishNewerRevision(userId, workoutId, action, attempt)
 
     message = appendPublishStalenessWarning(message, settingsStaleness)
 
@@ -287,6 +371,7 @@ export function throwPublishPlannedWorkoutHttpError(
     generation_in_flight: 409,
     sync_conflict: 409,
     export_blocked: 422,
+    publish_in_progress: 409,
     publish_failed: 500
   }
 

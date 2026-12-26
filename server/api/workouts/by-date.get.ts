@@ -64,26 +64,33 @@ export default defineEventHandler(async (event) => {
     const startOfDay = getStartOfLocalDateUTC(timezone, date)
     const endOfDay = getEndOfLocalDateUTC(timezone, date)
 
-    // Fetch workouts for that day that are not duplicates
+    // Fetch workouts for that day that are not duplicates with only the fields callers use.
     const workouts = await workoutRepository.getForUser(userId, {
       startDate: startOfDay,
       endDate: endOfDay,
-      orderBy: { date: 'asc' }
-      // Note: Repository getForUser returns standard fields.
-      // If we strictly need only selected fields for performance, we might need to enhance the repo.
-      // For now, fetching full objects is acceptable or we can add 'select' to repo options.
-      // But standardizing on 'include' is more common in this repo pattern.
-      // Let's assume standard object return is fine for now, or add select support later.
+      orderBy: { date: 'asc' },
+      select: {
+        id: true,
+        title: true,
+        date: true,
+        type: true,
+        durationSec: true,
+        distanceMeters: true,
+        plannedWorkoutId: true,
+        tss: true,
+        trainingLoad: true,
+        hrLoad: true,
+        trimp: true
+      }
     })
-    // Filter to match the specific select if needed, or just return the full object.
-    // The UI likely handles extra fields fine.
 
     return workouts
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error fetching workouts by date:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch workouts'
+      message: 'Failed to fetch workouts'
     })
   }
 })

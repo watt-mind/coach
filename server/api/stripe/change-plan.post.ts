@@ -1,5 +1,3 @@
-import type Stripe from 'stripe'
-import type { SubscriptionTier } from '@prisma/client'
 import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
@@ -7,32 +5,23 @@ import { stripe } from '../../utils/stripe'
 import { isLifetimeSubscriber, stripeBillingResetData } from '../../utils/lifetime-subscription'
 import { isUnknownToStripe, keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { assertNoActiveStoreSubscription } from '../../utils/provider-subscriptions'
-import { resolveSubscriptionTier } from '../../utils/subscription-tier'
+import { readProrationBehavior } from '../../utils/stripe-proration'
 import { assertPublishedStripePrice } from '../../utils/stripe-price-catalog'
 
 const changePlanSchema = z.object({
   priceId: z.string(),
-  // Client hint only — proration is decided from tier ranks below so same-tier
-  // interval switches cannot be mis-labeled as immediate-charge upgrades.
-  direction: z.enum(['upgrade', 'downgrade']).optional().default('upgrade')
+  // Client hint only: the proration is decided below, from the two prices.
+  direction: z.enum(['upgrade', 'downgrade']).optional().default('upgrade'),
+  // The athlete confirmed a text that says the change is charged now.
+  chargeNowConfirmed: z.boolean().optional().default(false),
+  // From `change-plan-preview`: the moment the confirmed amount was calculated for.
+  prorationDate: z.number().int().optional(),
+  // From there too: the price that amount was calculated from.
+  currentPriceId: z.string().optional()
 })
 
-const TIER_RANK: Record<SubscriptionTier, number> = {
-  FREE: 0,
-  SUPPORTER: 1,
-  PRO: 2
-}
-
-/**
- * True tier upgrades invoice the prorated difference immediately.
- * Same-tier interval switches and downgrades credit/debit the next invoice.
- */
-function prorationBehaviorForTiers(
-  currentTier: SubscriptionTier,
-  targetTier: SubscriptionTier
-): 'always_invoice' | 'create_prorations' {
-  return TIER_RANK[targetTier] > TIER_RANK[currentTier] ? 'always_invoice' : 'create_prorations'
-}
+/** How long a previewed amount stays valid. */
+const MAX_PREVIEW_AGE_S = 60 * 60
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -52,9 +41,10 @@ export default defineEventHandler(async (event) => {
 
   // Validate request body
   const body = await readBody(event)
-  const { priceId } = changePlanSchema.parse(body)
+  const { priceId, chargeNowConfirmed, prorationDate, currentPriceId } =
+    changePlanSchema.parse(body)
   const config = useRuntimeConfig()
-  assertPublishedStripePrice(priceId, config.public)
+  const targetPrice = assertPublishedStripePrice(priceId, config.public)
 
   // Get user with Stripe subscription ID
   const user = await prisma.user.findUnique({
@@ -132,15 +122,44 @@ export default defineEventHandler(async (event) => {
     return { status: 'renewal_required' }
   }
 
-  const currentTier = await resolveSubscriptionTier(subscriptionItem, config, stripe)
-  const targetItem = { price: { id: priceId } } as Stripe.SubscriptionItem
-  const targetTier = await resolveSubscriptionTier(targetItem, config, stripe)
-  const proration_behavior = prorationBehaviorForTiers(currentTier, targetTier)
+  const proration_behavior = await readProrationBehavior(stripe, subscription, targetPrice, config)
+  if (!proration_behavior) {
+    throw createError({
+      statusCode: 409,
+      message: 'This subscription cannot be changed here. Please contact support.'
+    })
+  }
+
+  // A page opened before a release can still show an older text about the charge.
+  if (proration_behavior === 'always_invoice' && !chargeNowConfirmed) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'This change is charged now, which the open page did not say. Nothing was charged and your plan is unchanged. Reload the page and confirm the change again.',
+      data: { code: 'CHARGE_NOT_CONFIRMED' }
+    })
+  }
+
+  // The athlete confirmed an exact amount. It no longer holds when the plan was renewed or
+  // changed meanwhile.
+  const confirmedDate = proration_behavior === 'always_invoice' ? prorationDate : undefined
+  const now = Math.floor(Date.now() / 1000)
+  if (
+    (currentPriceId !== undefined && currentPriceId !== subscriptionItem.price.id) ||
+    (confirmedDate !== undefined &&
+      (confirmedDate > now ||
+        confirmedDate <
+          Math.max(now - MAX_PREVIEW_AGE_S, subscriptionItem.current_period_start ?? 0)))
+  ) {
+    throw createError({
+      statusCode: 409,
+      message:
+        'The amount shown is out of date. Nothing was charged and your plan is unchanged. Confirm the change again to see the current amount.',
+      data: { code: 'AMOUNT_OUTDATED' }
+    })
+  }
 
   // 2. Update the subscription in Stripe
-  // Upgrades (higher tier): `always_invoice` charges the difference now.
-  // Downgrades and same-tier interval switches: `create_prorations` on next invoice.
-  //
   // `pending_if_incomplete` keeps the old price until the invoice is paid. `default_incomplete`
   // would apply the new price at once and leave the subscription past due. Stripe accepts only
   // some parameters together with it, so check its reference before adding one here.
@@ -152,6 +171,7 @@ export default defineEventHandler(async (event) => {
       }
     ],
     proration_behavior,
+    ...(confirmedDate !== undefined ? { proration_date: confirmedDate } : {}),
     payment_behavior: 'pending_if_incomplete',
     expand: ['latest_invoice']
   })

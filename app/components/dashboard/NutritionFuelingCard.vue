@@ -45,7 +45,8 @@
       </div>
     </div>
 
-    <div v-else class="space-y-5">
+    <!-- What to eat next, beside what the day has so far. -->
+    <div v-else class="grid gap-5 sm:grid-cols-2 sm:gap-8">
       <NutritionNextFueling :feed="feed" :loading="loadingFeed && !feed" compact @log="logFood">
         <template #actions>
           <UButton
@@ -60,7 +61,7 @@
         </template>
       </NutritionNextFueling>
 
-      <div class="space-y-4 border-t border-default pt-4">
+      <div class="space-y-4 border-t border-default pt-4 sm:border-t-0 sm:pt-0">
         <NutritionDayIntake
           :nutrition="nutrition"
           :settings="settings"
@@ -87,21 +88,21 @@
             }}
           </span>
         </button>
-      </div>
 
-      <div :class="{ 'md:hidden': hydrationInProfileCard }">
-        <DashboardHydrationQuickCard
-          :nutrition="nutrition"
-          :settings="settings"
-          :date="nutritionDate"
-          embedded
-          embedded-plain
-          add-only
-          :show-header="false"
-          :show-journal-button="false"
-          :title="t('nutrition_fueling_hydration')"
-          @refresh="emit('refresh')"
-        />
+        <div :class="{ 'md:hidden': hydrationInProfileCard }">
+          <DashboardHydrationQuickCard
+            :nutrition="nutrition"
+            :settings="settings"
+            :date="nutritionDate"
+            embedded
+            embedded-plain
+            add-only
+            :show-header="false"
+            :show-journal-button="false"
+            :title="t('nutrition_fueling_hydration')"
+            @refresh="emit('refresh')"
+          />
+        </div>
       </div>
     </div>
 

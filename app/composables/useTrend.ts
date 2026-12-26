@@ -6,7 +6,8 @@ export interface TrendResult {
   percent: number
   icon: string
   color: string
-  label: string
+  /** Which `trend_*` text of the common texts names it. */
+  label: 'better' | 'worse' | 'stable' | 'higher' | 'lower'
 }
 
 export function useTrend() {
@@ -40,31 +41,31 @@ export function useTrend() {
     // Determine styling based on type
     let icon = 'i-ph-minus-bold'
     let color = 'text-muted'
-    let label = 'Stable'
+    let label: TrendResult['label'] = 'stable'
 
     if (direction === 'up') {
       icon = 'i-ph-trend-up-bold'
       if (type === 'higher-is-better') {
         color = 'text-success'
-        label = 'Improving'
+        label = 'better'
       } else if (type === 'lower-is-better') {
         color = 'text-error'
-        label = 'Increasing' // Negative context
+        label = 'worse'
       } else {
         color = 'text-info'
-        label = 'Increasing'
+        label = 'higher'
       }
     } else if (direction === 'down') {
       icon = 'i-ph-trend-down-bold'
       if (type === 'higher-is-better') {
         color = 'text-error'
-        label = 'Declining'
+        label = 'worse'
       } else if (type === 'lower-is-better') {
         color = 'text-success'
-        label = 'Improving'
+        label = 'better'
       } else {
         color = 'text-info'
-        label = 'Decreasing'
+        label = 'lower'
       }
     }
 

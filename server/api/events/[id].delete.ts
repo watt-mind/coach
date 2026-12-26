@@ -2,6 +2,7 @@ import { getServerSession } from '../../utils/session'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { syncEventToIntervals } from '../../utils/intervals-sync'
 import { prisma } from '../../utils/db'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -22,12 +23,14 @@ export default defineEventHandler(async (event) => {
     }
 
     // 3. Delete locally
-    await eventRepository.delete(id, userId)
+    await keepGoalDeadlines(userId, { id }, () => eventRepository.delete(id, userId))
     return { success: true }
   } catch (error: any) {
-    if (error.message.includes('Not authorized')) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    if (error?.message?.includes('Not authorized')) {
       throw createError({ statusCode: 403, message: error.message })
     }
-    throw createError({ statusCode: 500, message: error.message })
+    console.error('Failed to delete event:', error)
+    throw createError({ statusCode: 500, message: 'Failed to delete event' })
   }
 })

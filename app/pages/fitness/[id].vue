@@ -3,7 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }" :title="navTitle">
         <template #leading>
-          <UDashboardSidebarCollapse />
+          <UiBackButton to="/fitness" history />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -34,7 +33,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   isEditModalOpen = true
@@ -50,7 +48,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               @click="
                 () => {
                   void chatAboutWellness()
@@ -66,9 +63,7 @@
     </template>
 
     <template #body>
-      <div v-if="loading" class="flex items-center justify-center py-24">
-        <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
-      </div>
+      <UiPageSkeleton v-if="loading" title />
 
       <div v-else-if="error" class="p-6 text-center">
         <div class="p-4 bg-error/5 rounded-xl">
@@ -81,7 +76,7 @@
 
       <div v-else-if="wellness" class="space-y-4 sm:space-y-6 pb-24">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <div class="flex items-center gap-2 text-xs font-medium text-muted mb-1">
             <UIcon name="i-ph-calendar-blank-bold" class="size-3" />
             {{ formatLongDate(wellness.date) }}
@@ -89,9 +84,6 @@
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('detail_report_title') }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            {{ t('detail_report_subtitle') }}
-          </p>
           <UiGarminCredit />
         </div>
 
@@ -115,7 +107,7 @@
         </section>
 
         <!-- 2. AI Analysis Section -->
-        <UCard :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+        <UCard>
           <template #header>
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -130,7 +122,6 @@
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                class="font-semibold text-xs"
                 :loading="analyzingWellness"
                 @click="
                   () => {
@@ -274,19 +265,15 @@
                 }}
               </p>
             </div>
-            <UButton
-              color="primary"
-              variant="solid"
-              class="font-semibold"
-              @click="analyzeWellness"
-              >{{ t('detail_analyze') }}</UButton
-            >
+            <UButton color="primary" variant="solid" @click="analyzeWellness">{{
+              t('detail_analyze')
+            }}</UButton>
           </div>
         </UCard>
 
         <!-- 3. Sleep & Subjective -->
         <div class="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2 lg:[&>:only-child]:col-span-2">
-          <UCard v-if="hasSleep" :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+          <UCard v-if="hasSleep">
             <template #header>
               <div class="flex items-center justify-between">
                 <h3 class="text-base font-semibold text-highlighted">
@@ -301,7 +288,7 @@
               <WellnessMetricRow
                 v-if="wellness.sleepHours"
                 :label="t('detail_duration')"
-                :value="`${wellness.sleepHours.toFixed(1)}h`"
+                :value="`${formatNumber(wellness.sleepHours, 1)} h`"
               />
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
@@ -312,7 +299,7 @@
             </div>
           </UCard>
 
-          <UCard v-if="hasSubjective" :ui="{ root: 'rounded-xl ', body: 'p-4 sm:p-6' }">
+          <UCard v-if="hasSubjective">
             <template #header>
               <h3 class="text-base font-semibold text-highlighted">
                 {{ t('detail_subjective_title') }}
@@ -374,22 +361,22 @@
             <WellnessMetricRow
               v-if="wellness.hrv"
               label="HRV (rMSSD)"
-              :value="`${Math.round(wellness.hrv)} ms`"
+              :value="`${formatNumber(wellness.hrv)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.hrvSdnn"
               label="HRV SDNN"
-              :value="`${Math.round(wellness.hrvSdnn)} ms`"
+              :value="`${formatNumber(wellness.hrvSdnn)} ms`"
             />
             <WellnessMetricRow
               v-if="wellness.spO2"
               :label="t('detail_spo2')"
-              :value="`${wellness.spO2.toFixed(1)}%`"
+              :value="`${formatNumber(wellness.spO2, 1)}%`"
             />
             <WellnessMetricRow
               v-if="wellness.respiration"
               :label="t('detail_respiration_rate')"
-              :value="`${wellness.respiration.toFixed(1)} br/min`"
+              :value="`${formatNumber(wellness.respiration, 1)} br/min`"
             />
             <WellnessMetricRow
               v-if="wellness.systolic && wellness.diastolic"
@@ -409,7 +396,7 @@
             <WellnessMetricRow
               v-if="wellness.bodyFat"
               :label="t('detail_body_fat')"
-              :value="`${wellness.bodyFat.toFixed(1)}%`"
+              :value="`${formatNumber(wellness.bodyFat, 1)}%`"
             />
             <WellnessMetricRow
               v-if="wellness.abdomen"
@@ -419,7 +406,7 @@
             <WellnessMetricRow
               v-if="wellness.vo2max"
               label="VO2 Max"
-              :value="`${wellness.vo2max.toFixed(1)}`"
+              :value="formatNumber(wellness.vo2max, 1)"
             />
             <WellnessMetricRow
               v-if="wellness.skinTemp"
@@ -441,7 +428,7 @@
         </section>
 
         <!-- 6. Raw Technical Data -->
-        <div class="space-y-4 px-1 sm:px-0">
+        <div class="space-y-4">
           <JsonViewer
             v-if="wellness.rawJson"
             :title="t('detail_raw_data')"
@@ -498,6 +485,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
@@ -611,29 +599,32 @@
   const summaryMetrics = computed(() => {
     const w = wellness.value
     if (!w) return []
-    return [
-      {
-        key: 'recoveryScore',
-        label: t.value('detail_recovery'),
-        value: w.recoveryScore,
-        unit: '%'
-      },
-      {
-        key: 'readiness',
-        label: t.value('detail_readiness'),
-        value: w.readiness,
-        unit: w.readiness > 10 ? '%' : ''
-      },
-      {
-        key: 'sleepHours',
-        label: t.value('detail_sleep'),
-        value: w.sleepHours?.toFixed(1),
-        unit: 'h'
-      },
-      { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
-    ]
-      .filter((metric) => w[metric.key])
-      .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+    return (
+      [
+        {
+          key: 'recoveryScore',
+          label: t.value('detail_recovery'),
+          value: w.recoveryScore,
+          unit: '%'
+        },
+        {
+          key: 'readiness',
+          label: t.value('detail_readiness'),
+          value: w.readiness != null ? formatReadiness(w.readiness, w) : null,
+          unit: ''
+        },
+        {
+          key: 'sleepHours',
+          label: t.value('detail_sleep'),
+          value: formatNumber(w.sleepHours, 1),
+          unit: 'h'
+        },
+        { key: 'hrv', label: 'HRV', value: w.hrv && Math.round(w.hrv), unit: 'ms' }
+      ]
+        // A readiness of 0 is a reading; the other metrics have none at 0.
+        .filter((metric) => (metric.key === 'readiness' ? metric.value != null : w[metric.key]))
+        .map((metric) => ({ ...metric, trend: getTrend(metric.key) }))
+    )
   })
 
   const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])
@@ -819,8 +810,10 @@
 
   // Neutral on purpose: a day's difference from the week is neither good nor bad.
   function getTrend(metric: string) {
-    const current = wellness.value?.[metric]
-    const average = wellness.value?.trends?.[metric]?.avg7
+    const trend = wellness.value?.trends?.[metric]
+    // The trend has readiness as a percentage, the record as it was stored.
+    const current = metric === 'readiness' ? trend?.value : wellness.value?.[metric]
+    const average = trend?.avg7
     if (current == null || !average) return null
 
     const percent = ((current - average) / average) * 100

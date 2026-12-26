@@ -39,6 +39,7 @@
     "cancel": "取消",
     "confirm_change": "确认更改",
     "description": "查看你的订阅计划变更",
+    "due_today": "今日应付：{amount}。",
     "keep_plan": "维持我目前的计划",
     "stripe_note": "Stripe 会自动计算你未使用时间对应的抵扣额，并用于抵扣后续账单。",
     "switch_to": "切换到 {name}？",
@@ -48,8 +49,9 @@
     "upgrade_warning": "现在将按比例收取当前计费周期剩余时间的差价，之后每次续订收取 {price}。",
     "warning": "你即将降级。变更处理完成后，部分功能（例如深度 AI 分析）将受到限制。",
     "interval_confirm": "确认更改",
+    "interval_credit_warning": "你将切换为{interval}计费，价格为 {price}。当前方案未使用时间对应的抵扣额将用于抵扣后续账单。",
     "interval_title": "确认更改计费方式",
-    "interval_warning": "你将切换为{interval}计费，价格为 {price}。按比例计算的差价将计入下一张账单，不会立即扣款。"
+    "interval_warning": "你将切换为{interval}计费，价格为 {price}。现在需支付新计费周期的费用，并扣除当前方案未使用时间对应的抵扣额。剩余的抵扣额将用于抵扣后续账单。"
   },
   "plan": {
     "free": {

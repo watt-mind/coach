@@ -1,3 +1,5 @@
+import { getStressScore, getStressScoreUnit, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { readWorkoutEnergy } from '../../shared/workout-energy'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
@@ -6,6 +8,7 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
+import { isRunningCadenceFamily, toCanonicalCadence } from '../../shared/cadence'
 
 const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
@@ -79,6 +82,10 @@ export function buildWorkoutReceivedActivityFingerprint(input: {
   ].join('|')
 }
 
+function getOldestEmailedWorkoutDate(now = new Date()) {
+  return new Date(now.getTime() - WORKOUT_RECEIVED_LOOKBACK_HOURS * 60 * 60 * 1000)
+}
+
 export function evaluateWorkoutReceivedEligibility(input: {
   durationSec: number
   workoutDate: Date
@@ -88,11 +95,7 @@ export function evaluateWorkoutReceivedEligibility(input: {
     return { eligible: false as const, reason: 'duration_below_10_minutes' as const }
   }
 
-  const now = input.now || new Date()
-  const oldestAllowedDate = new Date(
-    now.getTime() - WORKOUT_RECEIVED_LOOKBACK_HOURS * 60 * 60 * 1000
-  )
-  if (input.workoutDate < oldestAllowedDate) {
+  if (input.workoutDate < getOldestEmailedWorkoutDate(input.now)) {
     return { eligible: false as const, reason: 'workout_older_than_24_hours' as const }
   }
 
@@ -694,6 +697,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     select: {
       id: true,
       userId: true,
+      isDuplicate: true,
       title: true,
       date: true,
       type: true,
@@ -706,7 +710,8 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       maxHr: true,
       averageWatts: true,
       normalizedPower: true,
-      tss: true,
+      ...WORKOUT_LOAD_SELECT,
+      source: true,
       kilojoules: true,
       calories: true,
       overallScore: true,
@@ -719,6 +724,15 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   if (!workoutRecord) {
     logWorkoutInsightSkip({ ...logContext, reason: 'workout_not_found' })
     return { queued: false, reason: 'workout_not_found' }
+  }
+
+  if (workoutRecord.isDuplicate) {
+    logWorkoutInsightSkip({
+      ...logContext,
+      userId: workoutRecord.userId,
+      reason: 'duplicate_workout'
+    })
+    return { queued: false, reason: 'duplicate_workout' }
   }
 
   const streamMap = await workoutStreamRepository.findManyByWorkoutIds([workoutRecord.id], {
@@ -757,7 +771,10 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     return { queued: false, reason: 'user_not_found' }
   }
 
-  if (pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
+  // Without stored preferences nobody has seen this email's setting, so it stays off until then
+  const neverSetPreferences = !pref && triggerType === 'on-analysis-ready'
+
+  if (neverSetPreferences || pref?.globalUnsubscribe || pref?.workoutAnalysis === false) {
     logWorkoutInsightSkip({
       ...logContext,
       userId: workout.userId,
@@ -820,7 +837,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       },
       select: {
         date: true,
-        tss: true
+        ...WORKOUT_LOAD_SELECT
       }
     }),
     sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
@@ -843,21 +860,26 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       : undefined
 
   const sportCategory = inferSportCategory(workout.type)
-  const tss28d = windowWorkouts.reduce((sum, entry) => sum + (entry.tss || 0), 0)
+  // The emails label this value TSS, so a TRIMP-only load is left out.
+  const emailTss =
+    getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined
+  const tss28d = windowWorkouts.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const start7d = getStartOfDaysAgoUTC(timezone, 6, workout.date)
   const tss7d = windowWorkouts.reduce((sum, entry) => {
-    return entry.date >= start7d ? sum + (entry.tss || 0) : sum
+    return entry.date >= start7d ? sum + getStressScore(entry) : sum
   }, 0)
   const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
   const { loadContextLabel, loadContextBody, loadDeltaPct } = buildLoadContext(
     tss7d > 0 ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
+  const averageCadence =
+    toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type)) || undefined
   const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
     buildQuickTake({
       sportCategory,
-      tss: workout.tss || undefined,
-      averageCadence: workout.averageCadence || undefined,
+      tss: emailTss,
+      averageCadence,
       averageHr: workout.averageHr || undefined,
       averageWatts: workout.averageWatts || undefined,
       maxHr: workout.maxHr || undefined,
@@ -867,7 +889,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     })
   const { sportLensLabel, sportLensBody } = buildSportLens({
     sportCategory,
-    averageCadence: workout.averageCadence || undefined,
+    averageCadence,
     averageHr: workout.averageHr || undefined,
     averageWatts: workout.averageWatts || undefined,
     sportFtp: sportSettings?.ftp || undefined,
@@ -905,7 +927,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       workoutTitle: workout.title || 'Workout',
       firstName,
       distanceLabel,
-      tss: workout.tss || undefined,
+      tss: emailTss,
       loadDeltaPct,
       workoutsLast7Days,
       recentVariantIds
@@ -921,14 +943,14 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     distanceValue: distanceDisplay?.value,
     distanceUnitLabel: distanceDisplay?.unitLabel,
     elevationGain: workout.elevationGain || undefined,
-    averageCadence: workout.averageCadence || undefined,
+    averageCadence,
     averageHr: workout.averageHr || undefined,
     maxHr: workout.maxHr || undefined,
     averageWatts: workout.averageWatts || undefined,
     normalizedPower: workout.normalizedPower || undefined,
-    tss: workout.tss || undefined,
-    kilojoules: workout.kilojoules || undefined,
-    calories: workout.calories || undefined,
+    tss: emailTss,
+    kilojoules: readWorkoutEnergy(workout).kilojoules || undefined,
+    calories: readWorkoutEnergy(workout).calories || undefined,
     tss7d: tss7d > 0 ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d,
     loadContextLabel,
@@ -1037,6 +1059,17 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     })
 
     return { queued: true, templateKey: 'WorkoutReceived' }
+  }
+
+  // Analysing the backlog must not use up the cooldown that a current workout needs
+  if (workout.date < getOldestEmailedWorkoutDate()) {
+    logWorkoutInsightSkip({
+      ...logContext,
+      userId: workout.userId,
+      workoutDate: workout.date.toISOString(),
+      reason: 'workout_older_than_24_hours'
+    })
+    return { queued: false, reason: 'workout_older_than_24_hours' }
   }
 
   if (!user.aiAutoAnalyzeWorkouts) {

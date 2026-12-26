@@ -3,12 +3,13 @@ import { sportProfileTypes } from '../../shared/ski-types'
 import { prisma } from './db'
 import { formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
-import { deduplicationService } from './services/deduplicationService'
+import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
 
 type WorkoutForPlannedLink = Pick<
   Workout,
   'id' | 'userId' | 'date' | 'type' | 'durationSec' | 'plannedWorkoutId' | 'autoLinkDisabledAt'
->
+> &
+  Partial<Pick<Workout, 'isDuplicate'>>
 
 type PlannedWorkoutMatch = Pick<
   PlannedWorkout,
@@ -25,6 +26,11 @@ export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (workoutType.includes('run') && planType.includes('run')) return true
   return false
 }
+
+/** Only the athlete completes a session they skipped, by linking an activity to it by hand. */
+const NOT_SKIPPED = {
+  completionStatus: { not: 'SKIPPED' }
+} satisfies Prisma.PlannedWorkoutWhereInput
 
 const COPY_SEARCH_WINDOW_MS = 24 * 60 * 60 * 1000
 
@@ -92,7 +98,22 @@ export async function allowAutoLinkForCopies(
   })
 }
 
-async function publishLinkEvents(userId: string, workoutId: string, plannedWorkoutId: string) {
+/** An adherence analysis compares with one plan: it goes when the activity gets another. */
+async function discardOtherAdherence(
+  db: Prisma.TransactionClient,
+  workoutId: string,
+  plannedWorkoutId: string
+) {
+  await db.planAdherence.deleteMany({
+    where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+  })
+}
+
+export async function publishLinkEvents(
+  userId: string,
+  workoutId: string,
+  plannedWorkoutId: string
+) {
   await Promise.all([
     publishActivityEvent(userId, {
       scope: 'calendar',
@@ -124,7 +145,8 @@ export async function findMatchingPlannedWorkoutForWorkout(
     where: {
       userId: workout.userId,
       date: plannedDate,
-      completed: false
+      completed: false,
+      ...NOT_SKIPPED
     },
     select: {
       id: true,
@@ -198,6 +220,10 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
   if (workout.plannedWorkoutId) {
     return { linked: false, reason: 'already_linked' as const }
   }
+  // The visible copy completes the plan of an activity.
+  if (workout.isDuplicate) {
+    return { linked: false, reason: 'duplicate' as const }
+  }
 
   const plannedWorkout = await findMatchingPlannedWorkoutForWorkout(workout)
   if (!plannedWorkout) {
@@ -212,12 +238,18 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       },
       select: {
         plannedWorkoutId: true,
-        autoLinkDisabledAt: true
+        autoLinkDisabledAt: true,
+        isDuplicate: true
       }
     })
 
-    // The athlete may have unlinked the activity since it was read.
-    if (!currentWorkout || currentWorkout.plannedWorkoutId || currentWorkout.autoLinkDisabledAt) {
+    // The activity may have been unlinked or hidden as a duplicate since it was read.
+    if (
+      !currentWorkout ||
+      currentWorkout.plannedWorkoutId ||
+      currentWorkout.autoLinkDisabledAt ||
+      currentWorkout.isDuplicate
+    ) {
       return false
     }
 
@@ -225,7 +257,8 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       where: {
         id: plannedWorkout.id,
         userId: workout.userId,
-        completed: false
+        completed: false,
+        ...NOT_SKIPPED
       },
       data: {
         completed: true,
@@ -242,7 +275,8 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
         id: workout.id,
         userId: workout.userId,
         plannedWorkoutId: null,
-        autoLinkDisabledAt: null
+        autoLinkDisabledAt: null,
+        isDuplicate: false
       },
       data: {
         plannedWorkoutId: plannedWorkout.id
@@ -254,6 +288,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
         `Failed to link workout ${workout.id} to planned workout ${plannedWorkout.id}`
       )
     }
+    await discardOtherAdherence(tx, workout.id, plannedWorkout.id)
 
     return true
   })
@@ -269,35 +304,96 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
 
 /**
  * Links an activity to the plan its provider reports it as paired with, unless the athlete
- * unlinked the activity or a copy of it. Call it after the activity is saved.
+ * unlinked the activity or a copy of it, or skipped the plan: Intervals.icu also pairs by itself, by
+ * day and sport, and does not say which pairs the athlete chose. The pair of a hidden duplicate goes
+ * to the visible copy if that has no plan yet. Call it after the activity is saved.
  */
 export async function linkWorkoutToPairedPlannedWorkout(
   userId: string,
   workoutId: string,
   plannedWorkoutId: string
 ) {
-  const linked = await prisma.$transaction(async (tx) => {
-    if (await hasUnlinkedCopy(tx, userId, workoutId)) return false
+  const linkedId = await prisma.$transaction(async (tx) => {
+    if (await hasUnlinkedCopy(tx, userId, workoutId)) return null
+
+    const plan = await tx.plannedWorkout.findUnique({
+      where: { id: plannedWorkoutId },
+      select: { completionStatus: true }
+    })
+    if (!plan || plan.completionStatus === 'SKIPPED') return null
+
+    const current = await tx.workout.findFirst({
+      where: { id: workoutId, userId },
+      select: { plannedWorkoutId: true, isDuplicate: true }
+    })
+    const targetId = current?.isDuplicate ? await findStoredPrimary(tx, workoutId) : workoutId
+    if (!targetId) return null
 
     const workoutUpdate = await tx.workout.updateMany({
-      where: { id: workoutId, userId, autoLinkDisabledAt: null },
+      where: {
+        id: targetId,
+        userId,
+        autoLinkDisabledAt: null,
+        isDuplicate: false,
+        ...(current?.isDuplicate ? { plannedWorkoutId: null } : {})
+      },
       data: { plannedWorkoutId }
     })
-    if (workoutUpdate.count !== 1) return false
+    if (workoutUpdate.count !== 1) return null
+    await discardOtherAdherence(tx, targetId, plannedWorkoutId)
 
-    await tx.plannedWorkout.update({
-      where: { id: plannedWorkoutId },
-      data: { completed: true, completionStatus: 'COMPLETED' }
-    })
-    return true
+    await completeLinkedPlan(tx, plannedWorkoutId)
+    if (!current?.isDuplicate && current?.plannedWorkoutId !== plannedWorkoutId) {
+      await resetPlanWithoutActivities(tx, current?.plannedWorkoutId)
+    }
+    return targetId
   })
 
-  if (linked) await publishLinkEvents(userId, workoutId, plannedWorkoutId)
+  if (linkedId) await publishLinkEvents(userId, linkedId, plannedWorkoutId)
 }
 
 /**
- * After an activity is deleted, puts its planned workout back to pending unless another
- * activity still completes it. Call it in the transaction that deletes the activity, after the delete.
+ * Links an activity by hand and completes its planned workout. The one it was linked to before is
+ * planned again when no other activity completes it. Call it in a serializable transaction, with
+ * the activity as that transaction read it, so that overlapping links cannot miss each other.
+ */
+export async function linkWorkoutToPlannedWorkout(
+  tx: Prisma.TransactionClient,
+  workout: Pick<Workout, 'id' | 'userId' | 'duplicateOf' | 'plannedWorkoutId'>,
+  plannedWorkoutId: string
+) {
+  const updatedWorkout = await tx.workout.update({
+    where: { id: workout.id },
+    data: { plannedWorkoutId, autoLinkDisabledAt: null }
+  })
+  await allowAutoLinkForCopies(tx, workout.userId, workout)
+  await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
+  const plannedWorkout = await tx.plannedWorkout.update({
+    where: { id: plannedWorkoutId },
+    data: { completed: true, completionStatus: 'COMPLETED' }
+  })
+  if (workout.plannedWorkoutId !== plannedWorkoutId) {
+    await resetPlanWithoutActivities(tx, workout.plannedWorkoutId)
+  }
+  return { workout: updatedWorkout, plannedWorkout }
+}
+
+/** Completes the plan of an activity that duplicate handling linked or made visible again. */
+export async function completeLinkedPlan(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutId: string | null | undefined
+) {
+  if (!plannedWorkoutId) return
+  await tx.plannedWorkout.updateMany({
+    where: { id: plannedWorkoutId, ...NOT_SKIPPED },
+    data: { completed: true, completionStatus: 'COMPLETED' }
+  })
+}
+
+/**
+ * After an activity is deleted or linked elsewhere, puts its planned workout back to pending unless
+ * another activity still completes it or the athlete skipped it. Call it in the transaction that changes the activity, after
+ * the change.
  */
 export async function resetPlanWithoutActivities(
   tx: Prisma.TransactionClient,
@@ -306,7 +402,10 @@ export async function resetPlanWithoutActivities(
   if (!plannedWorkoutId) return
 
   // Two activities of one plan can be deleted at once: the count below must see the other.
-  await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  const plans = await tx.$queryRaw<
+    { completionStatus: string | null }[]
+  >`SELECT "completionStatus" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  if (plans?.[0]?.completionStatus === 'SKIPPED') return
   const otherLinkedWorkouts = await tx.workout.count({
     // Merged-away duplicates keep their link but must not count as completions.
     where: { plannedWorkoutId, isDuplicate: false }

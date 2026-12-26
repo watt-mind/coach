@@ -95,7 +95,7 @@
                 :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'roster'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'roster'
@@ -109,7 +109,7 @@
                 :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'library'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'library'
@@ -123,7 +123,7 @@
                 :color="leftRailTab === 'plans' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'plans' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'plans'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'plans'
@@ -242,7 +242,8 @@
                   icon="i-ph-caret-left-bold"
                   color="neutral"
                   variant="outline"
-                  class="size-11 min-h-11 min-w-11 shrink-0"
+                  size="sm"
+                  class="shrink-0"
                   :aria-label="tr('calendar_previous', 'Previous')"
                   @click="
                     () => {
@@ -254,7 +255,8 @@
                   icon="i-ph-caret-right-bold"
                   color="neutral"
                   variant="outline"
-                  class="size-11 min-h-11 min-w-11 shrink-0"
+                  size="sm"
+                  class="shrink-0"
                   :aria-label="tr('calendar_next', 'Next')"
                   @click="
                     () => {
@@ -402,6 +404,7 @@
                 :athlete-options="comparisonAthletePickerOptions"
                 :selected-athlete-id="secondaryAthleteId"
                 :placeholder="t('calendar_choose_compare_athlete')"
+                :show-date-label="!isNavigationSynced"
                 :view-mode="viewMode"
                 :current-date="panelDates.secondary"
                 :data="panelState.secondary.data"
@@ -509,7 +512,7 @@
         :show-completion-actions="false"
         :show-structure-actions="false"
         :show-save-to-library="false"
-        @completed="refreshAffectedPanel(selectedPlannedWorkoutAthleteId)"
+        @completed="refreshPanelOfPlannedWorkout"
         @deleted="handlePlannedWorkoutDeleted"
       />
 
@@ -523,7 +526,7 @@
             <div>
               <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
               <div class="text-xs text-muted">
-                {{ selectedWorkout.type || t('preview_workout_fallback') }} •
+                {{ activityTypeLabel(selectedWorkout.type) || t('preview_workout_fallback') }} •
                 {{ formatDay(selectedWorkout.date, { year: 'numeric' }) }}
               </div>
             </div>
@@ -537,9 +540,11 @@
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
-                <div class="text-xs font-medium text-muted">TSS</div>
+                <div class="text-xs font-medium text-muted">
+                  {{ getStressScoreUnit(selectedWorkout) }}
+                </div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ Math.round(selectedWorkout.tss || 0) }}
+                  {{ Math.round(getStressScore(selectedWorkout)) }}
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
@@ -547,13 +552,13 @@
                   {{ t('preview_avg_hr') }}
                 </div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.averageHr || '--' }}
+                  {{ selectedWorkout.averageHr || '–' }}
                 </div>
               </div>
               <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.ctl ?? '--' }} / {{ selectedWorkout.atl ?? '--' }}
+                  {{ selectedWorkout.ctl ?? '–' }} / {{ selectedWorkout.atl ?? '–' }}
                 </div>
               </div>
             </div>
@@ -582,7 +587,7 @@
                 :color="leftRailTab === 'roster' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'roster' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'roster'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'roster'
@@ -596,7 +601,7 @@
                 :color="leftRailTab === 'library' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'library' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'library'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'library'
@@ -610,7 +615,7 @@
                 :color="leftRailTab === 'plans' ? 'primary' : 'neutral'"
                 :variant="leftRailTab === 'plans' ? 'soft' : 'ghost'"
                 :aria-pressed="leftRailTab === 'plans'"
-                class="flex-1 rounded-xl"
+                class="flex-1"
                 @click="
                   () => {
                     leftRailTab = 'plans'
@@ -701,6 +706,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { CalendarDate, getLocalTimeZone } from '@internationalized/date'
   import { useMediaQuery } from '@vueuse/core'
@@ -710,6 +716,7 @@
   import { useCoachCalendar } from '~/composables/useCoachCalendar'
 
   const { serverError } = useServerMessage()
+  const { activityTypeLabel } = useEnumLabel()
 
   definePageMeta({
     middleware: 'auth'
@@ -1227,24 +1234,39 @@
     }
   }
 
+  let latestActivityRequest = 0
+  // A slow change can finish after a workout of another athlete was opened
+  const plannedWorkoutAthletes = new Map<string, string>()
+
+  function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
+    return refreshAffectedPanel(plannedWorkoutAthletes.get(plannedWorkoutId) ?? null)
+  }
+
   async function onActivityClick(athleteId: string, activity: any) {
+    const request = ++latestActivityRequest
     try {
       if (activity.source === 'planned') {
-        selectedPlannedWorkoutAthleteId.value = athleteId
-        selectedPlannedWorkout.value = await $fetch<any, string & {}>(
+        const plannedWorkout = await $fetch<any, string & {}>(
           `/api/coaching/athletes/${athleteId}/planned-workouts/${activity.id}`
         )
+        if (request !== latestActivityRequest) return
+        plannedWorkoutAthletes.set(plannedWorkout.id, athleteId)
+        selectedPlannedWorkoutAthleteId.value = athleteId
+        selectedPlannedWorkout.value = plannedWorkout
         showPlannedWorkoutModal.value = true
         return
       }
 
       if (activity.source === 'completed') {
-        selectedWorkout.value = await $fetch<any, string & {}>(
+        const workout = await $fetch<any, string & {}>(
           `/api/coaching/athletes/${athleteId}/workouts/${activity.id}`
         )
+        if (request !== latestActivityRequest) return
+        selectedWorkout.value = workout
         showWorkoutPreviewModal.value = true
       }
     } catch (error: any) {
+      if (request !== latestActivityRequest) return
       console.error('Failed to load calendar activity:', error)
       toast.add({
         title: tr('calendar_failed_load_activity', 'Failed to load activity'),
@@ -1259,9 +1281,11 @@
     }
   }
 
-  function handlePlannedWorkoutDeleted() {
-    showPlannedWorkoutModal.value = false
-    void refreshAffectedPanel(selectedPlannedWorkoutAthleteId.value)
+  function handlePlannedWorkoutDeleted(plannedWorkoutId: string) {
+    if (selectedPlannedWorkout.value?.id === plannedWorkoutId) {
+      showPlannedWorkoutModal.value = false
+    }
+    void refreshPanelOfPlannedWorkout(plannedWorkoutId)
   }
 
   function toggleDrawer() {
@@ -1348,7 +1372,7 @@
   })
 
   function formatDuration(seconds: number) {
-    if (!seconds) return '--'
+    if (!seconds) return '–'
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
     if (!hours) return `${minutes}m`

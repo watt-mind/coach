@@ -1,3 +1,10 @@
+// The outline of a field is what shows where to type or choose, so it is stronger than a card's edge.
+const field = {
+  variants: {
+    variant: { outline: 'ring-(--ui-border-control)', subtle: 'ring-(--ui-border-control)' }
+  }
+}
+
 export default defineAppConfig({
   ui: {
     colors: {
@@ -234,7 +241,7 @@ export default defineAppConfig({
           color: 'primary' as const,
           variant: 'solid' as const,
           class:
-            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800'
+            'dark:bg-green-700 dark:text-white dark:hover:bg-green-800 dark:active:bg-green-800 dark:disabled:bg-green-700 dark:aria-disabled:bg-green-700'
         }
       ]
     },
@@ -263,18 +270,30 @@ export default defineAppConfig({
       }
     },
     // Fields fill their form field; main.css has the rule.
+    input: field,
+    textarea: field,
+    select: field,
+    selectMenu: field,
+    inputMenu: field,
+    inputNumber: field,
+    inputTags: field,
+    inputDate: field,
+    inputTime: field,
+    pinInput: field,
+    checkbox: { slots: { base: 'ring-(--ui-border-control)' } },
+    radioGroup: { slots: { base: 'ring-(--ui-border-control)' } },
     formField: { slots: { container: 'field-control' } },
     modal: {
       slots: {
         overlay: 'backdrop-blur-sm',
         content: 'rounded-xl shadow-xl ring-1 ring-default',
         // Leaves room for the close button; never squeezed by a long body.
-        header: 'shrink-0 pe-14',
+        header: 'shrink-0 pe-14 sm:pe-14',
         footer: 'justify-end gap-2'
       }
     },
     slideover: {
-      slots: { header: 'shrink-0 pe-14', footer: 'justify-end gap-2' }
+      slots: { header: 'shrink-0 pe-14 sm:pe-14', footer: 'justify-end gap-2' }
     },
     dashboardNavbar: {
       slots: {

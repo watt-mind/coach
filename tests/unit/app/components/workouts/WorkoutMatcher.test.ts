@@ -40,7 +40,9 @@ it('links a workout with keyboard-focusable choices (CW-1224)', async () => {
     }
   })
 
-  const [completed, planned, link] = wrapper.findAll('[role="button"], button')
+  const buttons = wrapper.findAll('[role="button"], button')
+  const [completed, planned] = buttons
+  const link = buttons.at(-1)
   for (const choice of [completed!, planned!]) {
     expect(choice.attributes('aria-pressed')).toBe('false')
     await choice.trigger('keydown', { key: 'Enter' })

@@ -1,7 +1,7 @@
 <template>
-  <div class="bg-default rounded-lg p-6">
+  <div class="rounded-xl border border-default bg-default p-4 sm:p-5">
     <div class="mb-6">
-      <div class="flex items-center justify-between mb-4">
+      <div class="mb-4 flex flex-col items-start gap-3 lg:flex-row lg:justify-between">
         <div>
           <h2 class="text-lg font-semibold text-highlighted">
             {{ t('task_graph_title') }}
@@ -9,44 +9,20 @@
           <p class="text-sm text-toned mt-1">
             {{ t('task_graph_subtitle') }}
           </p>
+          <p class="text-xs text-muted mt-1">{{ t('task_graph_hint') }}</p>
         </div>
 
-        <div class="flex items-center gap-3">
-          <p class="text-xs text-toned">{{ t('task_graph_hint') }}</p>
-          <button
-            :disabled="isRunning"
-            class="px-4 py-2 bg-primary hover:bg-primary/90 disabled:bg-accented text-inverted font-semibold rounded-lg transition-colors flex items-center gap-2"
-            @click="
-              () => {
-                void syncAllCategories()
-              }
-            "
-          >
-            <svg
-              v-if="isRunning"
-              class="animate-spin h-5 w-5"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              />
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              />
-            </svg>
-            <span v-if="isRunning">{{ t('task_graph_running_dots') }}</span>
-            <span v-else>{{ t('task_graph_run_all') }}</span>
-          </button>
-        </div>
+        <UButton
+          class="shrink-0"
+          :loading="isRunning"
+          @click="
+            () => {
+              void syncAllCategories()
+            }
+          "
+        >
+          {{ isRunning ? t('task_graph_running_dots') : t('task_graph_run_all') }}
+        </UButton>
       </div>
 
       <!-- Overall Progress Bar -->
@@ -91,16 +67,16 @@
         class="overflow-hidden py-3 first:pt-0 last:pb-0"
       >
         <div class="bg-muted px-4 py-3 border-b border-default">
-          <div class="flex items-center justify-between">
-            <div>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
               <h3 class="text-base font-semibold text-highlighted">
-                {{ category.icon }} {{ t(`task_graph_cat_${category.id}`) }}
+                {{ t(`task_graph_cat_${category.id}`) }}
               </h3>
               <p class="text-xs text-toned mt-0.5">
                 {{ t(`task_graph_cat_${category.id}_desc`) }}
               </p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-2">
               <span class="text-xs text-muted">
                 {{ getCategoryProgress(category.id) }}
               </span>
@@ -391,37 +367,15 @@
     >
   >({})
 
-  // Categories configuration
   const categories = [
-    {
-      id: 'ingestion',
-      icon: '📥'
-    },
-    {
-      id: 'cleanup',
-      icon: '🧹'
-    },
-    {
-      id: 'analysis',
-      icon: '🤖'
-    },
-    {
-      id: 'profile',
-      icon: '👤'
-    },
-    {
-      id: 'reports',
-      icon: '📊'
-    },
-    {
-      id: 'planning',
-      icon: '📅'
-    },
-    {
-      id: 'insights',
-      icon: '💡'
-    }
-  ]
+    'ingestion',
+    'cleanup',
+    'analysis',
+    'profile',
+    'reports',
+    'planning',
+    'insights'
+  ].map((id) => ({ id }))
 
   const currentPhaseLabel = computed(() => {
     if (!isRunning.value) return ''

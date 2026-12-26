@@ -387,9 +387,9 @@
             <span class="text-xs font-medium text-muted">{{
               t('basic_login_methods_athlete_id')
             }}</span>
-            <div class="flex items-center gap-2">
+            <div class="flex max-w-full items-center gap-2">
               <code
-                class="min-w-0 break-all rounded bg-muted px-2 py-1 font-mono text-xs text-muted"
+                class="min-w-0 truncate rounded bg-muted px-2 py-1 font-mono text-xs text-muted"
                 >{{ modelValue.id }}</code
               >
               <UButton
@@ -413,11 +413,11 @@
         <div
           v-for="method in loginMethods"
           :key="method.id"
-          class="flex items-center justify-between py-3 first:pt-0 last:pb-0"
+          class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
         >
-          <div class="flex items-center gap-4">
+          <div class="flex min-w-0 flex-1 basis-56 items-center gap-4">
             <div
-              class="w-10 h-10 rounded-lg flex items-center justify-center bg-default ring-1 ring-default overflow-hidden"
+              class="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center bg-default ring-1 ring-default overflow-hidden"
             >
               <img
                 v-if="method.id === 'intervals'"
@@ -427,7 +427,7 @@
               />
               <UIcon v-else :name="method.icon" class="w-6 h-6" :class="method.iconClass" />
             </div>
-            <div>
+            <div class="min-w-0">
               <p class="font-semibold text-highlighted">{{ method.name }}</p>
               <div v-if="method.isConnected" class="flex flex-col">
                 <p class="text-xs text-success font-medium">
@@ -444,7 +444,7 @@
               <p v-else-if="method.needsReconnect" class="text-xs text-warning font-medium">
                 {{ t('basic_login_methods_reconnect') }}
               </p>
-              <p v-else-if="method.isIntegrated" class="text-xs text-warning font-medium">
+              <p v-else-if="method.isIntegrated" class="text-xs text-muted">
                 {{ t('basic_login_methods_linked') }}
               </p>
               <p v-else class="text-xs text-muted">
@@ -453,12 +453,13 @@
             </div>
           </div>
 
-          <div class="flex flex-col items-end gap-2">
+          <div class="ml-auto flex shrink-0">
             <UButton
               v-if="!method.isConnected"
               color="neutral"
               variant="outline"
               size="sm"
+              class="whitespace-nowrap"
               @click="
                 () => {
                   void linkAccount(method.id)
@@ -530,9 +531,9 @@
               >
                 <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
-                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
+                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }} W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
-                  >{{ sport.lthr }}bpm</span
+                  >{{ sport.lthr }} bpm</span
                 >
               </div>
             </div>
@@ -575,6 +576,7 @@
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
   import { uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { currentDateLocale } from '~/utils/date-locale'
 
   const { t } = useTranslate('profile')
   const tr = (key: string, fallback: string, params?: Record<string, any>) =>
@@ -638,7 +640,37 @@
     return formProfile
   }
 
-  const localProfile = ref(toFormProfile(props.modelValue))
+  const BASIC_PROFILE_FIELDS = [
+    'name',
+    'sex',
+    'dob',
+    'weight',
+    'weightUnits',
+    'height',
+    'heightUnits',
+    'uiLanguage',
+    'language',
+    'timezone',
+    'distanceUnits',
+    'temperatureUnits',
+    'defaultWorkoutStartTime',
+    'city',
+    'state',
+    'country',
+    'visibility',
+    'teamVisibility'
+  ] as const
+
+  // What the form showed when it was loaded: only fields changed since then are saved,
+  // so that a form left open cannot undo a later change.
+  let baseline: Record<string, unknown> = {}
+  function loadFormProfile(profile: any) {
+    const formProfile = toFormProfile(profile)
+    baseline = pickBasicProfilePayload(formProfile)
+    return formProfile
+  }
+
+  const localProfile = ref(loadFormProfile(props.modelValue))
 
   const { public: publicConfig } = useRuntimeConfig()
   const intervalsOauthEnabled = publicConfig.intervalsOauthEnabled !== false
@@ -790,6 +822,8 @@
         return
       }
       lastConversion = { from: weight, to: converted }
+      // Showing an untouched weight in another unit is not an edit
+      if (weight === baseline.weight) baseline.weight = converted
       localProfile.value.weight = converted
     }
   )
@@ -810,10 +844,10 @@
     if (!effectiveWeight) return tr('basic_not_set', 'Not set')
 
     if (localProfile.value.weightUnits === 'Pounds') {
-      return `${(effectiveWeight / LBS_TO_KG).toFixed(1)} lbs`
+      return `${formatNumber(effectiveWeight / LBS_TO_KG, 1)} lbs`
     }
 
-    return `${effectiveWeight.toFixed(1)} kg`
+    return `${formatNumber(effectiveWeight, 1)} kg`
   })
 
   const effectiveWeightSummary = computed(() => {
@@ -831,7 +865,7 @@
   watch(
     () => props.modelValue,
     (newVal) => {
-      localProfile.value = toFormProfile(newVal)
+      localProfile.value = loadFormProfile(newVal)
       dobValue.value = toDateInputValue(newVal.dob)
       initializeHeightInputs()
     },
@@ -849,12 +883,19 @@
     }
   })
 
-  const countriesWithLabel = computed(() =>
-    countries.map((c) => ({
-      ...c,
-      label: `${c.flag} ${c.name}`
-    }))
-  )
+  const countriesWithLabel = computed(() => {
+    // `t` changes with the interface language; `currentDateLocale` alone is not reactive.
+    void t.value
+    const language = currentDateLocale().code
+    const names = new Intl.DisplayNames([language], { type: 'region', fallback: 'none' })
+
+    return countries
+      .map((c) => {
+        const name = names.of(c.code) || c.name
+        return { ...c, name, label: `${c.flag} ${name}` }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, language))
+  })
 
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})
@@ -956,27 +997,6 @@
     return value
   }
 
-  const BASIC_PROFILE_FIELDS = [
-    'name',
-    'sex',
-    'dob',
-    'weight',
-    'weightUnits',
-    'height',
-    'heightUnits',
-    'uiLanguage',
-    'language',
-    'timezone',
-    'distanceUnits',
-    'temperatureUnits',
-    'defaultWorkoutStartTime',
-    'city',
-    'state',
-    'country',
-    'visibility',
-    'teamVisibility'
-  ] as const
-
   function sanitizeOptionalNumber(value: unknown): number | null {
     if (value === null || value === undefined || value === '') return null
     if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -1024,7 +1044,14 @@
   )
 
   function saveProfile() {
-    emit('update:modelValue', pickBasicProfilePayload(localProfile.value))
+    const current = pickBasicProfilePayload(localProfile.value)
+    const changes = Object.fromEntries(
+      Object.entries(current).filter(([key, value]) => value !== baseline[key])
+    )
+    // A measurement is meaningless without its unit
+    if ('weight' in changes) changes.weightUnits = current.weightUnits
+    if ('height' in changes) changes.heightUnits = current.heightUnits
+    emit('update:modelValue', changes)
   }
 </script>
 

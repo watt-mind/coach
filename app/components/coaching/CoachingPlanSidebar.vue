@@ -33,7 +33,7 @@
             color="neutral"
             variant="outline"
             icon="i-ph-folder-open-bold"
-            class="h-8 min-w-0 flex-1 justify-start rounded-xl px-3"
+            class="h-8 min-w-0 flex-1 justify-start px-3"
             @click="
               () => {
                 showScopeModal = true
@@ -48,7 +48,7 @@
             :color="selectedTab === 'all' ? 'neutral' : 'primary'"
             variant="soft"
             icon="i-ph-funnel-bold"
-            class="h-8 shrink-0 rounded-xl px-3"
+            class="h-8 shrink-0 px-3"
             @click="
               () => {
                 void cycleTabs()
@@ -123,7 +123,6 @@
           color="neutral"
           variant="ghost"
           icon="i-ph-caret-left-bold"
-          class="rounded-xl"
           @click="
             () => {
               selectedPlanId = null
@@ -137,7 +136,6 @@
           color="neutral"
           variant="ghost"
           icon="i-ph-arrow-square-out-bold"
-          class="rounded-xl"
           :title="t('sidebar_open_library')"
           @click="
             () => {
@@ -267,7 +265,7 @@
                           color="primary"
                           variant="ghost"
                           icon="i-ph-plus-bold"
-                          class="h-6 w-6 p-0 rounded-lg opacity-60 group-hover:opacity-100"
+                          class="h-6 w-6 p-0 opacity-60 group-hover:opacity-100"
                           @click.stop
                         />
                       </UDropdownMenu>
@@ -327,6 +325,8 @@
   }>()
 
   const { t } = useTranslate('coaching')
+  const { serverError } = useServerMessage()
+  const toast = useToast()
 
   const tabLabels = computed(() => ({
     all: t.value('sidebar_tab_all'),
@@ -406,17 +406,33 @@
 
   async function selectPlan(id: string) {
     selectedPlanId.value = id
+    detailedPlan.value = null
+    expandedBlockIds.value = []
+    expandedWeekIds.value = []
     loadingPlan.value = true
     try {
-      detailedPlan.value = await ($fetch as any)(`/api/plans/${id}`)
+      const loaded = await ($fetch as any)(`/api/library/plans/${id}/architect`)
+      if (selectedPlanId.value !== id) return
+      detailedPlan.value = loaded
       // Expand first block by default if available
       if (detailedPlan.value?.blocks?.[0]) {
         expandedBlockIds.value = [detailedPlan.value.blocks[0].id]
       }
     } catch (e) {
       console.error('Failed to load plan detail', e)
+      if (selectedPlanId.value === id) {
+        selectedPlanId.value = null
+        detailedPlan.value = null
+      }
+      toast.add({
+        title: t.value('calendar_failed_load_activity'),
+        description: serverError(e) || t.value('calendar_failed_load_activity_desc'),
+        color: 'error'
+      })
     } finally {
-      loadingPlan.value = false
+      if (selectedPlanId.value === id || !selectedPlanId.value) {
+        loadingPlan.value = false
+      }
     }
   }
 

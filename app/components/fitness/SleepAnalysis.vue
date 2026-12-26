@@ -73,7 +73,7 @@
       <div>
         <div class="text-xs font-medium text-muted mb-1">{{ t('sleep_efficiency') }}</div>
         <div class="text-xl font-semibold text-highlighted">
-          {{ efficiencyPercentage.toFixed(0) }}%
+          {{ formatNumber(efficiencyPercentage) }}%
         </div>
         <div class="text-xs text-muted mt-1">{{ t('sleep_efficiency_help') }}</div>
       </div>
@@ -87,7 +87,7 @@
       <div v-if="respiratoryRate !== null">
         <div class="text-xs font-medium text-muted mb-1">{{ t('sleep_respiratory_rate') }}</div>
         <div class="text-xl font-semibold text-highlighted">
-          {{ respiratoryRate.toFixed(1) }}
+          {{ formatNumber(respiratoryRate, 1) }}
         </div>
         <div class="text-xs text-muted mt-1">{{ t('sleep_breaths') }}</div>
       </div>

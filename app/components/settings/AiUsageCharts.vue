@@ -1,19 +1,28 @@
 <template>
-  <UCard>
-    <template #header>
-      <div class="flex items-center gap-2">
-        <UIcon name="i-ph-chart-pie-slice-bold" class="w-5 h-5 text-primary" />
-        <h2 class="text-lg font-semibold text-highlighted">{{ t('usage_analytics_title') }}</h2>
-      </div>
-    </template>
-
+  <UiFold
+    :title="t('usage_analytics_title')"
+    :summary="data ? t('usage_requests_count', { count: data.summary?.totalCalls ?? 0 }) : ''"
+  >
     <div ref="chartContainer" class="space-y-6 relative">
       <!-- Loading State -->
       <div v-if="loading" class="flex items-center justify-center py-12">
         <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
-      <template v-if="!loading && data">
+      <!-- Error State -->
+      <div v-else-if="loadError" class="flex flex-col items-center gap-3 py-8 text-center">
+        <p class="text-sm font-medium text-highlighted">
+          {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+        </p>
+        <p class="text-sm text-muted">
+          {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+        </p>
+        <UButton color="neutral" variant="outline" size="sm" @click="retryLoad">
+          {{ $t({ key: 'retry', ns: 'common' }) }}
+        </UButton>
+      </div>
+
+      <template v-else-if="data">
         <!-- Token Usage Chart -->
         <div>
           <h3 class="text-base font-semibold text-highlighted mb-3">
@@ -122,16 +131,16 @@
         ></div>
       </div>
     </div>
-  </UCard>
+  </UiFold>
 </template>
 
 <script setup lang="ts">
+  import { formatNumber as formatDecimal } from '~/utils/number-format'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
   const { operationName } = useOperationName()
-  const loading = ref(true)
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const chartContainer = ref<HTMLElement | null>(null)
 
@@ -158,7 +167,12 @@
     tooltip.visible = false
   }
 
-  const { data } = useFetch('/api/analytics/llm-usage', {
+  const {
+    data,
+    error: opError,
+    status: opStatus,
+    refresh: refreshOps
+  } = useFetch('/api/analytics/llm-usage', {
     query: {
       days: 30,
       groupBy: 'operation'
@@ -168,7 +182,12 @@
   })
 
   // Also fetch daily data
-  const { data: dailyDataRaw } = useFetch('/api/analytics/llm-usage', {
+  const {
+    data: dailyDataRaw,
+    error: dailyError,
+    status: dailyStatus,
+    refresh: refreshDaily
+  } = useFetch('/api/analytics/llm-usage', {
     query: {
       days: 7,
       groupBy: 'date'
@@ -177,11 +196,18 @@
     server: false
   })
 
-  watchEffect(() => {
-    if (data.value && dailyDataRaw.value) {
-      loading.value = false
-    }
-  })
+  const loading = computed(
+    () =>
+      opStatus.value === 'pending' ||
+      dailyStatus.value === 'pending' ||
+      (opStatus.value === 'idle' && !opError.value) ||
+      (dailyStatus.value === 'idle' && !dailyError.value)
+  )
+  const loadError = computed(() => opError.value || dailyError.value)
+
+  async function retryLoad() {
+    await Promise.all([refreshOps(), refreshDaily()])
+  }
 
   // Process operation data
   const operationData = computed(() => {
@@ -280,10 +306,10 @@
   function formatNumber(num: number | null | undefined): string {
     if (!num || num === 0) return '0'
     if (num >= 1000000) {
-      return (num / 1000000).toFixed(1) + 'M'
+      return formatDecimal(num / 1000000, 1) + 'M'
     } else if (num >= 1000) {
-      return (num / 1000).toFixed(1) + 'K'
+      return formatDecimal(num / 1000, 1) + 'K'
     }
-    return num.toLocaleString()
+    return formatDecimal(num)
   }
 </script>

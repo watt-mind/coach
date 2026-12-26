@@ -15,6 +15,10 @@ const h = vi.hoisted(() => {
     usage: [] as any[],
     earlyUsage: [] as any[],
     tools: {} as Record<string, any>,
+    toolResponses: [] as any[],
+    sent: [] as any[],
+    persistOps: [] as string[],
+    maxSteps: 5,
     messages: undefined as any[] | undefined,
     summary: vi.fn()
   }
@@ -55,7 +59,10 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => {
       tryStartExecution: async () => true,
       recordEvent: async () => ({}),
       heartbeatWithTelemetry: lease,
-      heartbeat: lease,
+      heartbeat: async (_id: string, status?: string) => {
+        h.persistOps.push(`heartbeat:${status ?? 'lease'}`)
+        return lease()
+      },
       startLlmUsage: async () => ({ id: 'usage-1' }),
       createAssistantDraft: async () => ({
         id: 'draft-1',
@@ -63,8 +70,11 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => {
         createdAt: new Date(),
         metadata: {}
       }),
-      upsertToolResultMessage: async () => ({}),
+      upsertToolResultMessage: async ({ toolResponses }: any) => {
+        h.toolResponses = toolResponses
+      },
       updateAssistantDraft: async ({ content, metadata }: any) => {
+        h.persistOps.push(`draft:${metadata?.turnStatus ?? ''}`)
         h.drafts.push({ content, metadata })
         return { id: 'draft-1', content, createdAt: new Date(), metadata }
       },
@@ -80,7 +90,11 @@ vi.mock('../../../../../server/utils/gemini-provider', () => ({
   createGeminiProvider: () => () => h.model
 }))
 vi.mock('../../../../../server/utils/ai-operation-settings', () => ({
-  getLlmOperationSettings: async () => ({ model: 'flash', modelId: 'gemini-test' })
+  getLlmOperationSettings: async () => ({
+    model: 'flash',
+    modelId: 'gemini-test',
+    maxSteps: h.maxSteps
+  })
 }))
 vi.mock('../../../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: async () => ({ aiModelPreference: 'flash', aiMemoryEnabled: false })
@@ -102,7 +116,9 @@ vi.mock('../../../../../server/utils/services/userMemoryService', () => ({
   }
 }))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: async () => ({}) }))
-vi.mock('../../../../../server/utils/ws-state', () => ({ sendToUser: async () => {} }))
+vi.mock('../../../../../server/utils/ws-state', () => ({
+  sendToUser: async (_userId: string, event: any) => void h.sent.push(event)
+}))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: h.summary }))
 vi.mock('../../../../../server/utils/chat/approval-continuation', () => ({
   denyCancelledApproval: async (_room: string, messages: any[]) => messages
@@ -224,58 +240,59 @@ describe('a chat turn that does not get its whole answer (CW-1171)', () => {
   })
 })
 
-describe('a chat turn that stops after a tool step (CW-1173)', () => {
-  const finish = (reason: string) => ({
-    type: 'finish',
-    finishReason: { unified: reason, raw: reason },
-    usage
-  })
-  const callTool = (toolName: string) => [
-    { type: 'tool-call', toolCallId: `call-${toolName}`, toolName, input: '{}' },
-    finish('tool-calls')
-  ]
-  const say = (text: string) => [
-    { type: 'text-start', id: '1' },
-    { type: 'text-delta', id: '1', delta: text }
-  ]
-  const failure = { type: 'error', error: new Error('provider unavailable') }
-  const answer = (text: string) => [...say(text), { type: 'text-end', id: '1' }, finish('stop')]
+const finish = (reason: string) => ({
+  type: 'finish',
+  finishReason: { unified: reason, raw: reason },
+  usage
+})
+const callTool = (toolName: string) => [
+  { type: 'tool-call', toolCallId: `call-${toolName}`, toolName, input: '{}' },
+  finish('tool-calls')
+]
+const say = (text: string) => [
+  { type: 'text-start', id: '1' },
+  { type: 'text-delta', id: '1', delta: text }
+]
+const failure = { type: 'error', error: new Error('provider unavailable') }
+const answer = (text: string) => [...say(text), { type: 'text-end', id: '1' }, finish('stop')]
 
-  /** Plays one list of parts per request. `Error` refuses the request, `'hang'` waits for the abort. */
-  function scriptedModel(...steps: Array<any[] | Error>) {
-    let index = 0
-    return new MockLanguageModelV4({
-      doStream: async ({ abortSignal }: any) => {
-        const step = steps[index++] ?? new Error('unexpected request')
-        if (step instanceof Error) throw step
-        return {
-          stream: new ReadableStream({
-            start(controller) {
-              controller.enqueue({ type: 'stream-start', warnings: [] })
-              for (const part of step) if (part !== 'hang') controller.enqueue(part)
-              if (!step.includes('hang')) return controller.close()
-              abortSignal.addEventListener('abort', () =>
-                controller.error(new DOMException('aborted', 'AbortError'))
-              )
-            }
-          })
-        }
+/** Plays one list of parts per request. `Error` refuses the request, `'hang'` waits for the abort. */
+function scriptedModel(...steps: Array<any[] | Error>) {
+  let index = 0
+  return new MockLanguageModelV4({
+    doStream: async ({ abortSignal }: any) => {
+      const step = steps[index++] ?? new Error('unexpected request')
+      if (step instanceof Error) throw step
+      return {
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: 'stream-start', warnings: [] })
+            for (const part of step) if (part !== 'hang') controller.enqueue(part)
+            if (!step.includes('hang')) return controller.close()
+            abortSignal.addEventListener('abort', () =>
+              controller.error(new DOMException('aborted', 'AbortError'))
+            )
+          }
+        })
       }
-    } as any)
-  }
-
-  const addTool = (toolName: string, options: Record<string, any> = {}, status = 'COMPLETED') => {
-    h.tools[toolName] = {
-      description: toolName,
-      inputSchema: z.object({}),
-      execute: async () => {
-        const result = { success: true, message: `${toolName} done.` }
-        h.executions.push({ status, toolName, result })
-        return result
-      },
-      ...options
     }
+  } as any)
+}
+
+const addTool = (toolName: string, options: Record<string, any> = {}, status = 'COMPLETED') => {
+  h.tools[toolName] = {
+    description: toolName,
+    inputSchema: z.object({}),
+    execute: async () => {
+      const result = { success: true, message: `${toolName} done.` }
+      h.executions.push({ status, toolName, result })
+      return result
+    },
+    ...options
   }
+}
+
+describe('a chat turn that stops after a tool step (CW-1173)', () => {
   const chatUsage = () => h.usage.filter((row) => row.operation === 'chat')
   const refusal = new Error('provider unavailable')
 
@@ -582,5 +599,221 @@ describe('a chat turn that stops after a tool step (CW-1173)', () => {
     await expect(turn).rejects.toThrow()
     expect(h.drafts).toHaveLength(draftCount)
     expect(h.statuses.map((s) => s.status)).not.toContain('COMPLETED')
+  })
+})
+
+describe('the answer of a chat turn with several steps (CW-1270)', () => {
+  const sentDeltas = () => h.sent.filter(({ type }) => type === 'chat_assistant_text_delta')
+  const sentMessages = () => h.sent.filter(({ type }) => type === 'chat_message_upsert')
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.summary.mockReset().mockResolvedValue({})
+    h.owned = true
+    h.failedCompletions = 0
+    h.statuses = []
+    h.drafts = []
+    h.executions = []
+    h.usage = []
+    h.sent = []
+    h.persistOps = []
+    h.toolResponses = []
+    h.maxSteps = 5
+    h.tools = {}
+    addTool('get_planned_workouts')
+  })
+
+  it('keeps the text that came before a tool call', async () => {
+    h.model = scriptedModel(
+      [
+        ...say('Ride easy today.'),
+        { type: 'text-end', id: '1' },
+        ...callTool('get_planned_workouts')
+      ],
+      answer('Tomorrow is harder.')
+    )
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    const text = 'Ride easy today.\n\nTomorrow is harder.'
+    expect(h.drafts.at(-1)!.content).toBe(text)
+    expect(sentMessages().at(-1).message.content).toBe(text)
+    expect(
+      sentDeltas()
+        .map(({ textDelta }) => textDelta)
+        .join('')
+    ).toBe(text)
+    expect(sentDeltas().at(-1)).toMatchObject({ textLength: text.length, runId: 'run-1' })
+  })
+
+  it('keeps the whole answer when the last step says nothing', async () => {
+    h.model = scriptedModel(
+      [...say('Rest today.'), { type: 'text-end', id: '1' }, ...callTool('get_planned_workouts')],
+      [finish('stop')]
+    )
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(h.drafts.at(-1)!.content).toBe('Rest today.')
+  })
+
+  it('sends the finished message with its tool calls and saves each result once', async () => {
+    h.model = scriptedModel(callTool('get_planned_workouts'), answer('Rest today.'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(sentMessages().at(-1).message.metadata).toMatchObject({
+      isDraft: false,
+      toolCalls: [{ name: 'get_planned_workouts' }]
+    })
+    expect(h.toolResponses).toHaveLength(1)
+  })
+
+  it.each([
+    ['throws', { execute: async () => Promise.reject(new Error('column "x" does not exist')) }],
+    ['gets input it cannot use', { inputSchema: z.object({ id: z.string() }) }]
+  ])('asks for no approval when a tool %s', async (_name, options) => {
+    addTool('get_planned_workouts', options)
+    h.model = scriptedModel(callTool('get_planned_workouts'), answer('I could not check.'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    const { metadata } = h.drafts.at(-1)!
+    expect(metadata.pendingApprovals).toBeUndefined()
+    expect(metadata.toolCalls[0].response).toEqual({
+      success: false,
+      error: 'This step could not be completed.'
+    })
+  })
+
+  it('asks for approval of a call that waits for it', async () => {
+    addTool('update_planned_workout', { needsApproval: true })
+    h.model = scriptedModel(callTool('update_planned_workout'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(h.drafts.at(-1)!.metadata.pendingApprovals).toMatchObject([
+      { toolCallId: 'call-update_planned_workout', toolName: 'update_planned_workout' }
+    ])
+    expect(sentMessages().at(-1).message.parts[0].state).toBe('approval-requested')
+  })
+
+  it('answers without tools after the last allowed step', async () => {
+    h.maxSteps = 1
+    h.model = scriptedModel(callTool('get_planned_workouts'), answer('Rest today.'))
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    expect(h.model.doStreamCalls.map(({ toolChoice }: any) => toolChoice.type)).toEqual([
+      'auto',
+      'none'
+    ])
+    expect(h.drafts.at(-1)!.content).toBe('Rest today.')
+  })
+
+  it('may take longer than the limit while the answer keeps coming', async () => {
+    const pause = { execute: () => new Promise((done) => setTimeout(() => done({ ok: true }), 90)) }
+    addTool('get_planned_workouts', pause)
+    h.model = scriptedModel(
+      callTool('get_planned_workouts'),
+      callTool('get_planned_workouts'),
+      answer('Rest today.')
+    )
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+  })
+
+  it('coalesces rapid text deltas within 50 ms without losing the last chunk and persists draft for reconnects (Finding 18)', async () => {
+    const pieces = ['One ', 'two ', 'three ', 'four ', 'five.']
+    h.model = scriptedModel([
+      { type: 'text-start', id: '1' },
+      ...pieces.map((delta) => ({ type: 'text-delta', id: '1', delta })),
+      { type: 'text-end', id: '1' },
+      finish('stop')
+    ])
+
+    await executeChatTurn('turn-1', 'run-1')
+
+    const deltas = sentDeltas()
+    // First chunk flushes immediately for 0 ms TTFT; the remaining rapid chunks coalesce into 1 flush before onEnd.
+    expect(deltas.length).toBeLessThan(pieces.length)
+    expect(deltas.map((d) => d.textDelta).join('')).toBe('One two three four five.')
+    expect(deltas.at(-1)!.textLength).toBe('One two three four five.'.length)
+    // DB draft holds the full text so reconnecting mid-answer or at completion sees it.
+    expect(h.drafts.at(-1)!.content).toBe('One two three four five.')
+  })
+
+  it('flushes pending deltas before every 250 ms draft broadcast so an append-only client never sees doubled text', async () => {
+    const pieces = [
+      { delayMs: 0, text: 'Alpha ' },
+      { delayMs: 10, text: 'beta ' },
+      { delayMs: 120, text: 'gamma ' },
+      { delayMs: 130, text: 'delta ' },
+      { delayMs: 10, text: 'epsilon.' }
+    ]
+    const expectedFull = pieces.map((p) => p.text).join('')
+
+    h.model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: new ReadableStream({
+          async start(controller) {
+            controller.enqueue({ type: 'stream-start', warnings: [] })
+            controller.enqueue({ type: 'text-start', id: '1' })
+            for (const piece of pieces) {
+              if (piece.delayMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, piece.delayMs))
+              }
+              controller.enqueue({ type: 'text-delta', id: '1', delta: piece.text })
+            }
+            controller.enqueue({ type: 'text-end', id: '1' })
+            controller.enqueue({
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage
+            })
+            controller.close()
+          }
+        })
+      })
+    } as any)
+
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    // Simulate a client that ignores textLength: appends every delta and replaces on draft upsert.
+    let clientText = ''
+    let streamingUpserts = 0
+    for (const event of h.sent) {
+      if (event.type === 'chat_assistant_text_delta') {
+        clientText += event.textDelta
+      } else if (event.type === 'chat_message_upsert') {
+        const text = event.message.content === ' ' ? '' : event.message.content
+        if (event.message.metadata?.turnStatus === 'STREAMING') streamingUpserts++
+        clientText = text
+      } else {
+        continue
+      }
+      expect(expectedFull.startsWith(clientText)).toBe(true)
+    }
+
+    expect(streamingUpserts).toBeGreaterThanOrEqual(2)
+    expect(clientText).toBe(expectedFull)
+  })
+
+  it('persists terminal statuses in lease -> draft -> status order so crashes never mark partial text finished', async () => {
+    h.model = scriptedModel(answer('Done cleanly.'))
+    await expect(executeChatTurn('turn-1', 'run-1')).resolves.toMatchObject({ success: true })
+
+    expect(h.persistOps.slice(-3)).toEqual([
+      'heartbeat:lease',
+      'draft:COMPLETED',
+      'heartbeat:COMPLETED'
+    ])
+
+    // Same ordering for FAILED terminal persistence.
+    h.persistOps = []
+    h.model = scriptedModel([...say('Partial answer'), failure])
+    await expect(executeChatTurn('turn-1', 'run-1')).rejects.toThrow('provider unavailable')
+
+    expect(h.persistOps.slice(-3)).toEqual(['heartbeat:lease', 'draft:FAILED', 'heartbeat:FAILED'])
   })
 })

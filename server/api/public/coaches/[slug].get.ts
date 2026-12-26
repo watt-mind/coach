@@ -1,4 +1,5 @@
 import { getServerSession } from '#auth'
+import { hasActAsAthleteSelection } from '../../../utils/acting-as-athlete'
 import type { CoachPublicSectionType } from '../../../../shared/public-presence'
 import { prisma } from '../../../utils/db'
 import type { getPublicAuthorSummary } from '../../../utils/public-plan-response'
@@ -21,12 +22,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const session = await getServerSession(event)
+  const sessionUserId = (session?.user as any)?.id
+  const effectiveViewerId = hasActAsAthleteSelection(event, sessionUserId) ? null : sessionUserId
 
   const user = await prisma.user.findFirst({
     where: {
       AND: [
         { OR: [{ coachProfileSlug: slug }, { publicAuthorSlug: slug }] },
-        { coachProfileEnabled: true }
+        { coachProfileEnabled: true },
+        { deactivatedAt: null }
       ]
     },
     select: {
@@ -34,6 +38,7 @@ export default defineEventHandler(async (event) => {
       name: true,
       image: true,
       visibility: true,
+      deactivatedAt: true,
       publicAuthorSlug: true,
       publicDisplayName: true,
       publicBio: true,
@@ -105,7 +110,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!user || !canViewPublicPage(user, (session?.user as any)?.id)) {
+  if (!user || !canViewPublicPage(user, effectiveViewerId)) {
     throw createError({ statusCode: 404, message: 'Coach profile not found.' })
   }
 
@@ -149,6 +154,8 @@ export default defineEventHandler(async (event) => {
     (plan) => !featuredPlans.some((featured) => featured.id === plan.id)
   )
 
+  const { startPage: _startPage, joinPage: _joinPage, ...publicProfile } = profile
+
   return {
     ownerId: user.id,
     author: {
@@ -156,7 +163,7 @@ export default defineEventHandler(async (event) => {
       name: user.name
     },
     profile: {
-      ...profile,
+      ...publicProfile,
       // Section content is stored beside the sections, so hidden sections need it removed too.
       // The cover image belongs to the hero, which is always visible.
       settings: {
@@ -177,7 +184,7 @@ export default defineEventHandler(async (event) => {
     featuredPlans,
     remainingPlans,
     viewer: {
-      isOwner: (session?.user as any)?.id === user.id
+      isOwner: Boolean(effectiveViewerId && effectiveViewerId === user.id)
     }
   }
 })

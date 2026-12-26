@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../../server/utils/trigger-workout-deduplication'
 import { shouldAutoDeduplicateWorkoutsAfterIngestion } from '../../../../server/utils/ingestion-settings'
-import { dispatchTask, isTaskRunningForUser } from '../../../../server/utils/task-dispatcher'
+import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: vi.fn().mockResolvedValue({ id: 'redis:run-1' }),
-  isTaskRunningForUser: vi.fn().mockResolvedValue(false)
+  dispatchTask: vi.fn().mockResolvedValue({ id: 'redis:run-1' })
 }))
 
 vi.mock('../../../../server/utils/ingestion-settings', () => ({
@@ -18,10 +17,9 @@ describe('triggerWorkoutDeduplicationIfEnabled', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(shouldAutoDeduplicateWorkoutsAfterIngestion).mockResolvedValue(true)
-    vi.mocked(isTaskRunningForUser).mockResolvedValue(false)
   })
 
-  it('triggers deduplicate-workouts when enabled and no run is active', async () => {
+  it('triggers deduplicate-workouts when enabled, once for imports in quick succession', async () => {
     const triggered = await triggerWorkoutDeduplicationIfEnabled(userId)
 
     expect(triggered).toBe(true)
@@ -30,22 +28,14 @@ describe('triggerWorkoutDeduplicationIfEnabled', () => {
       { userId, dryRun: false },
       {
         concurrencyKey: userId,
-        tags: [`user:${userId}`]
+        tags: [`user:${userId}`],
+        debounce: { key: userId, delaySec: 30 }
       }
     )
   })
 
   it('returns false when auto deduplication is disabled', async () => {
     vi.mocked(shouldAutoDeduplicateWorkoutsAfterIngestion).mockResolvedValue(false)
-
-    const triggered = await triggerWorkoutDeduplicationIfEnabled(userId)
-
-    expect(triggered).toBe(false)
-    expect(dispatchTask).not.toHaveBeenCalled()
-  })
-
-  it('returns false when a deduplication run is already active', async () => {
-    vi.mocked(isTaskRunningForUser).mockResolvedValue(true)
 
     const triggered = await triggerWorkoutDeduplicationIfEnabled(userId)
 

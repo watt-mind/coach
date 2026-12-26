@@ -2,481 +2,327 @@
   <div
     ref="dayCell"
     data-testid="calendar-day-cell"
+    data-mouse-shortcut
     role="group"
     :aria-label="dayLabel"
     :data-date="dayDateKey"
     :data-fuel-state="fuelState ?? ''"
-    class="min-h-[150px] p-2 transition-colors flex flex-col relative"
+    class="group/day relative flex min-h-32 cursor-pointer flex-col p-1 xl:p-1.5 transition-colors"
     :class="{
       'bg-muted': isOtherMonth && !isDayDragOver,
       'bg-default': !isOtherMonth && !isDayDragOver,
-      'z-10 ring-2 ring-primary ring-inset': isToday,
-      'today-cell': isToday,
+      'today-cell z-10 ring-2 ring-primary ring-inset': isToday,
       'bg-elevated ring-2 ring-primary ring-inset': isDayDragOver
     }"
-    @dragover.prevent="onDayDragOver"
+    @click="$emit('day-click', date)"
+    @dragover.prevent
     @dragenter.prevent="onDayDragEnter"
     @dragleave="onDayDragLeave"
     @drop="onDayDrop"
   >
-    <!-- Date Number & Wellness Metrics -->
-    <div class="flex items-center justify-between mb-2">
-      <div class="flex items-center gap-2">
-        <div class="relative">
-          <span
-            class="text-xs font-semibold flex items-center justify-center w-6 h-6"
-            :class="{
-              'bg-primary text-inverted rounded-full': isToday,
-              'text-muted': isOtherMonth,
-              'text-highlighted': !isOtherMonth && !isToday
-            }"
-          >
-            {{ dayNumber }}
-          </span>
+    <!-- The date opens the day. The marks next to it say that there is more to read. -->
+    <button
+      type="button"
+      class="mb-1 flex min-h-6 w-full items-center gap-1.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-primary"
+      @click.stop="$emit('day-click', date)"
+    >
+      <span
+        class="flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums"
+        :class="{
+          'bg-primary text-inverted': isToday,
+          'text-muted group-hover/day:bg-accented': isOtherMonth && !isToday,
+          'text-highlighted group-hover/day:bg-elevated': !isOtherMonth && !isToday
+        }"
+      >
+        {{ dayNumber }}
+      </span>
+      <span class="sr-only">{{ t('day_open') }}</span>
 
-          <!-- Fuel State Dot -->
-          <div
-            v-if="fuelState && settings?.showFuelState !== false"
-            class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-(--ui-bg)"
-            :class="{
-              'bg-data-blue': fuelState === 1,
-              'bg-data-orange': fuelState === 2,
-              'bg-data-red': fuelState === 3
-            }"
-            role="img"
-            :title="t('calendar_cell_fuel_state', { state: fuelState })"
-            :aria-label="t('calendar_cell_fuel_state', { state: fuelState })"
-          />
-        </div>
+      <span
+        v-if="fuelState && settings?.showFuelState"
+        class="size-2 shrink-0 rounded-full"
+        :class="{
+          'bg-data-blue': fuelState === 1,
+          'bg-data-orange': fuelState === 2,
+          'bg-data-red': fuelState === 3
+        }"
+        role="img"
+        :title="t('calendar_cell_fuel_state', { state: fuelState })"
+        :aria-label="t('calendar_cell_fuel_state', { state: fuelState })"
+      />
 
-        <!-- Wellness Metrics -->
-        <button
-          v-if="dayWellness && settings?.showWellness !== false"
-          class="flex items-center gap-2 whitespace-nowrap text-2xs tabular-nums text-muted hover:text-default transition-colors cursor-pointer"
-          :title="t('calendar_cell_view_wellness')"
-          :aria-label="wellnessLabel"
-          @click="
-            () => {
-              void $emit('wellness-click', date)
-            }
-          "
+      <span class="ml-auto flex items-center gap-1 pr-0.5 text-2xs tabular-nums text-muted">
+        <span v-if="thresholds.length" :title="thresholds.map(milestoneTitle).join(', ')">
+          <UIcon name="i-ph-trend-up-bold" class="block size-3.5" />
+          <span class="sr-only">{{ thresholds.map(milestoneTitle).join(', ') }}</span>
+        </span>
+        <span
+          v-if="bests.length"
+          class="flex items-center gap-0.5"
+          :title="t('page_personal_bests', { count: bests.length })"
         >
-          <span v-if="dayWellness.hrv != null" class="flex items-center gap-0.5">
-            <UIcon name="i-ph-heart-bold" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ Math.round(dayWellness.hrv) }}</span>
-          </span>
-          <span v-if="dayWellness.hoursSlept != null" class="flex items-center gap-0.5">
-            <UIcon name="i-ph-moon-bold" class="w-2.5 h-2.5" />
-            <span class="font-medium">{{ dayWellness.hoursSlept.toFixed(1) }}</span>
-          </span>
-        </button>
-      </div>
-    </div>
+          <UIcon name="i-ph-trophy-bold" class="size-3.5" />
+          <span v-if="bests.length > 1" aria-hidden="true">{{ bests.length }}</span>
+          <span class="sr-only">{{ t('page_personal_bests', { count: bests.length }) }}</span>
+        </span>
+      </span>
+    </button>
 
-    <!-- Activities (flex-1 to push nutrition to bottom) -->
-    <div class="flex-1 flex flex-col min-h-0">
+    <!-- Races and goals: what the weeks before lead to. -->
+    <button
+      v-for="goal in goals"
+      :key="goal.id"
+      type="button"
+      class="mb-1 flex w-full items-start gap-1.5 rounded-lg bg-warning/10 px-1.5 py-1 text-left hover:bg-warning/20"
+      @click.stop="$emit('activity-click', goal)"
+    >
+      <UIcon
+        :name="goal.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
+        class="mt-px size-3.5 shrink-0 text-warning"
+      />
+      <span
+        class="line-clamp-2 min-w-0 break-words text-xs font-semibold leading-4 text-highlighted"
+        >{{ milestoneTitle(goal) }}</span
+      >
+    </button>
+
+    <div class="flex min-h-0 flex-1 flex-col">
       <template v-for="(group, gIdx) in layoutGroups" :key="gIdx">
         <div v-if="group.type === 'spacer'" :class="group.class" aria-hidden="true" />
 
-        <div v-else class="flex flex-col gap-1 shrink-0">
+        <div v-else class="flex shrink-0 flex-col gap-1">
           <div
             v-for="activity in group.activities"
             :key="activity.id"
             class="group relative shrink-0"
-            @dragover.prevent="onDragOver"
-            @dragleave="onDragLeave"
+            :draggable="isDraggable(activity)"
+            @dragstart.stop="(e) => onDragStart(e, activity)"
+            @dragover.prevent
             @drop.stop="(e) => onDrop(e, activity)"
           >
             <button
+              v-if="activity.source === 'note'"
               type="button"
-              class="w-full shrink-0 text-left px-2 py-1.5 rounded-lg text-xs hover:bg-elevated transition-colors cursor-pointer"
-              :class="{
-                'bg-muted':
-                  activity.source === 'completed' ||
-                  (activity.source === 'planned' && activity.status === 'completed_plan'),
-                'bg-default ring-1 ring-inset ring-accented':
-                  activity.source === 'planned' && activity.status === 'planned',
-                'bg-default ring-1 ring-inset ring-error/50': activity.status === 'missed',
-                'border border-dashed border-accented': activity.source === 'note',
-                'ring-2 ring-primary ring-offset-1': isDragOver === activity.id
-              }"
-              @click="
-                () => {
-                  void $emit('activity-click', activity)
-                }
-              "
+              class="flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-elevated"
+              @click.stop="$emit('activity-click', activity)"
             >
-              <div>
-                <div class="min-w-0">
-                  <!-- Title -->
-                  <div class="flex min-w-0 items-start gap-1.5 font-medium" :title="activity.title">
-                    <UiSportIcon
-                      v-if="activity.source !== 'note'"
-                      :type="activity.type"
-                      size="xs"
-                      class="shrink-0"
-                    />
-                    <span class="line-clamp-2 min-w-0 break-words leading-4 text-highlighted">{{
-                      activity.title
-                    }}</span>
-                    <UIcon
-                      v-if="activity.isWeeklyNote"
-                      name="i-ph-calendar-dots-bold"
-                      class="w-3 h-3 shrink-0 text-muted"
-                      :title="t('calendar_cell_weekly_note')"
-                    />
-                  </div>
-
-                  <span v-if="statusKey(activity)" class="sr-only">
-                    {{ $t({ key: statusKey(activity)!, ns: 'a11y' }) }}
-                  </span>
-
-                  <!-- Note Category -->
-                  <div
-                    v-if="activity.source === 'note' && activity.category"
-                    class="text-xs capitalize text-muted font-medium"
-                  >
-                    {{ enumLabel(activity.category) }}
-                  </div>
-
-                  <!-- Metrics -->
-                  <div
-                    v-if="activity.source !== 'note' && activityMetrics(activity).length"
-                    class="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs tabular-nums text-muted"
-                  >
-                    <span
-                      class="size-1.5 shrink-0 rounded-full"
-                      :class="{
-                        'bg-success': activity.source === 'completed' && !activity.plannedWorkoutId,
-                        'bg-info':
-                          (activity.source === 'completed' && activity.plannedWorkoutId) ||
-                          (activity.source === 'planned' && activity.status === 'completed_plan'),
-                        'bg-warning':
-                          activity.source === 'planned' && activity.status === 'planned',
-                        'bg-error': activity.status === 'missed'
-                      }"
-                    />
-                    <span v-for="metric in activityMetrics(activity)" :key="metric">{{
-                      metric
-                    }}</span>
-                  </div>
-
-                  <!-- Training Stress Metrics (CTL/ATL/TSB) for completed workouts -->
-                  <div
-                    v-if="
-                      activity.source === 'completed' &&
-                      (activity.ctl || activity.atl) &&
-                      settings?.showTrainingStress
-                    "
-                    class="flex flex-wrap items-center gap-x-1.5 text-2xs text-muted mt-0.5"
-                  >
-                    <UTooltip v-if="activity.ctl" :text="t('calendar_cell_ctl')">
-                      <span class="flex items-center gap-0.5">
-                        <span class="text-muted font-semibold">CTL</span>
-                        <span>{{ activity.ctl.toFixed(0) }}</span>
-                      </span>
-                    </UTooltip>
-                    <UTooltip v-if="activity.atl" :text="t('calendar_cell_atl')">
-                      <span class="flex items-center gap-0.5">
-                        <span class="text-muted font-semibold">ATL</span>
-                        <span>{{ activity.atl.toFixed(0) }}</span>
-                      </span>
-                    </UTooltip>
-                    <UTooltip
-                      v-if="activity.ctl && activity.atl"
-                      :text="
-                        t('calendar_cell_tsb', {
-                          status: getTSBTooltip(activity.ctl - activity.atl)
-                        })
-                      "
-                    >
-                      <span class="flex items-center gap-0.5">
-                        <span class="font-semibold">TSB</span>
-                        <span :class="getTSBColor(activity.ctl - activity.atl)">
-                          {{ activity.ctl - activity.atl > 0 ? '+' : ''
-                          }}{{ (activity.ctl - activity.atl).toFixed(0) }}
-                        </span>
-                      </span>
-                    </UTooltip>
-                  </div>
-
-                  <!-- Mini Workout Chart (Structured Planned) -->
-                  <div
-                    v-if="activity.source === 'planned' && hasActivityChartPreview(activity)"
-                    class="mt-1.5"
-                  >
-                    <MiniWorkoutChart
-                      :workout="activity"
-                      :sport-settings="getActivityZones(activity)"
-                      :preference="getActivityChartPreference(activity)"
-                      class="w-full h-6"
-                    />
-                  </div>
-
-                  <!-- Mini Zone Chart (Completed Streams) -->
-                  <div v-if="activity.source === 'completed' && activity.hasStreams" class="mt-1.5">
-                    <MiniZoneChart
-                      :workout-id="activity.id"
-                      :auto-load="false"
-                      :stream-data="streams?.[activity.id]"
-                      :user-zones="getActivityZones(activity)"
-                    />
-                  </div>
-                </div>
-              </div>
-            </button>
-            <div
-              data-mouse-extra
-              class="absolute top-0 right-0 z-10 flex items-center gap-0.5 p-1 opacity-0 transition-opacity group-hover:opacity-100"
-            >
-              <UButton
-                v-if="activity.source === 'planned' || activity.source === 'completed'"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                icon="i-ph-file-plus-bold"
-                :loading="savingActivityId === activity.id"
-                :disabled="savingActivityId === activity.id"
-                :title="
-                  activity.source === 'planned'
-                    ? t('calendar_cell_save_planned')
-                    : t('calendar_cell_save_workout')
-                "
-                class="h-6 w-6 p-0"
-                @click.stop="$emit('save-to-library', activity)"
+              <UIcon
+                :name="activity.isWeeklyNote ? 'i-ph-calendar-dots-bold' : 'i-ph-file-text-bold'"
+                class="mt-px size-3.5 shrink-0 text-muted"
               />
-              <div
-                v-if="
-                  activity.source === 'completed' ||
-                  (activity.source === 'planned' && activity.status !== 'completed')
-                "
-                class="cursor-grab rounded-lg p-1 hover:bg-black/5 active:cursor-grabbing"
-                :draggable="true"
-                @dragstart.stop="(e) => onDragStart(e, activity)"
-                @click.stop
+              <span class="line-clamp-2 min-w-0 break-words text-2xs leading-4 text-toned">{{
+                activity.title
+              }}</span>
+            </button>
+
+            <button
+              v-else
+              type="button"
+              class="w-full rounded-lg px-1 py-1.5 text-left xl:px-1.5 transition-colors hover:bg-elevated"
+              :class="isDone(activity) ? 'bg-muted' : 'bg-default ring-1 ring-inset ring-accented'"
+              :title="activity.title"
+              @click.stop="$emit('activity-click', activity)"
+            >
+              <span class="flex items-center gap-1 xl:gap-1.5">
+                <UiSportIcon :type="activity.type" size="sm" :planned="!isDone(activity)" />
+                <span
+                  class="whitespace-nowrap text-xs font-semibold tabular-nums text-highlighted"
+                  >{{ durationText(activity) }}</span
+                >
+                <UIcon
+                  v-if="isDone(activity)"
+                  name="i-ph-check-bold"
+                  class="ml-auto hidden size-3.5 shrink-0 text-success xl:block"
+                />
+              </span>
+              <span
+                class="mt-1 line-clamp-2 break-words text-xs font-medium leading-4 text-highlighted"
+                >{{ activity.title }}</span
               >
-                <UIcon name="i-ph-dots-six-bold" class="w-3 h-3 text-dimmed" />
-              </div>
+              <span
+                v-if="activity.status === 'missed'"
+                class="block text-2xs font-medium text-error"
+              >
+                {{ $t({ key: 'status_missed', ns: 'a11y' }) }}
+              </span>
+              <span
+                v-else-if="activity.status === 'skipped'"
+                class="block text-2xs font-medium text-muted"
+              >
+                {{ $t({ key: 'status_skipped', ns: 'a11y' }) }}
+              </span>
+              <template v-else>
+                <span class="sr-only">{{ $t({ key: statusKey(activity)!, ns: 'a11y' }) }}</span>
+                <span
+                  v-if="startText(activity) || loadText(activity)"
+                  class="block text-2xs tabular-nums text-muted"
+                  >{{ [startText(activity), loadText(activity)].filter(Boolean).join(' · ') }}</span
+                >
+              </template>
+              <span
+                v-if="
+                  settings?.showTrainingStress &&
+                  activity.source === 'completed' &&
+                  activity.ctl &&
+                  activity.atl
+                "
+                class="block text-2xs tabular-nums text-muted"
+                :title="t('calendar_cell_tsb', { status: tsbText(activity.ctl - activity.atl) })"
+              >
+                TSB {{ activity.ctl - activity.atl > 0 ? '+' : ''
+                }}{{ formatNumber(activity.ctl - activity.atl) }}
+              </span>
+            </button>
+
+            <!-- Shows that the workout can be dragged. The opened day has the same as a menu. -->
+            <div
+              v-if="isDraggable(activity)"
+              data-mouse-extra
+              class="absolute right-0.5 top-0.5 cursor-grab rounded-md bg-elevated p-1.5 opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing"
+              @click.stop
+            >
+              <UIcon name="i-ph-dots-six-bold" class="block size-3 text-muted" />
             </div>
           </div>
         </div>
       </template>
 
-      <!-- Milestones Section (Goals, Thresholds, PBs) - Shown under workouts -->
-      <div v-if="milestones.length > 0" class="mt-1 space-y-0.5">
-        <button
-          v-for="m in milestones.slice(0, 2)"
-          :key="m.id"
-          class="w-full flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-colors text-left mb-0.5 last:mb-0"
-          :class="{
-            'bg-warning/10 hover:bg-warning/20': m.source === 'goal',
-            'bg-elevated hover:bg-accented': m.source === 'threshold',
-            'bg-success/10 hover:bg-success/20': m.source === 'pb'
-          }"
-          @click.stop="$emit('activity-click', m)"
-        >
-          <UIcon
-            v-if="m.source === 'goal'"
-            :name="m.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
-            class="w-3 h-3 text-warning shrink-0"
-          />
-          <UIcon
-            v-if="m.source === 'threshold'"
-            name="i-ph-trend-up-bold"
-            class="w-3 h-3 text-muted shrink-0"
-          />
-          <UIcon
-            v-if="m.source === 'pb'"
-            name="i-ph-trophy-bold"
-            class="w-3 h-3 text-success shrink-0"
-          />
-          <span
-            class="text-2xs font-semibold truncate"
-            :class="{
-              'text-warning': m.source === 'goal',
-              'text-muted': m.source === 'threshold',
-              'text-success': m.source === 'pb'
-            }"
-          >
-            {{ m.title }}
-          </span>
-        </button>
-
-        <!-- More Milestones Indicator -->
-        <button
-          v-if="milestones.length > 2"
-          class="w-full px-1.5 py-0.5 text-xs font-medium text-muted hover:text-toned transition-colors text-left"
-          @click.stop="$emit('activity-click', milestones[2]!)"
-        >
-          {{ t('calendar_cell_more_milestones', { count: milestones.length - 2 }) }}
-        </button>
-      </div>
+      <p v-if="hiddenCount" class="px-1.5 pt-1 text-2xs font-medium text-muted">
+        {{ t('day_more', { count: hiddenCount }) }}
+      </p>
     </div>
 
-    <!-- Nutrition Summary (subtle, at bottom) - mt-auto pushes to bottom -->
+    <!-- Off unless the athlete turns it on in the calendar settings. -->
     <div
-      v-if="dayNutrition && settings?.showNutrition !== false"
-      v-press
-      class="mt-auto pt-2 border-t border-default text-2xs text-muted cursor-pointer hover:bg-muted transition-colors rounded-b"
-      :title="
-        dayNutrition.isEstimate
-          ? t('calendar_cell_view_estimate')
-          : t('calendar_cell_view_nutrition')
-      "
-      @click.stop="$emit('nutrition-click', date)"
+      v-if="extras.length"
+      class="mt-1.5 flex flex-wrap gap-x-2 px-1.5 text-2xs tabular-nums text-muted"
     >
-      <div v-if="dayNutrition.caloriesGoal != null" class="space-y-1 tabular-nums">
-        <div class="flex items-center justify-between gap-1">
-          <UIcon name="i-ph-fork-knife-bold" class="size-3 shrink-0" />
-          <span class="truncate">
-            {{
-              dayNutrition.isEstimate
-                ? dayNutrition.caloriesGoal
-                : `${dayNutrition.calories ?? 0} / ${dayNutrition.caloriesGoal}`
-            }}
-            kcal
-          </span>
-        </div>
-        <div v-if="!dayNutrition.isEstimate" class="h-1 overflow-hidden rounded-full bg-elevated">
-          <div
-            class="h-full rounded-full"
-            :class="caloriesBarClass"
-            :style="{ width: `${caloriesPercent}%` }"
-          />
-        </div>
-      </div>
+      <span v-for="extra in extras" :key="extra">{{ extra }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
-  import { isSameMonth } from 'date-fns'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
-  import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
-  import MiniZoneChart from '~/components/MiniZoneChart.vue'
-  import { getSportSettingsForActivity } from '~/utils/sportSettings'
-  import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
+  import type { CalendarSettings } from '~/utils/calendar-settings'
   import {
-    getStructuredWorkoutObject,
-    hasStructuredWorkoutPreviewData
-  } from '~/utils/structuredWorkout'
-  import { formatDistance as formatDist } from '~/utils/metrics'
+    getDayFuelState,
+    getDayNutrition,
+    getDayWellness,
+    isCalendarMilestone
+  } from '~/composables/useCalendarActivity'
 
-  const { enumLabel } = useEnumLabel()
-
-  const { t } = useTranslate('activities')
-
-  const { formatDate, formatDateUTC, formatTime, getUserLocalDate, formatWeight } = useFormat()
-  const userStore = useUserStore()
-
+  /** One day of the month: its workouts. Everything else is in the opened day. */
   const props = defineProps<{
     date: Date
     activities: CalendarActivity[]
     isOtherMonth: boolean
-    streams?: Record<string, any>
-    userZones?: any
-    allSportSettings?: any[]
-    settings?: any
-    savingActivityId?: string | null
+    settings?: CalendarSettings
   }>()
 
   const emit = defineEmits<{
+    'day-click': [date: Date]
     'activity-click': [activity: CalendarActivity]
-    'wellness-click': [date: Date]
-    'nutrition-click': [date: Date]
     'merge-activity': [data: { source: CalendarActivity; target: CalendarActivity }]
     'link-activity': [data: { planned: CalendarActivity; completed: CalendarActivity }]
     'reschedule-activity': [data: { activity: { id: string; source: string }; date: Date }]
     'schedule-template': [data: { template: any; date: Date }]
-    'save-to-library': [activity: CalendarActivity]
   }>()
 
-  function getActivityZones(activity: CalendarActivity) {
-    if (!props.allSportSettings) return props.userZones
+  const MAX_ENTRIES = 3
 
-    const settings = getSportSettingsForActivity(props.allSportSettings, activity.type || '')
-    if (!settings) return props.userZones
-
-    return {
-      ...settings,
-      hrZones: settings.hrZones,
-      powerZones: settings.powerZones,
-      paceZones: settings.paceZones,
-      ftp: settings.ftp,
-      lthr: settings.lthr,
-      maxHr: settings.maxHr,
-      thresholdPace: settings.thresholdPace,
-      targetPolicy: settings.targetPolicy,
-      loadPreference: settings.loadPreference
-    }
-  }
-
-  function hasActivityChartPreview(activity: CalendarActivity) {
-    return hasStructuredWorkoutPreviewData(activity)
-  }
-
-  function collectStructuredMetricAvailability(activity: CalendarActivity) {
-    const structuredWorkout = getStructuredWorkoutObject(activity)
-    const steps = Array.isArray(structuredWorkout?.steps) ? structuredWorkout.steps : []
-
-    const visit = (nodes: any[]): { hasHr: boolean; hasPower: boolean; hasPace: boolean } => {
-      let hasHr = false
-      let hasPower = false
-      let hasPace = false
-
-      nodes.forEach((step: any) => {
-        if (step?.heartRate) hasHr = true
-        if (step?.power) hasPower = true
-        if (step?.pace) hasPace = true
-
-        if (Array.isArray(step?.steps) && step.steps.length > 0) {
-          const nested = visit(step.steps)
-          hasHr = hasHr || nested.hasHr
-          hasPower = hasPower || nested.hasPower
-          hasPace = hasPace || nested.hasPace
-        }
-      })
-
-      return { hasHr, hasPower, hasPace }
-    }
-
-    return visit(steps)
-  }
-
-  function getActivityChartPreference(activity: CalendarActivity): 'hr' | 'power' | 'pace' {
-    return getWorkoutChartPreference(
-      activity,
-      getActivityZones(activity),
-      collectStructuredMetricAvailability(activity)
-    )
-  }
+  const { t } = useTranslate('activities')
+  const { milestoneTitle } = useMilestoneText()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { durationText, loadText, startText, startSortKey, isDone, statusKey } =
+    useCalendarActivity()
 
   const dayNumber = computed(() => formatDateUTC(props.date, 'd'))
   const dayLabel = computed(() => formatDateUTC(props.date, 'PPPP'))
-
-  const wellnessLabel = computed(() =>
-    [
-      t.value('calendar_cell_view_wellness'),
-      dayWellness.value?.hrv != null ? `HRV ${Math.round(dayWellness.value.hrv)}` : null,
-      dayWellness.value?.hoursSlept != null ? `${dayWellness.value.hoursSlept.toFixed(1)} h` : null
-    ]
-      .filter(Boolean)
-      .join(', ')
+  const dayDateKey = computed(() => formatDateUTC(props.date, 'yyyy-MM-dd'))
+  const isToday = computed(
+    () => dayDateKey.value === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
   )
 
-  // Said to screen readers, because the dot and the frame only show it by color.
-  function statusKey(activity: CalendarActivity) {
-    if (activity.status === 'missed') return 'status_missed'
-    if (activity.source === 'completed' || activity.status === 'completed_plan')
-      return 'status_completed'
-    if (activity.source === 'planned') return 'status_planned'
-    return null
+  const goals = computed(() =>
+    props.activities
+      .filter((a) => a.source === 'goal')
+      .sort((a, b) => Number(b.priority === 'HIGH') - Number(a.priority === 'HIGH'))
+  )
+  const thresholds = computed(() => props.activities.filter((a) => a.source === 'threshold'))
+  const bests = computed(() => props.activities.filter((a) => a.source === 'pb'))
+
+  const entries = computed(() =>
+    props.activities
+      .filter((a) => a.type !== 'wellness' && !isCalendarMilestone(a))
+      .sort((a, b) => startSortKey(a).localeCompare(startSortKey(b)))
+  )
+
+  // A line that says "1 more" takes the room of the entry it hides.
+  const hiddenCount = computed(() =>
+    props.settings?.alignActivitiesByTime || entries.value.length <= MAX_ENTRIES + 1
+      ? 0
+      : entries.value.length - MAX_ENTRIES
+  )
+
+  const layoutGroups = computed(() => {
+    if (!props.settings?.alignActivitiesByTime) {
+      const shown = hiddenCount.value ? entries.value.slice(0, MAX_ENTRIES) : entries.value
+      return [{ type: 'bucket' as const, activities: shown }]
+    }
+
+    const hour = (activity: CalendarActivity) => parseInt(startSortKey(activity)) || 0
+    const between = (from: number, to: number) => ({
+      type: 'bucket' as const,
+      activities: entries.value.filter((a) => hour(a) >= from && hour(a) < to)
+    })
+    const spacer = { type: 'spacer' as const, class: 'flex-1 min-h-1' }
+    return [between(0, 11), spacer, between(11, 16), spacer, between(16, 24)]
+  })
+
+  const dayNutrition = computed(() => getDayNutrition(props.activities))
+  const dayWellness = computed(() => getDayWellness(props.activities))
+  const fuelState = computed(() => getDayFuelState(dayNutrition.value))
+
+  const extras = computed(() => {
+    const items: string[] = []
+    const wellness = dayWellness.value
+    if (props.settings?.showWellness && wellness) {
+      if (wellness.hrv != null) items.push(`HRV ${Math.round(wellness.hrv)}`)
+      if (wellness.hoursSlept != null)
+        items.push(`${t.value('day_sleep')} ${formatNumber(wellness.hoursSlept, 1)} h`)
+    }
+    const nutrition = dayNutrition.value
+    if (props.settings?.showNutrition && nutrition?.caloriesGoal != null) {
+      const goal = formatNumber(nutrition.caloriesGoal)
+      items.push(
+        nutrition.isEstimate
+          ? `${goal} kcal`
+          : `${formatNumber(nutrition.calories ?? 0)} / ${goal} kcal`
+      )
+    }
+    return items
+  })
+
+  function tsbText(tsb: number): string {
+    if (tsb > 25) return t.value('calendar_cell_tsb_resting')
+    if (tsb > 5) return t.value('calendar_cell_tsb_fresh')
+    if (tsb > -10) return t.value('calendar_cell_tsb_maintaining')
+    if (tsb > -25) return t.value('calendar_cell_tsb_building')
+    if (tsb > -40) return t.value('calendar_cell_tsb_high')
+    return t.value('calendar_cell_tsb_severe')
   }
-  const isDragOver = ref<string | null>(null)
+
   const isDayDragOver = ref(false)
+
+  /** Planned sessions move to another day, recorded ones can be merged. */
+  function isDraggable(activity: CalendarActivity) {
+    return (
+      activity.source === 'completed' ||
+      (activity.source === 'planned' && activity.status !== 'completed_plan')
+    )
+  }
 
   function onDragStart(event: DragEvent, activity: CalendarActivity) {
     if (event.dataTransfer) {
@@ -493,15 +339,8 @@
     }
   }
 
-  function onDragOver(event: DragEvent) {
-    // Logic could be improved to check if valid target, but for now allow visual feedback
-  }
-
-  function onDragLeave(event: DragEvent) {
-    // Reset specific drag over state if implemented per-card
-  }
-
   function onDrop(event: DragEvent, targetActivity: CalendarActivity) {
+    isDayDragOver.value = false
     if (event.dataTransfer) {
       const data = event.dataTransfer.getData('application/json')
       if (data) {
@@ -517,6 +356,12 @@
           }
 
           if (sourceActivity.id === targetActivity.id) return
+
+          // Dropped on a card that it can't be linked to: it means the day.
+          if (sourceActivity.source === 'planned' && targetActivity.source !== 'completed') {
+            onDayDrop(event)
+            return
+          }
 
           // Case 1: Linking a planned workout to a completed workout
           if (sourceActivity.source === 'planned' && targetActivity.source === 'completed') {
@@ -539,14 +384,6 @@
         }
       }
     }
-  }
-
-  // Day cell drag handlers for rescheduling
-  function onDayDragOver(event: DragEvent) {
-    // Check if dragging a planned workout (optional: inspect DataTransfer items if needed)
-    // For now, just allow dropping
-    // isDayDragOver.value = true // Handled in DragEnter to avoid flickering?
-    // dragover fires continuously
   }
 
   function onDayDragEnter(event: DragEvent) {
@@ -601,198 +438,4 @@
       }
     }
   }
-
-  const isToday = computed(() => {
-    return (
-      formatDateUTC(props.date, 'yyyy-MM-dd') === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    )
-  })
-
-  // Filter out wellness dummy activities and milestones for display in the main activity list
-  const displayActivities = computed(() => {
-    return props.activities
-      .filter((a) => a.type !== 'wellness' && !['goal', 'threshold', 'pb'].includes(a.source))
-      .sort((a, b) => {
-        return getActivityStartTimeSortKey(a).localeCompare(getActivityStartTimeSortKey(b))
-      })
-  })
-
-  // Milestones (Goals, Thresholds, PBs) shown below workouts
-  const milestones = computed(() => {
-    return props.activities
-      .filter((a) => ['goal', 'threshold', 'pb'].includes(a.source))
-      .sort((a, b) => {
-        // Prioritize FTP changes at the top
-        const isAFtp = a.source === 'threshold' && a.metric === 'FTP'
-        const isBFtp = b.source === 'threshold' && b.metric === 'FTP'
-        if (isAFtp && !isBFtp) return -1
-        if (!isAFtp && isBFtp) return 1
-
-        // Then Goals (Events)
-        if (a.source === 'goal' && b.source !== 'goal') return -1
-        if (a.source !== 'goal' && b.source === 'goal') return 1
-
-        // Then by importance (Priority)
-        if (a.priority === 'HIGH' && b.priority !== 'HIGH') return -1
-        if (a.priority !== 'HIGH' && b.priority === 'HIGH') return 1
-
-        return 0
-      })
-  })
-
-  const timeBuckets = computed(() => {
-    const buckets = {
-      morning: [] as CalendarActivity[],
-      midday: [] as CalendarActivity[],
-      evening: [] as CalendarActivity[]
-    }
-
-    displayActivities.value.forEach((activity) => {
-      // Parse time
-      let hour = 12 // Default to midday if unknown
-
-      const sortKey = getActivityStartTimeSortKey(activity)
-      if (sortKey.includes(':')) {
-        hour = parseInt(sortKey.split(':')[0] || '12')
-      }
-
-      if (hour < 11) {
-        buckets.morning.push(activity)
-      } else if (hour < 16) {
-        buckets.midday.push(activity)
-      } else {
-        buckets.evening.push(activity)
-      }
-    })
-
-    return buckets
-  })
-
-  const layoutGroups = computed(() => {
-    if (props.settings?.alignActivitiesByTime) {
-      return [
-        { type: 'bucket' as const, activities: timeBuckets.value.morning },
-        { type: 'spacer' as const, class: 'flex-1 min-h-1' },
-        { type: 'bucket' as const, activities: timeBuckets.value.midday },
-        { type: 'spacer' as const, class: 'flex-1 min-h-1' },
-        { type: 'bucket' as const, activities: timeBuckets.value.evening }
-      ]
-    }
-
-    return [{ type: 'bucket' as const, activities: displayActivities.value }]
-  })
-
-  // Get nutrition data from any activity on this day (they all have same nutrition data)
-  const dayNutrition = computed(() => {
-    const activityWithNutrition = props.activities.find((a) => a.nutrition)
-    return activityWithNutrition?.nutrition || null
-  })
-
-  // Get wellness data from any activity on this day (they all have same wellness data)
-  const dayWellness = computed(() => {
-    const activityWithWellness = props.activities.find((a) => a.wellness)
-    return activityWithWellness?.wellness || null
-  })
-
-  const dayDateKey = computed(() => {
-    const d = props.date
-    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return ''
-    const month = String(d.getMonth() + 1).padStart(2, '0')
-    const day = String(d.getDate()).padStart(2, '0')
-    return `${d.getFullYear()}-${month}-${day}`
-  })
-
-  const fuelState = computed(() => {
-    const nutrition = dayNutrition.value as any
-    const plan = nutrition?.fuelingPlan
-    if (!plan) return null
-
-    // The plan states the day's fuel state outright.
-    const fromPlan = Number(plan.dailyTotals?.fuelState)
-    if (Number.isFinite(fromPlan) && fromPlan >= 1) return fromPlan
-
-    // Older plans only carried it inside the intra-workout window's description. Sessions that
-    // need no in-session carbohydrate produce no such window, so this is a fallback, not the rule.
-    const intraWindow = plan.windows?.find((w: any) => w.type === 'INTRA_WORKOUT')
-    if (intraWindow?.description?.includes('Fuel State 3')) return 3
-    if (intraWindow?.description?.includes('Fuel State 2')) return 2
-    if (intraWindow?.description?.includes('Fuel State 1')) return 1
-
-    return null
-  })
-  function formatDuration(seconds: number | undefined | null): string {
-    if (typeof seconds !== 'number' || isNaN(seconds)) return ''
-
-    const h = Math.floor(seconds / 3600)
-    const m = Math.floor((seconds % 3600) / 60)
-
-    if (h > 0) {
-      return `${h}h${m > 0 ? `${m}m` : ''}`
-    }
-    return `${m}m`
-  }
-
-  function formatDistance(meters: number): string {
-    return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
-  }
-
-  function activityMetrics(activity: CalendarActivity): string[] {
-    const duration = activity.duration || activity.plannedDuration
-    const distance = activity.distance || activity.plannedDistance
-    const counted = getStressScore(activity)
-    const stress = counted || activity.plannedTss
-    // A load that comes from TRIMP alone keeps its own unit.
-    const isTrimp =
-      counted > 0 && activity.tss == null && !activity.trainingLoad && !activity.hrLoad
-    const load = stress ? `${Math.round(stress)} ${isTrimp ? 'TRIMP' : 'TSS'}` : ''
-    return [
-      activity.source === 'planned' && activity.startTime ? formatTime(activity.startTime) : '',
-      duration ? formatDuration(duration) : '',
-      distance ? formatDistance(distance) : '',
-      load
-    ].filter(Boolean)
-  }
-
-  function getActivityStartTimeSortKey(activity: CalendarActivity): string {
-    if (activity.startTime && activity.startTime.includes(':')) {
-      return activity.startTime.length >= 5 ? activity.startTime.slice(0, 5) : activity.startTime
-    }
-
-    return formatDate(activity.date, 'HH:mm') || '12:00'
-  }
-
-  function getTSBColor(tsb: number | null): string {
-    if (tsb === null) return 'text-muted'
-    if (tsb >= 5) return 'text-success'
-    if (tsb >= -10) return 'text-warning'
-    if (tsb >= -25) return 'text-info'
-    return 'text-error'
-  }
-
-  function getTSBTooltip(tsb: number): string {
-    if (tsb > 25) return t.value('calendar_cell_tsb_resting')
-    if (tsb > 5) return t.value('calendar_cell_tsb_fresh')
-    if (tsb > -10) return t.value('calendar_cell_tsb_maintaining')
-    if (tsb > -25) return t.value('calendar_cell_tsb_building')
-    if (tsb > -40) return t.value('calendar_cell_tsb_high')
-    return t.value('calendar_cell_tsb_severe')
-  }
-
-  const caloriesPercent = computed(() => {
-    const nutrition = dayNutrition.value as any
-    if (!nutrition?.caloriesGoal) return 0
-    return Math.min(100, Math.round(((nutrition.calories ?? 0) / nutrition.caloriesGoal) * 100))
-  })
-
-  const caloriesBarClass = computed(() => {
-    const nutrition = dayNutrition.value as any
-    // A day that isn't over yet has no verdict.
-    const todayStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    if (formatDateUTC(props.date, 'yyyy-MM-dd') >= todayStr) return 'bg-data-gray'
-
-    const ratio = (nutrition?.calories ?? 0) / (nutrition?.caloriesGoal || 1)
-    if (ratio >= 0.9 && ratio <= 1.1) return 'bg-data-green'
-    if (ratio >= 0.8 && ratio <= 1.2) return 'bg-data-amber'
-    return 'bg-data-red'
-  })
 </script>

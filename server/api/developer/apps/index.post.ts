@@ -3,13 +3,14 @@ import { assertDeveloperRedirectUris } from '../../../utils/oauth/redirect-uri'
 import { oauthRepository } from '../../../utils/repositories/oauthRepository'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { logAction } from '../../../utils/audit'
+import { isSafeLinkUrl } from '../../../../shared/safe-url'
 import { z } from 'zod/v3'
 
 const createAppSchema = z.object({
   name: z.string().min(3).max(50),
   sourceName: z.string().min(1).max(30).optional().or(z.literal('')),
   description: z.string().max(500).optional(),
-  homepageUrl: z.string().url().optional().or(z.literal('')),
+  homepageUrl: z.string().max(2048).optional().or(z.literal('')),
   redirectUris: z.array(z.string().url()).min(1).max(10)
 })
 
@@ -72,6 +73,12 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   const validatedData = createAppSchema.parse(body)
+  if (validatedData.homepageUrl && !isSafeLinkUrl(validatedData.homepageUrl)) {
+    throw createError({
+      statusCode: 400,
+      message: 'Homepage URL must use http, https, or mailto'
+    })
+  }
   assertDeveloperRedirectUris(validatedData.redirectUris)
 
   const app = await oauthRepository.createApp(userId, {

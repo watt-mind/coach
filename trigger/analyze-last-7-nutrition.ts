@@ -1,3 +1,4 @@
+import { knownIntake } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -7,9 +8,11 @@ import { nutritionRepository } from '../server/utils/repositories/nutritionRepos
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getStartOfLocalDateUTC,
   formatUserDate,
   formatDateUTC,
-  getStartOfDaysAgoUTC
+  getStartOfDaysAgoUTC,
+  getUserLocalDate
 } from '../server/utils/date'
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
@@ -121,9 +124,9 @@ function buildNutritionSummary(nutritionDays: any[], timezone: string) {
 
       return `Day ${dayNum} (${dateStr}):
 - Calories: ${day.calories || 'N/A'}${day.caloriesGoal ? ` / ${day.caloriesGoal} goal` : ''} (${day.caloriesGoal && day.calories ? Math.round((day.calories / day.caloriesGoal) * 100) + '%' : 'N/A'})
-- Protein: ${day.protein || 'N/A'}g${day.proteinGoal ? ` / ${day.proteinGoal}g goal` : ''} (${day.proteinGoal && day.protein ? Math.round((day.protein / day.proteinGoal) * 100) + '%' : 'N/A'})
-- Carbs: ${day.carbs || 'N/A'}g${day.carbsGoal ? ` / ${day.carbsGoal}g goal` : ''}
-- Fat: ${day.fat || 'N/A'}g${day.fatGoal ? ` / ${day.fatGoal}g goal` : ''}
+- Protein: ${knownIntake(day, 'protein') ?? 'N/A'}g${day.proteinGoal ? ` / ${day.proteinGoal}g goal` : ''} (${day.proteinGoal && knownIntake(day, 'protein') !== null ? Math.round((day.protein / day.proteinGoal) * 100) + '%' : 'N/A'})
+- Carbs: ${knownIntake(day, 'carbs') ?? 'N/A'}g${day.carbsGoal ? ` / ${day.carbsGoal}g goal` : ''}
+- Fat: ${knownIntake(day, 'fat') ?? 'N/A'}g${day.fatGoal ? ` / ${day.fatGoal}g goal` : ''}
 - Fiber: ${day.fiber || 'N/A'}g
 - Water: ${day.waterMl ? `${day.waterMl}ml` : 'Not tracked'}`
     })
@@ -242,19 +245,17 @@ export const analyzeLast7NutritionTask = task({
 
     try {
       // Calculate date range (last 7 days)
-      const startDate = getStartOfDaysAgoUTC(timezone, 7)
+      const startDate = getStartOfDaysAgoUTC(timezone, 6)
 
       // Fetch nutrition data
-      const recentNutrition = await nutritionRepository.getForUser(userId, {
+      // Planning rows of future days and days without intake must not take up the limit
+      const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate,
-        limit: 20, // Fetch a few more just in case, but filter by date
+        endDate: getUserLocalDate(timezone),
+        where: { calories: { gt: 0 } },
+        limit: 7,
         orderBy: { date: 'desc' }
       })
-
-      // Filter for days with calorie data and ensure we only take those >= startDate
-      const nutritionDays = recentNutrition
-        .filter((n) => n.calories != null && n.date >= startDate)
-        .slice(0, 7) // Take up to 7 days
 
       if (nutritionDays.length === 0) {
         logger.warn('No nutrition data found for analysis', { userId, startDate })
@@ -316,8 +317,12 @@ export const analyzeLast7NutritionTask = task({
       })
 
       // Calculate date range from nutrition data
-      const dateRangeStart = new Date(nutritionDays[nutritionDays.length - 1]!.date)
-      const dateRangeEnd = new Date(nutritionDays[0]!.date)
+      // Shown in the athlete's timezone, so each calendar day starts where theirs does.
+      const dateRangeStart = getStartOfLocalDateUTC(
+        timezone,
+        formatDateUTC(nutritionDays[nutritionDays.length - 1]!.date)
+      )
+      const dateRangeEnd = getStartOfLocalDateUTC(timezone, formatDateUTC(nutritionDays[0]!.date))
 
       // Save both formats to the database and link nutrition entries
       await prisma.$transaction(async (tx) => {

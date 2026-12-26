@@ -2,6 +2,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { withSportRecordTypes } from '../../../shared/personal-best-types'
 
 const personalBestSelect = {
   id: true,
@@ -40,6 +41,8 @@ async function ensurePersonalBestsBackfilled(userId: string) {
       maxCadence: true
     }
   })
+  // Nothing to look at yet: an import may still bring the history.
+  if (workouts.length === 0) return
 
   // detectPBs reads only these series. Fetching more for a whole history is slow (CW-224).
   const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
@@ -209,7 +212,7 @@ export default defineEventHandler(async (event) => {
       maxHr: user.maxHr,
       wkg: user.ftp && user.weight ? (user.ftp / user.weight).toFixed(2) : null
     },
-    personalBests: user.personalBests,
+    personalBests: withSportRecordTypes(user.personalBests),
     scores: {
       currentFitness: user.currentFitnessScore,
       currentFitnessExplanation: user.currentFitnessExplanation,

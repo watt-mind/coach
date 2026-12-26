@@ -11,36 +11,15 @@
     <template #body>
       <div class="space-y-4">
         <!-- Search mode tabs -->
-        <div class="flex border-b border-default pb-2 gap-2">
-          <UButton
-            :aria-pressed="searchMode === 'keyword'"
-            :color="searchMode === 'keyword' ? 'primary' : 'neutral'"
-            :variant="searchMode === 'keyword' ? 'solid' : 'ghost'"
-            size="sm"
-            icon="i-ph-magnifying-glass-bold"
-            @click="
-              () => {
-                searchMode = 'keyword'
-              }
-            "
-          >
-            {{ t('search_tab_keyword') }}
-          </UButton>
-          <UButton
-            :aria-pressed="searchMode === 'barcode'"
-            :color="searchMode === 'barcode' ? 'primary' : 'neutral'"
-            :variant="searchMode === 'barcode' ? 'solid' : 'ghost'"
-            size="sm"
-            icon="i-ph-qr-code-bold"
-            @click="
-              () => {
-                searchMode = 'barcode'
-              }
-            "
-          >
-            {{ t('search_tab_barcode') }}
-          </UButton>
-        </div>
+        <UTabs
+          v-model="searchMode"
+          :items="[
+            { label: t('search_tab_keyword'), value: 'keyword' },
+            { label: t('search_tab_barcode'), value: 'barcode' }
+          ]"
+          :content="false"
+          size="sm"
+        />
 
         <!-- Keyword search input -->
         <div v-if="searchMode === 'keyword'" class="space-y-2">
@@ -80,43 +59,40 @@
         </div>
 
         <!-- Search Results List -->
-        <div v-if="items.length > 0" class="max-h-56 overflow-y-auto space-y-2 pr-1">
+        <div v-if="items.length > 0" class="-mx-2 max-h-72 divide-y divide-default overflow-y-auto">
           <div
             v-for="item in items"
             :key="item.barcode || item.external_key || item.name"
             v-press
             :aria-pressed="selectedItem === item"
-            class="p-3 rounded-lg border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            :class="
-              selectedItem === item
-                ? 'border-primary bg-primary/10'
-                : 'border-default hover:border-accented bg-muted'
-            "
+            class="flex cursor-pointer flex-col justify-between gap-x-4 gap-y-1 px-2 py-3 transition-colors sm:flex-row sm:items-center"
+            :class="selectedItem === item ? 'bg-primary/10' : 'hover:bg-muted'"
             @click="selectItem(item)"
           >
             <div>
-              <div class="flex items-center gap-2">
-                <span
-                  v-if="item.brand"
-                  class="text-xs font-semibold px-2 py-0.5 rounded bg-accented text-default"
-                >
-                  {{ item.brand }}
-                </span>
-                <span class="font-semibold text-sm text-highlighted">{{ item.name }}</span>
-              </div>
+              <p class="text-sm font-medium text-highlighted">
+                {{ item.name }}
+                <span v-if="item.brand" class="font-normal text-muted">{{ item.brand }}</span>
+              </p>
               <p v-if="item.serving_description" class="text-xs text-muted mt-0.5">
                 {{ t('serving', { serving: item.serving_description }) }}
               </p>
             </div>
-            <div class="flex items-center gap-2 text-xs tabular-nums">
-              <span class="px-2 py-1 rounded bg-warning/10 text-warning font-semibold">
-                {{ Math.round(item.nutrients_per_100g.calories_kcal) }} kcal
-              </span>
-              <span class="text-toned">
-                P: {{ item.nutrients_per_100g.protein_g }}g | C:
-                {{ item.nutrients_per_100g.carbs_g }}g | F: {{ item.nutrients_per_100g.fat_g }}g
-              </span>
-              <span class="text-2xs text-muted">(100g)</span>
+            <div class="shrink-0 text-xs tabular-nums text-muted sm:text-right">
+              <p>
+                <span class="text-sm font-medium text-highlighted">
+                  {{ formatNumber(item.nutrients_per_100g.calories_kcal) }} kcal
+                </span>
+                / 100 g
+              </p>
+              <p>
+                {{
+                  t('item_macros', {
+                    carbs: item.nutrients_per_100g.carbs_g,
+                    protein: item.nutrients_per_100g.protein_g
+                  })
+                }}
+              </p>
             </div>
           </div>
         </div>
@@ -129,10 +105,9 @@
         </div>
 
         <!-- Portion Size Calculator -->
-        <div v-if="selectedItem" class="p-4 rounded-xl bg-muted space-y-3">
+        <div v-if="selectedItem" class="space-y-3 rounded-lg bg-muted p-4">
           <div class="flex items-center justify-between">
-            <h4 class="text-sm font-semibold text-primary flex items-center gap-1.5">
-              <UIcon name="i-ph-calculator-bold" class="w-4 h-4" />
+            <h4 class="text-sm font-semibold text-highlighted">
               {{ t('portion_calculator') }}
             </h4>
             <span class="text-xs font-medium text-muted">
@@ -169,40 +144,44 @@
                   }
                 "
               >
-                100g
+                100 g
               </UButton>
             </div>
           </div>
 
           <!-- Calculated Macros Summary -->
-          <div class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-primary/25">
+          <div class="grid grid-cols-4 gap-2 text-center pt-2 border-t border-default">
             <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_calories') }}
               </div>
-              <div class="text-base font-semibold text-warning">
-                {{ calculatedPortion.calories }}
+              <div class="text-base font-semibold text-highlighted">
+                {{ formatNumber(calculatedPortion.calories) }}
               </div>
             </div>
             <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_carbs') }}
               </div>
-              <div class="text-base font-semibold text-info">{{ calculatedPortion.carbs_g }}g</div>
+              <div class="text-base font-semibold text-highlighted">
+                {{ formatNumber(calculatedPortion.carbs_g, 1, { trimZeros: true }) }} g
+              </div>
             </div>
             <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_protein') }}
               </div>
-              <div class="text-base font-semibold text-success">
-                {{ calculatedPortion.protein_g }}g
+              <div class="text-base font-semibold text-highlighted">
+                {{ formatNumber(calculatedPortion.protein_g, 1, { trimZeros: true }) }} g
               </div>
             </div>
             <div>
               <div class="text-xs text-muted font-medium">
                 {{ t('history_table_fat') }}
               </div>
-              <div class="text-base font-semibold text-error">{{ calculatedPortion.fat_g }}g</div>
+              <div class="text-base font-semibold text-highlighted">
+                {{ formatNumber(calculatedPortion.fat_g, 1, { trimZeros: true }) }} g
+              </div>
             </div>
           </div>
         </div>

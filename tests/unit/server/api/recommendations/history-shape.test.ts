@@ -1,17 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { repository, applyThreshold } = vi.hoisted(() => ({
-  repository: { list: vi.fn(), findById: vi.fn(), update: vi.fn() },
-  applyThreshold: vi.fn()
-}))
+const { repository, applyThreshold, prismaMock } = vi.hoisted(() => {
+  const prismaMock: any = {
+    user: { findUnique: async () => ({ id: 'user-1' }) },
+    recommendation: { findUnique: vi.fn(), update: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: async (run: any) => run(prismaMock)
+  }
+  return {
+    repository: { list: vi.fn(), findById: vi.fn(), update: vi.fn() },
+    applyThreshold: vi.fn(),
+    prismaMock
+  }
+})
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('getQuery', () => ({}))
 vi.stubGlobal('getRouterParam', () => 'rec-1')
-vi.stubGlobal('readBody', async () => ({ status: 'COMPLETED' }))
+vi.stubGlobal('createError', (error: any) => Object.assign(new Error(error.message), error))
+const requestBody = vi.hoisted(() => ({ value: { status: 'COMPLETED' } as object }))
+vi.stubGlobal('readBody', async () => requestBody.value)
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: async () => ({ id: 'user-1' }) } }
+  prisma: prismaMock
 }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
@@ -23,7 +34,8 @@ vi.mock('../../../../../server/utils/repositories/recommendationRepository', () 
   recommendationRepository: repository
 }))
 vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
-  athleteMetricsService: { applyThresholdRecommendation: applyThreshold }
+  athleteMetricsService: { applyThresholdRecommendation: applyThreshold },
+  ThresholdConflictError: class ThresholdConflictError extends Error {}
 }))
 
 const load = {
@@ -47,6 +59,7 @@ const stored = (history: unknown) => {
   repository.list.mockResolvedValue([row])
   repository.findById.mockResolvedValue(row)
   repository.update.mockResolvedValue(row)
+  prismaMock.recommendation.findUnique.mockResolvedValue(row)
   return row
 }
 
@@ -74,5 +87,67 @@ describe.each(Object.entries(load))('recommendation history in the %s response',
 it('applies a completed threshold from the stored row', async () => {
   const row = stored(change)
   await load.update()
-  expect(applyThreshold).toHaveBeenCalledWith(row)
+  expect(applyThreshold).toHaveBeenCalledWith(row, prismaMock)
+  expect(prismaMock.recommendation.update).toHaveBeenCalledWith({
+    where: { id: 'rec-1', userId: 'user-1' },
+    data: { status: 'COMPLETED', completedAt: expect.any(Date) }
+  })
+})
+
+it('answers 409 and leaves the recommendation open when the threshold is stale (CW-1327)', async () => {
+  vi.clearAllMocks()
+  stored(change)
+  const { ThresholdConflictError } =
+    await import('../../../../../server/utils/athleteMetricsService')
+  applyThreshold.mockRejectedValueOnce(new ThresholdConflictError('Value kept'))
+
+  await expect(load.update()).rejects.toMatchObject({ statusCode: 409, message: 'Value kept' })
+  expect(prismaMock.recommendation.update).not.toHaveBeenCalled()
+  expect(repository.update).not.toHaveBeenCalled()
+})
+
+it('lists only closed recommendations for the history (CW-1327)', async () => {
+  const { recommendationRepository } = await vi.importActual<
+    typeof import('../../../../../server/utils/repositories/recommendationRepository')
+  >('../../../../../server/utils/repositories/recommendationRepository')
+  prismaMock.recommendation.findMany = vi.fn(async () => [])
+
+  await recommendationRepository.list('user-1', { status: 'CLOSED', limit: 50 })
+
+  expect(prismaMock.recommendation.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { userId: 'user-1', status: { in: ['COMPLETED', 'DISMISSED'] } },
+      take: 50
+    })
+  )
+})
+
+describe('completing the displayed version (CW-1338)', () => {
+  const generatedAt = new Date('2026-08-10T10:00:00.123Z')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    prismaMock.recommendation.findUnique.mockResolvedValue({ ...stored(change), generatedAt })
+  })
+  afterEach(() => {
+    requestBody.value = { status: 'COMPLETED' }
+  })
+
+  it('answers 409 without changing anything when it was updated since', async () => {
+    requestBody.value = { status: 'COMPLETED', generatedAt: '2026-08-09T10:00:00.000Z' }
+
+    await expect(load.update()).rejects.toMatchObject({ statusCode: 409 })
+    expect(applyThreshold).not.toHaveBeenCalled()
+    expect(repository.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the current version', { generatedAt: generatedAt.toISOString() }],
+    ['no version, as an older client', {}]
+  ])('applies %s', async (_case, version) => {
+    requestBody.value = { status: 'COMPLETED', ...version }
+
+    await load.update()
+    expect(applyThreshold).toHaveBeenCalledTimes(1)
+  })
 })

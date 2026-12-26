@@ -105,8 +105,7 @@ export default defineEventHandler(async (event) => {
               status: true,
               failureReason: true,
               startedAt: true,
-              finishedAt: true,
-              metadata: true
+              finishedAt: true
             }
           }
         }

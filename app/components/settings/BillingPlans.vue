@@ -44,7 +44,10 @@
         </button>
       </div>
 
-      <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
+      <div
+        v-if="!subscriptionCurrency"
+        class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1"
+      >
         <button
           type="button"
           :aria-pressed="currency === 'usd'"
@@ -92,7 +95,7 @@
         v-for="plan in displayedPlans"
         :key="plan.key"
         :class="[
-          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-4 sm:p-6',
+          'relative flex flex-col overflow-hidden rounded-xl border bg-default p-4 sm:p-5',
           getCardClass(plan),
           getPlanOrderClass(plan)
         ]"
@@ -182,7 +185,7 @@
             class="min-h-11"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
-            :disabled="isCurrentPlan(plan) || loading || isAccountUnknown"
+            :disabled="isCurrentPlan(plan) || loading || isLifetime || isAccountUnknown"
             @click.stop="handlePlanSelect(plan)"
           >
             {{ getButtonLabel(plan) }}
@@ -201,7 +204,7 @@
           {{ pendingChangeKind === 'downgrade' ? t('modal.keep_plan') : t('modal.cancel') }}
         </UButton>
         <UButton
-          :loading="loading"
+          :loading="loading || isDueTodayLoading"
           @click="
             () => {
               planToChangeTo && executePlanChange(planToChangeTo)
@@ -221,10 +224,15 @@
     PRICING_PLANS,
     formatPrice,
     getStripePriceId,
+    planChangeNotice,
+    saysChargedNow,
     type BillingInterval,
+    type PlanChangeKind,
     type PricingPlan,
-    type PricingTier
+    type PricingTier,
+    type SupportedCurrency
   } from '~/utils/pricing'
+  import type { PlanChangePreview } from '~~/shared/plan-change-preview'
 
   const { t } = useTranslate('pricing')
   function translate(key: string): string {
@@ -244,16 +252,26 @@
 
   const emit = defineEmits<{
     close: []
+    changed: []
   }>()
 
+  const route = useRoute()
   const { status } = useAuth()
   const userStore = useUserStore()
-  const { createCheckoutSession, openCustomerPortal, changePlan } = useStripe()
-  const { currency, setCurrency } = useCurrency()
+  const { createCheckoutSession, openCustomerPortal, previewPlanChange, changePlan } = useStripe()
+  /** Lifetime access covers every plan, so there is nothing to buy or change. */
+  const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
+  const { currency: preferredCurrency, setCurrency } = useCurrency()
   const { priceFor, monthlyEquivalent, annualSavings, bestAnnualSavings } = useLivePricing()
-  const { data: currentSubscription, pending: isSubscriptionLoading } = useAsyncData<{
+  const {
+    data: currentSubscription,
+    pending: isSubscriptionLoading,
+    refresh: refreshSubscription
+  } = useAsyncData<{
+    tier: Exclude<Uppercase<PricingTier>, 'FREE'> | null
     priceId: string | null
     interval: 'monthly' | 'annual' | null
+    currency?: string | null
     oldStripeAccount?: boolean
   }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
     lazy: true,
@@ -263,14 +281,23 @@
     immediate: status.value === 'authenticated'
   })
 
+  /** Stripe can't change the currency of a running subscription, so its own counts, not the switch. */
+  const subscriptionCurrency = computed<SupportedCurrency | null>(() => {
+    const own = currentSubscription.value?.tier && currentSubscription.value.currency
+    return own === 'usd' || own === 'eur' ? own : null
+  })
+  const currency = computed(() => subscriptionCurrency.value ?? preferredCurrency.value)
+
   // Best real saving across paid plans — the toggle used to promise a flat 33%
   // while the cards below it showed the actual (different) figures.
   const toggleSavings = computed(() => bestAnnualSavings(PRICING_PLANS, currency.value))
 
-  /** Matches server proration: upgrade → always_invoice; interval/downgrade → next invoice. */
-  type PlanChangeKind = 'upgrade' | 'interval' | 'downgrade'
-
   const PLAN_TIERS = ['FREE', 'SUPPORTER', 'PRO'] as const
+
+  /** Stripe's plan first, as the server compares with it: the stored one can be behind. */
+  const currentTier = computed<(typeof PLAN_TIERS)[number]>(
+    () => currentSubscription.value?.tier ?? userStore.user?.subscriptionTier ?? 'FREE'
+  )
 
   const billingInterval = ref<BillingInterval>('monthly')
   const loading = ref(false)
@@ -298,20 +325,56 @@
     return translate('modal.title')
   })
 
+  const pendingNotice = computed(() =>
+    planChangeNotice(
+      pendingChangeKind.value,
+      currentSubscription.value?.interval ?? null,
+      billingInterval.value
+    )
+  )
+
+  /** The exact charge of the open dialog, when Stripe can tell it. */
+  const dueToday = ref<PlanChangePreview | null>(null)
+  const isDueTodayLoading = ref(false)
+  let previewCount = 0
+
+  watch(showConfirmModal, async (isOpen) => {
+    const count = ++previewCount
+    dueToday.value = null
+    isDueTodayLoading.value = false
+    const plan = planToChangeTo.value
+    if (!isOpen || !plan || !saysChargedNow(pendingNotice.value)) return
+    const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
+    if (!priceId) return
+
+    isDueTodayLoading.value = true
+    const preview = await previewPlanChange(priceId)
+    if (count !== previewCount) return
+    dueToday.value = preview
+    isDueTodayLoading.value = false
+  })
+
+  const dueTodayText = computed(() => {
+    const due = dueToday.value
+    if (!due || (due.currency !== 'usd' && due.currency !== 'eur')) return ''
+    return (t.value as (key: string, params?: Record<string, string>) => string)(
+      'modal.due_today',
+      { amount: formatPrice(due.amount, due.currency) }
+    )
+  })
+
   const pendingModalWarning = computed(() => {
-    if (pendingChangeKind.value === 'upgrade') {
-      return (t.value as (key: string, params?: Record<string, string>) => string)(
-        'modal.upgrade_warning',
-        { price: pendingPriceLabel.value }
-      )
-    }
-    if (pendingChangeKind.value === 'interval') {
-      return (t.value as (key: string, params?: Record<string, string>) => string)(
-        'modal.interval_warning',
-        { interval: pendingIntervalLabel.value, price: pendingPriceLabel.value }
-      )
-    }
-    return translate('modal.warning')
+    const notice = pendingNotice.value
+    const texts = [
+      pendingChangeKind.value === 'downgrade' && translate('modal.warning'),
+      notice &&
+        (t.value as (key: string, params?: Record<string, string>) => string)(`modal.${notice}`, {
+          interval: pendingIntervalLabel.value,
+          price: pendingPriceLabel.value
+        }),
+      dueTodayText.value
+    ]
+    return texts.filter(Boolean).join(' ')
   })
 
   const pendingModalConfirm = computed(() => {
@@ -321,8 +384,7 @@
   })
 
   function planChangeKind(plan: PricingPlan): PlanChangeKind {
-    const currentTier = (userStore.user?.subscriptionTier || 'FREE').toUpperCase()
-    const currentLevel = PLAN_TIERS.indexOf(currentTier as (typeof PLAN_TIERS)[number])
+    const currentLevel = PLAN_TIERS.indexOf(currentTier.value)
     const planLevel = PLAN_TIERS.indexOf(plan.key.toUpperCase() as (typeof PLAN_TIERS)[number])
     if (planLevel > currentLevel) return 'upgrade'
     if (planLevel === currentLevel) return 'interval'
@@ -346,7 +408,7 @@
 
   function isCurrentTier(plan: PricingPlan): boolean {
     if (!userStore.user || status.value !== 'authenticated') return false
-    return userStore.user.subscriptionTier?.toLowerCase() === plan.key
+    return currentTier.value.toLowerCase() === plan.key
   }
 
   /**
@@ -400,10 +462,8 @@
       return translate('btn.get_pro')
     }
 
-    const currentTier = (userStore.user?.subscriptionTier || 'FREE').toUpperCase()
-    const tiers = ['FREE', 'SUPPORTER', 'PRO']
-    const currentLevel = tiers.indexOf(currentTier)
-    const planLevel = tiers.indexOf(plan.key.toUpperCase())
+    const currentLevel = PLAN_TIERS.indexOf(currentTier.value)
+    const planLevel = PLAN_TIERS.indexOf(plan.key.toUpperCase() as (typeof PLAN_TIERS)[number])
 
     if (planLevel > currentLevel) {
       return plan.key === 'pro' ? translate('btn.upgrade_pro') : translate('btn.choose_supporter')
@@ -426,18 +486,29 @@
 
     const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
     if (priceId) {
-      // API contract is upgrade | downgrade. Same-tier interval switches share the
-      // create_prorations path with downgrades (next invoice, not charged now).
+      // API contract is upgrade | downgrade. The server decides the proration itself.
       const kind = planChangeKind(plan)
       const direction = kind === 'upgrade' ? 'upgrade' : 'downgrade'
 
-      const success = await changePlan(priceId, direction)
+      const success = await changePlan(
+        priceId,
+        direction,
+        saysChargedNow(pendingNotice.value),
+        dueToday.value
+      )
       if (success) {
         showConfirmModal.value = false
+        loading.value = false
+        selectedPlan.value = null
+        emit('changed')
         emit('close')
-        navigateTo('/settings/billing?success=true')
+        if (route.path !== '/settings/billing') {
+          navigateTo('/settings/billing?success=true')
+        }
         return
       }
+      // The refusal can mean that the plan changed since this page was opened.
+      await refreshSubscription()
     }
     loading.value = false
     selectedPlan.value = null
@@ -447,15 +518,10 @@
   async function handlePlanSelect(plan: PricingPlan) {
     // A plan from the old Stripe account can't be changed there: another one is a new purchase.
     const isNewPurchase = currentSubscription.value?.oldStripeAccount && plan.key !== 'free'
-    if (
-      !isNewPurchase &&
-      userStore.user?.stripeCustomerId &&
-      userStore.user?.subscriptionTier !== 'FREE'
-    ) {
+    if (!isNewPurchase && userStore.user?.stripeCustomerId && currentTier.value !== 'FREE') {
       const kind = planChangeKind(plan)
 
       // Paid upgrades, interval switches, and paid downgrades all confirm first.
-      // Only true tier upgrades invoice immediately (always_invoice on the server).
       if (kind === 'upgrade' || kind === 'interval') {
         planToChangeTo.value = plan
         pendingChangeKind.value = kind

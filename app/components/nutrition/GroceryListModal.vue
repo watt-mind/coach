@@ -7,75 +7,62 @@
   >
     <template #body>
       <div class="space-y-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <UButton
-            v-for="option in groceryRangeOptions"
-            :key="option.value"
-            :aria-pressed="groceryRange === option.value"
-            size="xs"
-            :color="groceryRange === option.value ? 'primary' : 'neutral'"
-            :variant="groceryRange === option.value ? 'solid' : 'soft'"
-            @click="
-              () => {
-                groceryRange = option.value
-              }
-            "
-          >
-            {{ option.label }}
-          </UButton>
-        </div>
+        <UTabs v-model="groceryRange" :items="groceryRangeOptions" :content="false" size="sm" />
 
-        <div class="p-4 bg-muted rounded-xl">
-          <div class="flex flex-wrap items-baseline gap-3">
-            <span class="text-3xl font-semibold text-primary">
-              {{ groceryData.totals.ingredients }}
-            </span>
-            <span class="text-sm text-primary">{{ t('ingredients_count') }}</span>
-            <span class="text-xs text-primary">
+        <div v-if="!groceryLoading && groceryData.items.length">
+          <p class="text-base font-semibold tabular-nums text-highlighted">
+            {{ groceryData.totals.ingredients }} {{ t('ingredients_count') }}
+            <span class="text-sm font-normal text-muted">
               {{ t('from_meals', { count: groceryData.totals.meals }) }}
             </span>
-          </div>
-          <p class="text-2xs text-primary mt-1">
-            {{ t('grocery_built') }}
           </p>
+          <p class="mt-1 text-sm text-muted">{{ t('grocery_rows_note') }}</p>
         </div>
 
         <div v-if="groceryLoading" class="py-10 flex items-center justify-center">
           <UIcon name="i-ph-circle-notch-bold" class="size-6 animate-spin text-dimmed" />
         </div>
 
-        <div v-else-if="!groceryData.items.length" class="py-8 text-center text-muted">
-          <p>{{ t('grocery_none') }}</p>
-          <p class="mt-1 text-xs">
+        <div
+          v-if="!groceryLoading && groceryData.excludedMeals.length"
+          data-testid="grocery-excluded-meals"
+          class="space-y-1 text-sm"
+        >
+          <p class="flex items-start gap-1 font-semibold text-warning">
+            <UIcon name="i-ph-warning-bold" class="mt-0.5 size-4 shrink-0" />
+            {{ t('grocery_excluded_meals') }}
+          </p>
+          <p class="text-muted">{{ formatGrocerySources(groceryData.excludedMeals) }}</p>
+        </div>
+
+        <div v-if="showEmpty" class="py-8 text-center text-muted">
+          <p class="text-sm font-medium text-highlighted">{{ t('grocery_none') }}</p>
+          <p class="mx-auto mt-1 max-w-sm text-sm">
             {{
               groceryRange === 'week'
-                ? t('grocery_week_hint', { start: weekStart, end: weekEnd })
+                ? t('grocery_week_hint', { start: shortDay(weekStart), end: shortDay(weekEnd) })
                 : t('grocery_forward_hint')
             }}
           </p>
         </div>
 
-        <ul v-else class="space-y-2">
+        <ul v-if="!groceryLoading && groceryData.items.length" class="divide-y divide-default">
           <li
             v-for="item in groceryData.items"
             :key="`${item.ingredient}-${item.unit}`"
-            class="rounded-lg border border-default px-3 py-2"
+            class="py-3"
           >
             <div class="flex items-center gap-3">
-              <span class="font-semibold">{{ item.ingredient }}</span>
-              <span class="text-sm text-primary ml-auto">
+              <span class="text-sm font-medium text-highlighted">{{ item.ingredient }}</span>
+              <span class="ml-auto whitespace-nowrap text-sm tabular-nums text-default">
                 {{ formatGroceryQuantity(item.quantity) }}{{ item.unit ? ` ${item.unit}` : '' }}
               </span>
             </div>
-            <p class="mt-1 text-2xs text-muted">
+            <p class="mt-0.5 text-xs text-muted">
               {{ formatGrocerySources(item.sourceMeals) }}
             </p>
           </li>
         </ul>
-
-        <div class="p-3 bg-muted rounded-lg text-xs text-primary">
-          <strong>{{ t('grocery_tip_title') }}</strong> {{ t('grocery_rows_note') }}
-        </div>
       </div>
     </template>
   </UModal>
@@ -83,7 +70,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { addDays, format } from 'date-fns'
+  import { addDays, format, parseISO } from 'date-fns'
 
   const props = defineProps<{
     /** The plan week shown on the page, for the "Week" range. */
@@ -95,20 +82,37 @@
 
   const { t } = useTranslate('nutrition')
   const { serverError } = useServerMessage()
+  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const toast = useToast()
+
+  const shortDay = (day: string) =>
+    formatLocalizedDate(day, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   const groceryLoading = ref(false)
   const groceryRange = ref<'week' | '24h' | '48h' | '7d'>('week')
-  const groceryData = ref<{ items: any[]; totals: { ingredients: number; meals: number } }>({
+  const groceryData = ref<{
+    items: any[]
+    excludedMeals: Array<{ date: string; title: string }>
+    totals: { ingredients: number; meals: number }
+  }>({
     items: [],
+    excludedMeals: [],
     totals: { ingredients: 0, meals: 0 }
   })
 
+  const showEmpty = computed(
+    () =>
+      !groceryLoading.value &&
+      !groceryData.value.items.length &&
+      !groceryData.value.excludedMeals.length
+  )
+
   const groceryRangeOptions = computed(() => [
     { value: 'week' as const, label: t.value('range_week') },
-    { value: '24h' as const, label: '24h' },
-    { value: '48h' as const, label: '48h' },
-    { value: '7d' as const, label: '7d' }
+    { value: '24h' as const, label: t.value('range_hours', { count: 24 }) },
+    { value: '48h' as const, label: t.value('range_hours', { count: 48 }) },
+    { value: '7d' as const, label: t.value('range_days', { count: 7 }) }
   ])
 
   function getGroceryRangeDates() {
@@ -117,14 +121,15 @@
     if (groceryRange.value === 'week') {
       return { start: props.weekStart, end: props.weekEnd }
     }
-    const start = format(new Date(), 'yyyy-MM-dd')
+    const start = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    const daysLater = (days: number) => format(addDays(parseISO(start), days), 'yyyy-MM-dd')
     if (groceryRange.value === '24h') {
       return { start, end: start }
     }
     if (groceryRange.value === '7d') {
-      return { start, end: format(addDays(new Date(), 6), 'yyyy-MM-dd') }
+      return { start, end: daysLater(6) }
     }
-    return { start, end: format(addDays(new Date(), 1), 'yyyy-MM-dd') }
+    return { start, end: daysLater(1) }
   }
 
   async function loadGroceryList() {
@@ -136,12 +141,14 @@
       })
       groceryData.value = {
         items: (response as any).items || [],
+        excludedMeals: (response as any).excludedMeals || [],
         totals: (response as any).totals || { ingredients: 0, meals: 0 }
       }
     } catch (error: any) {
       console.error('Failed to load grocery list:', error)
       groceryData.value = {
         items: [],
+        excludedMeals: [],
         totals: { ingredients: 0, meals: 0 }
       }
       toast.add({
@@ -160,7 +167,7 @@
   }
 
   function formatGrocerySources(sourceMeals: Array<{ date: string; title: string }> = []) {
-    return sourceMeals.map((meal) => `${meal.date} • ${meal.title}`).join(' · ')
+    return sourceMeals.map((meal) => `${shortDay(meal.date)}: ${meal.title}`).join(' · ')
   }
 
   watch(isOpen, (open) => {

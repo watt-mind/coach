@@ -4,6 +4,7 @@ import handler from '../../../../server/api/websocket'
 import {
   ACCOUNT_DEACTIVATED_EVENT,
   APP_ACCESS_REVOKED_EVENT,
+  COACHING_ACCESS_REVOKED_EVENT,
   peerContext,
   sendToUserLocal
 } from '../../../../server/utils/ws-state'
@@ -11,6 +12,7 @@ import {
 const h = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findAppToken: vi.fn(),
+  checkRelationship: vi.fn(),
   saveUserMessage: vi.fn(),
   createTurn: vi.fn(),
   enqueueTurn: vi.fn()
@@ -24,9 +26,16 @@ vi.mock('../../../../server/utils/db', () => ({
     chatMessage: { update: vi.fn() }
   }
 }))
+vi.mock('../../../../server/utils/repositories/coachingRepository', () => ({
+  coachingRepository: {
+    checkRelationship: h.checkRelationship
+  }
+}))
 vi.mock('../../../../server/utils/ws-auth', () => ({
   verifyWsToken: (token: string) => {
     if (token === 'acting') return { userId: 'user-1', scopes: null, actorId: 'coach-1' }
+    if (token === 'coaching')
+      return { userId: 'user-1', scopes: null, actorId: 'coach-1', isCoaching: true }
     if (token === 'app') return { userId: 'user-1', scopes: ['chat:write'], appId: 'app-1' }
     return token === 'valid' ? { userId: 'user-1', scopes: null } : null
   },
@@ -219,5 +228,53 @@ describe('websocket of a connected app (CW-910)', () => {
     expect(socket.peer.close).toHaveBeenCalledTimes(1)
     expect(socket.sent().map((message) => message.type)).not.toContain('authenticated')
     expect(peerContext.has(socket.peer)).toBe(false)
+  })
+})
+
+describe('websocket coaching access', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    peerContext.clear()
+    h.findUnique.mockResolvedValue(active)
+    h.checkRelationship.mockResolvedValue(true)
+    h.saveUserMessage.mockResolvedValue({ id: 'message-1', content: 'Hi', createdAt: 'now' })
+    h.createTurn.mockResolvedValue({ id: 'turn-1', status: 'QUEUED' })
+  })
+
+  it('works while the coaching relationship is active', async () => {
+    const socket = open('coaching')
+    await socket.authenticate()
+    await socket.chat()
+    expect(h.checkRelationship).toHaveBeenCalledWith('coach-1', 'user-1')
+    expect(h.createTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['authenticate', 'chat'])(
+    'refuses %s once the coaching relationship ends',
+    async (stage) => {
+      const socket = open('coaching')
+      if (stage === 'chat') await socket.authenticate()
+      h.checkRelationship.mockResolvedValue(false)
+      await (stage === 'chat' ? socket.chat() : socket.authenticate())
+
+      expect(socket.sent().at(-1)).toMatchObject({
+        type: 'error',
+        code: 'COACHING_ACCESS_REVOKED'
+      })
+      expect(socket.peer.close).toHaveBeenCalledExactlyOnceWith(1008, 'Access revoked')
+      expect(h.createTurn).not.toHaveBeenCalled()
+    }
+  )
+
+  it('closes only the revoked coach socket when coaching access is revoked', async () => {
+    const coachSocket = open('coaching')
+    const athleteSocket = open('valid')
+    await coachSocket.authenticate()
+    await athleteSocket.authenticate()
+
+    sendToUserLocal('user-1', { type: COACHING_ACCESS_REVOKED_EVENT, actorId: 'coach-1' })
+
+    expect(coachSocket.peer.close).toHaveBeenCalledExactlyOnceWith(1008, 'Access revoked')
+    expect(athleteSocket.peer.close).not.toHaveBeenCalled()
   })
 })

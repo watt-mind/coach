@@ -4,6 +4,35 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { refreshLlmSettingsCache } from '../../../utils/ai-operation-settings'
 
+const nullableInt = z.union([z.null(), z.coerce.number().int().min(0)]).optional()
+
+const llmSettingsActionSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('update_level'),
+    levelId: z.string().min(1),
+    model: z.string().min(1),
+    modelId: z.string().min(1),
+    thinkingBudget: z.coerce.number().int().min(0),
+    thinkingLevel: z.string().nullable().optional(),
+    maxSteps: z.coerce.number().int().min(1)
+  }),
+  z.object({
+    action: z.literal('upsert_override'),
+    levelId: z.string().min(1).optional(),
+    overrideId: z.string().min(1).optional(),
+    operation: z.string().min(1).optional(),
+    model: z.string().nullable().optional(),
+    modelId: z.string().nullable().optional(),
+    thinkingBudget: nullableInt,
+    thinkingLevel: z.string().nullable().optional(),
+    maxSteps: nullableInt
+  }),
+  z.object({
+    action: z.literal('delete_override'),
+    overrideId: z.string().min(1)
+  })
+])
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -11,78 +40,59 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   }
 
-  const body = await readBody(event)
-  const {
-    action,
-    levelId,
-    overrideId,
-    operation,
-    model,
-    modelId,
-    thinkingBudget,
-    thinkingLevel,
-    maxSteps
-  } = body
+  const parsed = llmSettingsActionSchema.safeParse(await readBody(event))
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid LLM settings payload' })
+  }
+  const body = parsed.data
 
   try {
-    if (action === 'update_level') {
+    if (body.action === 'update_level') {
       await prisma.llmAnalysisLevelSettings.update({
-        where: { id: levelId },
+        where: { id: body.levelId },
         data: {
-          model,
-          modelId,
-          thinkingBudget: parseInt(thinkingBudget, 10),
-          thinkingLevel,
-          maxSteps: parseInt(maxSteps, 10)
+          model: body.model,
+          modelId: body.modelId,
+          thinkingBudget: body.thinkingBudget,
+          thinkingLevel: body.thinkingLevel ?? undefined,
+          maxSteps: body.maxSteps
         }
       })
-    } else if (action === 'upsert_override') {
-      if (overrideId) {
+    } else if (body.action === 'upsert_override') {
+      if (body.overrideId) {
         await prisma.llmOperationOverride.update({
-          where: { id: overrideId },
+          where: { id: body.overrideId },
           data: {
-            model,
-            modelId,
-            thinkingBudget:
-              thinkingBudget !== undefined
-                ? thinkingBudget === null
-                  ? null
-                  : parseInt(thinkingBudget, 10)
-                : undefined,
-            thinkingLevel,
-            maxSteps:
-              maxSteps !== undefined
-                ? maxSteps === null
-                  ? null
-                  : parseInt(maxSteps, 10)
-                : undefined
+            model: body.model,
+            modelId: body.modelId,
+            thinkingBudget: body.thinkingBudget,
+            thinkingLevel: body.thinkingLevel,
+            maxSteps: body.maxSteps
           }
         })
       } else {
+        if (!body.levelId || !body.operation) {
+          throw createError({
+            statusCode: 400,
+            statusMessage: 'levelId and operation are required to create an override'
+          })
+        }
         await prisma.llmOperationOverride.create({
           data: {
-            analysisLevelSettingsId: levelId,
-            operation,
-            model,
-            modelId,
-            thinkingBudget:
-              thinkingBudget !== undefined
-                ? thinkingBudget === null
-                  ? null
-                  : parseInt(thinkingBudget, 10)
-                : null,
-            thinkingLevel,
-            maxSteps:
-              maxSteps !== undefined ? (maxSteps === null ? null : parseInt(maxSteps, 10)) : null
+            analysisLevelSettingsId: body.levelId,
+            operation: body.operation,
+            model: body.model ?? null,
+            modelId: body.modelId ?? null,
+            thinkingBudget: body.thinkingBudget ?? null,
+            thinkingLevel: body.thinkingLevel ?? null,
+            maxSteps: body.maxSteps ?? null
           }
         })
       }
-    } else if (action === 'delete_override') {
-      await prisma.llmOperationOverride.delete({
-        where: { id: overrideId }
-      })
     } else {
-      throw createError({ statusCode: 400, statusMessage: 'Invalid action' })
+      await prisma.llmOperationOverride.delete({
+        where: { id: body.overrideId }
+      })
     }
 
     // Refresh the in-memory cache so changes take effect immediately

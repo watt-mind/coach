@@ -35,7 +35,7 @@ it('releases a microphone granted after the chat was left (CW-1247)', async () =
   )
 
   const wrapper = await mountSuspended(ChatInput, {
-    props: { modelValue: '', status: 'ready' } as any
+    props: { modelValue: '' } as any
   })
   await flushPromises()
   const microphone = wrapper

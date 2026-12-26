@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
+import { withSportRecordTypes } from '../../../shared/personal-best-types'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -91,6 +92,7 @@ export default defineEventHandler(async (event) => {
         athleteProfileSlug: true,
         athletePublicPage: true,
         nutritionTrackingEnabled: true,
+        dashboardSettings: true,
         aiContext: true,
         accounts: {
           select: {
@@ -127,14 +129,18 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // Get Sport Settings via Repository (handles Default lazy creation)
-    const sportSettings = await sportSettingsRepository.getByUserId(user.id)
+    // Fetch Sport Settings (handles Default lazy creation) and effective weight in parallel,
+    // forwarding dashboardSettings so bodyMetricResolver skips a second User query.
+    const [sportSettings, effectiveWeight] = await Promise.all([
+      sportSettingsRepository.getByUserId(user.id),
+      bodyMetricResolver.resolveEffectiveWeight(user.id, {
+        weight: user.weight,
+        weightSourceMode: (user as any).weightSourceMode,
+        weightUnits: user.weightUnits,
+        dashboardSettings: user.dashboardSettings
+      })
+    ])
     const defaultProfile = sportSettings.find((s: any) => s.isDefault)
-    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(user.id, {
-      weight: user.weight,
-      weightSourceMode: (user as any).weightSourceMode,
-      weightUnits: user.weightUnits
-    })
 
     // Helper to format date as YYYY-MM-DD
     const formatDate = (date: Date | null) => {
@@ -195,7 +201,7 @@ export default defineEventHandler(async (event) => {
         })),
         integrations: user.integrations,
         sportSettings: sportSettings,
-        personalBests: user.personalBests
+        personalBests: withSportRecordTypes(user.personalBests)
       }
     }
   } catch (error) {

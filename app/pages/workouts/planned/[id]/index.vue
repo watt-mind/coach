@@ -3,19 +3,7 @@
     <template #header>
       <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-arrow-left-bold"
-            class="hidden sm:flex"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            {{ t('detail_back') }}
-          </UButton>
+          <UiBackButton to="/activities" history />
         </template>
         <template #right>
           <TriggerMonitorButton />
@@ -194,7 +182,7 @@
             </template>
           </UAlert>
           <!-- What the session is, why, and how hard -->
-          <section class="rounded-xl border border-default bg-default p-4 sm:p-6">
+          <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
             <div class="flex items-center gap-1 text-sm text-muted">
               <UButton
                 :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -308,10 +296,11 @@
               :is="getWorkoutComponent(workout.type)"
               v-if="workout.structuredWorkout"
               v-model:steps-tab="activeStepsTab"
-              :workout="workout"
+              :workout="editedWorkout || workout"
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               :generating="generating"
+              :saving="isSavingStructure"
               :allow-edit="true"
               class="rounded-xl"
               @add-messages="openMessageModal"
@@ -339,7 +328,6 @@
                   size="sm"
                   color="primary"
                   variant="solid"
-                  class="font-semibold text-xs"
                   :loading="generating"
                   :disabled="generating"
                   @click="
@@ -377,7 +365,6 @@
               :nutrition-settings="nutritionSettings"
               :can-edit-strategy="Boolean(workout?.id)"
               :updating-strategy="updatingFuelingStrategy"
-              class="-mx-4 ring-0 sm:-mx-5"
               @change-fueling-strategy="updateFuelingStrategy"
             />
           </UiFold>
@@ -901,6 +888,16 @@
     </template>
     <template #footer>
       <UButton
+        :label="t('detail_cancel')"
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            showEjectModal = false
+          }
+        "
+      />
+      <UButton
         :label="t('detail_eject_button')"
         color="error"
         :loading="ejecting"
@@ -1111,7 +1108,8 @@
         <UTextarea
           v-model="structureText"
           :aria-label="t('detail_structure_title')"
-          placeholder="- Warmup 10m 50%\n- 4x\n  - 1m 100%\n  - 1m 50%\n- Cooldown 5m 40%"
+          :placeholder="STRUCTURE_TEXT_EXAMPLE"
+          :disabled="isLoadingStructureText"
           :rows="12"
           autofocus
           class="font-mono text-sm"
@@ -1131,6 +1129,7 @@
           <UButton
             color="primary"
             :loading="isSavingStructure"
+            :disabled="isLoadingStructureText || !structureText.trim()"
             @click="
               () => {
                 void saveStructure()
@@ -1139,6 +1138,36 @@
             >{{ t('detail_save_structure') }}</UButton
           >
         </div>
+      </div>
+    </template>
+  </UModal>
+
+  <UModal
+    v-model:open="showStructureChangedModal"
+    :title="t('detail_structure_changed_title')"
+    :description="t('detail_structure_changed_desc')"
+  >
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              showStructureChangedModal = false
+            }
+          "
+          >{{ t('detail_structure_changed_keep') }}</UButton
+        >
+        <UButton
+          color="primary"
+          @click="
+            () => {
+              void reloadChangedStructure()
+            }
+          "
+          >{{ t('detail_structure_changed_reload') }}</UButton
+        >
       </div>
     </template>
   </UModal>
@@ -1230,6 +1259,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError, errorText } = useServerMessage()
@@ -1265,6 +1295,14 @@
   const showPublishModal = ref(false)
   const showFullDescription = ref(false)
   const activeStepsTab = ref<'view' | 'edit'>('view')
+  const isStrengthWorkout = computed(() =>
+    ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
+  )
+  /**
+   * The workout as it was when its editor opened. A refresh in the background must not replace the
+   * athlete's edits, and the save has to name the revision those edits started from.
+   */
+  const editedWorkout = shallowRef<any>(null)
   const adjustForm = reactive({
     durationMinutes: 60,
     intensity: 'moderate',
@@ -1521,15 +1559,18 @@
     }
   }
 
+  function isRunForWorkout(run: { tags?: string[] }, workoutId?: string | null) {
+    return (
+      !!workoutId && Array.isArray(run.tags) && run.tags.includes(`planned-workout:${workoutId}`)
+    )
+  }
+
   function isStructureRunForWorkout(
     run: { taskIdentifier?: string; tags?: string[] },
     workoutId?: string | null
   ) {
-    if (!workoutId) return false
     return (
-      STRUCTURE_TASK_IDENTIFIERS.has(run.taskIdentifier || '') &&
-      Array.isArray(run.tags) &&
-      run.tags.includes(`planned-workout:${workoutId}`)
+      STRUCTURE_TASK_IDENTIFIERS.has(run.taskIdentifier || '') && isRunForWorkout(run, workoutId)
     )
   }
 
@@ -1603,6 +1644,7 @@
   }
 
   const userStore = useUserStore()
+  const integrationStore = useIntegrationStore()
   const nutritionEnabled = computed(
     () =>
       userStore.profile?.nutritionTrackingEnabled !== false &&
@@ -1621,8 +1663,20 @@
   const publishingGarminTraining = ref(false)
   const publishingGarminCourse = ref(false)
   const publishingRouvy = ref(false)
-  const garminConnected = ref(false)
-  const rouvyConnected = ref(false)
+  const garminConnected = computed(() =>
+    Boolean(
+      integrationStore.integrationStatus?.integrations?.some(
+        (integration: any) => integration.provider === 'garmin'
+      )
+    )
+  )
+  const rouvyConnected = computed(() =>
+    Boolean(
+      integrationStore.integrationStatus?.integrations?.some(
+        (integration: any) => integration.provider === 'rouvy'
+      )
+    )
+  )
   const publishModalTitle = computed(() => {
     if (garminConnected.value || rouvyConnected.value) return t.value('detail_publish_workout')
     return isLocalWorkout.value
@@ -1648,7 +1702,13 @@
 
   const showStructureModal = ref(false)
   const showGenerationWarningModal = ref(false)
+  const STRUCTURE_TEXT_EXAMPLE =
+    '- Warmup 10m 50%\n\n4x\n  - 1m 100%\n  - 1m 50%\n\n- Cooldown 5m 40%'
   const structureText = ref('')
+  const structureTextRevision = ref<number>()
+  const isLoadingStructureText = ref(false)
+  let structureTextRequest = 0
+  const showStructureChangedModal = ref(false)
   const isSavingStructure = ref(false)
   const loadingViewPreview = ref(false)
   const intervalsPreviewText = ref('')
@@ -1704,11 +1764,13 @@
     }
 
     // Edit Structure action
-    if (workout.value) {
+    if (workout.value && (!isStrengthWorkout.value || workout.value.structuredWorkout)) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
         onSelect: () => {
-          editStructure()
+          // The text editor writes intervals, which would replace the exercises.
+          if (isStrengthWorkout.value) activeStepsTab.value = 'edit'
+          else editStructure()
         }
       })
     }
@@ -1759,7 +1821,9 @@
 
   // Listeners
   onTaskCompleted('generate-workout-messages', async (run) => {
-    await fetchWorkout()
+    if (!isRunForWorkout(run, workout.value?.id)) return
+
+    await fetchWorkout({ silent: true })
     generatingMessages.value = false
     toast.add({
       title: t.value('detail_messages_ready'),
@@ -1835,32 +1899,28 @@
     handleStructureRunFailure(run)
   })
 
-  watch(
-    runs,
-    (newRuns) => {
-      const workoutId = workout.value?.id
-      if (!workoutId) return
+  watch(runs, (newRuns) => {
+    const workoutId = workout.value?.id
+    if (!workoutId) return
 
-      for (const run of newRuns) {
-        if (!isStructureRunForWorkout(run, workoutId)) continue
-        if (run.status === 'FAILED') continue
-        if (!STRUCTURE_TERMINAL_FAILURE_STATUSES.has(run.status)) continue
-        if (structureFailureNotifiedIds.has(run.id)) continue
+    for (const run of newRuns) {
+      if (!isStructureRunForWorkout(run, workoutId)) continue
+      if (run.status === 'FAILED') continue
+      if (!STRUCTURE_TERMINAL_FAILURE_STATUSES.has(run.status)) continue
+      if (structureFailureNotifiedIds.has(run.id)) continue
 
-        const finishedTime = run.finishedAt ? new Date(run.finishedAt).getTime() : 0
-        const isRecentFailure = finishedTime > pageSetupTime - 2000
-        const isLoading = generating.value || adjusting.value
-        if (!isRecentFailure && !isLoading) {
-          structureFailureNotifiedIds.add(run.id)
-          continue
-        }
-
+      const finishedTime = run.finishedAt ? new Date(run.finishedAt).getTime() : 0
+      const isRecentFailure = finishedTime > pageSetupTime - 2000
+      const isLoading = generating.value || adjusting.value
+      if (!isRecentFailure && !isLoading) {
         structureFailureNotifiedIds.add(run.id)
-        handleStructureRunFailure(run)
+        continue
       }
-    },
-    { deep: true }
-  )
+
+      structureFailureNotifiedIds.add(run.id)
+      handleStructureRunFailure(run)
+    }
+  })
 
   const isLocalWorkout = computed(() => {
     if (!workout.value) return false
@@ -2188,6 +2248,7 @@
         color: pending ? 'warning' : 'success'
       })
       showDeleteModal.value = false
+      hasStructureDraft.value = false
       router.push('/activities') // Or wherever appropriate
     } catch (error: any) {
       toast.add({
@@ -2214,7 +2275,8 @@
 
       // Update local state
       if (response.success && response.workout) {
-        workout.value = response.workout
+        // The answer is the bare record: keep the loaded plan and linked workouts
+        Object.assign(workout.value, response.workout)
         showPublishModal.value = false
 
         toast.add({
@@ -2239,19 +2301,11 @@
   }
 
   async function fetchIntegrationStatus() {
+    if (integrationStore.integrationStatus) return
     try {
-      const data: any = await ($fetch as any)('/api/integrations/status')
-      const integrations = Array.isArray(data?.integrations) ? data.integrations : []
-      garminConnected.value = integrations.some(
-        (integration: any) => integration.provider === 'garmin'
-      )
-      rouvyConnected.value = integrations.some(
-        (integration: any) => integration.provider === 'rouvy'
-      )
+      await integrationStore.fetchStatus()
     } catch (error) {
       console.error('Failed to fetch integration status', error)
-      garminConnected.value = false
-      rouvyConnected.value = false
     }
   }
 
@@ -2269,7 +2323,8 @@
       )
 
       if (response.success && response.workout) {
-        workout.value = response.workout
+        // The answer is the bare record: keep the loaded plan and linked workouts
+        Object.assign(workout.value, response.workout)
         showPublishModal.value = false
 
         toast.add({
@@ -2374,33 +2429,56 @@
     }
   }
 
+  /** Asks what to do with edits of an outdated structure. False for any other error. */
+  function askAboutChangedStructure(error: any) {
+    if (error?.data?.data?.code !== 'structure_changed') return false
+    showStructureChangedModal.value = true
+    return true
+  }
+
+  async function reloadChangedStructure() {
+    showStructureChangedModal.value = false
+    if (showStructureModal.value) {
+      await Promise.all([fetchWorkout({ silent: true }), editStructure()])
+    } else {
+      await fetchWorkout()
+    }
+  }
+
   async function editStructure() {
     if (!workout.value) return
+    const request = ++structureTextRequest
     structureText.value = ''
+    structureTextRevision.value = undefined
+    isLoadingStructureText.value = true
     showStructureModal.value = true
     try {
       const response = (await ($fetch as any)(
         `/api/workouts/planned/${workout.value.id}/intervals-preview`
-      )) as { intervalsDescription: string }
+      )) as { intervalsDescription: string; structureRevision?: number }
+      if (request !== structureTextRequest) return
       structureText.value = response?.intervalsDescription || ''
+      structureTextRevision.value = response?.structureRevision
+      isLoadingStructureText.value = false
     } catch (error: any) {
+      if (request !== structureTextRequest) return
+      // An empty editor would replace the structure that could not be shown.
+      showStructureModal.value = false
       toast.add({
         title: t.value('detail_toast_preview_failed'),
         description: serverError(error) || t.value('detail_toast_preview_failed_desc'),
         color: 'error'
       })
-      // Fallback to the existing structured text if preview fails
-      structureText.value = ''
     }
   }
 
   async function saveStructure() {
-    if (!workout.value?.id) return
+    if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
       await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
         method: 'PATCH',
-        body: { text: structureText.value }
+        body: { text: structureText.value, structureRevision: structureTextRevision.value }
       })
       toast.add({
         title: t.value('detail_toast_structure_updated'),
@@ -2411,6 +2489,7 @@
       // Refresh workout data
       await Promise.all([fetchWorkout(), fetchIntegrationStatus()])
     } catch (error: any) {
+      if (askAboutChangedStructure(error)) return
       toast.add({
         title: t.value('detail_toast_update_failed'),
         description: serverError(error) || t.value('detail_toast_structure_update_failed'),
@@ -2421,14 +2500,24 @@
     }
   }
 
+  watch(
+    activeStepsTab,
+    (tab) => {
+      editedWorkout.value = tab === 'edit' ? workout.value : null
+    },
+    { flush: 'sync' }
+  )
+
   async function handleSaveStructure(payload: any) {
-    if (!workout.value?.id) return
+    if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
-      const isStrength = ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
       await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
         method: 'PATCH',
-        body: isStrength ? payload : { steps: payload }
+        body: {
+          ...(isStrengthWorkout.value ? payload : { steps: payload }),
+          structureRevision: (editedWorkout.value || workout.value).structureRevision
+        }
       })
       toast.add({
         title: t.value('detail_toast_structure_updated'),
@@ -2438,6 +2527,7 @@
       activeStepsTab.value = 'view'
       await fetchWorkout()
     } catch (error: any) {
+      if (askAboutChangedStructure(error)) return
       toast.add({
         title: t.value('detail_toast_save_failed'),
         description: serverError(error) || t.value('detail_toast_save_failed_desc'),
@@ -2465,19 +2555,70 @@
     }
   })
 
+  let latestWorkoutRequest = 0
+
+  /** Nutrition for the workout date. */
+  async function fetchWorkoutNutrition(
+    requestId = latestWorkoutRequest,
+    prefetched?: {
+      settingsPromise?: Promise<any>
+      fuelingPromise?: Promise<any>
+    }
+  ) {
+    if (!nutritionEnabled.value || !workout.value?.date) return
+    try {
+      const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
+      const [nData, sData, wFueling] = (await Promise.all([
+        ($fetch as any)(`/api/nutrition/${dateStr}`).catch(() => null),
+        prefetched?.settingsPromise ?? ($fetch as any)('/api/profile/nutrition').catch(() => null),
+        prefetched?.fuelingPromise ??
+          ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`).catch(() => null)
+      ])) as [any, any, any]
+
+      if (requestId !== latestWorkoutRequest) return
+
+      if (nData) {
+        dayNutrition.value = nData
+      }
+      if (sData) {
+        nutritionSettings.value = sData.settings
+      }
+      workoutFuelingPlan.value = wFueling?.fuelingPlan || null
+    } catch (e) {
+      console.error('Failed to fetch nutrition or settings for workout date', e)
+    }
+  }
+
   async function fetchWorkout(options: { silent?: boolean } = {}) {
+    const workoutId = route.params.id
+    const requestId = options.silent ? latestWorkoutRequest : ++latestWorkoutRequest
+
     if (!options.silent) {
       loading.value = true
-    }
-    loadError.value = null
-    if (!options.silent) {
+      loadError.value = null
       workoutFuelingPlan.value = null
       dayNutrition.value = null
       nutritionSettings.value = null
     }
+
+    // Start workout-independent nutrition/fueling lookups in parallel with the workout itself
+    // without blocking the main page skeleton on them.
+    const settingsPromise =
+      !options.silent && nutritionEnabled.value
+        ? ($fetch as any)('/api/profile/nutrition').catch(() => null)
+        : undefined
+    const fuelingPromise =
+      !options.silent && nutritionEnabled.value
+        ? ($fetch as any)(`/api/workouts/planned/${workoutId}/fueling`).catch(() => null)
+        : undefined
+
     try {
-      const data: any = await ($fetch as any)(`/api/workouts/planned/${route.params.id}`)
+      const data: any = await ($fetch as any)(`/api/workouts/planned/${workoutId}`)
+      if (!options.silent && requestId !== latestWorkoutRequest) return
       workout.value = data.workout
+      loadError.value = null
+      // The page was cleared for this load, so the editor starts again from the new workout.
+      if (!options.silent && editedWorkout.value) editedWorkout.value = data.workout
       userFtp.value = data.userFtp
       llmUsageId.value = data.llmUsageId
       initialFeedback.value = data.initialFeedback
@@ -2487,28 +2628,8 @@
       structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
       workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
 
-      // Fetch nutrition for the workout date
-      if (!options.silent && nutritionEnabled.value && workout.value?.date) {
-        try {
-          const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
-          const [nData, sData, wFueling] = (await Promise.all([
-            ($fetch as any)(`/api/nutrition/${dateStr}`),
-            ($fetch as any)('/api/profile/nutrition'),
-            ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`)
-          ])) as [any, any, any]
-
-          if (nData) {
-            dayNutrition.value = nData
-          }
-          if (sData) {
-            nutritionSettings.value = sData.settings
-          }
-          if (wFueling?.fuelingPlan) {
-            workoutFuelingPlan.value = wFueling.fuelingPlan
-          }
-        } catch (e) {
-          console.error('Failed to fetch nutrition or settings for workout date', e)
-        }
+      if (!options.silent) {
+        void fetchWorkoutNutrition(requestId, { settingsPromise, fuelingPromise })
       }
 
       // Init form
@@ -2530,12 +2651,14 @@
       ensureStructurePolling()
     } catch (error) {
       console.error('Failed to fetch workout', error)
+      if (options.silent && workout.value) return
+      if (!options.silent && requestId !== latestWorkoutRequest) return
       workout.value = null
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
       const message = errorText(error)
       loadError.value = { statusCode, message }
     } finally {
-      if (!options.silent) {
+      if (!options.silent && requestId === latestWorkoutRequest) {
         loading.value = false
       }
     }
@@ -2960,7 +3083,8 @@
       })
 
       workout.value.fuelingStrategy = strategy
-      await fetchWorkout()
+      await fetchWorkout({ silent: true })
+      await fetchWorkoutNutrition()
 
       toast.add({
         title: t.value('detail_toast_strategy_updated'),
@@ -2979,8 +3103,11 @@
   }
 
   function goBack() {
-    router.back()
+    void goBackOr('/activities')
   }
+
+  onBeforeRouteLeave(() => confirmStructureDiscard())
+  onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmStructureDiscard())
 
   function navigateToNeighbor(direction: 'previous' | 'next') {
     const neighbor = direction === 'previous' ? previousWorkout.value : nextWorkout.value
@@ -3035,7 +3162,6 @@
     trackWorkoutViewDetail('planned')
     fetchWorkout()
     fetchIntegrationStatus()
-    refreshRuns()
   })
 
   onUnmounted(() => {
@@ -3046,6 +3172,8 @@
     () => route.params.id,
     (newId, oldId) => {
       if (!newId || newId === oldId) return
+      activeStepsTab.value = 'view'
+      showStructureModal.value = false
       stopStructurePolling()
       generating.value = false
       adjusting.value = false

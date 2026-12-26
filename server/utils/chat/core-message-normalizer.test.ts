@@ -207,4 +207,41 @@ describe('normalizeCoreMessagesForGemini', () => {
 
     expect(result[1].content).toEqual([{ type: 'text', text: ' ' }])
   })
+
+  describe('the text of a stored answer with tool calls (CW-1270)', () => {
+    const answer = {
+      role: 'assistant',
+      content: [
+        { type: 'tool-call', toolCallId: 'call_1', toolName: 'lookup', input: {} },
+        { type: 'text', text: 'Rest today.' }
+      ]
+    }
+    const result = {
+      role: 'tool',
+      content: [{ type: 'tool-result', toolCallId: 'call_1', toolName: 'lookup', output: {} }]
+    }
+    const shape = (messages: any[]) =>
+      messages.map(({ role, content }) => [
+        role,
+        ...(Array.isArray(content) ? content.map(({ type }) => type) : [])
+      ])
+
+    it('follows the results it was based on', () => {
+      expect(
+        shape(normalizeCoreMessagesForGemini([answer, result, { role: 'user', content: 'next' }]))
+      ).toEqual([
+        ['assistant', 'tool-call'],
+        ['tool', 'tool-result'],
+        ['assistant', 'text'],
+        ['user']
+      ])
+    })
+
+    it('stays before a call whose result the model still has to answer', () => {
+      expect(shape(normalizeCoreMessagesForGemini([answer, result]))).toEqual([
+        ['assistant', 'text', 'tool-call'],
+        ['tool', 'tool-result']
+      ])
+    })
+  })
 })

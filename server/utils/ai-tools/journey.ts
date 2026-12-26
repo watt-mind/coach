@@ -1,16 +1,33 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { journeyService } from '../services/journeyService'
+import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
 import { prisma } from '../db'
 import {
   getUserTimezone,
   getUserLocalDate,
-  buildZonedDateTimeFromUtcDate,
+  parseDateTimeInTimezone,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../date'
 import type { AiSettings } from '../ai-user-settings'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
+
+/**
+ * The moment of an event. Times without an offset are the athlete's local time, a bare time belongs
+ * to `day`, and a bare date means noon of it.
+ */
+function parseEventTime(value: string, timezone: string, day: Date) {
+  const text = value.trim()
+  return parseDateTimeInTimezone(
+    /^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T12:00` : text,
+    timezone,
+    day
+  )
+}
+
+const invalidEventTime = (value: string) => ({
+  error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
+})
 
 /** A retried or repeated call for an event without a time arrives within this. */
 const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
@@ -40,16 +57,10 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       description: z.string().optional().describe('Raw user description of the feeling')
     }),
     execute: async ({ timestamp, event_type, category, severity, description }) => {
-      let eventTime = new Date()
-      if (timestamp) {
-        if (timestamp.includes('T')) {
-          eventTime = new Date(timestamp)
-        } else if (/^\d{1,2}:\d{2}/.test(timestamp)) {
-          // Handle HH:mm anchored to the athlete's local "today", not the
-          // server process's local/UTC time.
-          eventTime = buildZonedDateTimeFromUtcDate(getUserLocalDate(timezone), timestamp, timezone)
-        }
-      }
+      const eventTime = timestamp
+        ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone))
+        : new Date()
+      if (!eventTime) return invalidEventTime(timestamp!)
 
       const result = await journeyService.recordEvent({
         userId,
@@ -144,20 +155,11 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         return { error: 'Event not found or unauthorized.' }
       }
 
-      let eventTime = existing.timestamp
-      if (timestamp) {
-        if (timestamp.includes('T')) {
-          eventTime = new Date(timestamp)
-        } else if (/^\d{1,2}:\d{2}/.test(timestamp)) {
-          // Handle HH:mm, preserving the existing event's local calendar day
-          // (in the athlete's timezone) while updating the time-of-day.
-          eventTime = buildZonedDateTimeFromUtcDate(
-            getUserLocalDate(timezone, existing.timestamp),
-            timestamp,
-            timezone
-          )
-        }
-      }
+      // A bare time keeps the event's local calendar day.
+      const eventTime = timestamp
+        ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
+        : existing.timestamp
+      if (!eventTime) return invalidEventTime(timestamp!)
 
       const updated = await prisma.athleteJourneyEvent.update({
         where: { id },
@@ -168,6 +170,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           timestamp: eventTime
         }
       })
+      await refreshFuelingAfterSymptom(userId, [existing, updated])
 
       return {
         message: 'Successfully updated wellness event.',
@@ -200,6 +203,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       await prisma.athleteJourneyEvent.delete({
         where: { id }
       })
+      await refreshFuelingAfterSymptom(userId, [existing])
 
       return { message: 'Successfully deleted wellness event.' }
     }

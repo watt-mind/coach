@@ -52,56 +52,47 @@
         </div>
       </div>
 
-      <div class="space-y-2">
-        <div class="flex items-center justify-between gap-3">
-          <p class="text-xs font-medium text-muted">
-            {{ t('panel_link') }}
-          </p>
-          <p v-if="isGeneratedMode" class="text-xs font-medium text-muted">
-            {{ t('panel_expiry') }}
-          </p>
-        </div>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div class="relative min-w-0 flex-1 group">
-            <UInput
-              :model-value="link"
-              :aria-label="t('panel_link')"
-              readonly
-              size="xl"
-              class="w-full"
-              :ui="{ base: 'pr-24' }"
-              @focus="handleFocus"
-            >
-              <template #trailing>
-                <div class="flex items-center pr-1">
-                  <UButton
-                    :icon="copied ? 'i-ph-check-bold' : 'i-ph-clipboard-bold'"
-                    :color="copied ? 'success' : 'neutral'"
-                    variant="ghost"
-                    size="sm"
-                    @click="
-                      () => {
-                        void handleCopy()
-                      }
-                    "
-                  >
-                    {{ copied ? t('panel_copied') : t('panel_copy') }}
-                  </UButton>
-                </div>
-              </template>
-            </UInput>
-          </div>
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <UFormField :label="t('panel_link')" class="min-w-0 flex-1">
+          <UInput
+            :model-value="link"
+            :aria-label="t('panel_link')"
+            readonly
+            size="xl"
+            class="w-full"
+            :ui="{ base: 'pr-24' }"
+            @focus="handleFocus"
+          >
+            <template #trailing>
+              <div class="flex items-center pr-1">
+                <UButton
+                  :icon="copied ? 'i-ph-check-bold' : 'i-ph-clipboard-bold'"
+                  :color="copied ? 'success' : 'neutral'"
+                  variant="ghost"
+                  size="sm"
+                  @click="
+                    () => {
+                      void handleCopy()
+                    }
+                  "
+                >
+                  {{ copied ? t('panel_copied') : t('panel_copy') }}
+                </UButton>
+              </div>
+            </template>
+          </UInput>
+        </UFormField>
 
+        <UFormField v-if="isGeneratedMode" :label="t('panel_expiry')" class="sm:w-44">
           <USelect
-            v-if="isGeneratedMode"
             :model-value="expiryValue"
-            :aria-label="t('panel_expiry')"
             :items="expiryOptions"
             value-key="value"
-            class="w-full sm:w-44"
+            size="xl"
+            class="w-full"
             @update:model-value="updateExpiryValue"
           />
-        </div>
+        </UFormField>
       </div>
 
       <div class="space-y-4">
@@ -139,11 +130,11 @@
       </div>
     </div>
 
-    <div v-else class="flex flex-col items-center justify-center py-8 text-center">
+    <div v-else class="flex flex-col items-start">
       <UFormField
         v-if="isGeneratedMode"
         :label="t('panel_expiry_field')"
-        class="mb-3 w-full max-w-xs text-left"
+        class="mb-4 w-full max-w-xs"
       >
         <USelect
           :model-value="expiryValue"
@@ -153,7 +144,7 @@
           @update:model-value="updateExpiryValue"
         />
       </UFormField>
-      <p class="mb-4 text-sm text-muted">
+      <p class="order-first mb-4 text-sm text-default">
         {{ isGeneratedMode ? t('panel_create_hint') : t('panel_load_failed') }}
       </p>
       <UButton

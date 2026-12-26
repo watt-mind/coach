@@ -2,6 +2,8 @@ import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
+import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchAllLiftosaurHistory,
@@ -12,6 +14,7 @@ import {
 } from '../server/utils/liftosaur'
 import { parseLiftosaurWorkout } from '../server/utils/liftosaur-workout-parser'
 import { IntegrationAuthError, IntegrationProviderError } from '../server/utils/integration-errors'
+import { getUserTimezone, toStoredDay } from '../server/utils/date'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
@@ -29,10 +32,6 @@ type LiftosaurMeasurementDay = {
 function exerciseExternalId(name: string, equipment: string | null) {
   const identity = `${name.trim().toLowerCase()}|${equipment?.trim().toLowerCase() || ''}`
   return `liftosaur:${createHash('sha256').update(identity).digest('hex').slice(0, 24)}`
-}
-
-function dateOnly(value: Date) {
-  return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()))
 }
 
 function inDateWindow(value: Date, startDate: Date, endDate: Date) {
@@ -152,10 +151,10 @@ export const ingestLiftosaurTask = task({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
               },
-              select: { id: true }
+              select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
             })
 
-            await prisma.$transaction(async (tx) => {
+            const saved = await prisma.$transaction(async (tx) => {
               const workout = await tx.workout.upsert({
                 where: {
                   userId_source_externalId: { userId, source: 'liftosaur', externalId }
@@ -181,24 +180,27 @@ export const ingestLiftosaurTask = task({
                     }
                   }
                 },
-                update: {
-                  date: parsed.date,
-                  title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
-                  description: parsed.program
-                    ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
-                    : parsed.dayName,
-                  type: 'WeightTraining',
-                  durationSec: parsed.durationSec,
-                  rawJson: {
-                    liftosaur: {
-                      id: record.id,
-                      text: record.text,
-                      metadata: parsed.metadata,
-                      warnings: parsed.warnings,
-                      exercises: parsed.exercises
+                update: keepManualEdits(
+                  {
+                    date: parsed.date,
+                    title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
+                    description: parsed.program
+                      ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
+                      : parsed.dayName,
+                    type: 'WeightTraining',
+                    durationSec: parsed.durationSec,
+                    rawJson: {
+                      liftosaur: {
+                        id: record.id,
+                        text: record.text,
+                        metadata: parsed.metadata,
+                        warnings: parsed.warnings,
+                        exercises: parsed.exercises
+                      }
                     }
-                  }
-                }
+                  },
+                  existing
+                )
               })
 
               await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
@@ -251,7 +253,9 @@ export const ingestLiftosaurTask = task({
                   })
                 }
               }
+              return workout
             })
+            await discardAdherenceIfRemeasured(existing, saved)
 
             if (!existing) newWorkouts++
             if (parsed.warnings.length > 0) {
@@ -269,6 +273,7 @@ export const ingestLiftosaurTask = task({
       }
 
       if (ingestMeasurements) {
+        const timezone = await getUserTimezone(userId)
         const [weights, bodyFatValues] = await Promise.all([
           fetchMeasurementWindow(integration.accessToken, 'weight', rangeStart, rangeEnd),
           fetchMeasurementWindow(integration.accessToken, 'bodyfat', rangeStart, rangeEnd)
@@ -287,7 +292,7 @@ export const ingestLiftosaurTask = task({
               continue
             }
 
-            const date = dateOnly(measuredAt)
+            const date = toStoredDay(measuredAt, timezone)
             const dateKey = date.toISOString().slice(0, 10)
             const day = days.get(dateKey) || { date, raw: {} }
             day.raw[key] = measurement
@@ -319,7 +324,7 @@ export const ingestLiftosaurTask = task({
           )
           await bodyMeasurementService.recordWellnessMetrics(
             userId,
-            { ...wellnessData, id: record.id, date: record.date },
+            { ...wellnessData, id: record.id, date: record.date, stored: record },
             'liftosaur'
           )
           wellnessCount++

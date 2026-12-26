@@ -3,13 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/recommendations"
-          />
+          <UiBackButton to="/recommendations" />
         </template>
         <template #right>
           <div v-if="rec" class="flex items-center gap-2">
@@ -18,7 +12,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void chatAboutRecommendation()
@@ -50,19 +43,17 @@
 
     <template #body>
       <div class="mx-auto w-full max-w-4xl">
-        <div v-if="pending" class="flex justify-center py-12">
-          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <UiPageSkeleton v-if="pending" title :cards="1" />
 
         <div v-else-if="rec" class="space-y-6 sm:space-y-8">
-          <h1 class="text-2xl font-semibold tracking-tight text-highlighted px-1 sm:px-0">
+          <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ rec.title }}
           </h1>
 
           <!-- Main Content Section -->
           <div>
             <div class="space-y-4 sm:space-y-6">
-              <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+              <UCard>
                 <template #header>
                   <div class="flex items-start justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2">
@@ -70,13 +61,13 @@
                         {{ formatPriority(rec.priority) }}
                       </UBadge>
                       <UBadge color="neutral" variant="soft">
-                        {{ enumLabel(rec.sourceType) }} / {{ metricLabel(rec.metric) }}
+                        {{ recommendationTopic(rec) }}
                       </UBadge>
                       <UBadge v-if="rec.period" color="neutral" variant="soft">
                         {{ t('detail_days', { count: rec.period }) }}
                       </UBadge>
                     </div>
-                    <div class="text-xs text-muted">
+                    <div class="shrink-0 whitespace-nowrap pt-0.5 text-xs text-muted">
                       <span class="hidden sm:inline">{{ t('detail_generated') }}</span>
                       {{ formatShortDate(rec.generatedAt) }}
                     </div>
@@ -143,16 +134,14 @@
 
               <!-- Action Plan / Implementation Guide -->
               <div v-if="rec.implementationGuide" class="space-y-4">
-                <h2
-                  class="text-base font-semibold text-highlighted px-1 sm:px-0 flex items-center gap-2"
-                >
+                <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
                   <UIcon name="i-ph-clipboard-text-bold" class="w-6 h-6 text-primary" />
                   {{ t('detail_action_plan') }}
                 </h2>
 
                 <div class="grid gap-3 sm:gap-6">
                   <!-- Strategy Summary -->
-                  <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                  <UCard>
                     <h3 class="text-sm font-semibold text-highlighted mb-2 flex items-center gap-2">
                       <UIcon name="i-ph-lightbulb-bold" class="w-5 h-5 text-primary" />
                       {{ t('detail_strategy') }}
@@ -164,7 +153,7 @@
 
                   <!-- Key Actions -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
+                    <UCard class="h-full">
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -183,7 +172,7 @@
                       </ul>
                     </UCard>
 
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }" class="h-full">
+                    <UCard class="h-full">
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -208,7 +197,7 @@
 
                   <!-- Pitfalls & Metrics -->
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                    <UCard>
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -227,7 +216,7 @@
                       </ul>
                     </UCard>
 
-                    <UCard :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
+                    <UCard>
                       <h3
                         class="text-sm font-semibold text-highlighted mb-3 flex items-center gap-2"
                       >
@@ -262,7 +251,7 @@
 
               <!-- Evolution History -->
               <div v-if="sortedHistory.length > 0" class="space-y-4">
-                <h2 class="text-base font-semibold text-highlighted px-1 sm:px-0">
+                <h2 class="text-base font-semibold text-highlighted">
                   {{ t('detail_history') }}
                 </h2>
                 <div class="relative ml-4 pl-6 border-l-2 border-default space-y-8">
@@ -320,11 +309,17 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  definePageMeta({
+    middleware: 'auth'
+  })
+
+  const { recommendationTopic } = useRecommendationTopic()
   const { t } = useTranslate('recommendations')
+  const { serverError } = useServerMessage()
   const { t: tGoals } = useTranslate('goals')
   const route = useRoute()
-  const recId = route.params.id as string
+  const recId = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const { formatDate: format, formatShortDate: formatShort } = useFormat()
 
@@ -334,8 +329,10 @@
     data: rec,
     pending,
     refresh
-  } = (await useAsyncData<any>(`recommendation-${recId}`, () =>
-    requestFetch(`/api/recommendations/${recId}`)
+  } = (await useAsyncData<any>(
+    () => `recommendation-${recId.value}`,
+    () => requestFetch(`/api/recommendations/${recId.value}`),
+    { watch: [recId] }
   )) as any
 
   useHead({ title: () => rec.value?.title || t.value('detail_page_title') })
@@ -379,7 +376,7 @@
     guidePoll.stop()
     generatingGuide.value = true
     try {
-      await $fetch<any, string & {}>(`/api/recommendations/${recId}/guide`, {
+      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}/guide`, {
         method: 'POST'
       })
       // The page may have been left while the request was running
@@ -408,7 +405,7 @@
         attempts++
         try {
           // Silent background refresh
-          const updatedRec = await ($fetch as any)(`/api/recommendations/${recId}`)
+          const updatedRec = await ($fetch as any)(`/api/recommendations/${recId.value}`)
           if (guidePoll.isDisposed()) return
           if (rec.value) {
             rec.value = updatedRec
@@ -456,7 +453,7 @@
       // Optimistic update
       rec.value.isPinned = newState
 
-      await $fetch<any, string & {}>(`/api/recommendations/${recId}`, {
+      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}`, {
         method: 'PATCH',
         body: { isPinned: newState }
       })
@@ -480,16 +477,24 @@
       // Optimistic update
       rec.value.status = status
 
-      await $fetch<any, string & {}>(`/api/recommendations/${recId}`, {
+      await $fetch<any, string & {}>(`/api/recommendations/${recId.value}`, {
         method: 'PATCH',
-        body: { status }
+        body: {
+          status,
+          ...(status === 'COMPLETED' ? { generatedAt: rec.value.generatedAt } : {})
+        }
       })
 
       toast.add({ title: t.value('detail_toast_status_updated'), color: 'success' })
-    } catch (e) {
+    } catch (e: any) {
       // Revert on error
       rec.value.status = oldStatus
-      toast.add({ title: t.value('detail_toast_error'), color: 'error' })
+      toast.add({
+        title: t.value('detail_toast_error'),
+        description: serverError(e),
+        color: 'error'
+      })
+      if ((e?.statusCode ?? e?.status) === 409) await refresh()
     }
   }
 </script>

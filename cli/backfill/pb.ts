@@ -35,9 +35,12 @@ backfillPBCommand
       chalk.yellow(isProd ? '⚠️  Using PRODUCTION database.' : 'Using DEVELOPMENT database.')
     )
 
+    // The services use the shared client, so point it at the chosen database.
+    process.env.DATABASE_URL = connectionString
     const pool = new pg.Pool({ connectionString })
     const adapter = new PrismaPg(pool)
     const prisma = new PrismaClient({ adapter })
+    globalThis.prismaGlobalV2 = prisma
 
     try {
       const filters: any = {

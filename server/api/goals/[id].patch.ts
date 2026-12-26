@@ -1,7 +1,10 @@
+import { getRouterParam } from 'h3'
+import { z } from 'zod'
 import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { eventRepository } from '../../utils/repositories/eventRepository'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
@@ -63,10 +66,51 @@ defineRouteMeta({
   }
 })
 
+const validDateInput = z
+  .union([z.string(), z.date()])
+  .refine((val) => !Number.isNaN(new Date(val).getTime()), 'Invalid date')
+
+const goalEventDataSchema = z.object({
+  externalId: z.string().min(1).optional(),
+  source: z.string().min(1).optional(),
+  title: z.string().min(1).optional(),
+  date: validDateInput.optional(),
+  type: z.string().nullable().optional(),
+  subType: z.string().nullable().optional(),
+  distance: z.number().finite().nullable().optional(),
+  elevation: z.number().finite().nullable().optional(),
+  expectedDuration: z.number().finite().nullable().optional(),
+  terrain: z.string().nullable().optional()
+})
+
+const goalPatchSchema = z.object({
+  type: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().nullable().optional(),
+  metric: z.string().nullable().optional(),
+  currentValue: z.number().finite().nullable().optional(),
+  targetValue: z.number().finite().nullable().optional(),
+  startValue: z.number().finite().nullable().optional(),
+  targetDate: validDateInput.nullable().optional(),
+  eventDate: validDateInput.nullable().optional(),
+  eventType: z.string().nullable().optional(),
+  status: z.string().optional(),
+  priority: z.string().optional(),
+  aiContext: z.string().nullable().optional(),
+  distance: z.number().finite().nullable().optional(),
+  duration: z.number().finite().nullable().optional(),
+  elevation: z.number().finite().nullable().optional(),
+  phase: z.string().nullable().optional(),
+  terrain: z.string().nullable().optional(),
+  eventId: z.string().min(1).nullable().optional(),
+  eventIds: z.array(z.string().min(1)).nullable().optional(),
+  eventData: goalEventDataSchema.nullable().optional()
+})
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['goal:write'])
   const userId = user.id
-  const id = event.context.params?.id
+  const id = getRouterParam(event, 'id')
 
   if (!id) {
     throw createError({
@@ -95,7 +139,15 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const body = await readBody(event)
+  const rawBody = await readBody(event)
+  const parsed = goalPatchSchema.safeParse(rawBody)
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: 'Invalid goal update payload'
+    })
+  }
+  const body = parsed.data
 
   // Handle Event updates
   const { eventData, eventId, eventIds } = body
@@ -122,7 +174,7 @@ export default defineEventHandler(async (event) => {
   ] as const
   const data: any = {}
   for (const field of editableFields) {
-    if (Object.prototype.hasOwnProperty.call(body, field)) {
+    if (body[field] !== undefined) {
       data[field] = body[field]
     }
   }
@@ -157,46 +209,28 @@ export default defineEventHandler(async (event) => {
 
   if (eventData) {
     const { externalId, source, title, date, ...details } = eventData
-    if (externalId && source) {
+    if (externalId && source && date) {
       const where = { userId_source_externalId: { userId, source, externalId } }
-      const eventRecord = await prisma.event.upsert({
-        where,
-        update: {
-          title,
-          date: new Date(date),
-          endDate: await eventRepository.endAfterMove(where, new Date(date)),
-          type: details.type,
-          subType: details.subType,
-          distance: details.distance,
-          elevation: details.elevation,
-          expectedDuration: details.expectedDuration,
-          terrain: details.terrain
-        },
-        create: {
-          userId,
-          externalId,
-          source,
-          title,
-          date: new Date(date),
-          type: details.type,
-          subType: details.subType,
-          distance: details.distance,
-          elevation: details.elevation,
-          expectedDuration: details.expectedDuration,
-          terrain: details.terrain
-        }
-      })
-      data.events = { connect: { id: eventRecord.id } }
-    } else if (title && date) {
-      // Determine which event to update
-      const existingEvent = existingGoal.events[0]
-      if (existingEvent) {
-        await prisma.event.update({
-          where: { id: existingEvent.id },
-          data: {
-            title,
+      const eventRecord = await keepGoalDeadlines(userId, { source, externalId }, async () =>
+        prisma.event.upsert({
+          where,
+          update: {
+            title: title ?? undefined,
             date: new Date(date),
-            endDate: movedEventEnd(existingEvent, new Date(date)),
+            endDate: await eventRepository.endAfterMove(where, new Date(date)),
+            type: details.type,
+            subType: details.subType,
+            distance: details.distance,
+            elevation: details.elevation,
+            expectedDuration: details.expectedDuration,
+            terrain: details.terrain
+          },
+          create: {
+            userId,
+            externalId,
+            source,
+            title: title || externalId,
+            date: new Date(date),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -205,6 +239,28 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
+      )
+      data.events = { connect: { id: eventRecord.id } }
+    } else if (title && date) {
+      // Determine which event to update
+      const existingEvent = existingGoal.events[0]
+      if (existingEvent) {
+        await keepGoalDeadlines(userId, { id: existingEvent.id }, () =>
+          prisma.event.update({
+            where: { id: existingEvent.id },
+            data: {
+              title,
+              date: new Date(date),
+              endDate: movedEventEnd(existingEvent, new Date(date)),
+              type: details.type,
+              subType: details.subType,
+              distance: details.distance,
+              elevation: details.elevation,
+              expectedDuration: details.expectedDuration,
+              terrain: details.terrain
+            }
+          })
+        )
       } else {
         const eventRecord = await prisma.event.create({
           data: {
@@ -251,10 +307,12 @@ export default defineEventHandler(async (event) => {
       success: true,
       goal
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to update goal:', error)
     throw createError({
       statusCode: 500,
-      message: `Failed to update goal: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to update goal'
     })
   }
 })

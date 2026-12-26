@@ -26,7 +26,7 @@
         </div>
       </template>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <UFormField
           :label="t('public_author_display_name')"
           :help="t('public_author_display_name_help')"
@@ -62,7 +62,7 @@
           />
         </UFormField>
 
-        <UFormField :label="t('public_author_website')" class="md:col-span-2">
+        <UFormField :label="t('public_author_website')" class="sm:col-span-2">
           <UInput
             v-model="localProfile.publicWebsiteUrl"
             placeholder="https://example.com"
@@ -160,7 +160,7 @@
       <div class="space-y-4">
         <div
           v-for="(link, index) in socialLinks"
-          :key="index"
+          :key="socialLinkKey(link)"
           class="grid grid-cols-1 md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] gap-4"
         >
           <UFormField :label="t('public_author_link_label')">
@@ -210,7 +210,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { computed, reactive, watch } from 'vue'
+  import { computed, reactive, toRaw, watch } from 'vue'
 
   const { t } = useTranslate('profile')
   const visibilityOptions = computed(() => [
@@ -267,6 +267,19 @@
     const slug = props.modelValue?.publicAuthorSlug
     return slug ? `/coach/${slug}` : undefined
   })
+
+  const socialLinkKeys = new WeakMap<object, string>()
+  let nextSocialLinkKey = 0
+
+  function socialLinkKey(link: { label: string; url: string }) {
+    const raw = toRaw(link)
+    let key = socialLinkKeys.get(raw)
+    if (!key) {
+      key = `social-link-${++nextSocialLinkKey}`
+      socialLinkKeys.set(raw, key)
+    }
+    return key
+  }
 
   function addLink() {
     socialLinks.value = [...socialLinks.value, { label: '', url: '' }]

@@ -6,10 +6,12 @@ vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name]
 
 const { db, createTurn, enqueueTurn, assertQuotaAllowed } = vi.hoisted(() => ({
   db: {
-    chatTurn: { findUnique: vi.fn() },
+    chatTurn: { findUnique: vi.fn(), findFirst: vi.fn() },
     chatMessage: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     chatRoom: { update: vi.fn() },
-    chatTurnToolExecution: { findMany: vi.fn() }
+    chatTurnToolExecution: { findMany: vi.fn() },
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn()
   },
   createTurn: vi.fn(),
   enqueueTurn: vi.fn(),
@@ -43,6 +45,8 @@ describe('POST /api/chat/turns/:id/retry', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     executions = []
+    db.chatTurn.findFirst.mockResolvedValue(null)
+    db.$transaction.mockImplementation((run: any) => run(db))
     db.chatTurn.findUnique.mockResolvedValue({
       id: 'turn-1',
       userId: 'user-1',
@@ -81,5 +85,18 @@ describe('POST /api/chat/turns/:id/retry', () => {
 
     await expect(handler(event)).resolves.toMatchObject({ success: true, turnId: 'turn-2' })
     expect(enqueueTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns the attempt that is already running, also while it saves a change (CW-1342)', async () => {
+    db.chatTurn.findFirst.mockResolvedValue({ id: 'turn-2', status: 'RUNNING' })
+    executions = [{ lineageId: 'lineage-1', toolName: 'log_hydration_intake', status: 'STARTED' }]
+
+    await expect(handler(event)).resolves.toEqual({
+      success: true,
+      turnId: 'turn-2',
+      status: 'RUNNING'
+    })
+    expect(db.chatMessage.create).not.toHaveBeenCalled()
+    expect(enqueueTurn).not.toHaveBeenCalled()
   })
 })

@@ -3,17 +3,7 @@
     <template #header>
       <UDashboardNavbar :title="app?.name || t('loading')">
         <template #leading>
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            @click="
-              () => {
-                void navigateTo('/developer')
-              }
-            "
-          />
+          <UiBackButton to="/developer" icon-only />
         </template>
         <template #right>
           <UButton
@@ -32,12 +22,9 @@
     </template>
 
     <template #body>
-      <div v-if="pending" class="space-y-8">
-        <USkeleton class="h-64 w-full" />
-        <USkeleton class="h-64 w-full" />
-      </div>
+      <UiPageSkeleton v-if="pending" class="mx-auto w-full max-w-4xl" />
 
-      <div v-else-if="app" class="p-4 sm:p-6 space-y-8 max-w-4xl mx-auto">
+      <div v-else-if="app" class="mx-auto w-full max-w-4xl space-y-4 sm:space-y-6">
         <!-- App Info & Logo -->
         <UCard>
           <template #header>
@@ -46,15 +33,15 @@
             </h2>
           </template>
 
-          <div class="flex flex-col md:flex-row gap-8">
-            <div class="flex flex-col items-center gap-4">
+          <div class="space-y-6">
+            <div class="flex items-center gap-4">
               <UAvatar
                 :src="app.logoUrl || undefined"
                 :alt="app.name"
                 size="3xl"
                 icon="i-ph-package-bold"
               />
-              <div class="text-center">
+              <div class="min-w-0">
                 <UButton
                   color="neutral"
                   :label="t('change_logo')"
@@ -67,7 +54,7 @@
                     }
                   "
                 />
-                <p class="text-2xs text-muted mt-2 max-w-[120px]">
+                <p class="text-2xs text-muted mt-2">
                   {{ t('logo_hint') }}
                 </p>
               </div>
@@ -83,7 +70,7 @@
             <UForm
               :schema="updateAppSchema"
               :state="updateForm"
-              class="flex-1 space-y-4"
+              class="space-y-4"
               @submit="onUpdateSubmit"
             >
               <UFormField :label="t('name')" name="name" required>
@@ -106,11 +93,7 @@
                 <UInput v-model="updateForm.homepageUrl" class="w-full" />
               </UFormField>
 
-              <UFormField
-                :label="t('visibility')"
-                name="isPublic"
-                :help="isAdmin ? t('visibility_admin_help') : t('visibility_locked_help')"
-              >
+              <UFormField :label="t('visibility')" name="isPublic">
                 <div class="flex items-center justify-between gap-4">
                   <div>
                     <p class="text-sm font-medium text-highlighted">
@@ -263,7 +246,7 @@
           </template>
 
           <div class="space-y-6">
-            <p class="text-sm text-toned font-medium">
+            <p class="text-sm text-toned">
               {{ t('webhook_intro') }}
             </p>
 
@@ -370,7 +353,7 @@
               <template v-for="log in logs" :key="log.id">
                 <tr class="text-sm">
                   <td class="py-3 px-2 whitespace-nowrap text-muted font-medium">
-                    {{ new Date(log.createdAt).toLocaleString() }}
+                    {{ formatDateTime(log.createdAt) }}
                   </td>
                   <td class="py-3 px-2">
                     <UBadge
@@ -595,6 +578,7 @@
 
 <script setup lang="ts">
   import { z } from 'zod'
+  import { isSafeLinkUrl } from '../../../shared/safe-url'
   import VueJsonPretty from 'vue-json-pretty'
   import { useTranslate } from '@tolgee/vue'
   import 'vue-json-pretty/lib/styles.css'
@@ -606,24 +590,27 @@
   })
 
   const { t } = useTranslate('developer')
+  const { formatDateTime } = useFormat()
   const route = useRoute()
   const toast = useToast()
   const runtimeConfig = useRuntimeConfig()
-  const appId = route.params.id as string
+  const appId = computed(() => String(route.params.id || ''))
   const { data: authData } = useAuth()
   const isAdmin = computed(() => Boolean((authData.value?.user as any)?.isAdmin))
 
   const webhookUrl = computed(() => {
     const base = runtimeConfig.public.siteUrl || (import.meta.client ? window.location.origin : '')
     const origin = String(base).replace(/\/$/, '')
-    return `${origin}/api/webhooks/oauth/${app.value?.clientId || appId}`
+    return `${origin}/api/webhooks/oauth/${app.value?.clientId || appId.value}`
   })
 
   const {
     data: app,
     pending,
     refresh
-  } = (await (useFetch as any)(`/api/developer/apps/${appId}`)) as any
+  } = (await (useFetch as any)(() => `/api/developer/apps/${appId.value}`, {
+    key: () => `developer-app-${appId.value}`
+  })) as any
 
   useHead({
     title: computed(() =>
@@ -665,7 +652,14 @@
     name: z.string().min(3).max(50),
     sourceName: z.string().min(1).max(30).optional().or(z.literal('')),
     description: z.string().max(500).optional(),
-    homepageUrl: z.string().url().optional().or(z.literal('')),
+    homepageUrl: z
+      .string()
+      .refine(
+        (v) => !v.trim() || v === (app.value?.homepageUrl || '') || isSafeLinkUrl(v),
+        'Homepage URL must use http, https, or mailto'
+      )
+      .optional()
+      .or(z.literal('')),
     redirectUris: z.array(z.string().url()).min(1).max(10),
     isPublic: z.boolean()
   })
@@ -713,7 +707,7 @@
   async function fetchLogs() {
     loadingLogs.value = true
     try {
-      logs.value = await ($fetch as any)(`/api/developer/apps/${appId}/webhook-logs`)
+      logs.value = await ($fetch as any)(`/api/developer/apps/${appId.value}/webhook-logs`)
     } catch (error: any) {
       toast.add({
         title: t.value('error'),
@@ -733,7 +727,7 @@
         ...(isAdmin.value ? {} : { isPublic: undefined })
       }
 
-      await $fetch<any, string & {}>(`/api/developer/apps/${appId}`, {
+      await $fetch<any, string & {}>(`/api/developer/apps/${appId.value}`, {
         method: 'PATCH',
         body
       })
@@ -753,9 +747,12 @@
   async function onRegenerateSecret() {
     regenerating.value = true
     try {
-      const data: any = await $fetch<any, string & {}>(`/api/developer/apps/${appId}/secret`, {
-        method: 'POST'
-      })
+      const data: any = await $fetch<any, string & {}>(
+        `/api/developer/apps/${appId.value}/secret`,
+        {
+          method: 'POST'
+        }
+      )
       generatedSecret.value = data.clientSecret
       isRegenerateModalOpen.value = false
       toast.add({
@@ -778,7 +775,7 @@
     regeneratingWebhook.value = true
     try {
       const data: any = await $fetch<any, string & {}>(
-        `/api/developer/apps/${appId}/webhook-secret`,
+        `/api/developer/apps/${appId.value}/webhook-secret`,
         {
           method: 'POST'
         }
@@ -805,7 +802,7 @@
   async function onDeleteApp() {
     deleting.value = true
     try {
-      await $fetch<any, string & {}>(`/api/developer/apps/${appId}`, {
+      await $fetch<any, string & {}>(`/api/developer/apps/${appId.value}`, {
         method: 'DELETE'
       })
       toast.add({ title: t.value('success'), description: t.value('deleted'), color: 'success' })
@@ -838,7 +835,7 @@
         description: t.value('uploading_desc'),
         color: 'neutral'
       })
-      await $fetch<any, string & {}>(`/api/developer/apps/${appId}/logo`, {
+      await $fetch<any, string & {}>(`/api/developer/apps/${appId.value}/logo`, {
         method: 'POST',
         body: formData
       })

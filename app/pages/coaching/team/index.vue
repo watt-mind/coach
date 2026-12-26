@@ -1,4 +1,44 @@
 <template>
+  <DefineInviteActions>
+    <div class="flex flex-col items-start gap-3 md:items-center">
+      <div v-if="invite.code">
+        <CoachingInviteLink :code="invite.code" />
+      </div>
+      <div v-else-if="loadingInvite" class="h-14 w-48 bg-accented animate-pulse rounded-lg" />
+
+      <UButton
+        v-if="!invite.code"
+        color="primary"
+        :label="t('team_generate_code')"
+        icon="i-ph-plus-bold"
+        :loading="generatingInvite"
+        @click="
+          () => {
+            void createInvite()
+          }
+        "
+      />
+      <template v-else>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :label="t('team_regenerate')"
+          icon="i-ph-arrows-clockwise-bold"
+          size="xs"
+          :loading="generatingInvite"
+          @click="
+            () => {
+              void createInvite()
+            }
+          "
+        />
+        <p class="text-xs text-muted font-medium">
+          {{ t('team_detail_expires', { when: formatFullDate(invite.expiresAt) }) }}
+        </p>
+      </template>
+    </div>
+  </DefineInviteActions>
+
   <UDashboardPanel id="coaching-team">
     <template #header>
       <UDashboardNavbar>
@@ -17,7 +57,7 @@
 
     <template #body>
       <div class="space-y-8">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('team_title', 'My Coaches & Teams') }}
           </h1>
@@ -25,7 +65,7 @@
 
         <!-- 1. My Coaches List -->
         <div>
-          <h2 class="text-lg font-semibold text-highlighted mb-4 px-1 sm:px-0">
+          <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ t('team_my_coaches') }}
           </h2>
 
@@ -38,15 +78,21 @@
             </UCard>
           </div>
 
-          <div
+          <UiEmptyState
             v-else-if="coaches.length === 0"
-            class="text-center py-12 bg-muted rounded-xl border border-default px-4"
+            icon="i-ph-graduation-cap-bold"
+            :title="t('team_no_coaches')"
+            :description="
+              tr(
+                'team_invite_desc',
+                'Give this code to your coach so they can connect to your account and manage your training.'
+              )
+            "
           >
-            <UIcon name="i-ph-graduation-cap-bold" class="size-5 shrink-0 text-muted mb-3" />
-            <p class="text-muted text-sm">{{ t('team_no_coaches') }}</p>
-          </div>
+            <ReuseInviteActions />
+          </UiEmptyState>
 
-          <div v-else class="space-y-3 sm:space-y-3">
+          <div v-else class="space-y-3">
             <UCard
               v-for="rel in coaches"
               :key="rel.id"
@@ -83,8 +129,12 @@
           </div>
         </div>
 
-        <!-- 2. Invite Section -->
-        <UCard class="overflow-hidden" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+        <!-- 2. Invite Section. Without a coach it is part of the empty state above. -->
+        <UCard
+          v-if="loading || coaches.length"
+          class="overflow-hidden"
+          :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
+        >
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div class="space-y-1">
               <h3 class="text-base font-semibold text-highlighted">
@@ -100,64 +150,23 @@
               </p>
             </div>
 
-            <div class="flex flex-col items-center gap-3">
-              <div v-if="invite.code">
-                <CoachingInviteLink :code="invite.code" />
-              </div>
-              <div
-                v-else-if="loadingInvite"
-                class="h-14 w-48 bg-accented animate-pulse rounded-lg"
-              />
-
-              <UButton
-                v-if="!invite.code"
-                color="primary"
-                :label="t('team_generate_code')"
-                icon="i-ph-plus-bold"
-                :loading="generatingInvite"
-                @click="
-                  () => {
-                    void createInvite()
-                  }
-                "
-              />
-              <template v-else>
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  :label="t('team_regenerate')"
-                  icon="i-ph-arrows-clockwise-bold"
-                  size="xs"
-                  class="font-semibold"
-                  :loading="generatingInvite"
-                  @click="
-                    () => {
-                      void createInvite()
-                    }
-                  "
-                />
-                <p class="text-xs text-muted font-medium">
-                  {{ t('team_detail_expires', { when: formatFullDate(invite.expiresAt) }) }}
-                </p>
-              </template>
-            </div>
+            <ReuseInviteActions />
           </div>
         </UCard>
 
         <!-- 3. My Teams Section (For Coaches) -->
         <div>
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-1 sm:px-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ t('team_professional_teams') }}
             </h2>
-            <div class="flex items-center gap-2">
+            <div v-if="teams.length" class="flex items-center gap-2">
               <UButton
                 color="neutral"
                 variant="outline"
                 :label="t('join_title_team')"
                 icon="i-ph-ticket-bold"
                 size="xs"
-                class="font-semibold"
                 @click="
                   () => {
                     isJoinTeamModalOpen = true
@@ -170,7 +179,6 @@
                 :label="t('team_create')"
                 icon="i-ph-plus-bold"
                 size="xs"
-                class="font-semibold"
                 @click="
                   () => {
                     isCreateTeamModalOpen = true
@@ -184,36 +192,30 @@
             <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
           </div>
 
-          <div
+          <UiEmptyState
             v-else-if="teams.length === 0"
-            class="text-center py-12 bg-muted rounded-xl border border-dashed border-default px-4"
+            icon="i-ph-shield-check-bold"
+            :title="t('team_no_teams')"
           >
-            <UIcon name="i-ph-shield-check-bold" class="size-5 shrink-0 text-muted mb-3" />
-            <p class="text-muted text-sm">{{ t('team_no_teams') }}</p>
-            <div class="flex items-center justify-center gap-2 mt-4">
-              <UButton
-                color="primary"
-                variant="link"
-                :label="t('team_start')"
-                @click="
-                  () => {
-                    isCreateTeamModalOpen = true
-                  }
-                "
-              />
-              <span class="text-muted text-xs">{{ t('team_detail_or') }}</span>
-              <UButton
-                color="primary"
-                variant="link"
-                :label="t('team_join_with_code')"
-                @click="
-                  () => {
-                    isJoinTeamModalOpen = true
-                  }
-                "
-              />
-            </div>
-          </div>
+            <UButton
+              :label="t('team_start')"
+              @click="
+                () => {
+                  isCreateTeamModalOpen = true
+                }
+              "
+            />
+            <UButton
+              color="neutral"
+              variant="outline"
+              :label="t('team_join_with_code')"
+              @click="
+                () => {
+                  isJoinTeamModalOpen = true
+                }
+              "
+            />
+          </UiEmptyState>
 
           <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
             <UCard
@@ -228,8 +230,8 @@
                 }
               "
             >
-              <div class="flex items-start justify-between">
-                <div class="space-y-1">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 space-y-1">
                   <h3
                     class="text-base font-semibold text-highlighted group-hover:text-primary transition-colors"
                   >
@@ -239,7 +241,7 @@
                     {{ membership.team.description || t('team_detail_no_description') }}
                   </p>
                 </div>
-                <UBadge color="neutral" variant="subtle" size="xs" class="font-semibold">
+                <UBadge color="neutral" variant="soft" size="xs" class="shrink-0 font-semibold">
                   {{ roleLabel(membership.role) }}
                 </UBadge>
               </div>
@@ -388,12 +390,15 @@
 </template>
 
 <script setup lang="ts">
+  import { createReusableTemplate } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { serverError } = useServerMessage()
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
+  const [DefineInviteActions, ReuseInviteActions] = createReusableTemplate()
+
   definePageMeta({
     middleware: 'auth'
   })
@@ -543,6 +548,8 @@
         method: 'DELETE'
       })
       toast.add({ title: t.value('team_toast_coach_removed'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       await fetchData()
       isRemoveModalOpen.value = false
     } catch (e) {

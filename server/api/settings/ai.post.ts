@@ -80,10 +80,74 @@ defineRouteMeta({
   }
 })
 
+const validPersonas = ['Analytical', 'Supportive', 'Drill Sergeant', 'Motivational'] as const
+const validModels = ['flash', 'pro', 'experimental'] as const
+const validTtsStyles = ['coach', 'calm', 'direct', 'energetic'] as const
+const validTtsSpeeds = ['slow', 'normal', 'fast'] as const
+const validTtsVoices = [
+  'Zephyr',
+  'Puck',
+  'Charon',
+  'Kore',
+  'Fenrir',
+  'Leda',
+  'Orus',
+  'Aoede',
+  'Callirrhoe',
+  'Autonoe',
+  'Enceladus',
+  'Iapetus',
+  'Umbriel',
+  'Algieba',
+  'Despina',
+  'Erinome',
+  'Algenib',
+  'Rasalgethi',
+  'Laomedeia',
+  'Achernar',
+  'Alnilam',
+  'Schedar',
+  'Gacrux',
+  'Pulcherrima',
+  'Achird',
+  'Zubenelgenubi',
+  'Vindemiatrix',
+  'Sadachbia',
+  'Sadaltager',
+  'Sulafat'
+] as const
+
+const aiSettingsSchema = z.object({
+  aiPersona: z.enum(validPersonas).optional(),
+  aiModelPreference: z.enum(validModels).optional(),
+  aiAutoAnalyzeWorkouts: z.boolean().optional(),
+  aiAutoAnalyzeNutrition: z.boolean().optional(),
+  aiAutoAnalyzeReadiness: z.boolean().optional(),
+  aiRequireToolApproval: z.boolean().optional(),
+  aiProactivityEnabled: z.boolean().optional(),
+  aiConversationalEngagement: z.boolean().optional(),
+  aiMemoryEnabled: z.boolean().optional(),
+  aiDeepAnalysisEnabled: z.boolean().optional(),
+  aiContext: z.string().nullable().optional(),
+  nutritionTrackingEnabled: z.boolean().optional(),
+  updateWorkoutNotesEnabled: z.boolean().optional(),
+  nickname: z.string().nullable().optional(),
+  aiTtsStyle: z.enum(validTtsStyles).optional(),
+  aiTtsVoiceName: z.enum(validTtsVoices).optional(),
+  aiTtsSpeed: z.enum(validTtsSpeeds).optional(),
+  aiTtsAutoReadMessages: z.boolean().optional()
+})
+
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['profile:write'])
 
-  const body = await readBody(event)
+  const parsed = aiSettingsSchema.safeParse(await readBody(event))
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: 'Invalid AI settings payload'
+    })
+  }
   const {
     aiPersona,
     aiModelPreference,
@@ -103,80 +167,7 @@ export default defineEventHandler(async (event) => {
     aiTtsVoiceName,
     aiTtsSpeed,
     aiTtsAutoReadMessages
-  } = body
-
-  // Validate inputs
-  const validPersonas = ['Analytical', 'Supportive', 'Drill Sergeant', 'Motivational']
-  const validModels = ['flash', 'pro', 'experimental']
-  const validTtsStyles = ['coach', 'calm', 'direct', 'energetic']
-  const validTtsSpeeds = ['slow', 'normal', 'fast']
-  const validTtsVoices = [
-    'Zephyr',
-    'Puck',
-    'Charon',
-    'Kore',
-    'Fenrir',
-    'Leda',
-    'Orus',
-    'Aoede',
-    'Callirrhoe',
-    'Autonoe',
-    'Enceladus',
-    'Iapetus',
-    'Umbriel',
-    'Algieba',
-    'Despina',
-    'Erinome',
-    'Algenib',
-    'Rasalgethi',
-    'Laomedeia',
-    'Achernar',
-    'Alnilam',
-    'Schedar',
-    'Gacrux',
-    'Pulcherrima',
-    'Achird',
-    'Zubenelgenubi',
-    'Vindemiatrix',
-    'Sadachbia',
-    'Sadaltager',
-    'Sulafat'
-  ]
-
-  if (aiPersona && !validPersonas.includes(aiPersona)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Invalid AI persona'
-    })
-  }
-
-  if (aiModelPreference && !validModels.includes(aiModelPreference)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Invalid AI model preference'
-    })
-  }
-
-  if (aiTtsStyle && !validTtsStyles.includes(aiTtsStyle)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Invalid AI TTS style'
-    })
-  }
-
-  if (aiTtsSpeed && !validTtsSpeeds.includes(aiTtsSpeed)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Invalid AI TTS speed'
-    })
-  }
-
-  if (aiTtsVoiceName && !validTtsVoices.includes(aiTtsVoiceName)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Invalid AI TTS voice'
-    })
-  }
+  } = parsed.data
 
   const user = await prisma.user.update({
     where: { id: authUser.id },

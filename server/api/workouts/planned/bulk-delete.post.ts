@@ -2,6 +2,13 @@ import { z } from 'zod/v3'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
+import {
+  findPlannedWorkoutDates,
+  refreshStoredFuelingPlans
+} from '../../../utils/nutrition/refresh-stored-fueling'
+import { processQueuedRemovals } from '../../../utils/planned-workout-service'
+import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -39,7 +46,9 @@ export function buildPlannedWorkoutBaseWhere(
     date: {
       gte: start,
       lte: end
-    }
+    },
+    // Saved plan templates store their workouts with placeholder dates in January 1970
+    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }]
   }
   const title = buildTitleFilter(keyword)
   if (title) {
@@ -194,22 +203,35 @@ export default defineEventHandler(async (event) => {
     const plannedDeleteWhere: Prisma.PlannedWorkoutWhereInput =
       body.source === 'all'
         ? plannedWorkoutWhere
-        : { userId, id: { in: await loadPlannedIdsForSource() } }
+        : { ...plannedWorkoutWhere, id: { in: await loadPlannedIdsForSource() } }
 
-    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction([
-      prisma.plannedWorkout.deleteMany({ where: plannedDeleteWhere }),
-      prisma.event.deleteMany({ where: eventWhere }),
-      prisma.calendarNote.deleteMany({ where: noteWhere })
-    ])
+    const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
+
+    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(
+      async (tx) =>
+        [
+          await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere),
+          await keepGoalDeadlines(
+            userId,
+            eventWhere,
+            () => tx.event.deleteMany({ where: eventWhere }),
+            tx
+          ),
+          await tx.calendarNote.deleteMany({ where: noteWhere })
+        ] as const
+    )
+    await processQueuedRemovals(deletedWorkouts.queued)
+
+    await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 
     return {
       success: true,
       preview: false,
       deleted: {
-        plannedWorkouts: deletedWorkouts.count,
+        plannedWorkouts: deletedWorkouts.deleted.count,
         events: deletedEvents.count,
         notes: deletedNotes.count,
-        total: deletedWorkouts.count + deletedEvents.count + deletedNotes.count
+        total: deletedWorkouts.deleted.count + deletedEvents.count + deletedNotes.count
       }
     }
   } catch (error) {

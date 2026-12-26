@@ -1,118 +1,77 @@
 <template>
-  <UDashboardPanel>
-    <template #header>
-      <UDashboardNavbar :title="p('title', 'Connect Liftosaur')">
-        <template #leading>
-          <UButton icon="i-ph-arrow-left-bold" variant="ghost" color="neutral" @click="goBack">
-            {{ back() }}
-          </UButton>
-        </template>
-      </UDashboardNavbar>
+  <SettingsConnectServiceCard
+    :title="p('title', 'Connect Liftosaur')"
+    provider="Liftosaur"
+    logo="/images/logos/liftosaur.svg"
+    :description="
+      p('subtitle', 'Import completed strength workouts and optional body measurements.')
+    "
+    back-to="/settings/apps"
+    :submit-text="p('button', 'Connect')"
+    :loading="connecting"
+    @connect="connect"
+  >
+    <template #notice>
+      <UAlert
+        color="info"
+        variant="soft"
+        icon="i-ph-info-bold"
+        :title="p('premium_title', 'Liftosaur Premium required')"
+        :description="
+          p(
+            'premium_desc',
+            'The Liftosaur REST API is available to accounts with an active Premium subscription.'
+          )
+        "
+      />
     </template>
+    <section>
+      <h2 class="mb-2 text-base font-semibold text-highlighted">
+        {{ p('create_title', 'Create an API key') }}
+      </h2>
+      <ol class="text-sm text-muted space-y-2">
+        <li>{{ p('step_open', '1. Open Liftosaur and go to Settings.') }}</li>
+        <li>
+          {{ p('step_create', '2. Open API Keys and create a key for Coach Watts.') }}
+        </li>
+        <li>{{ copyStep[0] }}<code>lftsk_</code>{{ copyStep[1] }}</li>
+      </ol>
+      <UButton
+        class="mt-3"
+        color="neutral"
+        variant="link"
+        size="sm"
+        to="https://www.liftosaur.com/doc/api"
+        target="_blank"
+        trailing-icon="i-ph-arrow-square-out-bold"
+      >
+        {{ p('docs', 'Liftosaur API documentation') }}
+      </UButton>
+    </section>
 
-    <template #body>
-      <div class="w-full max-w-2xl mx-auto">
-        <UCard>
-          <template #header>
-            <div class="flex items-center gap-4">
-              <div
-                class="w-12 h-12 flex items-center justify-center shrink-0 overflow-hidden rounded-lg bg-default ring-1 ring-white/20"
-              >
-                <img
-                  src="/images/logos/liftosaur.svg"
-                  :alt="tr('connect_logo_alt', '{provider} Logo', { provider: 'Liftosaur' })"
-                  class="w-full h-full object-cover"
-                />
-              </div>
-              <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ p('title', 'Connect Liftosaur') }}
-                </h2>
-                <p class="text-sm text-muted">
-                  {{
-                    p(
-                      'subtitle',
-                      'Import completed strength workouts and optional body measurements.'
-                    )
-                  }}
-                </p>
-              </div>
-            </div>
-          </template>
-
-          <div class="space-y-6">
-            <UAlert
-              color="info"
-              variant="soft"
-              icon="i-ph-info-bold"
-              :title="p('premium_title', 'Liftosaur Premium required')"
-              :description="
-                p(
-                  'premium_desc',
-                  'The Liftosaur REST API is available to accounts with an active Premium subscription.'
-                )
-              "
-            />
-
-            <div>
-              <h3 class="text-base font-semibold text-highlighted mb-2">
-                {{ p('create_title', 'Create an API key') }}
-              </h3>
-              <ol class="text-sm text-muted space-y-2">
-                <li>{{ p('step_open', '1. Open Liftosaur and go to Settings.') }}</li>
-                <li>
-                  {{ p('step_create', '2. Open API Keys and create a key for Coach Watts.') }}
-                </li>
-                <li>{{ copyStep[0] }}<code>lftsk_</code>{{ copyStep[1] }}</li>
-              </ol>
-              <UButton
-                class="mt-3"
-                color="neutral"
-                variant="link"
-                size="sm"
-                to="https://www.liftosaur.com/doc/api"
-                target="_blank"
-                trailing-icon="i-ph-arrow-square-out-bold"
-              >
-                {{ p('docs', 'Liftosaur API documentation') }}
-              </UButton>
-            </div>
-
-            <UForm :schema="schema" :state="state" @submit="connect">
-              <UFormField name="apiKey" :label="tr('connect_api_key_label', 'API Key')" required>
-                <UInput
-                  v-model="state.apiKey"
-                  type="password"
-                  placeholder="lftsk_..."
-                  size="lg"
-                  autocomplete="off"
-                  class="w-full"
-                />
-              </UFormField>
-
-              <div class="flex justify-end gap-3 mt-6">
-                <UButton to="/settings/apps" color="neutral" variant="outline">
-                  {{ cancel() }}
-                </UButton>
-                <UButton type="submit" :loading="connecting">
-                  {{ p('button', 'Connect') }}
-                </UButton>
-              </div>
-            </UForm>
-          </div>
-        </UCard>
-      </div>
-    </template>
-  </UDashboardPanel>
+    <UForm ref="form" :schema="schema" :state="state" @submit="submit">
+      <UFormField name="apiKey" :label="tr('connect_api_key_label', 'API Key')" required>
+        <UInput
+          v-model="state.apiKey"
+          type="password"
+          placeholder="lftsk_..."
+          size="lg"
+          autocomplete="off"
+          class="w-full"
+        />
+      </UFormField>
+    </UForm>
+  </SettingsConnectServiceCard>
 </template>
 
 <script setup lang="ts">
   import { z } from 'zod'
 
   const { serverError } = useServerMessage()
+  const { pageAfterConnecting } = useOnboardingStatus()
 
   const toast = useToast()
-  const { p, tr, back, cancel, failedTitle } = useConnectI18n('liftosaur')
+  const { p, tr, failedTitle } = useConnectI18n('liftosaur')
 
   definePageMeta({ middleware: 'auth' })
 
@@ -143,12 +102,13 @@
   )
   const state = reactive({ apiKey: '' })
   const connecting = ref(false)
+  const form = useTemplateRef('form')
 
-  async function goBack() {
-    await navigateTo('/settings/apps')
+  function connect() {
+    void form.value?.submit()
   }
 
-  async function connect() {
+  async function submit() {
     connecting.value = true
     try {
       await $fetch<any, string & {}>('/api/integrations/liftosaur', {
@@ -166,7 +126,7 @@
         description: p('success_desc', 'Liftosaur is connected and the initial sync has started.'),
         color: 'success'
       })
-      await navigateTo('/settings/apps')
+      await navigateTo(await pageAfterConnecting())
     } catch (error: any) {
       toast.add({
         title: failedTitle(),

@@ -117,11 +117,15 @@ describe('join invite auto-accept (CW-947)', () => {
   })
 
   it('does not submit while the invite is loading', async () => {
-    getInvite = () => new Promise(() => {})
-    const wrapper = await mountPage()
+    // The page waits for the invite in setup, so the mount itself stays pending.
+    const requested = vi.fn(() => new Promise(() => {}))
+    getInvite = requested
+    void mountPage()
+    await settle()
+    await vi.waitFor(() => expect(requested).toHaveBeenCalled())
+    await settle()
 
     expect(postInvite).not.toHaveBeenCalled()
-    wrapper.unmount()
   })
 })
 

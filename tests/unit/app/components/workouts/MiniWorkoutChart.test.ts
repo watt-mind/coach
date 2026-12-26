@@ -26,3 +26,18 @@ describe('MiniWorkoutChart heart rate', () => {
     expect(await target({}, { value: 0.8, units: 'LTHR' })).toMatchObject({ value: 0.8 })
   })
 })
+
+describe('MiniWorkoutChart cadence', () => {
+  it.each([
+    ['Run', 88, '@ 176 spm'],
+    ['Ride', 88, '@ 88 rpm']
+  ])('labels the cadence of a %s with its own unit', async (type, cadence, expected) => {
+    const wrapper = await mountSuspended(MiniWorkoutChart, {
+      props: { workout: { type, steps: [] } } as any,
+      shallow: true
+    })
+    const step = { name: 'Main', durationSeconds: 600, cadence }
+
+    expect((wrapper.vm as any).tooltipText(step)).toContain(expected)
+  })
+})

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { extractFitExtrasMeta, extractFitStreams } from '../../../../server/utils/fit'
 import { prisma } from '../../../../server/utils/db'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import {
@@ -25,6 +26,8 @@ vi.mock('../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (value === null || typeof value !== 'object') return row[key] === value
       if ('not' in value) return row[key] !== value.not
+      // Like SQL: nothing compares with a missing value.
+      if (row[key] == null) return false
       return (
         (!value.gte || row[key] >= value.gte) &&
         (!value.lt || row[key] < value.lt) &&
@@ -41,7 +44,7 @@ vi.mock('../../../../server/utils/db', () => {
     workout: {
       findUnique: vi.fn(async ({ where }) => find(where)[0] ?? null),
       findFirst: vi.fn(
-        async ({ where, orderBy }) => find(where, orderBy?.[0]?.date === 'desc')[0] ?? null
+        async ({ where, orderBy }) => find(where, [orderBy].flat()[0]?.date === 'desc')[0] ?? null
       ),
       findMany: vi.fn(async ({ where }) => find(where)),
       update: vi.fn(async ({ where, data }) =>
@@ -51,7 +54,7 @@ vi.mock('../../../../server/utils/db', () => {
         )
       )
     },
-    wellness: { findMany: vi.fn(async () => []) },
+    wellness: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     $queryRaw: vi.fn(async (_sql: TemplateStringsArray, ids: string[]) =>
       db.workouts
@@ -141,6 +144,11 @@ describe('calculate-workout-stress', () => {
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
 
+    // Nor from one that makes it a load that nobody can reach (CW-1352)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(50)
+    await calculateWorkoutStress('x', 'user-1')
+    expect(db.workouts[0]).toMatchObject({ tss: null, ctl: 0 })
+
     vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
     await calculateWorkoutStress('x', 'user-1')
     expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
@@ -148,6 +156,7 @@ describe('calculate-workout-stress', () => {
 
   describe('load from power', () => {
     const derive = async (streams: { watts: number[]; time?: number[] }, workout = {}) => {
+      db.workouts = []
       vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValueOnce(streams as any)
       vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
       add('x', '2026-03-10', null, workout)
@@ -173,6 +182,103 @@ describe('calculate-workout-stress', () => {
     it('uses the normalized power of the device', async () => {
       // (220 / 200)^2 = 1.21
       expect(await derive(everyFiveSeconds, { ...hour, normalizedPower: 220 })).toBe(121)
+    })
+
+    describe('of a power meter that did not measure everything', () => {
+      const rideOf = (records: object[]) => {
+        const samples = records.map((record, i) => ({
+          timestamp: new Date(i * 1000),
+          elapsed_time: i,
+          ...record
+        }))
+        return {
+          ...extractFitStreams(samples),
+          extrasMeta: extractFitExtrasMeta({ records: samples } as any)
+        }
+      }
+      const seconds = (count: number, record: object) => Array<object>(count).fill(record)
+
+      it.each([
+        ['stopped recording', []],
+        ['was off', seconds(3540, { cadence: 90 })]
+      ])('does not take a minute for the whole hour when it %s', async (_name, rest) => {
+        const ride = rideOf([...seconds(60, { power: 280 }), ...rest])
+        expect(await derive(ride, hour)).toBeNull()
+        expect(await derive(ride, { ...hour, normalizedPower: 280 })).toBeNull()
+        expect(normalizeTSS).toHaveBeenCalled()
+      })
+
+      it('does not take half an hour for the whole hour when nothing else was recorded', async () => {
+        const half = seconds(1800, { power: 200, cadence: 85 })
+        expect(await derive(rideOf(half), hour)).toBeNull()
+        expect(await derive(rideOf([...half, ...seconds(1800, {})]), hour)).toBeNull()
+      })
+
+      it('does not take a meter that died on the road for one that is silent downhill', async () => {
+        const half = seconds(1810, { power: 200, cadence: 85, speed: 9 })
+        expect(await derive(rideOf([...half, ...seconds(1790, { speed: 9 })]), hour)).toBeNull()
+      })
+
+      it.each([{ speed: 15 }, {}])('allows silence without pedalling (%o)', async (rest) => {
+        const part = [...seconds(240, { power: 200, cadence: 85 }), ...seconds(360, rest)]
+        const ride = rideOf(Array(6).fill(part).flat())
+        expect(await derive(ride, hour)).toBeGreaterThan(0)
+      })
+
+      it('goes by the readings alone when only those were stored', async () => {
+        const extrasMeta = { powerReadings: { readingSec: 3600, stoppedSec: 0 } }
+        expect(await derive({ ...everyFiveSeconds, extrasMeta } as any, hour)).toBe(100)
+      })
+
+      it.each([
+        ['coasting', seconds(3000, { power: 0, speed: 12 })],
+        ['silent stops', seconds(3000, { speed: 0 })]
+      ])('goes by the power of a ride with much %s', async (_name, rest) => {
+        const pedalling = seconds(3600 - rest.length, { power: 200, speed: 8, cadence: 85 })
+        expect(await derive(rideOf([...pedalling, ...rest]), hour)).toBeGreaterThan(0)
+      })
+    })
+
+    describe('of a meter that sends zeros while the athlete pedals (CW-1346)', () => {
+      const seconds = (count: number, watts: number, cadence: number) =>
+        Array.from({ length: count }, () => ({ watts, cadence }))
+      const pedalled = (count: number, watts: number, cadence: number) =>
+        Array.from({ length: count }, (_, i) => ({ watts, cadence: cadence + (i % 3) }))
+      const deriveRide = (parts: { watts: number; cadence: number }[], extrasMeta?: object) =>
+        derive(
+          {
+            watts: parts.map((part) => part.watts),
+            cadence: parts.map((part) => part.cadence),
+            time: parts.map((_, i) => i),
+            extrasMeta
+          } as any,
+          hour
+        )
+      const times = <T>(count: number, part: T[]) => Array(count).fill(part).flat() as T[]
+
+      it.each([undefined, { powerReadings: { readingSec: 3600, stoppedSec: 0, coastingSec: 0 } }])(
+        'leaves the load to another source (%o)',
+        async (extrasMeta) => {
+          const failing = times(8, [...seconds(30, 200, 85), ...pedalled(420, 0, 85)])
+          expect(await deriveRide(failing, extrasMeta)).toBeNull()
+          expect(normalizeTSS).toHaveBeenCalled()
+        }
+      )
+
+      it('keeps the power of a ride with long descents', async () => {
+        const ride = times(8, [...seconds(30, 200, 85), ...seconds(420, 0, 0)])
+        expect(await deriveRide(ride)).toBeGreaterThan(0)
+      })
+
+      it('keeps the power when the cadence sensor sticks on descents', async () => {
+        const ride = times(8, [...seconds(240, 200, 85), ...seconds(210, 0, 85)])
+        expect(await deriveRide(ride)).toBeGreaterThan(0)
+      })
+
+      it('allows a cadence that lags behind each time', async () => {
+        const part = [...seconds(40, 200, 85), ...seconds(5, 0, 80), ...seconds(15, 0, 0)]
+        expect(await deriveRide(times(60, part))).toBeGreaterThan(0)
+      })
     })
 
     it('weights irregular samples by their time', async () => {
@@ -231,18 +337,28 @@ describe('calculate-workout-stress', () => {
     })
 
     it('uses raw Intervals loads, including zero, as the values of their day', async () => {
-      add('base', '2026-03-01', 50, base)
-      add('raw', '2026-03-02T06:00:00.000Z', 30, {
+      add('base', '2026-03-01', 0, base)
+      add('raw', '2026-03-02T06:00:00.000Z', 0, {
         ...stale,
         source: 'intervals',
         rawJson: { icu_ctl: 0, icu_atl: 12 }
       })
-      add('x', '2026-03-02', 40, stale)
+      add('x', '2026-03-02', 0, stale)
 
       await paths[path]()
 
       expect(loads('raw')).toEqual({ ctl: 0, atl: 12 })
       expect(loads('x')).toEqual({ ctl: 0, atl: 12 })
+    })
+
+    it('keeps our loads when Intervals knows few of the workouts', async () => {
+      for (let day = 10; day <= 28; day++) add(`w${day}`, `2026-02-${day}`, 30)
+      await recalculateStressAfterDate('user-1', new Date('2026-02-10'))
+      add('x', '2026-03-01', 40, { source: 'intervals', rawJson: { icu_ctl: 1.2, icu_atl: 5 } })
+
+      await paths[path]()
+
+      expect(loads('x')).toEqual(afterDays({ ctl: 0, atl: 0 }, [...Array(19).fill(30), 40]))
     })
 
     it('ignores a partial raw Intervals pair', async () => {
@@ -416,4 +532,27 @@ describe('calculate-workout-stress', () => {
       expect(db.bulkUpdates).toBe(0)
     }
   )
+})
+
+describe('an entered load of 0', () => {
+  beforeEach(() => {
+    db.workouts.length = 0
+    vi.clearAllMocks()
+  })
+
+  it('is not replaced by an estimate on a manual workout', async () => {
+    add('x', '2026-03-10', 0, { source: 'manual', durationSec: 3600 })
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(normalizeTSS).not.toHaveBeenCalled()
+  })
+
+  it('is not replaced on an imported workout once the athlete entered it', async () => {
+    add('x', '2026-03-10', 0, { durationSec: 3600, manuallyEditedFields: ['tss', 'trainingLoad'] })
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(normalizeTSS).not.toHaveBeenCalled()
+  })
 })

@@ -1,4 +1,5 @@
-import { ref, computed, watch, getCurrentScope, onScopeDispose } from 'vue'
+import { ref, computed, watch, effectScope, getCurrentScope, onScopeDispose } from 'vue'
+import type { EffectScope } from 'vue'
 import {
   ACTIVE_STATUSES,
   mergeActiveRunsFromApi,
@@ -27,25 +28,42 @@ let connectionGeneration = 0
 let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
 let activeSubscribers = 0
 let initPromise: Promise<void> | null = null
-let pollInterval: NodeJS.Timeout | null = null
-let pingInterval: NodeJS.Timeout | null = null
+let pollInterval: ReturnType<typeof setInterval> | null = null
+let pingInterval: ReturnType<typeof setInterval> | null = null
+let sessionWatcherScope: EffectScope | null = null
+let visibilityListener: (() => void) | null = null
 const realtimeListeners = new Set<(event: RealtimeDomainEvent) => void>()
 let lastPollAt = 0
 
 const FAST_POLL_INTERVAL_MS = 5000
 const IDLE_POLL_INTERVAL_MS = 15000
+// With realtime updates, only in case one was lost.
+const REALTIME_POLL_INTERVAL_MS = 30000
 
-const trackedUserId: string | null = null
+// The server has accepted the socket's token. Before that no updates arrive.
+let isReceivingUpdates = false
 
 function getSessionUserId(session: { user?: { id?: string } } | null | undefined): string | null {
   const id = session?.user?.id
   return typeof id === 'string' && id.length > 0 ? id : null
 }
 
-function resetRunsForIdentityChange() {
-  runs.value = []
-  initPromise = null
-  cleanupUserRunsConnection()
+function isTabHidden(): boolean {
+  return typeof document !== 'undefined' && Boolean(document.hidden)
+}
+
+function stopPolling() {
+  if (pollInterval) {
+    clearInterval(pollInterval)
+    pollInterval = null
+  }
+}
+
+function stopPing() {
+  if (pingInterval) {
+    clearInterval(pingInterval)
+    pingInterval = null
+  }
 }
 
 function cleanupUserRunsConnection() {
@@ -59,22 +77,26 @@ function cleanupUserRunsConnection() {
   socket?.close()
 
   isConnected.value = false
+  isReceivingUpdates = false
   initPromise = null
+  stopPolling()
+  stopPing()
+}
 
-  if (pollInterval) {
-    clearInterval(pollInterval)
-    pollInterval = null
+function teardownGlobalListeners() {
+  if (sessionWatcherScope) {
+    sessionWatcherScope.stop()
+    sessionWatcherScope = null
   }
-
-  if (pingInterval) {
-    clearInterval(pingInterval)
-    pingInterval = null
+  if (visibilityListener && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', visibilityListener)
+    visibilityListener = null
   }
 }
 
 export function useUserRuns() {
   const { data: session } = useAuth()
-  const hasUserSession = computed(() => Boolean((session.value?.user as any)?.id))
+  const hasUserSession = computed(() => Boolean(getSessionUserId(session.value)))
 
   // --- Initial Fetch ---
   const fetchActiveRuns = async () => {
@@ -92,42 +114,34 @@ export function useUserRuns() {
       const userId = getSessionUserId(session.value)
       const mergedRuns = mergeActiveRunsFromApi(runs.value, data)
       runs.value = pruneRunsForCurrentUser(mergedRuns, userId)
-    } catch (e) {
+    } catch {
       // Failed to fetch active runs
     } finally {
       isLoading.value = false
     }
   }
 
-  // --- Polling ---
+  // --- Polling, only while the tab is visible ---
   const startPolling = () => {
-    if (pollInterval) return
+    if (pollInterval || activeSubscribers <= 0) return
     pollInterval = setInterval(() => {
-      if (activeSubscribers <= 0 || !hasUserSession.value) {
+      if (activeSubscribers <= 0 || !hasUserSession.value || isTabHidden()) {
         return
       }
 
       const hasActiveRuns = runs.value.some((run) => ACTIVE_STATUSES.includes(run.status))
-      const minInterval = hasActiveRuns ? FAST_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS
+      if (isReceivingUpdates && !hasActiveRuns) return
+
+      const minInterval = isReceivingUpdates
+        ? REALTIME_POLL_INTERVAL_MS
+        : hasActiveRuns
+          ? FAST_POLL_INTERVAL_MS
+          : IDLE_POLL_INTERVAL_MS
 
       if (Date.now() - lastPollAt >= minInterval) {
-        fetchActiveRuns()
+        void fetchActiveRuns()
       }
     }, 1000)
-  }
-
-  const stopPolling = () => {
-    if (pollInterval) {
-      clearInterval(pollInterval)
-      pollInterval = null
-    }
-  }
-
-  const stopPing = () => {
-    if (pingInterval) {
-      clearInterval(pingInterval)
-      pingInterval = null
-    }
   }
 
   const startPing = () => {
@@ -144,7 +158,7 @@ export function useUserRuns() {
   // --- WebSocket ---
   const connectWebSocket = () => {
     if (ws || activeSubscribers <= 0) return
-    if (!session.value?.user || !(session.value.user as any).id) {
+    if (!getSessionUserId(session.value)) {
       return
     }
 
@@ -157,9 +171,8 @@ export function useUserRuns() {
     socket.onopen = async () => {
       if (ws !== socket) return
       isConnected.value = true
-      startPolling()
       startPing()
-      if (session.value?.user && (session.value.user as any).id) {
+      if (getSessionUserId(session.value)) {
         try {
           const { token } = await ($fetch as any)('/api/websocket-token')
           if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
@@ -175,7 +188,11 @@ export function useUserRuns() {
       if (ws !== socket) return
       try {
         const data = JSON.parse(event.data)
-        if (data.type === 'run_update') {
+        if (data.type === 'authenticated') {
+          isReceivingUpdates = true
+          // A run may have ended since the last answer, without an update for this socket.
+          void fetchActiveRuns()
+        } else if (data.type === 'run_update') {
           handleRunUpdate(data)
         } else if (data.type === 'domain_event') {
           realtimeListeners.forEach((listener) => listener(data))
@@ -199,18 +216,18 @@ export function useUserRuns() {
             })
           }
         }
-      } catch (e) {
-        // Ignore
+      } catch {
+        // Ignore malformed messages
       }
     }
 
     socket.onclose = () => {
       if (ws !== socket) return
       isConnected.value = false
+      isReceivingUpdates = false
       ws = null
       stopPing()
-      startPolling()
-      if (activeSubscribers > 0) {
+      if (activeSubscribers > 0 && hasUserSession.value) {
         reconnectTimeout = setTimeout(() => {
           reconnectTimeout = null
           connectWebSocket()
@@ -279,26 +296,39 @@ export function useUserRuns() {
   }
 
   if (import.meta.client) {
-    watch(
-      () => (session.value?.user as any)?.id,
-      (newId, oldId) => {
-        if (newId && newId !== oldId) {
-          cleanupUserRunsConnection()
-          runs.value = []
-          initPromise = null
-          init()
-        } else if (newId) {
-          init()
-        } else {
-          cleanupUserRunsConnection()
-          runs.value = []
-          initPromise = null
+    // Register a single singleton session watcher and visibility listener across all callers.
+    if (!sessionWatcherScope) {
+      sessionWatcherScope = effectScope(true)
+      sessionWatcherScope.run(() => {
+        watch(
+          () => getSessionUserId(session.value),
+          (newId, oldId) => {
+            if (newId && newId !== oldId) {
+              cleanupUserRunsConnection()
+              runs.value = []
+              initPromise = null
+              void init()
+            } else if (newId) {
+              void init()
+            } else {
+              cleanupUserRunsConnection()
+              runs.value = []
+              initPromise = null
+            }
+          }
+        )
+      })
+    }
+
+    if (!visibilityListener && typeof document !== 'undefined') {
+      visibilityListener = () => {
+        if (!isTabHidden() && activeSubscribers > 0 && hasUserSession.value) {
+          void fetchActiveRuns()
         }
       }
-    )
-  }
+      document.addEventListener('visibilitychange', visibilityListener)
+    }
 
-  if (import.meta.client) {
     activeSubscribers++
     if (hasUserSession.value) {
       void init()
@@ -312,6 +342,7 @@ export function useUserRuns() {
 
       if (activeSubscribers === 0) {
         cleanupUserRunsConnection()
+        teardownGlobalListeners()
       }
     }
 
@@ -414,19 +445,21 @@ export function useUserRunsState() {
           }
         })
       },
-      { deep: true, immediate: true }
+      { immediate: true }
     )
   }
 
   const onTaskFailed = (
     taskIdentifier: string,
-    callback: (run: TriggerRun) => void | Promise<void>
+    callback: (run: TriggerRun) => void | Promise<void>,
+    // Pass the other ways a run can end without a result (timed out, cancelled) to hear of them.
+    { statuses = ['FAILED'] }: { statuses?: string[] } = {}
   ) => {
     const setupTime = Date.now()
 
     const alreadyFailed = new Set(
       runs.value
-        .filter((r) => r.taskIdentifier === taskIdentifier && r.status === 'FAILED')
+        .filter((r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status))
         .map((r) => r.id)
     )
 
@@ -434,7 +467,7 @@ export function useUserRunsState() {
       runs,
       (newRuns) => {
         const matches = newRuns.filter(
-          (r) => r.taskIdentifier === taskIdentifier && r.status === 'FAILED'
+          (r) => r.taskIdentifier === taskIdentifier && statuses.includes(r.status)
         )
         matches.forEach((run) => {
           if (alreadyFailed.has(run.id) || notifiedRunIds.has(run.id)) {
@@ -450,7 +483,7 @@ export function useUserRunsState() {
           }
         })
       },
-      { deep: true, immediate: true }
+      { immediate: true }
     )
   }
 

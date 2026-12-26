@@ -45,6 +45,7 @@
   "status_completed": "Abgeschlossen",
   "status_missed": "Verpasst",
   "status_planned": "Geplant",
+  "status_skipped": "Übersprungen",
   "step_type": "Schritttyp",
   "stream_field": "Datenreihe",
   "time_period": "Zeitraum",

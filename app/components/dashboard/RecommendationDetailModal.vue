@@ -6,19 +6,18 @@
   >
     <template #body>
       <div v-if="recommendation" class="space-y-4">
-        <!-- Recommendation Badge -->
-        <div v-if="recommendation.status === 'COMPLETED'" class="text-center">
-          <UBadge
-            :color="getRecommendationColor(recommendation.recommendation)"
-            size="lg"
-            class="text-lg px-4 py-2"
-          >
-            {{ getRecommendationLabel(recommendation.recommendation) }}
-          </UBadge>
-          <p class="text-sm text-muted mt-2">
+        <div v-if="recommendation.status === 'COMPLETED'">
+          <p class="text-2xl font-semibold tracking-tight text-highlighted">
+            {{
+              isUnplannedSessionAdvice(recommendation)
+                ? t('training_recommendation_no_workout')
+                : getRecommendationLabel(recommendation.recommendation)
+            }}
+          </p>
+          <p class="text-sm text-muted">
             {{
               t('recommendation_modal_confidence', {
-                percent: (recommendation.confidence * 100).toFixed(0)
+                percent: formatNumber(recommendation.confidence * 100)
               })
             }}
           </p>
@@ -26,37 +25,22 @@
 
         <!-- Reasoning -->
         <div>
-          <h4 class="text-sm font-semibold text-highlighted mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_why') }}
-          </h4>
-          <p class="text-sm text-muted">{{ recommendation.reasoning }}</p>
+          </h3>
+          <p class="text-base">{{ recommendation.reasoning }}</p>
         </div>
 
         <div v-if="activeRecoveryItems.length">
-          <h4 class="text-sm font-semibold text-highlighted mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recovery_context_label') }}
-          </h4>
+          </h3>
           <div class="space-y-2">
-            <div
-              v-for="item in activeRecoveryItems"
-              :key="item.id"
-              class="rounded-xl border border-default px-3 py-3"
-            >
+            <div v-for="item in activeRecoveryItems" :key="item.id">
               <div class="flex items-center gap-2">
-                <UIcon :name="item.icon" class="w-4 h-4 text-primary" />
+                <UIcon :name="item.icon" class="w-4 h-4 text-muted" />
                 <p class="text-sm font-medium">{{ item.label }}</p>
-                <UBadge
-                  v-if="item.origin"
-                  :color="
-                    item.sourceType === 'imported'
-                      ? 'info'
-                      : item.sourceType === 'manual_event'
-                        ? 'warning'
-                        : 'success'
-                  "
-                  variant="subtle"
-                  size="sm"
-                >
+                <UBadge v-if="item.origin" color="neutral" variant="subtle" size="sm">
                   {{ item.origin }}
                 </UBadge>
               </div>
@@ -68,17 +52,17 @@
         </div>
 
         <div v-if="todayCheckinSummary.length">
-          <h4 class="text-sm font-semibold text-highlighted mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_checkin') }}
-          </h4>
+          </h3>
           <p class="text-sm text-muted">{{ todayCheckinSummary.join(' • ') }}</p>
         </div>
 
         <!-- Key Factors -->
         <div v-if="recommendation.analysisJson?.key_factors">
-          <h4 class="text-sm font-semibold text-highlighted mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_key_factors') }}
-          </h4>
+          </h3>
           <ul class="space-y-1">
             <li
               v-for="(factor, idx) in recommendation.analysisJson.key_factors"
@@ -92,11 +76,16 @@
         </div>
 
         <!-- Planned Workout -->
-        <div v-if="recommendation.analysisJson?.planned_workout">
-          <h4 class="text-sm font-semibold text-highlighted mb-2">
+        <div
+          v-if="
+            recommendation.analysisJson?.planned_workout &&
+            !isUnplannedSessionAdvice(recommendation)
+          "
+        >
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_original_plan') }}
-          </h4>
-          <div class="bg-muted p-3 rounded">
+          </h3>
+          <div>
             <p class="font-medium">
               {{ recommendation.analysisJson.planned_workout.original_title }}
             </p>
@@ -113,14 +102,17 @@
 
         <!-- Suggested Modifications -->
         <div v-if="recommendation.analysisJson?.suggested_modifications">
-          <h4 class="text-sm font-semibold text-highlighted mb-2">
+          <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_suggested_changes') }}
-          </h4>
-          <div class="bg-elevated p-3 rounded">
+          </h3>
+          <div>
             <p class="font-medium">
               {{ recommendation.analysisJson.suggested_modifications.new_title }}
             </p>
-            <p class="text-sm text-muted mb-2">
+            <p
+              v-if="recommendation.analysisJson.suggested_modifications.new_duration_min"
+              class="text-sm text-muted mb-2"
+            >
               {{
                 t('recommendation_modal_duration_tss', {
                   minutes: recommendation.analysisJson.suggested_modifications.new_duration_min,
@@ -175,6 +167,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isUnplannedSessionAdvice } from '~/utils/recommendation'
   import type { RecoveryContextItem } from '~/types/recovery-context'
 
   const { t } = useTranslate('dashboard')
@@ -221,16 +214,6 @@
       emit('accepted')
       isOpen.value = false
     }
-  }
-
-  function getRecommendationColor(rec: string): 'success' | 'warning' | 'error' | 'neutral' {
-    const colors: Record<string, 'success' | 'warning' | 'error' | 'neutral'> = {
-      proceed: 'success',
-      modify: 'warning',
-      reduce_intensity: 'warning',
-      rest: 'error'
-    }
-    return colors[rec] || 'neutral'
   }
 
   function getRecommendationLabel(rec: string) {

@@ -30,7 +30,13 @@ vi.mock('../../../../server/utils/db', () => ({
     user: { findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC' })) },
     workout: { findFirst: vi.fn(async () => ({ id: 'w1', plannedWorkoutId: 'p1' })) },
     report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
-    goal: { findUnique: vi.fn(async () => ({ userId: 'user-1', events: [], targetDate: 1 })) },
+    goal: {
+      findUnique: vi.fn(async () => ({
+        userId: 'user-1',
+        events: [],
+        targetDate: new Date('2027-03-28')
+      }))
+    },
     plannedWorkout: { findFirst: vi.fn(async () => ({ id: 'w1' })) }
   }
 }))

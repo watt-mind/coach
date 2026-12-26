@@ -3,10 +3,12 @@ import { sportSettingsRepository } from '../../../../../server/utils/repositorie
 import { prisma } from '../../../../../server/utils/db'
 import {
   buildHrZonesFromThreshold,
+  buildPaceZonesFromThreshold,
   buildPowerZonesFromFtp
 } from '../../../../../shared/sport-zones'
 import {
   calculateHrZones,
+  calculatePaceZones,
   calculatePowerZones,
   calculateProfileHrZones
 } from '../../../../../server/utils/zones'
@@ -148,21 +150,16 @@ describe('sportSettingsRepository', () => {
       expect(result[0]).toMatchObject({ id: 'owned-setting', ftp: 280 })
     })
 
-    it('preserves fallback creation when the supplied ID does not exist', async () => {
+    it('does not create a deleted profile again from an edit (CW-1349)', async () => {
       vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(null)
-      vi.mocked(prisma.sportSettings.create).mockResolvedValue({
-        id: 'missing-setting',
-        userId,
-        isDefault: false
-      } as any)
-      await sportSettingsRepository.upsertSettings(userId, [
-        { id: 'missing-setting', types: ['Run'] }
-      ])
-      expect(prisma.sportSettings.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ id: 'missing-setting', userId, types: ['Run'] })
-        })
-      )
+
+      await expect(
+        sportSettingsRepository.upsertSettings(userId, [
+          { id: 'deleted', types: ['Run'], source: 'manual', externalId: 'manual_1' }
+        ])
+      ).rejects.toMatchObject({ statusCode: 404 })
+      expect(prisma.sportSettings.create).not.toHaveBeenCalled()
+      expect(prisma.sportSettings.upsert).not.toHaveBeenCalled()
     })
 
     it('preserves the owner-scoped external ID upsert', async () => {
@@ -352,6 +349,39 @@ describe('sportSettingsRepository', () => {
       expect(data.hrZones).toEqual(calculateProfileHrZones(null, 185))
     })
 
+    it.each([calculatePowerZones, buildPowerZonesFromFtp])(
+      'moves calculated zones that the athlete renamed (CW-1349)',
+      async (calculate) => {
+        const rename = (zones: any[]) =>
+          zones.map((zone, i) => (i === 1 ? { ...zone, name: 'Easy' } : zone))
+        const powerZones = rename(calculate(200))
+        const { powerZones: moved } = await save({ ftp: 200, powerZones }, { ftp: 250, powerZones })
+
+        expect(moved).toEqual(rename(calculate(250)))
+      }
+    )
+
+    it('moves renamed HR zones, but not to a model with other zones (CW-1349)', async () => {
+      const rename = (zones: any[]) =>
+        zones.map((zone, i) => (i === 3 ? { ...zone, name: 'Hard' } : zone))
+      const lthrZones = { lthr: 160, maxHr: 185, hrZones: rename(calculateHrZones(160, 185)) }
+      expect((await save(lthrZones, { lthr: 165 })).hrZones).toEqual(
+        rename(calculateHrZones(165, 185))
+      )
+      vi.clearAllMocks()
+      const maxHrZones = { maxHr: 185, hrZones: rename(calculateHrZones(null, 185)) }
+      expect((await save(maxHrZones, { lthr: 165 })).hrZones).toBeUndefined()
+    })
+
+    it('keeps one bound that the athlete typed in renamed zones (CW-1349)', async () => {
+      const powerZones = calculatePowerZones(200).map((zone, i) =>
+        i === 1 ? { ...zone, name: 'Easy', max: zone.max + 1 } : zone
+      )
+      const data = await save({ ftp: 200, powerZones }, { ftp: 250, powerZones })
+
+      expect(data.powerZones).toEqual(powerZones)
+    })
+
     it('keeps custom zones', async () => {
       const data = await save({ ftp: 250, powerZones: custom }, { ftp: 270, powerZones: custom })
 
@@ -365,6 +395,237 @@ describe('sportSettingsRepository', () => {
       )
 
       expect(data.powerZones).toEqual(custom)
+    })
+  })
+
+  describe('pace zones (CW-1346)', () => {
+    const save = async (existing: any, setting: any, by: 'id' | 'externalId' = 'id') => {
+      const stored = { id: 's-1', userId, ...existing }
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(stored)
+      vi.mocked(prisma.sportSettings.update).mockResolvedValue(stored)
+      vi.mocked(prisma.sportSettings.upsert).mockResolvedValue(stored)
+      const key = by === 'id' ? { id: 's-1' } : { source: 'intervals', externalId: 'run' }
+      await sportSettingsRepository.upsertSettings(userId, [{ ...key, ...setting }])
+      return by === 'id'
+        ? (vi.mocked(prisma.sportSettings.update).mock.calls[0]![0].data as any)
+        : (vi.mocked(prisma.sportSettings.upsert).mock.calls[0]![0].update as any)
+    }
+
+    describe.each(['id', 'externalId'] as const)('of a profile stored by %s', (by) => {
+      it.each([calculatePaceZones, buildPaceZonesFromThreshold])(
+        'follow the pace in the model of %o, whether they are sent or not',
+        async (build) => {
+          const existing = { thresholdPace: 4, paceZones: build(4) }
+          expect((await save(existing, { thresholdPace: 5 }, by)).paceZones).toEqual(build(5))
+          vi.clearAllMocks()
+          const resent = { thresholdPace: 5, paceZones: existing.paceZones }
+          expect((await save(existing, resent, by)).paceZones).toEqual(build(5))
+        }
+      )
+    })
+
+    it('stay when the athlete edited them, now or before', async () => {
+      const calculated = calculatePaceZones(4)
+      const edited = calculated.map((zone, i) => (i === 1 ? { ...zone, max: 3.7 } : zone))
+      const custom = { thresholdPace: 4, paceZones: edited }
+
+      expect((await save(custom, { thresholdPace: 5 })).paceZones).toBeUndefined()
+      vi.clearAllMocks()
+      expect((await save(custom, { ...custom, thresholdPace: 5 })).paceZones).toEqual(edited)
+      vi.clearAllMocks()
+      const now = { thresholdPace: 5, paceZones: edited }
+      expect((await save({ ...custom, paceZones: calculated }, now)).paceZones).toEqual(edited)
+    })
+
+    it('are left alone when the pace is not sent or the same', async () => {
+      const existing = { thresholdPace: 4, paceZones: calculatePaceZones(4) }
+      expect((await save(existing, { name: 'Running' })).paceZones).toBeUndefined()
+      vi.clearAllMocks()
+      expect((await save(existing, { thresholdPace: 4 })).paceZones).toBeUndefined()
+    })
+
+    it('go with a cleared pace, as power zones do with a cleared FTP', async () => {
+      const existing = { thresholdPace: 4, paceZones: calculatePaceZones(4) }
+      expect((await save(existing, { thresholdPace: null })).paceZones).toEqual([])
+    })
+
+    // 48 m/min; the end of the last zone is 999
+    const perMinute = {
+      thresholdPace: 48,
+      paceZones: [
+        { name: 'Z1', min: 0, max: 48 },
+        { name: 'Z2', min: 48, max: 999 }
+      ]
+    }
+    it.each(['id', 'externalId'] as const)(
+      'and the pace of an old row in metres/minute are converted together (%s)',
+      async (by) => {
+        const edited = [{ name: 'Mine', min: 0, max: 0.7 }]
+        expect(await save(perMinute, { paceZones: edited }, by)).toMatchObject({
+          thresholdPace: 0.8,
+          paceZones: edited
+        })
+        vi.clearAllMocks()
+        const cleared = await save(perMinute, { thresholdPace: null }, by)
+        expect(cleared.thresholdPace).toBeNull()
+        expect(cleared.paceZones[0].max).toBeCloseTo(0.8)
+        vi.clearAllMocks()
+        expect((await save(perMinute, { name: 'Swim' }, by)).thresholdPace).toBeUndefined()
+      }
+    )
+
+    const read = async (setting: any) => {
+      const row = { isDefault: true, id: 's-1', ...setting }
+      vi.mocked(prisma.sportSettings.findMany).mockResolvedValue([row])
+      return (await sportSettingsRepository.getByUserId(userId))[0]
+    }
+
+    it.each([
+      ['calculated here', calculatePaceZones(0.8)],
+      // 999 from Intervals.icu, converted to m/s
+      ['synced', [{ name: 'Z1', min: 0, max: 0.7 }, { name: 'Z2', min: 0.7, max: 16.65 }]] // prettier-ignore
+    ])('of a slow swimmer that were %s stay in m/s', async (_name, paceZones) => {
+      expect(await read({ thresholdPace: 0.8, paceZones })).toMatchObject({
+        thresholdPace: 0.8,
+        paceZones
+      })
+    })
+
+    it.each([
+      ['a run', 4, 4],
+      ['a swim', 0.8, 0.8],
+      ['a swim with the pace in metres/minute too', 48, 0.8]
+    ])('of an old row in metres/minute are converted for %s', async (_name, stored, mps) => {
+      const paceZones = [
+        { name: 'Z1', min: 0, max: mps * 60 },
+        { name: 'Z2', min: mps * 60, max: 999 }
+      ]
+      const setting = await read({ thresholdPace: stored, paceZones })
+
+      expect(setting.thresholdPace).toBeCloseTo(mps)
+      expect(setting.paceZones[0].max).toBeCloseTo(mps)
+      expect(setting.paceZones[1].max).toBeCloseTo(16.65)
+    })
+  })
+
+  describe('zones imported from Intervals.icu (CW-1346)', () => {
+    const imported = (bounds: number[]) =>
+      bounds.map((max, i) => ({ name: `Zone ${i + 1}`, min: i === 0 ? 0 : bounds[i - 1]!, max }))
+    const save = async (existing: any, setting: any) => {
+      const stored = { id: 's-1', userId, ...existing }
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(stored)
+      vi.mocked(prisma.sportSettings.update).mockResolvedValue(stored)
+      await sportSettingsRepository.upsertSettings(userId, [{ id: 's-1', ...setting }])
+      return vi.mocked(prisma.sportSettings.update).mock.lastCall![0].data as any
+    }
+    const power = imported([126, 172, 206, 240, 275, 344, 2288])
+    const hr = imported([136, 152, 158, 169, 174, 179, 188])
+
+    it('follow the threshold when they have the proposed percentages', async () => {
+      expect((await save({ ftp: 229, powerZones: power }, { ftp: 250 })).powerZones).toEqual(
+        imported([138, 188, 225, 263, 300, 375, 2498])
+      )
+      const moved = await save({ lthr: 170, maxHr: 188, hrZones: hr }, { lthr: 160 })
+      expect(moved.hrZones).toEqual(imported([128, 142, 149, 158, 163, 168, 188]))
+    })
+
+    it('go with a cleared threshold, unless the athlete typed a bound (CW-1349)', async () => {
+      const cleared = await save(
+        { ftp: 229, powerZones: power, lthr: 170, maxHr: 188, hrZones: hr },
+        { ftp: null, lthr: null }
+      )
+      expect(cleared).toMatchObject({ powerZones: [], hrZones: [] })
+
+      const typed = power.map((zone, i) => (i === 1 ? { ...zone, max: 180 } : zone))
+      expect(
+        (await save({ ftp: 229, powerZones: typed }, { ftp: null })).powerZones
+      ).toBeUndefined()
+    })
+
+    it('stay when the athlete typed a bound', async () => {
+      // 131 W is 57 % of FTP, so it could pass for a percentage
+      const typed = imported([131, 172, 206, 240, 275, 344, 2288])
+      expect((await save({ ftp: 229, powerZones: typed }, { ftp: 250 })).powerZones).toBeUndefined()
+      const single = power.map((zone, i) => (i === 1 ? { ...zone, max: 180 } : zone))
+      expect(
+        (await save({ ftp: 229, powerZones: single }, { ftp: 250, powerZones: single })).powerZones
+      ).toEqual(single)
+    })
+  })
+
+  describe('a second Default profile (CW-1346)', () => {
+    it('is not read: the filled one is used, in whatever order they come', async () => {
+      const empty = { id: 'a', isDefault: true, createdAt: new Date('2026-01-01') }
+      const filled = { id: 'b', isDefault: true, ftp: 229, createdAt: new Date('2026-06-01') }
+      const run = { id: 'c', isDefault: false }
+      for (const rows of [
+        [empty, filled, run],
+        [filled, empty, run]
+      ]) {
+        vi.mocked(prisma.sportSettings.findMany).mockResolvedValue(rows as any)
+        const ids = (await sportSettingsRepository.getByUserId(userId)).map((s: any) => s.id)
+        expect(ids).toEqual(['b', 'c'])
+      }
+    })
+
+    it('is not created from what a client or a sync sends', async () => {
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.sportSettings.create).mockResolvedValue({} as any)
+      vi.mocked(prisma.sportSettings.upsert).mockResolvedValue({} as any)
+      const sent = { types: [], isDefault: true }
+      await sportSettingsRepository.upsertSettings(userId, [
+        sent,
+        { ...sent, source: 'system', externalId: 'default_other' }
+      ])
+      expect(vi.mocked(prisma.sportSettings.create).mock.lastCall![0].data.isDefault).toBe(false)
+      expect(vi.mocked(prisma.sportSettings.upsert).mock.lastCall![0].create.isDefault).toBe(false)
+    })
+  })
+
+  describe('target settings of a stored profile', () => {
+    const stored = {
+      id: 's-1',
+      userId,
+      loadPreference: 'POWER_HR_PACE',
+      targetPolicy: {
+        primaryMetric: 'power',
+        fallbackOrder: ['power', 'heartRate', 'pace', 'rpe'],
+        strictPrimary: false,
+        defaultTargetStyle: 'value'
+      }
+    }
+    const synced = async (setting: any) => {
+      vi.mocked(prisma.sportSettings.findUnique).mockResolvedValue(stored as any)
+      vi.mocked(prisma.sportSettings.upsert).mockResolvedValue(stored as any)
+      await sportSettingsRepository.upsertSettings(userId, [
+        { source: 'intervals', externalId: 'ride', ...setting }
+      ])
+      return vi.mocked(prisma.sportSettings.upsert).mock.calls[0]![0].update
+    }
+
+    it.each([{ ftp: 250 }, { ftp: 250, loadPreference: 'POWER_HR_PACE' }])(
+      'stay as they are after a sync of %o',
+      async (setting) => {
+        const update = await synced(setting)
+
+        for (const key of ['targetPolicy', 'targetFormatPolicy', 'loadPreference']) {
+          expect(update).not.toHaveProperty(key)
+        }
+      }
+    )
+
+    it('take a new load preference and keep the rest of the policy', async () => {
+      const update = await synced({ loadPreference: 'HR_POWER_PACE' })
+
+      expect(update).toMatchObject({
+        loadPreference: 'HR_POWER_PACE',
+        targetPolicy: {
+          primaryMetric: 'heartRate',
+          strictPrimary: false,
+          defaultTargetStyle: 'value'
+        }
+      })
+      expect(update).not.toHaveProperty('targetFormatPolicy')
     })
   })
 

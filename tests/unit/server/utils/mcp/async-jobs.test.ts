@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { prisma } from '../../../../../server/utils/db'
 import { getAsyncJobStatus } from '../../../../../server/utils/mcp/async-jobs'
 
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
@@ -56,5 +57,15 @@ describe('mcp/async-jobs', () => {
       completed: true,
       failed: false
     })
+  })
+
+  it('reports an outdated workout analysis as finished', async () => {
+    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({
+      id: 'workout-1',
+      aiAnalysisStatus: 'OUTDATED'
+    } as any)
+
+    const status = await getAsyncJobStatus('user-1', 'workout_analysis', 'workout-1')
+    expect(status).toMatchObject({ completed: true, failed: false, result: { outdated: true } })
   })
 })

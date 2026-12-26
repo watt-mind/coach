@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
+import { format, fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { afterEach, expect, it, vi } from 'vitest'
 import MeasurementsSettings from '../../../../../app/components/profile/MeasurementsSettings.vue'
 
@@ -9,7 +10,15 @@ vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
 }))
 mockNuxtImport('useToast', () => () => ({ add: toast }))
-mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn() }))
+// The athlete lives in Auckland, whatever timezone this machine has
+mockNuxtImport('useFormat', () => () => ({
+  formatDateUTC: (date: string) => date.slice(0, 10),
+  formatUserDate: (date: Date | string, tz: string, pattern: string) =>
+    format(toZonedTime(new Date(date), tz), pattern),
+  getUserDateFromLocal: (day: string, time: string) =>
+    fromZonedTime(`${day}T${time}`, 'Pacific/Auckland'),
+  timezone: computed(() => 'Pacific/Auckland')
+}))
 mockNuxtImport('useUserStore', () => () => ({ profile: { heightUnits: 'ft/in' }, user: {} }))
 
 afterEach(() => {
@@ -39,5 +48,45 @@ it.each([
   } else {
     expect(post?.[1].body.value).toBeCloseTo(expected)
   }
+  wrapper.unmount()
+})
+
+it.each([
+  ['only the notes', 70.2, undefined],
+  ['the value', 71, 71]
+])('sends what was edited when changing %s', async (_, shown, expected) => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.openEditModal({ id: 'm1', metricKey: 'weight', unit: 'kg', value: 70.24, notes: '' })
+  vm.editValue = shown
+  vm.editNotes = 'after breakfast'
+  await vm.saveEdit()
+
+  const patch = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'PATCH')?.[1].body
+  expect(patch.value).toBe(expected)
+  expect(patch.notes).toBe('after breakfast')
+  wrapper.unmount()
+})
+
+it("enters and shows measurement times in the athlete's timezone", async () => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  Object.assign(fetch, { raw: vi.fn().mockResolvedValue({ _data: null }) })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  vm.recordedAt = '2026-12-25T07:00'
+  await vm.saveMeasurement()
+
+  const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(post?.[1].body.recordedAt).toBe('2026-12-24T18:00:00.000Z')
+  expect(vm.formatRecordedAt({ recordedAt: '2026-12-24T18:00:00.000Z' })).toBe('2026-12-25 07:00')
+  // A wellness entry is a calendar day and does not move
+  expect(
+    vm.formatRecordedAt({ recordedAt: '2026-12-25T00:00:00.000Z', sourceRefType: 'wellness' })
+  ).toBe('2026-12-25')
   wrapper.unmount()
 })

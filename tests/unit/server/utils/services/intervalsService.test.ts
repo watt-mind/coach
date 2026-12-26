@@ -12,8 +12,10 @@ import {
   fetchIntervalsActivity,
   fetchIntervalsWorkouts,
   fetchIntervalsPlannedWorkouts,
-  fetchIntervalsActivityStreams
+  fetchIntervalsActivityStreams,
+  fetchIntervalsAthleteProfile
 } from '../../../../../server/utils/intervals'
+import { athleteMetricsService } from '../../../../../server/utils/athleteMetricsService'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../../../../server/utils/repositories/workoutStreamRepository'
@@ -47,9 +49,11 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
+    planAdherence: { deleteMany: vi.fn() },
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
-    event: { deleteMany: vi.fn() }
+    event: { deleteMany: vi.fn(), findFirst: vi.fn() },
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() }
   }
 }))
 
@@ -82,7 +86,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     upsert: vi.fn(),
     getByExternalId: vi.fn(),
-    update: vi.fn()
+    update: vi.fn(async (id: string, data: object) => ({ id, ...data }))
   }
 }))
 
@@ -96,7 +100,8 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     upsert: vi.fn(),
-    findByWorkoutId: vi.fn()
+    findByWorkoutId: vi.fn(),
+    findWattsByWorkoutIds: vi.fn(async () => new Map())
   }
 }))
 
@@ -118,6 +123,7 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 
 vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
+  formatStoredDay: (d: Date) => d.toISOString().slice(0, 10),
   getEndOfDayUTC: vi.fn((_: string, d: Date) => d),
   getStartOfDayUTC: vi.fn(
     (_: string, d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
@@ -274,6 +280,31 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     })
   })
 
+  it.each([
+    ['a note', { type: 'Note' }, null],
+    [
+      'the empty copy of a Strava ride',
+      { type: 'Ride', source: 'STRAVA', _note: 'STRAVA activities are not available via the API' },
+      { id: 'strava-1' }
+    ]
+  ])('does not import %s from a webhook (CW-1368)', async (_, fields, strava) => {
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(null as any)
+    const activity = {
+      id: 'i123',
+      start_date: '2026-01-21T19:11:43Z',
+      stream_types: [],
+      ...fields
+    }
+    vi.mocked(prisma.integration.findUnique).mockImplementation((({ where }: any) =>
+      Promise.resolve(
+        where.userId_provider?.provider === 'strava' ? strava : { id: 'i-1', ingestWorkouts: true }
+      )) as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPLOADED', { activity })
+
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+  })
+
   it('keeps the payload when the fetched activity has no usable date (CW-1222)', async () => {
     const activity = { id: 'i123', name: 'Tempo Run', start_date: '2026-01-21T19:11:43Z' }
     vi.mocked(fetchIntervalsActivity).mockResolvedValueOnce({ id: 'i123' } as any)
@@ -345,6 +376,24 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(workoutRepository.update).toHaveBeenCalledWith(
       'w-load',
       expect.objectContaining({ trainingLoad: 80, tss: 80 })
+    )
+  })
+
+  it('clears the stored load when a thin payload has an impossible one', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
+      id: 'w-load',
+      tss: 400,
+      rawJson: { moving_time: 3600 },
+      tags: []
+    } as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
+      activity: { id: 'i998', icu_training_load: 400, icu_ctl: -91_000_000 }
+    })
+
+    expect(workoutRepository.update).toHaveBeenCalledWith(
+      'w-load',
+      expect.objectContaining({ trainingLoad: null, tss: null, ctl: null })
     )
   })
 
@@ -756,6 +805,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
             normalizedPower: null,
             elevationGain: 0
           } as any)) as any)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
 
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
@@ -765,6 +815,28 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       where: { id: workoutId },
       data: expect.objectContaining({ averageWatts: 200, maxWatts: 220, normalizedPower: 200 })
     })
+  })
+
+  it.each([
+    ['goes when the streams bring the first power', false, 1],
+    ['stays when a sync emptied the power of stored streams', true, 0]
+  ])('the comparison with the plan %s', async (_name, hadPower, count) => {
+    mockStreams([130, 150], [180, 220])
+    const summary = { averageWatts: null, maxWatts: null, normalizedPower: null, elevationGain: 0 }
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
+      args?.select?.type ? { type: 'Ride' } : summary) as any)
+    vi.mocked(prisma.workout.update).mockImplementationOnce((async ({ data }: any) => ({
+      id: workoutId,
+      plannedWorkoutId: 'plan-1',
+      ...data
+    })) as any)
+    vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValueOnce(
+      new Map(hadPower ? [[workoutId, { watts: [180, 220], time: null }]] : [])
+    )
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
   })
 
   it('publishes a workout update once the streams are stored', async () => {
@@ -932,23 +1004,48 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({
       externalId: '12345',
       title: 'Sunday ride',
-      date: new Date('2026-07-13T08:00:00Z'),
+      date: new Date('2026-07-13T00:00:00Z'),
       type: 'Ride',
       userId: 'user-1'
     } as any)
     ;(prisma as any).calendarNote = { findMany: vi.fn(async () => []) }
     ;(prisma as any).event = {
       findUnique: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn(),
       findMany: vi.fn(async () => []),
       deleteMany: vi.fn(async ({ where }: any) => {
         events = events.filter((row) => !matches(row, where))
       }),
       upsert: vi.fn(async ({ where, update, create }: any) => {
         const row = events.find((e) => matches(e, where.userId_source_externalId))
-        if (row) Object.assign(row, update)
+        // Like Prisma, an undefined field is not written
+        const sent = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined))
+        if (row) Object.assign(row, sent)
         else events.push(create)
       })
     }
+  })
+
+  it.each(imports)('%s stores a race on its calendar day (CW-1368)', async (_, run) => {
+    await run('RACE_A')
+
+    expect(events[0]).toMatchObject({
+      date: new Date('2026-07-13T00:00:00Z'),
+      startTime: '08:00'
+    })
+  })
+
+  it.each(imports)('%s keeps what Intervals.icu does not send about a race', async (_, run) => {
+    events = [race({ distance: 21.1, location: 'Town', isVirtual: true, isPublic: true })]
+
+    await run('RACE_A')
+
+    expect(events[0]).toMatchObject({
+      distance: 21.1,
+      location: 'Town',
+      isVirtual: true,
+      isPublic: true
+    })
   })
 
   it.each(imports)('%s does not restore a workout deleted here (CW-1222)', async (_, run) => {
@@ -979,6 +1076,25 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
   })
 
+  it.each(imports)('%s moves the deadline taken from a race that is gone', async (_, run) => {
+    const goal = (dates: string[]) => ({
+      id: 'goal',
+      targetDate: new Date('2026-10-10'),
+      eventDate: null,
+      events: dates.map((date) => ({ id: date, date: new Date(date), endDate: null }))
+    })
+    vi.mocked(prisma.goal.findMany)
+      .mockResolvedValueOnce([goal(['2026-09-05', '2026-10-10'])] as any)
+      .mockResolvedValueOnce([goal(['2026-09-05'])] as any)
+
+    await run('WORKOUT')
+
+    expect(prisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal' },
+      data: { targetDate: new Date('2026-09-05') }
+    })
+  })
+
   it.each(imports)('%s keeps events that Coach Watts itself sends as a workout', async (_, run) => {
     // No priority is published as WORKOUT; a pending edit has not reached Intervals yet.
     events = [race({ priority: null }), race({ syncStatus: 'PENDING' })]
@@ -997,5 +1113,28 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
       await run(category!)
       expect(events).toEqual([expect.objectContaining({ externalId: '12345', priority })])
     }
+  })
+})
+
+describe('IntervalsService syncProfile', () => {
+  it('syncs only the values Intervals.icu has, and not as an edit of the athlete', async () => {
+    const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'i-1', settings: null } as any)
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue({
+      weight: 81,
+      maxHR: null,
+      lthr: null,
+      ftp: null,
+      sportSettings: []
+    } as any)
+
+    await IntervalsService.syncProfile('user-1')
+
+    expect(update).toHaveBeenCalledWith(
+      'user-1',
+      { weight: 81, maxHr: undefined, lthr: undefined, ftp: undefined },
+      { weightUpdateSource: 'sync' }
+    )
+    update.mockRestore()
   })
 })

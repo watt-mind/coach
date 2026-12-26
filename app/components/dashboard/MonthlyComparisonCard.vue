@@ -72,7 +72,13 @@
           variant="outline"
         />
 
-        <UTabs v-model="viewMode" :items="viewModeOptions" size="xs" class="w-auto min-w-36" />
+        <UTabs
+          v-model="viewMode"
+          :items="viewModeOptions"
+          :content="false"
+          size="xs"
+          class="w-auto min-w-36"
+        />
       </div>
 
       <!-- Chart Container -->
@@ -92,15 +98,15 @@
         <div>
           <dt class="text-xs text-muted">{{ currentMonthName }}</dt>
           <dd class="text-base font-semibold tabular-nums text-highlighted">
-            {{ formatValue(currentTotal)
-            }}<span class="ml-0.5 text-xs font-normal text-muted">{{ unitLabel }}</span>
+            {{ formatValue(currentTotal) }}
+            <span class="text-xs font-normal text-muted">{{ unitLabel }}</span>
           </dd>
         </div>
         <div>
           <dt class="text-xs text-muted">{{ lastMonthName }}</dt>
           <dd class="text-base font-semibold tabular-nums text-highlighted">
-            {{ formatValue(lastMonthProgress)
-            }}<span class="ml-0.5 text-xs font-normal text-muted">{{ unitLabel }}</span>
+            {{ formatValue(lastMonthProgress) }}
+            <span class="text-xs font-normal text-muted">{{ unitLabel }}</span>
           </dd>
         </div>
         <div>
@@ -110,7 +116,7 @@
             :class="percentDiff >= 0 ? 'text-success' : 'text-warning'"
           >
             <UIcon :name="diffIcon" class="size-4" />
-            {{ Math.abs(percentDiff).toFixed(1) }}%
+            {{ formatNumber(Math.abs(percentDiff), 1) }}%
           </dd>
         </div>
       </dl>
@@ -121,7 +127,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -151,6 +157,7 @@
 
   const { t } = useTranslate('dashboard')
   const { t: tc } = useTranslate('common')
+  const { activityTypeLabel } = useEnumLabel()
   const theme = useTheme()
   const userStore = useUserStore()
   const { distanceUnit, elevationUnit } = useDistanceUnits()
@@ -257,18 +264,11 @@
     server: false
   })
 
-  const formatSportLabel = (sport: string) => {
-    return sport
-      .replace(/([A-Z])/g, ' $1') // Add space before capital letters
-      .trim()
-      .replace(/^([a-z])/, (match) => match.toUpperCase()) // Capitalize first letter
-  }
-
   const sportOptions = computed(() => {
     const options = [{ label: t.value('monthly_comparison_all_sports'), value: 'all' }]
     if (sportsData.value && Array.isArray(sportsData.value)) {
       sportsData.value.forEach((sport: string) => {
-        options.push({ label: formatSportLabel(sport), value: sport })
+        options.push({ label: activityTypeLabel(sport), value: sport })
       })
     }
     return options
@@ -349,13 +349,13 @@
     if (selectedMetric.value === 'distance') return distanceUnit.value
     if (selectedMetric.value === 'elevation') return elevationUnit.value
     if (selectedMetric.value === 'count') return ''
-    return 'pts'
+    return 'TSS'
   })
 
   const formatValue = (val: number) => {
     if (val === null || val === undefined) return '0'
     // Whole numbers, except for small ones: a month with little training still needs its scale.
-    return val.toLocaleString(undefined, { maximumFractionDigits: Math.abs(val) < 10 ? 1 : 0 })
+    return formatNumber(val, Math.abs(val) < 10 ? 1 : 0, { trimZeros: true })
   }
 
   // Chart Logic
@@ -476,10 +476,10 @@
     if (targetValue && isCumulative) {
       datasets.push({
         label: t.value('monthly_comparison_goal', {
-          value: `${formatValue(targetValue)}${unitLabel.value}`
+          value: `${formatValue(targetValue)} ${unitLabel.value}`.trim()
         }),
         data: labels.map(() => targetValue),
-        borderColor: theme.isDark.value ? chartColors.amber : chartColors.amber, // amber
+        borderColor: chartLineColor('amber'),
         borderWidth: 1,
         borderDash: [10, 5],
         pointRadius: 0,
@@ -518,7 +518,7 @@
           label: (context: any) => {
             const val = context.parsed.y
             if (val === null) return ''
-            return ` ${context.dataset.label}: ${formatValue(val)}${unitLabel.value}`
+            return ` ${context.dataset.label}: ${formatValue(val)} ${unitLabel.value}`.trimEnd()
           }
         }
       }
@@ -545,7 +545,7 @@
           color: theme.colors.value.chartText,
           font: { size: 12 },
           padding: 8,
-          callback: (val: any) => (val === 0 ? '0' : `${formatValue(val)}${unitLabel.value}`)
+          callback: (val: any) => formatValue(val)
         },
         border: { display: false }
       }

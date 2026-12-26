@@ -1,4 +1,3 @@
-import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import type { TeamRole } from '@prisma/client'
@@ -182,25 +181,64 @@ export const teamRepository = {
     })
   },
 
-  async countActiveMembersWithRole(teamId: string, role: TeamRole) {
-    return await (prisma as any).teamMember.count({
-      where: { teamId, role, status: 'ACTIVE' }
+  async updateMemberRoleSafely(teamId: string, userId: string, role: TeamRole) {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR NO KEY UPDATE`
+
+      const target = await (tx as any).teamMember.findUnique({
+        where: { teamId_userId: { teamId, userId } }
+      })
+      if (!target || target.status !== 'ACTIVE') {
+        return { ok: false as const, reason: 'NOT_FOUND' as const }
+      }
+
+      if (target.role === 'OWNER' && role !== 'OWNER') {
+        const ownerCount = await (tx as any).teamMember.count({
+          where: { teamId, role: 'OWNER', status: 'ACTIVE' }
+        })
+        if (ownerCount <= 1) {
+          return { ok: false as const, reason: 'LAST_OWNER' as const }
+        }
+      }
+
+      const membership = await (tx as any).teamMember.update({
+        where: { teamId_userId: { teamId, userId } },
+        data: { role }
+      })
+
+      return { ok: true as const, membership }
     })
   },
 
-  async updateMemberRole(teamId: string, userId: string, role: TeamRole) {
-    return await (prisma as any).teamMember.update({
-      where: { teamId_userId: { teamId, userId } },
-      data: { role }
-    })
-  },
+  async removeTeamMemberSafely(teamId: string, userId: string) {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Team" WHERE "id" = ${teamId} FOR NO KEY UPDATE`
 
-  async removeTeamMember(teamId: string, userId: string) {
-    const [, member] = await prisma.$transaction([
-      prisma.athleteGroupMember.deleteMany({ where: { athleteId: userId, group: { teamId } } }),
-      prisma.teamMember.delete({ where: { teamId_userId: { teamId, userId } } })
-    ])
-    return member
+      const target = await (tx as any).teamMember.findUnique({
+        where: { teamId_userId: { teamId, userId } }
+      })
+      if (!target || target.status !== 'ACTIVE') {
+        return { ok: false as const, reason: 'NOT_FOUND' as const }
+      }
+
+      if (target.role === 'OWNER') {
+        const ownerCount = await (tx as any).teamMember.count({
+          where: { teamId, role: 'OWNER', status: 'ACTIVE' }
+        })
+        if (ownerCount <= 1) {
+          return { ok: false as const, reason: 'LAST_OWNER' as const }
+        }
+      }
+
+      await (tx as any).athleteGroupMember.deleteMany({
+        where: { athleteId: userId, group: { teamId } }
+      })
+      const member = await (tx as any).teamMember.delete({
+        where: { teamId_userId: { teamId, userId } }
+      })
+
+      return { ok: true as const, member }
+    })
   },
 
   /**
@@ -312,111 +350,66 @@ export const teamRepository = {
             name: true,
             email: true,
             image: true,
-            teamVisibility: true,
-            currentFitnessScore: true,
-            profileLastUpdated: true,
-            recommendations: {
-              orderBy: { generatedAt: 'desc' },
-              take: 1
-            },
-            wellness: {
-              orderBy: { date: 'desc' },
-              take: 1
-            },
-            plannedWorkouts: {
-              where: {
-                date: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
-                category: 'WORKOUT'
-              },
-              orderBy: { date: 'asc' },
-              take: 2
-            },
-            events: {
-              where: {
-                ...notEndedEventWhere(startOfUtcToday()),
-                priority: 'A'
-              },
-              orderBy: { date: 'asc' },
-              take: 1
-            }
+            teamVisibility: true
           }
         }
       }
     })
 
-    const viewingCoachId = options.viewingCoachId
+    const { viewingCoachId } = options
+    const coached = viewingCoachId
+      ? await coachingRepository.getAthletesForCoach(
+          viewingCoachId,
+          memberships.map((m: any) => m.user.id)
+        )
+      : []
+    const coachedAthletes = new Map(coached.map(({ athlete }) => [athlete.id, athlete]))
 
-    return await Promise.all(
-      memberships.map(async (m: any) => {
-        // The raw user relation contains private metrics; return only membership metadata.
-        const { user, ...membership } = m
-        const shouldMask = options.maskSensitiveData && user.teamVisibility === 'COACHES_ONLY'
+    return memberships.map((m: any) => {
+      // The raw user relation contains private metrics; return only membership metadata.
+      const { user, ...membership } = m
+      const shouldMask = options.maskSensitiveData && user.teamVisibility === 'COACHES_ONLY'
 
-        if (shouldMask) {
-          return {
-            ...membership,
-            canViewDetails: false,
-            athlete: {
-              id: user.id,
-              name: user.name,
-              image: user.image,
-              isMasked: true,
-              canViewDetails: false
-            }
-          }
-        }
-
-        const hasDirectCoaching = viewingCoachId
-          ? await coachingRepository.checkRelationship(viewingCoachId, user.id)
-          : false
-
-        if (hasDirectCoaching && viewingCoachId) {
-          const athlete = await coachingRepository.getEnrichedAthleteForCoach(
-            viewingCoachId,
-            user.id
-          )
-
-          return {
-            ...membership,
-            canViewDetails: true,
-            athlete: athlete
-              ? {
-                  ...athlete,
-                  canViewDetails: true
-                }
-              : {
-                  id: user.id,
-                  name: user.name,
-                  email: user.email,
-                  image: user.image,
-                  canViewDetails: true,
-                  stats: {
-                    adherence7d: null,
-                    completedCount: 0,
-                    plannedCount: 0
-                  }
-                }
-          }
-        }
-
+      if (shouldMask) {
         return {
           ...membership,
           canViewDetails: false,
           athlete: {
             id: user.id,
             name: user.name,
-            ...(options.maskSensitiveData ? {} : { email: user.email }),
             image: user.image,
-            canViewDetails: false,
-            stats: {
-              adherence7d: null,
-              completedCount: 0,
-              plannedCount: 0
-            }
+            isMasked: true,
+            canViewDetails: false
           }
         }
-      })
-    )
+      }
+
+      const athlete = coachedAthletes.get(user.id)
+      if (athlete) {
+        return {
+          ...membership,
+          canViewDetails: true,
+          athlete: { ...athlete, canViewDetails: true }
+        }
+      }
+
+      return {
+        ...membership,
+        canViewDetails: false,
+        athlete: {
+          id: user.id,
+          name: user.name,
+          ...(options.maskSensitiveData ? {} : { email: user.email }),
+          image: user.image,
+          canViewDetails: false,
+          stats: {
+            adherence7d: null,
+            completedCount: 0,
+            plannedCount: 0
+          }
+        }
+      }
+    })
   },
 
   // --- Team Invitation Management ---

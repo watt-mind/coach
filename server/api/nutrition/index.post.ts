@@ -7,8 +7,16 @@ import {
 import { metabolicService } from '../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
-import { getUserTimezone, parseIsoDateOrTimestamp } from '../../utils/date'
-import { recalculateNutritionTotals } from '../../utils/nutrition/totals'
+import {
+  getUserTimezone,
+  parseDateTimeInTimezone,
+  parseIsoDateOrTimestamp,
+  toStoredDay
+} from '../../utils/date'
+import {
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 
 const foodItemSchema = z.object({
@@ -140,14 +148,12 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
 
   // 3. Setup date and timezone
-  const parsedDate = parseIsoDateOrTimestamp(date)
-  if (!parsedDate) {
+  if (!parseIsoDateOrTimestamp(date)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid date' })
   }
-  const targetDate = new Date(
-    Date.UTC(parsedDate.getUTCFullYear(), parsedDate.getUTCMonth(), parsedDate.getUTCDate())
-  )
   const timezone = await getUserTimezone(userId)
+  // A date, or UTC midnight, names the day. Any other time counts for the athlete's local day.
+  const targetDate = toStoredDay(parseDateTimeInTimezone(date, timezone)!, timezone)
   const settings = await getUserNutritionSettings(userId)
 
   // 4. Categorize items into DB buckets (breakfast, lunch, dinner, snacks)
@@ -247,12 +253,17 @@ export default defineEventHandler(async (event) => {
       rawJson: rawJson || (existing as any)?.rawJson || null
     }
 
-    const mergedTotals: Record<string, any> = recalculateNutritionTotals(finalData)
+    // Appended items add to the stored totals, which can hold more than the items (a sync of
+    // daily totals). A replacing upload counts the items of the merged day.
+    const mergedTotals: Record<string, any> =
+      event.context.authType === 'oauth'
+        ? recalculateTotalsAfterItemChange(existing || {}, finalMeals)
+        : recalculateNutritionTotals(finalData)
     mergedTotals.calories = Math.round(mergedTotals.calories)
 
-    // A day without items has nothing to derive from, so its stored totals are kept.
-    const hasItems = Object.values<any[]>(finalMeals).some((meal) => meal.length > 0)
-    const baseTotals: Record<string, any> = !hasItems && existing ? existing : mergedTotals
+    // Without new items the food of the day stays as it is, and so do its stored totals, which can
+    // hold more than the items.
+    const baseTotals: Record<string, any> = items.length === 0 && existing ? existing : mergedTotals
 
     // Explicit values override the totals of the merged day.
     for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {

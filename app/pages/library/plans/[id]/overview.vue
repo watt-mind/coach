@@ -1,26 +1,9 @@
 <template>
   <UDashboardPanel id="plan-overview">
     <template #header>
-      <UDashboardNavbar>
+      <UDashboardNavbar :ui="{ title: 'hidden!' }">
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-caret-left-bold"
-              @click="
-                () => {
-                  void navigateTo('/library/plans')
-                }
-              "
-            />
-          </div>
-        </template>
-
-        <template #title>
-          <span>{{ plan?.name || t('overview_title') }}</span>
+          <UiBackButton to="/library/plans" />
         </template>
 
         <template #right>
@@ -49,7 +32,7 @@
                 }
               "
             >
-              {{ t('overview_use') }}
+              {{ t('overview_use_plan') }}
             </UButton>
             <UButton
               color="neutral"
@@ -93,16 +76,16 @@
               <UCard>
                 <template #header>
                   <div>
-                    <h2 class="text-lg font-semibold text-highlighted">
+                    <h1 class="text-2xl font-semibold tracking-tight text-highlighted break-words">
                       {{ plan.name || t('overview_untitled') }}
-                    </h2>
+                    </h1>
                     <p class="mt-1 text-sm text-muted">
                       {{ plan.description || t('overview_no_description') }}
                     </p>
                   </div>
                 </template>
 
-                <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div class="grid grid-cols-3 gap-4 lg:grid-cols-4">
                   <div>
                     <div class="text-xs font-medium text-muted">
                       {{ t('overview_blocks') }}
@@ -125,7 +108,7 @@
                       {{ totalWorkouts }}
                     </div>
                   </div>
-                  <div>
+                  <div v-if="sampleWeekCount">
                     <div class="text-xs font-medium text-muted">
                       {{ t('overview_sample_weeks') }}
                     </div>
@@ -150,7 +133,7 @@
                           <span class="text-muted">{{ t('overview_duration_h') }}</span>
                         </div>
                         <div class="flex items-center gap-1.5">
-                          <div class="h-3 w-3 rounded-full bg-data-amber"></div>
+                          <div class="h-3 w-3 rounded-full bg-line-amber"></div>
                           <span class="text-muted">TSS</span>
                         </div>
                       </div>
@@ -219,7 +202,7 @@
                   >
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div>
-                        <div class="text-lg font-semibold text-highlighted">{{ block.name }}</div>
+                        <h3 class="text-base font-semibold text-highlighted">{{ block.name }}</h3>
                         <p v-if="block.description" class="mt-1 text-sm text-muted">
                           {{ block.description }}
                         </p>
@@ -233,11 +216,8 @@
                       <div v-for="week in block.weeks" :key="week.id">
                         <div class="flex items-start justify-between gap-3">
                           <div>
-                            <div class="font-semibold text-highlighted">
+                            <div class="text-sm font-semibold text-highlighted">
                               {{ t('overview_week_number', { number: week.weekNumber }) }}
-                            </div>
-                            <div class="mt-1 text-xs text-muted">
-                              {{ formatDateRange(week.startDate, week.endDate) }}
                             </div>
                           </div>
                           <UBadge
@@ -250,16 +230,18 @@
                           </UBadge>
                         </div>
 
-                        <p v-if="week.focus" class="mt-3 text-sm text-muted">
+                        <p v-if="week.focus" class="mt-0.5 text-sm text-toned">
                           {{ week.focus }}
                         </p>
 
-                        <div class="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+                        <div
+                          class="mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-muted"
+                        >
                           <span>{{
                             t('overview_week_workouts', { count: week.workouts?.length || 0 })
                           }}</span>
                           <span>{{ getWeekDuration(week) }}</span>
-                          <span>{{ getWeekTss(week) }} TSS</span>
+                          <span>{{ formatNumber(getWeekTss(week)) }} TSS</span>
                         </div>
                       </div>
                     </div>
@@ -292,6 +274,7 @@
                       }}
                     </UBadge>
                     <UBadge
+                      v-if="plan.visibility === 'PUBLIC'"
                       :color="
                         plan.accessState === 'FREE'
                           ? 'success'
@@ -309,34 +292,34 @@
                   </div>
 
                   <dl class="space-y-3 text-sm">
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="sportLabel" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_primary_sport') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ sportLabel || t('overview_not_set') }}
+                        {{ sportLabel }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="plan.sportSubtype" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_subtype') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.sportSubtype || t('overview_not_set') }}
+                        {{ plan.sportSubtype }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="plan.planLanguage" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_language') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.planLanguage || t('overview_not_set') }}
+                        {{ plan.planLanguage }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
+                    <div v-if="plan.daysPerWeek" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_days_per_week') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.daysPerWeek || t('overview_not_set') }}
+                        {{ plan.daysPerWeek }}
                       </dd>
                     </div>
-                    <div class="flex items-start justify-between gap-4">
-                      <dt class="text-muted">{{ t('overview_slug') }}</dt>
-                      <dd class="max-w-[14rem] truncate text-right text-highlighted">
-                        {{ plan.slug || t('overview_not_set') }}
+                    <div v-if="publicPagePath" class="flex items-start justify-between gap-4">
+                      <dt class="shrink-0 text-muted">{{ t('overview_slug') }}</dt>
+                      <dd class="min-w-0 break-all text-right text-highlighted">
+                        {{ publicPagePath }}
                       </dd>
                     </div>
                   </dl>
@@ -356,7 +339,7 @@
                   </UButton>
                 </div>
               </UCard>
-              <UCard>
+              <UCard v-if="plan.visibility === 'PUBLIC'">
                 <template #header>
                   <div>
                     <h2 class="text-lg font-semibold text-highlighted">
@@ -404,67 +387,12 @@
     </template>
   </UDashboardPanel>
 
-  <UModal
-    v-model:open="isUseModalOpen"
-    :title="t('overview_use_plan')"
-    :description="t('overview_use_plan_desc')"
-  >
-    <template #body>
-      <div class="space-y-4">
-        <UFormField :label="t('overview_start_date')">
-          <UInput v-model="startDate" type="date" />
-        </UFormField>
-
-        <UFormField
-          v-if="isCoachingMode && athleteTargetOptions.length > 1"
-          :label="t('overview_apply_to')"
-        >
-          <USelectMenu
-            v-model="selectedTargetUserId"
-            value-key="value"
-            :items="athleteTargetOptions"
-            :placeholder="t('overview_choose_target')"
-          />
-        </UFormField>
-
-        <UCheckbox
-          v-model="replaceFutureWorkouts"
-          :label="t('overview_replace')"
-          :description="t('overview_replace_desc')"
-        />
-      </div>
-    </template>
-
-    <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              isUseModalOpen = false
-            }
-          "
-          >{{ t('overview_cancel') }}</UButton
-        >
-        <UButton
-          color="primary"
-          :loading="isApplyingPlan"
-          @click="
-            () => {
-              void confirmUsePlan()
-            }
-          "
-          >{{ t('overview_apply') }}</UButton
-        >
-      </div>
-    </template>
-  </UModal>
+  <PlanUseModal v-model:open="isUseModalOpen" :plan="plan" />
 </template>
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import { computed } from 'vue'
@@ -483,13 +411,12 @@
     Filler
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
+  import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
 
-  const { activityTypeLabel } = useEnumLabel()
-  const { serverError } = useServerMessage()
+  const { activityTypeLabel, enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('library')
   const { t: tp } = useTranslate('plans')
-  const { formatLocalizedDate } = useLocalizedDate()
 
   ChartJS.register(
     Title,
@@ -505,32 +432,15 @@
   )
 
   const route = useRoute()
-  const { formatDateUTC, formatDuration, getUserLocalDate } = useFormat()
-  const toast = useToast()
-  const coachingStore = useCoachingStore()
+  const { formatDuration } = useFormat()
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
   const { data, pending } = (await useAsyncData(`library-plan-architect-${route.params.id}`, () =>
     requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any
-  const { data: coachedAthletes } = (await useAsyncData<any[]>(
-    'coached-athletes',
-    () => ($fetch as any)('/api/coaching/athletes'),
-    {
-      server: false,
-      default: () => [],
-      immediate: coachingStore.isCoachingMode
-    }
-  )) as any
-
   const plan = computed<any | null>(() => data.value || null)
-  const isCoachingMode = computed(() => coachingStore.isCoachingMode)
   const isUseModalOpen = ref(false)
-  const isApplyingPlan = ref(false)
-  const startDate = ref(getUserLocalDate().toISOString().split('T')[0])
-  const selectedTargetUserId = ref<string>('self')
-  const replaceFutureWorkouts = ref(false)
 
   const totalBlocks = computed(() => plan.value?.blocks?.length || 0)
   const totalWeeks = computed(
@@ -563,14 +473,6 @@
   const publicPagePath = computed(() => {
     if (!plan.value || plan.value.visibility !== 'PUBLIC') return null
     return buildPublicPlanPath(plan.value)
-  })
-  const athleteTargetOptions = computed(() => {
-    const base = [{ label: t.value('overview_my_calendar'), value: 'self' }]
-    const athletes = (coachedAthletes.value || []).map((entry: any) => ({
-      label: entry.athlete?.name || entry.athlete?.email || t.value('overview_athlete'),
-      value: entry.athleteId
-    }))
-    return [...base, ...athletes]
   })
 
   useSeoMeta({
@@ -615,17 +517,19 @@
           data: durationData,
           backgroundColor: chartColors.blue, // blue-500
           borderRadius: 4,
+          order: 1,
           yAxisID: 'y'
         },
         {
           label: 'TSS',
           data: tssData,
-          borderColor: chartColors.amber, // warning-500
-          backgroundColor: chartColors.amber,
+          borderColor: chartLineColor('amber'),
+          backgroundColor: chartLineColor('amber'),
           type: 'line' as const,
           tension: 0.3,
           pointRadius: 4,
           pointHoverRadius: 6,
+          order: 0,
           yAxisID: 'y1'
         }
       ]
@@ -734,7 +638,9 @@
     }
 
     return {
-      labels: labels.map((label) => (label === 'Other' ? t.value('overview_other') : label)),
+      labels: labels.map((label) =>
+        label === 'Other' ? t.value('overview_other') : enumLabel(label)
+      ),
       datasets: [
         {
           data,
@@ -780,13 +686,6 @@
     return known ? tp.value(`public_level_${value.toLowerCase()}`) : formatLabel(value)
   }
 
-  function formatDateRange(start?: string | Date | null, end?: string | Date | null) {
-    if (!start || !end) return t.value('overview_dates_not_set')
-    const format = (value: string | Date) =>
-      formatLocalizedDate(value, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    return `${format(start)} - ${format(end)}`
-  }
-
   function getWeekDuration(week: any) {
     const durationSec =
       week?.workouts?.reduce(
@@ -809,68 +708,6 @@
   }
 
   function openUseModal() {
-    selectedTargetUserId.value = 'self'
-    startDate.value = getUserLocalDate().toISOString().split('T')[0]
-    replaceFutureWorkouts.value = false
     isUseModalOpen.value = true
-  }
-
-  async function confirmUsePlan() {
-    if (!plan.value?.id) return
-
-    isApplyingPlan.value = true
-    try {
-      if (selectedTargetUserId.value === 'self') {
-        await $fetch<any, string & {}>(`/api/plans/${plan.value.id}/activate`, {
-          method: 'POST',
-          body: {
-            startDate: startDate.value
-          }
-        })
-
-        toast.add({
-          title: t.value('overview_plan_activated'),
-          description: t.value('overview_plan_activated_desc'),
-          color: 'success'
-        })
-        isUseModalOpen.value = false
-        await navigateTo('/plan')
-        return
-      }
-
-      const response: any = await $fetch<any, string & {}>(
-        `/api/library/plans/${plan.value.id}/apply`,
-        {
-          method: 'POST',
-          body: {
-            startDate: startDate.value,
-            athleteId: selectedTargetUserId.value,
-            replaceFutureWorkouts: replaceFutureWorkouts.value
-          }
-        }
-      )
-
-      toast.add({
-        title: t.value('overview_plan_applied'),
-        description: response.deletedCount
-          ? t.value('overview_applied_added_removed', {
-              added: response.createdCount,
-              removed: response.deletedCount
-            })
-          : t.value('overview_applied_added', { added: response.createdCount }),
-        color: 'success'
-      })
-
-      isUseModalOpen.value = false
-      await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
-    } catch (error: any) {
-      toast.add({
-        title: t.value('overview_apply_failed'),
-        description: serverError(error) || t.value('overview_try_again'),
-        color: 'error'
-      })
-    } finally {
-      isApplyingPlan.value = false
-    }
   }
 </script>

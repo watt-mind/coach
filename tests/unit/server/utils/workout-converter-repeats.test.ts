@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkoutConverter } from '../../../../server/utils/workout-converter'
+import { WorkoutParser } from '../../../../server/utils/workout-parser'
 
 const { messages } = vi.hoisted(() => ({ messages: [] as Array<{ name: string; data: any }> }))
 vi.mock('@markw65/fit-file-writer', () => ({
@@ -76,4 +77,28 @@ describe('download repeat sets', () => {
 
     expect(() => WorkoutConverter.toZWO(huge)).toThrow('too many repeated steps')
   })
+})
+
+it('repeats a single step with a repeat count in every format', () => {
+  messages.length = 0
+  const repeated: any = { ...workout, steps: [{ ...step(60, 0.85), reps: 5 }] }
+
+  WorkoutConverter.toFIT(repeated)
+  expect(messages.filter((message) => message.name === 'workout_step')).toHaveLength(5)
+  expect(WorkoutConverter.toZWO(repeated).match(/Duration="60"/g)).toHaveLength(5)
+
+  const text = WorkoutConverter.toIntervalsICU(repeated)
+  expect(WorkoutParser.parseIntervalsICU(text)).toMatchObject([
+    { reps: 5, steps: [{ durationSeconds: 60, power: { value: 0.85 } }] }
+  ])
+})
+
+it('keeps a bpm target in the text without zones and LTHR', () => {
+  const save = (text: string) => WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' })
+  const text = (steps: any[]) =>
+    WorkoutConverter.toIntervalsICU({ title: '', description: '', type: 'Run', steps })
+  const saved = save('- 10m 150bpm\n- 5m 140-150bpm')
+
+  expect(text(saved)).toContain('150bpm')
+  expect(save(text(saved))).toEqual(saved)
 })

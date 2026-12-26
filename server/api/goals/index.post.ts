@@ -1,6 +1,7 @@
 import { eventLastDay } from '../../../shared/event-dates'
 import { z } from 'zod/v3'
 import { eventRepository } from '../../utils/repositories/eventRepository'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
@@ -175,33 +176,35 @@ export default defineEventHandler(async (event) => {
 
       if (externalId && source) {
         const where = { userId_source_externalId: { userId: user.id, source, externalId } }
-        const eventRecord = await prisma.event.upsert({
-          where,
-          update: {
-            title,
-            date: new Date(date),
-            endDate: await eventRepository.endAfterMove(where, new Date(date)),
-            type: details.type,
-            subType: details.subType,
-            distance: details.distance,
-            elevation: details.elevation,
-            expectedDuration: details.expectedDuration,
-            terrain: details.terrain
-          },
-          create: {
-            userId: user.id,
-            externalId,
-            source,
-            title,
-            date: new Date(date),
-            type: details.type,
-            subType: details.subType,
-            distance: details.distance,
-            elevation: details.elevation,
-            expectedDuration: details.expectedDuration,
-            terrain: details.terrain
-          }
-        })
+        const eventRecord = await keepGoalDeadlines(user.id, { source, externalId }, async () =>
+          prisma.event.upsert({
+            where,
+            update: {
+              title,
+              date: new Date(date),
+              endDate: await eventRepository.endAfterMove(where, new Date(date)),
+              type: details.type,
+              subType: details.subType,
+              distance: details.distance,
+              elevation: details.elevation,
+              expectedDuration: details.expectedDuration,
+              terrain: details.terrain
+            },
+            create: {
+              userId: user.id,
+              externalId,
+              source,
+              title,
+              date: new Date(date),
+              type: details.type,
+              subType: details.subType,
+              distance: details.distance,
+              elevation: details.elevation,
+              expectedDuration: details.expectedDuration,
+              terrain: details.terrain
+            }
+          })
+        )
         newEventId = eventRecord.id
       } else {
         const eventRecord = await prisma.event.create({
@@ -270,7 +273,7 @@ export default defineEventHandler(async (event) => {
         metric: data.metric,
         targetValue: data.targetValue,
         startValue: data.startValue,
-        currentValue: data.currentValue || data.startValue,
+        currentValue: data.currentValue ?? data.startValue,
         priority: data.priority,
         aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
         phase: data.phase,
@@ -296,10 +299,11 @@ export default defineEventHandler(async (event) => {
       }
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error creating goal:', error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || 'Internal Server Error'
+      statusCode: 500,
+      statusMessage: 'Internal Server Error'
     })
   }
 })

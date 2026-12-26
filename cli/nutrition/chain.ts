@@ -7,7 +7,7 @@ import {
   getStartOfDayUTC,
   getEndOfDayUTC
 } from '../../server/utils/date'
-import { calculateEnergyTimeline, synthesizeRefills } from '../../server/utils/nutrition-domain'
+import { calculateEnergyTimeline } from '../../server/utils/nutrition-domain'
 import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
 import { nutritionRepository } from '../../server/utils/repositories/nutritionRepository'
@@ -94,39 +94,27 @@ const chainCommand = new Command('chain')
         const startingFluid = record?.startingFluidDeficit ?? 0
 
         // Use calculateEnergyTimeline to simulate
-        // Note: We need to handle "Actuals Only" for past if we want to match metabolicService logic strictly
-        // metabolicService disables synthetic refills for Past.
+        // Like metabolicService, days that are not over yet use their fueling plan for the meals
+        // to come.
         const isPast = date < today
-
-        // Check for logs
-        const hasLogs = !!(
-          record &&
-          ((Array.isArray(record.breakfast) && record.breakfast.length > 0) ||
-            (Array.isArray(record.lunch) && record.lunch.length > 0) ||
-            (Array.isArray(record.dinner) && record.dinner.length > 0) ||
-            (Array.isArray(record.snacks) && record.snacks.length > 0))
-        )
-        let simulationMeals: any[] = []
-
-        if (!hasLogs && !isPast) {
-          simulationMeals = synthesizeRefills(
-            date,
-            dayWorkouts,
-            { weight: user.weight || 75, ftp: user.ftp || 250, ...settings },
-            timezone
-          )
-        }
+        const plan =
+          isPast || record?.fuelingPlan
+            ? record?.fuelingPlan
+            : (
+                await metabolicService.calculateFuelingPlanForDate(user.id, date, {
+                  persist: false
+                })
+              ).plan
 
         const points = calculateEnergyTimeline(
-          record || { date: date.toISOString() },
+          { ...record, date, fuelingPlan: plan },
           dayWorkouts,
           settings,
           timezone,
           undefined,
           {
             startingGlycogenPercentage: startingPct,
-            startingFluidDeficit: startingFluid,
-            crossDayMeals: simulationMeals
+            startingFluidDeficit: startingFluid
           }
         )
 

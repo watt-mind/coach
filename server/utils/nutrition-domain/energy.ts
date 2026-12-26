@@ -1,3 +1,4 @@
+import { getExerciseCalories } from '../../../shared/workout-energy'
 import type { CalorieBreakdown, FuelingProfile } from './types'
 
 /**
@@ -136,12 +137,10 @@ export function calculateDailyCalorieBreakdown(
   for (const w of workouts) {
     if (w.type !== 'Rest' && w.durationHours > 0) {
       const estimatedCost = estimateWorkoutCalories(profile, w)
-      const loggedCalories = Number(w.calories || 0)
-      const loggedKilojoules = Number(w.kilojoules || 0)
+      const loggedCost = getExerciseCalories(w)
       const isPlannedOnly = String(w.source || '').toLowerCase() === 'planned'
-      const hasActual = !isPlannedOnly && (loggedCalories > 0 || loggedKilojoules > 0)
-      const actualCost = loggedCalories > 0 ? loggedCalories : loggedKilojoules
-      const cost = Math.round(hasActual ? actualCost : estimatedCost)
+      const hasActual = !isPlannedOnly && loggedCost > 0
+      const cost = Math.round(hasActual ? loggedCost : estimatedCost)
 
       activityCalories += cost
       workoutDetails.push({

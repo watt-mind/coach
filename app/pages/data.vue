@@ -108,7 +108,7 @@
     <template #body>
       <div class="space-y-4 pt-2 sm:space-y-6">
         <!-- Page Header -->
-        <div class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0">
+        <div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ tr('data_page_title', 'Data Management') }}
@@ -122,8 +122,8 @@
           </div>
           <UButton
             to="/settings/apps"
-            color="primary"
-            variant="solid"
+            color="neutral"
+            variant="outline"
             icon="i-ph-sliders-horizontal-bold"
             class="shrink-0 whitespace-nowrap"
           >
@@ -133,7 +133,7 @@
 
         <!-- Data Summary -->
         <div id="summary" class="scroll-mt-20" />
-        <div class="bg-default rounded-xl ring-1 ring-default border border-default p-4 sm:p-6">
+        <div class="bg-default rounded-xl border border-default p-4 sm:p-5">
           <h2 class="text-lg font-semibold text-highlighted mb-4">
             {{ tr('data_summary_title', 'Data Summary') }}
           </h2>
@@ -179,9 +179,7 @@
 
         <!-- Fitness Data Table (WHOOP & Wellness) -->
         <div id="fitness" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_fitness_title', 'Fitness & Recovery Data') }}
@@ -265,13 +263,13 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.hrv ? Math.round(data.hrv) + ' ms' : '-' }}
+                    {{ data.hrv ? formatNumber(data.hrv) + ' ms' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ data.restingHr ? data.restingHr + ' bpm' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.sleepHours ? data.sleepHours + ' hrs' : '-' }}
+                    {{ data.sleepHours ? `${formatNumber(data.sleepHours, 1)} h` : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span v-if="data.sleepScore" :class="getSleepScoreClass(data.sleepScore)">
@@ -280,7 +278,7 @@
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ data.spO2 ? data.spO2 + '%' : '-' }}
+                    {{ data.spO2 ? `${formatNumber(data.spO2, 1, { trimZeros: true })}%` : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <div class="flex items-center gap-2">
@@ -324,9 +322,7 @@
 
         <!-- Planned Workouts Section -->
         <div id="planned" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_planned_title', 'Upcoming Planned Workouts') }}
@@ -398,7 +394,7 @@
                       :class="
                         workout.completed
                           ? 'px-2 py-1 rounded text-xs font-medium bg-success/10 text-success'
-                          : 'px-2 py-1 rounded text-xs font-medium bg-warning/10 text-warning'
+                          : 'px-2 py-1 rounded text-xs font-medium bg-muted text-muted'
                       "
                     >
                       {{
@@ -444,9 +440,7 @@
 
         <!-- Racing Events Section -->
         <div id="events" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_events_title', 'Racing Events') }}
@@ -514,14 +508,14 @@
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
-                    {{ event.elevation ? event.elevation + ' m' : '-' }}
+                    {{ event.elevation ? formatNumber(event.elevation) + ' m' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ event.terrain || '-' }}
+                    {{ event.terrain ? terrainLabel(event.terrain) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(event.source || 'manual')">
-                      {{ event.source || 'manual' }}
+                      {{ eventSourceLabel(event.source) }}
                     </span>
                   </td>
                 </tr>
@@ -532,10 +526,10 @@
 
         <!-- Recent Workouts Table -->
         <div id="workouts" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
-          <div class="px-4 py-3 border-b border-default flex justify-between items-center">
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
+          <div
+            class="px-4 py-3 border-b border-default flex flex-wrap justify-between items-center gap-3"
+          >
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('data_recent_workouts', 'Recent Workouts') }}
             </h2>
@@ -657,7 +651,13 @@
                     {{ formatDuration(workout.durationSec) }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
+                    {{
+                      getStressScoreUnit(workout) === 'TRIMP'
+                        ? formatStressScore(workout)
+                        : formatStressScore(workout)
+                          ? formatNumber(getStressScore(workout))
+                          : '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -732,12 +732,10 @@
 
         <!-- Nutrition Data Table -->
         <div id="nutrition" class="scroll-mt-20" />
-        <div
-          class="bg-default rounded-xl ring-1 ring-default border border-default overflow-hidden"
-        >
+        <div class="bg-default rounded-xl border border-default overflow-hidden">
           <div class="px-4 py-3 border-b border-default">
-            <div class="flex justify-between items-center">
-              <div>
+            <div class="flex flex-wrap justify-between items-center gap-3">
+              <div class="min-w-0">
                 <h2 class="text-lg font-semibold text-highlighted">
                   {{ tr('data_nutrition_title', 'Nutrition Data') }}
                 </h2>
@@ -845,24 +843,24 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     <span v-if="nutrition.calories">
-                      {{ nutrition.calories }}
+                      {{ formatNumber(nutrition.calories) }}
                       <span v-if="nutrition.caloriesGoal" class="text-xs text-muted">
-                        / {{ nutrition.caloriesGoal }} kcal
+                        / {{ formatNumber(nutrition.caloriesGoal) }} kcal
                       </span>
                     </span>
                     <span v-else class="text-muted">-</span>
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.protein ? Math.round(nutrition.protein) + 'g' : '-' }}
+                    {{ formatMacro(nutrition, 'protein') }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.carbs ? Math.round(nutrition.carbs) + 'g' : '-' }}
+                    {{ formatMacro(nutrition, 'carbs') }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.fat ? Math.round(nutrition.fat) + 'g' : '-' }}
+                    {{ formatMacro(nutrition, 'fat') }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ nutrition.waterMl ? (nutrition.waterMl / 1000).toFixed(1) + 'L' : '-' }}
+                    {{ nutrition.waterMl ? formatNumber(nutrition.waterMl / 1000, 1) + ' L' : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -925,10 +923,11 @@
 </template>
 
 <script setup lang="ts">
+  import { knownIntake } from '~~/shared/nutrition-intake'
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
-  import { getWorkoutCredit } from '~/utils/workout-source'
-  import { formatDistance as formatDist } from '~/utils/metrics'
+  import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
   import { eventTypeLabel } from '~/utils/event-labels'
 
@@ -999,8 +998,26 @@
   const nutritionItemsPerPage = 14
   const nutritionTotalItems = ref(0)
 
+  /** At most one decimal, in the interface language. */
   function formatDistance(meters: number): string {
-    return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
+    const miles = userStore.profile?.distanceUnits === 'Miles'
+    const value = new Intl.NumberFormat(tolgee.value.getLanguage() || 'en', {
+      maximumFractionDigits: 1
+    }).format(meters / (miles ? 1609.344 : 1000))
+    return `${value} ${miles ? 'mi' : 'km'}`
+  }
+
+  function terrainLabel(terrain: string) {
+    const key = `terrain_${terrain.toLowerCase()}`
+    const label = te.value(key)
+    return label === key ? terrain : label
+  }
+
+  function eventSourceLabel(source?: string | null) {
+    if (!source || source.toLowerCase() === 'manual') {
+      return tr('recovery_context_source_manual', 'Manual')
+    }
+    return getWorkoutSourceLabel({ source })
   }
 
   // Fetch data summary
@@ -1137,6 +1154,11 @@
     })
   }
 
+  function formatMacro(day: any, field: 'protein' | 'carbs' | 'fat') {
+    const value = knownIntake(day, field)
+    return value === null ? '-' : `${formatNumber(value)} g`
+  }
+
   function formatDuration(seconds: number) {
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
@@ -1162,6 +1184,7 @@
     if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
+    if (status === 'OUTDATED') return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-muted text-muted`
   }
 
@@ -1171,6 +1194,7 @@
     if (status === 'PENDING') return `⋯ ${tr('data_analysis_pending', 'Pending')}`
     if (status === 'FAILED') return `✗ ${tr('data_analysis_failed', 'Failed')}`
     if (status === 'SKIPPED_EMPTY') return `− ${tr('data_analysis_empty', 'Empty')}`
+    if (status === 'OUTDATED') return `− ${tr('data_analysis_outdated', 'Outdated')}`
     return `− ${tr('data_analysis_not_started', 'Not Started')}`
   }
 
@@ -1309,3 +1333,19 @@
     await fetchNutritionData()
   })
 </script>
+
+<style scoped>
+  /* Wide tables scroll sideways: the first column stays, so every row keeps its date. */
+  table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    border-right: 1px solid var(--ui-border);
+    background: var(--ui-bg);
+  }
+
+  table th:first-child,
+  table tr[data-mouse-shortcut]:hover td:first-child {
+    background: var(--ui-bg-muted);
+  }
+</style>

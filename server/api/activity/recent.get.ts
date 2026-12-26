@@ -1,3 +1,4 @@
+import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
 import { normalizeStressScore } from '../../utils/wellness'
@@ -47,13 +48,17 @@ export default defineEventHandler(async (event) => {
   const userAuth = await requireAuth(event, ['workout:read'])
   const userId = userAuth.id
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      timezone: true,
-      nutritionTrackingEnabled: true
-    }
-  })
+  const hasUserFields =
+    userAuth.timezone !== undefined || userAuth.nutritionTrackingEnabled !== undefined
+  const user = hasUserFields
+    ? userAuth
+    : await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          timezone: true,
+          nutritionTrackingEnabled: true
+        }
+      })
   const timezone = user?.timezone ?? 'UTC'
   const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
 
@@ -69,41 +74,70 @@ export default defineEventHandler(async (event) => {
   calendarStart.setUTCDate(calendarStart.getUTCDate() - 5)
 
   try {
-    // Fetch workouts from the past 5 days (excluding duplicates)
-    const workouts = await workoutRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: endDate,
-      limit: 10,
-      orderBy: { date: 'desc' },
-      include: {
-        oauthApp: {
-          select: {
-            sourceName: true,
-            name: true
+    const [workouts, nutrition, wellness] = await Promise.all([
+      workoutRepository.getForUser(userId, {
+        startDate: rangeStart,
+        endDate: endDate,
+        limit: 10,
+        orderBy: { date: 'desc' },
+        select: {
+          id: true,
+          date: true,
+          durationSec: true,
+          tss: true,
+          trainingLoad: true,
+          hrLoad: true,
+          trimp: true,
+          averageWatts: true,
+          averageHr: true,
+          type: true,
+          source: true,
+          deviceName: true,
+          title: true,
+          oauthApp: {
+            select: {
+              sourceName: true,
+              name: true
+            }
           }
         }
-      }
-      // Note: Repository handles duplicate exclusion by default
-      // TODO: Filter durationSec > 0 if strictly needed, or trust data quality
-    })
-
-    // Fetch nutrition from the past 5 days
-    const nutrition = nutritionEnabled
-      ? await nutritionRepository.getForUser(userId, {
-          startDate: calendarStart,
-          endDate: endDate,
-          limit: 10,
-          orderBy: { date: 'desc' }
-        })
-      : []
-
-    // Fetch wellness data from the past 5 days
-    const wellness = await wellnessRepository.getForUser(userId, {
-      startDate: calendarStart,
-      endDate: endDate,
-      limit: 10,
-      orderBy: { date: 'desc' }
-    })
+      }),
+      nutritionEnabled
+        ? nutritionRepository.getForUser(userId, {
+            startDate: calendarStart,
+            endDate: todayLocal,
+            limit: 10,
+            orderBy: { date: 'desc' },
+            select: {
+              id: true,
+              date: true,
+              calories: true,
+              protein: true,
+              carbs: true,
+              fat: true
+            }
+          })
+        : Promise.resolve([]),
+      wellnessRepository.getForUser(userId, {
+        startDate: calendarStart,
+        endDate: todayLocal,
+        limit: 10,
+        orderBy: { date: 'desc' },
+        select: {
+          id: true,
+          date: true,
+          hrv: true,
+          restingHr: true,
+          sleepQuality: true,
+          sleepHours: true,
+          stress: true,
+          fatigue: true,
+          mood: true,
+          recoveryScore: true,
+          lastSource: true
+        }
+      })
+    ])
 
     // Format timeline items
     const timelineItems: any[] = []
@@ -123,11 +157,12 @@ export default defineEventHandler(async (event) => {
           color: 'text-gray-500 dark:text-gray-400'
         })
       }
-      if (workout.tss && workout.tss > 0) {
-        description.push(`${Math.round(workout.tss)} TSS`)
+      const load = getStressScore(workout)
+      if (load > 0) {
+        description.push(`${Math.round(load)} ${getStressScoreUnit(workout)}`)
         details.push({
-          label: 'TSS',
-          value: `${Math.round(workout.tss)}`,
+          label: getStressScoreUnit(workout),
+          value: `${Math.round(load)}`,
           icon: 'i-ph-lightning-bold',
           color: 'text-yellow-500'
         })

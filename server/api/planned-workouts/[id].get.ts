@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
@@ -45,7 +46,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   await requireAuth(event, ['workout:read'])
   const userId = await getEffectiveUserId(event)
-  const workoutId = event.context.params?.id
+  const workoutId = getRouterParam(event, 'id')
 
   if (!workoutId) {
     throw createError({
@@ -86,7 +87,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error fetching planned workout:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch planned workout'
+      message: 'Failed to fetch planned workout'
     })
   }
 })

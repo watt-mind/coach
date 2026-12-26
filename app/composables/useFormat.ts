@@ -90,17 +90,27 @@ export const formatDuration = (seconds: number) => {
 
 export { formatActivityType }
 
+export const TIMEZONE_COOKIE_NAME = 'cw_tz'
+
 export const useFormat = () => {
   const { data } = useAuth()
-
-  // Reactive timezone
-  const timezone = computed(() => {
-    return (
-      (data.value?.user as any)?.timezone ||
-      Intl.DateTimeFormat().resolvedOptions().timeZone ||
-      'UTC'
-    )
+  const tzCookie = useCookie<string | null>(TIMEZONE_COOKIE_NAME, {
+    maxAge: 60 * 60 * 24 * 365,
+    sameSite: 'lax'
   })
+
+  // Reactive timezone shared between SSR and client: user profile timezone, then detected cookie,
+  // falling back to UTC until the client plugin writes the browser timezone after hydration.
+  const timezone = computed(() => {
+    return (data.value?.user as any)?.timezone || tzCookie.value || 'UTC'
+  })
+
+  // "Today" is mostly read once, in setup, so it can't wait for the cookie like the formatted dates do.
+  const nowZoned = () => {
+    const known = (data.value?.user as any)?.timezone || tzCookie.value
+    const browser = import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
+    return toZonedTime(new Date(), known || browser || 'UTC')
+  }
 
   // Helper to convert date to Zoned Date
   const toZoned = (date: string | Date) => {
@@ -169,7 +179,7 @@ export const useFormat = () => {
    */
   const getUserLocalDate = (): Date => {
     try {
-      const dateStr = format(toZoned(new Date()), 'yyyy-MM-dd')
+      const dateStr = format(nowZoned(), 'yyyy-MM-dd')
       return new Date(`${dateStr}T00:00:00Z`)
     } catch (e) {
       const now = new Date()
@@ -182,7 +192,7 @@ export const useFormat = () => {
    */
   const getUserLocalTime = (): string => {
     try {
-      return format(toZoned(new Date()), 'HH:mm')
+      return format(nowZoned(), 'HH:mm')
     } catch (e) {
       const now = new Date()
       return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
@@ -220,7 +230,7 @@ export const useFormat = () => {
       value = weightKg / LBS_TO_KG
     }
 
-    const formatted = value.toFixed(1)
+    const formatted = formatNumber(value, 1)
     return includeUnit ? `${formatted} ${unit === 'Pounds' ? 'lbs' : 'kg'}` : formatted
   }
 

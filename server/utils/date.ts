@@ -126,7 +126,7 @@ export function formatUserTime(date: Date, timezone: string, formatStr: string =
 }
 
 const NAIVE_LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
-const TIME_ONLY_RE = /^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
+const TIME_ONLY_RE = /^\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
 
 /**
  * Parse a datetime value that may be:
@@ -149,12 +149,14 @@ export function parseDateTimeInTimezone(
   if (!trimmed) return null
 
   if (TIME_ONLY_RE.test(trimmed) && fallbackDate) {
-    return buildZonedDateTimeFromUtcDate(fallbackDate, trimmed, timezone)
+    const anchored = buildZonedDateTimeFromUtcDate(fallbackDate, trimmed.padStart(5, '0'), timezone)
+    return Number.isNaN(anchored.getTime()) ? null : anchored
   }
 
   if (NAIVE_LOCAL_DATETIME_RE.test(trimmed) && !/[zZ]|[+-]\d{2}:\d{2}$/.test(trimmed)) {
     try {
-      return fromZonedTime(trimmed.replace(' ', 'T'), timezone)
+      const zoned = fromZonedTime(trimmed.replace(' ', 'T'), timezone)
+      return Number.isNaN(zoned.getTime()) ? null : zoned
     } catch (e) {
       return null
     }
@@ -485,4 +487,10 @@ export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
   } catch (e) {
     return new Date(`${dateStr}T23:59:59.999Z`)
   }
+}
+
+/** When something entered now for a calendar day (UTC midnight) happened: this time on that day. */
+export function getEntryTimeOnDay(day: Date, timezone: string, now: Date = new Date()): Date {
+  if (getTimestampDateKey(now, timezone) === formatDateUTC(day)) return now
+  return buildZonedDateTimeFromUtcDate(day, formatUserTime(now, timezone), timezone)
 }

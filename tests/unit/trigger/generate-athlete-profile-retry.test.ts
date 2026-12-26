@@ -1,5 +1,7 @@
 import { NoObjectGeneratedError } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getUserTimezone } from '../../../server/utils/date'
+import { getCheckinHistoryContext } from '../../../server/utils/services/checkin-service'
 import { runGenerateAthleteProfile } from '../../../trigger/generate-athlete-profile'
 
 const mocks = vi.hoisted(() => ({
@@ -19,20 +21,23 @@ vi.mock('../../../server/utils/db', () => {
   const empty = { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) }
   const report = {
     ...empty,
-    findUnique: vi.fn(async () => ({ id: 'report-1' })),
+    findUnique: vi.fn(async () => ({
+      id: 'report-1',
+      createdAt: new Date('2026-03-10T08:00:00Z')
+    })),
     update: mocks.reportUpdate,
     deleteMany: mocks.reportDelete
   }
   return {
     prisma: {
       report,
-      user: { findUnique: mocks.findUser, update: mocks.userUpdate },
+      user: { findUnique: mocks.findUser, updateMany: mocks.userUpdate },
       plannedWorkout: empty,
       activityRecommendation: empty,
       goal: empty,
       weeklyTrainingPlan: empty,
       trainingPlan: empty,
-      $transaction: vi.fn(async (fn) => fn({ report, user: { update: mocks.userUpdate } }))
+      $transaction: vi.fn(async (fn) => fn({ report, user: { updateMany: mocks.userUpdate } }))
     }
   }
 })
@@ -113,6 +118,22 @@ describe('athlete profile generation retry (CW-1052)', () => {
     expect(prompt).toContain('use only "Lex"')
   })
 
+  it('reads check-ins up to the local day of the athlete (CW-1361)', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-10T20:00:00Z'), toFake: ['Date'] })
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
+    mocks.generate.mockResolvedValueOnce({ athlete_scores: {} })
+    vi.mocked(getCheckinHistoryContext).mockClear()
+
+    await run().finally(() => vi.useRealTimers())
+
+    expect(vi.mocked(getCheckinHistoryContext).mock.calls[0]).toEqual([
+      'user-1',
+      new Date('2026-02-09T00:00:00Z'),
+      new Date('2026-03-11T00:00:00Z'),
+      'Asia/Tokyo'
+    ])
+  })
+
   it('fails the task and report after two unusable responses', async () => {
     mocks.generate.mockRejectedValue(unusable())
 
@@ -153,6 +174,24 @@ describe('automatic athlete profile after the AI permission was withdrawn', () =
     expect(mocks.generate).not.toHaveBeenCalled()
     expect(mocks.reportDelete).toHaveBeenCalledWith({
       where: { id: 'report-1', userId: 'user-1', status: { in: ['QUEUED', 'PROCESSING'] } }
+    })
+  })
+})
+
+describe('athlete profiles finishing out of order', () => {
+  it('writes the scores only over those of an earlier request', async () => {
+    mocks.userUpdate.mockReset()
+    mocks.generate.mockReset().mockResolvedValue({ athlete_scores: { current_fitness: 7 } })
+
+    await run()
+
+    const requestedAt = new Date('2026-03-10T08:00:00Z')
+    expect(mocks.userUpdate).toHaveBeenCalledWith({
+      where: {
+        id: 'user-1',
+        OR: [{ profileLastUpdated: null }, { profileLastUpdated: { lte: requestedAt } }]
+      },
+      data: expect.objectContaining({ currentFitnessScore: 7, profileLastUpdated: requestedAt })
     })
   })
 })

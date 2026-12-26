@@ -1,14 +1,15 @@
 <script setup lang="ts">
-  import { computed } from 'vue'
+  import { computed, defineAsyncComponent } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import ChatMdcContent from '~/components/chat/ChatMdcContent.vue'
   import ChatToolCall from '~/components/ChatToolCall.vue'
-  import ChatChart from '~/components/ChatChart.vue'
   import ChatToolApproval from '~/components/chat/ChatToolApproval.vue'
   import ChatDomainToolCard from '~/components/chat/ChatDomainToolCard.vue'
   import ChatPlannedWorkoutCard from '~/components/chat/ChatPlannedWorkoutCard.vue'
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
   import { hasRenderableStructure } from '~/utils/workout-structure'
+
+  const ChatChart = defineAsyncComponent(() => import('~/components/ChatChart.vue'))
 
   const { t } = useTranslate('chat')
   const props = withDefaults(
@@ -55,7 +56,7 @@
             (p.toolCallId === approvalId || p.approvalId === approvalId)
         )
         if (part) {
-          return part.result || (part.approved ? 'Approved' : 'Denied')
+          return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
         }
       }
     }

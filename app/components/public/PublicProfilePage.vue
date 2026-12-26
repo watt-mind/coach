@@ -421,10 +421,12 @@
   import { buildPublicCoachStartPath } from '#shared/public-presence'
   import { buildPublicPlanPath } from '#shared/public-plans'
   import {
+    collectDraftProfileUrls,
     formatPublicPresenceApiError,
     getFirstValidationMessage,
     validatePublicProfileDraft
   } from '~/utils/publicPresenceValidation'
+  import { toSafeLinkUrl } from '../../../shared/safe-url'
   import { getYouTubeEmbedUrl } from '~/utils/strengthExerciseLibrary'
   import PublicClosingBand from './PublicClosingBand.vue'
   import PublicContactSection from './PublicContactSection.vue'
@@ -466,15 +468,32 @@
   const privateEndpoint = computed(() =>
     props.role === 'coach' ? '/api/profile/public/coach' : '/api/profile/public/athlete'
   )
+  const storedProfileUrls = ref<Set<string>>(new Set())
+
   const validationErrors = computed(() =>
     attemptedSave.value && editableProfile.value
-      ? validatePublicProfileDraft(editableProfile.value, props.role, validationText)
+      ? validatePublicProfileDraft(
+          editableProfile.value,
+          props.role,
+          validationText,
+          storedProfileUrls.value
+        )
       : {}
   )
 
-  const { data, pending, refresh } = await useFetch(publicEndpoint, {
+  const {
+    data,
+    pending,
+    error: publicError,
+    refresh
+  } = await useFetch(publicEndpoint, {
     key: () => `${props.role}-public-profile-${slug.value}`
   })
+
+  if (import.meta.server && !(data.value as any)?.profile) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, publicError.value?.statusCode ?? 404)
+  }
 
   const notFoundTitle = computed(() =>
     t.value(props.role === 'coach' ? 'pp_coach_not_found' : 'pp_athlete_not_found')
@@ -512,6 +531,7 @@
           const response = await $fetch<any, string & {}>(privateEndpoint.value)
           if (request !== draftRequest) return
           editableProfile.value = structuredClone((response as any).profile)
+          storedProfileUrls.value = collectDraftProfileUrls((response as any).profile)
           ownerDraftLoaded = true
           if (props.role === 'coach' && (response as any).availablePlans && data.value) {
             ;(data.value as any).plans = (response as any).availablePlans
@@ -652,10 +672,14 @@
 
   function linksOf(section: any): Array<{ label: string; url: string }> {
     const { websiteUrl, socialLinks } = settings.value
-    const website = websiteUrl
-      ? [{ label: section.content?.websiteLabel || t.value('pp_website'), url: websiteUrl }]
+    const safeWebsiteUrl = toSafeLinkUrl(websiteUrl)
+    const website = safeWebsiteUrl
+      ? [{ label: section.content?.websiteLabel || t.value('pp_website'), url: safeWebsiteUrl }]
       : []
-    return [...website, ...(socialLinks || [])]
+    const safeSocialLinks = (socialLinks || [])
+      .map((link: any) => ({ ...link, url: toSafeLinkUrl(link?.url) }))
+      .filter((link: any): link is { label: string; url: string } => Boolean(link.url))
+    return [...website, ...safeSocialLinks]
   }
 
   /** The owner sees every switched-on section, visitors only those with something in them. */

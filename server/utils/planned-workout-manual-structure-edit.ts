@@ -1,9 +1,12 @@
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { syncPlannedWorkoutToIntervals } from './intervals-sync'
+import { isIntervalsEventId } from './intervals'
+import { queueSyncOperation, syncPlannedWorkoutToIntervals } from './intervals-sync'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import { buildStructurePublishFields } from './planned-workout-structure-sync'
+import { hasKnownStepDurations } from './structured-workout-persistence'
 import { hasActiveStructureGenerationRun } from './structure-generation-run'
+import { dispatchTask } from './task-dispatcher'
 import {
   createZoneProfileSnapshot,
   type ZoneProfileSnapshot
@@ -42,6 +45,33 @@ export function resolveManualEditZoneProfileSnapshot(options: {
   )
 }
 
+export function resolvePreservedPlannedDurationSec(options: {
+  canonical: { steps?: any[]; exercises?: any[]; blocks?: any[] }
+  existingDurationSec: number | null | undefined
+  providedDurationSec?: unknown
+  isStrengthStructure?: boolean
+  refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
+  fallbackOrder: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
+  workoutType?: string | null
+}): number | null {
+  if (
+    Number.isFinite(Number(options.providedDurationSec)) &&
+    Number(options.providedDurationSec) > 0
+  ) {
+    return Math.round(Number(options.providedDurationSec))
+  }
+
+  const calculatesDuration =
+    !options.isStrengthStructure &&
+    hasKnownStepDurations(options.canonical, {
+      refs: options.refs,
+      fallbackOrder: options.fallbackOrder,
+      workoutType: options.workoutType
+    })
+
+  return calculatesDuration ? null : (options.existingDurationSec ?? null)
+}
+
 export async function buildPlannedWorkoutOperationalContext(
   userId: string,
   workout: {
@@ -77,6 +107,52 @@ export async function buildPlannedWorkoutOperationalContext(
   }
 }
 
+/**
+ * Queues an edit of a workout whose earlier change has not reached Intervals.icu. That change may
+ * still be on its way without this edit, or wait in the queue, which skips it for a newer revision.
+ */
+export async function requeuePendingPublication(
+  userId: string,
+  workoutId: string,
+  workout: { externalId?: unknown; structureRevision?: number }
+) {
+  const publications = {
+    userId,
+    entityType: 'planned_workout',
+    entityId: workoutId,
+    operation: { in: ['CREATE', 'UPDATE'] }
+  }
+  const isPublished = isIntervalsEventId(String(workout.externalId ?? ''))
+  if (!isPublished) {
+    const waiting = await prisma.syncQueue.count({
+      where: { ...publications, status: { in: ['PENDING', 'PROCESSING'] } }
+    })
+    if (waiting === 0) return
+  }
+
+  await queueSyncOperation({
+    userId,
+    entityType: 'planned_workout',
+    entityId: workoutId,
+    operation: isPublished ? 'UPDATE' : 'CREATE',
+    structureRevision: workout.structureRevision,
+    // The queue sends the workout as it is saved then.
+    payload: { id: workoutId, externalId: workout.externalId ?? null }
+  })
+  await prisma.syncQueue.updateMany({
+    where: {
+      ...publications,
+      status: 'PENDING',
+      structureRevision: { lt: workout.structureRevision }
+    },
+    data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
+  })
+  // The periodic sync also processes the queue, so a failed dispatch only delays the update.
+  await dispatchTask('process-sync-queue', {}).catch((error) => {
+    console.error('Failed to start the queued Intervals.icu update:', error)
+  })
+}
+
 export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(options: {
   userId: string
   plannedWorkoutId: string
@@ -103,6 +179,11 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
   }
 
   if (options.priorSyncStatus !== 'SYNCED') {
+    await requeuePendingPublication(
+      options.userId,
+      options.plannedWorkoutId,
+      options.updatedWorkout
+    )
     return { synced: false, sync_status: 'PENDING' }
   }
 
@@ -136,12 +217,13 @@ export async function syncManualPlannedWorkoutStructureToIntervalsIfSynced(optio
       const marked = await prisma.plannedWorkout.updateMany({
         where: {
           id: options.plannedWorkoutId,
-          structureRevision: workout.structureRevision as number
+          structureRevision: workout.structureRevision as number,
+          syncConflict: false
         },
         data: {
-          ...buildStructurePublishFields(workout.structuredWorkout),
+          ...buildStructurePublishFields(workout.structuredWorkout, syncResult.publishedAt),
           syncStatus: 'SYNCED',
-          lastSyncedAt: new Date(),
+          lastSyncedAt: syncResult.publishedAt ?? new Date(),
           syncError: null
         }
       })

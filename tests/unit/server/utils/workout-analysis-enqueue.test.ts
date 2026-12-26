@@ -44,7 +44,8 @@ describe('workout analysis enqueue', () => {
       where: {
         id: 'workout-1',
         userId: 'user-1',
-        aiAnalysisStatus: 'NOT_STARTED'
+        aiAnalysisStatus: 'NOT_STARTED',
+        isDuplicate: false
       },
       data: { aiAnalysisStatus: 'PENDING' }
     })
@@ -165,6 +166,23 @@ describe('workout analysis enqueue', () => {
     })
   })
 
+  it('queues a workout that was edited during its first analysis', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'w-1', title: 'Ride', date: new Date(), type: 'Ride', aiAnalysisStatus: 'OUTDATED' }
+    ] as any)
+    vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 } as any)
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
+
+    await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toMatchObject({
+      queued: 1
+    })
+    expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where!.OR).toContainEqual({
+      aiAnalysisStatus: 'OUTDATED',
+      aiAnalysis: null
+    })
+  })
+
   it.each([
     [2, 1],
     [3, 0]
@@ -179,6 +197,21 @@ describe('workout analysis enqueue', () => {
 
     await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toMatchObject({
       queued
+    })
+  })
+
+  it('can be limited to workouts that were imported earlier', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      aiAutoAnalyzeWorkouts: true,
+      aiConsentGranted: true
+    } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    const createdBefore = new Date('2026-03-01T00:00:00Z')
+
+    await enqueueAutomaticWorkoutAnalysesForUser('user-1', { createdBefore })
+
+    expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where).toMatchObject({
+      createdAt: { lt: createdBefore }
     })
   })
 })

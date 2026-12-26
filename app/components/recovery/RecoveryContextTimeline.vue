@@ -41,7 +41,6 @@
       <div v-for="group in groupedItems" :key="group.dateKey">
         <div class="mb-3 flex items-center justify-between gap-2">
           <div class="flex items-center gap-3">
-            <UIcon name="i-ph-calendar-dots-bold" class="size-5 shrink-0 text-muted" />
             <div>
               <p class="text-sm font-semibold text-highlighted">
                 {{
@@ -77,23 +76,18 @@
           </UButton>
         </div>
 
-        <div class="relative space-y-2 pl-4">
-          <div class="absolute bottom-0 left-3 top-0 w-px bg-default" />
+        <div class="space-y-1">
           <button
             v-for="item in visibleItems(group)"
             :key="item.id"
             type="button"
-            class="relative flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-elevated"
+            class="-mx-2 flex w-[calc(100%+1rem)] items-start justify-between gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-elevated"
             @click="
               () => {
                 void $emit('select', item)
               }
             "
           >
-            <div
-              class="absolute left-0 top-5 h-2.5 w-2.5 -translate-x-[21px] rounded-full border-2 border-(--ui-bg)"
-              :style="{ backgroundColor: item.color }"
-            />
             <div class="flex min-w-0 items-start gap-3">
               <div
                 class="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl"
@@ -169,7 +163,7 @@
   }>()
 
   const { t } = useTranslate('dashboard')
-  const { formatTime } = useFormat()
+  const { formatTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const expandedGroups = ref(new Set<string>())
 
@@ -177,7 +171,7 @@
     const groups = new Map<string, RecoveryContextItem[]>()
 
     for (const item of props.items) {
-      const dateKey = item.startAt.slice(0, 10)
+      const dateKey = recoveryItemDay(item, timezone.value)
       const current = groups.get(dateKey) || []
       current.push(item)
       groups.set(dateKey, current)

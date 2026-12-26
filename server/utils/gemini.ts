@@ -1,3 +1,5 @@
+import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from './db'
@@ -23,6 +25,12 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
+import {
+  formatCadenceWithUnit,
+  isRunningCadenceFamily,
+  toCanonicalCadence
+} from '../../shared/cadence'
+import { formatReadiness } from '../../shared/readiness'
 
 const google = createGeminiProvider()
 
@@ -1084,14 +1092,20 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      if (w.averageCadence) lines.push(`- **Average Cadence**: ${w.averageCadence} rpm`)
-      if (w.maxCadence) lines.push(`- **Max Cadence**: ${w.maxCadence} rpm`)
+      const cadence = (value: number) =>
+        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+      if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
+      if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity
       if (w.tss) lines.push(`- **TSS**: ${Math.round(w.tss)}`)
       if (w.trainingLoad) lines.push(`- **Training Load**: ${Math.round(w.trainingLoad)}`)
+      if (!w.tss && !w.trainingLoad && getStressScore(w) > 0)
+        lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(getStressScore(w))}`)
       if (w.intensity) lines.push(`- **Intensity Factor**: ${w.intensity.toFixed(2)}`)
-      if (w.kilojoules) lines.push(`- **Energy**: ${w.kilojoules} kJ`)
+      const { calories, kilojoules } = readWorkoutEnergy(w)
+      if (kilojoules) lines.push(`- **Mechanical Work**: ${kilojoules} kJ`)
+      if (calories) lines.push(`- **Calories Burned**: ${calories} kcal`)
 
       // Distance & elevation
       if (w.distanceMeters)
@@ -1248,10 +1262,12 @@ export function buildWorkoutSummary(
         }
         if (w.plannedWorkout.tss) {
           const plannedTSS = Math.round(w.plannedWorkout.tss)
-          const actualTSS = Math.round(w.tss || 0)
+          const actualTSS = Math.round(getStressScore(w))
           const diff = actualTSS - plannedTSS
           lines.push(
-            `- **TSS**: ${plannedTSS} (Actual: ${actualTSS}, ${diff > 0 ? '+' : ''}${diff})`
+            getStressScoreUnit(w) === 'TRIMP'
+              ? `- **TSS**: ${plannedTSS} (Actual: ${actualTSS} TRIMP)`
+              : `- **TSS**: ${plannedTSS} (Actual: ${actualTSS}, ${diff > 0 ? '+' : ''}${diff})`
           )
         }
       }
@@ -1290,10 +1306,13 @@ export function buildWorkoutSummary(
 export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): string {
   return workouts
     .map((w, idx) => {
-      const dateStr = formatDateUTC(w.date, 'MMM d')
+      const dateStr = timezone
+        ? formatUserDate(w.date, timezone, 'MMM d')
+        : formatDateUTC(w.date, 'MMM d')
       const duration = Math.round(w.durationSec / 60)
       const intensity = w.intensity ? ` (IF: ${w.intensity.toFixed(2)})` : ''
-      const tss = w.tss ? ` TSS: ${Math.round(w.tss)}` : ''
+      const load = getStressScore(w)
+      const tss = load > 0 ? ` ${getStressScoreUnit(w)}: ${Math.round(load)}` : ''
       const power = w.averageWatts ? ` ${w.averageWatts}W` : ''
 
       return `${idx + 1}. ${dateStr}: ${w.type} - ${w.title} [${duration}m${tss}${intensity}${power}]`
@@ -1301,7 +1320,11 @@ export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): 
     .join('\n')
 }
 
-export function buildMetricsSummary(metrics: any[], timezone?: string): string {
+export function buildMetricsSummary(
+  metrics: any[],
+  timezone?: string,
+  readinessScale?: string | null
+): string {
   return metrics
     .map((m) => {
       const dateStr = formatDateUTC(m.date, 'MMM d, yyyy')
@@ -1321,7 +1344,9 @@ export function buildMetricsSummary(metrics: any[], timezone?: string): string {
       // Additional metrics
       if (m.spO2 !== null) parts.push(`SpO2 ${m.spO2}%`)
       if (m.respiration !== null) parts.push(`Respiration ${m.respiration}br/min`)
-      if (m.readiness !== null) parts.push(`Readiness ${m.readiness}/10`)
+      if (m.readiness !== null) {
+        parts.push(`Readiness ${formatReadiness(m.readiness, { ...m, readinessScale })}`)
+      }
 
       // Subjective wellness
       if (m.fatigue !== null) parts.push(`Fatigue ${m.fatigue}/10 (${getFatigueLabel(m.fatigue)})`)

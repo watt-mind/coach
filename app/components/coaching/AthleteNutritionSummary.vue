@@ -14,63 +14,48 @@
       :description="error.message || t('nutrition_error_desc')"
     />
 
-    <template v-else-if="nutrition">
-      <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-4">
-        <UCard :ui="mobileListCardUi">
-          <template #header>
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ t('nutrition_goal_profile') }}
-            </h2>
-          </template>
-          <p class="text-2xl font-semibold capitalize">
-            {{ formatGoalProfile(nutrition.targets.goalProfile) }}
-          </p>
-        </UCard>
+    <p v-else-if="nutrition && !nutrition.nutritionTrackingEnabled" class="text-sm text-muted">
+      {{ t('nutrition_tracking_off') }}
+    </p>
 
-        <UCard :ui="mobileListCardUi">
-          <template #header>
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ t('nutrition_carb_target') }}
-            </h2>
-          </template>
-          <p class="text-2xl font-semibold">
-            {{ nutrition.targets.currentCarbMaxPerHour ?? '--' }}
-            <span class="text-sm font-normal text-muted">
-              {{
-                t('nutrition_goal_value', {
-                  value: nutrition.targets.ultimateCarbGoalPerHour ?? '--'
-                })
-              }}
-            </span>
-          </p>
-        </UCard>
-
-        <UCard :ui="mobileListCardUi">
-          <template #header>
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ t('nutrition_sodium_target') }}
-            </h2>
-          </template>
-          <p class="text-2xl font-semibold">
-            {{ nutrition.targets.sodiumTargetMgPerHour ?? '--' }}
-            <span class="text-sm font-normal text-muted">mg/hr</span>
-          </p>
-        </UCard>
-
-        <UCard :ui="mobileListCardUi">
-          <template #header>
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ t('nutrition_protein_fat') }}
-            </h2>
-          </template>
-          <p class="text-2xl font-semibold">
-            {{ nutrition.targets.proteinPerKg ?? '--' }}g
-            <span class="text-sm font-normal text-muted">
-              / {{ nutrition.targets.fatPerKg ?? '--' }}g
-            </span>
-          </p>
-        </UCard>
-      </div>
+    <template v-else-if="nutrition?.targets">
+      <UCard :ui="mobileListCardUi">
+        <dl class="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div>
+            <dt class="text-xs font-medium text-muted">{{ t('nutrition_goal_profile') }}</dt>
+            <dd class="text-2xl font-semibold capitalize">
+              {{ formatGoalProfile(nutrition.targets.goalProfile) }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs font-medium text-muted">{{ t('nutrition_carb_target') }}</dt>
+            <dd class="text-2xl font-semibold tabular-nums">
+              {{ nutrition.targets.currentCarbMaxPerHour ?? '–' }}
+              <span class="text-sm font-normal text-muted">
+                {{
+                  t('nutrition_goal_value', {
+                    value: nutrition.targets.ultimateCarbGoalPerHour ?? '–'
+                  })
+                }}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs font-medium text-muted">{{ t('nutrition_sodium_target') }}</dt>
+            <dd class="text-2xl font-semibold tabular-nums">
+              {{ nutrition.targets.sodiumTargetMgPerLiter ?? '–' }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs font-medium text-muted">{{ t('nutrition_protein_fat') }}</dt>
+            <dd class="text-2xl font-semibold tabular-nums">
+              {{ nutrition.targets.proteinPerKg ?? '–' }} /
+              {{ nutrition.targets.fatPerKg ?? '–' }}
+              <span class="text-sm font-normal text-muted">g/kg</span>
+            </dd>
+          </div>
+        </dl>
+      </UCard>
 
       <UCard :ui="mobileListCardUi">
         <template #header>
@@ -86,29 +71,36 @@
 
         <div
           v-if="nutrition.upcomingFuelingPlan?.length"
-          class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3"
+          class="divide-y divide-default sm:grid sm:grid-cols-7 sm:gap-2 sm:divide-y-0"
         >
-          <div v-for="day in nutrition.upcomingFuelingPlan" :key="day.date" class="text-center">
-            <p class="text-xs font-medium text-muted">
+          <!-- One row per day on phones, seven columns from there on. -->
+          <div
+            v-for="day in nutrition.upcomingFuelingPlan"
+            :key="day.date"
+            class="flex items-center gap-3 py-2 first:pt-0 last:pb-0 sm:block sm:py-0 sm:text-center"
+          >
+            <p class="w-10 text-xs font-medium text-muted sm:w-auto">
               {{ formatDayShort(day.date) }}
             </p>
             <UBadge
               :color="getFuelStateColor(day.state)"
               variant="subtle"
-              class="mt-1 font-semibold"
+              class="font-semibold sm:mt-1"
             >
               {{ fuelLabel(day.label) }}
             </UBadge>
-            <p class="mt-2 text-lg font-semibold">
-              {{ day.carbsTarget ?? '--' }}
-              <span class="text-xs font-normal text-muted">{{ t('nutrition_g_carbs') }}</span>
-            </p>
-            <p v-if="day.isRest" class="text-xs text-muted mt-1">
-              {{ t('nutrition_rest_day') }}
-            </p>
+            <div class="ml-auto text-right sm:ml-0 sm:mt-2 sm:text-center">
+              <p class="text-lg font-semibold tabular-nums">
+                {{ day.carbsTarget ?? '–' }}
+                <span class="text-xs font-normal text-muted">{{ t('nutrition_g_carbs') }}</span>
+              </p>
+              <p v-if="day.isRest" class="text-xs text-muted">
+                {{ t('nutrition_rest_day') }}
+              </p>
+            </div>
           </div>
         </div>
-        <div v-else class="text-center py-8 text-muted">
+        <div v-else class="text-sm text-muted">
           {{ t('nutrition_no_plan') }}
         </div>
       </UCard>
@@ -123,18 +115,19 @@
   interface NutritionSummary {
     athleteId: string
     timezone: string
+    nutritionTrackingEnabled: boolean
     targets: {
       goalProfile: string | null
       targetAdjustmentPercent: number | null
       carbsPerHour: { low: number | null; medium: number | null; high: number | null }
       currentCarbMaxPerHour: number | null
       ultimateCarbGoalPerHour: number | null
-      sodiumTargetMgPerHour: number | null
+      sodiumTargetMgPerLiter: number | null
       proteinPerKg: number | null
       fatPerKg: number | null
       preWorkoutWindowMinutes: number | null
       postWorkoutWindowMinutes: number | null
-    }
+    } | null
     upcomingFuelingPlan: Array<{
       date: string
       state: number
@@ -168,7 +161,7 @@
   }
 
   function formatGoalProfile(profile: string | null) {
-    if (!profile) return '--'
+    if (!profile) return '–'
     const key = GOAL_PROFILE_KEYS[profile]
     return key ? t.value(key) : profile.toLowerCase().replace(/_/g, ' ')
   }
@@ -180,7 +173,7 @@
   }
 
   const FUEL_LABEL_KEYS: Record<string, string> = {
-    Performance: 'status_form_performance',
+    Performance: 'nutrition_fuel_performance',
     Steady: 'nutrition_fuel_steady',
     Eco: 'nutrition_fuel_eco'
   }

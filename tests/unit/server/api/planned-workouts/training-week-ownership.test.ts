@@ -4,7 +4,7 @@ const h = vi.hoisted(() => ({
   weekOwners: { 'own-week': 'user-1', 'other-week': 'user-2' } as Record<string, string>,
   createWorkout: vi.fn(),
   updateWorkout: vi.fn(),
-  createIntervals: vi.fn()
+  sync: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -32,10 +32,10 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1' } }))
 }))
 vi.mock('../../../../../server/utils/intervals', () => ({
-  createIntervalsPlannedWorkout: h.createIntervals
+  isIntervalsEventId: vi.fn()
 }))
 vi.mock('../../../../../server/utils/intervals-sync', () => ({
-  syncPlannedWorkoutToIntervals: vi.fn()
+  syncPlannedWorkoutToIntervals: h.sync
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({ metabolicService: {} }))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
@@ -63,8 +63,10 @@ const link = (trainingWeekId: string) => linkHandler({ body: { trainingWeekId } 
 describe('training week of a planned workout (CW-674)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    h.createWorkout.mockImplementation(async ({ data }: any) => ({ id: 'new', ...data }))
-    h.createIntervals.mockResolvedValue({ id: 123 })
+    let saved: object
+    h.createWorkout.mockImplementation(async ({ data }: any) => (saved = { id: 'new', ...data }))
+    h.updateWorkout.mockImplementation(async ({ data }: any) => ({ ...saved, ...data }))
+    h.sync.mockResolvedValue({ success: true, synced: true, result: { id: 123 } })
   })
 
   it.each(['other-week', 'missing-week'])('refuses %s before any write or sync', async (weekId) => {
@@ -73,7 +75,7 @@ describe('training week of a planned workout (CW-674)', () => {
     await expect(create({ trainingWeekId: weekId })).rejects.toMatchObject(refusal)
     await expect(link(weekId)).rejects.toMatchObject(refusal)
 
-    expect(h.createIntervals).not.toHaveBeenCalled()
+    expect(h.sync).not.toHaveBeenCalled()
     expect(h.createWorkout).not.toHaveBeenCalled()
     expect(h.updateWorkout).not.toHaveBeenCalled()
   })

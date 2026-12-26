@@ -8,7 +8,7 @@
     <div
       v-if="coachingStore.isCoachingMode"
       role="status"
-      class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary text-inverted py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
+      class="app-view-as fixed left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] bg-primary text-inverted py-2 px-4 rounded-full shadow-xl flex items-center gap-4 border border-white/20 whitespace-nowrap"
       :class="
         impersonationMeta
           ? 'bottom-[calc(5rem+var(--tab-bar,0px))]'
@@ -71,6 +71,7 @@
             ref="cancelButton"
             color="neutral"
             variant="outline"
+            class="shrink-0"
             :label="t('act_as_confirm_cancel')"
             @click="
               () => {
@@ -80,6 +81,7 @@
           />
           <UButton
             color="primary"
+            class="min-w-0"
             :label="t('act_as_confirm_submit', { name: pendingName })"
             @click="
               () => {

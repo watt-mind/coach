@@ -3,6 +3,7 @@ import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
@@ -25,6 +26,7 @@ import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import { isQuotaExceededError } from '../server/utils/quotas/engine'
 
 const adHocWorkoutSchema = {
@@ -175,7 +177,7 @@ export async function runGenerateAdHocWorkout(
   if (todayMetric) {
     context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
   }
-  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(recentWorkouts, undefined, user?.distanceUnits) : 'None'}.`
+  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits) : 'None'}.`
 
   if (sportSettings) {
     context += `\n\nDEFINED ZONES (Use these for intensity):`
@@ -296,6 +298,7 @@ export async function runGenerateAdHocWorkout(
   }
 
   logger.log('Created planned workout', { id: plannedWorkout.id })
+  await refreshStoredFuelingPlans(userId, [plannedWorkout.date], 'GenerateAdHocWorkout')
 
   try {
     await autoUploadPlannedWorkoutToIntervalsIfEnabled({

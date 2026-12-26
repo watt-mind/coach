@@ -42,7 +42,7 @@
     const container = toolbarRef.value
     if (!container) return
     const activeButton = container.querySelector<HTMLElement>('[data-active-tab="true"]')
-    activeButton?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    activeButton?.scrollIntoView({ inline: 'center', block: 'nearest' })
     updateScrollHint()
   }
 
@@ -55,6 +55,10 @@
   onMounted(() => {
     toolbarRef.value?.addEventListener('scroll', updateScrollHint, { passive: true })
     nextTick(scrollActiveIntoView)
+  })
+
+  onBeforeUnmount(() => {
+    toolbarRef.value?.removeEventListener('scroll', updateScrollHint)
   })
 </script>
 
@@ -94,7 +98,7 @@
           :data-active-tab="activeId === item.id ? 'true' : undefined"
           :variant="activeId === item.id ? 'soft' : 'ghost'"
           :color="activeId === item.id ? 'primary' : 'neutral'"
-          class="min-h-11 shrink-0 snap-start whitespace-nowrap"
+          class="min-h-11 shrink-0 snap-center whitespace-nowrap"
           @click="
             () => {
               emit('select', item.id)

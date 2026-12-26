@@ -1,5 +1,5 @@
 <template>
-  <div class="px-1 sm:px-0">
+  <div>
     <div class="border-t border-default px-1 py-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
@@ -17,7 +17,7 @@
           variant="outline"
           size="sm"
           icon="i-ph-share-network-bold"
-          class="shrink-0 font-medium"
+          class="shrink-0"
           @click="
             () => {
               isOpen = true
@@ -29,7 +29,7 @@
       </div>
     </div>
 
-    <DashboardShareCoachWattsModal v-model:open="isOpen" />
+    <LazyDashboardShareCoachWattsModal v-if="hasOpened" v-model:open="isOpen" />
   </div>
 </template>
 
@@ -38,4 +38,5 @@
 
   const { t } = useTranslate('dashboard')
   const isOpen = ref(false)
+  const hasOpened = useOpenedOnce(isOpen)
 </script>

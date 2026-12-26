@@ -4,6 +4,7 @@ import { eventRepository } from '../../utils/repositories/eventRepository'
 import { syncEventToIntervals } from '../../utils/intervals-sync'
 import { parseEventEndDate } from '../../utils/event-schedule'
 import { prisma } from '../../utils/db'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 
 const eventSchema = z.object({
   title: z.string().min(1),
@@ -82,13 +83,20 @@ export default defineEventHandler(async (event) => {
     const initialSyncStatus = integration ? 'PENDING' : 'LOCAL_ONLY'
 
     // 2. Create local event
-    const newEvent = await eventRepository.create(userId, {
-      ...result.data,
-      priority: result.data.priority || null,
-      date,
-      endDate,
-      syncStatus: initialSyncStatus
-    })
+    const newEvent = await keepGoalDeadlines(
+      userId,
+      null,
+      () =>
+        eventRepository.create(userId, {
+          ...result.data,
+          priority: result.data.priority || null,
+          date,
+          endDate,
+          syncStatus: initialSyncStatus
+        }),
+      prisma,
+      result.data.goalIds
+    )
 
     let finalEvent = newEvent
 
@@ -107,7 +115,8 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, event: finalEvent }
   } catch (error: any) {
-    if (error.statusCode === 403) throw error
-    throw createError({ statusCode: 500, message: error.message })
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to create event:', error)
+    throw createError({ statusCode: 500, message: 'Failed to create event' })
   }
 })

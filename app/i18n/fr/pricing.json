@@ -39,6 +39,7 @@
     "cancel": "Annuler",
     "confirm_change": "Confirmer la modification",
     "description": "Vérifiez les modifications apportées à votre abonnement",
+    "due_today": "À payer aujourd'hui : {amount}.",
     "keep_plan": "Garder mon forfait actuel",
     "stripe_note": "Stripe calculera automatiquement les crédits pour votre temps non utilisé et les appliquera à vos prochaines factures.",
     "switch_to": "Passer à {name} ?",
@@ -48,8 +49,9 @@
     "upgrade_warning": "La différence au prorata pour le reste de la période de facturation en cours vous sera débitée maintenant, puis {price} à chaque renouvellement.",
     "warning": "Vous passez à un forfait inférieur. Certaines fonctionnalités (comme l'analyse IA approfondie) seront limitées une fois le changement traité.",
     "interval_confirm": "Confirmer le changement",
+    "interval_credit_warning": "Vous passerez à la facturation « {interval} » au prix de {price}. Le temps non utilisé de votre forfait actuel sera crédité sur vos prochaines factures.",
     "interval_title": "Confirmer le changement de facturation",
-    "interval_warning": "Vous passerez à la facturation « {interval} » au prix de {price}. La différence au prorata sera appliquée à votre prochaine facture ; aucun débit immédiat."
+    "interval_warning": "Vous passerez à la facturation « {interval} » au prix de {price}. Vous payez la nouvelle période de facturation maintenant, moins un crédit pour le temps non utilisé de votre forfait actuel. Tout crédit restant sera appliqué à vos prochaines factures."
   },
   "plan": {
     "free": {

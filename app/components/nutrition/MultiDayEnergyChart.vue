@@ -106,14 +106,14 @@
     HUNGER: '🍴'
   }
 
-  const categoryColors: Record<string, string> = {
+  const categoryColors = computed<Record<string, string>>(() => ({
     GI_DISTRESS: chartColors.orange,
     MUSCLE_PAIN: chartColors.red,
     FATIGUE: chartColors.purple,
     CRAMPING: chartColors.red,
     DIZZINESS: chartColors.amber,
     HUNGER: chartColors.blue
-  }
+  }))
 
   const chartData = computed(() => {
     return {
@@ -195,7 +195,9 @@
               const pTime = p.timestamp
               return Math.abs(eTime.getTime() - pTime) < (15 * 60000) / 2
             })
-            return event ? categoryColors[event.category] || chartColors.orange : 'transparent'
+            return event
+              ? categoryColors.value[event.category] || chartColors.orange
+              : 'transparent'
           },
           pointStyle: 'rectRounded',
           showLine: false
@@ -376,9 +378,9 @@
               }
 
               if (p.eventFluid > 0) {
-                lines.push(t.value('chart_fluid_intake', { ml: p.eventFluid }))
+                lines.push(t.value('chart_fluid_intake', { ml: formatNumber(p.eventFluid) }))
               } else if (p.fluidDeficit > 0) {
-                lines.push(t.value('chart_fluid_debt', { ml: Math.round(p.fluidDeficit) }))
+                lines.push(t.value('chart_fluid_debt', { ml: formatNumber(p.fluidDeficit) }))
               }
 
               return lines

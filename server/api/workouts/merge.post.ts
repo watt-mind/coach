@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
+import { completeLinkedPlan } from '../../utils/planned-workout-linking'
+import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
   openAPI: {
@@ -91,52 +94,41 @@ export default defineEventHandler(async (event) => {
 
   try {
     await prisma.$transaction(async (tx) => {
-      // If primary needs a planned workout link and secondary has one, take it
-      if (!primaryWorkout.plannedWorkoutId && secondaryWorkout.plannedWorkoutId) {
+      // Read before the links change below, so that no side of an earlier merge is lost
+      const copies = await findDuplicateGroup(tx, primaryWorkout.userId, [
+        primaryWorkoutId,
+        secondaryWorkoutId
+      ])
+
+      // If primary needs a planned workout link, take the one of a visible workout first: the plan
+      // of a hidden copy may be open again
+      const linked = copies.filter((w) => !w.isDuplicate && w.plannedWorkoutId)
+      const copiedPlanId = (
+        linked.find((w) => w.id === secondaryWorkoutId) ??
+        linked[0] ??
+        secondaryWorkout
+      ).plannedWorkoutId
+      if (!primaryWorkout.plannedWorkoutId && copiedPlanId) {
         await tx.workout.update({
           where: { id: primaryWorkoutId },
           data: {
-            plannedWorkoutId: secondaryWorkout.plannedWorkoutId
-          }
-        })
-
-        // Ensure the planned workout is marked as completed
-        await tx.plannedWorkout.update({
-          where: { id: secondaryWorkout.plannedWorkoutId },
-          data: {
-            completed: true,
-            completionStatus: 'COMPLETED'
+            plannedWorkoutId: copiedPlanId
           }
         })
       }
 
       // An unlink of either copy applies to both, unless the merged activity has a plan
       const autoLinkDisabledAt =
-        primaryWorkout.plannedWorkoutId || secondaryWorkout.plannedWorkoutId
+        primaryWorkout.plannedWorkoutId || copiedPlanId
           ? null
           : (primaryWorkout.autoLinkDisabledAt ?? secondaryWorkout.autoLinkDisabledAt)
 
-      // Mark secondary as duplicate
       await tx.workout.update({
         where: { id: secondaryWorkoutId },
-        data: {
-          isDuplicate: true,
-          duplicateOf: primaryWorkoutId,
-          autoLinkDisabledAt
-        }
+        data: { autoLinkDisabledAt }
       })
 
       // Merging by hand lifts an earlier separation of these activities and their copies
-      const ids = [primaryWorkout, secondaryWorkout].flatMap((w) =>
-        w.duplicateOf ? [w.id, w.duplicateOf] : [w.id]
-      )
-      const copies = await tx.workout.findMany({
-        where: {
-          userId: primaryWorkout.userId,
-          OR: [{ id: { in: ids } }, { duplicateOf: { in: ids } }]
-        },
-        select: { id: true, separatedFromIds: true }
-      })
       const copyIds = new Set(copies.map((w) => w.id))
       for (const copy of copies) {
         const separatedFromIds = copy.separatedFromIds.filter((id) => !copyIds.has(id))
@@ -156,6 +148,15 @@ export default defineEventHandler(async (event) => {
           autoLinkDisabledAt
         }
       })
+      await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)
+
+      // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
+      // is now hidden.
+      await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
+    })
+
+    await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
+      console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
 
     // Recalculate stress scores for the user after the earliest workout date in the merge

@@ -1,11 +1,14 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
+import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -524,29 +527,26 @@ export async function runGenerateAthleteProfile(
           distanceUnits: true
         }
       }),
-      workoutRepository.getForUser(userId, {
-        startDate: thirtyDaysAgo,
-        endDate: todayEnd,
-        limit: 20,
-        orderBy: { date: 'desc' },
-        includeDuplicates: false,
-        select: {
-          id: true,
-          date: true,
-          title: true,
-          type: true,
-          durationSec: true,
-          tss: true,
-          averageWatts: true,
-          aiAnalysisJson: true,
-          streams: {
-            select: {
-              hrZoneTimes: true,
-              powerZoneTimes: true
-            }
+      workoutRepository
+        .getForUser(userId, {
+          startDate: thirtyDaysAgo,
+          endDate: todayEnd,
+          limit: 20,
+          orderBy: { date: 'desc' },
+          includeDuplicates: false,
+          select: {
+            id: true,
+            date: true,
+            title: true,
+            type: true,
+            durationSec: true,
+            ...WORKOUT_LOAD_SELECT,
+            calories: true,
+            averageWatts: true,
+            aiAnalysisJson: true
           }
-        }
-      }),
+        })
+        .then((workouts) => attachZoneTimesToWorkouts(workouts)),
       wellnessRepository.getForUser(userId, {
         startDate: thirtyDaysAgo,
         endDate: todayEnd,
@@ -770,10 +770,11 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
     }
 
     // Build Daily Check-in Summary
+    const today = getUserLocalDate(timezone)
     const checkinHistory = await getCheckinHistoryContext(
       userId,
-      thirtyDaysAgo,
-      now, // Use 'now' or 'todayEnd' as end date
+      new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000),
+      today,
       timezone
     )
 
@@ -786,7 +787,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
     }
 
     // Calculate training stats
-    const totalTSS = recentWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0)
+    const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
     const avgWorkoutDuration =
       recentWorkouts.length > 0
         ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
@@ -842,7 +843,7 @@ WORKOUT INSIGHTS (from AI analysis):
 ${workoutInsights || 'No detailed workout analysis available'}
 
 RECENT TRAINING DETAILS (Last 20 sessions):
-${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits)}
 
 RECOVERY METRICS:
 ${wellnessSummary}${wellnessAnalysisSummary}
@@ -935,7 +936,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       // Verify report still exists
       const currentReport = await tx.report.findUnique({
         where: { id: reportId },
-        select: { id: true }
+        select: { id: true, createdAt: true }
       })
 
       if (!currentReport) {
@@ -957,8 +958,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       })
 
       // Update user profile scores and explanations for easy access
-      await tx.user.update({
-        where: { id: userId },
+      // Unless a profile requested after this one has finished first. `profileLastUpdated` holds
+      // when the data of the stored scores was requested.
+      await tx.user.updateMany({
+        where: {
+          id: userId,
+          OR: [
+            { profileLastUpdated: null },
+            { profileLastUpdated: { lte: currentReport.createdAt } }
+          ]
+        },
         data: {
           currentFitnessScore: profileJson.athlete_scores?.current_fitness,
           recoveryCapacityScore: profileJson.athlete_scores?.recovery_capacity,
@@ -980,7 +989,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
             ?.nutrition_compliance_explanation_json as any,
           trainingConsistencyExplanationJson: profileJson.athlete_scores
             ?.training_consistency_explanation_json as any,
-          profileLastUpdated: now
+          profileLastUpdated: currentReport.createdAt
         }
       })
     })

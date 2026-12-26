@@ -13,7 +13,7 @@
           <div
             v-for="channel in channels"
             :key="channel.id"
-            class="flex flex-col items-start rounded-xl border border-default bg-default p-4 sm:p-6"
+            class="flex flex-col items-start rounded-xl border border-default bg-default p-4 sm:p-5"
           >
             <h2 class="text-lg font-semibold text-highlighted">{{ t(`${channel.id}.title`) }}</h2>
             <p class="mt-2 mb-6 text-muted">{{ t(`${channel.id}.desc`) }}</p>
@@ -81,6 +81,7 @@
               <UTextarea
                 v-model="form.message"
                 :rows="5"
+                :maxlength="5000"
                 :placeholder="t('form.message_placeholder')"
                 size="xl"
                 class="w-full"

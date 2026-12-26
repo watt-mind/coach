@@ -51,11 +51,11 @@ describe('DashboardHydrationQuickCard', () => {
       }
     })
 
-    expect(wrapper.text()).toContain('0.0L')
-    expect(wrapper.text()).toContain('of 2.0L target')
-    expect(wrapper.text()).toContain('+250ml')
-    expect(wrapper.text()).toContain('+500ml')
-    expect(wrapper.text()).toContain('+750ml')
+    expect(wrapper.text()).toContain('0.0 L')
+    expect(wrapper.text()).toContain('of 2.0 L target')
+    expect(wrapper.text()).toContain('+250 ml')
+    expect(wrapper.text()).toContain('+500 ml')
+    expect(wrapper.text()).toContain('+750 ml')
   })
 
   it('quick-adds hydration and emits refresh after success', async () => {
@@ -94,7 +94,7 @@ describe('DashboardHydrationQuickCard', () => {
 
     const quickAddButton = wrapper
       .findAll('button')
-      .find((button) => button.text().includes('+250ml'))
+      .find((button) => button.text().includes('+250 ml'))
     await quickAddButton!.trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
@@ -106,7 +106,7 @@ describe('DashboardHydrationQuickCard', () => {
         volumeMl: 250
       }
     })
-    expect(wrapper.text()).toContain('3.1L')
+    expect(wrapper.text()).toContain('3.1 L')
     expect(wrapper.emitted('refresh')).toHaveLength(1)
   })
 
@@ -143,11 +143,11 @@ describe('DashboardHydrationQuickCard', () => {
 
     const quickAddButton = wrapper
       .findAll('button')
-      .find((button) => button.text().includes('+500ml'))
+      .find((button) => button.text().includes('+500 ml'))
     await quickAddButton!.trigger('click')
     await flushPromises()
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.text()).toContain('2.6L')
+    expect(wrapper.text()).toContain('2.6 L')
   })
 })

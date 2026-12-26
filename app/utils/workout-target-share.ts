@@ -1,3 +1,5 @@
+import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
+
 export type TargetMetric = 'power' | 'heartRate' | 'pace'
 
 export interface WorkoutTarget {
@@ -124,7 +126,9 @@ export function toThresholdShare(
       : { originalValue: scale(factor).value })
   })
 
-  const written = { w: 'W', watts: 'W', bpm: 'bpm' }[units]
+  // A heart rate without a unit that is too large for a share is in bpm.
+  const unitless = metric === 'heartRate' && !units && topOf(target) > 3
+  const written = unitless ? 'bpm' : { w: 'W', watts: 'W', bpm: 'bpm' }[units]
   if (written) {
     if (!(reference > 0)) return { ...target, ...original(written), absolute: true }
     return { ...scale(1 / reference), ramp: target.ramp, units: 'ratio', ...original(written) }
@@ -135,12 +139,14 @@ export function toThresholdShare(
   }
 
   const percent = topOf(target) > 3 ? 0.01 : 1
-  if (units === 'hr') {
+  if (metric === 'heartRate' && isMaxHeartRateUnit(units)) {
     const known = references.maxHr > 0 && references.lthr > 0
     return {
       ...scale(known ? (percent * references.maxHr) / references.lthr : percent),
       ramp: target.ramp,
       units: 'ratio',
+      // Without both heart rates this is still a share of the maximum, so no bpm follows from it.
+      approximate: !known,
       ...original('% max HR', percent * 100)
     }
   }

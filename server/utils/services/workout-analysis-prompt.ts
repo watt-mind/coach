@@ -8,6 +8,8 @@
  * drifted apart (CW-392).
  */
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
+import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
+import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { formatUserDate } from '../date'
 import {
   formatPromptWeight,
@@ -464,8 +466,14 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   // Training metrics
   if (workout.tss) data.tss = workout.tss
   if (workout.trainingLoad) data.training_load = workout.trainingLoad
+  if (!workout.tss && !workout.trainingLoad && getStressScore(workout) > 0) {
+    data.load = getStressScore(workout)
+    data.load_unit = getStressScoreUnit(workout)
+  }
   if (workout.intensity) data.intensity = workout.intensity
-  if (workout.kilojoules) data.kilojoules = workout.kilojoules
+  const energy = readWorkoutEnergy(workout)
+  if (energy.kilojoules) data.kilojoules = energy.kilojoules
+  if (energy.calories) data.calories = energy.calories
 
   // Performance metrics
   if (workout.variabilityIndex) data.variability_index = workout.variabilityIndex
@@ -1135,6 +1143,26 @@ export function formatIntervalGroupSummary(
 }
 
 /**
+ * Seconds per km over the first and second half of the distance. The split that
+ * crosses the middle is shared in proportion, so a short last split counts as short.
+ */
+function halfDistancePaces(splits: any[]): [number, number] {
+  const measured = splits.filter((split) => split.distance_m > 0)
+  const total = measured.reduce((sum, split) => sum + split.distance_m, 0)
+  const half = total / 2
+  let covered = 0
+  let firstTime = 0
+  let totalTime = 0
+  for (const split of measured) {
+    const share = Math.min(1, Math.max(0, (half - covered) / split.distance_m))
+    firstTime += split.time_s * share
+    totalTime += split.time_s
+    covered += split.distance_m
+  }
+  return [firstTime / (half / 1000), (totalTime - firstTime) / (half / 1000)]
+}
+
+/**
  * Decide whether the derived pacing verdicts over `lap_splits` -- the
  * first-half/second-half "split strategy" call and the pace-variability grade
  * band -- mean anything for this session (CW-389).
@@ -1561,8 +1589,12 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   if (workoutData.tss) prompt += `- TSS: ${formatMetric(workoutData.tss, 0)}\n`
   if (workoutData.training_load)
     prompt += `- Training Load: ${formatMetric(workoutData.training_load, 1)}\n`
+  if (workoutData.load)
+    prompt += `- ${workoutData.load_unit}: ${formatMetric(workoutData.load, 0)}\n`
   if (workoutData.kilojoules)
-    prompt += `- Kilojoules: ${formatMetric(workoutData.kilojoules, 1)} kJ\n`
+    prompt += `- Mechanical Work: ${formatMetric(workoutData.kilojoules, 1)} kJ\n`
+  if (workoutData.calories)
+    prompt += `- Calories Burned: ${formatMetric(workoutData.calories, 0)} kcal\n`
 
   if (workoutData.ctl || workoutData.atl) {
     prompt += '\n## Fitness Status\n'
@@ -1668,16 +1700,7 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
 
     // Add first/second half comparison
     if (workoutData.lap_splits.length >= 2 && splitVerdict.applicable) {
-      const halfwayIndex = Math.floor(workoutData.lap_splits.length / 2)
-      const firstHalf = workoutData.lap_splits.slice(0, halfwayIndex)
-      const secondHalf = workoutData.lap_splits.slice(halfwayIndex)
-
-      const firstHalfAvgPace =
-        firstHalf.reduce((sum: number, s: any) => sum + s.time_s / (s.distance_m / 1000), 0) /
-        firstHalf.length
-      const secondHalfAvgPace =
-        secondHalf.reduce((sum: number, s: any) => sum + s.time_s / (s.distance_m / 1000), 0) /
-        secondHalf.length
+      const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(workoutData.lap_splits)
 
       const splitDiff = secondHalfAvgPace - firstHalfAvgPace
       const splitType =
@@ -1690,7 +1713,9 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
       prompt += `\n**Split Strategy**: ${splitType}\n`
       prompt += `- First half avg: ${formatPromptPace(firstHalfAvgPace, userProfile?.distanceUnits)}\n`
       prompt += `- Second half avg: ${formatPromptPace(secondHalfAvgPace, userProfile?.distanceUnits)}\n`
-      prompt += `- Difference: ${Math.abs(splitDiff).toFixed(1)}s ${splitDiff > 0 ? 'slower' : 'faster'} in second half\n`
+      const isMiles = userProfile?.distanceUnits === 'Miles'
+      const unitDiff = Math.abs(splitDiff) * (isMiles ? 1.609344 : 1)
+      prompt += `- Difference: ${unitDiff.toFixed(1)}s${isMiles ? '/mi' : '/km'} ${splitDiff > 0 ? 'slower' : 'faster'} in second half\n`
     } else if (workoutData.lap_splits.length >= 2) {
       // Stated rather than left as a silent gap: "do not infer meaning from
       // omitted facts" is already a rule in the v2 facts contract, so a missing

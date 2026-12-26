@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const [listResult, statusCounts] = await Promise.all([
-    issuesRepository.list({ status, search }, page, limit),
+    issuesRepository.list({ status, search }, page, limit, true),
     prisma.bugReport.groupBy({
       by: ['status'],
       where: whereStats,

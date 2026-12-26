@@ -1,4 +1,6 @@
+import { createError, defineEventHandler } from 'h3'
 import { getServerSession } from '../../utils/session'
+import { prisma } from '../../utils/db'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -25,7 +27,11 @@ export default defineEventHandler(async (event) => {
     where: {
       subscriptionTier: { in: ['SUPPORTER', 'PRO'] }
     },
-    orderBy: [{ subscriptionStartedAt: 'desc' }, { id: 'desc' }],
+    orderBy: [
+      { subscriptionStartedAt: { sort: 'desc', nulls: 'last' } },
+      { createdAt: 'desc' },
+      { id: 'desc' }
+    ],
     take: 50,
     select: {
       id: true,

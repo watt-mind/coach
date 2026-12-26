@@ -125,7 +125,9 @@ async function getWorkoutAnalysisStatus(
   if (!workout) return null
 
   const status = workout.aiAnalysisStatus || 'NOT_STARTED'
-  const completed = status === 'COMPLETED' || status === 'FAILED'
+  // The workout was edited during or after the analysis: no run is left to wait for.
+  const outdated = status === 'OUTDATED'
+  const completed = status === 'COMPLETED' || status === 'FAILED' || outdated
   const failed = status === 'FAILED'
 
   return {
@@ -138,7 +140,12 @@ async function getWorkoutAnalysisStatus(
     result: {
       workout_id: workout.id,
       title: workout.title,
-      overall_score: workout.overallScore
+      overall_score: workout.overallScore,
+      ...(outdated && {
+        outdated: true,
+        message:
+          'The workout was edited, so its analysis is missing or out of date. Request a new one.'
+      })
     }
   }
 }

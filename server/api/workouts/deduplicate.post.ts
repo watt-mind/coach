@@ -54,7 +54,8 @@ export default defineEventHandler(async (event) => {
         concurrencyKey: userId,
         tags: [`user:${userId}`],
         idempotencyKey,
-        idempotencyKeyTTL: '2m'
+        // Only for double clicks: a later request may follow new imports, so it needs its own run.
+        idempotencyKeyTTL: '10s'
       }
     )
 

@@ -19,6 +19,7 @@ vi.mock('pg', () => ({
   default: {
     Pool: class {
       end = async () => {}
+      query = async () => ({ rows: [{ transaction_read_only: 'on' }] })
     }
   }
 }))
@@ -117,6 +118,23 @@ describe('subscriptions sync', () => {
 
     expect(output.join('\n')).not.toContain('Old Stripe account')
     expect(db.users[0]).toMatchObject({ subscriptionTier: 'FREE', subscriptionStatus: 'NONE' })
+  })
+
+  it('ends it next to a live subscription of another application, only with --fix', async () => {
+    const item = { price: { id: 'price_other', product: 'prod_other' } }
+    mocks.list.mockResolvedValue({
+      data: [
+        { id: 'sub_other', status: 'active', created: 2, items: { data: [item] } },
+        { id: 'sub_old', status: 'canceled', created: 1 }
+      ]
+    })
+
+    await sync(false)
+    expect(db.users[0]).toMatchObject(user)
+
+    await sync(true)
+    expect(output.join('\n')).toContain('paid for an unknown product')
+    expect(db.users[0]).toMatchObject({ subscriptionTier: 'FREE', stripeSubscriptionId: null })
   })
 
   it('does not call a customer deleted in the current account an old one', async () => {

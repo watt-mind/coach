@@ -49,7 +49,7 @@
                   showAbandonModal = false
                 }
               "
-              >{{ t('dashboard_cancel') }}</UButton
+              >{{ t('dashboard_keep_plan') }}</UButton
             >
             <UButton
               color="error"
@@ -830,8 +830,11 @@
       target: formatDuration(targetSeconds)
     })
     const load = tss
-      ? t.value('dashboard_tss_of_target', { planned: tss, target: week.tssTarget })
-      : t.value('dashboard_tss_target_only', { target: week.tssTarget })
+      ? t.value('dashboard_tss_of_target', {
+          planned: formatNumber(tss),
+          target: formatNumber(week.tssTarget)
+        })
+      : t.value('dashboard_tss_target_only', { target: formatNumber(week.tssTarget) })
     return `${volume} · ${load}`
   })
 
@@ -843,7 +846,7 @@
     const isOver = (planned: number, target: number) => target > 0 && planned > target * 1.15
     const amount = [
       isOver(seconds, targetSeconds) && formatDuration(seconds - targetSeconds),
-      isOver(tss, targetTss) && `${Math.round(tss - targetTss)} TSS`
+      isOver(tss, targetTss) && `${formatNumber(tss - targetTss)} TSS`
     ]
       .filter(Boolean)
       .join(' · ')
@@ -994,7 +997,7 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/planned/${sourceId}/move`, {
         method: 'POST',
-        body: { targetDate: targetDate }
+        body: { targetDate, targetWorkoutId: targetWorkout.id, sourceDate }
       })
       toast.add({ title: t.value('dashboard_workout_moved'), color: 'success' })
       emit('refresh')
@@ -1003,6 +1006,8 @@
       sourceWorkout.date = sourceDate
       targetWorkout.date = targetDate
       toast.add({ title: t.value('dashboard_move_failed'), color: 'error' })
+      // The workouts may have been moved elsewhere in the meantime.
+      emit('refresh')
     }
   }
 

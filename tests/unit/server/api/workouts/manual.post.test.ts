@@ -127,4 +127,27 @@ describe('POST /api/workouts/manual', () => {
 
     expect(workoutRepositoryMock.create.mock.calls[0]![0].date).toEqual(new Date(stored))
   })
+
+  it('stores the session RPE load of the entered effort and duration', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(body.date) })
+
+    await handler({ context: {}, body: { ...body, durationSec: 2700, rpe: 8 } } as any)
+
+    expect(workoutRepositoryMock.create.mock.calls[0]![0].sessionRpe).toBe(360)
+  })
+
+  it.each([
+    [0, 0],
+    ['', null]
+  ])('stores an entered load of %j as %j', async (tss, stored) => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(body.date) })
+
+    await handler({ context: {}, body: { ...body, tss } } as any)
+
+    expect(workoutRepositoryMock.create.mock.calls[0]![0].tss).toBe(stored)
+  })
 })

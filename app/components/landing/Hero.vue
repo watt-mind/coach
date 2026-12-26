@@ -116,9 +116,11 @@
             ><i />{{ t('planned') }}: {{ t('session_full') }}</span
           >
           <span
-            ><i :style="{ background: `var(--zone-${session === 'easy' ? 2 : 5})` }" />{{
-              choice || isPlanned ? t('today') : t('suggested')
-            }}: {{ suggestion }}</span
+            ><i
+              :style="{
+                background: session === 'easy' ? 'var(--effort-easy)' : 'var(--effort-max)'
+              }"
+            />{{ choice || isPlanned ? t('today') : t('suggested') }}: {{ suggestion }}</span
           >
         </div>
         <div class="bars">
@@ -287,19 +289,19 @@
     padding: 8px 18px;
     font-weight: 600;
     color: var(--ui-text-highlighted);
-    border: 1.5px solid #6f9a84;
+    border: 1.5px solid var(--ui-border-control);
     border-radius: 8px;
   }
   .actions button:hover {
     border-color: white;
   }
   .actions .main {
-    color: #06301d;
+    color: var(--ui-bg);
     background: white;
     border-color: white;
   }
   .actions .main:hover {
-    background: #dff3e8;
+    background: #e4efe8;
   }
   button:focus-visible {
     outline: 3px solid var(--ui-primary);
@@ -329,8 +331,8 @@
     margin-right: 9px;
   }
   .planned i {
-    background: color-mix(in srgb, var(--zone-5) 36%, transparent);
-    border: 2px solid var(--zone-5);
+    background: color-mix(in srgb, var(--effort-max) 36%, transparent);
+    border: 2px solid var(--effort-max);
     border-bottom: 0;
   }
   .bars {

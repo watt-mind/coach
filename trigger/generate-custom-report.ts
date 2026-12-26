@@ -1,3 +1,4 @@
+import { knownIntake } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
@@ -6,12 +7,18 @@ import {
   buildWorkoutSummary,
   buildMetricsSummary
 } from '../server/utils/gemini'
+import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { userReportsQueue } from './queues'
-import { formatDateUTC } from '../server/utils/date'
+import {
+  formatDateUTC,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  getUserTimezone
+} from '../server/utils/date'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -27,6 +34,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { getReadinessScale } from '../server/utils/readiness-scale'
 
 /**
  * Analysis schema for structured JSON output.
@@ -65,7 +73,11 @@ function buildNutritionSummary(nutritionDays: any[]): string {
   return nutritionDays
     .map((day) => {
       const date = formatDateUTC(day.date)
-      return `${date}: ${Math.round(day.calories || 0)} cal | P: ${Math.round(day.protein || 0)}g | C: ${Math.round(day.carbs || 0)}g | F: ${Math.round(day.fat || 0)}g`
+      const amount = (field: 'calories' | 'protein' | 'carbs' | 'fat') => {
+        const value = knownIntake(day, field)
+        return value === null ? 'N/A' : Math.round(value)
+      }
+      return `${date}: ${amount('calories')} cal | P: ${amount('protein')}g | C: ${amount('carbs')}g | F: ${amount('fat')}g`
     })
     .join('\n')
 }
@@ -75,7 +87,9 @@ function buildCustomPrompt(
   workouts: any[],
   nutrition: any[],
   metrics: any[],
-  user: any
+  user: any,
+  timezone: string,
+  readinessScale: string | null
 ): string {
   const dataTypeLabel =
     config.dataType === 'workouts'
@@ -122,7 +136,7 @@ ${formatAthleteIdentity(user)}
 
   if (config.dataType === 'workouts' || config.dataType === 'both') {
     prompt += `\nWORKOUTS${config.workoutTypes?.length > 0 ? ` (${config.workoutTypes.join(', ')})` : ''}:\n`
-    prompt += buildWorkoutSummary(workouts, undefined, user?.distanceUnits) + '\n'
+    prompt += buildWorkoutSummary(workouts, timezone, user?.distanceUnits) + '\n'
   }
 
   if (config.dataType === 'nutrition' || config.dataType === 'both') {
@@ -132,7 +146,7 @@ ${formatAthleteIdentity(user)}
 
   if (metrics.length > 0) {
     prompt += `\nDAILY METRICS (Recovery & Sleep):\n`
-    prompt += buildMetricsSummary(metrics) + '\n'
+    prompt += buildMetricsSummary(metrics, undefined, readinessScale) + '\n'
   }
 
   prompt += `\nANALYSIS FOCUS: ${focusAreaPrompts[config.focusArea] || focusAreaPrompts.general}
@@ -203,16 +217,23 @@ export const generateCustomReportTask = task({
         throw new AbortTaskRunError('Report not found')
       }
 
-      const startDate = report.dateRangeStart
+      // "Last N" reaches back as far as it has to; the stored range then follows the records.
+      const isCount = config.timeframeType === 'count' && Boolean(config.count)
+      let startDate = report.dateRangeStart
       const endDate = report.dateRangeEnd
 
       logger.log('Fetching data', { startDate, endDate, dataType: config.dataType })
+
+      const timezone = await getUserTimezone(userId)
 
       // Nutrition and wellness are stored per calendar day, workouts by timestamp
       const dayRange =
         config.timeframeType === 'range'
           ? { startDate: new Date(config.startDate), endDate: new Date(config.endDate) }
-          : { startDate, endDate }
+          : {
+              startDate: getUserLocalDate(timezone, startDate),
+              endDate: getUserLocalDate(timezone, endDate)
+            }
 
       // Fetch data based on config
       let workouts: any[] = []
@@ -229,38 +250,42 @@ export const generateCustomReportTask = task({
         // we should add filtering capabilities to the repository.
         // For now, I'll use getForUser and filter by type in memory if needed, assuming dataset isn't massive.
 
-        const options: any = {
-          startDate,
-          endDate,
-          orderBy: { date: 'desc' }
-        }
-
-        const maxWorkouts = config.timeframeType === 'count' ? config.count : undefined
         const filterByType = config.workoutTypes?.length > 0
-
-        if (maxWorkouts && !filterByType) {
-          options.limit = maxWorkouts
-        }
-
-        workouts = await workoutRepository.getForUser(userId, options)
-
-        if (filterByType) {
-          workouts = workouts.filter((w) => config.workoutTypes.includes(w.type))
-          if (maxWorkouts) workouts = workouts.slice(0, maxWorkouts)
-        }
+        workouts = await workoutRepository.getForUser(userId, {
+          startDate: isCount ? undefined : startDate,
+          endDate,
+          orderBy: { date: 'desc' },
+          where: filterByType ? { type: { in: config.workoutTypes } } : undefined,
+          limit: isCount ? config.count : undefined
+        })
       }
 
       if (config.dataType === 'nutrition' || config.dataType === 'both') {
         const options: any = {
           ...dayRange,
+          ...(isCount ? { startDate: undefined, limit: config.count } : {}),
           orderBy: { date: 'desc' }
         }
 
-        if (config.timeframeType === 'count' && config.count) {
-          options.limit = config.count
-        }
-
         nutrition = await nutritionRepository.getForUser(userId, options)
+      }
+
+      if (isCount) {
+        // The range is shown in the athlete's timezone, so a nutrition day starts where theirs does.
+        const oldest = [
+          ...workouts.map((workout) => new Date(workout.date).getTime()),
+          ...nutrition.map((record) =>
+            getStartOfLocalDateUTC(timezone, formatDateUTC(record.date)).getTime()
+          )
+        ].sort((a, b) => a - b)[0]
+        if (oldest !== undefined) {
+          startDate = new Date(oldest)
+          const days = [
+            ...workouts.map((workout) => getUserLocalDate(timezone, new Date(workout.date))),
+            ...nutrition.map((record) => new Date(record.date))
+          ]
+          dayRange.startDate = new Date(Math.min(...days.map((day) => day.getTime())))
+        }
       }
 
       // Always fetch metrics for recovery context
@@ -286,7 +311,16 @@ export const generateCustomReportTask = task({
       }
 
       // Build custom prompt based on config
-      const prompt = buildCustomPrompt(config, workouts, nutrition, metrics, user)
+      const correctedWorkouts = await correctWorkoutLoads(userId, workouts)
+      const prompt = buildCustomPrompt(
+        config,
+        correctedWorkouts,
+        nutrition,
+        metrics,
+        user,
+        timezone,
+        await getReadinessScale(userId)
+      )
 
       logger.log('Generating structured report with Gemini')
 
@@ -312,6 +346,7 @@ export const generateCustomReportTask = task({
           where: { id: reportId },
           data: {
             status: 'COMPLETED',
+            ...(isCount ? { dateRangeStart: startDate } : {}),
             analysisJson: analysisJson as any,
             modelVersion: 'gemini-2.0-flash-thinking-exp-1219',
             // Store scores if available

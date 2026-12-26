@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
+import { refreshFuelingAfterSymptom } from '../../../utils/services/journeyService'
 
 const bodySchema = z.object({
   timestamp: z.string().datetime(),
@@ -40,7 +41,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Forbidden' })
   }
 
-  return prisma.athleteJourneyEvent.update({
+  const updated = await prisma.athleteJourneyEvent.update({
     where: { id },
     data: {
       timestamp: new Date(body.timestamp),
@@ -50,4 +51,7 @@ export default defineEventHandler(async (event) => {
       description: body.description || null
     }
   })
+  await refreshFuelingAfterSymptom(user.id, [existing, updated])
+
+  return updated
 })

@@ -1,0 +1,140 @@
+/* Generated from shared/colors/tokens.json by `pnpm colors`. Change the colours there. */
+
+@theme static {
+  --color-green-50: #f1f8f4;
+  --color-green-100: #dcefe4;
+  --color-green-200: #bbdfcb;
+  --color-green-300: #93cdb0;
+  --color-green-400: #6cbd96;
+  --color-green-500: #45a178;
+  --color-green-600: #328860;
+  --color-green-700: #206a4a;
+  --color-green-800: #1a573d;
+  --color-green-900: #164634;
+  --color-green-950: #0d2b1f;
+  --color-data-green: #2e815d;
+  --color-data-blue: #4c84d4;
+  --color-data-amber: #e3b34c;
+  --color-data-orange: #d8703a;
+  --color-data-red: #b03b4a;
+  --color-data-purple: #7861bf;
+  --color-data-pink: #cb6b99;
+  --color-data-cyan: #2f8794;
+  --color-data-indigo: #5f69bd;
+  --color-data-gray: #77807a;
+  --color-line-amber: #a07408;
+  --color-sport-ride: #3d8f68;
+  --color-sport-run: #cb6a33;
+  --color-sport-water: #4a7dc9;
+  --color-sport-strength: #7f66c2;
+  --color-sport-outdoor: #3d8686;
+  --color-sport-mind: #b85a86;
+  --color-sport-neutral: #71717a;
+  --color-sport-ride-glyph: #2b7550;
+  --color-sport-run-glyph: #a54d1b;
+  --color-sport-water-glyph: #3665af;
+  --color-sport-strength-glyph: #7158b0;
+  --color-sport-outdoor-glyph: #2b7373;
+  --color-sport-mind-glyph: #a14472;
+  --color-sport-neutral-glyph: #535d57;
+}
+
+:root {
+  --ui-canvas: #f1f3ee;
+  --ui-bg: #ffffff;
+  --ui-bg-muted: #f5f7f3;
+  --ui-bg-elevated: #e8ece6;
+  --ui-bg-accented: #d6dcd5;
+  --ui-border-muted: #e5e9e3;
+  --ui-border: #dadfd8;
+  --ui-border-accented: #b4bdb5;
+  --ui-border-control: #828b85;
+  --ui-text-dimmed: #5f6762;
+  --ui-text-muted: #535d57;
+  --ui-text-toned: #434d47;
+  --ui-text: #333d37;
+  --ui-text-highlighted: #1f2923;
+  --ui-primary: #206a4a;
+  --ui-success: #206a4a;
+  --ui-warning: #8a4812;
+  --ui-error: #a5363d;
+  --ui-info: #33609f;
+}
+
+/* Same specificity as the dark block of Nuxt UI, which the light values would otherwise beat. */
+.dark {
+  --ui-canvas: #131715;
+  --ui-bg: #1b201e;
+  --ui-bg-muted: #212724;
+  --ui-bg-elevated: #2a312d;
+  --ui-bg-accented: #38413c;
+  --ui-border-muted: #2e3632;
+  --ui-border: #2e3632;
+  --ui-border-accented: #465049;
+  --ui-border-control: #6d7872;
+  --ui-text-dimmed: #949e98;
+  --ui-text-muted: #a9b2ac;
+  --ui-text-toned: #bfc7c2;
+  --ui-text: #d0d6d2;
+  --ui-text-highlighted: #e8ece9;
+  --ui-primary: #6cbd96;
+  --ui-success: #6cbd96;
+  --ui-warning: #dcb163;
+  --ui-error: #e79a9a;
+  --ui-info: #8eb1e5;
+  --color-data-green: #58a883;
+  --color-data-blue: #7aabee;
+  --color-data-amber: #e8c367;
+  --color-data-orange: #e68a45;
+  --color-data-red: #cf5560;
+  --color-data-purple: #9c8ae6;
+  --color-data-pink: #e089ad;
+  --color-data-cyan: #55b3c2;
+  --color-data-indigo: #8f97e6;
+  --color-data-gray: #98a29c;
+  --color-line-amber: #e8c367;
+  --color-sport-ride-glyph: #6cbd96;
+  --color-sport-run-glyph: #e69a68;
+  --color-sport-water-glyph: #85a9de;
+  --color-sport-strength-glyph: #b3a3e6;
+  --color-sport-outdoor-glyph: #6dbdb8;
+  --color-sport-mind-glyph: #dd93b8;
+  --color-sport-neutral-glyph: #a9b2ac;
+}
+
+/* The green menu and the green top of the public pages: dark surfaces in both modes. */
+html:not(.dark) .app-sidebar,
+.brand-surface {
+  --ui-bg: #1d4233;
+  --ui-bg-muted: #24493a;
+  --ui-bg-elevated: #2b5343;
+  --ui-bg-accented: #38624f;
+  --ui-border-muted: #33594a;
+  --ui-border: #33594a;
+  --ui-border-accented: #457060;
+  --ui-border-control: #7d9a8c;
+  --ui-text-dimmed: #a9c4b6;
+  --ui-text-muted: #c6dbcf;
+  --ui-text-toned: #d6e3dc;
+  --ui-text: #e3ede7;
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: #12291f;
+  --ui-primary: #6fd3a3;
+  --color-data-green: #58a883;
+  --color-data-blue: #7aabee;
+  --color-data-amber: #e8c367;
+  --color-data-orange: #e68a45;
+  --color-data-red: #cf5560;
+  --color-data-purple: #9c8ae6;
+  --color-data-pink: #e089ad;
+  --color-data-cyan: #55b3c2;
+  --color-data-indigo: #8f97e6;
+  --color-data-gray: #98a29c;
+  --color-line-amber: #e8c367;
+  color: var(--ui-text);
+}
+
+/* In dark mode the menu stands one shade away from the page. */
+.dark .app-sidebar {
+  --ui-canvas: #161c19;
+}

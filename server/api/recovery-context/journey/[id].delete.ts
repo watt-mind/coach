@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
+import { refreshFuelingAfterSymptom } from '../../../utils/services/journeyService'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
@@ -24,6 +25,7 @@ export default defineEventHandler(async (event) => {
   await prisma.athleteJourneyEvent.delete({
     where: { id }
   })
+  await refreshFuelingAfterSymptom(user.id, [existing])
 
   return { success: true }
 })
