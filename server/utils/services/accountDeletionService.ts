@@ -26,6 +26,14 @@ const REDACTED_CHAT_MESSAGE = {
   seen: Prisma.DbNull
 } satisfies Prisma.ChatMessageUncheckedUpdateManyInput
 
+const REDACTED_SUPPORT_MESSAGE = {
+  userId: null,
+  email: null,
+  name: null,
+  subject: '',
+  message: ''
+} satisfies Prisma.SupportMessageUncheckedUpdateManyInput
+
 type DeletionActorType = 'self' | 'admin'
 
 const STRIPE_IDS = {
@@ -379,6 +387,7 @@ export async function runDeleteUserAccount(payload: {
       mode: 'insensitive' as const
     }
     const deliveries = { OR: [{ userId }, { userId: null, toEmail }] }
+    const supportMessages = { OR: [{ userId }, { email: toEmail }] }
 
     // The lock keeps new usage and email rows of the user out until the account is gone.
     await prisma.$transaction([
@@ -389,6 +398,10 @@ export async function runDeleteUserAccount(payload: {
         data: { idempotencyKey: null }
       }),
       prisma.emailDelivery.updateMany({ where: deliveries, data: REDACTED_EMAIL_DELIVERY }),
+      prisma.supportMessage.updateMany({
+        where: supportMessages,
+        data: REDACTED_SUPPORT_MESSAGE
+      }),
       // Delete solo chat rooms (cascading all messages/turns), and redact this user's messages
       // in shared rooms so the other participant keeps their conversation history.
       prisma.chatRoom.deleteMany({

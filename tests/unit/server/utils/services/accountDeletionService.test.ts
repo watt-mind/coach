@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   deleteGroups: vi.fn(),
   deleteChatRooms: vi.fn(),
   redactChatMessages: vi.fn(),
+  redactSupportMessages: vi.fn(),
   redactUsage: vi.fn(),
   updateDeliveries: vi.fn(),
   transaction: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
     emailDelivery: { updateMany: mocks.updateDeliveries },
+    supportMessage: { updateMany: mocks.redactSupportMessages },
     chatRoom: { deleteMany: mocks.deleteChatRooms },
     chatMessage: { updateMany: mocks.redactChatMessages },
     athleteGroup: { deleteMany: mocks.deleteGroups },
@@ -369,19 +371,21 @@ describe('runDeleteUserAccount and AI usage', () => {
       'redact',
       'clear keys',
       'redact emails',
+      'redact support messages',
       'delete chat rooms',
       'redact chat messages',
       'lock teams',
       'delete groups',
       'delete'
     ]
-    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[6])
+    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[7])
     mocks.redactUsage.mockReturnValue(steps[1])
     mocks.updateDeliveries.mockReturnValueOnce(steps[2]).mockReturnValueOnce(steps[3])
-    mocks.deleteChatRooms.mockReturnValue(steps[4])
-    mocks.redactChatMessages.mockReturnValue(steps[5])
-    mocks.deleteGroups.mockReturnValue(steps[7])
-    mocks.deleteUser.mockReturnValue(steps[8])
+    mocks.redactSupportMessages.mockReturnValue(steps[4])
+    mocks.deleteChatRooms.mockReturnValue(steps[5])
+    mocks.redactChatMessages.mockReturnValue(steps[6])
+    mocks.deleteGroups.mockReturnValue(steps[8])
+    mocks.deleteUser.mockReturnValue(steps[9])
 
     await run()
 
@@ -432,6 +436,29 @@ describe('runDeleteUserAccount and AI usage', () => {
   it('fails the deletion when the transaction is rolled back', async () => {
     mocks.transaction.mockRejectedValue(new Error('rolled back'))
     await expect(run()).rejects.toThrow('rolled back')
+  })
+
+  it('redacts support messages matched by user id or account email', async () => {
+    const user = await mocks.findUser()
+    mocks.findUser.mockResolvedValue({ ...user, email: 'an_ath%lete@example.com' })
+
+    await run()
+
+    expect(mocks.redactSupportMessages).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        OR: [
+          { userId: 'user-1' },
+          { email: { equals: 'an\\_ath\\%lete@example.com', mode: 'insensitive' } }
+        ]
+      },
+      data: {
+        userId: null,
+        email: null,
+        name: null,
+        subject: '',
+        message: ''
+      }
+    })
   })
 })
 
