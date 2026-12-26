@@ -317,9 +317,16 @@ export const workoutTools = (
       title_search: z.string().optional().describe('Partial title match'),
       type: z.string().optional(),
       date: z.string().optional().describe('Specific date (YYYY-MM-DD)'),
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('Number of matches to skip for the next page'),
       relative_position: z.enum(['last', 'prev', 'next']).optional()
     }),
-    execute: async ({ workout_id, title_search, type, date }) => {
+    execute: async ({ workout_id, title_search, type, date, limit = 5, offset = 0 }) => {
       const where: any = {}
 
       if (workout_id) where.id = workout_id
@@ -337,32 +344,40 @@ export const workoutTools = (
         }
       }
 
-      const workouts = await workoutRepository.getForUser(userId, {
-        limit: 5,
-        orderBy: { date: 'desc' },
-        where,
-        select: {
-          id: true,
-          date: true,
-          title: true,
-          type: true,
-          tags: true,
-          durationSec: true,
-          ...WORKOUT_LOAD_SELECT,
-          calories: true
-        }
-      })
+      const [workouts, total] = await Promise.all([
+        workoutRepository.getForUser(userId, {
+          limit,
+          offset,
+          where,
+          select: {
+            id: true,
+            date: true,
+            title: true,
+            type: true,
+            tags: true,
+            durationSec: true,
+            ...WORKOUT_LOAD_SELECT,
+            calories: true
+          }
+        }),
+        workoutRepository.count(userId, { where })
+      ])
 
-      return workouts.map((w) => ({
-        id: w.id,
-        date: formatUserDate(w.date, timezone),
-        title: w.title,
-        sport: w.type,
-        tags: w.tags,
-        duration: w.durationSec,
-        ...getStressScoreFields(w),
-        calories: w.calories
-      }))
+      return {
+        count: workouts.length,
+        total,
+        has_more: offset + workouts.length < total,
+        workouts: workouts.map((w) => ({
+          id: w.id,
+          date: formatUserDate(w.date, timezone),
+          title: w.title,
+          sport: w.type,
+          tags: w.tags,
+          duration: w.durationSec,
+          ...getStressScoreFields(w),
+          calories: w.calories
+        }))
+      }
     }
   }),
 

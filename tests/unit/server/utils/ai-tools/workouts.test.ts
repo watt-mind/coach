@@ -531,6 +531,21 @@ describe('workoutTools', () => {
   })
 
   describe('search_workouts', () => {
+    it('can fetch the last page of a search', async () => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+        { id: 'last', date: new Date() }
+      ] as any)
+      vi.mocked(workoutRepository.count).mockResolvedValue(12)
+      const page = await tools.search_workouts.execute!(
+        { offset: 11, limit: 1 } as any,
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(page).toMatchObject({ total: 12, has_more: false, workouts: [{ id: 'last' }] })
+      expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ offset: 11, limit: 1 })
+      )
+    })
     it('should search across the full local day (UTC timezone) when a date is provided', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([
         {
@@ -554,7 +569,7 @@ describe('workoutTools', () => {
         userId,
         expect.objectContaining({
           limit: 5,
-          orderBy: { date: 'desc' },
+          offset: 0,
           where: expect.objectContaining({
             title: { contains: 'Blur', mode: 'insensitive' },
             date: {
@@ -564,18 +579,23 @@ describe('workoutTools', () => {
           })
         })
       )
-      expect(result).toEqual([
-        {
-          id: 'blur-ride',
-          date: expect.any(String),
-          title: 'Blur',
-          sport: 'Ride',
-          tags: ['outdoor'],
-          duration: 5400,
-          tss: 88,
-          calories: 1200
-        }
-      ])
+      expect(result).toEqual({
+        count: 1,
+        total: 12,
+        has_more: true,
+        workouts: [
+          {
+            id: 'blur-ride',
+            date: expect.any(String),
+            title: 'Blur',
+            sport: 'Ride',
+            tags: ['outdoor'],
+            duration: 5400,
+            tss: 88,
+            calories: 1200
+          }
+        ]
+      })
     })
 
     it('should use the athlete local-day boundaries (not raw UTC) when timezone is behind UTC', async () => {

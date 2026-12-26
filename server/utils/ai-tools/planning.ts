@@ -760,31 +760,43 @@ export const planningTools = (
     inputSchema: z.object({
       start_date: z.string().optional().describe('YYYY-MM-DD (defaults to today)'),
       end_date: z.string().optional().describe('YYYY-MM-DD'),
-      limit: z.number().optional().default(20)
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('Number of matches to skip for the next page')
     }),
-    execute: async ({ start_date, end_date, limit }) => {
+    execute: async ({ start_date, end_date, limit = 20, offset = 0 }) => {
       const start = start_date ? new Date(`${start_date}T00:00:00Z`) : getUserLocalDate(timezone)
       const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
 
-      const workouts = await plannedWorkoutRepository.list(userId, {
-        startDate: start,
-        endDate: end,
-        limit,
-        select: {
-          id: true,
-          date: true,
-          startTime: true,
-          title: true,
-          type: true,
-          durationSec: true,
-          tss: true,
-          description: true,
-          completionStatus: true
-        }
-      })
+      const [workouts, total] = await Promise.all([
+        plannedWorkoutRepository.list(userId, {
+          offset,
+          startDate: start,
+          endDate: end,
+          limit,
+          select: {
+            id: true,
+            date: true,
+            startTime: true,
+            title: true,
+            type: true,
+            durationSec: true,
+            tss: true,
+            description: true,
+            completionStatus: true
+          }
+        }),
+        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end } } })
+      ])
 
       return {
         count: workouts.length,
+        total,
+        has_more: offset + workouts.length < total,
         workouts: workouts.map((w) => ({
           id: w.id,
           date: formatDateUTC(w.date),
@@ -806,9 +818,16 @@ export const planningTools = (
       query: z.string().describe('Search term for title or description'),
       type: z.string().optional(),
       start_date: z.string().optional().describe('YYYY-MM-DD'),
-      end_date: z.string().optional().describe('YYYY-MM-DD')
+      end_date: z.string().optional().describe('YYYY-MM-DD'),
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('Number of matches to skip for the next page')
     }),
-    execute: async ({ query, type, start_date, end_date }) => {
+    execute: async ({ query, type, start_date, end_date, limit = 10, offset = 0 }) => {
       const start = start_date ? new Date(`${start_date}T00:00:00Z`) : undefined
       const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
 
@@ -823,23 +842,42 @@ export const planningTools = (
         where.type = { contains: type, mode: 'insensitive' }
       }
 
-      const workouts = await plannedWorkoutRepository.list(userId, {
-        startDate: start,
-        endDate: end,
-        where,
-        limit: 10
-      })
+      const [workouts, total] = await Promise.all([
+        plannedWorkoutRepository.list(userId, {
+          offset,
+          startDate: start,
+          endDate: end,
+          where,
+          limit,
+          select: {
+            id: true,
+            date: true,
+            startTime: true,
+            title: true,
+            type: true,
+            durationSec: true,
+            description: true,
+            completionStatus: true
+          }
+        }),
+        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end }, ...where } })
+      ])
 
-      return workouts.map((w) => ({
-        id: w.id,
-        date: formatDateUTC(w.date),
-        time: w.startTime,
-        title: w.title,
-        type: w.type,
-        duration: w.durationSec ? Math.round(w.durationSec / 60) + ' min' : undefined,
-        description: w.description,
-        ...completionField(w)
-      }))
+      return {
+        count: workouts.length,
+        total,
+        has_more: offset + workouts.length < total,
+        workouts: workouts.map((w) => ({
+          id: w.id,
+          date: formatDateUTC(w.date),
+          time: w.startTime,
+          title: w.title,
+          type: w.type,
+          duration: w.durationSec ? Math.round(w.durationSec / 60) + ' min' : undefined,
+          description: w.description,
+          ...completionField(w)
+        }))
+      }
     }
   }),
 

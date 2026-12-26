@@ -140,6 +140,7 @@ export const plannedWorkoutRepository = {
       startDate?: Date
       endDate?: Date
       limit?: number
+      offset?: number
       independentOnly?: boolean
       orderBy?:
         | Prisma.PlannedWorkoutOrderByWithRelationInput
@@ -171,7 +172,12 @@ export const plannedWorkoutRepository = {
 
     return prisma.plannedWorkout.findMany({
       where,
-      orderBy: options.orderBy || [{ date: 'asc' }, { startTime: 'asc' }],
+      orderBy:
+        options.orderBy ||
+        (options.offset === undefined
+          ? [{ date: 'asc' }, { startTime: 'asc' }]
+          : [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }]),
+      ...(options.offset !== undefined ? { skip: options.offset } : {}),
       take: options.limit,
       // Prisma takes one of the two
       ...((options.select ? { select: options.select } : { include: options.include }) as {

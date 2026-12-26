@@ -28,6 +28,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     integration: { findFirst: async () => null },
     plannedWorkout: {
+      count: vi.fn(async () => 12),
       findUnique: async () => null,
       findMany: vi.fn(async () => []),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -1974,6 +1975,29 @@ describe('changes from the chat (CW-1411)', () => {
     })
   })
 
+  it.each(['get_planned_workouts', 'search_planned_workouts'] as const)(
+    'pages %s and counts the same date range',
+    async (name) => {
+      vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([
+        { id: 'next', date: day('2027-01-04') }
+      ] as any)
+      const page = await tools[name].execute!(
+        { query: 'ride', start_date: '2027-01-04', limit: 1, offset: 10 } as any,
+        call
+      )
+      expect(page).toMatchObject({ total: 12, has_more: true, workouts: [{ id: 'next' }] })
+      expect(plannedWorkoutRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ offset: 10, limit: 1 })
+      )
+      expect(prisma.plannedWorkout.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          userId,
+          date: expect.objectContaining({ gte: day('2027-01-04') })
+        })
+      })
+    }
+  )
   it('names a skipped workout in the list', async () => {
     vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([
       { id: 'a', date: day('2027-01-04'), completionStatus: 'SKIPPED' },
