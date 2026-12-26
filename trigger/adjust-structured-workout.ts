@@ -16,6 +16,7 @@ import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
+import { formatCurrentPrescription } from './utils/current-prescription'
 import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
@@ -825,6 +826,8 @@ export async function runAdjustStructuredWorkout(
       targetPolicyPrimary: targetPolicy.primaryMetric
     })
 
+    const currentDurationMinutes = Math.round((workout.durationSec || 0) / 60)
+
     // Apply adjustment metadata in-memory for the AI prompt; persist with the structure write.
     if (adjustments.durationMinutes || adjustments.intensity) {
       workout.durationSec = adjustments.durationMinutes
@@ -903,14 +906,25 @@ export async function runAdjustStructuredWorkout(
       adjustments.feedback || 'Please regenerate with the new duration/intensity parameters.'
     const recentWorkoutsSummary =
       contextProfile === 'rich' ? buildConciseWorkoutSummary(recentWorkouts, timezone) : ''
+    const hasCurrentSteps = hasRenderableStructure(workout.structuredWorkout)
+    const currentPrescription = hasCurrentSteps
+      ? `CURRENT PRESCRIPTION (change only what the request needs and keep everything else exactly as written: lengths, repeats, targets and their units, cadence, loads, rests and names; this takes precedence over the sport rules):
+${formatCurrentPrescription(workout.structuredWorkout)}`
+      : ''
     const sharedAdjustHeader = `ORIGINAL WORKOUT:
 - Title: ${workout.title}
-- Duration: ${durationMinutes} minutes
+- Duration: ${currentDurationMinutes || durationMinutes} minutes${
+      currentDurationMinutes && currentDurationMinutes !== durationMinutes
+        ? `\n- Requested duration: ${durationMinutes} minutes`
+        : ''
+    }
 - Intensity: ${adjustments.intensity || 'Same as before'}
 - Description: ${workout.description || 'No specific description'}
 
 USER FEEDBACK / ADJUSTMENTS:
 "${feedback}"
+
+${currentPrescription}
 
 USER PROFILE:
 ${formatAthleteIdentity(workout.user)}
@@ -931,7 +945,7 @@ ${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n`
 
 ${sharedAdjustHeader}
 
-${buildDraftOutputRules({ preserveExistingStructure: false })}
+${buildDraftOutputRules({ preserveExistingStructure: hasCurrentSteps })}
 
 INSTRUCTIONS:
 - Respect the user's feedback; preserve the workout objective unless explicitly changed.
@@ -953,13 +967,27 @@ ${buildLegacyStructureJsonRules(workout.type)}
 ${buildLegacyStructureInstructions({
   workoutType: workout.type,
   durationMinutes,
-  mode: 'adjust'
+  mode: 'adjust',
+  preserveExistingStructure: hasCurrentSteps
 })}
 
 SPORT RULES:
 ${sportSpecificInstructions}
 
 OUTPUT JSON matching the schema.`
+
+    // A corrective retry replaces the prompt, and its answer replaces the workout.
+    const buildRetryPrompt = (params: Parameters<typeof buildCorrectiveStructureRetryPrompt>[0]) =>
+      buildCorrectiveStructureRetryPrompt({
+        ...params,
+        extraInstructions: [
+          params.extraInstructions,
+          `USER FEEDBACK / ADJUSTMENTS:\n"${feedback}"`,
+          currentPrescription
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      })
 
     let promptForAttempt = generatorMode === 'draft_json_v1' ? draftPrompt : legacyPrompt
     logStage('prompt-built', {
@@ -1044,7 +1072,7 @@ OUTPUT JSON matching the schema.`
           attempt
         })
         if (attempt === 1) {
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: aiError.message,
             previousDraft: lastAiOutputForRetry,
@@ -1098,7 +1126,7 @@ OUTPUT JSON matching the schema.`
             )
           }
 
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: strengthValidation.reason ?? 'Strength validation failed',
             previousDraft: lastAiOutputForRetry,
@@ -1116,7 +1144,7 @@ OUTPUT JSON matching the schema.`
 
       const isCyclingRide = workout.type === 'Ride' || workout.type === 'VirtualRide'
       if (!ftp && sanitizePowerWithoutFtp(structure.steps, isCyclingRide) > 0 && attempt === 1) {
-        promptForAttempt = buildCorrectiveStructureRetryPrompt({
+        promptForAttempt = buildRetryPrompt({
           workout,
           reason: 'Power targets were given in watts but the athlete FTP is unknown',
           previousDraft: lastAiOutputForRetry,
@@ -1175,7 +1203,7 @@ OUTPUT JSON matching the schema.`
         workout.type === 'Swim'
           ? 'For swim workouts, account for sendoffSeconds/restSeconds and targetSplit so total pool time matches the planned duration.'
           : undefined
-      promptForAttempt = buildCorrectiveStructureRetryPrompt({
+      promptForAttempt = buildRetryPrompt({
         workout,
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
@@ -1482,6 +1510,14 @@ OUTPUT JSON matching the schema.`
       throw new Error('Adjusted workout contains unresolved target units')
     }
     if (entityType === 'PlannedWorkout') {
+      // Read again: the load may have been set while the model was working
+      const current = await prisma.plannedWorkout.findUnique({
+        where: { id: plannedWorkoutId! }
+      })
+      const handSetLoad =
+        current && hasRenderableStructure(current.structuredWorkout)
+          ? await findHandSetLoad({ ...current, type: current.type || '' }, [workout.userId])
+          : null
       const write = await writeCanonicalPlannedWorkoutStructure({
         plannedWorkoutId: plannedWorkoutId!,
         source: 'AI_GENERATION',
@@ -1496,6 +1532,7 @@ OUTPUT JSON matching the schema.`
           ...(adjustments.intensity
             ? { workIntensity: getIntensityScore(adjustments.intensity) }
             : {}),
+          ...(handSetLoad !== null ? { tss: handSetLoad } : {}),
           lastGenerationSettingsSnapshot: settingsSnapshot,
           lastGenerationContext: generationContext,
           ...(!(workout as any).createdFromSettingsSnapshot

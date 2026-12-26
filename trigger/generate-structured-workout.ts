@@ -39,6 +39,7 @@ import {
   validateStructuredWorkoutLimits
 } from '../shared/structured-workout-contract'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
+import { formatCurrentPrescription } from './utils/current-prescription'
 import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
@@ -709,57 +710,6 @@ function validateStructuredCoverage(params: {
   return { valid: true, reason: null }
 }
 
-function summarizeStructuredWorkoutForPrompt(structuredWorkout: any): string {
-  if (!structuredWorkout || typeof structuredWorkout !== 'object') return 'None.'
-
-  const lines: string[] = []
-  if (typeof structuredWorkout.description === 'string' && structuredWorkout.description.trim()) {
-    lines.push(`Overall description: ${structuredWorkout.description.trim()}`)
-  }
-
-  const summarizeStep = (step: any, depth = 0): string[] => {
-    if (!step || typeof step !== 'object') return []
-
-    const indent = '  '.repeat(depth)
-    const bits: string[] = []
-    const reps = plannedStepReps(step)
-    const type = step.type || 'Step'
-    const name = step.name ? ` - ${step.name}` : ''
-    bits.push(`${indent}- ${type}${name}`)
-
-    const attrs: string[] = []
-    if (Number(step.durationSeconds) > 0) attrs.push(`${Math.round(Number(step.durationSeconds))}s`)
-    if (Number(step.distance) > 0) attrs.push(`${Math.round(Number(step.distance))}m`)
-    if (reps > 1) attrs.push(`reps x${reps}`)
-    if (step.intent) attrs.push(`intent=${step.intent}`)
-    if (attrs.length > 0) bits[0] += ` (${attrs.join(', ')})`
-
-    if (Array.isArray(step.steps) && step.steps.length > 0) {
-      for (const child of step.steps) bits.push(...summarizeStep(child, depth + 1))
-    }
-
-    return bits
-  }
-
-  if (Array.isArray(structuredWorkout.steps) && structuredWorkout.steps.length > 0) {
-    lines.push('Current step outline:')
-    for (const step of structuredWorkout.steps) lines.push(...summarizeStep(step))
-  }
-
-  if (Array.isArray(structuredWorkout.exercises) && structuredWorkout.exercises.length > 0) {
-    lines.push('Current exercises:')
-    for (const exercise of structuredWorkout.exercises.slice(0, 12)) {
-      const attrs: string[] = []
-      if (Number(exercise.sets) > 0) attrs.push(`${exercise.sets} sets`)
-      if (exercise.reps) attrs.push(`${exercise.reps} reps`)
-      if (exercise.rest) attrs.push(`rest ${exercise.rest}`)
-      lines.push(`- ${exercise.name || 'Exercise'}${attrs.length ? ` (${attrs.join(', ')})` : ''}`)
-    }
-  }
-
-  return lines.join('\n') || 'None.'
-}
-
 type GenerateStructuredWorkoutPayload = {
   plannedWorkoutId?: string
   workoutTemplateId?: string
@@ -1031,7 +981,7 @@ export async function runGenerateStructuredWorkout(
     const warmupTime = sportSettings?.warmupTime ?? 10
     const cooldownTime = sportSettings?.cooldownTime ?? 10
     const existingStructureSummary = preserveExistingStructure
-      ? summarizeStructuredWorkoutForPrompt(workout.structuredWorkout)
+      ? formatCurrentPrescription(workout.structuredWorkout)
       : ''
     const zoneDefinitions = buildCompactZoneDefinitions({
       workoutType: workout.type || '',
