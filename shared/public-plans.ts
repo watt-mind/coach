@@ -157,7 +157,8 @@ export function buildTrainingPlansBrowsePath(filters: {
   const sportSegment = getPublicSportSegment(filters.sport)
   const subtypeSegment = filters.subtype ? getPublicSubtypeSegment(filters.subtype) : null
 
-  if (sportSegment && subtypeSegment) return `/training-plans/${sportSegment}/${subtypeSegment}`
+  if (sportSegment && subtypeSegment && getPublicSubtypeLabel(filters.sport, subtypeSegment))
+    return `/training-plans/${sportSegment}/${subtypeSegment}`
   if (sportSegment) return `/training-plans/${sportSegment}`
   return '/training-plans'
 }

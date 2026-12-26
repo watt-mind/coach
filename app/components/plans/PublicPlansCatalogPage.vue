@@ -318,17 +318,6 @@
     { immediate: true }
   )
 
-  watch(
-    () => filters.sport,
-    (newSport) => {
-      if (!newSport) return
-      const nextSubtypeOptions = getSportSubtypeOptions(newSport)
-      if (filters.subtype && !nextSubtypeOptions.includes(filters.subtype)) {
-        filters.subtype = undefined
-      }
-    }
-  )
-
   const subtypeOptions = computed(() => {
     if (!filters.sport) return []
     return getSportSubtypeOptions(filters.sport)
@@ -458,7 +447,10 @@
 
   function handleSportChange(value?: string) {
     filters.sport = (value as PlanSport) || undefined
-    if (!filters.sport) {
+    if (
+      !filters.sport ||
+      (filters.subtype && !getSportSubtypeOptions(filters.sport).includes(filters.subtype))
+    ) {
       filters.subtype = undefined
     }
 
