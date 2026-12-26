@@ -24,7 +24,8 @@ vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.
 
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
-    integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() }
+    integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    garminSentWorkout: { upsert: vi.fn() }
   }
 }))
 
@@ -39,7 +40,7 @@ vi.mock('../../../../../../server/utils/garmin-push', () => ({
 }))
 
 vi.mock('../../../../../../server/utils/repositories/plannedWorkoutPublishRepository', () => ({
-  plannedWorkoutPublishRepository: { getByProvider: vi.fn(), upsert: vi.fn() }
+  plannedWorkoutPublishRepository: { getByProvider: vi.fn(), upsert: vi.fn(async () => ({})) }
 }))
 
 vi.mock('../../../../../../server/utils/canonical-workout-serializer', () => ({
@@ -84,9 +85,19 @@ async function publish(destination: 'training' | 'course') {
 }
 
 describe.each([
-  { destination: 'training' as const, permission: 'WORKOUT_IMPORT', create: createGarminWorkout },
-  { destination: 'course' as const, permission: 'COURSE_IMPORT', create: createGarminCourse }
-])('publishing to Garmin $destination', ({ destination, permission, create }) => {
+  {
+    destination: 'training' as const,
+    permission: 'WORKOUT_IMPORT',
+    refusal: 'does not let Coach Watts add workouts',
+    create: createGarminWorkout
+  },
+  {
+    destination: 'course' as const,
+    permission: 'COURSE_IMPORT',
+    refusal: 'COURSE_IMPORT permission is required',
+    create: createGarminCourse
+  }
+])('publishing to Garmin $destination', ({ destination, permission, refusal, create }) => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchMock.mockReset()
@@ -127,10 +138,21 @@ describe.each([
 
     await expect(publish(destination)).rejects.toMatchObject({
       statusCode: 400,
-      message: expect.stringContaining(`${permission} permission is required`)
+      message: expect.stringContaining(refusal)
     })
     // No write at all, so errorMessage keeps what the permissions webhook stored.
     expect(prisma.integration.update).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the app may write but the athlete does not allow it', async () => {
+    storedScope('PARTNER_WRITE')
+    garminAnswers(['HEALTH_EXPORT'])
+
+    await expect(publish(destination)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining(refusal)
+    })
     expect(create).not.toHaveBeenCalled()
   })
 

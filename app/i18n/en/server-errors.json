@@ -120,7 +120,7 @@
   "integration_not_connected": "{provider} integration not found. Please connect your account first.",
   "sync_in_progress": "A sync operation is already in progress",
   "garmin_cooldown": "Garmin syncs automatically via Push — ad-hoc sync is for recovery only. Please wait {minutes} more minute(s) before syncing manually again.",
-  "garmin_workout_permission": "Garmin WORKOUT_IMPORT permission is required. Reconnect Garmin and grant permission.",
+  "garmin_workout_permission": "Garmin does not let Coach Watts add workouts to your account yet. Allow it in Garmin Connect, or connect Garmin again under Settings, Apps.",
   "garmin_course_permission": "Garmin COURSE_IMPORT permission is required. Reconnect Garmin and grant permission.",
   "nutrition_changed_refresh": "This nutrition entry was updated elsewhere. Please refresh and try again.",
   "nutrition_changed": "This nutrition entry was updated elsewhere. Please retry.",

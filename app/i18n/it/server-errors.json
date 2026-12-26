@@ -120,7 +120,7 @@
   "integration_not_connected": "Integrazione {provider} non trovata. Collega prima il tuo account.",
   "sync_in_progress": "È già in corso una sincronizzazione.",
   "garmin_cooldown": "Garmin si sincronizza automaticamente; la sincronizzazione manuale serve solo per il recupero. Attendi ancora {minutes} min.",
-  "garmin_workout_permission": "Serve il permesso Garmin WORKOUT_IMPORT. Ricollega Garmin e concedilo.",
+  "garmin_workout_permission": "Garmin non permette ancora a Coach Watts di aggiungere allenamenti al tuo account. Consentilo in Garmin Connect o ricollega Garmin in Impostazioni, App.",
   "garmin_course_permission": "Serve il permesso Garmin COURSE_IMPORT. Ricollega Garmin e concedilo.",
   "nutrition_changed_refresh": "Questa voce nutrizionale è stata modificata altrove. Aggiorna e riprova.",
   "nutrition_changed": "Questa voce nutrizionale è stata modificata altrove. Aggiorna e riprova.",

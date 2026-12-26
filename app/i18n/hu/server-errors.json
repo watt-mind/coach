@@ -120,7 +120,7 @@
   "integration_not_connected": "A(z) {provider} nincs csatlakoztatva. Előbb csatlakoztasd a fiókodat.",
   "sync_in_progress": "Már folyamatban van egy szinkronizálás.",
   "garmin_cooldown": "A Garmin automatikusan szinkronizál; a kézi szinkronizálás csak pótlásra való. Várj még {minutes} percet.",
-  "garmin_workout_permission": "A Garmin WORKOUT_IMPORT engedély szükséges. Csatlakoztasd újra a Garmint, és add meg az engedélyt.",
+  "garmin_workout_permission": "A Garmin még nem engedi, hogy a Coach Watts edzést adjon a fiókodhoz. Engedélyezd a Garmin Connectben, vagy csatlakoztasd újra a Garmint a Beállítások, Alkalmazások oldalon.",
   "garmin_course_permission": "A Garmin COURSE_IMPORT engedély szükséges. Csatlakoztasd újra a Garmint, és add meg az engedélyt.",
   "nutrition_changed_refresh": "Ezt a táplálkozási bejegyzést máshol módosították. Frissíts, majd próbáld újra.",
   "nutrition_changed": "Ezt a táplálkozási bejegyzést máshol módosították. Frissíts, majd próbáld újra.",

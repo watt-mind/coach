@@ -14,11 +14,11 @@ Athlete-facing docs (`content/documentation/.../garmin.md`) cover ingest only. T
 
 ## Endpoints we use
 
-| Action                   | URL                                                                                             |
-| ------------------------ | ----------------------------------------------------------------------------------------------- |
-| Create                   | `POST https://apis.garmin.com/training-api/workout/v2` (fallback: `…/workoutportal/workout/v2`) |
-| Get / Update / Delete    | `…/training-api/workout/v2/{workoutId}`                                                         |
-| Schedule create / update | `…/training-api/schedule` and `…/schedule/{scheduleId}`                                         |
+| Action                            | URL                                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Create                            | `POST https://apis.garmin.com/training-api/workout/v2` (fallback: `…/workoutportal/workout/v2`) |
+| Get / Update / Delete             | `…/training-api/workout/v2/{workoutId}`                                                         |
+| Schedule create / update / delete | `…/training-api/schedule` and `…/schedule/{scheduleId}`                                         |
 
 **Note:** Older OpenAPI only documents V1 create (`POST …/workout` with top-level `steps`). V2 create with `segments` works live and matches the V2 PDF.
 
@@ -46,13 +46,17 @@ Athlete-facing docs (`content/documentation/.../garmin.md`) cover ingest only. T
 
 - [ ] Relative power/HR converted with athlete FTP / LTHR (or defaults) before send.
 - [ ] Distance steps use `durationType: DISTANCE` + `durationValueType: METER`.
-- [ ] Cadence secondary: prefer **low/high range**, not scalar `secondaryTargetValue` (Garmin often drops the scalar).
+- [ ] Every target goes out as **low and high**. `targetValue` is the number of a zone at Garmin (1-5 for heart rate, 1-7 for power), so a single value becomes a range: power ±10 W, heart rate and pace ±2%, cadence ±5.
 
 ## Permission / identity checks before publish
 
 - [ ] Integration exists; token refreshed via `ensureValidToken` / `refreshGarminToken`.
-- [ ] Scope includes `WORKOUT_IMPORT` (merge live `GET …/wellness-api/rest/user/permissions` if DB scope is stale).
+- [ ] Scope includes `WORKOUT_IMPORT`; `PARTNER_WRITE` alone is what the app may do, not what the athlete allows (merge live `GET …/wellness-api/rest/user/permissions` if DB scope is stale).
 - [ ] Persist Garmin `workoutId` + `scheduleId` on `PlannedWorkoutPublishTarget` (`garmin_training`).
+
+## Changes after sending
+
+`GarminSentWorkout` records what the athlete has at Garmin. Every 15 minutes `sync-garmin-workouts-cron` compares it with the planned workout and updates, moves or deletes it there. The row has no foreign key to the planned workout, because it has to outlive a deleted one. Past and completed workouts are left alone.
 
 ## Verification (prefer device over Connect web)
 
@@ -73,6 +77,7 @@ Connect web (`gc-api/workout-service`) and Partner Training API use **different 
 | Concern                | Location                                                  |
 | ---------------------- | --------------------------------------------------------- |
 | Payload builder        | `server/utils/garmin-push.ts`                             |
+| Send, update, remove   | `server/utils/garmin-training-publish.ts`                 |
 | Canonical → Garmin     | `server/utils/canonical-workout-serializer.ts`            |
 | HTTP publish           | `server/api/workouts/planned/[id]/publish-garmin.post.ts` |
 | Support matrix         | `shared/workout-support-matrix.ts`                        |

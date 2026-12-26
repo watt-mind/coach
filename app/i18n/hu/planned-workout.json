@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "Nem sikerült közzétenni az edzést az Intervals.icu-n",
   "detail_toast_published_rouvy": "Az edzést közzétettük a ROUVY-n.",
   "detail_toast_publish_rouvy_failed": "Nem sikerült közzétenni az edzést a ROUVY-n",
-  "detail_toast_published_garmin": "Az edzést közzétettük a Garmin Training API-n keresztül.",
+  "detail_toast_published_garmin": "Elküldtük a Garminnak. Az órád a következő szinkronizáláskor kapja meg, a későbbi módosítások maguktól követik.",
   "detail_toast_published_course": "Az edzés útvonalát közzétettük a Garmin Courses API-n keresztül.",
   "detail_toast_publish_garmin_failed": "Nem sikerült közzétenni az edzést a Garminnál",
   "detail_toast_ejected": "Edzés leválasztva",

@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "Не удалось опубликовать тренировку в Intervals.icu",
   "detail_toast_published_rouvy": "Тренировка опубликована в ROUVY.",
   "detail_toast_publish_rouvy_failed": "Не удалось опубликовать тренировку в ROUVY",
-  "detail_toast_published_garmin": "Тренировка опубликована через Garmin Training API.",
+  "detail_toast_published_garmin": "Отправлено в Garmin. Часы получат тренировку при следующей синхронизации, а дальнейшие изменения отправятся сами.",
   "detail_toast_published_course": "Маршрут опубликован через Garmin Courses API.",
   "detail_toast_publish_garmin_failed": "Не удалось опубликовать тренировку в Garmin",
   "detail_toast_ejected": "Тренировка отсоединена",
