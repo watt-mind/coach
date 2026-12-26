@@ -107,6 +107,7 @@
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
+    withEventDays,
     type WellnessOverlayEvent
   } from '~/utils/wellness-events'
   import {
@@ -152,7 +153,12 @@
   const pmcData = ref<any>(null)
   const rawWellnessEvents = ref<RecoveryContextItem[]>([])
   const withLabels = useRecoveryContextLabels()
-  const wellnessEvents = computed<WellnessOverlayEvent[]>(() => withLabels(rawWellnessEvents.value))
+  const { timezone } = useFormat()
+  const wellnessEvents = computed<WellnessOverlayEvent[]>(() =>
+    withEventDays(withLabels(rawWellnessEvents.value), (item) =>
+      recoveryItemDay(item, timezone.value)
+    )
+  )
   const trainingLoadDisplayMode = computed(
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )

@@ -271,7 +271,8 @@
 
   const toast = useToast()
   const { t } = useTranslate('dashboard')
-  const { getUserLocalDate, timezone } = useFormat()
+  const { formatDateUTC, formatUserDate, getUserDateFromLocal, getUserLocalDate, timezone } =
+    useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const saving = ref(false)
   const deleting = ref(false)
@@ -454,20 +455,33 @@
     userNotes: ''
   })
 
+  // The time field shows and takes the athlete's wall clock
   function toLocalDateTimeValue(value?: string | Date | null): string {
-    if (!value) {
-      const now = new Date()
-      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-      return local.toISOString().slice(0, 16)
-    }
-    const date = typeof value === 'string' ? new Date(value) : value
-    if (isNaN(date.getTime())) {
-      const now = new Date()
-      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-      return local.toISOString().slice(0, 16)
-    }
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    return local.toISOString().slice(0, 16)
+    const date = value ? new Date(value) : new Date()
+    return formatUserDate(
+      isNaN(date.getTime()) ? new Date() : date,
+      timezone.value,
+      "yyyy-MM-dd'T'HH:mm"
+    )
+  }
+
+  function fromLocalDateTimeValue(value: string): Date {
+    const [day, time] = value.split('T')
+    return getUserDateFromLocal(day!, time)
+  }
+
+  // A wall clock time can stand for two instants, so an untouched field keeps the one it had
+  let openedTime = { value: '', instant: '' }
+
+  function timestampToSave() {
+    return journeyForm.timestamp === openedTime.value
+      ? openedTime.instant
+      : fromLocalDateTimeValue(journeyForm.timestamp).toISOString()
+  }
+
+  function setTimestamp(value: string | Date) {
+    journeyForm.timestamp = toLocalDateTimeValue(value)
+    openedTime = { value: journeyForm.timestamp, instant: new Date(value).toISOString() }
   }
 
   function initForm() {
@@ -475,7 +489,7 @@
       journeyForm.category = 'FATIGUE'
       journeyForm.eventType = 'SYMPTOM'
       journeyForm.severity = 6
-      journeyForm.timestamp = toLocalDateTimeValue(props.createDate || new Date())
+      setTimestamp(props.createDate || new Date())
       journeyForm.description = ''
       selectedTimePreset.value = props.createDate ? 'custom' : 'now'
     } else if (props.item?.kind === 'journey_event') {
@@ -483,7 +497,7 @@
       journeyForm.eventType = (String(props.item.metadata?.eventType || 'SYMPTOM') ||
         'SYMPTOM') as JourneyEventType
       journeyForm.severity = props.item.severity || 5
-      journeyForm.timestamp = toLocalDateTimeValue(props.item.startAt)
+      setTimestamp(props.item.startAt)
       journeyForm.description = props.item.description || ''
       selectedTimePreset.value = 'custom'
     } else if (props.item?.kind === 'daily_checkin') {
@@ -513,12 +527,6 @@
     return 'severe'
   })
 
-  function setLocalDateTime(baseDate: Date, hour: number, minute: number) {
-    const date = new Date(baseDate)
-    date.setHours(hour, minute, 0, 0)
-    return date
-  }
-
   function findJourneyOption() {
     const exactMatch = journeyEventOptions.value.find(
       (option) =>
@@ -546,16 +554,14 @@
 
     if (presetId === 'custom') return
 
-    const localToday = getUserLocalDate()
-    const now = new Date()
-    let nextDate = now
+    const day = getUserLocalDate()
+    let nextDate = new Date()
 
     if (presetId === 'earlier-today') {
-      nextDate = setLocalDateTime(localToday, 8, 0)
+      nextDate = getUserDateFromLocal(formatDateUTC(day, 'yyyy-MM-dd'), '08:00')
     } else if (presetId === 'yesterday') {
-      const yesterday = new Date(localToday)
-      yesterday.setUTCDate(yesterday.getUTCDate() - 1)
-      nextDate = setLocalDateTime(yesterday, 9, 0)
+      day.setUTCDate(day.getUTCDate() - 1)
+      nextDate = getUserDateFromLocal(formatDateUTC(day, 'yyyy-MM-dd'), '09:00')
     }
 
     journeyForm.timestamp = toLocalDateTimeValue(nextDate)
@@ -581,7 +587,7 @@
         await $fetch<any, string & {}>('/api/recovery-context/journey', {
           method: 'POST',
           body: {
-            timestamp: new Date(journeyForm.timestamp).toISOString(),
+            timestamp: timestampToSave(),
             eventType: journeyForm.eventType,
             category: journeyForm.category,
             severity: Number(journeyForm.severity),
@@ -594,7 +600,7 @@
           {
             method: 'PATCH',
             body: {
-              timestamp: new Date(journeyForm.timestamp).toISOString(),
+              timestamp: timestampToSave(),
               eventType: journeyForm.eventType,
               category: journeyForm.category,
               severity: Number(journeyForm.severity),
