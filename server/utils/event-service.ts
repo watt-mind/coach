@@ -8,7 +8,7 @@ import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { NOT_COMPLETED } from './plan-logic'
 import { updateWorkoutOfRace } from './planned-workout-service'
 import { eventRepository } from './repositories/eventRepository'
-import { lockUser } from './user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 type EventInput = Omit<Prisma.EventUncheckedCreateInput, 'id' | 'userId' | 'goals'> & {
   date: Date
@@ -97,14 +97,16 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
   }
   let created: Event
   try {
-    created = await prisma.$transaction((tx) =>
-      keepGoalDeadlines(
-        userId,
-        null,
-        () => eventRepository.create(userId, data, tx),
-        tx,
-        input.goalIds
-      )
+    created = await prisma.$transaction(
+      (tx) =>
+        keepGoalDeadlines(
+          userId,
+          null,
+          () => eventRepository.create(userId, data, tx),
+          tx,
+          input.goalIds
+        ),
+      USER_LOCK_TRANSACTION
     )
   } catch (error: any) {
     // The same request arrived twice at once.
@@ -152,7 +154,7 @@ export async function updateEventForUser(
       updated,
       changedDays: before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
     }
-  })
+  }, USER_LOCK_TRANSACTION)
   await calendarChanged(
     userId,
     changedDays,
@@ -183,6 +185,6 @@ export async function deleteEventForUser(userId: string, event: Event) {
     const workouts = await tx.plannedWorkout.findMany({ where, select: { date: true } })
     await tx.plannedWorkout.deleteMany({ where })
     return workouts.map(({ date }) => date)
-  })
+  }, USER_LOCK_TRANSACTION)
   await calendarChanged(userId, removedDays, [event.date])
 }

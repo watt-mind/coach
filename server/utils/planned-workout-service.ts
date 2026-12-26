@@ -57,7 +57,7 @@ import {
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 import { isHandSetLoad } from './template-load'
 import { workoutValueError } from './workout-values'
-import { lockUser } from './user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -298,6 +298,7 @@ export async function schedulePreparedPlannedWorkouts(
 
   const { deletedCount, removedDates, queued } = await prisma.$transaction(
     async (tx) => {
+      await lockUser(tx, userId)
       let deletedCount = 0
       let removedDates: Date[] = []
       let queued = published.length
@@ -613,8 +614,8 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
 
 /**
  * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
- * their Intervals.icu events. Completed ones, races and those of the athlete stay: deleting the weeks
- * only detaches them. Returns the number of queued removals, to pass to
+ * their Intervals.icu events. Completed ones, races on the calendar and those of the athlete stay:
+ * deleting the weeks only detaches them. Returns the number of queued removals, to pass to
  * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
  * deleted.
  */
@@ -627,13 +628,15 @@ export async function removeGeneratedPlannedWorkouts(
   if (weekIds.length === 0) return 0
 
   const { isNoRace } = await loadRaceFilters(tx, userId)
+  // The race of a template is on no calendar. Without its week it would appear there, in 1970.
+  const isOfTemplate = { trainingWeek: { block: { plan: { isTemplate: true } } } }
   const where = {
     userId,
     trainingWeekId: { in: weekIds },
     managedBy: { not: 'USER' },
     ...(from ? { date: { gte: from } } : {}),
     ...NOT_COMPLETED,
-    ...isNoRace
+    AND: [{ OR: [isNoRace, isOfTemplate] }]
   } satisfies Prisma.PlannedWorkoutWhereInput
   return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
@@ -1234,7 +1237,7 @@ export async function movePlannedWorkoutForUser(
         ? await markMovedPlannedWorkouts(tx, userId, { id: { in: ids } })
         : []
     }
-  })
+  }, USER_LOCK_TRANSACTION)
 
   if (sourceDate.getTime() !== targetDate.getTime()) {
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)

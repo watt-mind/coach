@@ -1,5 +1,6 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { getActingCoachId } from '../../utils/library-access'
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
 import {
@@ -58,6 +59,7 @@ export default defineEventHandler(async (event) => {
   const removedDates = await findPlannedWorkoutDates(where)
 
   const queuedRemovals = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     const weeks = await tx.trainingWeek.findMany({
       where: { block: { trainingPlanId: id } },
       select: { id: true }
@@ -69,7 +71,7 @@ export default defineEventHandler(async (event) => {
     )
     await tx.trainingPlan.delete({ where: { id, userId } })
     return queued
-  })
+  }, USER_LOCK_TRANSACTION)
   await processQueuedRemovals(queuedRemovals)
 
   await refreshStoredFuelingPlans(userId, removedDates, 'PlanDelete')

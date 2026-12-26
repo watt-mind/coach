@@ -35,7 +35,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository, isUnpublishedEvent } from '../repositories/eventRepository'
 import { keepGoalDeadlines } from '../goal-deadlines'
-import { lockUser } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
@@ -910,8 +910,9 @@ async function deleteImportedEvents(
     ...which,
     OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
   } satisfies Prisma.EventWhereInput
-  await prisma.$transaction((tx) =>
-    keepGoalDeadlines(userId, where, () => tx.event.deleteMany({ where }), tx)
+  await prisma.$transaction(
+    (tx) => keepGoalDeadlines(userId, where, () => tx.event.deleteMany({ where }), tx),
+    USER_LOCK_TRANSACTION
   )
 }
 
@@ -941,7 +942,7 @@ async function importRace(
       where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
       select: { updatedAt: true }
     })
-  })
+  }, USER_LOCK_TRANSACTION)
   if (saved) versions.set(externalId, saved.updatedAt.getTime())
 }
 

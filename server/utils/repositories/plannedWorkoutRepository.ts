@@ -1,7 +1,7 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
-import { lockUser } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 
 export const plannedWorkoutRepository = {
   /**
@@ -111,7 +111,7 @@ export const plannedWorkoutRepository = {
           })
           if (current) await beforeUpdate(current, tx)
           return await tx.plannedWorkout.update(args)
-        })
+        }, USER_LOCK_TRANSACTION)
       : await prisma.plannedWorkout.update(args)
 
     await publishActivityEvent(userId, {

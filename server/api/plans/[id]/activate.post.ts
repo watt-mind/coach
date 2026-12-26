@@ -551,12 +551,16 @@ export default defineEventHandler(async (event) => {
       },
       { maxWait: 10_000, timeout: 60_000 }
     )
-    await processQueuedRemovals(
-      await prisma.$transaction((tx) => cleanupArchivedPlans(archivedIds, tx), {
-        maxWait: 10_000,
-        timeout: 60_000
-      })
-    )
+    if (archivedIds.length > 0) {
+      const queued = await prisma.$transaction(
+        async (tx) => {
+          await lockUserPlans(tx)
+          return cleanupArchivedPlans(archivedIds, tx)
+        },
+        { maxWait: 10_000, timeout: 60_000 }
+      )
+      await processQueuedRemovals(queued)
+    }
     await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)

@@ -14,7 +14,7 @@ import {
 import { calendarNoteRepository } from '../../../utils/repositories/calendarNoteRepository'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
-import { lockUser } from '../../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -266,7 +266,8 @@ export default defineEventHandler(async (event) => {
         const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
         const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
         return [workouts, events, notes, queued] as const
-      }
+      },
+      USER_LOCK_TRANSACTION
     )
     await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 

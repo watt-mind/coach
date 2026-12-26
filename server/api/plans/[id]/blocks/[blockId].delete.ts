@@ -14,7 +14,7 @@ import {
   removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
-import { lockUser } from '../../../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
@@ -88,7 +88,7 @@ export default defineEventHandler(async (event) => {
     await relinkPlanWorkouts(tx, planId!, linkedIds)
 
     return { success: true }
-  })
+  }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()
 

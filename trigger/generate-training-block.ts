@@ -47,6 +47,7 @@ import {
   processSyncQueueItem
 } from '../server/utils/intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
+import { lockUser } from '../server/utils/user-lock'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { findRaceIds, RACE_CATEGORIES } from '../server/utils/planned-sessions'
@@ -167,6 +168,7 @@ export async function runGenerateTrainingBlock(
   const userLocalToday = getUserLocalDate(timezone)
 
   // 1. Fetch Context
+  const readAt = new Date()
   const block = await prisma.trainingBlock.findUnique({
     where: { id: blockId },
     include: {
@@ -800,6 +802,7 @@ Return valid JSON matching the schema provided.`
     const changedDates: Date[] = []
     const isSaved = await prisma.$transaction(
       async (tx) => {
+        await lockUser(tx, userId)
         // Verify block still exists (it might have been deleted while Gemini was thinking)
         const currentBlock = await tx.trainingBlock.findUnique({
           where: { id: blockId },
@@ -881,8 +884,8 @@ Return valid JSON matching the schema provided.`
         if (weekIds.length > 0) {
           // What the athlete completes or takes over from here on waits for this save, so the
           // events queued for removal are those of the workouts that are deleted.
-          await tx.$queryRaw`
-            SELECT "id" FROM "PlannedWorkout"
+          const lockedWorkouts = await tx.$queryRaw<Array<{ id: string; createdAt: Date }>>`
+            SELECT "id", "createdAt" FROM "PlannedWorkout"
             WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
             ORDER BY "id" FOR UPDATE`
 
@@ -892,10 +895,15 @@ Return valid JSON matching the schema provided.`
               (week.workouts ?? []).map((w) => [w.id, w.date.getTime()] as const)
             )
           )
+          // One that was there before and is new to these weeks was moved into them.
+          const movedInIds = lockedWorkouts
+            .filter((w) => !seenDates.has(w.id) && w.createdAt < readAt)
+            .map((w) => w.id)
+          const existingIds = [...seenDates.keys(), ...movedInIds]
           const seenWorkouts =
-            seenDates.size > 0
+            existingIds.length > 0
               ? await tx.plannedWorkout.findMany({
-                  where: { id: { in: [...seenDates.keys()] }, userId, managedBy: { not: 'USER' } },
+                  where: { id: { in: existingIds }, userId, managedBy: { not: 'USER' } },
                   select: { id: true, date: true, externalId: true, category: true }
                 })
               : []

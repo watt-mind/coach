@@ -570,6 +570,32 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
   })
 
+  it('keeps a session that was moved in from another block during the generation', async () => {
+    replacedRows = ['moved-in', 'other-run'].map((id, index) =>
+      oldWorkout(id, `10${index}`, { date: new Date(`2026-10-1${3 + index}`) })
+    )
+    mocks.tx.$queryRaw.mockImplementation(async ([sql]: any) =>
+      sql.includes('"PlannedWorkout"')
+        ? [
+            { id: 'moved-in', createdAt: new Date('2026-10-01') },
+            // Another run made this one after the block was read.
+            { id: 'other-run', createdAt: new Date('2026-10-12T08:01:00Z') }
+          ]
+        : [{ status: 'ACTIVE' }]
+    )
+    const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+    mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+      query.where.id?.in
+        ? replacedRows.filter(({ id }) => query.where.id.in.includes(id))
+        : read(query)
+    )
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(committedQueue.map((item) => item.entityId)).toEqual(['other-run'])
+    expect(createdWorkouts().map((w) => w.title)).not.toContain('Tuesday')
+  })
+
   it('saves no session on a sick or injured day', async () => {
     const note = {
       category: 'SICK',

@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../../../../../server/utils/db', () => {
   const tx = {
+    $queryRaw: async () => [],
     trainingPlan: {
       updateMany: async ({ where, data }: any) => {
         if (where.status && where.status !== h.status) return { count: 0 }

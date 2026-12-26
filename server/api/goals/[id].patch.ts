@@ -9,7 +9,7 @@ import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
-import { lockUser } from '../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
@@ -277,8 +277,9 @@ export default defineEventHandler(async (event) => {
             title,
             date: new Date(date)
           })
-        : await prisma.$transaction((tx) =>
-            keepGoalDeadlines(userId, { source, externalId }, () => upsert(tx), tx)
+        : await prisma.$transaction(
+            (tx) => keepGoalDeadlines(userId, { source, externalId }, () => upsert(tx), tx),
+            USER_LOCK_TRANSACTION
           )
       if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
       data.events = { ...data.events, connect: { id: eventRecord.id } }
@@ -354,7 +355,7 @@ export default defineEventHandler(async (event) => {
           ])
           const { targetDate, eventDate } = data
           return tx.goal.update({ where: { id }, data: { targetDate, eventDate } })
-        })
+        }, USER_LOCK_TRANSACTION)
       : await prisma.goal.update({ where: { id }, data })
 
     if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {

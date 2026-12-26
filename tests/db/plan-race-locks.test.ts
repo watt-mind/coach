@@ -6,11 +6,16 @@ import { availabilityRepository } from '../../server/utils/repositories/availabi
 import { planService } from '../../server/utils/services/planService'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
+vi.mock('../../server/utils/auth-guard', () => ({ requireAuth: async () => ({ id: userId }) }))
 vi.mock('../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  findPlannedWorkoutDates: vi.fn(async () => []),
   refreshStoredFuelingPlans: vi.fn()
 }))
 
 const userId = 'plan-race-locks'
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('getRouterParam', (event: any) => event.id)
+vi.stubGlobal('readBody', async () => ({}))
 const day = (value: string) => new Date(`${value}T00:00:00Z`)
 
 /** Starts the changes one after the other while `hold` keeps its locks, until each one waits. */
@@ -149,6 +154,48 @@ it('moves a race and the blocks of its plan at the same time without a deadlock'
 
   // A week after the day that the race was moved to
   expect(await deadline()).toEqual(day('2099-07-26'))
+})
+
+it('moves a race while its plan is abandoned without a deadlock', async () => {
+  const { default: abandon } = await import('../../server/api/plans/[id]/abandon.post')
+  const goal = await seedGoal({
+    id: 'locks-race',
+    user,
+    title: 'Race',
+    source: 'intervals',
+    externalId: '900',
+    date: day('2099-07-19')
+  })
+  await prisma.goal.update({ where: { id: goal.id }, data: { targetDate: day('2099-07-19') } })
+  const plan = await seedPlan(goal.id)
+  await prisma.trainingPlan.update({
+    where: { id: plan.id },
+    data: { targetDate: day('2099-07-19') }
+  })
+  await prisma.plannedWorkout.create({
+    data: {
+      userId,
+      externalId: '900',
+      title: 'Race',
+      date: day('2099-07-19'),
+      category: 'RACE_A',
+      trainingWeekId: plan.blocks[1]!.weeks[0]!.id
+    }
+  })
+
+  await whileHeld(
+    holdGoal,
+    () => updateEventForUser(userId, 'locks-race', { date: day('2099-07-18') }),
+    () => (abandon as any)({ id: plan.id })
+  )
+
+  expect(await prisma.plannedWorkout.findFirst({ where: { userId } })).toMatchObject({
+    date: day('2099-07-18'),
+    trainingWeekId: null
+  })
+  expect((await prisma.trainingPlan.findUniqueOrThrow({ where: { id: plan.id } })).status).toBe(
+    'ABANDONED'
+  )
 })
 
 it('ends a goal on its latest race when two of them move at the same time', async () => {

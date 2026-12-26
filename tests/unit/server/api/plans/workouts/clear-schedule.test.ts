@@ -31,6 +31,7 @@ vi.mock('../../../../../../server/utils/task-dispatcher', () => ({
 }))
 vi.mock('../../../../../../server/utils/db', () => {
   const prisma = {
+    $queryRaw: async () => [],
     $transaction: async (run: any) => run(prisma),
     syncQueue: { createMany: mocks.queueMany },
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },

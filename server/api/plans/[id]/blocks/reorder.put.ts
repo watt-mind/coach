@@ -14,7 +14,7 @@ import {
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { z } from 'zod/v3'
-import { lockUser } from '../../../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const reorderSchema = z.object({
   blocks: z.array(
@@ -129,7 +129,7 @@ export default defineEventHandler(async (event) => {
 
     // An import must not remove or move back these workouts before Intervals has the new dates.
     return markMovedPlannedWorkouts(tx, user.id, { id: { in: movedIds } })
-  })
+  }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()
 

@@ -23,7 +23,7 @@ import {
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
 import { z } from 'zod/v3'
-import { lockUser } from '../../../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const updateBlockSchema = z.object({
   name: z.string().optional(),
@@ -184,7 +184,7 @@ export default defineEventHandler(async (event) => {
     )
 
     return updatedBlock
-  })
+  }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()
 

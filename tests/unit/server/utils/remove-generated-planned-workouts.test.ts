@@ -26,7 +26,10 @@ const matches = (w: any, where: any): boolean =>
   (!where.OR ||
     ('category' in where.OR[0]
       ? !where.OR[1].category.notIn.includes(w.category)
-      : !w.completed)) &&
+      : 'completed' in where.OR[0]
+        ? !w.completed
+        : where.OR.some((part: any) => matches(w, part)))) &&
+  (!where.trainingWeek || Boolean(w.isOfTemplate)) &&
   (!where.completionStatus || w.completionStatus !== where.completionStatus.not) &&
   (!where.completedWorkouts || w.completedWorkouts.length === 0)
 
@@ -97,6 +100,14 @@ describe('removeGeneratedPlannedWorkouts', () => {
 
     expect(keptIds()).toEqual(['2', '3'])
     expect(db.queue.map((item) => item.entityId)).toEqual(['1'])
+  })
+
+  it('deletes the races of a template, which would otherwise appear on the calendar', async () => {
+    db.workouts = [workout('1', { category: 'RACE_A', isOfTemplate: true })]
+
+    await remove()
+
+    expect(keptIds()).toEqual([])
   })
 
   it('leaves workouts before the given day', async () => {
