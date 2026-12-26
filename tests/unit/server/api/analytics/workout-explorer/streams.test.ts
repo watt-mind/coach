@@ -27,6 +27,17 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
   sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 
+vi.mock('../../../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: {
+    // No history here, so the day's FTP is the one in the owner's settings.
+    findFtpForDate: vi.fn(async (userId: string, _date: Date, type: string) => {
+      const { sportSettingsRepository } =
+        await import('../../../../../../server/utils/repositories/sportSettingsRepository')
+      return (await sportSettingsRepository.getForActivityType(userId, type))?.ftp ?? null
+    })
+  }
+}))
+
 describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -69,6 +80,31 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     })
 
     expect(result.unsupportedReason).toContain('Set an FTP')
+  })
+
+  it("measures W' balance against the FTP of the ride's day (CW-1458)", async () => {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      type: 'Ride',
+      ftp: 200,
+      wPrime: 20000,
+      date: new Date('2025-03-10T00:00:00Z')
+    } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 300 } as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+      streams: { time: Array.from({ length: 61 }, (_, i) => i), watts: Array(61).fill(250) }
+    } as any)
+
+    const result = await (handler as any)({
+      body: {
+        analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', field: 'w_balance' }
+      }
+    })
+
+    const balance = result.datasets[0].data.at(-1).y
+    expect(balance).toBeGreaterThanOrEqual(16900)
+    expect(balance).toBeLessThanOrEqual(17100)
   })
 
   it('cuts a range in its own unit on a chart with another axis', async () => {

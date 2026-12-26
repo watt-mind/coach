@@ -53,7 +53,9 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: {
       findUnique: vi.fn()
-    }
+    },
+    workout: { findFirst: vi.fn() },
+    wellness: { findFirst: vi.fn() }
   }
 }))
 
@@ -216,6 +218,29 @@ describe('GET /api/performance/pmc', () => {
     [{ days: 'YTD' }, '2026-01-01']
   ])('resolves %j to start date %s', async (query, expected) => {
     expect(await requestedStartDate(query)).toBe(expected)
+  })
+
+  it('starts all time at the first record of a longer history (CW-1458)', async () => {
+    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({
+      date: new Date('2014-05-04T00:00:00Z')
+    } as any)
+    const { getUserLocalDate } = await import('../../../../../server/utils/date')
+    const { calculatePMCForDateRange, getCurrentFitnessSummary, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserLocalDate).mockImplementation(
+      (_timezone, date) => new Date(date ?? '2026-03-09T00:00:00Z')
+    )
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([])
+
+    await (
+      await getHandler()
+    )({ query: { days: '3650' } } as any)
+
+    expect(vi.mocked(calculatePMCForDateRange).mock.calls[0]![0]).toEqual(
+      new Date('2014-05-04T00:00:00Z')
+    )
   })
 
   it.each(['0', '-5', '1.5', '30abc', 'abc', '', [['7', '30']]])(

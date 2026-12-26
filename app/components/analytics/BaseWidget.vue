@@ -3,7 +3,11 @@
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
-  import { resolveChartOverlays, type AnalyticsOverlayType } from '~/utils/analytics-presets'
+  import {
+    resolveChartMetrics,
+    resolveChartOverlays,
+    type AnalyticsOverlayType
+  } from '~/utils/analytics-presets'
   import {
     alignPreviousPeriod,
     resolveAnalyticsTimeRange,
@@ -165,6 +169,7 @@
     sleepHours: 'h',
     sleepScore: '%',
     recoveryScore: '%',
+    readiness: '%',
     weight: 'kg',
     ctl: 'load',
     atl: 'load',
@@ -722,7 +727,8 @@
     try {
       const endpoint = props.config.endpoint || '/api/analytics/query'
       const timeRange = resolveTimeRange()
-      const { _meta, instanceId, ...requestConfig } = props.config
+      const { _meta, instanceId, ...savedConfig } = props.config
+      const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
       const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
       if (requestId !== activeRequestId.value) return
 

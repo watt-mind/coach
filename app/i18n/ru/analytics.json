@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Отношение мощности к пульсу",
   "series_sleep_duration": "Длительность сна",
   "series_sleep_score": "Оценка сна",
+  "series_readiness": "Готовность",
   "series_recovery_score": "Оценка восстановления",
   "series_weight": "Вес",
   "series_fitness_ctl": "Тренированность (CTL)",

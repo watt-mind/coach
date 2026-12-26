@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Power hr ratio",
   "series_sleep_duration": "Sleep duration",
   "series_sleep_score": "Sleep score",
+  "series_readiness": "Readiness",
   "series_recovery_score": "Recovery score",
   "series_weight": "Weight",
   "series_fitness_ctl": "Fitness (CTL)",

@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Potenza/FC",
   "series_sleep_duration": "Durata del sonno",
   "series_sleep_score": "Punteggio sonno",
+  "series_readiness": "Prontezza",
   "series_recovery_score": "Punteggio di recupero",
   "series_weight": "Peso",
   "series_fitness_ctl": "Fitness (CTL)",

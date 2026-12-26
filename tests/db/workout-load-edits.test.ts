@@ -65,3 +65,50 @@ describe('a load entered while the duration is edited (CW-1423)', () => {
     expect(await read()).toMatchObject({ tss: 72, tssEstimate: 72 })
   })
 })
+
+describe('a ride moved to a date with another FTP (CW-1458)', () => {
+  const movedTo = new Date('2025-06-02T08:00:00Z')
+
+  beforeEach(async () => {
+    await prisma.user.update({ where: { id: userId }, data: { ftp: 300 } })
+    await prisma.workout.create({
+      data: {
+        userId,
+        externalId: 'earlier',
+        source: 'fit_file',
+        date: new Date('2025-06-01T08:00:00Z'),
+        title: 'Earlier ride',
+        type: 'Ride',
+        durationSec: 3600,
+        ftp: 250,
+        intensity: 0.7,
+        tss: 49
+      }
+    })
+    await prisma.workout.update({
+      where: { id },
+      data: { normalizedPower: 200, ftp: 200, intensity: 1, tss: 100, tssEstimate: null }
+    })
+    await prisma.workoutStream.create({
+      data: {
+        workoutId: id,
+        time: Array.from({ length: 3600 }, (_, i) => i),
+        watts: Array(3600).fill(200)
+      }
+    })
+  })
+
+  it('works out its own load again with the FTP of that date', async () => {
+    await editWorkout(userId, await read(), { date: movedTo })
+
+    expect(await read()).toMatchObject({ ftp: 250, intensity: 0.8, tss: 64 })
+  })
+
+  it('leaves a load of the provider', async () => {
+    await prisma.workout.update({ where: { id }, data: { trainingLoad: 100 } })
+
+    await editWorkout(userId, await read(), { date: movedTo })
+
+    expect(await read()).toMatchObject({ ftp: 200, intensity: 1, tss: 100 })
+  })
+})
