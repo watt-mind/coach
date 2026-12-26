@@ -11,7 +11,7 @@ import { normalizeWahooWorkout } from '../wahoo'
 import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../wahoo-identity'
 
 const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
-// One run reads the whole workout list, so repeated events join the waiting run. The delay
+// One run reads the requested window, so repeated events join the waiting run. The delay
 // must not be shorter than the key lifetime, or a run could miss an event that joined it.
 const SYNC_DELAY_MS = 2 * 60 * 1000
 const SYNC_DELAY = `${SYNC_DELAY_MS / 1000}s`
@@ -71,16 +71,24 @@ export async function processWahooWebhookEvent(payload: any) {
     if (!expectedToken) {
       const { userId } = integration
       const now = Date.now()
+      // Only a hint for which day to fetch. All saved values come from the provider.
+      const starts = Date.parse(workout_summary.workout?.starts)
+      const lateDay =
+        starts < now - SYNC_WINDOW_MS ? new Date(starts).toISOString().slice(0, 10) : null
       await dispatchTask(
         'ingest-wahoo',
         {
           userId,
-          startDate: new Date(now - SYNC_WINDOW_MS).toISOString(),
+          startDate: lateDay
+            ? `${lateDay}T00:00:00.000Z`
+            : new Date(now - SYNC_WINDOW_MS).toISOString(),
           // Until the run starts, so that it covers the events that joined it.
-          endDate: new Date(now + SYNC_DELAY_MS).toISOString()
+          endDate: lateDay
+            ? `${lateDay}T23:59:59.999Z`
+            : new Date(now + SYNC_DELAY_MS).toISOString()
         },
         {
-          idempotencyKey: `wahoo-webhook:${userId}`,
+          idempotencyKey: `wahoo-webhook:${userId}:${lateDay ?? 'recent'}`,
           idempotencyKeyTTL: SYNC_DELAY,
           delay: SYNC_DELAY,
           concurrencyKey: userId,
