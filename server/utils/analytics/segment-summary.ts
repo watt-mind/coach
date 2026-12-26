@@ -100,6 +100,28 @@ function readingAt(stream: number[], time: number[], at: number, nearest: number
   return v0! + ((v1! - v0!) * (at - t0!)) / (t1! - t0!)
 }
 
+/** The first sample stands for the time before it, as in the power curve. */
+function recordingStart(time: number[]) {
+  return (time[0] ?? 0) - (sampleCoverageSeconds(time)[0] ?? 0)
+}
+
+/**
+ * The first and last sample of a time window, which can be the same one or lie just outside it.
+ * Null when the window and the recording share no time.
+ */
+export function findWindowIndices(time: number[], window: TimeWindow) {
+  const start = Math.max(window.startTime, recordingStart(time))
+  const end = Math.min(window.endTime, time.at(-1) ?? start)
+  if (!(end > start)) return null
+
+  const first = time.findIndex((value) => value >= start)
+  const last = Math.max(
+    0,
+    time.findLastIndex((value) => value <= end)
+  )
+  return { startIdx: Math.min(first, last), endIdx: Math.max(first, last) }
+}
+
 /** `window` holds the exact times of a segment that starts or ends between two samples. */
 export function calculateSegmentMetricsFromStreams(
   streams: SegmentMetricStreams,
@@ -133,7 +155,9 @@ export function calculateSegmentMetricsFromStreams(
   const segmentHr = readingsOf(heartrate, indices, (hr) => hr > 0)
   const segmentCadence = readingsOf(cadence, indices)
 
-  const startTime = window ? Math.max(window.startTime, time[0] ?? 0) : (time[safeStartIdx] ?? 0)
+  const startTime = window
+    ? Math.max(window.startTime, recordingStart(time))
+    : (time[safeStartIdx] ?? 0)
   const endTime = window
     ? Math.min(window.endTime, time.at(-1) ?? startTime)
     : (time[safeEndIdx] ?? startTime)
@@ -248,10 +272,22 @@ export async function calculateSegmentSummary(
 
   if (!alignmentStream) throw new Error('Alignment stream not found')
 
-  const indices = findRangeIndices(alignmentStream, range.start, range.end)
+  // A share of the elapsed time is a time as well
+  let window: TimeWindow | undefined
+  if (range.alignment === 'elapsed_time') {
+    window = { startTime: range.start, endTime: range.end }
+  } else if (range.alignment === 'percent_complete' && Number(time.at(-1)) > 0) {
+    const total = time.at(-1)!
+    window = { startTime: (range.start / 100) * total, endTime: (range.end / 100) * total }
+  }
+
+  // A time window can be measured between two samples, the other ranges need two of their own.
+  const indices = window
+    ? findWindowIndices(time, window)
+    : findRangeIndices(alignmentStream, range.start, range.end)
   const { startIdx, endIdx } = indices ?? { startIdx: 0, endIdx: 0 }
 
-  if (startIdx >= endIdx) {
+  if (!indices || (!window && startIdx >= endIdx)) {
     // Fallback or empty result
     return {
       averageWatts: null,
@@ -267,15 +303,6 @@ export async function calculateSegmentSummary(
       gradientPercent: null,
       vam: null
     }
-  }
-
-  // A share of the elapsed time is a time as well
-  let window: TimeWindow | undefined
-  if (range.alignment === 'elapsed_time') {
-    window = { startTime: range.start, endTime: range.end }
-  } else if (range.alignment === 'percent_complete' && Number(time.at(-1)) > 0) {
-    const total = time.at(-1)!
-    window = { startTime: (range.start / 100) * total, endTime: (range.end / 100) * total }
   }
 
   const metrics = calculateSegmentMetricsFromStreams(

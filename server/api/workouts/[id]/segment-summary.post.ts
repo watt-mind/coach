@@ -2,7 +2,11 @@ import { z } from 'zod/v3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
-import { calculateSegmentMetricsFromStreams } from '../../../utils/analytics/segment-summary'
+import {
+  calculateSegmentMetricsFromStreams,
+  findWindowIndices
+} from '../../../utils/analytics/segment-summary'
+import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 const segmentSummarySchema = z
   .object({
@@ -19,19 +23,6 @@ const segmentSummarySchema = z
       message: 'Provide either startIndex/endIndex or startTime/endTime'
     }
   )
-
-function findIndexAtOrAfter(values: number[], target: number) {
-  const index = values.findIndex((value) => value >= target)
-  return index === -1 ? values.length - 1 : index
-}
-
-function findIndexAtOrBefore(values: number[], target: number) {
-  for (let index = values.length - 1; index >= 0; index--) {
-    const value = values[index]
-    if (value !== undefined && value <= target) return index
-  }
-  return 0
-}
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -79,27 +70,22 @@ export default defineEventHandler(async (event) => {
 
   let startIndex = body.startIndex
   let endIndex = body.endIndex
-
   let window: { startTime: number; endTime: number } | undefined
+  const tooShort = () => createError({ statusCode: 400, message: 'Selected segment is too short' })
 
   if (startIndex === undefined || endIndex === undefined) {
     window = {
       startTime: Math.min(body.startTime!, body.endTime!),
       endTime: Math.max(body.startTime!, body.endTime!)
     }
-    startIndex = findIndexAtOrAfter(time, window.startTime)
-    endIndex = findIndexAtOrBefore(time, window.endTime)
-  }
-
-  if (startIndex > endIndex) {
-    ;[startIndex, endIndex] = [endIndex, startIndex]
-  }
-
-  if (startIndex === endIndex) {
-    throw createError({
-      statusCode: 400,
-      message: 'Selected segment is too short'
-    })
+    // A time window can be measured between two samples
+    const found = findWindowIndices(time, window)
+    if (!found) throw tooShort()
+    startIndex = found.startIdx
+    endIndex = found.endIdx
+  } else {
+    if (startIndex > endIndex) [startIndex, endIndex] = [endIndex, startIndex]
+    if (startIndex === endIndex) throw tooShort()
   }
 
   return calculateSegmentMetricsFromStreams(
@@ -108,7 +94,10 @@ export default defineEventHandler(async (event) => {
       distance: Array.isArray(streams.distance) ? streams.distance : undefined,
       watts: Array.isArray(streams.watts) ? streams.watts : undefined,
       heartrate: Array.isArray(streams.heartrate) ? streams.heartrate : undefined,
-      cadence: Array.isArray(streams.cadence) ? streams.cadence : undefined,
+      // Converted as a whole stream, like in the explorer
+      cadence: Array.isArray(streams.cadence)
+        ? toCanonicalCadenceStream(streams.cadence as number[], workoutRecord.type)
+        : undefined,
       altitude: Array.isArray(streams.altitude) ? streams.altitude : undefined
     },
     startIndex,
