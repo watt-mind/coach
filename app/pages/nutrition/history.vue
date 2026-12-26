@@ -781,6 +781,7 @@
       const response: any = await $fetch<any, string & {}>('/api/nutrition', {
         query: {
           limit: 3650,
+          compact: true,
           endDate: today
         }
       })
