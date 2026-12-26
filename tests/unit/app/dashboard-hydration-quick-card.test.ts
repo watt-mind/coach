@@ -241,7 +241,7 @@ describe('DashboardHydrationQuickCard', () => {
 
     expect(fetchMock).toHaveBeenLastCalledWith('/api/nutrition/hydration-quick-add', {
       method: 'POST',
-      body: { date: '2026-04-01', volumeMl: 250 }
+      body: { id: expect.any(String), date: '2026-04-01', volumeMl: 250 }
     })
     expect(wrapper.text()).toContain('0.3 L')
     expect(wrapper.emitted('refresh')).toHaveLength(1)
