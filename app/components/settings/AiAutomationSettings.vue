@@ -209,6 +209,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useAiSettingsDraft } from '~/composables/useAiSettingsDraft'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
@@ -229,10 +230,10 @@
   }>()
 
   const emit = defineEmits<{
-    save: [settings: typeof props.settings]
+    save: [settings: Partial<typeof props.settings>]
   }>()
 
-  const localSettings = ref({ ...props.settings })
+  const { localSettings, changed } = useAiSettingsDraft(() => props.settings)
   const saving = ref(false)
   const userStore = useUserStore()
   const upgradeModal = useUpgradeModal()
@@ -249,20 +250,9 @@
   async function saveSettings() {
     saving.value = true
     try {
-      emit('save', { ...localSettings.value })
+      emit('save', changed())
     } finally {
       saving.value = false
     }
   }
-
-  // Watch for prop changes to update local state
-  watch(
-    () => props.settings,
-    (newSettings) => {
-      // Only update if changed to avoid overwriting local edits while typing?
-      // For switches it's fine.
-      localSettings.value = { ...localSettings.value, ...newSettings }
-    },
-    { deep: true }
-  )
 </script>

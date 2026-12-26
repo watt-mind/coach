@@ -151,6 +151,32 @@ describe('late retry of a daily check-in', () => {
     expect(db.row.questions).toEqual(answered)
   })
 
+  it.each([false, true])(
+    'claims a recovered row only if answers are unchanged (edited: %s)',
+    async (edited) => {
+      const old = questions('Rested?').questions
+      const job = {
+        ...payload,
+        checkinId: 'row',
+        force: true,
+        expectedQuestions: old,
+        expectedUpdatedAt: '2026-03-15T10:00:00Z'
+      }
+      db.row = {
+        id: 'row',
+        userId: 'user',
+        status: 'COMPLETED',
+        updatedAt: new Date('2026-03-15T10:02Z'),
+        questions: edited ? [{ ...old[0], answer: 'YES' }] : old
+      }
+      mocks.generate.mockResolvedValueOnce(questions('New question?'))
+      await runGenerateDailyCheckin(job, onRedis(1))
+      expect(mocks.generate).toHaveBeenCalledTimes(edited ? 0 : 1)
+      if (edited) expect(db.row.questions[0].answer).toBe('YES')
+      else expect(db.row.questions[0].text).toBe('New question?')
+    }
+  )
+
   it('stores a slow regeneration that a read had put back to its old questions', async () => {
     const old = questions('Old question?').questions
     db.row = { id: 'row', userId: 'user', status: 'COMPLETED', questions: old }

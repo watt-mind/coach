@@ -2,10 +2,16 @@
 const ATHLETE_SOURCES = ['manual', 'manual_edit']
 
 /**
- * Raw data of Withings and WHOOP. Their keys never occur in an Intervals.icu day, which replaces
+ * Raw data of Withings, WHOOP and Garmin. Their keys never occur in an Intervals.icu day, which replaces
  * the rest of the raw data of a record.
  */
-export const PROVIDER_RAW_KEYS = ['withings', 'withings_sleep', 'recovery', 'sleep']
+export const PROVIDER_RAW_KEYS = [
+  'withings',
+  'withings_sleep',
+  'recovery',
+  'sleep',
+  'timeOffsetBodyBatteryValues'
+]
 
 export function isAthleteWrite(source: string) {
   return ATHLETE_SOURCES.includes(source)
@@ -98,7 +104,7 @@ export const SLEEP_DETAILS = [
 ]
 
 /** Two durations this close come from the same recording. */
-const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
+export const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
 
 /** Sources that pass on what another app or device recorded. */
 function isForwarder(source: string) {
@@ -108,7 +114,7 @@ function isForwarder(source: string) {
 }
 
 function sleepDuration(values: Record<string, any>): number | null {
-  return values.sleepSecs || (values.sleepHours ?? 0) * 3600 || null
+  return values.sleepSecs ?? (values.sleepHours == null ? null : values.sleepHours * 3600)
 }
 
 /** The source of the stored night, or null when no device recorded one. */
@@ -152,10 +158,22 @@ export function mergeSleep(
   if (!fields.some((field) => incoming[field] != null)) return unchanged
 
   const owner = sleepSource(existing.history)
-  const stored = sleepDuration(existing)
+  const stored = sleepDuration(existing) || null
   const sent = sleepDuration(incoming)
+  // A zero can retract the sender's own night, never someone else's.
+  if (sent === 0 && (owner !== source || stored === null)) {
+    for (const field of fields) Reflect.deleteProperty(incoming, field)
+    return unchanged
+  }
+  if (sent === 0) {
+    incoming.sleepSecs = 0
+    incoming.sleepHours = 0
+  }
   const isSameNight =
-    stored !== null && sent !== null && Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
+    stored !== null &&
+    sent !== null &&
+    sent > 0 &&
+    Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
   const hasNight = stored !== null || isDurationEdited
   const mayWrite =
     !hasNight ||

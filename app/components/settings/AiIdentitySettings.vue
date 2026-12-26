@@ -52,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useAiSettingsDraft } from '~/composables/useAiSettingsDraft'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('settings')
@@ -67,13 +68,10 @@
     save: [settings: any]
   }>()
 
-  const localSettings = ref<{
-    nickname?: string
-    aiContext?: string
-  }>({
+  const { localSettings, changed } = useAiSettingsDraft(() => ({
     nickname: props.settings.nickname ?? undefined,
     aiContext: props.settings.aiContext ?? undefined
-  })
+  }))
   const saving = ref(false)
 
   function handleChange() {
@@ -83,21 +81,9 @@
   async function saveSettings() {
     saving.value = true
     try {
-      emit('save', { ...localSettings.value })
+      emit('save', changed())
     } finally {
       saving.value = false
     }
   }
-
-  watch(
-    () => props.settings,
-    (newSettings) => {
-      localSettings.value = {
-        ...localSettings.value,
-        nickname: newSettings.nickname ?? undefined,
-        aiContext: newSettings.aiContext ?? undefined
-      }
-    },
-    { deep: true }
-  )
 </script>

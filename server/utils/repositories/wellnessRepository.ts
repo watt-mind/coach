@@ -1,4 +1,6 @@
-import { readinessOutOf } from '../../../shared/readiness'
+import { isDeepStrictEqual } from 'node:util'
+import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
 import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
@@ -43,6 +45,9 @@ function isWriteConflict(error: unknown) {
 interface WellnessUpsertOptions {
   /** Set to null when the provider's last record had a value and this one has none. */
   clearFields?: string[]
+  initialRecord?: Wellness | null
+  readinessScale?: string
+  intervalsWebhook?: boolean
   replaceRawJson?: boolean
   /** The athlete entered these values through a client that writes under another source. */
   athleteEntry?: boolean
@@ -64,7 +69,36 @@ function mergeWellness(
 
   const isAthlete = options.athleteEntry === true || isAthleteWrite(source)
   let sleep: ReturnType<typeof mergeSleep> = { isTakenOver: false, cleared: [] }
+  if (!existing && !isAthlete) {
+    mergeSleep({}, sanitizedCreateData, source, false)
+  }
   if (existing && !isAthlete) {
+    if (source === 'garmin') {
+      const hasSamples = (samples: unknown) =>
+        samples &&
+        typeof samples === 'object' &&
+        !Array.isArray(samples) &&
+        Object.values(samples).some(Number.isFinite)
+      const previous = (existing.rawJson as Record<string, unknown> | null)
+        ?.timeOffsetBodyBatteryValues
+      if (
+        hasSamples(previous) &&
+        !hasSamples(sanitizedUpdateData.rawJson?.timeOffsetBodyBatteryValues)
+      ) {
+        delete sanitizedUpdateData.recoveryScore
+        if (sanitizedUpdateData.rawJson)
+          sanitizedUpdateData.rawJson = {
+            ...sanitizedUpdateData.rawJson,
+            timeOffsetBodyBatteryValues: previous
+          }
+      }
+    }
+    if (
+      source === 'polar' &&
+      sanitizedUpdateData.rawJson?.sleep_score == null &&
+      (existing.rawJson as Record<string, unknown> | null)?.sleep_score != null
+    )
+      delete sanitizedUpdateData.sleepScore
     // An import leaves what the athlete entered or corrected alone, also a cleared value.
     const editedFields = athleteEditedFields(existing.history, existing)
     sleep = mergeSleep(existing, sanitizedUpdateData, source, editedFields.has('sleepSecs'))
@@ -79,12 +113,13 @@ function mergeWellness(
     finalUpdateData = {}
     const clearFields = new Set(options.clearFields || [])
     const replaceRawJson = options.replaceRawJson === true
-    // The athlete enters a percentage, so the same number as a device's score out of 10 is new.
     const isRescaled = (key: string, value: unknown) =>
-      isAthlete &&
       key === 'readiness' &&
+      typeof value === 'number' &&
+      value <= 10 &&
       existing.readiness === value &&
-      readinessOutOf(existing.readiness!, existing) === 10
+      readinessOutOf(value, { ...existing, readinessScale: options.readinessScale }) !==
+        readinessScaleForSource(source, options.readinessScale)
     for (const [key, value] of Object.entries(sanitizedUpdateData)) {
       // A value the provider never had was entered in Coach Watts and stays.
       const shouldClearField =
@@ -167,10 +202,11 @@ function mergeWellness(
   // alone is no change: with two providers, the last source alternates at every sync.
   if (
     existing &&
-    getWellnessAnalysisInputs(existing) !==
+    getWellnessAnalysisInputs({ ...existing, readinessScale: options.readinessScale }) !==
       getWellnessAnalysisInputs({
         ...existing,
         ...finalUpdateData,
+        readinessScale: options.readinessScale,
         lastSource: existing.lastSource
       })
   ) {
@@ -320,9 +356,28 @@ export const wellnessRepository = {
     options: WellnessUpsertOptions = {}
   ) {
     for (let attempt = 1; ; attempt++) {
-      const existing = await prisma.wellness.findUnique({
-        where: { userId_date: { userId, date } }
-      })
+      const existing =
+        attempt === 1 && options.initialRecord !== undefined
+          ? options.initialRecord
+          : await prisma.wellness.findUnique({
+              where: { userId_date: { userId, date } }
+            })
+      if (existing && options.intervalsWebhook) {
+        const revision = (raw: unknown) =>
+          Date.parse((raw as { updated?: string } | null)?.updated ?? '')
+        if (revision(existing.rawJson) > revision(updateData.rawJson)) {
+          return { record: existing, isChanged: false, isNew: false, stale: true }
+        }
+      }
+      // Intervals already supplies its setting, including an unset default.
+      if (
+        !('readinessScale' in options) &&
+        typeof updateData.readiness === 'number' &&
+        updateData.readiness <= 10 &&
+        updateData.readiness === existing?.readiness
+      ) {
+        options = { ...options, readinessScale: (await getReadinessScale(userId)) ?? undefined }
+      }
       const { create, update, isChanged } = mergeWellness(
         existing,
         createData,
@@ -330,6 +385,16 @@ export const wellnessRepository = {
         source,
         options
       )
+      if (
+        existing &&
+        (options.replaceRawJson || options.initialRecord !== undefined) &&
+        !isChanged &&
+        Object.entries(update).every(([key, value]) =>
+          isDeepStrictEqual(existing[key as keyof Wellness], value)
+        )
+      ) {
+        return { record: existing, isChanged: false, isNew: false }
+      }
       try {
         const record = existing
           ? await prisma.wellness.update({

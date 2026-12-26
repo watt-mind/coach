@@ -182,6 +182,7 @@ test.describe('Redis Task Driver & Flat-File LLM Mocking E2E', () => {
     })
     expect(checkin).toBeTruthy()
     expect(['COMPLETED', 'PENDING']).toContain(checkin?.status)
+    expect(checkin?.questions).toHaveLength(2)
   })
 
   test('Triggers generate-ad-hoc-workout via API and asserts PlannedWorkout created', async ({
