@@ -129,7 +129,7 @@ export function localizeStream<T>(
 ): { data: T; unit: string } {
   if (key === 'temp' && temperatureUnits === 'Fahrenheit') {
     const convert = (point: unknown) =>
-      typeof point === 'number' ? convertTemperature(point, temperatureUnits) : point
+      typeof point === 'number' ? round(convertTemperature(point, temperatureUnits), 1) : point
     return { data: (Array.isArray(data) ? data.map(convert) : convert(data)) as T, unit: '°F' }
   }
   if (!usesImperialDistance(units) || (key !== 'altitude' && key !== 'distance')) {

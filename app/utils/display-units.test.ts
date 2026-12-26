@@ -79,3 +79,12 @@ it('uses body and temperature preferences independently of distance', () => {
     unit: '°F'
   })
 })
+
+it('rounds converted temperatures for chart readings', () => {
+  expect(localizeStream('temp', [5.9, null, -1.7], '°C', 'Miles', 'Fahrenheit').data).toEqual([
+    42.6,
+    null,
+    28.9
+  ])
+  expect(localizeStream('temp', 5.9, '°C', 'Miles', 'Fahrenheit').data).toBe(42.6)
+})
