@@ -1845,9 +1845,38 @@
     })
   })
 
+  function showStructureLimit(
+    output: { reason?: string; skipped?: boolean; message?: string } | undefined
+  ) {
+    if (output?.reason === 'QUOTA_EXCEEDED') {
+      return handleQuotaError(
+        { statusCode: 429, message: t.value('detail_quota_exceeded') },
+        t.value('detail_structured_generation'),
+        t.value('detail_quota_desc')
+      )
+    }
+    if (!output?.skipped && output?.reason !== 'FREE_TIER_LIMIT') return false
+    toast.add({
+      title: t.value('detail_generation_skipped'),
+      description:
+        output.reason === 'FREE_TIER_LIMIT'
+          ? t.value('detail_free_limit')
+          : output.message || t.value('detail_free_limit'),
+      color: 'warning',
+      icon: 'i-ph-warning-bold'
+    })
+    return true
+  }
+
   onTaskCompleted('adjust-structured-workout', async (run) => {
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
+    if (run.output?.stale) return
 
+    if (showStructureLimit(run.output)) {
+      adjusting.value = false
+      stopStructurePolling()
+      return
+    }
     if (run.output?.success === false) {
       stopStructurePolling()
       handleStructureRunFailure(run)
@@ -1866,35 +1895,20 @@
 
   onTaskCompleted('generate-structured-workout', async (run) => {
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
+    if (run.output?.stale) return
 
     await fetchWorkout({ silent: true })
     generating.value = false
     stopStructurePolling()
 
     const output = run.output as any
-    if (output?.skipped || output?.reason === 'FREE_TIER_LIMIT') {
-      toast.add({
-        title: t.value('detail_generation_skipped'),
-        description: output?.message || t.value('detail_free_limit'),
-        color: 'warning',
-        icon: 'i-ph-warning-bold'
-      })
-      return
-    }
+    if (showStructureLimit(output)) return
     if (output?.success === false) {
-      if (output.reason === 'QUOTA_EXCEEDED') {
-        handleQuotaError(
-          { statusCode: 429, message: t.value('detail_quota_exceeded') },
-          t.value('detail_structured_generation'),
-          t.value('detail_quota_desc')
-        )
-      } else {
-        toast.add({
-          title: t.value('detail_generation_failed'),
-          description: output.error || t.value('detail_ai_failed'),
-          color: 'error'
-        })
-      }
+      toast.add({
+        title: t.value('detail_generation_failed'),
+        description: output.error || t.value('detail_ai_failed'),
+        color: 'error'
+      })
       return
     }
 

@@ -32,6 +32,8 @@ const completed: Record<string, (run: any) => Promise<void>> = {}
 mockNuxtImport('useRoute', () => () => ({ params: { id: 'workout-1' }, query: {} }))
 const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
 mockNuxtImport('useToast', () => () => ({ add: addToast }))
+const { showQuotaPaywall } = vi.hoisted(() => ({ showQuotaPaywall: vi.fn() }))
+mockNuxtImport('useQuotaPaywall', () => () => ({ showQuotaPaywall }))
 mockNuxtImport('useFormat', () => () => ({
   formatDateUTC: (_date: unknown, formatStr?: string) => formatStr || '',
   getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z'),
@@ -337,15 +339,60 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
         respond({ [url]: () => structured(4) })
         await mountState()
         addToast.mockClear()
+        showQuotaPaywall.mockClear()
         await completed[taskIdentifier]!({
           taskIdentifier,
           tags: [`planned-workout:${WORKOUT_ID}`],
           output: { success: false, reason: 'QUOTA_EXCEEDED' }
         })
-        expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+        if (taskIdentifier === 'adjust-structured-workout') {
+          expect(showQuotaPaywall).toHaveBeenCalledWith(
+            expect.objectContaining({
+              operation: 'generate_structured_workout',
+              reason: 'quota_exceeded',
+              title: 'Usage limit reached'
+            })
+          )
+          expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+        } else {
+          expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+        }
         expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
       }
     )
+
+    it('ignores a replaced adjustment while its replacement is running', async () => {
+      respond({ [url]: () => structured(4) })
+      const page = await mountState()
+      page.adjusting = true
+      addToast.mockClear()
+      await completed['adjust-structured-workout']!({
+        taskIdentifier: 'adjust-structured-workout',
+        tags: [`planned-workout:${WORKOUT_ID}`],
+        output: { success: false, stale: true }
+      })
+      expect(page.adjusting).toBe(true)
+      expect(addToast).not.toHaveBeenCalled()
+    })
+
+    it('uses the free-tier warning for an adjustment beyond four weeks', async () => {
+      respond({ [url]: () => structured(4) })
+      const page = await mountState()
+      page.adjusting = true
+      addToast.mockClear()
+      await completed['adjust-structured-workout']!({
+        taskIdentifier: 'adjust-structured-workout',
+        tags: [`planned-workout:${WORKOUT_ID}`],
+        output: { success: false, reason: 'FREE_TIER_LIMIT', message: 'English worker text' }
+      })
+      expect(page.adjusting).toBe(false)
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          color: 'warning',
+          description: expect.stringContaining('4 weeks')
+        })
+      )
+    })
 
     it('keeps open edits when messages are ready or the fueling strategy changes', async () => {
       let revision = 4
