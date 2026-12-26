@@ -642,7 +642,8 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     const result = await handler({ body: rangeBody({ preview: false }) } as any)
 
     expect(result.deleted!.total).toBe(12)
-    expect(prisma.syncQueue.createMany).not.toHaveBeenCalled()
+    const queued = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    expect(queued).not.toContainEqual(expect.objectContaining({ entityType: 'planned_workout' }))
   })
 
   it('queues the removal of published events and leaves imported ones', async () => {
@@ -656,6 +657,21 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
 
     expect(vi.mocked(prisma.syncQueue.createMany).mock.calls[0]![0]!.data).toEqual([
       expect.objectContaining({ entityId: 'pw-synced', payload: { externalId: '99999' } })
+    ])
+  })
+
+  it('remembers imported notes, so that the next import leaves them out', async () => {
+    Object.assign(db.notes[0]!, { externalId: '77' })
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(vi.mocked(prisma.syncQueue.createMany).mock.calls.at(-1)![0]!.data).toEqual([
+      expect.objectContaining({
+        entityType: 'calendar_note',
+        entityId: 'note-int-1',
+        payload: { externalId: '77' },
+        status: 'COMPLETED'
+      })
     ])
   })
 
