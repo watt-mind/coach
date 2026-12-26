@@ -9,7 +9,12 @@ import {
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
-import { compareRepeatedUploads, coversRecording, isRepeatedUpload } from '../repeated-uploads'
+import {
+  compareRepeatedUploads,
+  countSamples,
+  coversRecording,
+  isRepeatedUpload
+} from '../repeated-uploads'
 import { pbDetectionService } from './pbDetectionService'
 
 export interface DuplicateGroup {
@@ -218,20 +223,20 @@ function preferWhole(copies: any[], isCandidate: (copy: any) => boolean = () => 
 }
 
 /**
- * Moves the best of several uploads of one recording to the front, if one of them is there and
- * nothing that it recorded gets lost.
+ * Moves the best of several uploads of one recording to the front, if one of them is there. It has
+ * to cover the fullest of them. Without the sizes of the recordings the order stays.
  */
 function preferBestUpload(copies: any[], isCandidate: (copy: any) => boolean) {
   const [first] = copies
-  const best = copies
-    .filter(
-      (copy) =>
-        copy === first ||
-        (isRepeatedUpload(copy, first) && coversRecording(copy, first) && isCandidate(copy))
-    )
+  if (!first.recording) return
+  const uploads = copies.filter(
+    (copy) => copy === first || (isRepeatedUpload(copy, first) && isCandidate(copy))
+  )
+  const fullest = uploads.reduce((a, b) => (countSamples(b) > countSamples(a) ? b : a))
+  const [best] = uploads
+    .filter((copy) => copy === fullest || coversRecording(copy, fullest))
     .sort(compareRepeatedUploads)
-    .at(0)
-  if (best && best !== first) copies.unshift(...copies.splice(copies.indexOf(best), 1))
+  if (best !== first) copies.unshift(...copies.splice(copies.indexOf(best), 1))
 }
 
 /**

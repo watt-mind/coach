@@ -158,7 +158,7 @@ it('tells the deduplication how much repeated uploads recorded (CW-1373)', async
   mocks.groups.mockReturnValue([])
   await run({ dryRun: true })
   expect(mocks.groups.mock.calls[0]![0].map((w: any) => w.recording)).toEqual([
-    undefined,
+    { heartRate: 0, power: 0, track: 0, time: 0 },
     size,
     undefined
   ])

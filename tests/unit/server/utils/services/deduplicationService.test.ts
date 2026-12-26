@@ -2334,6 +2334,28 @@ describe('deduplicationService with repeated uploads of one recording (CW-1373)'
     )
   })
 
+  it('shows the full recording and not a poor one with the track, in any order', () => {
+    const a = upload('a', 1, { averageHr: 150 })
+    const b = upload('b', 3600, { averageHr: 150 })
+    const c = upload('c', 1, { recording: { heartRate: 1, power: 0, track: 3600, time: 1 } })
+    for (const rows of [
+      [a, b, c],
+      [b, a, c],
+      [{ ...a, isDuplicate: true, duplicateOf: 'b' }, b, c]
+    ]) {
+      expect(deduplicationService.findDuplicateGroups(rows)[0]!.bestWorkoutId).toBe('b')
+    }
+  })
+
+  it('goes by the summary when it does not know the recordings', () => {
+    const [full, edited] = [
+      upload('full', 0, { averageHr: 150 }),
+      upload('edited', 0, { manuallyEditedFields: ['title'] })
+    ].map(({ recording, ...rest }) => rest)
+    const [group] = deduplicationService.findDuplicateGroups([full, edited])
+    expect(group!.bestWorkoutId).toBe('full')
+  })
+
   it('does not hide visible uploads behind one that was merged into another workout', () => {
     const garmin = {
       ...upload('x', 0),

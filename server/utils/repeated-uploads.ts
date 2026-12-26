@@ -5,6 +5,12 @@ type RecordingSize = { heartRate: number; power: number; track: number; time: nu
 const NO_RECORDING: RecordingSize = { heartRate: 0, power: 0, track: 0, time: 0 }
 const sizeOf = (workout: any): RecordingSize => workout.recording ?? NO_RECORDING
 
+/** How much a recording holds besides the track. */
+export function countSamples(workout: any): number {
+  const { heartRate, power, time } = sizeOf(workout)
+  return heartRate + power + time
+}
+
 const CHUNK_SIZE = 200
 
 const keyOf = (w: any) => `${new Date(w.date).getTime()} ${w.durationSec}`
@@ -33,7 +39,7 @@ export async function attachRecordingSizes<T extends { id: string }>(
   const ids = uploads.filter((w) => counts.get(keyOf(w))! > 1).map(({ id }) => id)
   if (ids.length === 0) return workouts
 
-  const sizes = new Map<string, RecordingSize>()
+  const sizes = new Map<string, RecordingSize>(ids.map((id) => [id, NO_RECORDING]))
   for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
     const rows = await prisma.$queryRaw<({ workoutId: string } & RecordingSize)[]>`
       SELECT "workoutId",
@@ -54,12 +60,10 @@ export async function attachRecordingSizes<T extends { id: string }>(
  * GPS track, then the one with the most samples. A merge moves none of these.
  */
 export function compareRepeatedUploads(a: any, b: any): number {
-  const [sizeA, sizeB] = [sizeOf(a), sizeOf(b)]
-  const samples = ({ heartRate, power, time }: RecordingSize) => heartRate + power + time
   return (
     Number(isEditedUpload(b)) - Number(isEditedUpload(a)) ||
-    Number(sizeB.track > 1) - Number(sizeA.track > 1) ||
-    samples(sizeB) - samples(sizeA)
+    Number(sizeOf(b).track > 1) - Number(sizeOf(a).track > 1) ||
+    countSamples(b) - countSamples(a)
   )
 }
 
