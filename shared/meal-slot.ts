@@ -14,15 +14,35 @@ export const MEAL_ALIASES: Record<MealType, string[]> = {
   snacks: ['snack', 'snacks']
 }
 
+/** What the app calls the meals in its other languages, which athletes also name their slots. */
+const TRANSLATED_MEALS: Record<MealType, string[]> = {
+  breakfast: [
+    'frühstück',
+    'desayuno',
+    'petit-déjeuner',
+    'reggeli',
+    'colazione',
+    '朝食',
+    'ontbijt',
+    'завтрак',
+    '早餐'
+  ],
+  lunch: ['mittagessen', 'comida', 'déjeuner', 'ebéd', 'pranzo', '昼食', 'обед', '午餐'],
+  dinner: ['abendessen', 'cena', 'dîner', 'vacsora', '夕食', 'avondeten', 'ужин', '晚餐'],
+  snacks: ['tentempiés', 'collations', 'kisétkezések', 'spuntini', '間食', 'перекусы', '加餐']
+}
+
 /** The meal a pattern slot stands for, or null for a name that does not say. */
 export function mealTypeForSlotName(name: unknown): MealType | null {
-  const words = String(name || '')
+  const written = String(name || '')
+    .trim()
     .toLowerCase()
-    .split(/[^a-z]+/)
+    .normalize('NFC')
+  const types = ['snacks', 'breakfast', 'lunch', 'dinner'] as const
+  const translated = types.find((type) => TRANSLATED_MEALS[type].includes(written))
+  if (translated) return translated
+
+  const words = written.split(/[^a-z]+/)
   // Snacks first: "Evening snack" is a snack.
-  return (
-    (['snacks', 'breakfast', 'lunch', 'dinner'] as const).find((type) =>
-      MEAL_ALIASES[type].some((alias) => words.includes(alias))
-    ) ?? null
-  )
+  return types.find((type) => MEAL_ALIASES[type].some((alias) => words.includes(alias))) ?? null
 }
