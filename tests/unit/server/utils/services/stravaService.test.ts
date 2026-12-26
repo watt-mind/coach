@@ -448,6 +448,32 @@ describe('runIngestStrava summary change detection', () => {
     expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
   })
 
+  it.each([
+    'average_watts',
+    'weighted_average_watts',
+    'max_watts',
+    'average_heartrate',
+    'max_heartrate',
+    'trainer'
+  ])('fetches once for changed %s even when detail differs from the list', async (field) => {
+    const trainer = field === 'trainer'
+    const summary = { ...baseSummary, [field]: trainer ? true : 150.1 }
+    const original = { ...baseSummary, [field]: trainer ? false : 130 }
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce({ ...existingWorkout, rawJson: original })
+    strava.fetchStravaActivities.mockResolvedValueOnce([summary])
+    strava.fetchStravaActivityDetails.mockResolvedValueOnce(original)
+    const window = { userId: 'user-1', startDate: '2026-07-01', endDate: '2026-07-02' }
+    await runIngestStrava(window)
+    const stored = workoutRepoMock.upsert.mock.calls[0]![4]
+    expect(stored.rawJson[field]).toBe(trainer ? false : 130)
+    workoutRepoMock.getByExternalId.mockResolvedValueOnce({ ...stored, title: 'Edited' })
+    strava.fetchStravaActivities.mockResolvedValueOnce([
+      { ...summary, [field]: trainer ? true : 150.4 }
+    ])
+    await runIngestStrava(window)
+    expect(strava.fetchStravaActivityDetails).toHaveBeenCalledTimes(1)
+  })
+
   it('fetches details and updates when an unedited Strava summary field changed', async () => {
     const renamed = { ...baseSummary, name: 'Renamed on Strava', gear_id: 'b999' }
     strava.fetchStravaActivities.mockResolvedValueOnce([renamed])
