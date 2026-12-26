@@ -2245,3 +2245,29 @@ it('accepts a corrected Garmin night with zero REM', async () => {
   expect(write.mock.calls.at(-1)?.[3].sleepRemSecs).toBe(0)
   write.mockRestore()
 })
+
+it('converts the entire Garmin stress scale before wellness normalization', async () => {
+  const { wellnessRepository } =
+    await import('../../../../../server/utils/repositories/wellnessRepository')
+  const write = vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({} as any)
+  try {
+    await GarminService.processWellness(
+      'u',
+      [0, 10, 11, 55, 100, -1, null].map((averageStressLevel) => ({
+        calendarDate: '2026-03-29',
+        averageStressLevel
+      }))
+    )
+    expect(write.mock.calls.slice(-7).map((call) => call[3].stress)).toEqual([
+      0,
+      1,
+      1,
+      6,
+      10,
+      null,
+      null
+    ])
+  } finally {
+    write.mockRestore()
+  }
+})

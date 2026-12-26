@@ -783,7 +783,12 @@ export const GarminService = {
         restingHr: record.restingHeartRateInBeatsPerMinute || null,
         recoveryScore: extractGarminBodyBatteryScore(record),
         readiness: extractGarminReadinessScore(record),
-        stress: normalizeStressScoreForStorage(record.averageStressLevel),
+        stress:
+          Number.isFinite(record.averageStressLevel) &&
+          record.averageStressLevel >= 0 &&
+          record.averageStressLevel <= 100
+            ? normalizeStressScoreForStorage(record.averageStressLevel / 10)
+            : null,
         spO2: extractGarminSpO2Percentage(record),
         respiration: record.averageRespiration || null,
         rawJson: record
