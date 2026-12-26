@@ -365,6 +365,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
 
       let recalculateFrom: Date | null = null
       let pbTypes: string[] = []
+      let promotedId: string | undefined
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
@@ -380,7 +381,9 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           return { handled: true, message: `Workout ${object_id} not found in DB` }
         }
 
-        recalculateFrom = await promoteBestDuplicate(tx, workout)
+        recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+          promotedId = promoted
+        })
         pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
         const { plannedWorkoutId } = await tx.workout.delete({
           where: { id: workout.id, userId }
@@ -390,6 +393,11 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       })
 
       await pbDetectionService.rebuildPBs(userId, pbTypes)
+      if (promotedId) {
+        await pbDetectionService.detectPBs(promotedId).catch((error) => {
+          console.error('[StravaService] Failed to check personal bests:', error)
+        })
+      }
 
       if (recalculateFrom) {
         try {

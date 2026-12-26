@@ -37,6 +37,19 @@ describe('saved charts (CW-1431)', () => {
     })
   })
 
+  it('keeps the chart type chosen when the chart was pinned', () => {
+    const pinned = { ...toLibraryWidget(saved), visualType: 'stackedBar' }
+
+    expect(withSavedDefinition(pinned, [saved]).visualType).toBe('stackedBar')
+  })
+
+  it('follows the saved chart type in dashboards that stored a chart without its look', () => {
+    const { source, metrics } = saved.config
+    const pinned = { id: 'chart', source, type: 'line', metrics }
+
+    expect(withSavedDefinition(pinned, [saved]).visualType).toBe('bar')
+  })
+
   it('leaves presets, deleted charts and charts without a configuration alone', () => {
     const preset = { id: 'system-weekly-load', metrics: [] }
 

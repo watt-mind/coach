@@ -102,19 +102,7 @@ export default defineEventHandler(async (event) => {
     (sport && findSportProfile<any>(allSportSettings, sport)) || defaultSettings
   const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
-  // 2. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),
-  // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
-  const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
-    workoutRecords.map((workout: any) => workout.id),
-    ['time', 'watts', 'heartrate', 'extrasMeta'],
-    { numericJson: true }
-  )
-  const workouts = workoutRecords.map((workout: any) => ({
-    ...workout,
-    streams: streamsByWorkoutId.get(workout.id) ?? null
-  }))
-
-  // 3. Initialize buckets
+  // 2. Initialize buckets
   const weeklyData = new Map<
     string,
     {
@@ -147,40 +135,50 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 4. Aggregate
-  for (const workoutRaw of workouts) {
-    const workout = workoutRaw as any
-    if (!workout.streams) continue
+  // 3. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),
+  // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline. In batches, as the
+  // samples of thousands of activities do not fit in memory together.
+  for (let start = 0; start < workoutRecords.length; start += STREAM_BATCH_SIZE) {
+    const batch = workoutRecords.slice(start, start + STREAM_BATCH_SIZE)
+    const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
+      batch.map((workout: any) => workout.id),
+      ['time', 'watts', 'heartrate', 'extrasMeta'],
+      { numericJson: true }
+    )
 
-    const weekStart = getWeekStart(getUserLocalDate(timezone, workout.date))
-    const key = weekStart.toISOString().split('T')[0]
-    if (!key) continue
+    for (const workout of batch) {
+      const streams = streamsByWorkoutId.get(workout.id) as any
+      if (!streams) continue
 
-    const bucket = weeklyData.get(key)
-    if (!bucket) continue
+      const weekStart = getWeekStart(getUserLocalDate(timezone, workout.date))
+      const key = weekStart.toISOString().split('T')[0]
+      if (!key) continue
 
-    const streams = workout.streams
-    const time = (streams.time as number[]) || []
-    const watts = measuredPower(streams)
-    const hr = (streams.heartrate as number[]) || []
+      const bucket = weeklyData.get(key)
+      if (!bucket) continue
 
-    const covered = sampleCoverageSeconds(time)
+      const time = (streams.time as number[]) || []
+      const watts = measuredPower(streams)
+      const hr = (streams.heartrate as number[]) || []
 
-    for (let i = 0; i < time.length; i++) {
-      const delta = covered[i]!
-      if (delta <= 0) continue
+      const covered = sampleCoverageSeconds(time)
 
-      bucket.totalDuration += delta
+      for (let i = 0; i < time.length; i++) {
+        const delta = covered[i]!
+        if (delta <= 0) continue
 
-      const powerIndex = sampleZoneIndex(watts[i], powerZones, 'power')
-      if (powerIndex !== -1) bucket.powerZones[powerIndex]! += delta
+        bucket.totalDuration += delta
 
-      const hrIndex = sampleZoneIndex(hr[i], hrZones, 'hr')
-      if (hrIndex !== -1) bucket.hrZones[hrIndex]! += delta
+        const powerIndex = sampleZoneIndex(watts[i], powerZones, 'power')
+        if (powerIndex !== -1) bucket.powerZones[powerIndex]! += delta
+
+        const hrIndex = sampleZoneIndex(hr[i], hrZones, 'hr')
+        if (hrIndex !== -1) bucket.hrZones[hrIndex]! += delta
+      }
     }
   }
 
-  // 5. Finalize results
+  // 4. Finalize results
   const weeks = Array.from(weeklyData.values()).sort((a, b) =>
     a.weekStart.localeCompare(b.weekStart)
   )
@@ -201,6 +199,7 @@ export default defineEventHandler(async (event) => {
   }
 })
 
+const STREAM_BATCH_SIZE = 100
 const MAX_EMPTY_WEEKS = 104
 
 /**

@@ -149,6 +149,8 @@ export default defineEventHandler(async (event) => {
 
   for (const workout of workouts) {
     if (!workout.streams) continue
+    // Up to 200 activities at about 10 ms each: let other requests in between
+    await new Promise<void>((resolve) => setImmediate(resolve))
 
     const powerSeries = alignSeries(workout.streams.time, workout.streams.watts)
     if (powerSeries.time.length > 0 && (isOwnFtp || usesGeneralFtp(workout.type))) {

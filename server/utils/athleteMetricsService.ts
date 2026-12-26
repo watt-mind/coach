@@ -285,6 +285,24 @@ export const athleteMetricsService = {
         previous ?? { name: setting.name }
       )
       if (previous?.isDefault && changed.ftp) defaultFtp = changed.ftp
+      if (previous?.isDefault) {
+        // The general values follow this profile, so the change is logged as in updateMetrics.
+        const logs = (['FTP', 'LTHR', 'MAX_HR'] as const).flatMap((type) => {
+          const key = THRESHOLD_FIELDS[type]!
+          if (changed[key] === undefined) return []
+          return [
+            {
+              userId,
+              type,
+              value: changed[key] || 0,
+              oldValue: previous[key],
+              source: 'MANUAL',
+              date: new Date()
+            }
+          ]
+        })
+        if (logs.length > 0) await prisma.metricHistory.createMany({ data: logs })
+      }
     }
 
     if (defaultFtp) {
@@ -509,7 +527,8 @@ export const athleteMetricsService = {
           userId: recommendation.userId,
           type: metric,
           value: Math.round(newValue),
-          oldValue: general,
+          // Rides went by the FTP of their profile, which can differ from the general one.
+          oldValue: metric === 'FTP' && !isApplied ? current : general,
           source: 'MANUAL',
           date: new Date()
         }
