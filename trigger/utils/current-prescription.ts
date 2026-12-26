@@ -69,7 +69,9 @@ function formatPace(target: any, values: number[]): string {
 
 function formatTarget(step: any, metric: Metric): string | null {
   if (metric === 'rpe') return typeof step.rpe === 'number' ? `RPE ${step.rpe}` : null
-  let target = step[metric]
+  // Imported steps can name the heart rate `hr`, or give a bare number.
+  let target = metric === 'heartRate' ? (step.heartRate ?? step.hr) : step[metric]
+  if (typeof target === 'number') target = { value: target }
   if (!target || typeof target !== 'object') return null
   if (target.unresolved && target.raw) target = target.raw
   const values = targetValues(target)
