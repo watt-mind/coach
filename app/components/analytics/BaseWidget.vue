@@ -567,7 +567,7 @@
         primaryDatasets.forEach((dataset) => {
           const regression = calculateRegression(
             (dataset.data || []).filter(
-              (point: any) => point?.x !== undefined && point?.y !== undefined
+              (point: any) => point?.x !== undefined && (point?.y ?? null) !== null
             )
           )
           if (!regression.length) return

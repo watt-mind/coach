@@ -252,6 +252,7 @@
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
   import { renderSafeNotes } from '~/utils/publicRichText'
+  import { unsavedNotes } from '~/utils/unsaved-notes'
 
   const { errorText } = useServerMessage()
 
@@ -296,6 +297,20 @@
     return renderSafeNotes(props.modelValue)
   })
 
+  const userStore = useUserStore()
+  // The notes of a nutrition day have the same address for everyone
+  const draftKey = () => `${userStore.user?.id ?? ''}:${props.apiEndpoint}`
+  let openedHtml = ''
+  let isUnmounted = false
+
+  // Registered before `useEditor`, which destroys the editor in the same hook
+  onBeforeUnmount(() => {
+    isUnmounted = true
+    if (!isEditing.value || !editor.value) return
+    const html = editor.value.getHTML()
+    if (html !== openedHtml) unsavedNotes.set(draftKey(), html)
+  })
+
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -320,6 +335,14 @@
     }
   })
 
+  onMounted(() => {
+    const draft = unsavedNotes.get(draftKey())
+    if (draft === undefined) return
+    unsavedNotes.delete(draftKey())
+    isEditing.value = true
+    void nextTick(() => editor.value?.commands.setContent(draft))
+  })
+
   function startEditing() {
     isEditing.value = true
     nextTick(() => {
@@ -327,6 +350,7 @@
         // Convert markdown to HTML for editing
         const htmlContent = props.modelValue ? renderSafeNotes(props.modelValue) : ''
         editor.value.commands.setContent(htmlContent)
+        openedHtml = editor.value.getHTML()
         editor.value.commands.focus()
       }
     })
@@ -344,12 +368,10 @@
 
     saving.value = true
     try {
+      const html = editor.value.getHTML()
+      const key = draftKey()
       // Convert HTML to Markdown before saving
-      let content: string | null = null
-      if (editor.value.getText().trim()) {
-        const html = editor.value.getHTML()
-        content = turndownService.turndown(html)
-      }
+      const content = editor.value.getText().trim() ? turndownService.turndown(html) : null
 
       const response = await $fetch<any, string & {}>(props.apiEndpoint, {
         method: 'PATCH',
@@ -367,7 +389,14 @@
           emit('update:notesUpdatedAt', response.nutrition.notesUpdatedAt)
         }
 
-        isEditing.value = false
+        if (isUnmounted) {
+          if (unsavedNotes.get(key) === html) unsavedNotes.delete(key)
+        } else if (editor.value?.getHTML() === html) {
+          isEditing.value = false
+        } else {
+          // Typed on while saving: the rest is still to be saved
+          openedHtml = html
+        }
 
         toast.add({
           title: t.value('notes_saved_title'),
@@ -398,12 +427,6 @@
     })
     return `${day} ${formatDateTime(date, 'h:mm a')}`
   }
-
-  onBeforeUnmount(() => {
-    if (editor.value) {
-      editor.value.destroy()
-    }
-  })
 </script>
 
 <style scoped>

@@ -159,6 +159,32 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(ys(result.datasets[1])).toEqual([120, 125, 130, 135, 140])
   })
 
+  it('leaves heart rate dropouts out of the line and its average', async () => {
+    const result = await chartOf(
+      { time: [0, 1, 2, 3], heartrate: [120, 0, null, 140] },
+      { field: 'heartrate' }
+    )
+
+    expect(ys(result.datasets[0])).toEqual([120, null, null, 140])
+    expect(ys(result.datasets[1])).toEqual([120, 120, 120, 130])
+  })
+
+  it('samples a long recording with a dropout and keeps the gap', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    const heartrate = time.map((second) => (second >= 400 && second < 600 ? 0 : 140))
+    const result = await chartOf({ time, heartrate }, { field: 'heartrate', limit: 50 })
+
+    expect(result.datasets[0].data).toHaveLength(50)
+    expect(new Set(ys(result.datasets[0]))).toEqual(new Set([140, null]))
+  })
+
+  it('has no chart for a heart rate stream without readings', async () => {
+    const result = await chartOf({ time: [0, 1], heartrate: [0, 0] }, { field: 'heartrate' })
+
+    expect(result.datasets).toEqual([])
+    expect(result.unsupportedReason).toContain('was available')
+  })
+
   it("dates the legend in the athlete's time zone and charts run cadence in steps", async () => {
     const result = await chartOf({ time: [0, 1], cadence: [83, 85] }, { field: 'cadence' })
 

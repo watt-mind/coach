@@ -295,9 +295,7 @@
   const initial = JSON.parse(JSON.stringify(localTemplate.value))
   const showIntervals = computed(
     () =>
-      !['gym', 'weighttraining', 'strength'].includes(
-        String(localTemplate.value.type).toLowerCase()
-      ) &&
+      sportOfType(localTemplate.value.type) !== 'Strength' &&
       !localTemplate.value.structuredWorkout?.blocks?.length &&
       !localTemplate.value.structuredWorkout?.exercises?.length
   )
