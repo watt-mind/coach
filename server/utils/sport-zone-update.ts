@@ -107,6 +107,47 @@ function moveImportedZones(
   })
 }
 
+const ZONE_THRESHOLDS = {
+  powerZones: ['ftp'],
+  hrZones: ['lthr', 'maxHr'],
+  paceZones: ['thresholdPace']
+} as const
+type ZoneKey = keyof typeof ZONE_THRESHOLDS
+
+/**
+ * The profile to calculate new zones from. Zones that went away with their threshold are kept in
+ * `zoneConfiguration.clearedZones` with the thresholds they belonged to, so that a threshold entered
+ * again brings back their model and names.
+ */
+function withClearedZones(existing: any, key: ZoneKey) {
+  const cleared = existing.zoneConfiguration?.clearedZones?.[key]
+  return cleared && !existing[key]?.length ? { ...existing, ...cleared } : existing
+}
+
+/**
+ * The `zoneConfiguration` to store with updated zones, or undefined to leave it. `clearedZones`
+ * belongs to the server: clients send back the one they loaded, which can be older.
+ */
+export function resolveZoneConfiguration(
+  existing: any,
+  setting: any,
+  zones: Partial<Record<ZoneKey, any>>
+) {
+  const { clearedZones: before, ...stored } = existing?.zoneConfiguration ?? {}
+  const cleared: Record<string, any> = {}
+  for (const key of Object.keys(ZONE_THRESHOLDS) as ZoneKey[]) {
+    if (zones[key]?.length !== 0 || !existing?.[key]?.length) continue
+    const thresholds = ZONE_THRESHOLDS[key].map((name) => [name, existing[name] ?? null])
+    cleared[key] = { [key]: existing[key], ...Object.fromEntries(thresholds) }
+  }
+  const sent = setting.zoneConfiguration
+  if (!sent && Object.keys(cleared).length === 0) return undefined
+
+  const { clearedZones: _loaded, ...configuration } = sent || stored
+  const clearedZones = { ...before, ...cleared }
+  return Object.keys(clearedZones).length > 0 ? { ...configuration, clearedZones } : configuration
+}
+
 /** Which zones of a profile stayed where they were although their threshold changed. */
 export function findUnmovedZones(before: any, after: any) {
   const isUnmoved = (zones: string, ...thresholds: string[]) =>
@@ -131,15 +172,19 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
     (thresholds[key] ?? null) !== (existing[key] ?? null)
 
   const resolve = (
-    sent: any,
-    stored: any,
+    key: 'powerZones' | 'hrZones',
     models: ZoneModel[],
     importedBounds: (setting: any) => number[],
     isChanged: boolean
   ) => {
-    if (!isChanged || (sent && !sameZones(sent, stored))) return sent || undefined
-    const calculated = (moveCalculatedZones(models, stored, existing, thresholds) ??
-      moveImportedZones(importedBounds, stored, existing, thresholds)) as ZoneList | undefined
+    const sent = setting[key]
+    const stored = existing[key]
+    if (!isChanged || (sent && !sameZones(sent, stored ?? []))) return sent || undefined
+    const base = withClearedZones(existing, key)
+    const calculated = (moveCalculatedZones(models, base[key], base, thresholds) ??
+      moveImportedZones(importedBounds, base[key], base, thresholds) ??
+      // Nothing is stored, so there are no zones of the athlete to keep
+      (base === existing ? undefined : models[0]!(thresholds))) as ZoneList | undefined
     if (!calculated) return sent || undefined
     // `sent` has the stored bounds here, but it may carry new names.
     return calculated.map((zone, i) =>
@@ -148,16 +193,9 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
   }
 
   return {
-    powerZones: resolve(
-      setting.powerZones,
-      existing.powerZones,
-      POWER_ZONE_MODELS,
-      IMPORTED_POWER_BOUNDS,
-      changed('ftp')
-    ),
+    powerZones: resolve('powerZones', POWER_ZONE_MODELS, IMPORTED_POWER_BOUNDS, changed('ftp')),
     hrZones: resolve(
-      setting.hrZones,
-      existing.hrZones,
+      'hrZones',
       HR_ZONE_MODELS,
       IMPORTED_HR_BOUNDS,
       changed('lthr') || changed('maxHr')
@@ -172,7 +210,8 @@ function resolvePaceZones(existing: any, { thresholdPace, paceZones: sent }: any
     Math.abs((thresholdPace ?? 0) - (existing.thresholdPace ?? 0)) > 0.001
   if (!isChanged || (sent && !sameZones(sent, existing.paceZones ?? []))) return sent || undefined
   // `sent` has the stored bounds here, but it may carry new names.
-  const profile = { ...existing, paceZones: sent ?? existing.paceZones }
+  const base = withClearedZones(existing, 'paceZones')
+  const profile = { ...base, paceZones: sent?.length ? sent : base.paceZones }
   return movePaceZones(profile, thresholdPace) ?? (sent || undefined)
 }
 
