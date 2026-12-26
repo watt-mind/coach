@@ -119,8 +119,8 @@
 
     <NutritionFoodItemModal
       v-model:open="showItemModal"
-      :nutrition-id="nutrition?.id"
-      :date="nutritionDate"
+      :nutrition-id="itemJournal?.id"
+      :date="itemJournal?.date ?? nutritionDate"
       mode="add"
       :initial-data="itemModalData"
       @updated="emit('refresh')"
@@ -164,6 +164,7 @@
   const showExplainModal = ref(false)
   const showItemModal = ref(false)
   const itemModalData = ref<any>(null)
+  const itemJournal = shallowRef<{ date: string; id?: string }>()
 
   // The same answer as on the nutrition page, asked again whenever the day changes.
   const localFeed = ref<any>(null)
@@ -198,6 +199,7 @@
   })
 
   function logFood(window: any) {
+    itemJournal.value = { date: props.nutritionDate, id: props.nutrition?.id }
     itemModalData.value = {
       mealType: mealTypeForWindow({
         type: window?.type,
