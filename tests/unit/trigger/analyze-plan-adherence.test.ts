@@ -366,6 +366,29 @@ describe('plan adherence that is asked for twice', () => {
     expect(generate).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['takes over a result from before the request', '2026-08-01T09:00Z', 1],
+    ['leaves a result that is newer than the request', '2026-08-01T23:00Z', 0]
+  ])('on a retry that never claimed a record %s (CW-1460)', async (_name, updatedAt, runs) => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+    const record = {
+      analysisStatus: 'COMPLETED',
+      analyzedAt: new Date(updatedAt),
+      updatedAt: new Date(updatedAt)
+    }
+    vi.mocked(prisma.planAdherence.updateManyAndReturn).mockResolvedValueOnce([])
+    vi.mocked(prisma.planAdherence.findUnique).mockResolvedValueOnce(record as any)
+    if (runs) stored(record)
+
+    await (analyzePlanAdherenceTask as any).run(
+      { workoutId: 'w1', plannedWorkoutId: 'p1', requestedAt },
+      { ctx: { attempt: { number: 2 }, run: {} } }
+    )
+
+    expect(generate).toHaveBeenCalledTimes(runs)
+  })
+
   it('compares again when the result is older than the request', async () => {
     vi.clearAllMocks()
     generate.mockResolvedValue({ summary: 'ok' })

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import handler from '../../../../../server/api/workouts/[id]/notes.patch'
 
@@ -30,7 +30,7 @@ const analyzed = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  repository.update.mockImplementation(async (_id, _user, data) => ({ ...analyzed, ...data }))
+  repository.update.mockImplementation(async (_id, data) => ({ ...analyzed, ...data }))
   repository.markAnalysisOutdated.mockResolvedValue(true)
 })
 
@@ -78,5 +78,36 @@ it.each([
 it('keeps the date of a note that is saved again, so that a later edit still counts', async () => {
   await save(analyzed, 'Tired legs\n')
 
-  expect(repository.update.mock.lastCall!.at(-1)).not.toHaveProperty('notesUpdatedAt')
+  expect(repository.update.mock.lastCall![1]).not.toHaveProperty('notesUpdatedAt')
+})
+
+describe('next to another save (CW-1460)', () => {
+  const changed = Object.assign(new Error('Record not found'), { code: 'P2025' })
+  const newer = { ...analyzed, notes: 'Very hard' }
+
+  it('does not put a note back that was replaced since', async () => {
+    repository.getById.mockResolvedValueOnce(analyzed).mockResolvedValueOnce(newer)
+    repository.update.mockRejectedValueOnce(changed)
+
+    expect(await (handler as any)({ body: { notes: 'Tired legs' } })).toMatchObject({
+      workout: { notes: 'Very hard' }
+    })
+    expect(repository.update).toHaveBeenCalledOnce()
+    expect(repository.update.mock.lastCall![2]).toEqual({ notes: 'Tired legs' })
+  })
+
+  it('compares a new note with the one it replaces', async () => {
+    const unread = { ...analyzed, notes: null, aiAnalyzedAt: null }
+    repository.getById.mockResolvedValueOnce(unread).mockResolvedValueOnce(newer)
+    repository.update.mockRejectedValueOnce(changed)
+
+    const { workout } = await (handler as any)({ body: { notes: 'Fresh legs' } })
+
+    expect(repository.update).toHaveBeenLastCalledWith(
+      'w1',
+      { notes: 'Fresh legs', notesUpdatedAt: expect.any(Date) },
+      { notes: 'Very hard' }
+    )
+    expect(workout.aiAnalysisStatus).toBe('OUTDATED')
+  })
 })
