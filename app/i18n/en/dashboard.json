@@ -457,6 +457,8 @@
   "daily_checkin_retry_label": "Taking too long? Click to retry",
   "daily_checkin_generation_failed": "Generation failed",
   "daily_checkin_try_again": "Try again",
+  "daily_checkin_back_today": "Back to today",
+  "daily_checkin_delete_dated": "Delete the check-in for {date}?",
   "daily_checkin_today_submission": "Today's submission",
   "daily_checkin_today_submission_desc": "Edit your answers here, or delete this entry if it was submitted by mistake.",
   "daily_checkin_delete": "Delete",

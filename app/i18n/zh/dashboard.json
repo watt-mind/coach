@@ -143,6 +143,8 @@
   "data_admin_stats_country_chart": "按国家/地区划分用户的饼图",
   "data_admin_stats_checkins_chart": "过去 30 天每日打卡的柱状图",
   "daily_checkin_title": "教练每日打卡",
+  "daily_checkin_back_today": "返回今天",
+  "daily_checkin_delete_dated": "删除 {date} 的打卡记录？",
   "daily_checkin_today_submission": "今日提交",
   "daily_checkin_today_submission_desc": "可在此编辑回答；若是误提交，可删除该条目。",
   "daily_checkin_try_again": "重试",

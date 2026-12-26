@@ -3,10 +3,12 @@
     v-model:open="isOpen"
     :title="tr('daily_checkin_title', 'Daily Coach Check-In')"
     :description="
-      tr(
-        'daily_checkin_description',
-        'Answer a few quick questions so your coach can adapt today\'s guidance.'
-      )
+      viewingHistory
+        ? entryDate
+        : tr(
+            'daily_checkin_description',
+            'Answer a few quick questions so your coach can adapt today\'s guidance.'
+          )
     "
   >
     <template #body>
@@ -79,11 +81,14 @@
         </div>
 
         <div v-else-if="localQuestions.length > 0" class="space-y-4">
-          <div v-if="completedAnswersSummary.length || userNotes" class="rounded-xl bg-muted p-4">
+          <div
+            v-if="viewingHistory || completedAnswersSummary.length || userNotes"
+            class="rounded-xl bg-muted p-4"
+          >
             <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="text-sm font-semibold text-success">
-                  {{ tr('daily_checkin_today_submission', "Today's submission") }}
+                  {{ entryDate || tr('daily_checkin_today_submission', "Today's submission") }}
                 </p>
                 <p class="mt-1 text-xs text-success">
                   {{
@@ -309,7 +314,15 @@
         <div class="flex justify-between w-full items-center gap-2">
           <div class="flex items-center gap-2">
             <UButton
-              v-if="!loading && !isPending"
+              v-if="viewingHistory"
+              :label="t('daily_checkin_back_today')"
+              color="neutral"
+              variant="ghost"
+              :loading="loading"
+              @click="fetchToday()"
+            />
+            <UButton
+              v-else-if="!loading && !isPending"
               :label="tr('daily_checkin_regenerate', 'Regenerate')"
               color="neutral"
               variant="ghost"
@@ -424,7 +437,15 @@
     remainingLabel: checkinRemainingLabel
   } = useOperationLockState('daily_checkin')
   const toast = useToast()
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const entryDate = computed(() =>
+    checkin.value?.date ? formatDateUTC(checkin.value.date, 'EEE, MMM d, yyyy') : ''
+  )
+  const viewingHistory = computed(
+    () =>
+      Boolean(checkin.value?.date) &&
+      new Date(checkin.value.date).getTime() !== getUserLocalDate().getTime()
+  )
   const { trackDailyCheckinStart, trackDailyCheckinComplete } = useAnalytics()
 
   const {
@@ -732,7 +753,10 @@
 
   async function deleteCheckin() {
     if (!checkin.value?.id) return
-    if (!window.confirm(tr('daily_checkin_delete_confirm', 'Delete this daily check-in?'))) return
+    const prompt = entryDate.value
+      ? t.value('daily_checkin_delete_dated', { date: entryDate.value })
+      : tr('daily_checkin_delete_confirm', 'Delete this daily check-in?')
+    if (!window.confirm(prompt)) return
 
     deleting.value = true
     try {

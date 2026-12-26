@@ -143,6 +143,8 @@
   "data_admin_stats_country_chart": "国別ユーザーの円グラフ",
   "data_admin_stats_checkins_chart": "過去30日間の毎日のチェックインの棒グラフ",
   "daily_checkin_title": "毎日のコーチチェックイン",
+  "daily_checkin_back_today": "今日に戻る",
+  "daily_checkin_delete_dated": "{date}のチェックインを削除しますか？",
   "daily_checkin_today_submission": "今日の回答",
   "daily_checkin_today_submission_desc": "ここで回答を編集できます。誤って送信した場合は削除してください。",
   "daily_checkin_try_again": "再試行",

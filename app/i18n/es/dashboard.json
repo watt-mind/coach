@@ -143,6 +143,8 @@
   "data_admin_stats_country_chart": "Gráfico circular de usuarios por país",
   "data_admin_stats_checkins_chart": "Gráfico de barras de check-ins diarios de los últimos 30 días",
   "daily_checkin_title": "Check-in diario con el entrenador",
+  "daily_checkin_back_today": "Volver a hoy",
+  "daily_checkin_delete_dated": "¿Eliminar el registro del {date}?",
   "daily_checkin_today_submission": "Envío de hoy",
   "daily_checkin_today_submission_desc": "Edita aquí tus respuestas o elimina esta entrada si la enviaste por error.",
   "daily_checkin_try_again": "Reintentar",

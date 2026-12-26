@@ -143,6 +143,8 @@
   "data_admin_stats_country_chart": "Круговая диаграмма пользователей по странам",
   "data_admin_stats_checkins_chart": "Столбчатая диаграмма ежедневных чек-инов за 30 дней",
   "daily_checkin_title": "Ежедневный чек-ин с тренером",
+  "daily_checkin_back_today": "Вернуться к сегодняшнему дню",
+  "daily_checkin_delete_dated": "Удалить отметку за {date}?",
   "daily_checkin_today_submission": "Сегодняшние ответы",
   "daily_checkin_today_submission_desc": "Измените ответы здесь или удалите запись, если отправили её по ошибке.",
   "daily_checkin_try_again": "Повторить",

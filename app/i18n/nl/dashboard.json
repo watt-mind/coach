@@ -143,6 +143,8 @@
   "data_admin_stats_country_chart": "Cirkeldiagram van gebruikers per land",
   "data_admin_stats_checkins_chart": "Staafdiagram van dagelijkse check-ins over de afgelopen 30 dagen",
   "daily_checkin_title": "Dagelijkse coach-check-in",
+  "daily_checkin_back_today": "Terug naar vandaag",
+  "daily_checkin_delete_dated": "De check-in van {date} verwijderen?",
   "daily_checkin_today_submission": "Inzending van vandaag",
   "daily_checkin_today_submission_desc": "Pas hier je antwoorden aan, of verwijder dit item als het per ongeluk is verzonden.",
   "daily_checkin_try_again": "Opnieuw proberen",
