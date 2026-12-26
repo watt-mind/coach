@@ -5,6 +5,11 @@ import {
   computeStrengthExerciseMetrics
 } from '../../../utils/structured-workout-persistence'
 import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
+import {
+  hasSameSteps,
+  hasTemplateSteps,
+  prepareTemplateSteps
+} from '../../../utils/template-structure'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -95,19 +100,34 @@ export default defineEventHandler(async (event) => {
       })
     }
   }
-  if (data.structuredWorkout) {
+  // Only edited steps are normalized: a changed title must not rewrite, or refuse, stored ones.
+  const sendsSteps = hasTemplateSteps(data.structuredWorkout)
+  const editsSteps = sendsSteps && !hasSameSteps(data.structuredWorkout, existing.structuredWorkout)
+  if (editsSteps) {
+    const type = data.type ?? existing.type
+    data.structuredWorkout = await prepareTemplateSteps(data.structuredWorkout, {
+      ownerUserId,
+      workoutType: type,
+      previous: existing.structuredWorkout,
+      // Thresholds captured for another sport do not apply.
+      capturedFrom: type === existing.type ? existing.structuredWorkout : undefined
+    })
+  } else if (data.structuredWorkout) {
     const canonical = adaptStructuredWorkout(data.structuredWorkout, {
       source: 'TEMPLATE',
       zoneProfileSnapshot: (existing.structuredWorkout as any)?.zoneProfileSnapshot
     })
-    if (!canonical || canonical.diagnostics?.length) {
+    if (sendsSteps && canonical?.diagnostics?.length) {
+      data.structuredWorkout = existing.structuredWorkout
+    } else if (!canonical || canonical.diagnostics?.length) {
       throw createError({
         statusCode: 422,
         message: 'Template structure has unresolved target units.',
         data: { diagnostics: canonical?.diagnostics || [] }
       })
+    } else {
+      data.structuredWorkout = canonical
     }
-    data.structuredWorkout = canonical
   }
 
   // The editors send the whole template back, so only a changed load is one set in this request.

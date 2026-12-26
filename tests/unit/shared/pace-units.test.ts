@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+
+import { computeStructuredWorkoutMetrics } from '../../../server/utils/structured-workout-persistence'
+import { paceToMps } from '../../../shared/pace-units'
+
+describe('paceToMps', () => {
+  it.each([
+    [4, 'm/s', 4],
+    [240, 'm/min', 4],
+    [5, '/km', 3.333],
+    [5, 'min/km', 3.333],
+    [300, '/km', 3.333],
+    [300, 's/km', 3.333],
+    [300, 'sec/km', 3.333],
+    [22, '/km', 0.758],
+    [8, '/mi', 3.353],
+    [480, 'sec/mile', 3.353],
+    [32, 'min/mi', 0.838],
+    [2, '/100m', 0.833],
+    [100, '/100m', 1],
+    [100, 's/100 m', 1],
+    [100, '/100yd', 0.914],
+    [1.75, '/500m', 4.762]
+  ])('%d %s is %d m/s', (value, unit, speed) => {
+    expect(paceToMps(value, unit)).toBeCloseTo(speed, 3)
+  })
+
+  it.each([
+    [12, 'km/h', 3.3333],
+    [7.5, 'mph', 3.3528],
+    [4.5, 'min per km', 3.7037],
+    [4.5, 'min/kilometer', 3.7037]
+  ])('reads %d %s, which no share of the threshold is', (value, unit, speed) => {
+    expect(paceToMps(value, unit)).toBeCloseTo(speed, 3)
+  })
+
+  it.each([
+    [5, ''],
+    [0.9, 'Pace'],
+    [5, '/m'],
+    [0, '/km'],
+    ['x', '/km']
+  ])('does not guess %s %j', (value, unit) => {
+    expect(paceToMps(value, unit)).toBeNull()
+  })
+
+  it.each([
+    [480, 's/mi', 335],
+    [8, '/mi', 335],
+    [298.3, 'sec/km', 335]
+  ])('gives a run its distance from %d %s', (value, units, meters) => {
+    const steps = [{ type: 'Active', durationSeconds: 100, pace: { value, units } }]
+    const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
+    const metrics = computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, fallbackOrder: ['pace'], workoutType: 'Run' }
+    )
+    expect(metrics.distanceMeters).toBe(meters)
+    expect(metrics.workIntensity).toBeCloseTo(3.353 / 4, 1)
+  })
+})

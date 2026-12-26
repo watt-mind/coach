@@ -171,6 +171,17 @@ export const SERVER_MESSAGES = {
     'This workout has distance steps and no pace to estimate their duration. Set your threshold pace, or use FIT instead.',
   export_no_power: 'This workout has no power targets, so it cannot be exported in this format.',
   export_too_many_steps: 'This workout has too many repeated steps to export.',
+  export_no_steps: 'This workout has no steps, so there is nothing to export.',
+  export_ride_only:
+    'ROUVY, ZWO, MRC and ERG take rides only. Use FIT or Intervals.icu for this workout.',
+  export_garmin_strength:
+    'Strength workouts cannot be sent to Garmin yet. Publish to Intervals.icu instead.',
+  export_open_step_power:
+    'The step "{step}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.',
+  step_pace_unresolved:
+    'Step {step} has a pace that cannot be calculated. Set the pace again, or add your threshold pace in the sport settings.',
+  step_out_of_range:
+    'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',

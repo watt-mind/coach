@@ -12,7 +12,11 @@ import {
   parseLibraryScope
 } from '../../../utils/library-access'
 import { normalizeStructuredStrengthWorkout } from '../../../utils/strength-exercise-library'
-import { adaptStructuredWorkout } from '../../../../shared/structured-workout-contract'
+import {
+  adaptStructuredWorkout,
+  isCanonicalStructuredWorkout
+} from '../../../../shared/structured-workout-contract'
+import { hasTemplateSteps, prepareTemplateSteps } from '../../../utils/template-structure'
 
 const workoutTemplateSchema = z.object({
   title: z.string().min(1),
@@ -62,7 +66,15 @@ export default defineEventHandler(async (event) => {
       })
     }
   }
-  if (data.structuredWorkout) {
+  if (hasTemplateSteps(data.structuredWorkout)) {
+    data.structuredWorkout = await prepareTemplateSteps(data.structuredWorkout, {
+      ownerUserId,
+      workoutType: data.type,
+      capturedFrom: data.structuredWorkout,
+      // A copy of a saved workout keeps its targets as they are.
+      normalize: !isCanonicalStructuredWorkout(data.structuredWorkout)
+    })
+  } else if (data.structuredWorkout) {
     const canonical = adaptStructuredWorkout(data.structuredWorkout, { source: 'TEMPLATE' })
     if (!canonical || canonical.diagnostics?.length) {
       throw createError({

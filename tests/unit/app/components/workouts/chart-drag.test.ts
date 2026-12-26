@@ -83,6 +83,28 @@ describe('dragging a chart bar', () => {
     expect(Object.keys(saved[0]).some((key) => key.startsWith('_'))).toBe(false)
   })
 
+  it('changes the step before a wall rest, and saves no rest of its own', async () => {
+    const chart = await mountChart(WorkoutChart, [
+      {
+        name: 'A',
+        type: 'Active',
+        durationSeconds: 100,
+        restSeconds: 20,
+        power: { value: 0.8, units: '%' }
+      },
+      { name: 'B', type: 'Active', durationSeconds: 300, power: { value: 0.5, units: '%' } }
+    ])
+    expect(chart.state.normalizedSteps).toHaveLength(3)
+    await drag(chart, 0, 0.1)
+    await drag(chart, 2, 0.1)
+
+    const saved = await save(chart.wrapper)
+    expect(saved).toHaveLength(2)
+    expect(saved[0].restSeconds).toBe(20)
+    expect(saved[0].power.value).toBeGreaterThan(0.85)
+    expect(saved[1].power.value).toBeGreaterThan(0.55)
+  })
+
   it('keeps the scale of the durations', async () => {
     const chart = await mountChart(WorkoutChart, [
       { name: 'A', type: 'Active', durationSeconds: 600, power: { value: 0.8, units: '%' } }

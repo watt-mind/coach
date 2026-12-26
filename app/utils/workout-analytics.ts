@@ -1,5 +1,6 @@
 import { DEFAULT_WORKOUT_LIMITS } from '#shared/structured-workout-contract'
 import { plannedStepReps } from '#shared/planned-step-traversal'
+import { expandWallRests } from '#shared/planned-wall-rests'
 
 export interface ZoneDistribution {
   zoneIndex: number
@@ -51,7 +52,7 @@ export function flattenWorkoutSteps(steps: any[], options: FlattenWorkoutStepsOp
     }
   }
 
-  walk(steps, 0)
+  walk(expandWallRests(steps), 0)
   return flattened
 }
 

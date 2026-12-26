@@ -20,10 +20,12 @@ import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-
 import { repairMissingRecovery } from '../server/utils/structured-workout-recovery'
 import {
   hasRenderableStructure,
+  computeStructuredWorkoutMetrics,
   estimateStepDistanceMeters,
   estimateStepDurationSeconds,
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
+  settleStepLength,
   computeStrengthExerciseMetrics
 } from '../server/utils/structured-workout-persistence'
 import {
@@ -39,6 +41,7 @@ import {
   validateStructuredWorkoutLimits
 } from '../shared/structured-workout-contract'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
+import { formatCurrentPrescription } from './utils/current-prescription'
 import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
@@ -660,11 +663,13 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
+  thresholdPace?: number
   preserveStructure?: boolean
 }) {
   const { plannedDurationSec, actualDurationSec, steps, workout, preserveStructure } = params
+  const { thresholdPace } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps)
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -707,57 +712,6 @@ function validateStructuredCoverage(params: {
   }
 
   return { valid: true, reason: null }
-}
-
-function summarizeStructuredWorkoutForPrompt(structuredWorkout: any): string {
-  if (!structuredWorkout || typeof structuredWorkout !== 'object') return 'None.'
-
-  const lines: string[] = []
-  if (typeof structuredWorkout.description === 'string' && structuredWorkout.description.trim()) {
-    lines.push(`Overall description: ${structuredWorkout.description.trim()}`)
-  }
-
-  const summarizeStep = (step: any, depth = 0): string[] => {
-    if (!step || typeof step !== 'object') return []
-
-    const indent = '  '.repeat(depth)
-    const bits: string[] = []
-    const reps = plannedStepReps(step)
-    const type = step.type || 'Step'
-    const name = step.name ? ` - ${step.name}` : ''
-    bits.push(`${indent}- ${type}${name}`)
-
-    const attrs: string[] = []
-    if (Number(step.durationSeconds) > 0) attrs.push(`${Math.round(Number(step.durationSeconds))}s`)
-    if (Number(step.distance) > 0) attrs.push(`${Math.round(Number(step.distance))}m`)
-    if (reps > 1) attrs.push(`reps x${reps}`)
-    if (step.intent) attrs.push(`intent=${step.intent}`)
-    if (attrs.length > 0) bits[0] += ` (${attrs.join(', ')})`
-
-    if (Array.isArray(step.steps) && step.steps.length > 0) {
-      for (const child of step.steps) bits.push(...summarizeStep(child, depth + 1))
-    }
-
-    return bits
-  }
-
-  if (Array.isArray(structuredWorkout.steps) && structuredWorkout.steps.length > 0) {
-    lines.push('Current step outline:')
-    for (const step of structuredWorkout.steps) lines.push(...summarizeStep(step))
-  }
-
-  if (Array.isArray(structuredWorkout.exercises) && structuredWorkout.exercises.length > 0) {
-    lines.push('Current exercises:')
-    for (const exercise of structuredWorkout.exercises.slice(0, 12)) {
-      const attrs: string[] = []
-      if (Number(exercise.sets) > 0) attrs.push(`${exercise.sets} sets`)
-      if (exercise.reps) attrs.push(`${exercise.reps} reps`)
-      if (exercise.rest) attrs.push(`rest ${exercise.rest}`)
-      lines.push(`- ${exercise.name || 'Exercise'}${attrs.length ? ` (${attrs.join(', ')})` : ''}`)
-    }
-  }
-
-  return lines.join('\n') || 'None.'
 }
 
 type GenerateStructuredWorkoutPayload = {
@@ -1031,7 +985,7 @@ export async function runGenerateStructuredWorkout(
     const warmupTime = sportSettings?.warmupTime ?? 10
     const cooldownTime = sportSettings?.cooldownTime ?? 10
     const existingStructureSummary = preserveExistingStructure
-      ? summarizeStructuredWorkoutForPrompt(workout.structuredWorkout)
+      ? formatCurrentPrescription(workout.structuredWorkout, workout.type)
       : ''
     const zoneDefinitions = buildCompactZoneDefinitions({
       workoutType: workout.type || '',
@@ -1343,7 +1297,7 @@ OUTPUT JSON matching the schema.`
         workoutType: workout.type || ''
       })
 
-      totals = normalizeAndCalculate(structure.steps || [])
+      totals = calculateTotals(structure.steps || [])
       const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
         ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
         : structure.exercises
@@ -1356,6 +1310,7 @@ OUTPUT JSON matching the schema.`
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
+        thresholdPace,
         workout,
         preserveStructure: preserveExistingStructure
       })
@@ -1391,6 +1346,31 @@ OUTPUT JSON matching the schema.`
         attempt,
         reason: coverageValidation.reason
       })
+    }
+
+    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
+    function calculateTotals(steps: any[]) {
+      const { distance, tss } = normalizeAndCalculate(steps)
+      const refs = {
+        ftp,
+        lthr,
+        maxHr,
+        thresholdPace,
+        hrZones: Array.isArray(sportSettings?.hrZones) ? sportSettings.hrZones : [],
+        powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
+        paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
+      }
+      const metrics = computeStructuredWorkoutMetrics(
+        { steps },
+        {
+          refs,
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          workoutType: workout!.type || ''
+        }
+      )
+      return { distance, duration: metrics.durationSec, tss: metrics.tss || tss }
     }
 
     function normalizeAndCalculate(steps: any[], depth = 0, parentStep: any = null) {
@@ -1546,8 +1526,7 @@ OUTPUT JSON matching the schema.`
           stepDuration = nested.duration
           stepTSS = nested.tss
         } else {
-          stepDistance = step.distance || 0
-          stepDuration = estimateStepDurationSeconds(step, {
+          const stepContext = {
             refs: {
               ftp,
               lthr,
@@ -1558,24 +1537,13 @@ OUTPUT JSON matching the schema.`
               'power' | 'heartRate' | 'pace' | 'rpe'
             >,
             workoutType: workout.type || ''
-          })
+          }
+          settleStepLength(step, stepContext)
+          stepDuration = estimateStepDurationSeconds(step, stepContext)
           if (!step.durationSeconds && stepDuration > 0 && !structure.exercises) {
             step.durationSeconds = stepDuration
           }
-          stepDistance =
-            stepDistance ||
-            estimateStepDistanceMeters(step, {
-              refs: {
-                ftp,
-                lthr,
-                maxHr,
-                thresholdPace: Number(sportSettings?.thresholdPace || 0)
-              },
-              fallbackOrder: targetPolicy.fallbackOrder as Array<
-                'power' | 'heartRate' | 'pace' | 'rpe'
-              >,
-              workoutType: workout.type || ''
-            })
+          stepDistance = estimateStepDistanceMeters(step, stepContext)
 
           const intensity = selectStepIntensity(
             step,
@@ -1609,7 +1577,7 @@ OUTPUT JSON matching the schema.`
       return { distance, duration, tss }
     }
 
-    const computedTotals = totals || normalizeAndCalculate(structure.steps || [])
+    const computedTotals = totals || calculateTotals(structure.steps || [])
     if (workout.type === 'Ride' || workout.type === 'VirtualRide') {
       enforceCyclingCadenceVariation(structure)
     }

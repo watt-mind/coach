@@ -407,7 +407,8 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     ['Cycling', 'Running'],
     ['Ride', 'Rowing'],
     ['Ride', 'Rest'],
-    ['Rowing', 'Hike']
+    ['Rowing', 'Hike'],
+    ['Run', 'Hike']
   ])('clears the steps when the type goes from %s to %s', async (from, to) => {
     expect(await edit({ type: to }, { type: from })).toMatchObject({
       structuredWorkout: Prisma.JsonNull
