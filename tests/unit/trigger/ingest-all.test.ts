@@ -251,3 +251,19 @@ describe('ingest-all with Strava switched off (CW-1222)', () => {
     expect(starts['ingest-whoop']).toBe('2026-03-01T00:00:00.000Z')
   })
 })
+
+describe('ingest-all with an old Fitbit connection (CW-1448)', () => {
+  it('leaves it out instead of reporting a failure', async () => {
+    vi.mocked(dispatchTaskAndWait).mockClear()
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
+    h.integrations.mockResolvedValue([
+      { provider: 'fitbit', lastSyncAt: new Date() },
+      { provider: 'oura', lastSyncAt: new Date() }
+    ])
+
+    expect(await run()).toMatchObject({ success: true, successCount: 1, failedCount: 0 })
+    expect(vi.mocked(dispatchTaskAndWait).mock.calls.map(([taskId]) => taskId)).not.toContain(
+      'ingest-fitbit'
+    )
+  })
+})

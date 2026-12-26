@@ -429,7 +429,6 @@ const SHORT_WEBHOOK_RETRY_OPTIONS: JobsOptions = {
 
 const WEBHOOK_RETRY_OPTIONS: Record<string, JobsOptions | undefined> = {
   strava: STRAVA_WEBHOOK_JOB_OPTIONS,
-  fitbit: SHORT_WEBHOOK_RETRY_OPTIONS,
   garmin: SHORT_WEBHOOK_RETRY_OPTIONS,
   intervals: SHORT_WEBHOOK_RETRY_OPTIONS
 }
@@ -817,87 +816,6 @@ async function findUserIdsByExternalIds(
     }
   }
   return map
-}
-
-/** Start a sync for each athlete and day of a Fitbit delivery. */
-export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
-  const { payload, logId } = job.data
-
-  console.log(
-    chalk.cyan(`[FitbitJob ${job.id}]`) +
-      ` Processing Fitbit webhook payload with ${chalk.yellow(payload.length)} events`
-  )
-
-  const ownerIds = payload
-    .filter((u: any) => u.collectionType !== 'userRevokedAccess' && u.date && u.ownerId)
-    .map((u: any) => String(u.ownerId))
-  let userIdByOwnerId: Map<string, string>
-  try {
-    userIdByOwnerId = await findUserIdsByExternalIds('fitbit', ownerIds)
-  } catch (error) {
-    console.error(chalk.red(`[FitbitJob ${job.id}] Failed to look up Fitbit integrations:`), error)
-    if (logId) {
-      await updateWebhookStatus(logId, 'FAILED', formatErrorMessage(error))
-    }
-    throw error
-  }
-
-  let triggeredCount = 0
-  const errors: unknown[] = []
-
-  for (const update of payload) {
-    const { collectionType, date, ownerId } = update
-
-    if (collectionType === 'userRevokedAccess') {
-      console.log(chalk.yellow(`[FitbitJob ${job.id}] User revoked access: ${ownerId}`))
-      continue
-    }
-
-    if (!date) {
-      console.warn(
-        chalk.yellow(`[FitbitJob ${job.id}] Skipping update without date: ${collectionType}`)
-      )
-      continue
-    }
-
-    try {
-      const userId = ownerId ? userIdByOwnerId.get(String(ownerId)) : undefined
-      if (!userId) {
-        console.warn(`[FitbitJob ${job.id}] No integration found for ownerId: ${ownerId}`)
-        continue
-      }
-
-      await dispatchTask(
-        'ingest-fitbit',
-        { userId, startDate: date, endDate: date, forceRefresh: true },
-        {
-          // A retry of this job does not repeat the syncs that were started already.
-          idempotencyKey: `fitbit-webhook:${logId ?? job.id}:${userId}:${date}`,
-          concurrencyKey: userId,
-          tags: [`user:${userId}`]
-        }
-      )
-      triggeredCount++
-      console.log(chalk.green(`[FitbitJob ${job.id}] Triggered sync for user ${userId} on ${date}`))
-    } catch (error) {
-      console.error(chalk.red(`[FitbitJob ${job.id}] Failed to trigger sync:`), error)
-      errors.push(error)
-    }
-  }
-
-  if (errors.length > 0) {
-    if (logId) {
-      await updateWebhookStatus(
-        logId,
-        'FAILED',
-        errors.map((error) => formatErrorMessage(error)).join('; ')
-      )
-    }
-    throw errors[0]
-  }
-
-  if (logId) await updateWebhookStatus(logId, 'PROCESSED', `Triggered ${triggeredCount} syncs`)
-  return { triggeredCount }
 }
 
 const findIntervalsUserId = async (athleteId: unknown) =>
@@ -1535,10 +1453,6 @@ export const startCommand = new Command('start')
             }
             throw error
           }
-        }
-
-        if (provider === 'fitbit') {
-          return await processFitbitWebhookJob(job)
         }
 
         if (provider === 'oura') {

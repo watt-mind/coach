@@ -38,7 +38,8 @@
             </div>
             <div class="min-w-0 break-words">
               <h3 class="text-base font-semibold text-highlighted">{{ service.name }}</h3>
-              <p class="text-sm text-muted">{{ t(`apps_card_${service.id}_desc`) }}</p>
+              <p v-if="service.ended" class="text-sm text-muted">{{ t('apps_fitbit_ended') }}</p>
+              <p v-else class="text-sm text-muted">{{ t(`apps_card_${service.id}_desc`) }}</p>
               <p v-if="service.failed" class="mt-1 text-sm font-medium text-warning">
                 {{ t('apps_last_sync_failed') }}
               </p>
@@ -118,6 +119,20 @@
               </UTooltip>
             </template>
             <UButton
+              v-else-if="service.ended"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :disabled="coachingStore.isCoachingMode"
+              @click="
+                () => {
+                  $emit('disconnect', service.id)
+                }
+              "
+            >
+              {{ t('apps_disconnect') }}
+            </UButton>
+            <UButton
               v-else-if="service.id !== 'telegram'"
               color="neutral"
               variant="outline"
@@ -132,7 +147,10 @@
             >
               {{ t('apps_button_sync_now') }}
             </UButton>
-            <UDropdownMenu v-if="service.connected || service.failed" :items="service.actions">
+            <UDropdownMenu
+              v-if="(service.connected || service.failed) && !service.ended"
+              :items="service.actions"
+            >
               <UButton
                 :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
                 color="neutral"
@@ -485,7 +503,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { SERVER_MESSAGES } from '#shared/server-messages'
   import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '#shared/garmin'
-  import type { IntegrationStatus } from '~/utils/integrations'
+  import { isEndedService, type IntegrationStatus } from '~/utils/integrations'
   type ProviderSettingOption =
     | {
         key: string
@@ -525,7 +543,6 @@
     withingsConnected: boolean
     withingsIngestWorkouts: boolean
     yazioConnected: boolean
-    fitbitConnected: boolean
     stravaConnected: boolean
     stravaIngestWorkouts: boolean
     rouvyConnected: boolean
@@ -645,20 +662,6 @@
           key: 'ingestNutrition',
           title: t.value('apps_option_nutrition'),
           description: t.value('apps_provider_yazio_nutrition_desc'),
-          label: t.value('apps_option_ingest_nutrition'),
-          target: 'settings'
-        }
-      ]
-    },
-    fitbit: {
-      provider: 'fitbit',
-      title: t.value('apps_settings_title', { provider: 'Fitbit' }),
-      description: t.value('apps_provider_choose_data', { provider: 'Fitbit' }),
-      options: [
-        {
-          key: 'ingestNutrition',
-          title: t.value('apps_option_nutrition'),
-          description: t.value('apps_provider_fitbit_nutrition_desc'),
           label: t.value('apps_option_ingest_nutrition'),
           target: 'settings'
         }
@@ -1022,25 +1025,6 @@
     ]
   ])
 
-  const fitbitActions = computed(() => [
-    [
-      {
-        label: t.value('apps_action_settings'),
-        icon: 'i-ph-gear-six-bold',
-        onSelect: () => openProviderSettings('fitbit')
-      }
-    ],
-    [
-      {
-        label: t.value('apps_disconnect'),
-        icon: 'i-ph-trash-bold',
-        color: 'error' as const,
-        disabled: coachingStore.isCoachingMode,
-        onSelect: () => emit('disconnect', 'fitbit')
-      }
-    ]
-  ])
-
   const hevyActions = computed(() => [
     [
       {
@@ -1235,7 +1219,7 @@
         actions: withingsActions
       },
       { id: 'yazio', name: 'Yazio', logo: 'yazio_square.webp', actions: yazioActions },
-      { id: 'fitbit', name: 'Fitbit', logo: 'fitbit_square.png', actions: fitbitActions },
+      { id: 'fitbit', name: 'Fitbit', logo: 'fitbit_square.png', actions: ref([]) },
       { id: 'hevy', name: 'Hevy', logo: 'hevy-icon.png', contain: true, actions: hevyActions },
       { id: 'liftosaur', name: 'Liftosaur', logo: 'liftosaur.svg', actions: liftosaurActions },
       {
@@ -1274,8 +1258,11 @@
       },
       { id: 'telegram', name: 'Telegram', logo: '', actions: telegramActions }
     ].map((service) => {
-      const connected = Boolean(props[`${service.id}Connected` as keyof typeof props])
       const status = props.integrations?.find((entry) => entry.provider === service.id)
+      const ended = isEndedService(service.id)
+      const connected = ended
+        ? Boolean(status)
+        : Boolean(props[`${service.id}Connected` as keyof typeof props])
       // Not "connected" to the server, but the athlete did set it up.
       const failed = !connected && status?.syncStatus === 'FAILED'
       return {
@@ -1294,6 +1281,7 @@
             ]
           : service.actions.value,
         connected,
+        ended,
         failed,
         lastSyncAt: connected ? status?.lastSyncAt : null
       }
@@ -1306,7 +1294,9 @@
       },
       {
         title: t.value('apps_more_services'),
-        services: services.filter((service) => !service.connected && !service.failed)
+        services: services.filter(
+          (service) => !service.connected && !service.failed && !service.ended
+        )
       }
     ].filter((group) => group.services.length)
   })

@@ -800,8 +800,6 @@
   "task_graph_task_ingest-whoop_desc": "Импорт восстановления, сна и нагрузки из Whoop",
   "task_graph_task_ingest-yazio": "Синхронизация Yazio",
   "task_graph_task_ingest-yazio_desc": "Импорт данных о питании из Yazio",
-  "task_graph_task_ingest-fitbit": "Синхронизация Fitbit",
-  "task_graph_task_ingest-fitbit_desc": "Импорт истории питания из Fitbit",
   "task_graph_task_ingest-strava": "Синхронизация Strava",
   "task_graph_task_ingest-strava_desc": "Импорт активностей из Strava",
   "task_graph_task_ingest-liftosaur": "Синхронизация Liftosaur",

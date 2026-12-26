@@ -786,8 +786,6 @@
   "task_graph_task_ingest-whoop_desc": "Regenerációs, alvás- és terhelési adatok importálása a Whoopból",
   "task_graph_task_ingest-yazio": "Yazio szinkronizálása",
   "task_graph_task_ingest-yazio_desc": "Táplálkozási adatok és étkezési naplók importálása a Yazióból",
-  "task_graph_task_ingest-fitbit": "Fitbit szinkronizálása",
-  "task_graph_task_ingest-fitbit_desc": "Táplálkozási előzmények és étkezések importálása a Fitbitből",
   "task_graph_task_ingest-strava": "Strava szinkronizálása",
   "task_graph_task_ingest-strava_desc": "Tevékenységek importálása a Stravából",
   "task_graph_task_ingest-liftosaur": "Liftosaur szinkronizálása",

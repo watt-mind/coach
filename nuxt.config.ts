@@ -291,6 +291,8 @@ export default defineNuxtConfig({
       // The list of plans is part of the plan library since December 2026.
       // Onboarding reminders already sent link here
       '/settings/integrations': { redirect: '/settings/apps' },
+      // Fitbit can't be connected any more. The apps page says why to whoever had connected it.
+      '/connect-fitbit': { redirect: '/settings/apps' },
       '/plans': { redirect: { to: '/library/plans', statusCode: 301 } },
       '/media/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
       '/images/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
@@ -630,8 +632,7 @@ export default defineNuxtConfig({
     routes: [
       '/api/integrations/withings/webhook',
       '/api/integrations/whoop/webhook',
-      '/api/integrations/intervals/webhook',
-      '/api/integrations/fitbit/webhook'
+      '/api/integrations/intervals/webhook'
     ],
     retryAfterHeader: true
   }
