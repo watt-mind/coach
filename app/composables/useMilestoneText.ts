@@ -1,4 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
+import { parseSportRecordType } from '#shared/personal-best-types'
 import type { CalendarActivity } from '~/types/calendar'
 
 const clock = (seconds: number) => {
@@ -35,9 +36,13 @@ export function useMilestoneText() {
   function milestoneLabel(milestone: CalendarActivity): string | null {
     const metric = milestone.metric || ''
     if (milestone.source === 'pb') {
-      if (metric === 'ELEVATION_GAIN') return t.value('milestone_climb')
-      if (metric.startsWith('POWER_'))
-        return t.value('milestone_power', { duration: powerDuration(metric.slice(6)) })
+      const record = parseSportRecordType(metric)
+      if (record) {
+        const suffix = { CYCLE: '', RUN: '_run', OTHER: '_other' }[record.sport]
+        if (record.baseType === 'ELEVATION_GAIN') return t.value(`milestone_climb${suffix}`)
+        const duration = powerDuration(record.baseType.slice(6))
+        return t.value(`milestone_power${suffix}`, { duration })
+      }
       if (metric.startsWith('RUN_'))
         return t.value('milestone_run', { distance: runDistance(metric.slice(4)) })
       return null
@@ -58,13 +63,14 @@ export function useMilestoneText() {
   function milestoneValue(milestone: CalendarActivity, value: number | null | undefined): string {
     if (value === null || value === undefined) return ''
     const metric = milestone.metric || ''
-    if (metric === 'ELEVATION_GAIN') return `${elevationValue(value)} ${elevationUnit.value}`
+    if (parseSportRecordType(metric)?.baseType === 'ELEVATION_GAIN')
+      return `${formatNumber(elevationValue(value))} ${elevationUnit.value}`
     if (metric === 'THRESHOLD_PACE') return `${clock(value)} /km`
     if (metric.includes('HR')) return `${Math.round(value)} bpm`
     if (metric === 'FTP') return `${Math.round(value)} W`
     const unit = (milestone.unit || '').trim()
     if (unit.toLowerCase() === 's') return clock(value)
-    return `${Math.round(value * 10) / 10} ${unit}`.trim()
+    return `${formatNumber(value, 1, { trimZeros: true })} ${unit}`.trim()
   }
 
   function milestoneTitle(milestone: CalendarActivity): string {

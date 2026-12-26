@@ -1,7 +1,7 @@
 <template>
   <div
     :class="[
-      'p-4 sm:p-6 transition-colors',
+      'p-4 sm:p-5 transition-colors',
       isBlueprint
         ? 'bg-default border border-default rounded-xl shadow-sm'
         : 'bg-default rounded-xl shadow-sm border border-default'
@@ -27,6 +27,7 @@
       :user-ftp="userFtp"
       :sport-settings="sportSettings"
       :allow-edit="allowEdit"
+      :saving="saving"
       @save="$emit('save', $event)"
     />
   </div>
@@ -45,6 +46,7 @@
     userFtp?: number
     sportSettings?: any
     generating?: boolean
+    saving?: boolean
     allowEdit?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean

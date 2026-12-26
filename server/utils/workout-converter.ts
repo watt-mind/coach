@@ -4,7 +4,10 @@ import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
+import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -31,6 +34,7 @@ interface WorkoutStep {
   }
   rpe?: number
   cadence?: number
+  primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
   name?: string
   steps?: WorkoutStep[]
   reps?: number
@@ -51,6 +55,8 @@ interface WorkoutData {
   exercises?: any[]
   messages?: WorkoutMessage[]
   ftp?: number // Optional, for calculating absolute watts if needed
+  /** Steps were edited by hand: the target each one names goes before the profile policy. */
+  keepPrimaryTarget?: boolean
   thresholdPace?: number // m/s, for estimating how long a distance step takes
   sportSettings?: {
     loadPreference?: string | null
@@ -58,6 +64,7 @@ interface WorkoutData {
     intervalsHrRangeTolerancePct?: number | null
     lthr?: number | null
     hrZones?: Array<{ name?: string; min?: number; max?: number }> | null
+    powerZones?: Array<{ name?: string; min?: number; max?: number }> | null
     thresholdPace?: number | null
     paceZones?: Array<{ name?: string; min?: number; max?: number }> | null
   }
@@ -65,10 +72,12 @@ interface WorkoutData {
     loadPreference?: string | null
     targetPolicy?: any
     thresholds?: {
+      ftp?: number | null
       lthr?: number | null
       thresholdPace?: number | null
     } | null
     zones?: {
+      power?: Array<{ name?: string; min?: number; max?: number }> | null
       heartRate?: Array<{ name?: string; min?: number; max?: number }> | null
       pace?: Array<{ name?: string; min?: number; max?: number }> | null
     } | null
@@ -77,15 +86,57 @@ interface WorkoutData {
 
 // Download formats express power either as FTP fractions or absolute watts.
 // Keep relative targets (including legacy omitted units) in their existing representation.
-// null means the target cannot be expressed (zone number, or no FTP to convert with)
-function downloadPower(power: WorkoutStep['power'], ftp: number | undefined, absolute: boolean) {
+// null means the target cannot be expressed (unresolved zone number, or no FTP to convert with)
+function downloadPower(
+  power: WorkoutStep['power'],
+  ftp: number | undefined,
+  absolute: boolean,
+  workout?: WorkoutData
+) {
   const target = power || { value: 0 }
-  const inWatts = target.units === 'w' || target.units === 'watts'
-  if (String(target.units || '').includes('zone')) return null
+  const units = String(target.units || '')
+    .trim()
+    .toLowerCase()
+  const effectiveFtp = ftp || Number(workout?.generationSettingsSnapshot?.thresholds?.ftp) || 0
+
+  if (units.includes('zone')) {
+    const snapshotZones = workout?.generationSettingsSnapshot?.zones?.power
+    const zones = snapshotZones?.length ? snapshotZones : workout?.sportSettings?.powerZones || []
+    const bounds = powerZoneTargetWatts(target, zones)
+    if (!bounds) return null
+    const { low: lowWatts, high: highWatts, from, to } = bounds
+
+    const wattsStart = target.ramp === true && from > to ? highWatts : lowWatts
+    const wattsEnd = target.ramp === true && from > to ? lowWatts : highWatts
+
+    if (absolute) {
+      return {
+        ...target,
+        units: 'w',
+        value: undefined,
+        range: { start: wattsStart, end: wattsEnd }
+      }
+    }
+    if (!effectiveFtp) return null
+    return {
+      ...target,
+      units: '%',
+      value: undefined,
+      range: { start: wattsStart / effectiveFtp, end: wattsEnd / effectiveFtp }
+    }
+  }
+
+  const inWatts = units === 'w' || units === 'watts'
   const hasTarget = Boolean(target.value || target.range?.start || target.range?.end)
-  if (hasTarget && absolute !== inWatts && !ftp) return null
+  if (hasTarget && absolute !== inWatts && !effectiveFtp) return null
   const convert = (value: number) =>
-    absolute ? (inWatts ? value : value * (ftp || 0)) : inWatts && value ? value / ftp! : value
+    absolute
+      ? inWatts
+        ? value
+        : value * effectiveFtp
+      : inWatts && value
+        ? value / effectiveFtp
+        : value
   return {
     ...target,
     value: convert(target.value ?? 0),
@@ -111,8 +162,13 @@ function requireDownloadPower(
   })
 }
 
+function getRepeatCount(step: WorkoutStep) {
+  const raw = step.reps ?? (step as any).repeat ?? (step as any).intervals
+  return Math.max(1, Math.trunc(Number(raw)) || 1)
+}
+
 // The download formats are written step by step, so every repetition of a repeat set
-// is written out in order. A nested step without its own target takes the set's one.
+// or a repeated step is written out in order. A nested step without its own target takes the set's one.
 function expandRepeats(
   steps: WorkoutStep[],
   parent?: WorkoutStep,
@@ -121,24 +177,26 @@ function expandRepeats(
   for (const step of steps) {
     const current = {
       ...step,
+      primaryTarget:
+        step.primaryTarget ||
+        (step.power || step.pace || step.heartRate ? undefined : parent?.primaryTarget),
       power: step.power || parent?.power,
       pace: step.pace || parent?.pace,
       heartRate: step.heartRate || parent?.heartRate,
       cadence: step.cadence || parent?.cadence
     }
+    const reps = getRepeatCount(current)
     if (current.steps?.length) {
-      const raw = current.reps ?? (current as any).repeat ?? (current as any).intervals
-      const reps = Math.max(1, Math.trunc(Number(raw)) || 1)
       for (let i = 0; i < reps; i++) expandRepeats(current.steps, current, expanded)
       continue
     }
-    if (expanded.length >= DEFAULT_WORKOUT_LIMITS.maxExpandedSteps) {
+    if (expanded.length + reps > DEFAULT_WORKOUT_LIMITS.maxExpandedSteps) {
       throw createError({
         statusCode: 422,
         message: 'This workout has too many repeated steps to export.'
       })
     }
-    expanded.push(current)
+    for (let i = 0; i < reps; i++) expanded.push(current)
   }
   return expanded
 }
@@ -187,6 +245,54 @@ function fitPowerWindow(start: number, end: number) {
   return { low: encode(low), high: encode(high) }
 }
 
+// FIT reads a heart rate target of 0-100 as a percentage of the maximum heart rate and anything
+// above as bpm + 100.
+const FIT_BPM_OFFSET = 100
+
+// The heart rate target of a step as a FIT window. null means the step has none.
+function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired = true) {
+  const target = withPlausibleHeartRateUnit(step.heartRate, step.type)
+  const start = Number(target?.range?.start ?? target?.value) || 0
+  const end = Number(target?.range?.end ?? target?.value) || 0
+  if (!target || (start <= 0 && end <= 0)) return null
+
+  const units = String(target.units || '')
+    .trim()
+    .toLowerCase()
+  // A single value becomes a window of 2% on each side, like a single pace.
+  const window = (a: number, b: number) =>
+    a === b ? { low: a * 0.98, high: a * 1.02 } : { low: Math.min(a, b), high: Math.max(a, b) }
+  const inBpm = ({ low, high }: { low: number; high: number }) => ({
+    low: FIT_BPM_OFFSET + Math.max(1, Math.round(low)),
+    high: FIT_BPM_OFFSET + Math.max(1, Math.round(high))
+  })
+  const toFraction = (value: number) => (value > 3 ? value / 100 : value)
+
+  if (units === 'bpm') return inBpm(window(start, end))
+  if (units.includes('zone')) {
+    const snapshotZones = workout.generationSettingsSnapshot?.zones?.heartRate
+    const zones = snapshotZones?.length ? snapshotZones : workout.sportSettings?.hrZones || []
+    const low = Number(zones[Math.round(Math.min(start, end)) - 1]?.min)
+    const high = Number(zones[Math.round(Math.max(start, end)) - 1]?.max)
+    if (Number.isFinite(low) && high > 0) return inBpm({ low, high })
+  } else if (isMaxHeartRateUnit(units)) {
+    const { low, high } = window(toFraction(start), toFraction(end))
+    const percent = (value: number) => Math.min(100, Math.max(0, Math.round(value * 100)))
+    return { low: percent(low), high: percent(high) }
+  } else {
+    const lthr = Number(
+      workout.generationSettingsSnapshot?.thresholds?.lthr || workout.sportSettings?.lthr
+    )
+    if (lthr > 0) return inBpm(window(toFraction(start) * lthr, toFraction(end) * lthr))
+  }
+  if (!isRequired) return null
+
+  throw createError({
+    statusCode: 422,
+    message: 'Set your threshold heart rate and heart rate zones to export this workout as FIT.'
+  })
+}
+
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
   if (sport === 'run') return 'running'
@@ -194,17 +300,140 @@ function fitSport(type: string | undefined) {
   return 'cycling'
 }
 
+function hasStepTarget(steps: WorkoutStep[], metric: 'power' | 'heartRate'): boolean {
+  return steps.some((step) => Boolean(step[metric]) || hasStepTarget(step.steps || [], metric))
+}
+
 function assertHasPowerTargets(workout: WorkoutData) {
-  const hasPower = (step: any): boolean => Boolean(step.power || step.steps?.some(hasPower))
-  if (workout.steps.some(hasPower)) return
+  if (hasStepTarget(workout.steps, 'power')) return
   throw createError({
     statusCode: 422,
     message: 'This workout has no power targets, so it cannot be exported in this format.'
   })
 }
 
+/** The same limit as MAX_STRENGTH_SETS, so that a typed set number cannot grow the list. */
+const MAX_GYM_SETS = 100
+
+type GymAmount = { mode: string; value: string; text?: string }
+type GymSetRow = { index: number; amount?: GymAmount; load?: string; rest?: string }
+
+const GYM_DISTANCE_UNITS: Array<[RegExp, string]> = [
+  [/^(?:m|meters?|metres?)$/i, 'distance_meters'],
+  [/^(?:km|kilometers?|kilometres?)$/i, 'distance_km'],
+  [/^(?:ft|feet)$/i, 'distance_ft'],
+  [/^(?:yd|yds|yards?)$/i, 'distance_yd'],
+  [/^(?:mi|miles?)$/i, 'distance_miles']
+]
+
+/** Reads "8 reps", "8/side reps", "45 s", "1 min", "1:30" or "30 m". Seconds are the time unit. */
+function parseGymAmount(text: string): GymAmount | null {
+  const amount = text.trim()
+
+  const reps = amount.match(/^(.+?)\s+reps\b/i)?.[1]
+  if (reps) {
+    return /\/side$/i.test(reps)
+      ? { mode: 'reps_per_side', value: reps.replace(/\s*\/side$/i, '') }
+      : { mode: 'reps', value: reps }
+  }
+
+  const clock =
+    amount.match(/^(\d+):(\d{2})$/) ||
+    amount.match(/^(\d+)\s*(?:m|min|mins|minutes?)\s*(\d+)\s*(?:s|sec|secs|seconds?)$/i)
+  if (clock) return { mode: 'duration', value: String(Number(clock[1]) * 60 + Number(clock[2])) }
+
+  const measured = amount.match(/^(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*([a-z]+)$/i)
+  if (measured) {
+    const unit = measured[3]!
+    const numbers = [measured[1]!, measured[2]].filter((value) => value !== undefined)
+    if (/^(?:s|sec|secs|seconds?)$/i.test(unit)) {
+      return { mode: 'duration', value: numbers.join('-') }
+    }
+    if (/^(?:min|mins|minutes?)$/i.test(unit)) {
+      return { mode: 'duration', value: numbers.map((value) => Number(value) * 60).join('-') }
+    }
+    const mode = GYM_DISTANCE_UNITS.find(([pattern]) => pattern.test(unit))?.[1]
+    if (mode) return { mode, value: numbers.join('-') }
+  }
+
+  // "3 sets x 10" and "3 sets x AMRAP"
+  return /^(?:\d+(?:\s*[-–]\s*\d+)?|[a-z ]+)$/i.test(amount)
+    ? { mode: 'reps', value: amount }
+    : null
+}
+
+/** Reads "5 reps, 80kg, rest 90s", where each part is optional. A load alone is "@ 80". */
+function parseGymSetLine(text: string): Omit<GymSetRow, 'index'> {
+  const rest = text.match(/(?:^|,\s*)rest\s+(.+)$/i)
+  const work = (rest ? text.slice(0, rest.index) : text).trim()
+  // The amount ends at the first comma or "@", except in a list of reps such as "5, 3, 1 reps".
+  const split = work.match(/^(\d+(?:,\s*\d+)+(?:\/side)?\s+reps|[^,@]+)(?:\s*[,@]\s*(.+))?$/i)
+  const amount = split && parseGymAmount(split[1]!)
+  // A word alone, such as "Heavy", is a load: our reps always say "reps".
+  const isLoad =
+    !amount ||
+    (amount.mode === 'reps' && !/\breps\b|^\d|^amrap$/i.test(split![1]!.trim()) && !split![2])
+  const load = isLoad ? work.replace(/^@\s+/, '') : split![2]?.trim()
+  return {
+    ...(isLoad ? {} : { amount: { ...amount!, text: split![1]!.trim() } }),
+    ...(load ? { load } : {}),
+    ...(rest ? { rest: rest[1]!.trim() } : {})
+  }
+}
+
+/** Fields of a flat exercise for an amount that is the same in every set. */
+function describeGymAmount({ mode, value }: GymAmount) {
+  if (mode === 'reps') return { reps: value }
+  if (mode === 'reps_per_side') return { reps: `${value}/side` }
+  if (mode !== 'duration') {
+    const valueUnit = mode.replace('distance_', '')
+    return { reps: value, value, valueUnit, prescriptionType: mode }
+  }
+  return { duration: Number(value), prescriptionType: mode }
+}
+
+/** Fields of a flat exercise whose sets are listed one by one. */
+function describeGymSets(rows: GymSetRow[], exercise: any, shared: Omit<GymSetRow, 'index'>) {
+  const mode = [...rows, shared].find((row) => row.amount)?.amount?.mode || 'reps'
+  const count = Math.max(
+    Math.min(Number(exercise.sets) || 0, MAX_GYM_SETS),
+    ...rows.map((row) => row.index)
+  )
+  const setRows = Array.from({ length: count }, (_, i) => {
+    // What a set doesn't say itself is said once for all sets, as in "3 sets x 10 reps @ 50kg".
+    const row = { ...shared, ...rows.findLast((candidate) => candidate.index === i + 1) }
+    const amount = row.amount
+    return {
+      index: i + 1,
+      // An exercise has one unit, so a set in another one keeps its own.
+      value: (amount?.mode === mode ? amount.value : amount?.text) || '',
+      loadValue: row.load || '',
+      restOverride: row.rest || ''
+    }
+  })
+  const summary = (field: 'value' | 'loadValue') =>
+    [...new Set(setRows.map((row) => row[field]).filter(Boolean))].join(', ')
+  const value = summary('value')
+  const weight = summary('loadValue')
+
+  return {
+    sets: count,
+    ...(value && mode !== 'duration'
+      ? { reps: mode === 'reps_per_side' ? `${value}/side` : value }
+      : {}),
+    ...(value && mode.startsWith('distance_')
+      ? { value, valueUnit: mode.replace('distance_', '') }
+      : {}),
+    ...(weight ? { weight } : {}),
+    prescriptionType: mode,
+    prescriptionMode: mode,
+    setRows
+  }
+}
+
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
+    if (hasStepTarget(workout.steps, 'heartRate')) assertHasPowerTargets(workout)
     const root = create({ version: '1.0', encoding: 'UTF-8' })
       .ele('workout_file')
       .ele('author')
@@ -225,9 +454,10 @@ export const WorkoutConverter = {
 
     expandRepeats(workout.steps).forEach((step) => {
       // Safely access power
-      const power = downloadPower(step.power, workout.ftp, false)
+      const power = downloadPower(step.power, workout.ftp, false, workout)
       const duration = downloadSeconds(step, workout)
-      if (!power) {
+      // Without a power target, a power of 0 would tell the trainer to drop all resistance.
+      if (!step.power || !power) {
         const el = root.ele('FreeRide').att('Duration', String(duration))
         if (step.cadence) el.att('Cadence', String(step.cadence))
         if (step.name) el.att('Text', step.name)
@@ -313,7 +543,7 @@ export const WorkoutConverter = {
     // 3. Workout Steps
     steps.forEach((step, index) => {
       // Safely access power
-      const converted = downloadPower(step.power, workout.ftp, true)
+      const converted = downloadPower(step.power, workout.ftp, true, workout)
       const power = converted || { value: 0, range: undefined }
 
       // Target Value: Power
@@ -323,29 +553,40 @@ export const WorkoutConverter = {
       // target_type: 0 (speed), 1 (heart_rate), 2 (open), 3 (cadence), 4 (power)
 
       let targetType: 'power' | 'heart_rate' | 'speed' | 'open' = 'power' // 4
-      let customTargetValueLow = 0
-      let customTargetValueHigh = 0
+      let customTargetValueLow: number
+      let customTargetValueHigh: number
 
-      // Pace is used when the step has no power target that can be written.
-      const speed = step.power && converted ? null : downloadSpeed(step.pace)
+      const primary = String(step.primaryTarget || '')
+        .trim()
+        .toLowerCase()
+      const hasOtherTarget = Boolean((step.power && converted) || downloadSpeed(step.pace))
+      const preferHeartRate =
+        ['heartrate', 'heart_rate', 'hr'].includes(primary) &&
+        Boolean(step.heartRate) &&
+        (!hasOtherTarget || fitHeartRateWindow(step, workout, false) !== null)
+      const preferPace = primary === 'pace' && Boolean(step.pace)
 
-      if (speed) {
+      // Honor an explicit primaryTarget; otherwise fall back to power, then pace, then HR.
+      const speed =
+        preferPace || (!preferHeartRate && (!step.power || !converted))
+          ? downloadSpeed(step.pace)
+          : null
+
+      if (preferHeartRate) {
+        const heartRate = fitHeartRateWindow(step, workout)
+        targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
+        customTargetValueLow = heartRate?.low ?? 0
+        customTargetValueHigh = heartRate?.high ?? 0
+      } else if (speed) {
         targetType = 'speed' // 0
         // Raw FIT units: millimetres per second.
         customTargetValueLow = Math.round(speed.low * 1000)
         customTargetValueHigh = Math.round(speed.high * 1000)
       } else if (!converted || !step.power || (!power.value && !power.range && step.heartRate)) {
-        // targetType = 'heart_rate'; // 1
-
-        // HR values are typically BPM in FIT files, or % max HR?
-        // FIT SDK usually expects BPM for absolute values.
-        // But we store % LTHR.
-        // We'd need the user's LTHR to convert to BPM.
-        // Or we use zone numbers (1-5).
-
-        // For now, let's assume we can't easily export HR targets without knowing absolute BPM zones reliably here.
-        // We'll skip complex HR export logic for FIT for now or use open targets.
-        targetType = 'open' // 2
+        const heartRate = fitHeartRateWindow(step, workout)
+        targetType = heartRate ? 'heart_rate' : 'open' // 1 or 2
+        customTargetValueLow = heartRate?.low ?? 0
+        customTargetValueHigh = heartRate?.high ?? 0
       } else {
         // Power has already been converted to absolute watts.
         // A steady target becomes a window of 10 W on each side.
@@ -357,15 +598,17 @@ export const WorkoutConverter = {
         customTargetValueHigh = target.high
       }
 
-      const seconds = step.durationSeconds || step.duration || 0
-      const byDistance = !seconds && !!step.distance
+      const length = prescribedStepLength(step, workout.type)
 
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
         wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
-        duration_type: byDistance ? 'distance' : 'time',
+        duration_type: length.type,
         // Raw FIT units: centimetres for distance, milliseconds for time.
-        duration_value: byDistance ? Math.round(step.distance! * 100) : seconds * 1000,
+        duration_value:
+          length.type === 'open'
+            ? undefined
+            : Math.round(length.value * (length.type === 'distance' ? 100 : 1000)),
         target_type: targetType,
         custom_target_value_low: customTargetValueLow,
         custom_target_value_high: customTargetValueHigh,
@@ -530,7 +773,7 @@ export const WorkoutConverter = {
       if (startPct && endPct) {
         return startPct === endPct ? `${startPct}% LTHR` : `${startPct}-${endPct}% LTHR`
       }
-      return 'HR'
+      return end === undefined || end === start ? `${start}bpm` : `${start}-${end}bpm`
     }
     const normalizeUnits = (units: unknown): string | undefined => {
       if (typeof units !== 'string') return undefined
@@ -634,14 +877,31 @@ export const WorkoutConverter = {
       const normalizedUnits = String(units || '')
         .trim()
         .toLowerCase()
-      if (normalizedUnits.includes('/')) {
-        const secondsPerKm = value * 60
+      const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
+      if (normalizedUnits.includes('/100m')) {
+        const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
+        return secondsPer100m > 0 ? 100 / secondsPer100m : null
+      }
+      if (normalizedUnits.includes('/500m')) {
+        const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
+        return secondsPer500m > 0 ? 500 / secondsPer500m : null
+      }
+      if (normalizedUnits.includes('/mi')) {
+        const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
+        return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
+      }
+      if (normalizedUnits.includes('/km') || normalizedUnits.includes('/')) {
+        const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
         return secondsPerKm > 0 ? 1000 / secondsPerKm : null
+      }
+      if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
+        if (thresholdPace > 0) return (value > 3 ? value / 100 : value) * thresholdPace
+        return null
       }
       if (normalizedUnits === 'm/s') return value
       if (value > 1.5 && value < 8) return value
       if (thresholdPace > 0) {
-        if (value > 3) return value / thresholdPace
+        if (value > 3) return (value / 100) * thresholdPace
         return value * thresholdPace
       }
       return null
@@ -719,7 +979,7 @@ export const WorkoutConverter = {
         const maxAbs = Math.max(...values.map((v) => Math.abs(v)))
         return maxAbs > 3 ? 'w' : units
       })()
-      const hrLabel = units === 'hr' || units === 'maxhr' ? 'HR' : 'LTHR'
+      const hrLabel = isMaxHeartRateUnit(units) ? 'HR' : 'LTHR'
 
       const formatValue = (value: number) => {
         if (!Number.isFinite(value)) return ''
@@ -981,8 +1241,8 @@ export const WorkoutConverter = {
           currentType = step.type
         }
 
+        const reps = getRepeatCount(step)
         if (step.steps && step.steps.length > 0) {
-          const reps = Number(step.reps ?? (step as any).repeat ?? (step as any).intervals) || 1
           if (reps > 1) {
             const lastLine = lines.length > 0 ? lines[lines.length - 1] : null
             if (lastLine && typeof lastLine === 'string' && !lastLine.endsWith('\n')) lines.push('')
@@ -991,6 +1251,12 @@ export const WorkoutConverter = {
           } else {
             formatSteps(step.steps, indent, step)
           }
+          return
+        }
+        if (reps > 1) {
+          if (lines.length > 0 && !lines[lines.length - 1]!.endsWith('\n')) lines.push('')
+          lines.push(`${indent}${reps}x`)
+          formatSteps([{ ...step, reps: 1 }], `${indent}  `, parentStep)
           return
         }
 
@@ -1070,7 +1336,22 @@ export const WorkoutConverter = {
           rawPace || deriveRunPaceTargetFromPower(power),
           step.type
         )
-        const primaryExportMetric = normalizedPolicy.primaryMetric
+        const chosenTargets: Record<string, unknown> = {
+          power,
+          heartRate,
+          pace,
+          rpe: typeof step.rpe === 'number'
+        }
+        const chosenMetric =
+          workout.keepPrimaryTarget && chosenTargets[String(step.primaryTarget)]
+            ? String(step.primaryTarget)
+            : null
+        if (chosenMetric === 'power') {
+          // Derived from the power, so they say nothing the athlete chose.
+          if (!rawHeartRate) heartRate = null
+          if (!rawPace) pace = null
+        }
+        const primaryExportMetric = chosenMetric || normalizedPolicy.primaryMetric
         const missingPrimaryTarget =
           (primaryExportMetric === 'power' && !power) ||
           (primaryExportMetric === 'heartRate' && !heartRate) ||
@@ -1094,11 +1375,15 @@ export const WorkoutConverter = {
         const getPaceStr = () => formatMetric(pace, 'pace')
         const getRpeStr = () =>
           typeof step.rpe === 'number' && Number.isFinite(step.rpe) ? `RPE ${step.rpe}` : ''
-        const metrics = metricPriority
+        const chosenToken = chosenMetric === 'heartRate' ? 'hr' : chosenMetric
+        const metrics = chosenToken
+          ? [chosenToken, ...metricPriority.filter((metric) => metric !== chosenToken)]
+          : metricPriority
         const shouldExportSinglePrimaryMetric =
           normalizedPolicy.strictPrimary || !normalizedPolicy.allowMixedTargetsPerStep
+        // A run by heart rate also shows its pace, unless the athlete chose another metric.
         const prefersRunDualMetricExport =
-          isRun && metricPriority[0] === 'hr' && metricPriority[1] === 'pace'
+          isRun && metrics[0] === 'hr' && metricPriority[0] === 'hr' && metricPriority[1] === 'pace'
         const suppressPowerForRunDualMetric =
           prefersRunDualMetricExport && Boolean(heartRate || pace)
         const maxMetricsToExport = prefersRunDualMetricExport
@@ -1212,6 +1497,17 @@ export const WorkoutConverter = {
 
     const lines = description.split('\n')
     let currentExercise: any = null
+    let setRows: GymSetRow[] = []
+    let sharedSet: Omit<GymSetRow, 'index'> = {}
+    const finishExercise = () => {
+      if (!currentExercise) return
+      if (setRows.length) {
+        Object.assign(currentExercise, describeGymSets(setRows, currentExercise, sharedSet))
+      }
+      exercises.push(currentExercise)
+      setRows = []
+      sharedSet = {}
+    }
 
     for (const line of lines) {
       const trimmed = line.trim()
@@ -1220,14 +1516,27 @@ export const WorkoutConverter = {
       // Exercise Name: "- **Name**"
       const nameMatch = trimmed.match(/^-\s+\*\*(.+)\*\*$/)
       if (nameMatch) {
-        if (currentExercise) {
-          exercises.push(currentExercise)
-        }
+        finishExercise()
         currentExercise = { name: nameMatch[1] }
         continue
       }
 
       if (!currentExercise) continue
+
+      const noteMatch = trimmed.match(/^-\s+Note:\s+(.+)$/)
+      if (noteMatch) {
+        currentExercise.notes = noteMatch[1]
+        continue
+      }
+
+      const setMatch = trimmed.match(/^-\s+Set\s+(\d+):\s*(.+)$/i)
+      if (setMatch) {
+        const index = Number(setMatch[1])
+        if (index >= 1 && index <= MAX_GYM_SETS) {
+          setRows.push({ index, ...parseGymSetLine(setMatch[2]!) })
+        }
+        continue
+      }
 
       // Details line (Sets/Reps/Weight)
       // Matches: "  - 3 sets", "  - 3 sets x 10 reps", "  - 3 sets x 10 reps @ 50kg"
@@ -1242,14 +1551,27 @@ export const WorkoutConverter = {
         // Remove bullet
         const text = trimmed.replace(/^[-\s]+/, '')
 
-        const setsMatch = text.match(/^(\d+)\s+sets/)
+        const setsMatch = text.match(/^(\d+)\s+sets?\b/)
         if (setsMatch) currentExercise.sets = parseInt(setsMatch[1]!, 10)
 
+        const amountMatch = text.match(/^\d+\s+sets?\s+x\s+(.+?)(?:\s+@\s.*)?$/)
+        const amount = amountMatch && parseGymAmount(amountMatch[1]!)
         const repsMatch = text.match(/x\s+(.+?)\s+reps/)
-        if (repsMatch) currentExercise.reps = repsMatch[1]!
-
         const weightMatch = text.match(/@\s+(.+)$/)
         if (weightMatch) currentExercise.weight = weightMatch[1]!
+        if (amount) sharedSet.amount = { ...amount, text: amountMatch![1]!.trim() }
+        if (weightMatch) sharedSet.load = weightMatch[1]!
+
+        if (amount?.mode === 'duration' && !/^\d+$/.test(amount.value)) {
+          // The duration field holds whole seconds only, so a range such as "30-45" is kept per set.
+          const count = Math.min(Math.max(currentExercise.sets, 1), MAX_GYM_SETS)
+          setRows = Array.from({ length: count }, (_, i) => ({
+            index: i + 1,
+            amount,
+            load: currentExercise.weight
+          }))
+        } else if (amount) Object.assign(currentExercise, describeGymAmount(amount))
+        else if (repsMatch) currentExercise.reps = repsMatch[1]!
 
         continue
       }
@@ -1265,19 +1587,17 @@ export const WorkoutConverter = {
       }
 
       // Note
-      // Matches: "  - Note: ..."
+      // Matches: "  Note: ..."
       if (trimmed.includes('Note:')) {
-        const noteMatch = trimmed.match(/Note:\s+(.+)$/)
-        if (noteMatch) {
-          currentExercise.notes = noteMatch[1]
+        const looseNoteMatch = trimmed.match(/Note:\s+(.+)$/)
+        if (looseNoteMatch) {
+          currentExercise.notes = looseNoteMatch[1]
         }
         continue
       }
     }
 
-    if (currentExercise) {
-      exercises.push(currentExercise)
-    }
+    finishExercise()
 
     return exercises
   }

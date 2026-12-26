@@ -81,8 +81,8 @@ describe('bodyMetricResolver', () => {
     expect(result.source.source).toBe('profile_manual')
   })
 
-  it('prefers configured source over newer source', async () => {
-    vi.mocked((prisma as any).bodyMeasurementEntry.findMany).mockResolvedValue([
+  it('prefers configured source over newer source using SQL findFirst without unbounded findMany', async () => {
+    const entries = [
       {
         id: 'latest-intervals',
         metricKey: 'weight',
@@ -97,14 +97,19 @@ describe('bodyMetricResolver', () => {
         source: 'withings',
         recordedAt: new Date('2026-03-01T00:00:00Z')
       }
-    ])
-    vi.mocked((prisma as any).bodyMeasurementEntry.findFirst).mockResolvedValue({
-      id: 'latest-intervals',
-      metricKey: 'weight',
-      value: 83,
-      source: 'intervals',
-      recordedAt: new Date('2026-03-03T00:00:00Z')
-    })
+    ]
+    vi.mocked((prisma as any).bodyMeasurementEntry.findFirst).mockImplementation(
+      async ({ where }: any) => {
+        return (
+          entries.find((e) => {
+            if (where.source && typeof where.source === 'string' && e.source !== where.source)
+              return false
+            if (where.value?.gt !== undefined && !(e.value > where.value.gt)) return false
+            return true
+          }) || null
+        )
+      }
+    )
 
     const result = await bodyMetricResolver.resolveEffectiveWeight('user-1', {
       weight: 84.5,
@@ -122,6 +127,7 @@ describe('bodyMetricResolver', () => {
     expect(result.value).toBe(82)
     expect(result.source.source).toBe('withings')
     expect(result.preferredSource).toBe('withings')
+    expect((prisma as any).bodyMeasurementEntry.findMany).not.toHaveBeenCalled()
   })
   it('excludes retired entries from history and preferred resolution, then uses profile fallback', async () => {
     const retired = {
@@ -136,9 +142,13 @@ describe('bodyMetricResolver', () => {
     const rows: any[] = [retired, { ...retired, id: 'fat', metricKey: 'body_fat_pct', value: 18 }]
     const select = (where: any) =>
       rows.filter((row) =>
-        Object.entries(where).every(
-          ([key, value]) => value === undefined || key === 'recordedAt' || row[key] === value
-        )
+        Object.entries(where).every(([key, value]: [string, any]) => {
+          if (value === undefined || key === 'recordedAt') return true
+          if (key === 'value' && typeof value === 'object' && value.gt !== undefined) {
+            return row.value > value.gt
+          }
+          return row[key] === value
+        })
       )
     vi.mocked(prisma.bodyMeasurementEntry.findMany).mockImplementation((async ({ where }: any) =>
       select(where)) as any)

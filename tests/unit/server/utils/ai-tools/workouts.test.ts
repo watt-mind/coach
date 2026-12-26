@@ -14,7 +14,9 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     getForUser: vi.fn(),
     count: vi.fn().mockResolvedValue(12),
     getById: vi.fn(),
-    update: vi.fn()
+    create: vi.fn(),
+    update: vi.fn(),
+    markAnalysisOutdated: vi.fn(async () => true)
   }
 }))
 
@@ -57,7 +59,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateMany: vi.fn()
     },
     plannedWorkout: {
-      findFirst: vi.fn()
+      findFirst: vi.fn(),
+      update: vi.fn()
     }
   }
 }))
@@ -74,6 +77,19 @@ describe('workoutTools', () => {
   })
 
   describe('get_recent_workouts', () => {
+    it('counts today as one of the days asked for', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
+
+      expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
+        date: { gte: new Date('2026-03-02T00:00:00Z') }
+      })
+      vi.useRealTimers()
+    })
+
     it('lists the whole period and counts with the same filter when days is given', async () => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
 
@@ -167,6 +183,29 @@ describe('workoutTools', () => {
         intervals: [],
         intervalsSource: 'none'
       })
+    })
+
+    it.each([
+      ['Run', 83, { averageCadence: 166, maxCadence: 190, cadenceUnit: 'spm' }],
+      ['Run', 166, { averageCadence: 166, maxCadence: 190, cadenceUnit: 'spm' }],
+      ['Ride', 83, { averageCadence: 83, maxCadence: 95 }]
+    ])('gives %s cadence %i in its own convention', async (type, averageCadence, expected) => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type,
+        averageCadence,
+        maxCadence: 95
+      } as any)
+
+      const result: any = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject(expected)
+      if (type === 'Ride') expect(result).not.toHaveProperty('cadenceUnit')
     })
 
     it('should return planned workout when completed workout not found but planned exists', async () => {
@@ -518,6 +557,68 @@ describe('workoutTools', () => {
   })
 
   describe('get_workout_analysis', () => {
+    it('says that the workout was edited after its analysis', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.' },
+        aiAnalysisStatus: 'OUTDATED'
+      } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ outdated: true, message: expect.stringContaining('edited') })
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['is waiting', 'PENDING'],
+      ['failed and is queued again', 'FAILED']
+    ])('says so too while a new analysis %s', async (_name, aiAnalysisStatus) => {
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.', scores: { overall: 9 } },
+        aiAnalysisStatus,
+        updatedAt: new Date()
+      } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({
+        outdated: true,
+        message: expect.stringContaining('old values')
+      })
+    })
+
+    it('queues an analysis that an edit had stopped', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysis: null,
+        aiAnalysisJson: null,
+        aiAnalysisStatus: 'OUTDATED'
+      } as any)
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 })
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+
+      const result = await tools.get_workout_analysis.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toMatchObject({ analysis_queued: true })
+      expect(result).not.toHaveProperty('outdated')
+    })
+
     it('omits the duplicate markdown report when structured analysis is available', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',
@@ -645,6 +746,36 @@ describe('workoutTools', () => {
   })
 
   describe('update_workout', () => {
+    it('protects corrected values from the next sync and marks the analysis outdated', async () => {
+      const stored = {
+        id: 'w1',
+        date: new Date('2026-07-24T08:00:00Z'),
+        title: 'Ride',
+        durationSec: 3600,
+        distanceMeters: 30000,
+        manuallyEditedFields: ['title'],
+        aiAnalysisStatus: 'COMPLETED'
+      }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, data) => ({ ...stored, ...(data as object) }) as any
+      )
+
+      const result = await tools.update_workout.execute(
+        { workout_id: 'w1', distance_meters: 42000, duration_seconds: 3600, feel: 7 },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
+        distanceMeters: 42000,
+        durationSec: 3600,
+        feel: 7,
+        manuallyEditedFields: ['title', 'distanceMeters', 'feel']
+      })
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
+      expect(result).toMatchObject({ success: true, analysis_outdated: true })
+    })
+
     it('reports that completed workout edits are local only', async () => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',
@@ -682,7 +813,10 @@ describe('workoutTools', () => {
     })
 
     it("keeps a date without a time on that day in the user's timezone", async () => {
-      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1' } as any)
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-12-19T17:00:00Z')
+      } as any)
       vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date: new Date() } as any)
       const nyTools = workoutTools(userId, 'America/New_York', {} as any)
 
@@ -692,7 +826,8 @@ describe('workoutTools', () => {
       )
 
       expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
-        date: new Date('2026-12-20T17:00:00Z')
+        date: new Date('2026-12-20T17:00:00Z'),
+        manuallyEditedFields: ['date']
       })
     })
 
@@ -717,19 +852,32 @@ describe('workoutTools', () => {
     })
 
     it.each([
-      ['a workout without TSS', null, 1],
-      ['a workout whose TSS overrides it', 50, 0]
-    ])('recalculates after a training load edit to %s', async (_label, tss, calls) => {
+      ['a workout without TSS', null],
+      ['a workout with a TSS', 50]
+    ])('changes and clears the load of %s when only a training load is given', async (_l, tss) => {
       const stored = { id: 'w1', date: new Date('2026-07-24T08:00:00Z'), tss, trainingLoad: 40 }
       vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
-      vi.mocked(workoutRepository.update).mockResolvedValue({ ...stored, trainingLoad: 70 } as any)
-
-      await tools.update_workout.execute(
-        { workout_id: 'w1', training_load: 70 },
-        { toolCallId: '1', messages: [], context: {} }
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, data) => ({ ...stored, ...(data as object) }) as any
       )
+      const options = { toolCallId: '1', messages: [], context: {} }
 
-      expect(recalculateStressAfterDate).toHaveBeenCalledTimes(calls)
+      await tools.update_workout.execute({ workout_id: 'w1', training_load: 70 }, options)
+      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
+        trainingLoad: 70,
+        tss: 70,
+        manuallyEditedFields: ['tss', 'trainingLoad']
+      })
+      expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
+
+      const edited = { tss: 70, trainingLoad: 70, manuallyEditedFields: ['tss', 'trainingLoad'] }
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ ...stored, ...edited } as any)
+      await tools.update_workout.execute({ workout_id: 'w1', training_load: null }, options)
+      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
+        trainingLoad: null,
+        tss: null,
+        manuallyEditedFields: []
+      })
     })
 
     it.each([
@@ -774,6 +922,58 @@ describe('workoutTools', () => {
           'Completed workout not found. Planned workouts must be changed with the planned-workout tools.'
       })
       expect(workoutRepository.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('create_manual_workout', () => {
+    it('rejects an unowned or missing planned_workout_id before creating a workout', async () => {
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+
+      const result = await tools.create_manual_workout.execute(
+        {
+          title: 'Morning Run',
+          date: '2026-04-02',
+          duration_seconds: 1800,
+          type: 'Run',
+          planned_workout_id: 'pw-other-user'
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toEqual({ error: 'Planned workout not found.' })
+      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
+        where: { id: 'pw-other-user', userId },
+        select: { id: true }
+      })
+      expect(workoutRepository.create).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+    })
+
+    it('generates unique externalIds even when called in the same millisecond', async () => {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
+      try {
+        vi.mocked(workoutRepository.create).mockImplementation(async (data: any) => ({
+          id: `w-${data.externalId}`,
+          ...data
+        }))
+
+        await tools.create_manual_workout.execute(
+          { title: 'Run 1', date: '2026-04-02', duration_seconds: 1800, type: 'Run' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        await tools.create_manual_workout.execute(
+          { title: 'Run 2', date: '2026-04-02', duration_seconds: 1800, type: 'Run' },
+          { toolCallId: '2', messages: [], context: {} }
+        )
+
+        const firstId = vi.mocked(workoutRepository.create).mock.calls[0]![0].externalId
+        const secondId = vi.mocked(workoutRepository.create).mock.calls[1]![0].externalId
+        expect(firstId).toMatch(/^manual-/)
+        expect(secondId).toMatch(/^manual-/)
+        expect(firstId).not.toBe(secondId)
+      } finally {
+        nowSpy.mockRestore()
+      }
     })
   })
 })

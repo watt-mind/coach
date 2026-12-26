@@ -814,6 +814,69 @@ describe('WorkoutConverter', () => {
       const result = WorkoutConverter.toIntervalsICU(workout as any)
       expect(result).toContain('ramp 40-60%')
     })
+
+    it('resolves %pace, /km, /mi, and /100m targets into the correct pace zones', () => {
+      const runZones = [
+        { name: 'Z1', min: 0, max: 3.1 },
+        { name: 'Z2', min: 3.1, max: 3.55 },
+        { name: 'Z3', min: 3.55, max: 3.8 },
+        { name: 'Z4', min: 3.8, max: 4.2 },
+        { name: 'Z5', min: 4.2, max: 4.6 }
+      ]
+      const runResult = WorkoutConverter.toIntervalsICU({
+        title: 'Pace Units Run',
+        description: '',
+        type: 'Run',
+        sportSettings: {
+          thresholdPace: 4.0,
+          paceZones: runZones
+        },
+        steps: [
+          // 95% of 4.0 m/s = 3.80 m/s -> Z3/Z4 (not 95/4 = 23.75 m/s)
+          {
+            type: 'Active',
+            durationSeconds: 600,
+            pace: { value: 95, units: '%pace' },
+            name: 'Pct'
+          },
+          // 5:00/km = 3.33 m/s -> Z2
+          { type: 'Active', durationSeconds: 600, pace: { value: 5, units: '/km' }, name: 'Km' },
+          // 7:00/mi = 1609.344/420 = 3.83 m/s -> Z4 (if treated as /km would be 2.38 m/s = Z1!)
+          { type: 'Active', durationSeconds: 600, pace: { value: 7, units: '/mi' }, name: 'Mile' }
+        ]
+      } as any)
+
+      expect(runResult).toContain('- Pct 10m Z3 Pace')
+      expect(runResult).toContain('- Km 10m Z2 Pace')
+      expect(runResult).toContain('- Mile 10m Z4 Pace')
+
+      // Swim: CSS = 1.0 m/s (1:40/100m); 2:00/100m = 0.833 m/s -> Z2 (not 8.33 m/s!)
+      const swimZones = [
+        { name: 'Z1', min: 0, max: 0.8 },
+        { name: 'Z2', min: 0.8, max: 0.89 },
+        { name: 'Z3', min: 0.89, max: 0.95 },
+        { name: 'Z4', min: 0.95, max: 1.05 }
+      ]
+      const swimResult = WorkoutConverter.toIntervalsICU({
+        title: 'Pace Units Swim',
+        description: '',
+        type: 'Swim',
+        sportSettings: {
+          thresholdPace: 1.0,
+          paceZones: swimZones
+        },
+        steps: [
+          {
+            type: 'Active',
+            durationSeconds: 300,
+            pace: { value: 2, units: '/100m' },
+            name: 'Swim Easy'
+          }
+        ]
+      } as any)
+
+      expect(swimResult).toContain('- Swim Easy 5m Z2 Pace')
+    })
   })
 
   describe('parseIntervalsGymDescription', () => {

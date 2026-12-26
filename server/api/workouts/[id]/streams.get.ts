@@ -2,12 +2,16 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { analyzePacingStrategy, withLapPaceUnits } from '../../../utils/pacing'
 import {
-  getZoneIndex,
+  calculateZoneSeconds,
   DEFAULT_HR_ZONES,
   DEFAULT_POWER_ZONES
 } from '../../../utils/training-metrics'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { detectIntervals, resolveHrWorkThreshold } from '../../../utils/interval-detection'
+import {
+  detectIntervals,
+  hasReadings,
+  resolveHrWorkThreshold
+} from '../../../utils/interval-detection'
 import { detectClimbs } from '../../../utils/climb-detection'
 import { formatPromptPace } from '../../../utils/ai-prompt-format'
 import {
@@ -143,8 +147,9 @@ export default defineEventHandler(async (event) => {
       const getSampledIndices = (sourceLength: number, targetPoints: number) => {
         if (sourceLength <= targetPoints) return Array.from({ length: sourceLength }, (_, i) => i)
 
-        const step = sourceLength / targetPoints
-        return Array.from({ length: targetPoints }, (_, i) => Math.floor(i * step))
+        // The last point is the last sample, so the finish is never cut off
+        const step = (sourceLength - 1) / (targetPoints - 1)
+        return Array.from({ length: targetPoints }, (_, i) => Math.round(i * step))
       }
       const buildDownsamplingDebug = (stream: Record<string, any>, targetPoints: number) => {
         const originalLengths = {
@@ -187,13 +192,12 @@ export default defineEventHandler(async (event) => {
         const hrZones = (settings?.hrZones as any[]) || DEFAULT_HR_ZONES
 
         if (hrZones.length > 0) {
-          const hrZoneTimes = new Array(hrZones.length).fill(0)
-          ;(workoutStream.heartrate as number[]).forEach((hr) => {
-            if (isValidHeartRate(hr)) {
-              const index = getZoneIndex(hr, hrZones)
-              if (index >= 0) hrZoneTimes[index]++
-            }
-          })
+          const hrZoneTimes = calculateZoneSeconds(
+            workoutStream.time,
+            workoutStream.heartrate as number[],
+            hrZones,
+            isValidHeartRate
+          )
           workoutStream.hrZoneTimes = hrZoneTimes
           updates.hrZoneTimes = hrZoneTimes
           zonesUpdated = true
@@ -216,13 +220,11 @@ export default defineEventHandler(async (event) => {
         const powerZones = (settings?.powerZones as any[]) || DEFAULT_POWER_ZONES
 
         if (powerZones.length > 0) {
-          const powerZoneTimes = new Array(powerZones.length).fill(0)
-          ;(workoutStream.watts as number[]).forEach((watts) => {
-            if (watts !== null && watts !== undefined) {
-              const index = getZoneIndex(watts, powerZones)
-              if (index >= 0) powerZoneTimes[index]++
-            }
-          })
+          const powerZoneTimes = calculateZoneSeconds(
+            workoutStream.time,
+            workoutStream.watts as number[],
+            powerZones
+          )
           workoutStream.powerZoneTimes = powerZoneTimes
           updates.powerZoneTimes = powerZoneTimes
           zonesUpdated = true
@@ -258,14 +260,12 @@ export default defineEventHandler(async (event) => {
       })
 
       if (Array.isArray(workoutStream.heartrate) && processedStream.hrZones.length > 0) {
-        const recalculatedHrZoneTimes = new Array(processedStream.hrZones.length).fill(0)
-
-        ;(workoutStream.heartrate as number[]).forEach((hr) => {
-          if (!isValidHeartRate(hr)) return
-
-          const index = getZoneIndex(hr, processedStream.hrZones)
-          if (index >= 0) recalculatedHrZoneTimes[index]++
-        })
+        const recalculatedHrZoneTimes = calculateZoneSeconds(
+          workoutStream.time,
+          workoutStream.heartrate as number[],
+          processedStream.hrZones,
+          isValidHeartRate
+        )
 
         processedStream.hrZoneTimes = recalculatedHrZoneTimes
 
@@ -318,7 +318,7 @@ export default defineEventHandler(async (event) => {
           Array.isArray(workoutStream.time) &&
           workoutStream.time.length > TARGET_POINTS
         ) {
-          const step = workoutStream.time.length / TARGET_POINTS
+          const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
 
           // Downsample all array fields dynamically
           Object.keys(processedStream).forEach((key) => {
@@ -337,7 +337,7 @@ export default defineEventHandler(async (event) => {
             ) {
               const sampled: any[] = []
               for (let i = 0; i < TARGET_POINTS; i++) {
-                const index = Math.floor(i * step)
+                const index = Math.round(i * step)
                 if (index < streamData.length) {
                   sampled.push(streamData[index])
                 } else {
@@ -365,7 +365,7 @@ export default defineEventHandler(async (event) => {
 
         if (time.length > 0) {
           // Detect Intervals
-          if (watts.length === time.length) {
+          if (watts.length === time.length && hasReadings(watts)) {
             ;(processedStream as any).detectedIntervals = detectIntervals(
               time,
               watts,
@@ -377,6 +377,7 @@ export default defineEventHandler(async (event) => {
             )
           } else if (
             velocity.length === time.length &&
+            hasReadings(velocity) &&
             (workout.type === 'Run' || workout.type === 'Swim')
           ) {
             ;(processedStream as any).detectedIntervals = detectIntervals(
@@ -418,7 +419,7 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.time) &&
         workoutStream.time.length > TARGET_POINTS
       ) {
-        const step = workoutStream.time.length / TARGET_POINTS
+        const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
 
         // Downsample all array fields dynamically
         Object.keys(processedStream).forEach((key) => {
@@ -439,7 +440,7 @@ export default defineEventHandler(async (event) => {
           ) {
             const sampled: any[] = []
             for (let i = 0; i < TARGET_POINTS; i++) {
-              const index = Math.floor(i * step)
+              const index = Math.round(i * step)
               if (index < streamData.length) {
                 sampled.push(streamData[index])
               } else {
@@ -464,7 +465,7 @@ export default defineEventHandler(async (event) => {
         const distance = (workoutStream.distance as number[]) || []
 
         if (time.length > 0) {
-          if (watts.length === time.length) {
+          if (watts.length === time.length && hasReadings(watts)) {
             ;(processedStream as any).detectedIntervals = detectIntervals(
               time,
               watts,
@@ -568,10 +569,11 @@ export default defineEventHandler(async (event) => {
         'Pacing data not available for this workout. Stream data may not have been ingested yet.'
     })
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error(`[API] Error in streams.get:`, error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || 'Internal Server Error'
+      statusCode: 500,
+      message: 'Internal Server Error'
     })
   }
 })

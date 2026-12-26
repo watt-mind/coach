@@ -9,7 +9,8 @@ import {
   generateTrainingContext,
   formatTrainingContextForPrompt,
   DEFAULT_HR_ZONES,
-  DEFAULT_POWER_ZONES
+  DEFAULT_POWER_ZONES,
+  calculateZoneSeconds
 } from '../../../../server/utils/training-metrics'
 import { prisma } from '../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
@@ -502,5 +503,69 @@ describe('Training Metrics Utils', () => {
       expect(formatted).toContain('Chronic Training Load (CTL/Fitness): 50.0')
       expect(formatted).toContain('Endurance (70-85% IF): 80.0%')
     })
+  })
+})
+
+describe('calculateZoneSeconds', () => {
+  const zones = [
+    { name: 'Z1', min: 0, max: 130 },
+    { name: 'Z2', min: 131, max: 200 }
+  ]
+
+  it('counts elapsed seconds, not readings', () => {
+    const times = Array.from({ length: 120 }, (_, i) => i * 5)
+
+    expect(
+      calculateZoneSeconds(
+        times,
+        times.map(() => 140),
+        zones
+      )
+    ).toEqual([0, 600])
+  })
+
+  it('counts nothing for a recording pause', () => {
+    expect(calculateZoneSeconds([0, 1, 2, 600, 601], [140, 140, 140, 140, 140], zones)).toEqual([
+      0, 5
+    ])
+  })
+})
+
+describe('generateTrainingContext workout query reuse (Finding 16)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null as any)
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+  })
+
+  it('fetches workouts once and reuses them for activity breakdown and intensity distribution', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      {
+        id: 'w1',
+        date: new Date('2026-04-02T10:00:00Z'),
+        durationSec: 3600,
+        distanceMeters: 30000,
+        tss: 70,
+        trainingLoad: null,
+        hrLoad: null,
+        trimp: null,
+        ctl: 50,
+        atl: 45,
+        intensity: 0.8,
+        type: 'Ride'
+      }
+    ] as any)
+
+    const ctx = await generateTrainingContext(
+      'user-1',
+      new Date('2026-03-20T00:00:00Z'),
+      new Date('2026-04-03T00:00:00Z')
+    )
+
+    expect(prisma.workout.findMany).toHaveBeenCalledTimes(1)
+    expect(ctx.activityBreakdown).toHaveLength(1)
+    expect(ctx.activityBreakdown[0]).toMatchObject({ type: 'Ride', count: 1, totalTSS: 70 })
+    expect(ctx.intensityDistribution.endurance).toBe(100)
   })
 })

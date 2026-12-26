@@ -17,7 +17,6 @@
   const props = withDefaults(
     defineProps<{
       modelValue: string
-      status: any
       error?: any
       disabled?: boolean
       queuedCount?: number
@@ -157,8 +156,8 @@
   const formatFileSize = (bytes?: number) => {
     if (!bytes) return ''
     if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, 1)} KB`
+    return `${formatNumber(bytes / (1024 * 1024), 1)} MB`
   }
 
   const resetImageInput = (input: HTMLInputElement | null) => {
@@ -749,6 +748,11 @@
   })
 
   defineExpose({
+    restoreAttachments: (restored: Array<Omit<ChatAttachment, 'id'>>) => {
+      attachments.value.unshift(
+        ...restored.map((attachment) => ({ ...attachment, id: crypto.randomUUID() }))
+      )
+    },
     clearAttachments: () => {
       attachments.value = []
     },
@@ -836,7 +840,7 @@
         </div>
       </div>
 
-      <div class="min-h-5 flex items-center text-xs text-muted">
+      <div class="flex items-center text-xs text-muted empty:hidden">
         <span v-if="uploadingCount > 0">{{ t('input_uploading_attachment') }}</span>
         <span v-else-if="isRecording">{{ t('input_recording_voice') }}</span>
         <span v-else-if="isTranscribing">{{ t('input_transcribing') }}</span>
@@ -897,16 +901,10 @@
         <UChatPromptSubmit
           v-if="hasAttachmentOnlyMessage"
           class="ml-1"
-          :status="status"
           :disabled="composerDisabled"
           :on-click="handleSubmit"
         />
-        <UChatPromptSubmit
-          v-else-if="!showInlineMic"
-          class="ml-1"
-          :status="status"
-          :disabled="composerDisabled"
-        />
+        <UChatPromptSubmit v-else-if="!showInlineMic" class="ml-1" :disabled="composerDisabled" />
       </UChatPrompt>
     </UContainer>
   </div>

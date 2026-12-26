@@ -463,6 +463,13 @@ describe('fitbit sync and water logged by hand (CW-1119)', () => {
     ...extra
   })
 
+  it('adds quick-added water on top of the synced total (CW-1277)', () => {
+    const snacks = [{ ...drink(300), addsToSyncedTotal: true }]
+    const merged = mergeFitbitNutritionWithExisting(incoming, { snacks })
+    expect(merged.waterMl).toBe(800)
+    expect(mergeFitbitNutritionWithExisting(incoming, merged).waterMl).toBe(800)
+  })
+
   it('keeps a total the athlete set', () => {
     const existing = { waterMl: 300, snacks: [drink(300, { setsHydrationTotal: true })] }
     expect(mergeFitbitNutritionWithExisting(incoming, existing).waterMl).toBe(300)
@@ -478,5 +485,48 @@ describe('fitbit sync and water logged by hand (CW-1119)', () => {
 
   it('uses the Fitbit total when nothing was logged by hand', () => {
     expect(mergeFitbitNutritionWithExisting(incoming, { waterMl: 900 }).waterMl).toBe(500)
+  })
+})
+
+describe('fitbit totals next to food from elsewhere', () => {
+  const date = new Date('2026-07-21T00:00:00Z')
+  const manual = { id: 'm1', source: 'manual', calories: 200, carbs: 30 }
+  const incoming = {
+    date,
+    calories: 300,
+    carbs: 60,
+    protein: null,
+    breakfast: [{ id: 'fitbit:1', logId: 1, source: 'fitbit', calories: 300, carbs: 60 }]
+  }
+
+  it('adds them to Fitbit totals once, however often it syncs', () => {
+    const first = mergeFitbitNutritionWithExisting(incoming, { lunch: [manual] })
+    const second = mergeFitbitNutritionWithExisting(incoming, first)
+
+    expect(first).toMatchObject({ calories: 500, carbs: 90 })
+    expect(second).toMatchObject({ calories: 500, carbs: 90 })
+  })
+
+  it('keeps summary figures that the Fitbit rows do not carry', () => {
+    const merged = mergeFitbitNutritionWithExisting(
+      { ...incoming, breakfast: [{ id: 'fitbit:1', logId: 1, source: 'fitbit' }] },
+      { lunch: [manual] }
+    )
+
+    expect(merged).toMatchObject({ calories: 500, carbs: 90 })
+  })
+
+  it('rounds top-level Int columns (calories, waterMl, caloriesGoal) in normalizeFitbitNutrition', () => {
+    const normalized = normalizeFitbitNutrition(
+      { foods: [], summary: { calories: 1845.7 } },
+      { summary: { water: 236.588 } },
+      { goals: { calories: 2200.4 } },
+      'user-1',
+      '2026-07-21'
+    )
+
+    expect(normalized.calories).toBe(1846)
+    expect(normalized.waterMl).toBe(237)
+    expect(normalized.caloriesGoal).toBe(2200)
   })
 })

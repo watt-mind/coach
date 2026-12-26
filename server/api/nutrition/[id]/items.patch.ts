@@ -6,8 +6,15 @@ import {
 import { z } from 'zod/v3'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
-import { applyItemEdit, separateDuplicateIds } from '../../../utils/nutrition/items'
+import {
+  normalizeFluidFields,
+  recalculateTotalsAfterItemChange
+} from '../../../utils/nutrition/totals'
+import {
+  applyItemEdit,
+  pickChangedFields,
+  separateDuplicateIds
+} from '../../../utils/nutrition/items'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -22,24 +29,45 @@ function normalizeAbsorptionType(value: unknown) {
   return LEGACY_ABSORPTION_TYPE_MAP[normalized] || normalized
 }
 
-function coerceNumberOrZero(value: unknown) {
-  if (value == null || value === '') return 0
-  return value
+// A field that is left out stays left out: in an update it keeps its stored value
+function emptyAsZero(value: unknown) {
+  return value === null || value === '' ? 0 : value
+}
+
+const OptionalNumber = z.preprocess(emptyAsZero, z.coerce.number().optional())
+
+const OptionalText = z.preprocess((value) => value ?? undefined, z.string().optional())
+
+function foodValues(item: Record<string, any>) {
+  const fields = [
+    'calories',
+    'protein',
+    'carbs',
+    'fat',
+    'fiber',
+    'sugar',
+    'amount',
+    'unit',
+    'absorptionType'
+  ]
+  return Object.fromEntries(
+    fields.filter((field) => item[field] !== undefined).map((field) => [field, item[field]])
+  )
 }
 
 const ItemSchema = z.object({
-  id: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
+  id: OptionalText,
   name: z.string(),
-  calories: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  protein: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  carbs: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  fat: z.preprocess(coerceNumberOrZero, z.coerce.number()),
+  calories: OptionalNumber,
+  protein: OptionalNumber,
+  carbs: OptionalNumber,
+  fat: OptionalNumber,
   fiber: z.coerce.number().optional(),
   sugar: z.coerce.number().optional(),
   water_ml: z.coerce.number().optional(),
   amount: z.coerce.number().optional(),
-  unit: z.string().optional(),
-  logged_at: z.string().optional(),
+  unit: OptionalText,
+  logged_at: OptionalText,
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
 })
 
@@ -47,6 +75,13 @@ const PatchSchema = z.object({
   action: z.enum(['add', 'update', 'delete']),
   mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']),
   item: ItemSchema.optional(),
+  // The item and its meal as the editor opened them. Older clients do not send these.
+  original: z.record(z.any()).nullish(),
+  originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
+  // The editor put another food from the database in this item's place
+  replaced: z.boolean().optional(),
+  // The editor showed the energy and macros for the amount it sends
+  nutrientsMatchAmount: z.boolean().optional(),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
@@ -65,7 +100,9 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, mealType, item, itemId } = parsed
+  const { action, item, itemId, original, originalMealType, replaced, nutrientsMatchAmount } =
+    parsed
+  let mealType = parsed.mealType
 
   let nutrition: any
   if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
@@ -100,6 +137,25 @@ export default defineEventHandler(async (event) => {
 
   const mealsList = ['breakfast', 'lunch', 'dinner', 'snacks']
   const expectedUpdatedAt = nutrition.updatedAt
+  const rejectStaleEditor = (): never => {
+    throw createError({
+      statusCode: 409,
+      message: 'This nutrition entry was updated elsewhere. Please refresh and try again.',
+      data: { reload: true }
+    })
+  }
+
+  if (action === 'update' && item?.id && originalMealType) {
+    const storedMealType = mealsList.find((m) =>
+      ((nutrition[m] as any[]) || []).some((i) => i?.id === item.id)
+    )
+    if (storedMealType && storedMealType !== originalMealType) {
+      // Moved elsewhere since the editor opened. It stays there unless this edit moves it as well.
+      if (mealType === originalMealType) mealType = storedMealType
+      else if (mealType !== storedMealType) rejectStaleEditor()
+    }
+  }
+
   const currentItems = (nutrition[mealType] as any[]) || []
   let updatedItems = [...currentItems]
   let movedFromMeal: string | null = null
@@ -137,6 +193,10 @@ export default defineEventHandler(async (event) => {
     }
     updatedItems.push(
       normalizeFluidFields({
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
         ...item,
         id: item.id || crypto.randomUUID(),
         source: 'manual'
@@ -185,8 +245,13 @@ export default defineEventHandler(async (event) => {
 
     if (index === -1) throw createError({ statusCode: 404, message: 'Item not found in any meal' })
 
+    const edit = original
+      ? pickChangedFields(updatedItems[index], original, item, { nutrientsMatchAmount })
+      : item
+    if (!edit) return rejectStaleEditor()
+
     const isFitbitItem = (updatedItems[index] as any)?.source === 'fitbit'
-    const incomingLoggedAt = typeof item.logged_at === 'string' ? item.logged_at.trim() : ''
+    const incomingLoggedAt = typeof edit.logged_at === 'string' ? edit.logged_at.trim() : ''
     const existingLoggedAt =
       typeof (updatedItems[index] as any)?.logged_at === 'string'
         ? (updatedItems[index] as any).logged_at.trim()
@@ -198,7 +263,10 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...applyItemEdit(updatedItems[index], item),
+      // A replacement is stored whole, also where its values equal those of the old food
+      ...applyItemEdit(updatedItems[index], replaced ? { ...edit, ...foodValues(item) } : edit, {
+        replaced
+      }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),
@@ -235,15 +303,14 @@ export default defineEventHandler(async (event) => {
 
   // Build every field this mutation touches into a single payload: the meal
   // array(s) and the recalculated totals. Recalculating totals from the
-  // in-memory merged state (rather than re-reading from the DB after a first
+  // in-memory state (rather than re-reading from the DB after a first
   // write) lets the whole mutation land in one atomic statement.
   const mealChanges: Record<string, any[]> = { [mealType]: updatedItems }
   if (movedFromMeal && movedFromMealItems && movedFromMeal !== mealType) {
     mealChanges[movedFromMeal] = movedFromMealItems
   }
 
-  const mergedForTotals = { ...nutrition, ...mealChanges }
-  const totals = recalculateNutritionTotals(mergedForTotals)
+  const totals = recalculateTotalsAfterItemChange(nutrition, mealChanges)
 
   const result = await nutritionRepository.updateWithVersionCheck(nutrition.id, expectedUpdatedAt, {
     ...mealChanges,

@@ -3,16 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/coaching/team"
-            />
-          </div>
+          <UiBackButton to="/coaching/team" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -40,7 +31,7 @@
 
       <div v-else class="space-y-6 pt-2">
         <!-- Team Header Card -->
-        <div class="px-1 sm:px-0">
+        <div>
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ team.name }}
@@ -57,7 +48,7 @@
         <!-- Load failures for the roster/invites sub-requests. These must never be rendered as
              an empty roster or an empty invite list — a coach has to be able to tell "nothing
              pending" apart from "we could not load it". -->
-        <div v-if="rosterError || invitesError" class="px-1 sm:px-0 space-y-3">
+        <div v-if="rosterError || invitesError" class="space-y-3">
           <UAlert
             v-if="rosterError"
             color="error"
@@ -77,7 +68,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingRoster || refreshing"
                 @click="
@@ -108,7 +98,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :label="t('team_detail_retry', 'Retry')"
                 :loading="retryingInvites || refreshing"
                 @click="
@@ -126,7 +115,7 @@
           <!-- Roster Tab -->
           <template #roster>
             <div class="space-y-6 pt-4">
-              <div class="flex items-center justify-between px-1 sm:px-0">
+              <div class="flex items-center justify-between">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_roster_title', 'Team Roster') }}
                 </h2>
@@ -137,7 +126,6 @@
                   :label="t('team_detail_add_athlete', 'Add Athlete')"
                   icon="i-ph-user-plus-bold"
                   size="xs"
-                  class="font-semibold"
                   @click="
                     () => {
                       void openQuickAddModal()
@@ -220,7 +208,7 @@
               <UCard
                 v-if="canShareAthleteInvite"
                 class="overflow-hidden"
-                :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }"
+                :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }"
               >
                 <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                   <div class="space-y-3 max-w-2xl">
@@ -370,7 +358,7 @@
           <!-- Staff Tab -->
           <template #staff>
             <div class="space-y-4 pt-4">
-              <div class="flex items-center justify-between px-1 sm:px-0">
+              <div class="flex items-center justify-between">
                 <h2 class="text-base font-semibold text-highlighted">
                   {{ t('team_detail_staff_title', 'Team Staff') }}
                 </h2>
@@ -381,7 +369,6 @@
                   :label="t('team_detail_leave_team', 'Leave Team')"
                   icon="i-ph-sign-out-bold"
                   size="xs"
-                  class="font-semibold"
                   :loading="leavingTeam"
                   @click="
                     () => {
@@ -453,7 +440,6 @@
                     :label="t('team_detail_create_invite', 'Create Invite')"
                     icon="i-ph-plus-bold"
                     size="xs"
-                    class="font-semibold"
                     @click="
                       () => {
                         isInviteModalOpen = true

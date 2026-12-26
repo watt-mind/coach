@@ -61,10 +61,7 @@
     </template>
 
     <!-- Loading skeleton -->
-    <div
-      v-if="userStore?.loading && !userStore?.profile"
-      class="space-y-4 animate-pulse flex-grow px-1 sm:px-0"
-    >
+    <div v-if="userStore?.loading && !userStore?.profile" class="space-y-4 animate-pulse flex-grow">
       <div>
         <div class="h-4 bg-accented rounded w-32 mb-2" />
         <div class="text-xs text-muted">{{ t('athlete_profile_loading') }}</div>
@@ -217,14 +214,14 @@
                 "
               >
                 <template v-if="metric.key === 'ctl'">
-                  {{ (pmcData.summary.currentCTL ?? 0).toFixed(0) }}
+                  {{ formatNumber(pmcData.summary.currentCTL ?? 0) }}
                 </template>
                 <template v-else-if="metric.key === 'atl'">
-                  {{ (pmcData.summary.currentATL ?? 0).toFixed(0) }}
+                  {{ formatNumber(pmcData.summary.currentATL ?? 0) }}
                 </template>
                 <template v-else-if="metric.key === 'tsb'">
                   {{ (pmcData.summary.currentTSB ?? 0) > 0 ? '+' : ''
-                  }}{{ (pmcData.summary.currentTSB ?? 0).toFixed(0) }}
+                  }}{{ formatNumber(pmcData.summary.currentTSB ?? 0) }}
                 </template>
               </div>
               <TrendIndicator
@@ -326,7 +323,7 @@
                 </template>
                 <template v-else-if="metric.key === 'weight'">
                   <template v-if="userStore.displayWeight">
-                    {{ userStore.displayWeight.toFixed(1) }}
+                    {{ formatNumber(userStore.displayWeight, 1) }}
                     <span class="text-xs font-normal text-muted">{{
                       userStore.weightUnitLabel
                     }}</span>
@@ -345,7 +342,7 @@
                 </template>
                 <template v-else-if="metric.key === 'wKg'">
                   <template v-if="userStore.currentWkg">
-                    {{ userStore.currentWkg.toFixed(2) }}
+                    {{ formatNumber(userStore.currentWkg, 2) }}
                   </template>
                   <UButton
                     v-else
@@ -362,7 +359,7 @@
                 <template v-else-if="metric.key === 'wPrime'">
                   {{
                     userStore.currentWPrime
-                      ? (userStore.currentWPrime / 1000).toFixed(1) + 'kJ'
+                      ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ'
                       : 'N/A'
                   }}
                 </template>
@@ -456,7 +453,7 @@
               <div class="whitespace-nowrap text-sm font-semibold tabular-nums text-highlighted">
                 <template v-if="metric.key === 'sleep'">
                   <template v-if="userStore.profile.recentSleep">
-                    {{ userStore.profile.recentSleep.toFixed(1) }}
+                    {{ formatNumber(userStore.profile.recentSleep, 1) }}
                     <span class="text-xs font-normal text-muted">h</span>
                     <span
                       v-if="
@@ -486,7 +483,7 @@
                 </template>
                 <template v-else-if="metric.key === 'bodyFat'">
                   <template v-if="userStore.profile.recentBodyFat != null">
-                    {{ userStore.profile.recentBodyFat.toFixed(1) }}
+                    {{ formatNumber(userStore.profile.recentBodyFat, 1) }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
                   <template v-else>N/A</template>
@@ -499,7 +496,11 @@
                   <template v-else>N/A</template>
                 </template>
                 <template v-else-if="metric.key === 'readiness'">
-                  {{ userStore.profile.recentReadiness || 'N/A' }}
+                  {{
+                    userStore.profile.recentReadiness != null
+                      ? formatReadiness(userStore.profile.recentReadiness, readinessOrigin)
+                      : 'N/A'
+                  }}
                 </template>
                 <template v-else-if="metric.key === 'fatigue'">
                   {{ userStore.profile.recentFatigue || 'N/A' }}
@@ -533,7 +534,7 @@
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
-                    {{ userStore.profile.recentSkinTemp.toFixed(2) }}
+                    {{ formatNumber(userStore.profile.recentSkinTemp, 2) }}
                     <span class="text-xs font-normal text-muted">°C</span>
                   </template>
                   <template v-else>N/A</template>
@@ -696,9 +697,9 @@
               class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-default border border-default text-toned shrink-0"
             >
               <span class="text-xs font-semibold leading-none">{{
-                formatLocalizedDate(event.date, { month: 'short', timeZone: timezone })
+                formatLocalizedDate(event.date, { month: 'short', timeZone: 'UTC' })
               }}</span>
-              <span class="text-sm font-semibold">{{ formatDate(event.date, 'd') }}</span>
+              <span class="text-sm font-semibold">{{ formatDateUTC(event.date, 'd') }}</span>
             </div>
 
             <div class="min-w-0 flex-1">
@@ -722,16 +723,20 @@
       </div>
     </div>
 
-    <DashboardAthleteProfileSettingsModal v-model:open="showSettingsModal" />
+    <LazyDashboardAthleteProfileSettingsModal
+      v-if="hasSettingsModalOpened"
+      v-model:open="showSettingsModal"
+    />
   </UCard>
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness, readinessPercent } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
   import { isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
   import { formatHeight, LBS_TO_KG } from '~/utils/metrics'
-  import { normalizeStressScore } from '~/utils/wellness'
+  import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
 
   const { t } = useTranslate('dashboard')
   const { t: tEvents } = useTranslate('events')
@@ -800,6 +805,7 @@
   defineEmits(['open-wellness', 'open-training-load'])
 
   const showSettingsModal = ref(false)
+  const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
 
   const defaultSettings = {
     profileInfo: {
@@ -1034,47 +1040,80 @@
     return Math.max(1, Math.round(Math.max(fromSleepHours, fromStages)))
   })
 
+  const needsTrainingLoad = computed(() => getVisibleMetrics('trainingLoad').length > 0)
+  const needsFtpHistory = computed(() => {
+    if (!integrationStore.intervalsConnected) return false
+    const visible = getVisibleMetrics('corePerformance')
+    return visible.some((m: any) => m.key === 'ftp' || m.key === 'wKg')
+  })
+  const needsWeightHistory = computed(() => {
+    const visible = getVisibleMetrics('corePerformance')
+    return visible.some((m: any) => m.key === 'weight' || m.key === 'wKg')
+  })
+  const needsWellnessHistory = computed(
+    () => hasWellnessSummary.value && getVisibleMetrics('wellness').length > 0
+  )
+  const needsUpcomingEvents = computed(() => Boolean(settings.value.upcomingEvents?.enabled))
+
   async function fetchHistoryData() {
-    // Attempt to fetch even if not connected, as some data might exist
-    pmcLoading.value = true
+    pmcLoading.value = needsTrainingLoad.value
     try {
       const today = getUserLocalDate()
-      const start = new Date(today)
-      start.setDate(today.getDate() - 7)
+      // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
+      const start = new Date(today.getTime() - 7 * 86_400_000)
 
       const startDate = start.toISOString().split('T')[0]
       const endDate = today.toISOString().split('T')[0]
 
       const [pmc, ftp, wellness, weight, events] = await Promise.all([
-        ($fetch as any)('/api/performance/pmc', {
-          query: { days: 7, displayMode: trainingLoadDisplayMode.value }
-        }).catch(() => null),
-        integrationStore.intervalsConnected
-          ? ($fetch as any)('/api/performance/ftp-evolution')
-          : Promise.resolve([]),
-        ($fetch as any)(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(
-          () => []
-        ),
-        ($fetch as any)('/api/performance/weight-evolution').catch(() => []),
-        ($fetch as any)('/api/events').catch(() => [])
+        needsTrainingLoad.value
+          ? ($fetch as any)('/api/performance/pmc', {
+              // Today and the seven days it is compared with
+              query: { days: 8, displayMode: trainingLoadDisplayMode.value }
+            }).catch(() => null)
+          : Promise.resolve(pmcData.value),
+        needsFtpHistory.value
+          ? ($fetch as any)('/api/performance/ftp-evolution').catch(() => [])
+          : Promise.resolve(null),
+        needsWellnessHistory.value
+          ? ($fetch as any)(`/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`).catch(
+              () => []
+            )
+          : Promise.resolve(null),
+        needsWeightHistory.value
+          ? ($fetch as any)('/api/performance/weight-evolution').catch(() => [])
+          : Promise.resolve(null),
+        needsUpcomingEvents.value
+          ? ($fetch as any)('/api/events').catch(() => [])
+          : Promise.resolve(null)
       ])
 
-      pmcData.value = pmc
-      ftpHistory.value = (ftp as any)?.data || []
-      wellnessHistory.value = Array.isArray(wellness) ? wellness : []
-      weightHistory.value = (weight as any)?.data || []
-      upcomingEvents.value = (Array.isArray(events) ? events : [])
-        .filter((event: any) => {
-          const eventDate = new Date(event?.date)
-          if (Number.isNaN(eventDate.getTime())) return false
-          const today = getUserLocalDate()
-          today.setHours(0, 0, 0, 0)
-          return (
-            eventDate.getTime() >= today.getTime() ||
-            isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
-          )
-        })
-        .slice(0, 3)
+      if (needsTrainingLoad.value) {
+        pmcData.value = pmc
+      }
+      if (ftp !== null) {
+        ftpHistory.value = (ftp as any)?.data || []
+      }
+      if (wellness !== null) {
+        wellnessHistory.value = Array.isArray(wellness) ? wellness : []
+      }
+      if (weight !== null) {
+        weightHistory.value = (weight as any)?.data || []
+      }
+      if (events !== null) {
+        upcomingEvents.value = (Array.isArray(events) ? events : [])
+          .filter((event: any) => {
+            const eventDate = new Date(event?.date)
+            if (Number.isNaN(eventDate.getTime())) return false
+            const today = getUserLocalDate()
+            today.setHours(0, 0, 0, 0)
+            return (
+              eventDate.getTime() >= today.getTime() ||
+              isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
+            )
+          })
+          .slice(0, 3)
+      }
     } catch (e) {
       console.error('Failed to load history data', e)
     } finally {
@@ -1083,7 +1122,7 @@
   }
 
   async function fetchTodayNutrition() {
-    if (!nutritionEnabled.value) {
+    if (!showHydrationSection.value) {
       todayNutrition.value = null
       loadingNutrition.value = false
       return
@@ -1102,10 +1141,6 @@
     }
   }
 
-  watch(trainingLoadDisplayMode, () => {
-    fetchHistoryData()
-  })
-
   function getTSBTextColor(tsb: number | undefined) {
     const val = tsb ?? 0
     if (val >= 5) return 'text-success'
@@ -1114,6 +1149,10 @@
     return 'text-highlighted'
   }
 
+  const readinessOrigin = computed(() => ({
+    readinessOutOf: userStore.profile?.recentReadinessOutOf
+  }))
+
   function getValueForKey(key: string) {
     if (!userStore.profile) return null
     if (key === 'sleep') return userStore.profile.recentSleep
@@ -1121,7 +1160,10 @@
     if (key === 'rhr') return userStore.profile.restingHr
     if (key === 'bodyFat') return userStore.profile.recentBodyFat
     if (key === 'recovery') return userStore.profile.recentRecoveryScore
-    if (key === 'readiness') return userStore.profile.recentReadiness
+    if (key === 'readiness') {
+      const readiness = userStore.profile.recentReadiness
+      return readiness == null ? null : readinessPercent(readiness, readinessOrigin.value)
+    }
     if (key === 'fatigue') return userStore.profile.recentFatigue
     if (key === 'stress') return normalizeStressScore(userStore.profile.recentStress)
     if (key === 'mood') return userStore.profile.recentMood
@@ -1136,7 +1178,9 @@
   function getHistoryForKey(key: string) {
     if (!wellnessHistory.value.length) return []
     if (key === 'sleep')
-      return wellnessHistory.value.map((d: any) => d.sleepHours).filter((v: any) => v != null)
+      return wellnessHistory.value
+        .map((d: any) => withSleepHours(d).sleepHours)
+        .filter((v: any) => v != null)
     if (key === 'hrv')
       return wellnessHistory.value.map((d: any) => d.hrv).filter((v: any) => v != null)
     if (key === 'rhr')
@@ -1146,7 +1190,9 @@
     if (key === 'recovery')
       return wellnessHistory.value.map((d: any) => d.recoveryScore).filter((v: any) => v != null)
     if (key === 'readiness')
-      return wellnessHistory.value.map((d: any) => d.readiness).filter((v: any) => v != null)
+      return wellnessHistory.value
+        .filter((d: any) => d.readiness != null)
+        .map((d: any) => readinessPercent(d.readiness, d))
     if (key === 'fatigue')
       return wellnessHistory.value.map((d: any) => d.fatigue).filter((v: any) => v != null)
     if (key === 'stress')
@@ -1168,24 +1214,47 @@
     return []
   }
 
-  onMounted(() => {
-    fetchHistoryData()
-    fetchTodayNutrition()
-  })
+  const historyFetchKey = computed(() =>
+    isOnboarded.value
+      ? [
+          trainingLoadDisplayMode.value,
+          integrationStore.intervalsConnected,
+          integrationStore.whoopConnected,
+          needsTrainingLoad.value,
+          needsFtpHistory.value,
+          needsWeightHistory.value,
+          needsWellnessHistory.value,
+          needsUpcomingEvents.value
+        ].join('|')
+      : null
+  )
 
   watch(
-    () => [integrationStore.intervalsConnected, integrationStore.whoopConnected],
-    () => {
-      fetchHistoryData()
-      fetchTodayNutrition()
-    }
+    historyFetchKey,
+    (key) => {
+      if (key) {
+        void fetchHistoryData()
+      }
+    },
+    { immediate: true }
+  )
+
+  watch(
+    [isOnboarded, showHydrationSection],
+    ([onboarded, showHydration]) => {
+      if (onboarded && showHydration) {
+        void fetchTodayNutrition()
+      } else {
+        todayNutrition.value = null
+      }
+    },
+    { immediate: true }
   )
 
   function formatWellnessDate(dateStr: string): string {
     const date = new Date(dateStr)
     const today = getUserLocalDate()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
+    const yesterday = new Date(today.getTime() - 86_400_000)
 
     const dStr = formatDateUTC(date, 'yyyy-MM-dd')
     const tStr = formatDateUTC(today, 'yyyy-MM-dd')

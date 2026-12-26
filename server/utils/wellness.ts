@@ -1,3 +1,5 @@
+import { readinessOutOf } from '../../shared/readiness'
+
 export function getMoodLabel(score: number | null | undefined): string {
   if (score === null || score === undefined || score === 0) return 'N/A'
   if (score >= 8) return 'Great'
@@ -113,12 +115,6 @@ function mapIntervalsStressValue(value: unknown): number | null {
   }
 
   return null
-}
-
-export function normalizeReadinessScore(score: number | undefined | null): number | null {
-  if (score === undefined || score === null) return null
-  if (score <= 10) return score
-  return Math.round((score / 100) * 10)
 }
 
 export function getWellnessDisplayColor(value: number, type: 'hrv' | 'rhr' | 'readiness') {
@@ -332,37 +328,6 @@ export function evaluateFitbitRecoveryAlert(
   }
 }
 
-export function getCanonicalWellnessReadiness(
-  wellness:
-    | {
-        readiness?: number | null
-        recoveryScore?: number | null
-        lastSource?: string | null
-        rawJson?: any | null
-      }
-    | null
-    | undefined
-): number | null {
-  if (!wellness) return null
-
-  const source = `${wellness.lastSource || ''}`.toLowerCase()
-  const raw = wellness.rawJson
-
-  if (raw && typeof raw === 'object') {
-    if (source === 'oura') {
-      const ouraReadiness = normalizeReadinessScore(toFiniteNumber(raw.readiness_score))
-      if (ouraReadiness !== null) return ouraReadiness
-    }
-
-    if (source === 'whoop') {
-      const whoopRecovery = normalizeReadinessScore(toFiniteNumber(raw.recovery_score))
-      if (whoopRecovery !== null) return whoopRecovery
-    }
-  }
-
-  return wellness.readiness ?? wellness.recoveryScore ?? null
-}
-
 // The wellness columns the AI analysis prompt is built from.
 export const WELLNESS_ANALYSIS_INPUT_FIELDS = [
   'date',
@@ -391,6 +356,8 @@ export function getWellnessAnalysisInputs(wellness: any): string {
 
   return JSON.stringify([
     ...WELLNESS_ANALYSIS_INPUT_FIELDS.map((field) => wellness[field]),
+    // The same number reads as out of 10 or out of 100, depending on who wrote it.
+    wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),
     raw?.sleep?.score,
     raw?.sportInfo?.[0],

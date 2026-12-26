@@ -106,6 +106,11 @@
     return join
   })
 
+  if (import.meta.server && !joinExperience.value) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
+
   useSeoMeta({
     title: () => (joinExperience.value ? undefined : t.value('join_unavailable_title'))
   })
@@ -140,6 +145,8 @@
     joining.value = true
     try {
       await $fetch<any, string & {}>(`/api/join/${inviteCode.value}`, { method: 'POST' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       toast.add({
         title: t.value('join_success'),
         color: 'success'

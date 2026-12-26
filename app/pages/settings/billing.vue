@@ -231,31 +231,7 @@
     )
   })
 
-  const entitlements = computed(() => {
-    if (!userStore.user) return null
-
-    // Simple client-side entitlements calculation
-    const tier = userStore.user.subscriptionTier
-    const status = userStore.user.subscriptionStatus
-    const periodEnd = userStore.user.subscriptionPeriodEnd
-
-    const isEffectivePremium =
-      status === 'ACTIVE' ||
-      status === 'CONTRIBUTOR' ||
-      (periodEnd && new Date(periodEnd) > new Date())
-
-    // Match server resolveEffectiveTier: lifetime contributors are always Pro.
-    const effectiveTier = status === 'CONTRIBUTOR' ? 'PRO' : isEffectivePremium ? tier : 'FREE'
-
-    return {
-      tier: effectiveTier,
-      autoSync: effectiveTier !== 'FREE',
-      autoAnalysis: effectiveTier !== 'FREE',
-      aiModel: effectiveTier === 'PRO' ? 'pro' : 'flash',
-      priorityProcessing: effectiveTier !== 'FREE',
-      proactivity: effectiveTier === 'PRO'
-    }
-  })
+  const entitlements = computed(() => userStore.entitlements)
 
   /** `true` shows a check mark, `false` reads as "No". */
   const planContents = computed(() => {
@@ -439,7 +415,20 @@
     loadingPortal.value = false
   }
 
+  async function handlePlanChanged() {
+    showPlansModal.value = false
+    try {
+      await $fetch<any, string & {}>('/api/stripe/sync', { method: 'POST' })
+    } catch (error) {
+      console.warn('Plan change billing sync failed:', error)
+    }
+    await userStore.fetchUser(true)
+    await refreshSubscription()
+  }
+
   async function handleSync(silent = false) {
+    const wasActivePaid =
+      userStore.user?.subscriptionStatus === 'ACTIVE' && userStore.user?.subscriptionTier !== 'FREE'
     if (!silent) syncing.value = true
     try {
       await $fetch<any, string & {}>('/api/stripe/sync', { method: 'POST' })
@@ -450,8 +439,9 @@
         userStore.user?.subscriptionStatus === 'ACTIVE' &&
         userStore.user?.subscriptionTier !== 'FREE'
       ) {
+        const wasPendingActivation = showPendingActivationMessage.value
         showPendingActivationMessage.value = false
-        if (!showSuccessMessage.value) {
+        if ((!wasActivePaid || wasPendingActivation) && !showSuccessMessage.value) {
           showSuccessMessage.value = true
           triggerCelebration()
           maybeTrackPurchase()
@@ -552,7 +542,6 @@
             color="error"
             variant="solid"
             size="sm"
-            class="font-semibold"
             :loading="loadingPortal"
             @click="
               () => {
@@ -744,7 +733,7 @@
         :class="{ 'order-2 lg:order-2': !isPremium, 'order-1': isPremium }"
       >
         <!-- Detailed Status Card -->
-        <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
+        <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
           <div class="space-y-6">
             <UAlert
               v-if="isOldStripePlan"
@@ -938,7 +927,7 @@
         </UCard>
 
         <!-- Entitlements Summary -->
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
+        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
           <template #header>
             <h2 class="text-base font-semibold text-highlighted">
               {{ t('billing_entitlements_title') }}
@@ -985,7 +974,11 @@
         </div>
 
         <div class="pb-6 sm:pb-8">
-          <SettingsBillingPlans conversion-goal="pro" @close="showPlansModal = false" />
+          <SettingsBillingPlans
+            conversion-goal="pro"
+            @close="showPlansModal = false"
+            @changed="handlePlanChanged"
+          />
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1039,7 +1032,7 @@
           </div>
         </details>
 
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-6' }">
+        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
           <template #header>
             <h3 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h3>
           </template>
@@ -1081,7 +1074,11 @@
       :title="t('billing_modal_change_title')"
     >
       <template #body>
-        <SettingsBillingPlans conversion-goal="pro" @close="showPlansModal = false" />
+        <SettingsBillingPlans
+          conversion-goal="pro"
+          @close="showPlansModal = false"
+          @changed="handlePlanChanged"
+        />
 
         <UAlert
           v-if="!subscriptionsEnabled"

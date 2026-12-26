@@ -5,19 +5,7 @@
         :title="workout ? t('map_title', { title: workout.title }) : t('map_analysis')"
       >
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            :aria-label="t('intervals_back')"
-            @click="
-              () => {
-                void goBack()
-              }
-            "
-          >
-            <span class="hidden sm:inline">{{ t('intervals_back') }}</span>
-          </UButton>
+          <UiBackButton :to="`/workouts/${workoutId}`" :label="t('intervals_back')" icon-only />
         </template>
         <template #right>
           <div v-if="workout" class="flex items-center gap-2 sm:gap-4">
@@ -36,13 +24,6 @@
             >
               <span class="hidden sm:inline">{{ t('map_download_gpx') }}</span>
             </UButton>
-            <div class="hidden sm:flex flex-col items-end">
-              <span class="text-xs font-medium text-muted">{{
-                formatDateWeekday(workout.date)
-              }}</span>
-              <span class="text-xs font-semibold">{{ formatDatePrimary(workout.date) }}</span>
-            </div>
-            <UiDataAttribution :provider="workout.source" :device-name="workout.deviceName" />
           </div>
         </template>
       </UDashboardNavbar>
@@ -61,55 +42,21 @@
         v-else-if="workout"
         class="flex h-full min-h-0 flex-col gap-3 overflow-y-auto overscroll-y-contain pb-3 sm:gap-4 sm:p-4"
       >
-        <div
-          class="hidden px-3 sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-0"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <span class="shrink-0 text-xs font-medium text-muted">
-              {{ t('map_layout') }}
-            </span>
-            <div class="min-w-0 flex-1 overflow-x-auto pb-1">
-              <div
-                class="inline-flex min-w-max items-center rounded-xl border border-default bg-muted p-1"
-              >
-                <UButton
-                  size="xs"
-                  color="neutral"
-                  :aria-pressed="layoutMode === 'default'"
-                  :variant="layoutMode === 'default' ? 'soft' : 'ghost'"
-                  icon="i-ph-squares-four-bold"
-                  class="whitespace-nowrap"
-                  @click="
-                    () => {
-                      layoutMode = 'default'
-                    }
-                  "
-                >
-                  {{ t('map_default') }}
-                </UButton>
-                <UButton
-                  size="xs"
-                  color="neutral"
-                  :aria-pressed="layoutMode === 'chart-focus'"
-                  :variant="layoutMode === 'chart-focus' ? 'soft' : 'ghost'"
-                  icon="i-ph-chart-bar-bold"
-                  class="whitespace-nowrap"
-                  @click="
-                    () => {
-                      layoutMode = 'chart-focus'
-                    }
-                  "
-                >
-                  {{ t('map_charts_wide') }}
-                </UButton>
-              </div>
-            </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 px-3 pt-3 sm:px-0 sm:pt-0">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span>{{ formatDatePrimary(workout.date) }}</span>
+            <UiDataAttribution :provider="workout.source" :device-name="workout.deviceName" />
           </div>
-          <p class="max-w-full text-xs font-medium text-muted sm:text-right">
-            {{
-              layoutMode === 'chart-focus' ? t('map_layout_chart_focus') : t('map_layout_map_first')
-            }}
-          </p>
+          <UTabs
+            v-model="layoutMode"
+            :items="[
+              { label: t('map_layout_map_first'), value: 'default' },
+              { label: t('map_layout_chart_focus'), value: 'chart-focus' }
+            ]"
+            :content="false"
+            size="sm"
+            class="hidden w-fit lg:flex"
+          />
         </div>
 
         <div :class="contentGridClass">
@@ -164,7 +111,7 @@
                       {{ t('map_lap') }}
                     </th>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
-                      {{ t('map_pace') }}
+                      {{ isRide ? t('pacing_speed') : t('map_pace') }}
                     </th>
                     <th class="px-4 py-2 text-left text-xs font-medium text-muted">
                       {{ t('map_dist') }}
@@ -183,10 +130,19 @@
                       {{ split.lap }}
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
-                      {{ split.pace }}
+                      {{
+                        isRide && split.time
+                          ? formatVelocity(split.distance / split.time, distanceUnits)
+                          : split.pace
+                      }}
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatDistance(split.distance) }}
+                    </td>
+                  </tr>
+                  <tr v-if="lapSplits.length === 0">
+                    <td colspan="3" class="px-4 py-8 text-center text-sm text-muted">
+                      {{ t('map_no_laps') }}
                     </td>
                   </tr>
                 </tbody>
@@ -218,25 +174,15 @@
                     @mouseenter="onSplitHover(interval)"
                     @mouseleave="onSplitLeave"
                   >
-                    <td class="px-4 py-2.5 text-xs font-semibold">
-                      <span
-                        :class="
-                          interval.type === 'WORK'
-                            ? 'text-primary'
-                            : interval.type === 'STEADY'
-                              ? 'text-default'
-                              : 'text-muted'
-                        "
-                      >
-                        {{ interval.type }}
-                      </span>
+                    <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
+                      {{ enumLabel(interval.type) }}
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{
                         interval.avg_power
-                          ? Math.round(interval.avg_power) + 'W'
+                          ? Math.round(interval.avg_power) + ' W'
                           : interval.avg_pace
-                            ? formatPace(interval.avg_pace)
+                            ? formatMovement(interval.avg_pace)
                             : '-'
                       }}
                     </td>
@@ -298,10 +244,10 @@
                       </button>
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
-                      {{ peak.power }}W
+                      {{ peak.power }} W
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
-                      {{ formatTime(peak.startTime) }}-{{ formatTime(peak.endTime) }}
+                      {{ formatTime(peak.startTime) }}–{{ formatTime(peak.endTime) }}
                     </td>
                   </tr>
                   <tr v-if="!peakPowerLoading && peakPowerWindows.length === 0">
@@ -461,15 +407,9 @@
               </div>
               <div
                 v-if="hoverIndex !== null && workout?.streams?.time"
-                class="max-w-full text-xs font-semibold text-primary"
+                class="max-w-full text-sm tabular-nums text-muted"
               >
-                T: {{ formatTime(workout.streams.time[hoverIndex]) }} |
-                <span v-if="workout.streams.heartrate"
-                  >{{ workout.streams.heartrate[hoverIndex] }} bpm</span
-                >
-                <span v-if="workout.streams.altitude">
-                  | {{ formatElevation(workout.streams.altitude[hoverIndex]) }}</span
-                >
+                {{ hoverText }}
               </div>
             </div>
 
@@ -573,19 +513,26 @@
                 handle=".drag-handle"
                 ghost-class="opacity-50"
                 class="space-y-0"
+                data-reorder-list
               >
                 <template #item="{ element: streamObject, index: idx }">
                   <div
                     class="relative group border-b border-default last:border-0 pb-1 pt-1 first:pt-0"
                   >
                     <div
-                      class="absolute top-1 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
+                      class="absolute top-1 right-2 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-1"
                     >
                       <div
                         class="drag-handle cursor-grab active:cursor-grabbing p-1 text-muted hover:text-toned"
                       >
                         <UIcon name="i-ph-dots-six-bold" class="w-4 h-4" />
                       </div>
+                      <UiReorderButtons
+                        :index="idx"
+                        :length="selectedStreamObjects.length"
+                        :label="getStreamMetadata(streamObject.value).label"
+                        @move="selectedStreamObjects = moveItem(selectedStreamObjects, idx, $event)"
+                      />
                       <UButton
                         :aria-label="$t({ key: 'a11y_close', ns: 'common' })"
                         icon="i-ph-x-bold"
@@ -644,30 +591,39 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { getCadenceStreamScale, resolveCadenceUnit } from '#shared/cadence'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { decode } from '@googlemaps/polyline-codec'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import {
     formatDistance as formatDist,
     formatElevation as formatElev,
-    formatPace as formatPaceShared
+    formatPace as formatPaceShared,
+    formatVelocity,
+    isRideWorkoutType
   } from '~/utils/metrics'
   import { localizeStream } from '~/utils/display-units'
 
-  import { ref, computed, watch, toRaw, nextTick } from 'vue'
+  import { ref, computed, watch, toRaw, nextTick, markRaw } from 'vue'
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
+
+  definePageMeta({
+    middleware: 'auth'
+  })
 
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
+  const { enumLabel } = useEnumLabel()
   const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
-  const router = useRouter()
   const userStore = useUserStore()
-  const workoutId = route.params.id as string
+  const workoutId = computed(() => String(route.params.id || ''))
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -761,12 +717,19 @@
     return filtered
   })
 
+  // From the whole workout, so zooming into a walk does not change the factor
+  const cadenceScale = computed(() =>
+    getCadenceStreamScale(workout.value?.streams?.cadence, workout.value?.type)
+  )
+
   /** The plotted streams, with heights and distances in the athlete's units. */
   const displayStreams = computed<Record<string, any>>(() =>
     Object.fromEntries(
       Object.entries(zoomedStreams.value || {}).map(([key, data]) => [
         key,
-        localizeStream(key, data, '', userStore.profile?.distanceUnits).data
+        key === 'cadence' && cadenceScale.value !== 1
+          ? (data as number[]).map((value) => value * cadenceScale.value)
+          : localizeStream(key, data, '', userStore.profile?.distanceUnits).data
       ])
     )
   )
@@ -889,7 +852,7 @@
 
   const mapCardClass = computed(() => {
     const base =
-      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border border-default bg-muted shadow-sm sm:h-[320px] sm:max-h-none sm:rounded-xl '
+      'relative h-[34svh] min-h-[240px] max-h-[320px] overflow-hidden rounded-none border border-default bg-muted sm:h-[320px] sm:max-h-none sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-2 lg:h-auto lg:min-h-0`
     }
@@ -898,7 +861,7 @@
 
   const splitsCardClass = computed(() => {
     const base =
-      'flex min-h-[240px] flex-col overflow-hidden rounded-none border border-default bg-default shadow-sm sm:min-h-[220px] sm:rounded-xl '
+      'flex min-h-[240px] flex-col overflow-hidden rounded-none border border-default bg-default sm:min-h-[220px] sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-3 lg:col-span-1 lg:row-start-1 lg:min-h-0`
     }
@@ -907,7 +870,7 @@
 
   const chartsCardClass = computed(() => {
     const base =
-      'flex min-h-[320px] flex-col overflow-hidden rounded-none border border-default bg-default shadow-sm sm:min-h-[380px] sm:rounded-xl '
+      'flex min-h-[320px] flex-col overflow-hidden rounded-none border border-default bg-default sm:min-h-[380px] sm:rounded-xl '
     if (layoutMode.value === 'chart-focus') {
       return `${base} lg:col-start-1 lg:col-span-2 lg:row-span-2 lg:min-h-0`
     }
@@ -920,7 +883,11 @@
       altitude: { label: t.value('detail_altitude'), color: chartColors.green, unit: 'm' },
       watts: { label: t.value('detail_power'), color: chartColors.purple, unit: 'W' },
       velocity: { label: t.value('map_pace'), color: chartColors.blue, unit: '' }, // Pace is complex to add as suffix
-      cadence: { label: t.value('detail_cadence'), color: chartColors.amber, unit: ' rpm' },
+      cadence: {
+        label: t.value('detail_cadence'),
+        color: chartLineColor('amber'),
+        unit: ` ${resolveCadenceUnit(workout.value?.type)}`
+      },
       temp: { label: t.value('map_temperature'), color: chartColors.cyan, unit: '°C' },
       grade: { label: t.value('detail_grade'), color: chartColors.cyan, unit: '%' },
       distance: { label: t.value('metrics_distance'), color: chartColors.indigo, unit: 'm' }
@@ -983,63 +950,28 @@
   })
 
   // useFetch forwards the SSR request cookies; raw $fetch inside useAsyncData does not.
-  const workoutEndpoint: string = `/api/workouts/${workoutId}`
-  const streamsEndpoint: string = `/api/workouts/${workoutId}/streams`
-  const { data: workoutData, error: workoutError } = (await useFetch(workoutEndpoint as any, {
-    key: `workout-map-${workoutId}`,
-    query: { includeStreams: false },
-    lazy: true
-  })) as any
-  const { data: streamsData, error: streamsError } = (await useFetch(streamsEndpoint as any, {
-    key: `workout-streams-${workoutId}`,
-    lazy: true
-  })) as any
+  const workoutEndpoint = computed(() => `/api/workouts/${workoutId.value}`)
+  const streamsEndpoint = computed(() => `/api/workouts/${workoutId.value}/streams`)
+  const [{ data: workoutData, error: workoutError }, { data: streamsData, error: streamsError }] =
+    (await Promise.all([
+      useFetch(workoutEndpoint as any, {
+        key: () => `workout-map-${workoutId.value}`,
+        query: { includeStreams: false },
+        lazy: true
+      }),
+      useFetch(streamsEndpoint as any, {
+        key: () => `workout-streams-${workoutId.value}`,
+        lazy: true
+      })
+    ])) as any
 
   watch(
     [workoutData, streamsData],
     ([newWorkout, newStreams]) => {
       if (newWorkout && newStreams) {
-        console.log('[Map] Streams loaded:', Object.keys(newStreams))
-        console.log('[Map] HR Zones Data:', newStreams.hrZones)
-        console.log('[Map] HR Zone Times:', newStreams.hrZoneTimes)
-        console.log('[Map] Stream lengths:', {
-          time: Array.isArray(newStreams.time) ? newStreams.time.length : null,
-          heartrate: Array.isArray(newStreams.heartrate) ? newStreams.heartrate.length : null,
-          latlng: Array.isArray(newStreams.latlng) ? newStreams.latlng.length : null
-        })
-        console.log('[Map] Downsampling debug:', newStreams._debugDownsampling || null)
-
-        if (
-          Array.isArray(newStreams.time) &&
-          Array.isArray(newStreams.heartrate) &&
-          Array.isArray(newStreams.latlng)
-        ) {
-          const middleIndex = Math.floor(newStreams.time.length / 2)
-          console.log('[Map] Stream alignment samples:', {
-            first: {
-              index: 0,
-              time: newStreams.time[0],
-              heartrate: newStreams.heartrate[0],
-              latlng: newStreams.latlng[0]
-            },
-            middle: {
-              index: middleIndex,
-              time: newStreams.time[middleIndex],
-              heartrate: newStreams.heartrate[middleIndex],
-              latlng: newStreams.latlng[middleIndex]
-            },
-            last: {
-              index: newStreams.time.length - 1,
-              time: newStreams.time[newStreams.time.length - 1],
-              heartrate: newStreams.heartrate[newStreams.heartrate.length - 1],
-              latlng: newStreams.latlng[newStreams.latlng.length - 1]
-            }
-          })
-        }
-
         workout.value = {
           ...newWorkout,
-          streams: newStreams
+          streams: markRaw(newStreams)
         }
 
         if (newStreams.lapSplits) {
@@ -1166,7 +1098,7 @@
 
     try {
       peakPowerLoading.value = true
-      const data = await ($fetch as any)(`/api/workouts/${workoutId}/power-curve`)
+      const data = await ($fetch as any)(`/api/workouts/${workoutId.value}/power-curve`)
       peakPowerWindows.value = Array.isArray(data?.powerCurve) ? data.powerCurve : []
     } catch (e) {
       console.error('Failed to load peak power windows:', e)
@@ -1182,7 +1114,7 @@
 
     try {
       selectedSegmentSummary.value = await ($fetch as any)(
-        `/api/workouts/${workoutId}/segment-summary`,
+        `/api/workouts/${workoutId.value}/segment-summary`,
         {
           method: 'POST',
           body: { startTime, endTime }
@@ -1459,15 +1391,11 @@
     zoomRange.value = null
   }
 
-  function goBack() {
-    router.push(`/workouts/${workoutId}`)
-  }
-
   async function downloadGPX() {
     const toast = useToast()
     try {
       isExporting.value = true
-      const response = await fetch(`/api/workouts/${workoutId}/export/gpx`, {
+      const response = await fetch(`/api/workouts/${workoutId.value}/export/gpx`, {
         credentials: 'include'
       })
       if (!response.ok) {
@@ -1477,7 +1405,7 @@
       const blob = await response.blob()
       const disposition = response.headers.get('content-disposition')
       const filenameMatch = disposition?.match(/filename="([^"]+)"/)
-      const filename = filenameMatch?.[1] || `workout-${workoutId}.gpx`
+      const filename = filenameMatch?.[1] || `workout-${workoutId.value}.gpx`
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -1497,13 +1425,10 @@
   }
 
   // Formatters
-  function formatDateWeekday(date: string) {
-    return formatLocalizedDate(date, { weekday: 'long' })
-  }
-
   function formatDatePrimary(date: string) {
     return formatLocalizedDate(date, {
-      month: 'short',
+      weekday: 'long',
+      month: 'long',
       day: 'numeric',
       year: 'numeric'
     })
@@ -1518,11 +1443,11 @@
   }
 
   function formatNullableWatts(value: unknown) {
-    return typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value)}W` : '-'
+    return typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value)} W` : '-'
   }
 
   function formatNullablePercent(value: unknown) {
-    return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}%` : '-'
+    return typeof value === 'number' && Number.isFinite(value) ? `${formatNumber(value, 1)}%` : '-'
   }
 
   function formatPace(metersPerSecond: number) {
@@ -1530,6 +1455,27 @@
     const paceSeconds = 1000 / metersPerSecond
     return formatPaceShared(paceSeconds, userStore.profile?.distanceUnits || 'Kilometers')
   }
+
+  const isRide = computed(() => isRideWorkoutType(workout.value?.type))
+  const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
+
+  const formatMovement = (metersPerSecond: number) =>
+    isRide.value
+      ? formatVelocity(metersPerSecond, distanceUnits.value)
+      : formatPace(metersPerSecond)
+
+  const hoverText = computed(() => {
+    const index = hoverIndex.value
+    const streams = workout.value?.streams
+    if (index === null || !streams?.time) return ''
+    return [
+      formatTime(streams.time[index]),
+      streams.heartrate?.[index] != null && `${streams.heartrate[index]} bpm`,
+      streams.altitude?.[index] != null && formatElevation(streams.altitude[index])
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  })
 
   function formatTime(seconds: number) {
     const h = Math.floor(seconds / 3600)

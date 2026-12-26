@@ -1,4 +1,5 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { withDraftPreview } from '../../../utils/plans/draft-preview'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
 
 export default defineEventHandler(async (event) => {
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
               workouts: {
                 orderBy: { date: 'asc' },
                 include: {
-                  completedWorkouts: { select: { id: true } }
+                  completedWorkouts: { where: { isDuplicate: false }, select: { id: true } }
                 }
               }
             }
@@ -38,5 +39,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Plan not found' })
   }
 
-  return plan
+  return withDraftPreview(plan)
 })

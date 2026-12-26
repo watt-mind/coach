@@ -1,16 +1,37 @@
+import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
+import { createError } from 'h3'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
-import { createIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
+import { isIntervalsEventId } from './intervals'
 import {
-  intervalsPublishTarget,
   queueSyncOperation,
   removeReplacedPlannedWorkoutsFromIntervals,
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { hasNoDuration } from './planned-workout-kind'
+import { athleteTakeoverFields } from './planned-workout-takeover'
+import {
+  deletePlannedWorkoutsAndQueueRemovals,
+  isCompletedPlannedWorkout
+} from './published-event-removal'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
+import {
+  buildStructureClearFields,
+  buildStructureEditFields,
+  getStructuredWorkoutStepDurationSec,
+  hasOnlySteps,
+  scaleStructureToDuration
+} from './planned-workout-structure-sync'
+import {
+  findActiveStructureGenerationRun,
+  supersedeActiveStructureGenerationRuns
+} from './structure-generation-run'
+import { restartStructureGeneration } from './planned-workout-structure-trigger'
+import { hasRenderableStructure } from './structured-workout-persistence'
+import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -22,6 +43,7 @@ import {
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { isHandSetLoad } from './template-load'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -54,6 +76,42 @@ export function assertPlannedDuration(body: any) {
   }
 }
 
+type IntervalsSyncResult = Awaited<ReturnType<typeof syncPlannedWorkoutToIntervals>>
+
+/** Saves on a workout how its publication to Intervals.icu went. */
+async function saveIntervalsSyncResult(
+  userId: string,
+  workoutId: string,
+  syncResult: IntervalsSyncResult,
+  data: Prisma.PlannedWorkoutUpdateInput = {}
+) {
+  return await plannedWorkoutRepository
+    .update(workoutId, userId, {
+      ...data,
+      ...(!syncResult.isOutdated && {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? (syncResult.publishedAt ?? new Date()) : undefined
+      }),
+      // An earlier publication may have marked the workout as clean after this edit was saved.
+      ...(!syncResult.synced && { modifiedLocally: true }),
+      syncError: syncResult.error || null,
+      ...(syncResult.synced &&
+        syncResult.result?.id && {
+          externalId: String(syncResult.result.id)
+        })
+    })
+    .catch(async (error: any) => {
+      if (error?.code !== 'P2025') throw error
+      // The workout was deleted while it was being published: take the event back.
+      if (syncResult.synced && syncResult.result?.id) {
+        await removeReplacedPlannedWorkoutsFromIntervals(userId, [
+          { id: workoutId, externalId: String(syncResult.result.id) }
+        ])
+      }
+      throw createError({ statusCode: 404, message: 'Workout not found' })
+    })
+}
+
 async function getPlannedWorkoutSyncSettings(
   userId: string,
   client: Prisma.TransactionClient = prisma
@@ -68,23 +126,8 @@ async function getPlannedWorkoutSyncSettings(
   }
 }
 
-export async function createPlannedWorkoutForUser(userId: string, body: any) {
-  if (!body.date || !body.title) {
-    throw createError({ statusCode: 400, message: 'Date and title are required' })
-  }
-
-  const trainingWeekId =
-    typeof body.trainingWeekId === 'string' && body.trainingWeekId ? body.trainingWeekId : null
-  if (trainingWeekId) {
-    await plannedWorkoutRepository.assertTrainingWeekOwned(userId, trainingWeekId)
-  }
-
-  const forcedDate = normalizePlannedWorkoutDate(body.date)
-  const startTime = resolveNewWorkoutStartTime(
-    body.startTime,
-    body.type,
-    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
-  )
+/** The checked structure fields of a new workout. Throws when its structure cannot be saved. */
+async function buildNewStructureWrite(userId: string, body: any) {
   const structureSettings = body.structuredWorkout
     ? await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride')
     : null
@@ -117,75 +160,117 @@ export async function createPlannedWorkoutForUser(userId: string, body: any) {
   if (body.structuredWorkout && !structureWrite?.canonical) {
     throw createError({ statusCode: 400, message: 'Invalid structured workout' })
   }
+  return structureWrite
+}
+
+/** Whether a session scheduled from the library brings a load somebody chose. */
+async function isHandSetLibraryLoad(userId: string, body: any) {
+  if (typeof body.libraryTemplateId !== 'string' || !body.libraryTemplateId) return false
+  const template = await prisma.workoutTemplate.findUnique({
+    where: { id: body.libraryTemplateId },
+    select: { userId: true }
+  })
+  return isHandSetLoad(body.tss, body.workIntensity, body.structuredWorkout, body.type || 'Ride', [
+    userId,
+    ...(template ? [template.userId] : [])
+  ])
+}
+
+/**
+ * Throws what `createPlannedWorkoutForUser` would refuse in a new workout, without writing anything.
+ * For callers that delete or replace something first.
+ */
+export async function assertPlannedWorkoutCanBeCreated(userId: string, body: any) {
+  if (!body.date || !body.title) {
+    throw createError({ statusCode: 400, message: 'Date and title are required' })
+  }
+  if (Number.isNaN(normalizePlannedWorkoutDate(body.date).getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  const structureWrite = await buildNewStructureWrite(userId, body)
+  await buildWorkoutDoc(userId, null, {
+    ...body,
+    ...(structureWrite ? structureWrite.data : {})
+  })
+}
+
+export async function createPlannedWorkoutForUser(
+  userId: string,
+  body: any,
+  options: { publish?: boolean; keepTss?: boolean } = {}
+) {
+  if (!body.date || !body.title) {
+    throw createError({ statusCode: 400, message: 'Date and title are required' })
+  }
+
+  const trainingWeekId =
+    typeof body.trainingWeekId === 'string' && body.trainingWeekId ? body.trainingWeekId : null
+  if (trainingWeekId) {
+    await plannedWorkoutRepository.assertTrainingWeekOwned(userId, trainingWeekId)
+  }
+
+  const forcedDate = normalizePlannedWorkoutDate(body.date)
+  const startTime = resolveNewWorkoutStartTime(
+    body.startTime,
+    body.type,
+    body.startTime ? null : await getDefaultWorkoutStartTime(userId)
+  )
+  const structureWrite = await buildNewStructureWrite(userId, body)
+  // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
+  // of a library session is calculated again with the athlete's thresholds.
+  if (
+    structureWrite &&
+    body.tss > 0 &&
+    (options.keepTss || (await isHandSetLibraryLoad(userId, body)))
+  ) {
+    structureWrite.data.tss = body.tss
+  }
   body = {
     ...body,
     ...(structureWrite ? structureWrite.data : {})
   }
-  const workoutDoc = await buildWorkoutDoc(userId, null, body)
+  // Refuses a structure that cannot be published before anything is saved.
+  await buildWorkoutDoc(userId, null, body)
   const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+  const publish = Boolean(integration) && importPlannedWorkouts && options.publish !== false
 
-  let intervalsWorkout = null
-  let externalId = `adhoc-${Date.now()}`
-  let syncStatus = 'LOCAL_ONLY'
-
-  if (integration && importPlannedWorkouts) {
-    try {
-      intervalsWorkout = await createIntervalsPlannedWorkout(integration, {
-        date: forcedDate,
-        startTime,
-        title: body.title,
-        description: body.description,
-        type: body.type || 'Ride',
-        category: body.category,
-        durationSec: body.durationSec,
-        tss: body.tss,
-        workout_doc: workoutDoc || undefined
-      })
-      externalId = String(intervalsWorkout.id)
-      syncStatus = 'SYNCED'
-    } catch (error) {
-      console.error('Failed to sync to Intervals.icu:', error)
-      syncStatus = 'PENDING'
-    }
-  }
-
-  if (structureWrite && syncStatus === 'SYNCED') {
-    delete (structureWrite.data as any).syncStatus
-  }
-
-  const plannedWorkout = await plannedWorkoutRepository.create({
+  let plannedWorkout = await plannedWorkoutRepository.create({
     userId,
-    externalId,
+    externalId: `adhoc-${randomUUID()}`,
     date: forcedDate,
     startTime,
     title: body.title,
     description: body.description || '',
     type: body.type || 'Ride',
     category: body.category,
-    durationSec: body.durationSec || 3600,
+    // A rest day or a note lasts no time; anything else without a duration counts as an hour.
+    durationSec: hasNoDuration(body) && body.durationSec === 0 ? 0 : body.durationSec || 3600,
     tss: body.tss,
     workIntensity: body.workIntensity,
     fuelingStrategy: body.fuelingStrategy || 'STANDARD',
     completed: false,
-    syncStatus,
     managedBy: 'USER',
     ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
-    ...(intervalsWorkout
-      ? {
-          publishTargets: {
-            create: {
-              provider: 'intervals',
-              externalId,
-              createdByCoachWatts: true,
-              status: 'SYNCED',
-              lastSyncedAt: new Date()
-            }
-          }
-        }
-      : {}),
-    rawJson: intervalsWorkout || {}
+    syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
+    rawJson: {}
   })
+
+  if (publish) {
+    // The workout is saved, so a failed publication must not fail the request.
+    const syncResult = await syncPlannedWorkoutToIntervals('CREATE', plannedWorkout, userId).catch(
+      (error): IntervalsSyncResult => {
+        console.error('Failed to sync to Intervals.icu:', error)
+        return { success: false, synced: false, error: error?.message }
+      }
+    )
+    plannedWorkout = await saveIntervalsSyncResult(
+      userId,
+      plannedWorkout.id,
+      syncResult,
+      syncResult.synced ? { rawJson: syncResult.result } : {}
+    )
+  }
 
   try {
     if (await isNutritionTrackingEnabled(userId)) {
@@ -217,6 +302,23 @@ async function refreshFueling(userId: string, dates: Date[], action: string) {
   }
 }
 
+/**
+ * Marks a workout of a plan as the athlete's own, so that recalculating the week keeps it.
+ * Without the tag only the publish target tells that its event is not an imported one.
+ */
+export async function takeOverPlannedWorkout(userId: string, workoutId: string) {
+  const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
+    include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+  })
+  if (!workout || workout.managedBy === 'USER') return
+
+  await plannedWorkoutRepository.update(
+    workoutId,
+    userId,
+    athleteTakeoverFields({ ...workout, id: workoutId })
+  )
+}
+
 /** Whether date changes of published workouts are sent to Intervals.icu. */
 export async function isPlannedWorkoutSyncEnabled(
   userId: string,
@@ -241,15 +343,13 @@ export async function markMovedPlannedWorkouts(
     select: { id: true, externalId: true }
   })
   const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
-  if (publishedIds.length === 0 || !(await isPlannedWorkoutSyncEnabled(userId, tx))) {
-    return []
-  }
+  if (publishedIds.length === 0) return []
 
   await tx.plannedWorkout.updateMany({
     where: { id: { in: publishedIds } },
     data: { syncStatus: 'PENDING', modifiedLocally: true }
   })
-  return publishedIds
+  return (await isPlannedWorkoutSyncEnabled(userId, tx)) ? publishedIds : []
 }
 
 /**
@@ -326,44 +426,7 @@ export async function removeGeneratedPlannedWorkouts(
     ...(from ? { date: { gte: from } } : {}),
     ...NOT_COMPLETED
   } satisfies Prisma.PlannedWorkoutWhereInput
-  const candidates = await tx.plannedWorkout.findMany({
-    where,
-    select: {
-      id: true,
-      externalId: true,
-      managedBy: true,
-      publishTargets: PUBLISHED_EVENT_TARGETS
-    }
-  })
-  if (candidates.length === 0) return 0
-
-  const ids = candidates.map((w) => w.id)
-  await tx.plannedWorkout.deleteMany({ where: { ...where, id: { in: ids } } })
-  // Published events are removed whether or not planned workouts are synchronized.
-  const { integration } = await getPlannedWorkoutSyncSettings(userId, tx)
-  if (!integration) return 0
-
-  // A workout that was completed in the meantime survives the delete.
-  const survivors = await tx.plannedWorkout.findMany({
-    where: { id: { in: ids } },
-    select: { id: true }
-  })
-  const removals = candidates.flatMap((workout) => {
-    if (survivors.some((s) => s.id === workout.id)) return []
-    const externalId = getPublishedEventId(workout)
-    if (!externalId) return []
-    return {
-      userId,
-      entityType: 'planned_workout',
-      entityId: workout.id,
-      operation: 'DELETE',
-      payload: { externalId },
-      status: 'PENDING',
-      attempts: 0
-    }
-  })
-  if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
-  return removals.length
+  return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
 
 /**
@@ -406,7 +469,78 @@ export async function processQueuedRemovals(queued: number) {
   }
 }
 
-export async function updatePlannedWorkoutForUser(userId: string, workoutId: string, body: any) {
+/** Types can be free text, so a change counts only when both name a sport. */
+function isOtherSport(from: string | null | undefined, to: string) {
+  const oldSport = namedWorkoutSport(from)
+  if (!oldSport) return false
+  if (/^(rest|note)\b/i.test(to)) return true
+  const newSport = namedWorkoutSport(to)
+  return newSport !== null && newSport !== oldSport
+}
+
+/**
+ * What an edit of the sport or the duration does to the steps of a session. Steps of another sport
+ * go; for another duration they are stretched. Either way a generation that still runs worked from
+ * the old values: `restart` starts it again once the edit is saved.
+ */
+async function structureFieldsAfterEdit(
+  existing: any,
+  edit: { type?: string; durationSec?: number }
+) {
+  const sportChanged = Boolean(edit.type && isOtherSport(existing.type, edit.type))
+  const durationChanged = Boolean(edit.durationSec && edit.durationSec !== existing.durationSec)
+  if (!sportChanged && !durationChanged) return { fields: {} }
+
+  const run = await findActiveStructureGenerationRun(existing.id)
+  await supersedeActiveStructureGenerationRuns(existing.id)
+  const superseded = { generationRevision: { increment: 1 } }
+  const hasStructure = hasRenderableStructure(existing.structuredWorkout)
+  // An adjustment changes steps that are there, so without them only a new generation helps.
+  const restart =
+    run && (run.mode === 'generate' || sportChanged || !hasStructure)
+      ? { run, keepOverrides: !sportChanged }
+      : undefined
+  if (sportChanged) {
+    return { fields: hasStructure ? buildStructureClearFields() : superseded, restart }
+  }
+
+  const scaled = scaleStructureToDuration(
+    existing.structuredWorkout,
+    existing.durationSec,
+    edit.durationSec!
+  )
+  // Load and distance belong to the planned duration, which the steps need not have added up to.
+  const oldDurationSec =
+    existing.durationSec || getStructuredWorkoutStepDurationSec(existing.structuredWorkout)
+  const factor = oldDurationSec ? edit.durationSec! / oldDurationSec : 1
+  const stretch = (value: number | null | undefined) => value && Math.round(value * factor)
+  return {
+    fields: {
+      ...superseded,
+      ...(scaled && {
+        ...buildStructureEditFields(scaled, 'USER'),
+        structureRevision: { increment: 1 }
+      }),
+      ...(hasOnlySteps(existing.structuredWorkout) && {
+        distanceMeters: stretch(existing.distanceMeters),
+        tss: stretch(existing.tss)
+      })
+    },
+    restart
+  }
+}
+
+/**
+ * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
+ * that was never published stays in Coach Watts only. With `restartGeneration: false`, the caller
+ * itself starts a generation after the update.
+ */
+export async function updatePlannedWorkoutForUser(
+  userId: string,
+  workoutId: string,
+  body: any,
+  options: { publishLocal?: boolean; restartGeneration?: boolean } = {}
+) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
@@ -415,7 +549,13 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
   }
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
-  const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+  const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
+  const syncSettings = await getPlannedWorkoutSyncSettings(userId)
+  const importPlannedWorkouts =
+    syncSettings.importPlannedWorkouts &&
+    (isLocal
+      ? options.publishLocal !== false && Boolean(syncSettings.integration)
+      : options.publishLocal !== false || Boolean(syncSettings.integration))
   const structureSettings =
     body.structuredWorkout !== undefined
       ? await sportSettingsRepository.getForActivityType(
@@ -466,11 +606,23 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
     body.structuredWorkout !== undefined ||
     body.startTime !== undefined
 
-  const isTakenOver = isContentEdit && existing.managedBy !== 'USER'
-  const publishedEventId = isTakenOver ? getPublishedEventId(existing) : null
+  // A moved workout changes the targets of the day it left as well as the day it landed on.
+  const leftDate =
+    forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
+
+  const structureEdit: Awaited<ReturnType<typeof structureFieldsAfterEdit>> =
+    body.structuredWorkout === undefined
+      ? await structureFieldsAfterEdit(existing, {
+          type: body.type,
+          durationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
+        })
+      : { fields: {} }
 
   const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
+    ...structureEdit.fields,
     ...(forcedDate && { date: forcedDate }),
+    ...(leftDate && reopenIfSkipped(existing)),
+    ...(leftDate && (await trainingWeekAfterMove(prisma, existing, forcedDate!))),
     ...(body.title && { title: body.title }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.type && { type: body.type }),
@@ -483,67 +635,56 @@ export async function updatePlannedWorkoutForUser(userId: string, workoutId: str
       !body.structuredWorkout && { workIntensity: body.workIntensity }),
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
-    ...(isTakenOver ? { managedBy: 'USER' } : {}),
-    // Without the tag only the target tells that the event is not an imported one.
-    ...(publishedEventId
-      ? { publishTargets: intervalsPublishTarget(workoutId, publishedEventId) }
-      : {}),
-    ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
+    ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
+    // Also without synchronization: Intervals.icu does not have this version of its event.
+    ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
-  const newDate = forcedDate || updated.date
-  // A moved workout changes the targets of the day it left as well as the day it landed on.
-  const leftDate =
-    forcedDate && existing.date && new Date(existing.date).getTime() !== forcedDate.getTime()
-  await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
+  try {
+    const newDate = forcedDate || updated.date
+    await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
-  const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
+    if (importPlannedWorkouts) {
+      const syncResult = await syncPlannedWorkoutToIntervals(
+        isLocal ? 'CREATE' : 'UPDATE',
+        await buildIntervalsSyncPayload(userId, updated, body),
+        userId
+      )
 
-  if (importPlannedWorkouts) {
-    const syncResult = await syncPlannedWorkoutToIntervals(
-      isLocal ? 'CREATE' : 'UPDATE',
-      await buildIntervalsSyncPayload(userId, updated, body),
-      userId
-    )
+      const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
 
-    const finalWorkout = await plannedWorkoutRepository
-      .update(workoutId, userId, {
-        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-        lastSyncedAt: syncResult.synced ? new Date() : undefined,
-        syncError: syncResult.error || null,
-        ...(syncResult.synced &&
-          syncResult.result?.id && {
-            externalId: String(syncResult.result.id)
-          })
-      })
-      .catch(async (error: any) => {
-        if (error?.code !== 'P2025') throw error
-        // The workout was deleted while it was being published: take the event back.
-        if (syncResult.synced && syncResult.result?.id) {
-          await removeReplacedPlannedWorkoutsFromIntervals(userId, [
-            { id: workoutId, externalId: String(syncResult.result.id) }
-          ])
-        }
-        throw createError({ statusCode: 404, message: 'Workout not found' })
-      })
+      return {
+        success: true,
+        workout: finalWorkout,
+        syncStatus: syncResult.synced ? 'synced' : 'pending',
+        message: syncResult.message || 'Workout updated successfully'
+      }
+    }
 
     return {
       success: true,
-      workout: finalWorkout,
-      syncStatus: syncResult.synced ? 'synced' : 'pending',
-      message: syncResult.message || 'Workout updated successfully'
+      workout: updated,
+      syncStatus: 'local',
+      message: 'Workout updated locally (sync disabled)'
     }
-  }
-
-  return {
-    success: true,
-    workout: updated,
-    syncStatus: 'local',
-    message: 'Workout updated locally (sync disabled)'
+  } finally {
+    // Last, so that the new steps are not published before, or replaced by, this edit. The run it
+    // superseded is gone, so also when the edit could not be published.
+    if (structureEdit.restart && options.restartGeneration !== false && !hasNoDuration(updated)) {
+      await restartStructureGeneration({
+        userId,
+        plannedWorkoutId: workoutId,
+        ...structureEdit.restart
+      })
+    }
   }
 }
 
-export async function deletePlannedWorkoutForUser(userId: string, workoutId: string) {
+export async function deletePlannedWorkoutForUser(
+  userId: string,
+  workoutId: string,
+  { publishedOnly = false }: { publishedOnly?: boolean } = {}
+) {
   const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
@@ -555,7 +696,7 @@ export async function deletePlannedWorkoutForUser(userId: string, workoutId: str
   // The setting only decides about imported events.
   const eventId =
     getPublishedEventId(workout as Parameters<typeof getPublishedEventId>[0]) ??
-    (importPlannedWorkouts ? workout.externalId : null)
+    (importPlannedWorkouts && !publishedOnly ? workout.externalId : null)
   let removalPending = false
   if (integration && eventId) {
     if (isIntervalsEventId(eventId)) {
@@ -592,52 +733,126 @@ export async function deletePlannedWorkoutForUser(userId: string, workoutId: str
   }
 }
 
+/** Moving a skipped workout to another day plans it again. */
+function reopenIfSkipped(workout: { completionStatus?: string | null }) {
+  return workout.completionStatus === 'SKIPPED' ? { completionStatus: 'PENDING' as const } : {}
+}
+
+/**
+ * The week a workout belongs to after a move to `date`: the one of the same plan that covers the
+ * day, or none. Recalculating the week it left must not replace it. Workouts of saved templates
+ * have placeholder dates and stay in their week.
+ */
+async function trainingWeekAfterMove(
+  client: Prisma.TransactionClient,
+  workout: Parameters<typeof athleteTakeoverFields>[0] & { trainingWeekId?: string | null },
+  date: Date
+): Promise<Prisma.PlannedWorkoutUpdateInput> {
+  if (!workout.trainingWeekId) return {}
+  const week = await client.trainingWeek.findUnique({
+    where: { id: workout.trainingWeekId },
+    select: { block: { select: { trainingPlanId: true, plan: { select: { isTemplate: true } } } } }
+  })
+  if (!week || week.block.plan.isTemplate) return {}
+
+  const endOfDay = new Date(date)
+  endOfDay.setUTCHours(23, 59, 59, 999)
+  const newWeek = await client.trainingWeek.findFirst({
+    where: {
+      block: { trainingPlanId: week.block.trainingPlanId },
+      startDate: { lte: endOfDay },
+      endDate: { gte: date }
+    },
+    orderBy: { startDate: 'desc' },
+    select: { id: true }
+  })
+  return newWeek
+    ? { trainingWeek: { connect: { id: newWeek.id } } }
+    : { trainingWeek: { disconnect: true }, ...athleteTakeoverFields(workout) }
+}
+
+/**
+ * Moves a workout to another day, or swaps it with the chosen workout of that day. With
+ * `sourceDateInput`, the day the athlete saw it on, a workout that has moved since is refused.
+ */
 export async function movePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
-  targetDateInput: string
+  targetDateInput: string,
+  targetWorkoutId?: string,
+  sourceDateInput?: string
 ) {
-  const sourceWorkout = await prisma.plannedWorkout.findUnique({
-    where: { id: workoutId }
-  })
-
-  if (!sourceWorkout || sourceWorkout.userId !== userId) {
-    throw createError({ statusCode: 404, message: 'Workout not found' })
-  }
-
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
-  const conflictingWorkout = await prisma.plannedWorkout.findFirst({
-    where: {
-      userId,
-      date: targetDate,
-      id: { not: workoutId }
+  // Only the workout the athlete chose swaps places; without one, this is a plain move.
+  const swapId = targetWorkoutId && targetWorkoutId !== workoutId ? targetWorkoutId : null
+  const ids = swapId ? [workoutId, swapId] : [workoutId]
+
+  const { sourceDate, movedPublishedIds } = await prisma.$transaction(async (tx) => {
+    // Overlapping moves take turns, in one order so that they cannot block each other for good.
+    await tx.$queryRaw`
+      SELECT "id" FROM "PlannedWorkout" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`
+    const workouts = await tx.plannedWorkout.findMany({
+      where: { id: { in: ids }, userId },
+      include: {
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 },
+        publishTargets: PUBLISHED_EVENT_TARGETS
+      }
+    })
+    const sourceWorkout = workouts.find((workout) => workout.id === workoutId)
+    const swappedWorkout = workouts.find((workout) => workout.id === swapId)
+
+    if (!sourceWorkout) {
+      throw createError({ statusCode: 404, message: 'Workout not found' })
     }
-  })
-
-  const dateChanged = sourceWorkout.date.getTime() !== targetDate.getTime()
-
-  const movedPublishedIds = await prisma.$transaction(async (tx) => {
-    if (conflictingWorkout) {
-      await tx.plannedWorkout.update({
-        where: { id: conflictingWorkout.id },
-        data: { date: sourceWorkout.date }
+    if (
+      sourceDateInput &&
+      normalizePlannedWorkoutDate(sourceDateInput).getTime() !== sourceWorkout.date.getTime()
+    ) {
+      throw createError({
+        statusCode: 409,
+        message: 'The workout has been moved in the meantime.'
       })
     }
+    if (swapId) {
+      if (!swappedWorkout) {
+        throw createError({ statusCode: 404, message: 'Workout to swap with not found' })
+      }
+      if (swappedWorkout.date.getTime() !== targetDate.getTime()) {
+        throw createError({
+          statusCode: 409,
+          message: 'The workout to swap with is no longer on that day.'
+        })
+      }
+      if (isCompletedPlannedWorkout(sourceWorkout) || isCompletedPlannedWorkout(swappedWorkout)) {
+        throw createError({ statusCode: 409, message: 'A completed workout cannot be swapped.' })
+      }
+    }
 
-    await tx.plannedWorkout.update({
-      where: { id: workoutId },
-      data: { date: targetDate }
-    })
+    const sourceDate = sourceWorkout.date
+    const dateChanged = sourceDate.getTime() !== targetDate.getTime()
+    const move = async (workout: typeof sourceWorkout, date: Date) =>
+      tx.plannedWorkout.update({
+        where: { id: workout.id },
+        data: {
+          date,
+          ...(dateChanged && reopenIfSkipped(workout)),
+          ...(dateChanged && (await trainingWeekAfterMove(tx, workout, date)))
+        }
+      })
+    if (swappedWorkout) await move(swappedWorkout, sourceDate)
+    await move(sourceWorkout, targetDate)
 
-    if (!dateChanged) return []
-    return await markMovedPlannedWorkouts(tx, userId, {
-      id: { in: conflictingWorkout ? [workoutId, conflictingWorkout.id] : [workoutId] }
-    })
+    return {
+      sourceDate,
+      movedPublishedIds: dateChanged
+        ? await markMovedPlannedWorkouts(tx, userId, { id: { in: ids } })
+        : []
+    }
   })
 
-  if (dateChanged) {
+  if (sourceDate.getTime() !== targetDate.getTime()) {
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
-    await refreshFueling(userId, [targetDate, sourceWorkout.date], 'Move')
+    await refreshFueling(userId, [targetDate, sourceDate], 'Move')
   }
 
   return { success: true }

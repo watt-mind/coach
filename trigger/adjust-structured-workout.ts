@@ -1,3 +1,5 @@
+import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -10,7 +12,7 @@ import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
-import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
@@ -755,6 +757,7 @@ export async function runAdjustStructuredWorkout(
     })
 
     // A run takes one unit of the allowance, so only its first successful call is counted.
+    let countedUsageId: string | null = null
     let hasCountedCall = await hasRetriedRunUsage({
       userId: workout.userId,
       entityId: entityId!,
@@ -984,6 +987,14 @@ OUTPUT JSON matching the schema.`
           // preserved from the previous inline options so only attempt 1 changes.
           retryThinkingLevel: 'high'
         })
+        const counted: boolean = !hasCountedCall
+        const usageTracking = {
+          ...aiOptions,
+          counted,
+          onUsageLogged: (usageId: string) => {
+            if (counted) countedUsageId = usageId
+          }
+        }
         const attemptPrompt =
           !ftp && attempt > 1 ? `${promptForAttempt}\n\n${UNKNOWN_FTP_RULE}` : promptForAttempt
         if (generatorMode === 'draft_json_v1') {
@@ -991,7 +1002,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             workoutPlanDraftSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            usageTracking
           )
           lastAiOutputForRetry = draft
           console.log('[AdjustStructuredWorkout] Compact draft generated', {
@@ -1012,7 +1023,7 @@ OUTPUT JSON matching the schema.`
             attemptPrompt,
             isStrength ? strengthWorkoutStructureSchema : workoutStructureSchema,
             'flash',
-            { ...aiOptions, counted: !hasCountedCall }
+            usageTracking
           )) as any
           lastAiOutputForRetry = structure
         }
@@ -1285,6 +1296,7 @@ OUTPUT JSON matching the schema.`
           applyStepIntentGuard(step, {
             ftp,
             lthr,
+            maxHr,
             thresholdPace: Number(sportSettings?.thresholdPace || 0)
           })
           if (step.distance) step.distance = Number(step.distance)
@@ -1313,6 +1325,7 @@ OUTPUT JSON matching the schema.`
           applyStepIntentGuard(step, {
             ftp,
             lthr,
+            maxHr,
             thresholdPace: Number(sportSettings?.thresholdPace || 0)
           })
         }
@@ -1383,7 +1396,7 @@ OUTPUT JSON matching the schema.`
           }
         }
 
-        const reps = step.reps || 1
+        const reps = plannedStepReps(step)
         distance += stepDistance * reps
         duration += stepDuration * reps
         tss += stepTSS * reps
@@ -1491,6 +1504,13 @@ OUTPUT JSON matching the schema.`
         }
       })
       if (write.stale) {
+        if (countedUsageId) {
+          await releaseRunUsage({
+            userId: workout.userId,
+            operation: 'adjust_structured_workout',
+            usageId: countedUsageId
+          })
+        }
         return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
       }
       const updatedWorkout = await prisma.plannedWorkout.findUnique({
@@ -1544,11 +1564,15 @@ OUTPUT JSON matching the schema.`
         )
         if (syncResult.synced) {
           const syncedWrite = await prisma.plannedWorkout.updateMany({
-            where: { id: plannedWorkoutId!, structureRevision: payload.generationRevision },
+            where: {
+              id: plannedWorkoutId!,
+              structureRevision: updatedWorkout.structureRevision,
+              syncConflict: false
+            },
             data: {
-              ...buildStructurePublishFields(canonicalStructure),
+              ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
               syncStatus: 'SYNCED',
-              lastSyncedAt: new Date(),
+              lastSyncedAt: syncResult.publishedAt ?? new Date(),
               syncError: null
             }
           })
@@ -1567,9 +1591,10 @@ OUTPUT JSON matching the schema.`
           }
         } else {
           await prisma.plannedWorkout.updateMany({
-            where: { id: plannedWorkoutId!, structureRevision: payload.generationRevision },
+            where: { id: plannedWorkoutId!, structureRevision: updatedWorkout.structureRevision },
             data: {
-              syncError: syncResult.error || 'Failed to sync structured intervals'
+              syncError:
+                syncResult.error || syncResult.message || 'Failed to sync structured intervals'
             }
           })
         }
@@ -1579,16 +1604,21 @@ OUTPUT JSON matching the schema.`
         })
       }
     } else {
+      // Read again: the load may have been set while the model was working
+      const current = await (prisma as any).workoutTemplate.findUnique({
+        where: { id: workoutTemplateId! }
+      })
+      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
       const updatedTemplate = await (prisma as any).workoutTemplate.update({
         where: { id: workoutTemplateId! },
         data: {
-          structuredWorkout: canonicalStructure as any,
+          structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
           durationSec: adjustments.durationMinutes
             ? adjustments.durationMinutes * 60
             : totalDuration > 0
               ? totalDuration
               : null,
-          tss: totalTSS > 0 ? Math.round(totalTSS) : null,
+          tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
           workIntensity: adjustments.intensity
             ? getIntensityScore(adjustments.intensity)
             : totalTSS > 0 && totalDuration > 0

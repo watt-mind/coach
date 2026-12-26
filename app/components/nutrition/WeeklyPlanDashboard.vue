@@ -1,9 +1,12 @@
 <template>
-  <UCard :ui="{ body: 'p-0 sm:p-0' }" class="overflow-hidden">
+  <UCard
+    :ui="{ header: 'pb-4 sm:pb-4', body: 'p-0 sm:p-0' }"
+    class="overflow-hidden"
+    :aria-busy="loading"
+  >
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <UIcon name="i-ph-calendar-dots-bold" class="size-5 shrink-0 text-muted" />
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-semibold text-highlighted">
@@ -37,8 +40,12 @@
               </div>
             </div>
             <p class="text-xs font-medium text-muted">
-              {{ formatLocalizedDate(parseISO(startDate), { month: 'short', day: 'numeric' }) }} -
-              {{ formatLocalizedDate(parseISO(endDate), { month: 'short', day: 'numeric' }) }}
+              {{
+                formatLocalizedDateRange(parseISO(startDate), parseISO(endDate), {
+                  month: 'short',
+                  day: 'numeric'
+                })
+              }}
             </p>
           </div>
         </div>
@@ -89,7 +96,18 @@
       </div>
     </template>
 
-    <div class="grid grid-cols-2 gap-2 border-b border-default bg-muted p-3 sm:grid-cols-4">
+    <div
+      v-if="!planLoaded && !loadError"
+      class="space-y-3 border-t border-default p-4 sm:p-5"
+      data-testid="plan-loading"
+    >
+      <USkeleton v-for="day in 7" :key="day" class="h-12 w-full" />
+    </div>
+
+    <div
+      v-if="planLoaded && hasPlan"
+      class="grid grid-cols-2 gap-3 border-t border-default px-4 py-3 sm:grid-cols-4 sm:px-5"
+    >
       <div>
         <p class="text-xs font-medium text-muted">
           {{ t('days_complete') }}
@@ -102,14 +120,17 @@
         <p class="text-xs font-medium text-muted">
           {{ t('days_gaps') }}
         </p>
-        <p class="text-lg font-semibold text-warning">{{ weeklyStats.daysWithGaps }}</p>
+        <p class="text-lg font-semibold" :class="weeklyStats.daysWithGaps > 0 && 'text-warning'">
+          {{ weeklyStats.daysWithGaps }}
+        </p>
       </div>
       <div>
         <p class="text-xs font-medium text-muted">
           {{ t('planned_target') }}
         </p>
         <p class="text-lg font-semibold">
-          {{ weeklyStats.plannedCarbs }}g / {{ weeklyStats.targetCarbs }}g
+          {{ formatNumber(weeklyStats.plannedCarbs) }} /
+          {{ formatNumber(weeklyStats.targetCarbs) }} g
         </p>
       </div>
       <div>
@@ -145,11 +166,18 @@
       </UButton>
     </div>
 
-    <div class="overflow-x-auto">
-      <table class="w-full border-collapse text-left">
-        <thead>
+    <p
+      v-if="planLoaded && !hasPlan"
+      class="border-t border-default px-4 py-4 text-sm text-muted sm:px-5"
+    >
+      {{ t('week_empty') }}
+    </p>
+
+    <div v-if="planLoaded" class="overflow-x-auto">
+      <table class="w-full border-collapse text-left max-sm:block">
+        <thead class="max-sm:sr-only">
           <tr class="border-b border-default bg-muted">
-            <th class="w-28 p-3 text-xs font-medium text-muted">
+            <th class="w-44 p-3 sm:pl-5 text-xs font-medium text-muted">
               {{ t('col_day') }}
             </th>
             <th class="p-3 text-xs font-medium text-muted">
@@ -158,12 +186,12 @@
             <th class="p-3 text-xs font-medium text-muted">
               {{ t('col_fueling_plan') }}
             </th>
-            <th class="w-44 p-3 text-right text-xs font-medium text-muted">
+            <th class="w-44 p-3 text-right sm:pr-5 text-xs font-medium text-muted">
               {{ t('col_target') }}
             </th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-default">
+        <tbody class="divide-y divide-default border-t border-default max-sm:block">
           <tr
             v-for="day in planDays"
             :key="day.date"
@@ -173,19 +201,19 @@
             :data-state="day.state"
             :data-total-carbs="day.totalCarbs"
             :data-loaded="planLoaded ? 'true' : 'false'"
-            class="cursor-pointer transition-colors hover:bg-muted"
+            class="cursor-pointer transition-colors hover:bg-muted max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-4 max-sm:gap-y-2 max-sm:p-4"
             @click="
               () => {
                 void openDayDrawer(day)
               }
             "
           >
-            <td class="p-3">
+            <td class="align-top max-sm:p-0 sm:p-3 sm:pl-5">
               <p class="text-xs font-medium text-muted">
                 {{ formatLocalizedDate(parseISO(day.date), { weekday: 'short' }) }}
               </p>
-              <div class="mt-1 flex items-center gap-1.5">
-                <p class="text-sm font-semibold">
+              <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p class="whitespace-nowrap text-sm font-semibold">
                   <button
                     type="button"
                     class="text-left hover:underline"
@@ -196,37 +224,23 @@
                     }}
                   </button>
                 </p>
-                <UBadge
-                  :color="getStateColor(day.state)"
-                  variant="soft"
-                  size="xs"
-                  class="font-semibold"
-                >
-                  {{ t('fuel_state_short', { state: day.state }) }}
+                <UBadge v-if="day.windows.length" color="neutral" variant="soft" size="xs">
+                  {{ stateLabel(day.state) }}
                 </UBadge>
               </div>
             </td>
 
-            <td class="p-3">
+            <td class="align-top max-sm:order-3 max-sm:col-span-2 max-sm:p-0 sm:p-3">
               <div v-if="day.workouts.length" class="space-y-1">
-                <div class="flex flex-wrap gap-1">
-                  <UBadge
-                    v-for="w in day.workouts"
-                    :key="w.id"
-                    color="neutral"
-                    variant="subtle"
-                    size="xs"
-                    class="max-w-[180px] truncate font-semibold"
-                  >
-                    {{ w.title }}
-                  </UBadge>
-                </div>
+                <p v-for="w in day.workouts" :key="w.id" class="text-sm font-medium text-default">
+                  {{ w.title }}
+                </p>
                 <div class="flex flex-wrap gap-2 text-xs font-medium text-muted">
                   <span v-if="sumDurationSec(day.workouts) > 0"
-                    >{{ Math.round(sumDurationSec(day.workouts) / 60) }}m</span
+                    >{{ Math.round(sumDurationSec(day.workouts) / 60) }} min</span
                   >
                   <span v-if="sumTss(day.workouts) > 0"
-                    >{{ Math.round(sumTss(day.workouts)) }} TSS</span
+                    >{{ formatNumber(sumTss(day.workouts)) }} TSS</span
                   >
                   <span>{{ day.trainingSourceLabel }}</span>
                 </div>
@@ -244,9 +258,9 @@
               </div>
             </td>
 
-            <td class="p-3">
+            <td class="align-top max-sm:order-4 max-sm:col-span-2 max-sm:p-0 sm:p-3">
               <div class="space-y-2">
-                <div class="flex flex-wrap items-center gap-1">
+                <div v-if="day.windows.length" class="flex flex-wrap items-center gap-1">
                   <button
                     v-for="(win, idx) in day.windows"
                     :key="`${day.date}-${win.type}-${win.label || ''}-${idx}`"
@@ -277,19 +291,10 @@
                     {{ t('critical_missing', { count: day.criticalMissingCount }) }}
                   </UBadge>
                 </div>
-                <div v-if="day.keyMeals.length" class="flex flex-wrap gap-1">
-                  <UBadge
-                    v-for="mealTitle in day.keyMeals"
-                    :key="`${day.date}-${mealTitle}`"
-                    color="primary"
-                    variant="soft"
-                    size="xs"
-                    class="max-w-[170px] truncate"
-                  >
-                    {{ mealTitle }}
-                  </UBadge>
-                </div>
-                <p v-else class="text-xs font-medium text-muted">
+                <p v-if="day.keyMeals.length" class="line-clamp-2 text-sm text-default">
+                  {{ day.keyMeals.join(', ') }}
+                </p>
+                <p v-else-if="day.windows.length" class="text-xs font-medium text-muted">
                   {{ t('no_meals_selected') }}
                 </p>
                 <NutritionExcludedFoodWarning
@@ -298,14 +303,16 @@
               </div>
             </td>
 
-            <td class="p-3 text-right">
-              <p class="text-sm font-semibold text-highlighted">
-                {{ Math.round(day.totalCarbs) }}g
+            <td class="text-right align-top max-sm:order-2 max-sm:p-0 sm:p-3 sm:pr-5">
+              <p v-if="!day.totalCarbs" class="text-sm text-muted">–</p>
+              <p v-else class="text-sm font-semibold tabular-nums text-highlighted">
+                {{ formatNumber(day.totalCarbs) }} g
               </p>
-              <p class="text-xs font-medium text-muted">
-                {{ t('grams_planned', { grams: Math.round(day.plannedCarbs) }) }}
+              <p v-if="day.totalCarbs" class="text-xs font-medium tabular-nums text-muted">
+                {{ t('grams_planned', { grams: formatNumber(day.plannedCarbs) }) }}
               </p>
               <UProgress
+                v-if="day.totalCarbs"
                 :aria-label="t('col_target')"
                 :model-value="targetProgress(day)"
                 size="xs"
@@ -328,35 +335,13 @@
   >
     <template #body>
       <div v-if="activeDay" class="space-y-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <p class="text-xs font-medium text-muted">
-              {{ t('fueling_script') }}
-            </p>
-            <p class="text-lg font-semibold">
-              {{
-                formatLocalizedDate(parseISO(activeDay.date), {
-                  weekday: 'long',
-                  month: 'short',
-                  day: 'numeric'
-                })
-              }}
-            </p>
+        <section>
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-highlighted">{{ t('col_training') }}</h3>
+            <UBadge v-if="activeDay.windows.length" color="neutral" variant="soft" size="sm">
+              {{ stateLabel(activeDay.state) }}
+            </UBadge>
           </div>
-          <UBadge
-            :color="getStateColor(activeDay.state)"
-            variant="soft"
-            size="sm"
-            class="font-semibold"
-          >
-            {{ t('fuel_state_short', { state: activeDay.state }) }}
-          </UBadge>
-        </div>
-
-        <div class="rounded-xl border border-default p-3">
-          <p class="mb-2 text-xs font-medium text-muted">
-            {{ t('col_training') }}
-          </p>
           <div v-if="activeDay.workouts.length" class="divide-y divide-default">
             <div
               v-for="workout in activeDay.workouts"
@@ -365,7 +350,9 @@
             >
               <p class="max-w-[220px] truncate text-sm font-semibold">{{ workout.title }}</p>
               <p class="text-xs text-muted">
-                <span v-if="workout.durationSec">{{ Math.round(workout.durationSec / 60) }}m</span>
+                <span v-if="workout.durationSec"
+                  >{{ Math.round(workout.durationSec / 60) }} min</span
+                >
                 <span v-if="workout.tss" class="ml-2">{{ Math.round(workout.tss) }} TSS</span>
               </p>
             </div>
@@ -374,13 +361,11 @@
             {{ t('no_workout_day') }}
           </p>
           <p v-else class="text-sm text-muted">{{ t('rest_baseline') }}</p>
-        </div>
+        </section>
 
-        <div class="rounded-xl border border-default p-3">
-          <div class="mb-3 flex items-center justify-between">
-            <p class="text-xs font-medium text-muted">
-              {{ t('windows_heading') }}
-            </p>
+        <section>
+          <div class="mb-1 flex items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-highlighted">{{ t('col_fueling_plan') }}</h3>
             <UBadge
               v-if="activeDay.criticalMissingCount > 0"
               color="warning"
@@ -391,7 +376,10 @@
             </UBadge>
           </div>
 
-          <div class="space-y-2">
+          <p v-if="!activeDay.windows.length" class="text-sm text-muted">
+            {{ t('timeline_empty') }}
+          </p>
+          <div class="divide-y divide-default">
             <div
               v-for="(win, idx) in activeDay.windows"
               :key="`${activeDay.date}-${win.type}-${win.label || ''}-${idx}`"
@@ -400,8 +388,8 @@
               :data-window-kcal="win.targetKcal"
               :data-window-start="win.startTime || ''"
               :data-window-status="win.status"
-              class="rounded-lg border border-default p-2"
-              :class="{ 'ring-2 ring-primary/25': selectedWindowKey === windowKey(win, idx) }"
+              class="-mx-2 px-2 py-3"
+              :class="{ 'bg-muted': selectedWindowKey === windowKey(win, idx) }"
             >
               <div class="flex items-center justify-between gap-2">
                 <div>
@@ -416,11 +404,16 @@
                     {{ formatWindowLabel(win) }}
                   </p>
                   <p class="text-xs font-medium text-muted">
-                    {{ win.targetCarbs }}g C / {{ win.targetProtein }}g P /
-                    {{ win.targetKcal }} kcal
+                    {{ t('item_macros', { carbs: win.targetCarbs, protein: win.targetProtein }) }}
+                    · {{ formatNumber(win.targetKcal) }} kcal
                   </p>
                 </div>
-                <UBadge :color="statusBadgeColor(win.status)" variant="soft" size="xs">
+                <UBadge
+                  v-if="win.status !== 'target'"
+                  :color="statusBadgeColor(win.status)"
+                  variant="soft"
+                  size="xs"
+                >
                   {{ statusLabel(win.status) }}
                 </UBadge>
               </div>
@@ -445,12 +438,16 @@
                 <div v-if="hasMealDetails(win) && isMealExpanded(win, idx)" class="mt-2">
                   <div class="grid grid-cols-3 gap-2 text-xs font-medium text-muted">
                     <span>{{
-                      t('grams_carbs', { grams: Number(win.meal?.totals?.carbs || 0) })
+                      t('grams_carbs', {
+                        grams: formatNumber(win.meal?.totals?.carbs || 0, 1, { trimZeros: true })
+                      })
                     }}</span>
                     <span>{{
-                      t('grams_protein', { grams: Number(win.meal?.totals?.protein || 0) })
+                      t('grams_protein', {
+                        grams: formatNumber(win.meal?.totals?.protein || 0, 1, { trimZeros: true })
+                      })
                     }}</span>
-                    <span>{{ Number(win.meal?.totals?.kcal || 0) }} kcal</span>
+                    <span>{{ formatNumber(win.meal?.totals?.kcal || 0) }} kcal</span>
                   </div>
                   <p
                     v-if="Number(win.meal?.prepMinutes || 0) > 0 || win.meal?.absorptionType"
@@ -544,11 +541,11 @@
                   </UButton>
                 </div>
               </div>
-              <div v-else class="mt-1 flex justify-end">
+              <div v-else class="mt-2">
                 <UButton
                   size="xs"
-                  variant="ghost"
-                  color="primary"
+                  variant="outline"
+                  color="neutral"
                   @click="
                     () => {
                       if (activeDay) void emitSuggestWindow(activeDay.date, win)
@@ -560,29 +557,12 @@
               </div>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </template>
     <template v-if="activeDay" #footer>
-      <UButton
-        color="neutral"
-        variant="ghost"
-        icon="i-ph-arrow-square-out-bold"
-        :to="`/nutrition/${activeDay.date}`"
-      >
+      <UButton color="neutral" variant="outline" :to="`/nutrition/${activeDay.date}`">
         {{ t('open_day_planner') }}
-      </UButton>
-      <UButton
-        color="neutral"
-        variant="outline"
-        icon="i-ph-shopping-cart-bold"
-        @click="
-          () => {
-            void emit('open-grocery')
-          }
-        "
-      >
-        {{ t('grocery_list') }}
       </UButton>
       <UButton
         color="primary"
@@ -603,14 +583,18 @@
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { addDays, format, parseISO } from 'date-fns'
-  import { mealMatchesWindowSession, resolveWindowKey } from '#shared/window-keys'
-  import { normalizeWindowLabel } from '~/utils/nutrition-window-label'
+  import {
+    isMealOfFormerSlotKey,
+    mealMatchesWindowSession,
+    resolveWindowKey
+  } from '#shared/window-keys'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('nutrition')
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
+  const { windowName } = useFuelingWindowName()
   const toast = useToast()
   const userStore = useUserStore()
 
@@ -685,6 +669,7 @@
 
     const key = resolveWindowKey(window)
     if (meal.windowType === key) return true
+    if (isMealOfFormerSlotKey(meal, window, dayWindows)) return true
 
     // Meals locked before windows had stable keys stored the bare type; those belong to the first
     // window of that type on the day, not to every one of them.
@@ -766,7 +751,10 @@
     return 1
   }
 
+  let latestFetch = 0
+
   async function fetchPlan() {
+    const fetchId = ++latestFetch
     loading.value = true
     loadError.value = false
     try {
@@ -784,6 +772,9 @@
           }
         })
       ])
+
+      // The athlete may have moved on to another week.
+      if (fetchId !== latestFetch) return
 
       plan.value = planData
 
@@ -804,12 +795,13 @@
         {}
       )
       workoutsByDate.value = mappedWorkouts
+      planLoaded.value = true
     } catch (e) {
+      if (fetchId !== latestFetch) return
       console.error('Failed to fetch weekly nutrition dashboard data:', e)
       loadError.value = true
     } finally {
-      loading.value = false
-      planLoaded.value = true
+      if (fetchId === latestFetch) loading.value = false
     }
   }
 
@@ -996,6 +988,8 @@
     () => planDays.value.find((day) => day.date === activeDayDate.value) ?? null
   )
 
+  const hasPlan = computed(() => planDays.value.some((day) => day.windows.length > 0))
+
   const weeklyStats = computed(() => {
     // A day counts as complete only if it had something to plan and everything got planned.
     const daysComplete = planDays.value.filter(
@@ -1045,14 +1039,17 @@
   const drawerTitle = computed(() => {
     if (!activeDay.value) return t.value('day_details')
     return t.value('plan_details', {
-      date: formatLocalizedDate(parseISO(activeDay.value.date), { month: 'short', day: 'numeric' })
+      date: formatLocalizedDate(parseISO(activeDay.value.date), {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric'
+      })
     })
   })
 
-  function getStateColor(state: number) {
-    if (state >= 3) return 'error'
-    if (state === 2) return 'warning'
-    return 'primary'
+  function stateLabel(state: number) {
+    if (state >= 3) return t.value('state_performance')
+    return t.value(state === 2 ? 'state_steady' : 'state_eco')
   }
 
   function pipClass(status: WindowStatus) {
@@ -1084,14 +1081,20 @@
   }
 
   function formatWindowLabel(window: FuelWindow) {
-    return normalizeWindowLabel(window)
+    // A stored day can disagree with itself: the slot is the athlete's own word, the label a guess.
+    if (window.type.startsWith('DAILY_BASE')) {
+      const label = window.label?.startsWith('DAILY_BASE') ? undefined : window.label
+      return windowName({ ...window, slotName: window.slotName || label })
+    }
+    const meals = window.slotName ? [window.slotName] : undefined
+    return windowName({ ...window, meals }, { withWorkout: false })
   }
 
   function windowTooltip(window: FuelWindow) {
     const label = formatWindowLabel(window)
     const status = statusLabel(window.status)
     const meal = window.mealTitle ? ` • ${window.mealTitle}` : ''
-    return `${label} • ${status} • ${window.targetCarbs}g${meal}`
+    return `${label} • ${status} • ${window.targetCarbs} g${meal}`
   }
 
   function targetProgress(day: PlanDay) {
@@ -1188,13 +1191,16 @@
     }
   }
 
-  watch(
-    () => [props.startDate, props.endDate],
-    () => {
-      fetchPlan()
-    },
-    { immediate: true }
-  )
+  onMounted(() => {
+    watch(
+      () => [props.startDate, props.endDate],
+      () => {
+        planLoaded.value = false
+        fetchPlan()
+      },
+      { immediate: true }
+    )
+  })
 
   defineExpose({ refresh })
 </script>

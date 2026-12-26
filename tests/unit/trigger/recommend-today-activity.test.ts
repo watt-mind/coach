@@ -4,13 +4,20 @@ const {
   activityRecommendationUpdate,
   activityRecommendationCreate,
   activityRecommendationFindById,
-  generateStructuredAnalysis
+  generateStructuredAnalysis,
+  createUserNotification,
+  sendExpoPushToUser
 } = vi.hoisted(() => ({
   activityRecommendationUpdate: vi.fn(),
   activityRecommendationCreate: vi.fn(),
   activityRecommendationFindById: vi.fn(),
-  generateStructuredAnalysis: vi.fn()
+  generateStructuredAnalysis: vi.fn(),
+  createUserNotification: vi.fn(),
+  sendExpoPushToUser: vi.fn()
 }))
+
+vi.mock('../../../server/utils/notifications', () => ({ createUserNotification }))
+vi.mock('../../../server/utils/expo-push', () => ({ sendExpoPushToUser }))
 
 vi.mock('../../../trigger/init', () => ({}))
 
@@ -23,11 +30,13 @@ vi.mock('../../../server/utils/db', () => ({
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
-    activityRecommendation: { update: vi.fn() }
+    activityRecommendation: { update: vi.fn(), findFirst: vi.fn() },
+    userNotification: { findFirst: vi.fn() }
   }
 }))
 
 vi.mock('../../../server/utils/repositories/activityRecommendationRepository', () => ({
+  RECOMMENDATION_FAILED_REASONING: 'We could not generate your recommendation. Please try again.',
   activityRecommendationRepository: {
     update: activityRecommendationUpdate,
     create: activityRecommendationCreate,
@@ -46,14 +55,9 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({
   })
 }))
 
-vi.mock('../../../server/utils/date', () => ({
-  formatUserDate: vi.fn(() => 'March 10, 2026'),
-  getUserLocalDate: vi.fn(() => new Date('2026-03-10T00:00:00.000Z')),
-  formatDateUTC: vi.fn(() => '2026-03-10'),
-  calculateAge: vi.fn(() => 30),
-  getEndOfDayUTC: vi.fn(() => new Date('2026-03-10T23:59:59.999Z')),
-  getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-04T00:00:00.000Z')),
-  getTimestampDateKey: vi.fn(() => '2026-03-10')
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
+  getUserLocalDate: vi.fn(() => new Date('2026-03-10T00:00:00.000Z'))
 }))
 
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -195,8 +199,34 @@ describe('recommendTodayActivityTask', () => {
 
     expect(activityRecommendationUpdate).toHaveBeenCalledWith('rec-1', 'user-1', {
       status: 'FAILED',
-      reasoning: 'Gemini unavailable'
+      reasoning: 'We could not generate your recommendation. Please try again.'
     })
+  })
+
+  it("reads recent workouts up to the end of the athlete's local day west of UTC", async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone: 'America/Los_Angeles',
+      nutritionTrackingEnabled: false
+    } as any)
+    const { workoutRepository } =
+      await import('../../../server/utils/repositories/workoutRepository')
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+
+    await expect(
+      (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z')
+      })
+    ).rejects.toThrow('Gemini unavailable')
+
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-03-04T08:00:00.000Z'),
+        endDate: new Date('2026-03-11T06:59:59.999Z')
+      })
+    )
   })
 
   it('starts the projection from the loads including the workout still open today', async () => {
@@ -243,6 +273,113 @@ describe('recommendTodayActivityTask', () => {
     expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('Profile: Nordic profile')
   })
 
+  describe('a renewal by a sync (CW-1349)', () => {
+    async function run(state: { earlier: boolean; notified: boolean }, isRenewal = true) {
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(
+        state.earlier ? ({ id: 'rec-1' } as any) : null
+      )
+      vi.mocked(prisma.userNotification.findFirst).mockResolvedValue(
+        state.notified ? ({ id: 'n-1' } as any) : null
+      )
+      generateStructuredAnalysis.mockResolvedValue({
+        recommendation: 'rest',
+        confidence: 0.9,
+        reasoning: 'Tired'
+      })
+      activityRecommendationCreate.mockResolvedValue({ id: 'rec-2' })
+      createUserNotification.mockResolvedValue({ id: 'n-2' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        source: 'AUTOMATIC',
+        isRenewal
+      })
+      expect(activityRecommendationCreate).toHaveBeenCalledOnce()
+    }
+
+    it('does not tell the athlete again on the same day', async () => {
+      await run({ earlier: true, notified: true })
+      expect(createUserNotification).not.toHaveBeenCalled()
+      expect(sendExpoPushToUser).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['the first advice of the day', { earlier: false, notified: false }],
+      ['advice after a push that went out past midnight', { earlier: false, notified: true }],
+      ['advice after one that was not announced', { earlier: true, notified: false }]
+    ])('announces %s', async (_name, state) => {
+      await run(state)
+      expect(createUserNotification).toHaveBeenCalledOnce()
+      expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+    })
+
+    it.each([true, false])('takes no allowance when renewing: %s', async (isRenewal) => {
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({ id: 'w-1' } as any)
+      const { analyzeWellness } = await import('../../../server/utils/services/wellness-analysis')
+      vi.mocked(analyzeWellness).mockResolvedValueOnce({ success: false } as any)
+
+      await run({ earlier: true, notified: true }, isRenewal)
+
+      expect(generateStructuredAnalysis.mock.calls[0]![3]).toMatchObject({ counted: !isRenewal })
+      expect(analyzeWellness).toHaveBeenCalledWith('w-1', 'user-1', undefined, !isRenewal)
+    })
+  })
+
+  describe('without a planned workout', () => {
+    async function run(analysis: Record<string, unknown>) {
+      generateStructuredAnalysis.mockResolvedValue({
+        confidence: 0.9,
+        reasoning: 'Fresh',
+        planned_workout: { original_title: '30m run' },
+        ...analysis
+      })
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1' })
+      activityRecommendationUpdate.mockResolvedValue({ id: 'rec-1' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any).run({
+        userId: 'user-1',
+        date: new Date('2026-03-10T00:00:00.000Z'),
+        recommendationId: 'rec-1'
+      })
+      return activityRecommendationUpdate.mock.calls[0]![2]
+    }
+
+    it.each([
+      ['proceed', undefined, 'rest'],
+      ['proceed', { new_type: 'Rest' }, 'rest'],
+      ['proceed', { new_type: 'Ride' }, 'modify'],
+      ['reduce_intensity', { new_type: 'Run' }, 'modify'],
+      ['rest', { new_type: 'Ride' }, 'rest']
+    ])('stores %s with %o as %s', async (recommendation, suggested_modifications, stored) => {
+      const data = await run({ recommendation, suggested_modifications })
+
+      expect(data.recommendation).toBe(stored)
+      expect(data.analysisJson.recommendation).toBe(stored)
+      expect(data.analysisJson).not.toHaveProperty('planned_workout')
+    })
+
+    it('tells the model that availability windows are not sessions', async () => {
+      const { availabilityRepository } =
+        await import('../../../server/utils/repositories/availabilityRepository')
+      vi.mocked(availabilityRepository.getForDay).mockResolvedValueOnce({ dayOfWeek: 2 } as any)
+      vi.mocked(availabilityRepository.formatForPrompt).mockReturnValueOnce('07:00 Run (30m)')
+
+      await run({ recommendation: 'rest' })
+
+      const [prompt, schema] = generateStructuredAnalysis.mock.calls[0]!
+      expect(prompt).toContain('(free time windows, NOT planned sessions):\n07:00 Run (30m)')
+      expect(prompt).toContain('NOTHING IS PLANNED TODAY')
+      expect(schema.properties.recommendation.enum).toEqual(['modify', 'rest'])
+      expect(schema.properties).not.toHaveProperty('planned_workout')
+    })
+  })
+
   describe.each([
     ['update', 'rec-1', activityRecommendationUpdate, 2],
     ['create', undefined, activityRecommendationCreate, 0]
@@ -270,6 +407,10 @@ describe('recommendTodayActivityTask', () => {
         date: new Date('2026-03-10T00:00:00.000Z'),
         recommendationId
       })
+
+      const [prompt] = generateStructuredAnalysis.mock.calls[0]!
+      expect(prompt).toContain('- Title: Endurance')
+      expect(prompt).not.toContain('NOTHING IS PLANNED TODAY')
 
       // The current values cover the 10th, so the projection starts on the next day.
       const { calculateProjectedPMC } = await import('../../../server/utils/training-stress')

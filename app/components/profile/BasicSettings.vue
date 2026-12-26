@@ -531,9 +531,9 @@
               >
                 <UiSportIcon :type="sport.types[0]" size="xs" />
                 <span class="font-medium text-default">{{ sport.types.join(', ') }}</span>
-                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }}W</span>
+                <span v-if="sport.ftp" class="ml-auto">{{ sport.ftp }} W</span>
                 <span v-if="sport.lthr" :class="{ 'ml-auto': !sport.ftp }"
-                  >{{ sport.lthr }}bpm</span
+                  >{{ sport.lthr }} bpm</span
                 >
               </div>
             </div>
@@ -640,7 +640,37 @@
     return formProfile
   }
 
-  const localProfile = ref(toFormProfile(props.modelValue))
+  const BASIC_PROFILE_FIELDS = [
+    'name',
+    'sex',
+    'dob',
+    'weight',
+    'weightUnits',
+    'height',
+    'heightUnits',
+    'uiLanguage',
+    'language',
+    'timezone',
+    'distanceUnits',
+    'temperatureUnits',
+    'defaultWorkoutStartTime',
+    'city',
+    'state',
+    'country',
+    'visibility',
+    'teamVisibility'
+  ] as const
+
+  // What the form showed when it was loaded: only fields changed since then are saved,
+  // so that a form left open cannot undo a later change.
+  let baseline: Record<string, unknown> = {}
+  function loadFormProfile(profile: any) {
+    const formProfile = toFormProfile(profile)
+    baseline = pickBasicProfilePayload(formProfile)
+    return formProfile
+  }
+
+  const localProfile = ref(loadFormProfile(props.modelValue))
 
   const { public: publicConfig } = useRuntimeConfig()
   const intervalsOauthEnabled = publicConfig.intervalsOauthEnabled !== false
@@ -792,6 +822,8 @@
         return
       }
       lastConversion = { from: weight, to: converted }
+      // Showing an untouched weight in another unit is not an edit
+      if (weight === baseline.weight) baseline.weight = converted
       localProfile.value.weight = converted
     }
   )
@@ -812,10 +844,10 @@
     if (!effectiveWeight) return tr('basic_not_set', 'Not set')
 
     if (localProfile.value.weightUnits === 'Pounds') {
-      return `${(effectiveWeight / LBS_TO_KG).toFixed(1)} lbs`
+      return `${formatNumber(effectiveWeight / LBS_TO_KG, 1)} lbs`
     }
 
-    return `${effectiveWeight.toFixed(1)} kg`
+    return `${formatNumber(effectiveWeight, 1)} kg`
   })
 
   const effectiveWeightSummary = computed(() => {
@@ -833,7 +865,7 @@
   watch(
     () => props.modelValue,
     (newVal) => {
-      localProfile.value = toFormProfile(newVal)
+      localProfile.value = loadFormProfile(newVal)
       dobValue.value = toDateInputValue(newVal.dob)
       initializeHeightInputs()
     },
@@ -965,27 +997,6 @@
     return value
   }
 
-  const BASIC_PROFILE_FIELDS = [
-    'name',
-    'sex',
-    'dob',
-    'weight',
-    'weightUnits',
-    'height',
-    'heightUnits',
-    'uiLanguage',
-    'language',
-    'timezone',
-    'distanceUnits',
-    'temperatureUnits',
-    'defaultWorkoutStartTime',
-    'city',
-    'state',
-    'country',
-    'visibility',
-    'teamVisibility'
-  ] as const
-
   function sanitizeOptionalNumber(value: unknown): number | null {
     if (value === null || value === undefined || value === '') return null
     if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -1033,7 +1044,14 @@
   )
 
   function saveProfile() {
-    emit('update:modelValue', pickBasicProfilePayload(localProfile.value))
+    const current = pickBasicProfilePayload(localProfile.value)
+    const changes = Object.fromEntries(
+      Object.entries(current).filter(([key, value]) => value !== baseline[key])
+    )
+    // A measurement is meaningless without its unit
+    if ('weight' in changes) changes.weightUnits = current.weightUnits
+    if ('height' in changes) changes.heightUnits = current.heightUnits
+    emit('update:modelValue', changes)
   }
 </script>
 

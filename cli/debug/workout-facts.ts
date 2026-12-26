@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import chalk from 'chalk'
+import { attachStreamToWorkout } from '../../server/utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../server/utils/repositories/sportSettingsRepository'
 import {
   buildWorkoutAnalysisFacts,
@@ -45,7 +46,7 @@ function printSection(title: string, payload: Record<string, unknown>) {
 }
 
 const workoutFactsCommand = new Command('workout-facts')
-  .description('Compute and print workout analysis facts for debugging')
+  .description('Compute and print workout analysis facts for debugging, without writing anything')
   .argument('[url]', 'Optional Coach Wattz workout URL or UUID')
   .option('--id <workoutId>', 'Workout UUID')
   .option('--prod', 'Use production database')
@@ -67,9 +68,16 @@ const workoutFactsCommand = new Command('workout-facts')
       process.exit(1)
     }
 
+    // The stream repository uses the shared client, so point it at the chosen database.
+    process.env.DATABASE_URL = connectionString
     const pool = new pg.Pool({ connectionString })
     const adapter = new PrismaPg(pool)
     const prisma = new PrismaClient({ adapter })
+    globalThis.prismaGlobalV2 = prisma
+    // Reading the sport settings creates a missing default profile. Use it without saving it.
+    const readOnlyPrisma = prisma.$extends({
+      query: { sportSettings: { upsert: async ({ args }) => args.create as any } }
+    })
 
     try {
       console.log(
@@ -78,10 +86,9 @@ const workoutFactsCommand = new Command('workout-facts')
         )
       )
 
-      const workout = await prisma.workout.findUnique({
+      const workoutRecord = await prisma.workout.findUnique({
         where: { id: workoutId },
         include: {
-          streams: true,
           plannedWorkout: true,
           exercises: {
             include: {
@@ -99,12 +106,17 @@ const workoutFactsCommand = new Command('workout-facts')
         }
       })
 
-      if (!workout) {
+      if (!workoutRecord) {
         throw new Error(`Workout not found: ${workoutId}`)
       }
+      const workout = await attachStreamToWorkout(workoutRecord)
 
       const [sportSettings, userProfile] = await Promise.all([
-        sportSettingsRepository.getForActivityType(workout.userId, workout.type || '', prisma),
+        sportSettingsRepository.getForActivityType(
+          workout.userId,
+          workout.type || '',
+          readOnlyPrisma
+        ),
         prisma.user.findUnique({
           where: { id: workout.userId },
           select: {

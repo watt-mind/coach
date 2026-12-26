@@ -2,18 +2,20 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
-import { getUserTimezone } from '../server/utils/date'
+import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
+import { getSyncEnd, getSyncStart } from '../server/utils/sync-range'
+import { INSIGHT_RUN_LIMIT_MS } from '../shared/onboarding-status'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
+import { renewRecommendationAfterSync } from '../server/utils/recommendation-renewal'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import type { IngestionResult } from './types'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
-import {
-  dispatchTask,
-  dispatchTaskAndWait,
-  isTaskRunningForUser
-} from '../server/utils/task-dispatcher'
+import { dispatchTask, dispatchTaskAndWait } from '../server/utils/task-dispatcher'
+
+/** Longer than a deduplication takes with its debounce, its queue and its retries. */
+const DEDUPLICATION_GRACE_MS = 60 * 60 * 1000
 
 export const ingestAllTask = task({
   id: 'ingest-all',
@@ -25,6 +27,7 @@ export const ingestAllTask = task({
     manualSync?: boolean
   }) => {
     const { userId, startDate, endDate, manualSync = false } = payload
+    const startedAt = Date.now()
 
     logger.log('='.repeat(60))
     logger.log('🔄 BATCH INGESTION STARTING')
@@ -72,9 +75,21 @@ export const ingestAllTask = task({
 
     // Build task triggers based on available integrations
     const tasksTrigger = []
+    const timezone = await getUserTimezone(userId)
+    const reachesToday = new Date(endDate) >= getUserLocalDate(timezone)
 
     for (const integration of integrations) {
-      const taskPayload = { userId, startDate, endDate }
+      // Only Intervals.icu has planned days ahead. The others end now, or with today.
+      const providerEndDate =
+        reachesToday && integration.provider !== 'intervals'
+          ? getSyncEnd(integration.provider, timezone).toISOString()
+          : endDate
+      const providerStartDate = getSyncStart(integration, new Date(startDate), timezone)
+      const taskPayload = {
+        userId,
+        startDate: providerStartDate.toISOString(),
+        endDate: providerEndDate
+      }
 
       switch (integration.provider) {
         case 'strava':
@@ -124,7 +139,7 @@ export const ingestAllTask = task({
         case 'hevy':
           tasksTrigger.push({
             taskId: 'ingest-hevy',
-            payload: { userId, startDate, endDate, fullSync: false }
+            payload: { ...taskPayload, fullSync: false }
           })
           break
         case 'liftosaur':
@@ -136,31 +151,31 @@ export const ingestAllTask = task({
         case 'polar':
           tasksTrigger.push({
             taskId: 'ingest-polar',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'garmin':
           tasksTrigger.push({
             taskId: 'ingest-garmin',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'rouvy':
           tasksTrigger.push({
             taskId: 'ingest-rouvy',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'wahoo':
           tasksTrigger.push({
             taskId: 'ingest-wahoo',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         case 'ultrahuman':
           tasksTrigger.push({
             taskId: 'ingest-ultrahuman',
-            payload: { userId, startDate, endDate }
+            payload: taskPayload
           })
           break
         default:
@@ -319,11 +334,13 @@ export const ingestAllTask = task({
     logger.log('='.repeat(60))
 
     // CHAIN: Deduplicate Workouts (Autonomously)
+    let deduplicationPending = false
     if (successCount > 0) {
       console.log('[DEBUG] Triggering Workout Deduplication chain...')
       logger.log('🔄 Chaining: Triggering Workout Deduplication...')
       try {
         const triggered = await triggerWorkoutDeduplicationIfEnabled(userId)
+        deduplicationPending = triggered
         if (triggered) {
           logger.log('✅ Triggered deduplicate-workouts')
         } else {
@@ -334,10 +351,17 @@ export const ingestAllTask = task({
       }
     }
 
-    // Run independently of deduplication and include existing 30-day backlog.
+    // Includes the existing 30-day backlog. Deduplication runs this scan itself when it is done, so
+    // that no copy it is about to hide gets analyzed. A run that is killed at its time limit never
+    // gets there, so workouts that an earlier run should have handled are picked up here.
     if (successCount > 0) {
       try {
-        const analysis = await enqueueAutomaticWorkoutAnalysesForUser(userId)
+        const analysis = await enqueueAutomaticWorkoutAnalysesForUser(
+          userId,
+          deduplicationPending
+            ? { createdBefore: new Date(startedAt - DEDUPLICATION_GRACE_MS) }
+            : undefined
+        )
         logger.log('🤖 Automatic workout analysis enqueue complete', analysis)
       } catch (error) {
         logger.error('❌ Failed to enqueue automatic workout analysis', { error })
@@ -361,7 +385,19 @@ export const ingestAllTask = task({
         select: { createdAt: true }
       })
 
-      const shouldRefreshProfile = !latestProfile || latestProfile.createdAt < fiveDaysAgo
+      // Today starts the first profile of a new athlete by itself.
+      const runningProfile = await prisma.report.findFirst({
+        where: {
+          userId,
+          type: 'ATHLETE_PROFILE',
+          status: { in: ['QUEUED', 'PENDING', 'PROCESSING'] },
+          createdAt: { gte: new Date(Date.now() - INSIGHT_RUN_LIMIT_MS) }
+        },
+        select: { id: true }
+      })
+
+      const shouldRefreshProfile =
+        !runningProfile && (!latestProfile || latestProfile.createdAt < fiveDaysAgo)
 
       if (shouldRefreshProfile) {
         console.log('[DEBUG] Triggering Athlete Profile Generation chain...')
@@ -378,18 +414,24 @@ export const ingestAllTask = task({
             }
           })
 
-          await dispatchTask(
-            'generate-athlete-profile',
-            {
-              userId,
-              reportId: report.id,
-              source: 'AUTOMATIC'
-            },
-            {
-              concurrencyKey: userId,
-              tags: [`user:${userId}`]
-            }
-          )
+          try {
+            await dispatchTask(
+              'generate-athlete-profile',
+              {
+                userId,
+                reportId: report.id,
+                source: 'AUTOMATIC'
+              },
+              {
+                concurrencyKey: userId,
+                tags: [`user:${userId}`, `report:${report.id}`]
+              }
+            )
+          } catch (error) {
+            // Nothing will ever finish this report.
+            await prisma.report.update({ where: { id: report.id }, data: { status: 'FAILED' } })
+            throw error
+          }
           profileTriggered = true
           logger.log('✅ Triggered generate-athlete-profile')
         } catch (err) {
@@ -447,48 +489,12 @@ export const ingestAllTask = task({
     }
 
     // CHAIN: Auto-Analyze Readiness / Daily Recommendation
-    if (anyWellnessUpdated) {
+    if (successCount > 0) {
       try {
         const aiSettings = await getUserAiSettings(userId)
         if (aiSettings.aiAutoAnalyzeReadiness) {
-          const recommendationAlreadyRunning = await isTaskRunningForUser(
-            'recommend-today-activity',
-            userId
-          )
-
-          if (recommendationAlreadyRunning) {
-            logger.log(
-              '⏭️ Skipping daily recommendation: already running for user (concurrency guard)',
-              { userId }
-            )
-          } else {
-            logger.log('🤖 [Auto-Analyze] Wellness updated: Triggering daily recommendation...')
-
-            const recommendationDate = new Date()
-            const recommendationDateKey = recommendationDate.toISOString().slice(0, 10)
-
-            await dispatchTask(
-              'recommend-today-activity',
-              {
-                userId,
-                date: recommendationDate,
-                source: 'AUTOMATIC'
-              },
-              {
-                id: `recommend-today-activity:${userId}:${recommendationDateKey}`,
-                concurrencyKey: userId,
-                tags: [`user:${userId}`]
-              }
-            )
-
-            // Log the action
-            await auditLogRepository.log({
-              userId,
-              action: 'AUTO_ANALYZE_READINESS',
-              resourceType: 'ActivityRecommendation',
-              metadata: { date: recommendationDate.toISOString(), source: 'ingest-all' }
-            })
-          }
+          const renewal = await renewRecommendationAfterSync(userId, timezone, anyWellnessUpdated)
+          logger.log('🤖 [Auto-Analyze] Daily recommendation checked', { userId, renewal })
         }
       } catch (err) {
         logger.error('❌ [Auto-Analyze] Failed to trigger daily recommendation', { err })

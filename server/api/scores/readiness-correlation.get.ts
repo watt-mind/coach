@@ -1,3 +1,4 @@
+import { getStressScore } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
@@ -85,20 +86,29 @@ export default defineEventHandler(async (event) => {
     startDate = subDays(now, days)
   }
 
-  // 1. Fetch workouts (Performance)
-  const workouts = await workoutRepository.getForUser(userId, {
-    startDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false
-  })
-
-  // 2. Fetch Wellness (Recovery/Readiness), stored per calendar date
-  const wellness = await wellnessRepository.getForUser(userId, {
-    startDate: getUserLocalDate(timezone, startDate),
-    endDate: getUserLocalDate(timezone, now),
-    select: { date: true, recoveryScore: true, sleepScore: true }
-  })
+  // Fetch lean workout load fields and wellness recovery in parallel.
+  const [workouts, wellness] = await Promise.all([
+    workoutRepository.getForUser(userId, {
+      startDate,
+      endDate: now,
+      tags,
+      includeDuplicates: false,
+      select: {
+        date: true,
+        tss: true,
+        trainingLoad: true,
+        hrLoad: true,
+        trimp: true,
+        type: true,
+        title: true
+      }
+    }),
+    wellnessRepository.getForUser(userId, {
+      startDate: getUserLocalDate(timezone, startDate),
+      endDate: getUserLocalDate(timezone, now),
+      select: { date: true, recoveryScore: true, sleepScore: true }
+    })
+  ])
   const wellnessByDate = new Map(wellness.map((day) => [day.date.toISOString().slice(0, 10), day]))
 
   // 3. Correlate Data
@@ -115,10 +125,11 @@ export default defineEventHandler(async (event) => {
     // If not available, maybe HRV or Sleep Score
     const recovery = metric?.recoveryScore ?? metric?.sleepScore ?? null
 
-    if (recovery !== null && workout.tss) {
+    const load = getStressScore(workout)
+    if (recovery !== null && load) {
       points.push({
         x: recovery, // Recovery Score (0-100)
-        y: workout.tss, // Performance (TSS) - could also be IF or Power
+        y: load, // Performance (TSS) - could also be IF or Power
         date: workout.date,
         type: workout.type,
         title: workout.title

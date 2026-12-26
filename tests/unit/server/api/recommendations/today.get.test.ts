@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
+import { isTaskRunningForUser } from '../../../../../server/utils/task-dispatcher'
 import { activityRecommendationRepository } from '../../../../../server/utils/repositories/activityRecommendationRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -15,11 +16,13 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: { llmUsage: { findFirst: vi.fn(async () => null) } }
 }))
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
-  activityRecommendationRepository: { findToday: vi.fn() }
+  activityRecommendationRepository: { findToday: vi.fn(), failUnfinished: vi.fn() }
 }))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({ isTaskRunningForUser: vi.fn() }))
 
 describe('GET /api/recommendations/today', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
   })
 
@@ -31,7 +34,8 @@ describe('GET /api/recommendations/today', () => {
     vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
       id: 'rec-1',
       status,
-      recommendation: 'rest'
+      recommendation: 'rest',
+      createdAt: new Date()
     } as any)
     const { default: handler } = await import('../../../../../server/api/recommendations/today.get')
 
@@ -40,5 +44,36 @@ describe('GET /api/recommendations/today', () => {
       status,
       recommendation: expected
     })
+  })
+
+  it.each([
+    ['has no run any more', 10, async () => false, 'FAILED'],
+    ['is still generated', 10, async () => true, 'PROCESSING'],
+    ['was just requested', 0, async () => false, 'PROCESSING'],
+    [
+      'cannot be checked',
+      10,
+      async () => {
+        throw new Error('unavailable')
+      },
+      'PROCESSING'
+    ]
+  ])('reports a recommendation that %s', async (_case, ageMinutes, isRunning, status) => {
+    const row = {
+      id: 'rec-1',
+      status: 'PROCESSING',
+      createdAt: new Date(Date.now() - ageMinutes * 60_000)
+    }
+    vi.mocked(activityRecommendationRepository.findToday).mockImplementation(
+      async () => ({ ...row }) as any
+    )
+    vi.mocked(activityRecommendationRepository.failUnfinished).mockImplementation(async () => {
+      row.status = 'FAILED'
+      return { count: 1 }
+    })
+    vi.mocked(isTaskRunningForUser).mockImplementation(isRunning)
+    const { default: handler } = await import('../../../../../server/api/recommendations/today.get')
+
+    await expect(handler({} as any)).resolves.toMatchObject({ status })
   })
 })

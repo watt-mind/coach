@@ -41,7 +41,7 @@
             <th class="px-3 sm:px-4 py-3 text-left text-xs font-medium text-muted">
               {{ t('table_activity') }}
             </th>
-            <th class="hidden sm:table-cell px-4 py-3 text-left text-xs font-medium text-muted">
+            <th class="hidden lg:table-cell px-4 py-3 text-left text-xs font-medium text-muted">
               {{ t('table_type') }}
             </th>
             <th class="px-3 sm:px-4 py-3 text-left text-xs font-medium text-muted">
@@ -68,7 +68,7 @@
           <tr v-for="i in 10" :key="i">
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap"><USkeleton class="h-4 w-24" /></td>
             <td class="px-3 sm:px-4 py-4"><USkeleton class="h-4 w-full max-w-[200px]" /></td>
-            <td class="hidden sm:table-cell px-4 py-4 whitespace-nowrap">
+            <td class="hidden lg:table-cell px-4 py-4 whitespace-nowrap">
               <USkeleton class="h-4 w-16" />
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap"><USkeleton class="h-4 w-16" /></td>
@@ -120,21 +120,19 @@
                 </span>
               </div>
             </td>
-            <td
-              class="px-3 sm:px-4 py-4 text-sm text-highlighted max-w-[150px] sm:max-w-none truncate"
-            >
+            <td class="w-full max-w-0 min-w-40 px-3 sm:px-4 py-4 text-sm text-highlighted truncate">
               <button type="button" class="max-w-full truncate text-left hover:underline">
                 {{ workout.title }}
               </button>
             </td>
-            <td class="hidden sm:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
+            <td class="hidden lg:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
               {{ activityTypeLabel(workout.type) }}
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap text-sm text-toned">
               {{ formatDuration(workout.durationSec) }}
             </td>
             <td class="hidden md:table-cell px-4 py-4 whitespace-nowrap text-sm text-toned">
-              {{ workout.trainingLoad ? Math.round(workout.trainingLoad) : '-' }}
+              {{ loadCell(workout) }}
             </td>
             <td class="px-3 sm:px-4 py-4 whitespace-nowrap text-sm">
               <span v-if="workout.overallScore" :class="getScoreBadgeClass(workout.overallScore)">
@@ -202,6 +200,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutCredit } from '~/utils/workout-source'
@@ -270,8 +269,13 @@
     })
   }
 
+  function loadCell(workout: any): string {
+    if (!formatStressScore(workout)) return '-'
+    const value = String(Math.round(getStressScore(workout)))
+    return getStressScoreUnit(workout) === 'TRIMP' ? `${value} TRIMP` : value
+  }
+
   function rowSummary(workout: any): string {
-    const load = workout.tss || workout.trainingLoad
     return [
       formatLocalizedDate(workout.date, {
         weekday: 'short',
@@ -280,7 +284,7 @@
         timeZone: timezone.value
       }),
       workout.durationSec && formatDuration(workout.durationSec),
-      load && `${Math.round(load)} TSS`
+      formatStressScore(workout)
     ]
       .filter(Boolean)
       .join(' · ')
@@ -301,6 +305,7 @@
     if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
+    if (status === 'OUTDATED') return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-muted text-muted`
   }
 
@@ -310,6 +315,7 @@
     if (status === 'PENDING') return t.value('table_status_pending')
     if (status === 'FAILED') return t.value('table_status_failed')
     if (status === 'SKIPPED_EMPTY') return t.value('table_status_empty')
+    if (status === 'OUTDATED') return t.value('table_status_outdated')
     return t.value('table_status_not_started')
   }
 

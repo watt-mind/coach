@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import { getSyncEnd, getSyncStart } from '../../utils/sync-range'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import {
   formatSyncInProgressMessage,
@@ -148,25 +149,6 @@ export default defineEventHandler(async (event) => {
   const now = getUserLocalDate(timezone) // UTC midnight of user's "today"
   const startDate = new Date(now)
 
-  // Check if we need a full sync for this provider (if it's the first time)
-  let isInitialSync = false
-
-  if (provider === 'intervals') {
-    const integration = await prisma.integration.findUnique({
-      where: {
-        userId_provider: {
-          userId,
-          provider: 'intervals'
-        }
-      }
-    })
-
-    // If we haven't completed an initial sync yet, or if it's explicitly marked as false
-    if (integration && integration.initialSyncCompleted === false) {
-      isInitialSync = true
-    }
-  }
-
   if (days) {
     startDate.setUTCDate(startDate.getUTCDate() - days)
   } else if (provider === 'all') {
@@ -175,33 +157,26 @@ export default defineEventHandler(async (event) => {
     startDate.setUTCDate(startDate.getUTCDate() - 7)
   } else {
     // Individual provider sync windows
-    // For Intervals: last 90 days + next 30 days (to capture future planned workouts)
+    // For Intervals: last 7 days + next 30 days (to capture future planned workouts)
     // For Whoop: last 90 days
     // For Withings: last 90 days
     // For Yazio: last 5 days (to avoid rate limiting - older data is kept as-is)
     // For Strava: last 7 days (to respect API rate limits - 200 req/15min, 2000/day)
     // For Fitbit: last 7 days (nutrition history)
     // For Garmin: last 1 day (Pull API maximum range is 24 hours)
-    let daysBack =
+    // A first import that has not succeeded yet reaches further, see getSyncStart.
+    const daysBack =
       provider === 'yazio'
         ? 5
-        : provider === 'strava' || provider === 'rouvy'
+        : provider === 'intervals' ||
+            provider === 'strava' ||
+            provider === 'rouvy' ||
+            provider === 'fitbit' ||
+            provider === 'ultrahuman'
           ? 7
-          : provider === 'fitbit'
-            ? 7
-            : provider === 'garmin'
-              ? 1
-              : provider === 'ultrahuman'
-                ? 7
-                : provider === 'wahoo'
-                  ? 90
-                  : 90
-    // Logic for Intervals.icu:
-    // If it's the first sync (initialSyncCompleted is false), fetch 90 days history
-    // Otherwise, just fetch the last 7 days to save resources
-    if (provider === 'intervals' && !isInitialSync) {
-      daysBack = 7
-    }
+          : provider === 'garmin'
+            ? 1
+            : 90
 
     startDate.setUTCDate(startDate.getUTCDate() - daysBack)
   }
@@ -221,10 +196,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const endDate =
-    provider === 'intervals' || provider === 'all'
-      ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) // +30 days for planned workouts (Intervals & All)
-      : new Date(now) // Today for Whoop, Yazio, Strava individually
+  // The batch sync ends the range of each provider itself.
+  const endDate = getSyncEnd(provider === 'all' ? 'intervals' : provider, timezone)
 
   // Check if integration exists (skip for 'all' since it syncs all available)
   if (provider !== 'all') {
@@ -243,6 +216,9 @@ export default defineEventHandler(async (event) => {
         message: `${provider} integration not found. Please connect your account first.`
       })
     }
+
+    // A range the athlete picked stays as it is.
+    if (!days) startDate.setTime(getSyncStart(integration, startDate, timezone).getTime())
 
     const providerSyncBlock = await resolveProviderSyncBlock(userId, integration)
     if (providerSyncBlock.blocked) {

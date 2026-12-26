@@ -123,7 +123,7 @@
           />
 
           <ProfilePublicPresenceSettings
-            v-if="activeTab === 'public-author'"
+            v-if="activeTab === 'public-author' && !coachingStore.isCoachingMode"
             @visibility-changed="(visibility) => (profile.visibility = visibility)"
           />
 
@@ -225,6 +225,7 @@
   import ProfileMeasurementsSettings from '~/components/profile/MeasurementsSettings.vue'
   import ProfilePublicPresenceSettings from '~/components/profile/PublicPresenceSettings.vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
+  import { mergeSavedSportSettings, sportSettingsChanges } from '~/utils/sportSettings'
   import {
     resolveMissingFieldGuides,
     type MissingProfileSectionId
@@ -236,7 +237,7 @@
   const { t: tCookies } = useTranslate('cookies')
   const { reopen: reopenCookieSettings } = useCookieConsent()
   const { t: authT } = useTranslate('auth')
-  const { data } = useAuth()
+  const { data, getSession } = useAuth()
   const user = computed(() => data.value?.user)
   const toast = useToast()
   const userStore = useUserStore()
@@ -254,6 +255,7 @@
     return translated === key ? fallback : translated
   }
 
+  const coachingStore = useCoachingStore()
   const tabs = computed(() => [
     {
       id: 'basic',
@@ -280,11 +282,16 @@
       label: tr('settings_tabs_nutrition', 'Nutrition'),
       icon: 'i-ph-fire-bold'
     },
-    {
-      id: 'public-author',
-      label: tr('settings_tabs_public_author', 'Public Presence'),
-      icon: 'i-ph-megaphone-bold'
-    },
+    // Only the athlete decides about their public page
+    ...(coachingStore.isCoachingMode
+      ? []
+      : [
+          {
+            id: 'public-author',
+            label: tr('settings_tabs_public_author', 'Public Presence'),
+            icon: 'i-ph-megaphone-bold'
+          }
+        ]),
     {
       id: 'communication',
       label: tr('settings_tabs_communication', 'Communication'),
@@ -309,13 +316,19 @@
 
   // Declared before focusMissingSection / watches that read it (avoid TDZ on sports tab).
   const sportSettings = ref<any[]>([])
+  /** As the server returned them; a save sends only what differs. */
+  let loadedSportSettings: any[] = []
   const sportSettingsBeforePendingSave = ref<any[] | null>(null)
   const pendingSportSettingsSave = ref<any[] | null>(null)
   const deletedSportSettingIds = ref<string[]>([])
   const sportSettingsSaveWarnings = ref<Array<{ id: string; name: string; issues: string[] }>>([])
 
+  // Only on the two tabs that hold the missing fields.
   const showMissingFieldsGuide = computed(
-    () => missingFields.value.length > 0 && !missingFieldsGuideDismissed.value
+    () =>
+      missingFields.value.length > 0 &&
+      !missingFieldsGuideDismissed.value &&
+      ['basic', 'sports'].includes(activeTab.value)
   )
 
   function dismissMissingFieldsGuide() {
@@ -457,8 +470,20 @@
   const savingSportSettings = ref(false)
   const showSportSettingsWarningModal = ref(false)
 
-  // Availability Logic
-  const { data: availability, refresh: refreshAvailability } = await useFetch('/api/availability')
+  // Fetch availability, profile, and nutrition settings in parallel
+  const [
+    { data: availability, refresh: refreshAvailability },
+    { data: profileData, refresh: refreshProfile },
+    { data: nutritionData, refresh: refreshNutrition }
+  ] = await Promise.all([
+    useFetch('/api/availability'),
+    useFetch('/api/profile', {
+      key: 'user-profile'
+    }),
+    useFetch('/api/profile/nutrition', {
+      key: 'user-nutrition-settings'
+    })
+  ])
   const savingAvailability = ref(false)
 
   async function handleAvailabilitySave(updatedAvailability: any[]) {
@@ -485,19 +510,6 @@
     }
   }
 
-  // Fetch profile data
-  const { data: profileData, refresh: refreshProfile } = await useFetch('/api/profile', {
-    key: 'user-profile'
-  })
-
-  // Fetch nutrition settings separately for now (or could merge into /api/profile later)
-  const { data: nutritionData, refresh: refreshNutrition } = await useFetch(
-    '/api/profile/nutrition',
-    {
-      key: 'user-nutrition-settings'
-    }
-  )
-
   async function handleNutritionSaved() {
     await Promise.all([refreshProfile(), refreshNutrition()])
   }
@@ -506,10 +518,9 @@
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
-  // Forms and the API take weight in the user's unit; page state keeps kg.
+  // A weight sent in pounds names its unit; page state keeps kg.
   function withWeightInKg(update: any) {
-    const units = update.weightUnits || profile.value.weightUnits
-    if (!update.weight || units !== 'Pounds') return update
+    if (!update.weight || update.weightUnits !== 'Pounds') return update
     return { ...update, weight: update.weight * LBS_TO_KG }
   }
 
@@ -531,7 +542,8 @@
       })
       applyServerProfile(response)
 
-      await userStore.fetchProfile(true)
+      // Dates follow the time zone in the session
+      await Promise.all([userStore.fetchProfile(true), getSession().catch(() => null)])
 
       toast.add({
         title: t.value('settings_page_toast_profile_title'),
@@ -578,6 +590,8 @@
     }
 
     const updatePayload = { ...updatedProfile }
+    // Detected weight comes in the athlete's unit; the API takes kg unless told otherwise
+    if (updatePayload.weight) updatePayload.weightUnits = profile.value.weightUnits
     Object.assign(profile.value, withWeightInKg(updatePayload))
 
     try {
@@ -619,6 +633,7 @@
     profile.value = { ...profile.value, ...pData.profile }
     if (pData.profile.sportSettings) {
       sportSettings.value = pData.profile.sportSettings as any[]
+      loadedSportSettings = snapshotState(sportSettings.value)
     }
   }
 
@@ -858,11 +873,15 @@
     try {
       const response = await $fetch<any, string & {}>('/api/profile', {
         method: 'PATCH',
-        body: { sportSettings: updatedSettings, deletedSportSettingIds: deletedIds }
+        body: {
+          sportSettings: sportSettingsChanges(loadedSportSettings, updatedSettings),
+          deletedSportSettingIds: deletedIds
+        }
       })
       deletedSportSettingIds.value = []
       // New profiles get their IDs here, so they can be deleted without a reload
-      sportSettings.value = response.profile.sportSettings
+      sportSettings.value = mergeSavedSportSettings(updatedSettings, response.profile.sportSettings)
+      loadedSportSettings = snapshotState(sportSettings.value)
       await userStore.fetchProfile(true)
 
       toast.add({

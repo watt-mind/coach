@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { resolveCadenceUnit } from '#shared/cadence'
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -108,10 +110,18 @@
   const streamFieldUnits: Record<string, string> = {
     watts: 'W',
     heartrate: 'bpm',
-    cadence: 'rpm',
     velocity: 'km/h',
     altitude: 'm',
     grade: '%'
+  }
+
+  /** Runs are in steps, other sports in revolutions; a mix of both has no one unit. */
+  function streamUnit(field: string) {
+    if (field !== 'cadence') return streamFieldUnits[field] || ''
+    const units = new Set(
+      selectedWorkoutDetails.value.map((workout) => resolveCadenceUnit(workout.type))
+    )
+    return units.size > 1 ? '' : [...units][0] || 'rpm'
   }
 
   const streamAlignmentUnits: Record<string, string> = {
@@ -334,7 +344,7 @@
       .map((workout) => Number(workout.distanceMeters || 0))
       .filter((value) => value > 0)
     const loads = selectedWorkoutDetails.value
-      .map((workout) => Number(workout.trainingLoad || workout.tss || 0))
+      .map((workout) => getStressScore(workout))
       .filter((value) => value > 0)
 
     const average = (values: number[]) =>
@@ -451,7 +461,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '—'
-    if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} h`
+    if (seconds >= 3600) return `${formatNumber(seconds / 3600, 1)} h`
     return `${Math.round(seconds / 60)} min`
   }
 
@@ -462,7 +472,7 @@
 
   function formatLoad(value: number | null | undefined, suffix?: string) {
     if (value === null || value === undefined) return '—'
-    const rounded = Math.round(value)
+    const rounded = formatNumber(value)
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
   }
 
@@ -529,10 +539,7 @@
       weight += 0.25
     }
 
-    const loadScore = relativeScore(
-      Number(workout.trainingLoad || workout.tss || 0),
-      similarityReference.value.load
-    )
+    const loadScore = relativeScore(getStressScore(workout), similarityReference.value.load)
     if (loadScore !== null) {
       score += loadScore * 0.25
       weight += 0.25
@@ -639,8 +646,8 @@
         },
         units: {
           x: streamAlignmentUnits[streamAlignment.value] || '',
-          y: streamFieldUnits[streamField.value] || '',
-          datasets: [streamFieldUnits[streamField.value] || '']
+          y: streamUnit(streamField.value),
+          datasets: [streamUnit(streamField.value)]
         },
         metrics: []
       }
@@ -721,19 +728,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/analytics"
-              :aria-label="t('back_to_analytics')"
-              :title="t('back_to_analytics')"
-            >
-              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
-            </UButton>
-          </div>
+          <UiBackButton to="/analytics" :label="t('back_to_analytics')" icon-only />
         </template>
         <template #title>{{ t('workout_comparison') }}</template>
         <template #right>
@@ -743,7 +738,6 @@
               variant="solid"
               icon="i-ph-push-pin-bold"
               size="sm"
-              class="font-semibold"
               :aria-label="t('pin_to_dashboard')"
               :loading="saving"
               :disabled="workoutIds.length < 2"
@@ -861,7 +855,7 @@
                     variant="outline"
                     size="sm"
                     icon="i-ph-plus-bold"
-                    class="w-full font-semibold"
+                    class="w-full"
                     @click="
                       () => {
                         leftRailTab = 'workouts'
@@ -904,7 +898,7 @@
                     variant="outline"
                     size="sm"
                     icon="i-ph-sparkle-bold"
-                    class="shrink-0 font-semibold"
+                    class="shrink-0"
                     @click="
                       () => {
                         void applySimilarWorkoutFilters()
@@ -945,7 +939,6 @@
                   color="neutral"
                   variant="outline"
                   size="sm"
-                  class="font-semibold"
                   @click="
                     () => {
                       void resetWorkoutFilters()
@@ -1020,8 +1013,10 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span v-if="workout.trainingLoad">{{
-                            t('load_value', { value: Math.round(workout.trainingLoad) })
+                          <span v-if="getStressScore(workout)">{{
+                            getStressScoreUnit(workout) === 'TRIMP'
+                              ? formatStressScore(workout)
+                              : t('load_value', { value: formatNumber(getStressScore(workout)) })
                           }}</span>
                         </div>
                       </div>

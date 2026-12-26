@@ -91,7 +91,8 @@ export const profileUpdateSchema = z.object({
       z.object({
         id: z.string().optional(),
         name: z.string().nullable().optional(),
-        types: z.array(z.string()),
+        // Required for a new profile; a stored one keeps what is left out
+        types: z.array(z.string()).optional(),
         isDefault: z.boolean().optional(),
 
         // Power
@@ -116,6 +117,15 @@ export const profileUpdateSchema = z.object({
         // Pace
         thresholdPace: z.number().nullable().optional(),
         paceZones: z.any().optional(),
+
+        // Display choices of the sport form; other stored keys are kept
+        zoneConfiguration: z
+          .object({
+            paceDisplayUnit: z.enum(['PER_KM', 'PER_MILE', 'PER_500M', 'PER_250M']).optional()
+          })
+          .passthrough()
+          .nullable()
+          .optional(),
 
         // General
         warmupTime: z.number().nullable().optional(),
@@ -170,5 +180,8 @@ export const profileUpdateSchema = z.object({
         externalId: z.string().nullish()
       })
     )
+    .refine((settings) => settings.every((setting) => setting.id || setting.types), {
+      message: 'A new sport profile needs its types'
+    })
     .optional()
 })

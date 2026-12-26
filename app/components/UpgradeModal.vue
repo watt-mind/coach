@@ -21,7 +21,7 @@
         </div>
 
         <!-- Momentum Header -->
-        <div v-if="shownFeature || shownDescription" class="bg-muted rounded-xl p-4 sm:p-6">
+        <div v-if="shownFeature || shownDescription" class="bg-muted rounded-xl p-4 sm:p-5">
           <div>
             <h3 class="text-sm font-semibold text-highlighted">
               {{ shownFeature }}

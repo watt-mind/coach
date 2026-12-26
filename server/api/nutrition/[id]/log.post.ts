@@ -6,16 +6,26 @@ import {
 } from '../../../utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../../../utils/gemini'
 import { z } from 'zod/v3'
-import { getUserTimezone, buildZonedDateTimeFromUtcDate, formatUserDate } from '../../../utils/date'
+import {
+  getEntryTimeOnDay,
+  getUserTimezone,
+  buildZonedDateTimeFromUtcDate,
+  formatUserDate
+} from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
 import {
+  estimateDrinkMl,
   extractFluidIntakeMl,
   getIntraWorkoutFluidTargetByNowMl,
   MEAL_LINKED_WATER_ML
 } from '../../../utils/nutrition/hydration'
-import { normalizeFluidFields, recalculateNutritionTotals } from '../../../utils/nutrition/totals'
+import {
+  normalizeFluidFields,
+  recalculateNutritionTotals,
+  recalculateTotalsAfterItemChange
+} from '../../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../../utils/nutrition/meal-pattern'
 
 /** How far from its scheduled time a meal logged now still counts as eaten now. */
@@ -82,7 +92,9 @@ const FoodItemSchema = z.object({
       waterMl: z
         .number()
         .optional()
-        .describe('Fluid intake in ml for hydration logs (convert oz/L to ml)'),
+        .describe(
+          'Fluid volume in ml of every drink, whatever its entryType (convert oz/L; estimate a serving when none is given). Omit for solid food.'
+        ),
       mealType: z
         .enum(['breakfast', 'lunch', 'dinner', 'snacks'])
         .optional()
@@ -159,6 +171,8 @@ export default defineEventHandler(async (event) => {
        - 'DENSE' for items high in protein/fat/fiber (meat, nuts, avocado, whole grains).
        - 'HYPER_LOAD' for very large, high-calorie meals (pizza, Thanksgiving dinner, big pasta party).
     7. Detect hydration entries (water, coffee, tea, sports drink, bottles, oz/ml/L) and mark them as entryType='HYDRATION' with waterMl in milliliters.
+       Every drink needs waterMl, in whatever language it is written, also a drink that belongs to a meal.
+       If no volume is given, estimate it (a glass is 250, a cup 240, a bottle 500).
     8. Keep hydration entries separate from food logs. Only return mealType for FOOD entries.
     9. Return a JSON object with an 'items' array matching the schema.
   `
@@ -170,7 +184,6 @@ export default defineEventHandler(async (event) => {
 
   const parsedItems = Array.isArray(result.items) ? result.items : []
   const inferredFluidMl = extractFluidIntakeMl(query)
-  const hasAiHydrationItem = parsedItems.some((item: any) => item?.entryType === 'HYDRATION')
   if (parsedItems.length === 0 && inferredFluidMl <= 0) {
     return { success: false, message: 'Could not parse any food items from your query.' }
   }
@@ -230,19 +243,24 @@ export default defineEventHandler(async (event) => {
     const isHydrationItem = item.entryType === 'HYDRATION'
 
     if (isHydrationItem) {
+      // The model marked this as a drink, so it holds fluid even when the volume was left out
+      const fluidMl = Math.round(
+        Number(item.waterMl) ||
+          normalizeFluidFields({ ...item, water_ml: undefined }).fluidMl ||
+          estimateDrinkMl(item)
+      )
       const hydrationItem = normalizeFluidFields({
         ...item,
         mealType: undefined,
         id: crypto.randomUUID(),
         name: item.name || 'Water',
-        water_ml: Math.round(Number(item.waterMl || 0)),
+        water_ml: fluidMl,
         entryType: 'HYDRATION',
         logged_at: typeof normalizedLoggedAt === 'string' ? normalizedLoggedAt : undefined,
         source: 'ai'
       })
       itemsByDate[targetDateStr]!.items.push(hydrationItem)
       itemsByDate[targetDateStr]!.mealTypes.add('snacks')
-      const fluidMl = Math.round(Number(item.waterMl || hydrationItem.water_ml || 0))
       if (fluidMl > 0) {
         itemsByDate[targetDateStr]!.hydrationMl += fluidMl
         if (!itemsByDate[targetDateStr]!.hydrationLoggedAt && normalizedLoggedAt) {
@@ -267,9 +285,9 @@ export default defineEventHandler(async (event) => {
   const addedItems: any[] = []
   const hydrationUpdates: any[] = []
 
-  // Avoid double-counting hydration: if the AI already returned a HYDRATION item,
-  // don't also add a regex-inferred "Water" item from the raw query.
-  if (inferredFluidMl > 0 && !hasAiHydrationItem) {
+  // The model's items are the reading of the entry, drinks included. Only when it returned nothing
+  // is the water read from the raw text, so that the same drink is not counted twice.
+  if (inferredFluidMl > 0 && parsedItems.length === 0) {
     if (!itemsByDate[dateStr]) {
       itemsByDate[dateStr] = {
         items: [],
@@ -279,6 +297,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const loggedAt = getEntryTimeOnDay(new Date(`${dateStr}T00:00:00Z`), timezone).toISOString()
     // Add as a discrete item instead of just a scalar update
     itemsByDate[dateStr]!.items.push(
       normalizeFluidFields({
@@ -290,13 +309,13 @@ export default defineEventHandler(async (event) => {
         carbs: 0,
         fat: 0,
         entryType: 'HYDRATION',
-        logged_at: new Date().toISOString(),
+        logged_at: loggedAt,
         source: 'ai'
       })
     )
     itemsByDate[dateStr]!.mealTypes.add('snacks')
     itemsByDate[dateStr]!.hydrationMl += inferredFluidMl
-    itemsByDate[dateStr]!.hydrationLoggedAt = new Date().toISOString()
+    itemsByDate[dateStr]!.hydrationLoggedAt = loggedAt
   }
 
   // Process each date group
@@ -368,8 +387,7 @@ export default defineEventHandler(async (event) => {
         })
       })
 
-      const mergedForTotals = { ...targetNutrition, ...updates }
-      const totals = recalculateNutritionTotals(mergedForTotals)
+      const totals = recalculateTotalsAfterItemChange(targetNutrition, updates)
 
       const result = await nutritionRepository.updateWithVersionCheck(
         targetNutrition.id,
@@ -400,34 +418,39 @@ export default defineEventHandler(async (event) => {
     if (addedFluidMl > 0) {
       let intraWorkout: any = null
       const loggedAt = grouped.hydrationLoggedAt ? new Date(grouped.hydrationLoggedAt) : new Date()
-      const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-        persist: false
-      })
-      const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
-        if (window.type !== 'INTRA_WORKOUT') return false
-        const start = new Date(window.startTime)
-        const end = new Date(window.endTime)
-        return loggedAt >= start && loggedAt <= end
-      })
+      // The drink is saved by now. An error here would make the athlete log it again.
+      try {
+        const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
+          persist: false
+        })
+        const intraWindow = (planResult.plan as any)?.windows?.find((window: any) => {
+          if (window.type !== 'INTRA_WORKOUT') return false
+          const start = new Date(window.startTime)
+          const end = new Date(window.endTime)
+          return loggedAt >= start && loggedAt <= end
+        })
 
-      if (intraWindow) {
-        const start = new Date(intraWindow.startTime)
-        const end = new Date(intraWindow.endTime)
-        const elapsedHours = Math.max(
-          0,
-          Math.min(
-            (loggedAt.getTime() - start.getTime()) / 3600000,
-            (end.getTime() - start.getTime()) / 3600000
+        if (intraWindow) {
+          const start = new Date(intraWindow.startTime)
+          const end = new Date(intraWindow.endTime)
+          const elapsedHours = Math.max(
+            0,
+            Math.min(
+              (loggedAt.getTime() - start.getTime()) / 3600000,
+              (end.getTime() - start.getTime()) / 3600000
+            )
           )
-        )
-        const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-        intraWorkout = {
-          type: 'INTRA_WORKOUT',
-          targetByNowMl,
-          loggedMl: addedFluidMl,
-          completionPercent:
-            targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
+          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
+          intraWorkout = {
+            type: 'INTRA_WORKOUT',
+            targetByNowMl,
+            loggedMl: addedFluidMl,
+            completionPercent:
+              targetByNowMl > 0 ? Math.round((addedFluidMl / targetByNowMl) * 100) : 100
+          }
         }
+      } catch (err) {
+        console.error('[NutritionLog] Failed to compare the drink with the fueling plan:', err)
       }
 
       hydrationUpdates.push({

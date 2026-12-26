@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  OPEN_PLANNED_WORKOUT_WHERE,
   attachRecommendationGuardrails,
+  buildAcceptedWorkoutFields,
   buildCalendarSourceOfTruthPrompt,
   validateRecommendationAcceptanceTarget
 } from '../../../../server/utils/recommendation-guardrails'
@@ -61,9 +63,58 @@ describe('recommendation guardrails', () => {
         type: 'Ride',
         durationSec: 5400,
         tss: 95,
-        updatedAt: '2026-04-06T08:00:00.000Z'
+        updatedAt: '2026-04-06T08:00:00.000Z',
+        description: null
       }
     })
+  })
+
+  it.each([
+    ['rest', 'Ride', 'Rest Day'],
+    ['rest', 'Rest', 'Recharge'],
+    ['rest', undefined, 'Recharge'],
+    ['modify', 'Rest', 'Recharge']
+  ])('stores the advice to %s (%s) as the rest day it saves', (recommendation, type, title) => {
+    const modifications = {
+      action: 'rest',
+      new_title: 'Recharge',
+      new_type: type,
+      new_duration_min: 45,
+      new_tss: 30,
+      zone_adjustments: 'Zone 1 only',
+      description: 'Take it easy.'
+    }
+    const stored = attachRecommendationGuardrails(
+      { recommendation, suggested_modifications: modifications },
+      null,
+      []
+    ) as any
+    expect(stored.suggested_modifications).toEqual({
+      action: 'rest',
+      new_title: title,
+      new_type: 'Rest',
+      new_duration_min: 0,
+      new_tss: 0,
+      description: 'Take it easy.'
+    })
+    expect(buildAcceptedWorkoutFields(stored, null)).toMatchObject({
+      title,
+      type: 'Rest',
+      durationSec: 0,
+      tss: 0,
+      description: 'Take it easy.'
+    })
+  })
+
+  it('keeps the details of a changed session', () => {
+    const suggested_modifications = { new_type: 'Ride', new_duration_min: 45, new_tss: 30 }
+    expect(
+      attachRecommendationGuardrails(
+        { recommendation: 'modify', suggested_modifications },
+        null,
+        []
+      )
+    ).toMatchObject({ suggested_modifications })
   })
 
   it('rejects acceptance when a workout changed after recommendation generation', () => {
@@ -95,5 +146,82 @@ describe('recommendation guardrails', () => {
       message:
         'That workout changed after this recommendation was generated. Refresh today’s guidance before applying changes.'
     })
+  })
+
+  const session = {
+    id: 'w1',
+    date: '2026-04-06T00:00:00.000Z',
+    title: 'Ride',
+    type: 'Ride',
+    durationSec: 3600,
+    tss: 50
+  }
+  it.each([
+    ['nothing', {}, true],
+    ['the title', { title: 'Mine' }, false],
+    ['the day', { date: '2026-04-07T00:00:00.000Z' }, false],
+    ['the load', { tss: 80 }, false],
+    ['the text', { description: 'Hills' }, false],
+    ['the steps', { lastStructureEditedAt: new Date('2026-04-06T05:01:00Z') }, false],
+    ['earlier steps', { lastStructureEditedAt: new Date('2026-04-06T04:00:00Z') }, true]
+  ])('after a later write that changed %s accepts: %s', (_name, change, ok) => {
+    const stored = { ...session, updatedAt: '2026-04-06T04:55:00.000Z' }
+    const accepts = (targetSnapshot: any) =>
+      validateRecommendationAcceptanceTarget({
+        recommendationDate: session.date,
+        activeWorkoutCountForDate: 1,
+        targetSnapshot,
+        currentWorkout: {
+          ...session,
+          description: 'Easy',
+          updatedAt: '2026-04-06T05:01:00.000Z',
+          ...change
+        }
+      }).ok
+    expect(accepts({ ...stored, description: 'Easy' })).toBe(ok)
+    // Stored before the text was part of it, so any later write counts.
+    expect(accepts(stored)).toBe(false)
+  })
+
+  it.each([
+    [2, 2, true],
+    [3, 2, false],
+    [2, undefined, false],
+    [1, undefined, true]
+  ])('with %i open workouts and %s at generation accepts: %s', (now, then, ok) => {
+    const result = validateRecommendationAcceptanceTarget({
+      recommendationDate: new Date('2026-04-06T00:00:00.000Z'),
+      activeWorkoutCountForDate: now,
+      plannedWorkoutCandidateCount: then,
+      targetSnapshot: {
+        id: 'w1',
+        date: null,
+        title: null,
+        type: null,
+        durationSec: null,
+        tss: null,
+        updatedAt: null
+      },
+      currentWorkout: { id: 'w1' }
+    })
+
+    expect(result.ok).toBe(ok)
+  })
+})
+
+describe('skipped workouts', () => {
+  it('are not open for a recommendation', () => {
+    expect(OPEN_PLANNED_WORKOUT_WHERE.completionStatus).toEqual({ not: 'SKIPPED' })
+  })
+
+  it('refuse an accepted recommendation', () => {
+    const result = validateRecommendationAcceptanceTarget({
+      recommendationDate: new Date('2026-04-08T00:00:00.000Z'),
+      currentWorkout: { id: 'w1', completed: false, completionStatus: 'SKIPPED' },
+      targetSnapshot: { id: 'w1' } as any,
+      activeWorkoutCountForDate: 0
+    })
+
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('skipped') })
   })
 })

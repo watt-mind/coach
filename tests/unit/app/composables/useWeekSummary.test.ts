@@ -13,4 +13,11 @@ describe('getWeekSummary', () => {
 
     expect(getWeekSummary([{ activities }]).tss).toBe(140)
   })
+
+  it('leaves skipped workouts out of the planned load', () => {
+    const planned = (status: string) => ({ source: 'planned', status, plannedTss: 50 })
+    const activities = [planned('planned'), planned('missed'), planned('skipped')] as any
+
+    expect(getWeekSummary([{ activities }]).plannedTss).toBe(100)
+  })
 })

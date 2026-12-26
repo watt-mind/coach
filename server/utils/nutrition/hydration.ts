@@ -32,6 +32,27 @@ export function getIntraWorkoutFluidTargetByNowMl(
   return Math.round(elapsed * INTRA_WORKOUT_TARGET_ML_PER_HOUR)
 }
 
+/**
+ * The fluid debt right now, out of a simulated wave that also covers the rest of the day.
+ *
+ * The simulation clears the debt at its first step after a reset, so a reset since the last step
+ * is applied here.
+ */
+export function getCurrentHydrationDebtMl(
+  points: Array<{ timestamp: number; fluidDeficit: number }>,
+  now: Date,
+  hydrationResetAt?: Date | string | null
+): number {
+  const nowMs = now.getTime()
+  const current = [...points].reverse().find((point) => point.timestamp <= nowMs)
+  if (!current) return 0
+
+  const resetMs = hydrationResetAt ? new Date(hydrationResetAt).getTime() : NaN
+  if (resetMs > current.timestamp && resetMs <= nowMs) return 0
+
+  return Math.max(0, current.fluidDeficit)
+}
+
 export type HydrationRingStatus = 'green' | 'yellow' | 'red'
 
 export function getHydrationRingStatus(hydrationDebtMl: number): HydrationRingStatus {
@@ -118,6 +139,30 @@ function inferContainerMl(container: string): number {
   if (normalized.includes('glass')) return 250
   if (normalized.includes('cup')) return 240
   return 0
+}
+
+/**
+ * A serving for a logged drink that came without a volume. Only for items already known to be
+ * drinks: "1 cup" is also how rice is measured.
+ */
+export function estimateDrinkMl(item: {
+  amount?: unknown
+  unit?: unknown
+  quantity?: unknown
+}): number {
+  const text = item.unit ? `${item.amount ?? ''} ${item.unit}` : String(item.quantity ?? '')
+  const [, count = '', unit = ''] = text
+    .trim()
+    .toLowerCase()
+    .match(/^([\d.,]*)\s*(.*)$/)!
+  const metric = /^(dl|cl)\b/.exec(unit)
+  if (metric && count) {
+    return Math.round(Number(count.replace(',', '.')) * (metric[1] === 'dl' ? 100 : 10)) || 250
+  }
+  // The amount of any other unit, such as grams of powder, is no number of servings.
+  const containerMl = inferContainerMl(unit)
+  if (unit && !containerMl) return 250
+  return (containerMl || 250) * parseCount(count || String(item.amount ?? ''))
 }
 
 const EXPLICIT_VOLUME_PATTERN =

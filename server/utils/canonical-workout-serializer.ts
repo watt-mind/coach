@@ -11,6 +11,7 @@ import {
 } from '../../shared/workout-support-matrix'
 import { WorkoutConverter } from './workout-converter'
 import { buildGarminTrainingPayload } from './garmin-push'
+import { formatStrengthWorkoutText } from './strength-exercise-library'
 import {
   resolveWorkoutExportContext,
   type PlannedWorkoutExportSource
@@ -157,9 +158,15 @@ export function serializeCanonicalForProvider(
 
   switch (options.destination) {
     case 'intervals':
+      if (canonical.exercises?.length) {
+        return [options.description?.trim(), formatStrengthWorkoutText(canonical)]
+          .filter(Boolean)
+          .join('\n\n')
+      }
       return WorkoutConverter.toIntervalsICU({
         ...workout,
-        type: options.type || undefined
+        type: options.type || undefined,
+        keepPrimaryTarget: canonical.source === 'MANUAL_EDIT'
       })
     case 'garmin':
       return buildGarminTrainingPayload(
@@ -175,7 +182,19 @@ export function serializeCanonicalForProvider(
         {
           ftp: exportContext.ftp ?? undefined,
           lthr: Number(exportContext.sportSettings?.lthr) || undefined,
-          maxHr: Number(exportContext.sportSettings?.maxHr) || undefined
+          maxHr: Number(exportContext.sportSettings?.maxHr) || undefined,
+          hrZones:
+            (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
+              ? (generationSettingsSnapshot as any).zones.heartRate
+              : exportContext.sportSettings?.hrZones || undefined,
+          powerZones:
+            (generationSettingsSnapshot as any)?.zones?.power?.length > 0
+              ? (generationSettingsSnapshot as any).zones.power
+              : exportContext.sportSettings?.powerZones || undefined,
+          paceZones:
+            (generationSettingsSnapshot as any)?.zones?.pace?.length > 0
+              ? (generationSettingsSnapshot as any).zones.pace
+              : exportContext.sportSettings?.paceZones || undefined
         },
         { sourceId: options.sourceId }
       )
@@ -244,6 +263,7 @@ export function serializeCanonicalDownload(options: {
     destination: options.format,
     title: options.title,
     description: options.description,
+    type: options.workout?.type,
     ftp: options.ftp,
     structure: options.structure,
     zoneProfileSnapshot: options.zoneProfileSnapshot,

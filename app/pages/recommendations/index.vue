@@ -16,7 +16,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :loading="clearing"
               @click="
                 () => {
@@ -32,7 +31,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold"
               :loading="refreshingAdvice"
               @click="
                 () => {
@@ -51,7 +49,7 @@
     <template #body>
       <div class="space-y-8">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title_short') }}
           </h1>
@@ -60,15 +58,10 @@
 
         <!-- Pinned / Focus Section -->
         <section v-if="hasRecommendations">
-          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-ph-paperclip-bold" class="w-5 h-5 text-primary" />
-            <h2 class="text-lg font-semibold text-highlighted">
-              {{ t('page_focus_area') }}
-            </h2>
-          </div>
+          <h2 class="mb-4 text-lg font-semibold text-highlighted">{{ t('page_focus_area') }}</h2>
           <div
             v-if="sortedPinnedRecs && sortedPinnedRecs.length > 0"
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3 md:gap-4"
+            class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4"
           >
             <RecommendationCard
               v-for="rec in sortedPinnedRecs"
@@ -78,37 +71,43 @@
               @update-status="updateStatus"
             />
           </div>
-          <p v-else class="px-1 text-sm text-muted sm:px-0">
+          <p v-else class="text-sm text-muted">
             {{ t('page_pin_hint') }}
           </p>
         </section>
 
-        <!-- Filter Toolbar -->
-        <div
-          v-if="hasRecommendations"
-          class="flex items-center justify-between pb-4 border-b border-default px-1 sm:px-0"
-        >
-          <div class="flex items-center gap-2">
+        <!-- Current Advices Section -->
+        <section>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
             <USelectMenu
+              v-if="hasRecommendations"
               v-model="selectedCategory"
               :items="categories"
               :placeholder="t('page_all_categories')"
               :aria-label="t('page_all_categories')"
+              :ui="{ placeholder: 'text-default' }"
               class="w-48"
               clear
             />
           </div>
-        </div>
-
-        <!-- Current Advices Section -->
-        <section>
-          <div class="flex items-center gap-2 mb-4 px-1 sm:px-0">
-            <UIcon name="i-ph-sparkle-bold" class="w-5 h-5 text-primary" />
-            <h2 class="text-lg font-semibold text-highlighted">{{ t('page_current') }}</h2>
-          </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
               <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
+            </div>
+            <div
+              v-else-if="activeError"
+              class="col-span-full rounded-xl border border-default bg-default p-6 text-center space-y-3"
+            >
+              <p class="text-base font-semibold text-highlighted">
+                {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+              </p>
+              <p class="text-sm text-muted">
+                {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+              </p>
+              <UButton color="neutral" variant="outline" size="sm" @click="() => refreshAll()">
+                {{ $t({ key: 'retry', ns: 'common' }) }}
+              </UButton>
             </div>
             <template v-else>
               <UiEmptyState
@@ -132,7 +131,7 @@
         <section v-if="sortedHistoryRecs?.length > 0 || historyPending">
           <div
             data-mouse-shortcut
-            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none px-1 sm:px-0"
+            class="flex items-center justify-between gap-2 mb-4 pt-4 border-t border-default cursor-pointer select-none"
             @click="
               () => {
                 isHistoryOpen = !isHistoryOpen
@@ -140,7 +139,6 @@
             "
           >
             <div class="flex items-center gap-2">
-              <UIcon name="i-ph-clock-bold" class="w-5 h-5 text-primary" />
               <h2 class="text-lg font-semibold text-highlighted">
                 <button type="button" class="text-left" :aria-expanded="isHistoryOpen">
                   {{ t('page_history') }}
@@ -280,10 +278,30 @@
     })
   })
 
-  // Fetch Categories
-  const { data: categories, refresh: refreshCategories } = await useFetch(
-    '/api/recommendations/categories'
-  )
+  // Fetch categories, pinned, active, and history recommendations in parallel
+  const [
+    { data: categories, refresh: refreshCategories },
+    { data: pinnedRecs, refresh: refreshPinned },
+    { data: activeRecs, pending: activePending, error: activeError, refresh: refreshActive },
+    { data: historyRecs, pending: historyPending, refresh: refreshHistory }
+  ] = await Promise.all([
+    useFetch('/api/recommendations/categories'),
+    useFetch('/api/recommendations', {
+      query: { isPinned: true, status: 'ACTIVE' },
+      key: 'pinned-recs'
+    }),
+    useFetch('/api/recommendations', {
+      query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
+      key: 'active-recs',
+      watch: [selectedCategory]
+    }),
+    useFetch('/api/recommendations', {
+      query: { status: 'CLOSED', category: selectedCategory },
+      lazy: true,
+      key: 'history-recs',
+      watch: [selectedCategory]
+    })
+  ])
 
   // Actions
   async function confirmClearAll() {
@@ -357,36 +375,6 @@
     }
   }
 
-  // Fetch Pinned (Always visible at top)
-  // Only active pinned ones are shown here.
-  const { data: pinnedRecs, refresh: refreshPinned } = await useFetch('/api/recommendations', {
-    query: { isPinned: true, status: 'ACTIVE' },
-    key: 'pinned-recs'
-  })
-
-  // Fetch Active (Unpinned)
-  const {
-    data: activeRecs,
-    pending: activePending,
-    refresh: refreshActive
-  } = await useFetch('/api/recommendations', {
-    query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
-    key: 'active-recs',
-    watch: [selectedCategory]
-  })
-
-  // Fetch History (Completed/Dismissed)
-  const {
-    data: allHistory,
-    pending: historyPending,
-    refresh: refreshHistory
-  } = await useFetch('/api/recommendations', {
-    query: { status: 'ALL', category: selectedCategory },
-    lazy: true,
-    key: 'history-recs',
-    watch: [selectedCategory]
-  })
-
   // Sorting Logic
   const priorityWeight = (priority: string) => {
     switch (priority?.toLowerCase()) {
@@ -426,10 +414,7 @@
     )
   )
 
-  const sortedHistoryRecs = computed(() => {
-    const history = allHistory.value?.filter((r: any) => r.status !== 'ACTIVE') || []
-    return sortRecommendations(history)
-  })
+  const sortedHistoryRecs = computed(() => sortRecommendations(historyRecs.value))
 
   async function refreshAll() {
     await Promise.all([refreshPinned(), refreshActive(), refreshHistory(), refreshCategories()])
@@ -458,7 +443,10 @@
     try {
       await $fetch<any, string & {}>(`/api/recommendations/${rec.id}`, {
         method: 'PATCH',
-        body: { status }
+        body: {
+          status,
+          ...(status === 'COMPLETED' ? { generatedAt: rec.generatedAt } : {})
+        }
       })
 
       let action = t.value('page_toast_updated')
@@ -468,8 +456,13 @@
 
       toast.add({ title: action, color: 'success' })
       await refreshAll()
-    } catch (e) {
-      toast.add({ title: t.value('page_toast_status_error'), color: 'error' })
+    } catch (e: any) {
+      toast.add({
+        title: t.value('page_toast_status_error'),
+        description: serverError(e),
+        color: 'error'
+      })
+      if ((e?.statusCode ?? e?.status) === 409) await refreshAll()
     }
   }
 </script>

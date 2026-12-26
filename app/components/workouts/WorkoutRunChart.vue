@@ -1,7 +1,7 @@
 <template>
   <div class="workout-chart-container">
     <div
-      v-if="!workoutData || !workoutData.steps || workoutData.steps.length === 0"
+      v-if="!workoutData || (activeStepsTab !== 'edit' && !workoutData.steps?.length)"
       class="text-center py-8 text-muted text-sm"
     >
       {{ t('chart_no_data') }}
@@ -31,7 +31,9 @@
           <div
             class="flex flex-col justify-between text-xs text-muted w-8 sm:w-12 pr-1 sm:pr-2 text-right h-[140px] sm:h-[200px]"
           >
-            <span v-for="(label, i) in yAxisLabels" :key="i">{{ label }}%</span>
+            <span v-for="(label, i) in yAxisLabels" :key="i"
+              >{{ label }}{{ isAbsoluteScale ? '' : '%' }}</span
+            >
           </div>
 
           <!-- Chart area -->
@@ -97,7 +99,7 @@
 
                     <!-- Drag Handle (Top Edge) -->
                     <div
-                      v-if="allowEdit"
+                      v-if="canDrag(step)"
                       class="absolute left-0 w-full h-4 -translate-y-1/2 cursor-ns-resize z-30 flex items-center justify-center group/handle"
                       :style="{ bottom: getHandleBottom(step) }"
                       @mousedown.stop="handleHandleMouseDown($event, step)"
@@ -206,7 +208,7 @@
                     v-if="showCadenceColumn && step.cadence"
                     class="px-1.5 py-0.5 rounded bg-elevated text-info"
                   >
-                    {{ step.cadence }} SPM
+                    {{ formatStepCadence(step.cadence) }}
                   </span>
                   <div
                     v-if="showHrColumn && hasMetricTarget(step.heartRate) && getStepBpmLabel(step)"
@@ -280,7 +282,7 @@
                   v-if="showCadenceColumn"
                   class="text-sm text-info font-semibold text-center whitespace-nowrap"
                 >
-                  <span v-if="step.cadence">{{ step.cadence }} SPM</span>
+                  <span v-if="step.cadence">{{ formatStepCadence(step.cadence) }}</span>
                   <span v-else class="text-dimmed">-</span>
                 </div>
               </div>
@@ -291,10 +293,12 @@
         <!-- Editor Tab -->
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
-            :steps="getStructuredWorkoutPayload(workout)?.steps || []"
+            :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             :preference="chartPreference"
+            :workout-type="workout?.type"
+            :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
             @cancel="activeStepsTab = 'view'"
@@ -343,8 +347,13 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { getStepRepeats } from '~/utils/workout-analytics'
+  import { secondsFromDistance } from '#shared/planned-step-distance'
+  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
+  import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
+  import { formatCadenceWithUnit, toCanonicalCadence } from '#shared/cadence'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
     getStructuredWorkoutPayload,
@@ -365,6 +374,7 @@
       preference?: 'hr' | 'power' | 'pace'
       sportSettings?: any
       allowEdit?: boolean
+      saving?: boolean
       stepsTab?: 'view' | 'edit'
     }>(),
     {
@@ -390,6 +400,10 @@
   const dragStartStep = ref<any>(null)
   const dragStartY = ref(0)
   const dragStartIntensity = ref(0)
+  /** From the share of the threshold the chart draws to the unit the step is written in. */
+  const dragFactor = ref(1)
+  // The scale stands still during a drag, or the bar would move away from the pointer.
+  const dragScale = ref(1)
   const DEBUG_PREFIX = '[WorkoutRunChart]'
 
   function debugLog(event: string, payload?: Record<string, any>) {
@@ -479,27 +493,46 @@
     }
   }
 
-  function getPreferredRenderTarget(step: any) {
+  function getPreferredRenderTarget(step: any): WorkoutTarget | null | undefined {
     if (!step) return null
 
-    const orderedTargets =
+    const orderedMetrics =
       chartPreference.value === 'hr'
-        ? [step.heartRate, step.pace, step.power]
+        ? (['heartRate', 'pace', 'power'] as const)
         : chartPreference.value === 'pace'
-          ? [step.pace, step.heartRate, step.power]
-          : [step.power, step.heartRate, step.pace]
+          ? (['pace', 'heartRate', 'power'] as const)
+          : (['power', 'heartRate', 'pace'] as const)
+    const metric = orderedMetrics.find(
+      (key) => step[key] && (typeof step[key].value === 'number' || step[key].range)
+    )
+    return metric ? toChartTarget(step[metric], metric) : null
+  }
 
-    const target =
-      orderedTargets.find(
-        (target) => target && (typeof target.value === 'number' || target.range)
-      ) || null
+  /** Power as a share of FTP. Watts stay as they are for an athlete without one. */
+  function toPowerShare(target: any): WorkoutTarget | undefined {
+    const power = normalizeTarget(target)
+    if (!power) return undefined
+    const settings = effectiveSportSettings.value
+    const references = {
+      ftp: Number(settings?.ftp || props.userFtp || 0),
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 0
+    }
+    return toThresholdShare(power, 'power', references, settings?.powerZones)
+  }
 
-    // Pace-zone targets are indexes (Z1..Z7), while chart geometry requires
-    // threshold-relative intensity. Keep the raw target for labels, but use
-    // the normalized target for all chart math.
-    return chartPreference.value === 'pace'
-      ? normalizeMetricTarget(target, 'pace') || target
-      : target
+  /** The target as a share of the threshold, which is what the axis and the bars show. */
+  function toChartTarget(
+    target: any,
+    metric: 'power' | 'heartRate' | 'pace'
+  ): WorkoutTarget | undefined {
+    if (metric === 'power') return toPowerShare(target)
+    if (metric === 'heartRate') return { ramp: target.ramp, ...normalizeMetricTarget(target, 'hr') }
+    if (!(Number(effectiveSportSettings.value?.thresholdPace) > 0)) {
+      return normalizeMetricTarget(target, 'pace') || target
+    }
+    return { ramp: target.ramp, ...getRelativePaceTarget(target) }
   }
 
   function getHandleBottom(step: any) {
@@ -512,8 +545,29 @@
     debugLog('bar:mousedown', getSelectedStepDebugSnapshot(step.uid) || { uid: step.uid })
   }
 
+  /** The target a drag changes, with its upper end as a share of the threshold and as written. */
+  function getDragTarget(step: any) {
+    const preferred = getPreferredMetricKey()
+    for (const metric of [preferred, 'heartRate', 'pace', 'power'] as const) {
+      const target = step?.[metric]
+      const written = targetTop(target)
+      if (!(written > 0)) continue
+      const share = targetTop(toChartTarget(normalizeTarget(target), metric))
+      if (share > 0) return { metric, written, share }
+    }
+    return null
+  }
+
+  /** A zone is a whole number and minutes per km run the other way, so neither can be dragged. */
+  function canDrag(step: any) {
+    if (!props.allowEdit) return false
+    const drag = getDragTarget(step)
+    const target = drag && step[drag.metric]
+    return !target || !(isZoneTarget(target) || String(target.units).includes('/km'))
+  }
+
   function handleHandleMouseDown(event: MouseEvent, step: any) {
-    if (!props.allowEdit) return
+    if (!canDrag(step)) return
 
     // Auto-switch to edit mode if not already there
     if (activeStepsTab.value !== 'edit') {
@@ -524,7 +578,10 @@
     selectedStepUid.value = step.uid
     dragStartStep.value = step
     dragStartY.value = event.clientY
-    dragStartIntensity.value = getStepIntensity(step)
+    dragScale.value = chartMaxPower.value
+    const target = getDragTarget(step)
+    dragStartIntensity.value = target ? target.share : getStepIntensity(step)
+    dragFactor.value = target ? target.written / target.share : 1
     debugLog('drag:start', {
       clientY: event.clientY,
       startIntensity: dragStartIntensity.value,
@@ -541,12 +598,9 @@
     const chartEl = (event.currentTarget as HTMLElement).closest('.relative.min-w-0')
     if (!chartEl) return
 
-    const rect = chartEl.getBoundingClientRect()
-    const relativeY = event.clientY - rect.top
-    const height = rect.height
-
-    // Calculate new intensity based on mouse position relative to chart
-    const newIntensity = Math.max(0.1, (1 - relativeY / height) * chartMaxPower.value)
+    const { height } = chartEl.getBoundingClientRect()
+    const change = ((dragStartY.value - event.clientY) / height) * dragScale.value
+    const newIntensity = Math.max(0.1, dragStartIntensity.value + change)
     const beforeSnapshot = getSelectedStepDebugSnapshot(dragStartStep.value.uid)
 
     // Ensure we are working on the current session steps
@@ -562,7 +616,6 @@
       previewSteps.value = [...sourceSteps!]
       debugLog('drag:move', {
         clientY: event.clientY,
-        relativeY,
         chartHeight: height,
         newIntensity,
         beforeSnapshot,
@@ -571,7 +624,6 @@
     } else {
       debugLog('drag:move-missed-step', {
         clientY: event.clientY,
-        relativeY,
         chartHeight: height,
         newIntensity,
         targetUid: dragStartStep.value.uid
@@ -598,25 +650,20 @@
     let found = false
     for (const step of steps) {
       if (step.uid === uid) {
-        // Use chartPreference to ensure we update the correct metric
-        const metric = getPreferredMetricKey()
-        let target = step[metric]
-        const beforeTarget = cloneDebugValue(target)
+        const metric = getDragTarget(step)?.metric ?? getPreferredMetricKey()
+        const beforeTarget = cloneDebugValue(step[metric])
 
-        if (!target) {
-          // If the preferred metric object doesn't exist, create it
+        if (!targetTop(step[metric])) {
           const unit = metric === 'power' ? '%' : metric === 'heartRate' ? 'LTHR' : 'Pace'
           step[metric] = { units: unit }
-          target = step[metric]
         }
 
-        if (target.range) {
-          const diff = newValue - target.range.end
-          target.range.start = Math.max(0, target.range.start + diff)
-          target.range.end = newValue
-        } else {
-          target.value = newValue
-        }
+        const factor = dragFactor.value
+        const top = newValue * factor
+        // Watts, bpm and percentages are whole numbers, also where 1 stands for 100%.
+        const isShare = factor <= 10 && top <= 3
+        const rounded = isShare ? Math.round(top * 100) / 100 : Math.round(top)
+        moveTargetTop(step[metric], metric === 'pace' && factor <= 10 ? top : rounded)
         debugLog('step:updateIntensity', {
           uid,
           metric,
@@ -640,7 +687,11 @@
     return found
   }
 
+  /** The draft the chart and the editor share, from the first edit until editing ends. */
   const previewSteps = ref<any[] | null>(null)
+  watch(activeStepsTab, (tab) => {
+    if (tab !== 'edit') previewSteps.value = null
+  })
 
   const absUnit = computed(() => {
     if (chartPreference.value === 'hr') return 'bpm'
@@ -666,6 +717,13 @@
 
     if (!refValue) return '-'
 
+    const maxHrPercent = chartPreference.value === 'hr' ? getMaxHrPercent(target) : null
+    if (maxHrPercent) {
+      const maxHr = Number(effectiveSportSettings.value?.maxHr || 0)
+      const percent = maxHrPercent.reduce((sum, value) => sum + value, 0) / maxHrPercent.length
+      return maxHr > 0 ? Math.round((percent / 100) * maxHr) : '-'
+    }
+
     const intensity = target.range ? (target.range.start + target.range.end) / 2 : target.value || 0
 
     if (chartPreference.value === 'pace') {
@@ -679,7 +737,7 @@
 
   function getStepIntensity(step: any): number {
     const hr = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
-    const pwr = getTargetValue(step.power)
+    const pwr = getTargetValue(toPowerShare(step.power))
     const pace = getTargetValue(getRelativePaceTarget(step.pace))
 
     if (chartPreference.value === 'hr' && hr !== undefined) return hr
@@ -786,6 +844,10 @@
   const showPaceColumn = computed(() =>
     normalizedSteps.value.some((step: any) => hasMetricTarget(step.pace))
   )
+  /** A run stores one leg or both, depending on where the step came from. */
+  const formatStepCadence = (cadence: unknown) =>
+    formatCadenceWithUnit(toCanonicalCadence(Number(cadence), true), 'Run')
+
   const showCadenceColumn = computed(() =>
     normalizedSteps.value.some((step: any) => Number(step.cadence) > 0)
   )
@@ -830,11 +892,16 @@
     return Math.max(1.2, maxTarget * 1.1)
   })
 
+  // Watts have no share of the threshold when the athlete has no FTP.
+  const isAbsoluteScale = computed(() =>
+    normalizedSteps.value.some((step: any) => getPreferredRenderTarget(step)?.absolute)
+  )
+
   const yAxisLabels = computed(() => {
     const labels = []
     const step = chartMaxPower.value / 5
     for (let i = 5; i >= 0; i--) {
-      labels.push(Math.round(i * step * 100))
+      labels.push(Math.round(i * step * (isAbsoluteScale.value ? 1 : 100)))
     }
     return labels
   })
@@ -856,7 +923,7 @@
     // Use sport specific HR zones if available and preferred
     if (
       chartPreference.value === 'hr' &&
-      effectiveSportSettings.value?.hrZones &&
+      effectiveSportSettings.value?.hrZones?.length &&
       effectiveSportSettings.value.lthr
     ) {
       const lthr = effectiveSportSettings.value.lthr
@@ -870,7 +937,7 @@
       }))
     } else if (
       chartPreference.value === 'pace' &&
-      effectiveSportSettings.value?.paceZones &&
+      effectiveSportSettings.value?.paceZones?.length &&
       effectiveSportSettings.value.thresholdPace
     ) {
       const thresholdPace = effectiveSportSettings.value.thresholdPace
@@ -884,7 +951,7 @@
       }))
     }
 
-    if (!normalizedSteps.value.length) return distribution
+    if (!normalizedSteps.value.length || isAbsoluteScale.value) return distribution
 
     normalizedSteps.value.forEach((step: any) => {
       const intensity = getStepIntensity(step)
@@ -905,14 +972,46 @@
     return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value(chartPreference.value === 'hr' ? 'chart_hr' : 'chart_power')})`
   }
 
-  function getHeartRateReference(): number {
+  /** 0 when unknown: no bpm then follows from a share of the threshold. */
+  function getThresholdHeartRate(): number {
     const lthr = Number(effectiveSportSettings.value?.lthr)
-    if (Number.isFinite(lthr) && lthr > 0) return lthr
+    return Number.isFinite(lthr) && lthr > 0 ? lthr : 0
+  }
+
+  /** What heart rates are drawn against. Without a threshold only good for the chart. */
+  function getHeartRateReference(): number {
+    const lthr = getThresholdHeartRate()
+    if (lthr) return lthr
 
     const maxHr = Number(effectiveSportSettings.value?.maxHr)
     if (Number.isFinite(maxHr) && maxHr > 0) return maxHr
 
     return 200
+  }
+
+  /** Heart rate as a share of the threshold, whatever unit it is written in. */
+  function toHeartRateShare(target: any): WorkoutTarget | undefined {
+    const heartRate = normalizeTarget(target)
+    if (!heartRate) return undefined
+    const references = {
+      ftp: 0,
+      lthr: getHeartRateReference(),
+      maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
+      thresholdPace: 0
+    }
+    return toThresholdShare(
+      heartRate,
+      'heartRate',
+      references,
+      effectiveSportSettings.value?.hrZones
+    )
+  }
+
+  /** The written percentages of a target given as a share of the maximum heart rate. */
+  function getMaxHrPercent(target: any): number[] | null {
+    if (target?.originalUnits !== '% max HR') return null
+    const { originalRange, originalValue } = target
+    return originalRange ? [originalRange.start, originalRange.end] : [originalValue]
   }
 
   function toNormalizedHeartRate(value: number): number {
@@ -1132,20 +1231,7 @@
       }
     }
 
-    if (target.range) {
-      return {
-        range: {
-          start: toNormalizedHeartRate(target.range.start),
-          end: toNormalizedHeartRate(target.range.end)
-        }
-      }
-    }
-
-    if (typeof target.value === 'number') {
-      return { value: toNormalizedHeartRate(target.value) }
-    }
-
-    return target
+    return toHeartRateShare(target)
   }
 
   function flattenWorkoutSteps(steps: any[], depth = 0): any[] {
@@ -1162,22 +1248,28 @@
       const children = Array.isArray(step.steps) ? step.steps : []
       const hasChildren = children.length > 0
 
+      const reps = getStepRepeats(step)
       if (hasChildren) {
-        const repsRaw = Number(step.reps ?? step.repeat ?? step.intervals)
-        const reps = repsRaw > 1 ? repsRaw : 1
         for (let i = 0; i < reps; i++) {
           flattened.push(...flattenWorkoutSteps(children, depth + 1))
         }
         return
       }
 
-      flattened.push({
+      const flat = {
         ...step,
         _depth: depth,
         heartRate: normalizeTarget(step.heartRate) || step.heartRate,
         power: normalizeTarget(step.power) || step.power,
         pace: normalizeTarget(step.pace) || step.pace
-      })
+      }
+      if (!(Number(flat.durationSeconds || flat.duration) > 0) && hasDistance(step)) {
+        flat.durationSeconds = secondsFromDistance(
+          Number(step.distance),
+          getPaceSpeedMps(step.pace)
+        )
+      }
+      for (let i = 0; i < reps; i++) flattened.push(flat)
     })
 
     return flattened
@@ -1269,6 +1361,15 @@
       const normalized = normalizeMetricTarget(target, 'hr')
       if (!normalized) return null
 
+      const maxHrPercent = getMaxHrPercent(normalized)
+      if (maxHrPercent) return `${maxHrPercent.map(Math.round).join('-')}% max HR`
+
+      const { originalUnits, originalRange, originalValue } = normalized as WorkoutTarget
+      if (originalUnits === 'bpm' && !getThresholdHeartRate()) {
+        const bpm = originalRange ? [originalRange.start, originalRange.end] : [originalValue!]
+        return `${bpm.map(Math.round).join('-')} bpm`
+      }
+
       if (normalized.range) {
         return `${Math.round(normalized.range.start * 100)}-${Math.round(normalized.range.end * 100)}% LTHR`
       }
@@ -1279,12 +1380,12 @@
     }
 
     if (metric === 'power') {
-      if (target.range) {
-        return `${Math.round(target.range.start * 100)}-${Math.round(target.range.end * 100)}% FTP`
-      }
-      if (typeof target.value === 'number') {
-        return `${Math.round(target.value * 100)}% FTP`
-      }
+      const power = toPowerShare(target)
+      const scale = power?.absolute ? 1 : 100
+      const label = (value: number) => Math.round(value * scale)
+      const suffix = power?.absolute ? ' W' : '% FTP'
+      if (power?.range) return `${label(power.range.start)}-${label(power.range.end)}${suffix}`
+      if (typeof power?.value === 'number') return `${label(power.value)}${suffix}`
       return null
     }
 
@@ -1294,13 +1395,13 @@
     const normalizedPace = normalizeMetricTarget(target as any, 'pace')
     if (!normalizedPace) return null
     if (String(normalizedPace?.units || '').toLowerCase() === 'm/s' && normalizedPace?.range) {
-      return `${normalizedPace.range.start.toFixed(2)}-${normalizedPace.range.end.toFixed(2)} m/s`
+      return `${formatNumber(normalizedPace.range.start, 2)}-${formatNumber(normalizedPace.range.end, 2)} m/s`
     }
     if (
       String(normalizedPace?.units || '').toLowerCase() === 'm/s' &&
       typeof normalizedPace?.value === 'number'
     ) {
-      return `${normalizedPace.value.toFixed(2)} m/s`
+      return `${formatNumber(normalizedPace.value, 2)} m/s`
     }
 
     if (normalizedPace.range) {
@@ -1327,10 +1428,16 @@
     return null
   }
 
+  /** The speed a pace target asks for, or null for a step without one. */
+  function getPaceSpeedMps(pace: any): number | null {
+    const target = normalizePaceTarget(normalizeTarget(pace?.rangeMps) || normalizeTarget(pace))
+    const value = getTargetValue(target)
+    if (value === undefined) return null
+    return paceValueToMps(value, pace?.rangeMps ? 'm/s' : target?.units)
+  }
+
   function estimateStepSpeedMps(step: any): number {
     const thresholdPace = Number(effectiveSportSettings.value?.thresholdPace || 0)
-    const lthr = Number(effectiveSportSettings.value?.lthr || 0)
-    const ftp = Number(effectiveSportSettings.value?.ftp || 0)
 
     const paceMid = getTargetValue(normalizeMetricTarget(step.pace, 'pace'))
     if (paceMid !== undefined) {
@@ -1343,23 +1450,13 @@
 
     const hrMid = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
     if (hrMid !== undefined && thresholdPace > 0) {
-      let factor = hrMid
-      const hrUnits = String(step.heartRate?.units || '')
-        .trim()
-        .toLowerCase()
-      if (hrUnits === 'bpm' && lthr > 0) factor = hrMid / lthr
-      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.3, factor)) * thresholdPace))
+      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.3, hrMid)) * thresholdPace))
     }
 
-    const powerMid = getTargetValue(step.power)
-    if (powerMid !== undefined && thresholdPace > 0) {
-      const units = String(step.power?.units || '')
-        .trim()
-        .toLowerCase()
-      let factor = powerMid
-      if ((units === 'w' || units === 'watts') && ftp > 0) factor = powerMid / ftp
-      else if (powerMid > 3) factor = powerMid / 100
-      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.4, factor)) * thresholdPace))
+    const power = toPowerShare(step.power)
+    const powerMid = getTargetValue(power)
+    if (powerMid !== undefined && !power?.absolute && thresholdPace > 0) {
+      return Math.max(1.4, Math.min(7.5, Math.max(0.5, Math.min(1.4, powerMid)) * thresholdPace))
     }
 
     return step.type === 'Rest' ? 2.2 : 2.7
@@ -1396,10 +1493,10 @@
     if (meters >= 1000) {
       const distanceUnits = userStore.profile?.distanceUnits
       if (usesImperialDistance(distanceUnits)) {
-        return `${Number(convertDistance(meters, distanceUnits).toFixed(2))} mi`
+        return `${formatNumber(convertDistance(meters, distanceUnits), 2, { trimZeros: true })} mi`
       }
-      if (meters % 1000 === 0) return `${meters / 1000} km`
-      return `${(meters / 1000).toFixed(1)} km`
+      if (meters % 1000 === 0) return `${formatNumber(meters / 1000)} km`
+      return `${formatNumber(meters / 1000, 1)} km`
     }
     return `${Math.round(meters)} m`
   }
@@ -1416,6 +1513,14 @@
     const normalized = normalizeMetricTarget(step.heartRate, 'hr')
     const value = getTargetValue(normalized)
     if (value === undefined) return '-'
+    const { approximate, originalUnits } = normalized as WorkoutTarget
+    // Without the heart rates to place it in a zone, the target is shown as written.
+    if (
+      approximate ||
+      (!getThresholdHeartRate() && (originalUnits || isZoneTarget(step.heartRate)))
+    ) {
+      return formatTargetLabel(step.heartRate, 'hr') || '-'
+    }
     return `${getZoneName(value)} ${t.value('chart_hr')}`
   }
 
@@ -1425,7 +1530,7 @@
   }
 
   function getInferredIntensity(step: any): number {
-    const power = getTargetValue(step.power)
+    const power = getTargetValue(toPowerShare(step.power))
     if (power !== undefined) return power
 
     const hr = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
@@ -1439,6 +1544,7 @@
   }
 
   function getStepColor(intensity: number): string {
+    if (isAbsoluteScale.value) return chartColors.gray
     const zone =
       zoneDistribution.value.find((z) => intensity <= z.max) ||
       zoneDistribution.value[zoneDistribution.value.length - 1]
@@ -1476,6 +1582,19 @@
   function getStepBpmLabel(step: any): string | null {
     const normalized = normalizeMetricTarget(step.heartRate, 'hr')
     if (!normalized) return null
+
+    const maxHrPercent = getMaxHrPercent(normalized)
+    if (maxHrPercent) {
+      const maxHr = Number(effectiveSportSettings.value?.maxHr || 0)
+      if (!(maxHr > 0)) return null
+      return `${maxHrPercent.map((percent) => Math.round((percent / 100) * maxHr)).join('-')} bpm`
+    }
+
+    // Zone limits and written bpm are heart rates already; a share needs the threshold.
+    const { approximate, originalUnits } = normalized as WorkoutTarget
+    const isZone = isZoneTarget(step.heartRate)
+    if (approximate) return null
+    if (!getThresholdHeartRate() && !isZone) return null
 
     const reference = getHeartRateReference()
     if (normalized.range) {

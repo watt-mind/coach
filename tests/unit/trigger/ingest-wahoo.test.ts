@@ -103,7 +103,7 @@ vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), update: vi.fn() },
-    workout: { findFirst: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     fitFile: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
   }
 }))
@@ -141,6 +141,7 @@ describe('Wahoo FIT ownership', () => {
       ingestWorkouts: true
     } as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
     vi.mocked(fetchWahooWorkouts).mockResolvedValue({ workouts: [workout], total: 1 })
     // Model query filtering and persisted writes so a global hash lookup really
     // selects A's row and reproduces the ownership transfer.
@@ -221,10 +222,40 @@ describe('Wahoo FIT ownership', () => {
     expect(prisma.fitFile.create).not.toHaveBeenCalled()
     expect(prisma.fitFile.update).toHaveBeenCalledWith({
       where: { id: 'file-b' },
-      data: { userId: 'user-b', filename: 'wahoo_42.fit', fileData: bytes }
+      data: {
+        userId: 'user-b',
+        filename: 'wahoo_42.fit',
+        fileData: bytes,
+        createdAt: expect.any(Date)
+      }
     })
     expect(dispatchTask).toHaveBeenCalledTimes(2)
     expectDispatch()
+  })
+
+  it.each([
+    ['imports a ride after an equally long walk', 'Walk', 1],
+    ['skips a copy of the same sport', 'VirtualRide', 0]
+  ])('%s', async (_name, type, dispatched) => {
+    const activity = { date: new Date(workout.starts), durationSec: 240, type: 'Ride' }
+    vi.mocked(normalizeWahooWorkout).mockReturnValue(activity as any)
+    const date = new Date(activity.date.getTime() - 240_000)
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'i', type, durationSec: 240, date }
+    ] as any)
+    await (ingestWahooTask as any).run(payload)
+    expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
+  })
+
+  it('drops nulls and an unknown sport from a summary update', async () => {
+    vi.mocked(fetch).mockResolvedValue({ ok: false, statusText: 'Unavailable' } as Response)
+    const summary = { externalId: '42', type: 'Other', tss: null }
+    vi.mocked(normalizeWahooWorkout).mockReturnValue(summary as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'w' } } as any)
+
+    await (ingestWahooTask as any).run(payload)
+
+    expect(vi.mocked(workoutRepository.upsert).mock.calls[0]![4]).toEqual({ externalId: '42' })
   })
 
   it('falls back to summary ingestion when the FIT download fails', async () => {

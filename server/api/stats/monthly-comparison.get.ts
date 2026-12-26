@@ -1,3 +1,4 @@
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import {
@@ -10,6 +11,7 @@ import {
 } from '../../utils/date'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { prisma } from '../../utils/db'
+import { PLANNED_LOAD_WHERE } from '../../utils/planned-sessions'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:read'])
@@ -49,7 +51,7 @@ export default defineEventHandler(async (event) => {
       where: sport ? { type: sport } : undefined,
       select: {
         date: true,
-        tss: true,
+        ...WORKOUT_LOAD_SELECT,
         durationSec: true,
         distanceMeters: true,
         elevationGain: true
@@ -62,7 +64,7 @@ export default defineEventHandler(async (event) => {
       where: sport ? { type: sport } : undefined,
       select: {
         date: true,
-        tss: true,
+        ...WORKOUT_LOAD_SELECT,
         durationSec: true,
         distanceMeters: true,
         elevationGain: true
@@ -75,7 +77,9 @@ export default defineEventHandler(async (event) => {
           gte: startOfCurrentMonth,
           lte: endOfCurrentMonth
         },
-        type: sport ? sport : undefined
+        type: sport ? sport : undefined,
+        // Races count: once ridden they are in the completed totals too.
+        ...PLANNED_LOAD_WHERE
       },
       select: {
         date: true,
@@ -102,7 +106,7 @@ export default defineEventHandler(async (event) => {
         isPlanned ? formatDateUTC(w.date, 'd') : formatUserDate(w.date, timezone, 'd')
       )
       if (daily[localDay]) {
-        daily[localDay].tss += w.tss || 0
+        daily[localDay].tss += getStressScore(w)
         daily[localDay].duration += (w.durationSec || 0) / 3600
         daily[localDay].distance += (w.distanceMeters || 0) / 1000
         if (!isPlanned) {

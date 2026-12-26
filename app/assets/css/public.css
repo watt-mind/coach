@@ -1,16 +1,10 @@
 /*
  * Look of the signed-out pages: dark green top and footer, tinted page, white sections.
- * The colours are the theme tokens of main.css; `.brand-surface` there makes the dark green.
+ * The colours are the tokens of shared/colors/tokens.json; `.brand-surface` makes the dark green.
  */
 .public-site {
   --public-gutter: clamp(20px, 5vw, 72px);
-  --public-deeper: #042416;
-}
-
-.public-site .brand-surface {
-  --ui-bg: #06301d;
-  --ui-border: #1c553a;
-  --ui-text-muted: #b9d3c5;
+  --public-deeper: #163529;
 }
 
 /* On the green band the main button stays bright; the app's dark mode would sink it into the green. */
@@ -103,24 +97,28 @@
   padding-block: clamp(48px, 6vw, 96px);
 }
 
-/* Colours of the training zones in the example sessions, bright enough for the dark green. */
+/* Bars of the example sessions, from easy to all out, and a value outside the usual range. */
+.public-site,
+.public-site .brand-surface {
+  --effort-easy: var(--color-data-green);
+  --effort-tempo: var(--color-data-amber);
+  --effort-threshold: var(--color-data-orange);
+  --effort-max: var(--color-data-red);
+}
+
 .public-site {
-  --zone-2: #0fae66;
-  --zone-3: #f2a20c;
-  --zone-4: #f0641e;
-  --zone-5: #f2483a;
-  --signal-bad: #c22d20;
+  --signal-bad: var(--ui-error);
 }
 
 .dark .public-site,
 .public-site .brand-surface {
-  --signal-bad: #ffb3a8;
+  --signal-bad: #f0b4b0;
 }
 
 .public-site {
-  --usual-range: #cfe6d8;
+  --usual-range: #d3e5da;
 }
 
 .dark .public-site {
-  --usual-range: #14603a;
+  --usual-range: #2f5a47;
 }

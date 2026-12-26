@@ -9,6 +9,8 @@
       /** English name of the metric, for its explanation and its history. */
       metricKey?: string
       value: string
+      /** The value as a number, in the unit it is stored in, to compare it with its history. */
+      numericValue?: number
       source?: string
     }[]
   }>()
@@ -29,13 +31,14 @@
           ? tt(metricTooltipKeys[metric.metricKey ?? metric.label]!)
           : undefined
       "
-      class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted px-2 -mx-2 transition-colors"
+      class="flex justify-between py-2.5 border-b border-default group cursor-pointer hover:bg-muted transition-colors"
       @click="
         () => {
           void emit('open-metric', {
             key: metric.metricKey || metric.label,
             label: metric.label,
-            value: metric.value
+            value: metric.value,
+            numericValue: metric.numericValue
           })
         }
       "
@@ -75,10 +78,6 @@
       </div>
       <div class="flex items-center gap-2">
         <span class="text-sm font-semibold text-highlighted">{{ metric.value }}</span>
-        <UIcon
-          name="i-ph-magnifying-glass-bold"
-          class="w-3.5 h-3.5 text-dimmed opacity-0 group-hover:opacity-100"
-        />
       </div>
     </div>
   </div>

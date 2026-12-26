@@ -22,7 +22,7 @@
   "meta_description": "Detaillierte Analyse deiner sportlichen Leistung, einschließlich FTP-Entwicklung, Trainingsbelastung, Ernährungsqualität und Workout-Ausführung.",
   "nav_customize": "Anpassen",
   "nav_generate_insights": "Erkenntnisse generieren",
-  "no_insights_available": "Keine Erkenntnisse verfügbar. Klicke auf „Erkenntnisse generieren“, um sie zu erstellen.",
+  "no_insights_available": "Es gibt noch keine Analyse.",
   "nutrition_adherence_full": "Zieleinhaltung",
   "nutrition_adherence_title": "Einhaltung",
   "nutrition_header": "Ernährungsqualität",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "Keine Herzfrequenzdaten in diesem Zeitraum. Wechsle zur Leistung oder synchronisiere Workouts mit Herzfrequenzmesser.",
   "bests_meta_title": "Bestleistungen | Coach Watts",
   "bests_meta_description": "Sieh dir deine Allzeitrekorde und Spitzenleistungen an, die Coach Watts erkannt hat.",
-  "bests_page_title": "Persönliche Allzeit-Bestleistungen",
+  "bests_page_title": "Persönliche Bestleistungen",
   "bests_back": "Zurück zu Performance",
-  "bests_trophy_case": "Trophäenschrank",
   "bests_load_failed": "Persönliche Bestleistungen konnten nicht geladen werden.",
   "bests_retry": "Erneut versuchen",
   "power_curve_explain_aria": "Power-Duration-Kurve erklären",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "Hohes Risiko",
   "highlights_low_load": "Geringe Belastung",
   "highlights_caution": "Vorsicht",
-  "bests_summary_full_case": "Gesamter Trophäenschrank",
+  "bests_summary_full_case": "Alle",
   "bests_summary_running": "Laufen",
   "bests_summary_cycling": "Radfahren",
   "bests_summary_swimming": "Schwimmen",
@@ -230,5 +229,6 @@
   "scope_tags": "Tags",
   "generation_failed": "Erstellung fehlgeschlagen",
   "zones_empty": "Für diesen Zeitraum wurden keine Trainingsdaten gefunden.",
-  "highlights_too_little_data": "Zu wenig Daten"
+  "highlights_too_little_data": "Zu wenig Daten",
+  "insights_unavailable_selection": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage, über alle Sportarten und ohne Tag-Filter."
 }

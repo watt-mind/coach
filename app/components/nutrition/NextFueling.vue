@@ -104,7 +104,7 @@
   )
 
   function openIdeas() {
-    emit('ideas', { ...nextWindow.value, targetCarbs: grams.value })
+    emit('ideas', { ...nextWindow.value, date: props.feed.dateKey, targetCarbs: grams.value })
   }
 </script>
 

@@ -121,8 +121,13 @@ export default defineEventHandler(async (event) => {
           if (newSetting.maxHr && newSetting.maxHr !== existing.maxHr) hasChanges = true
 
           // Check zones if needed (deep comparison or length check)
-          if (areZonesDifferent(existing.powerZones, newSetting.powerZones)) hasChanges = true
-          if (areZonesDifferent(existing.hrZones, newSetting.hrZones)) hasChanges = true
+          if (
+            newSetting.powerZones &&
+            areZonesDifferent(existing.powerZones, newSetting.powerZones)
+          )
+            hasChanges = true
+          if (newSetting.hrZones && areZonesDifferent(existing.hrZones, newSetting.hrZones))
+            hasChanges = true
 
           if (hasChanges) {
             sportDiffs.push({ ...newSetting, id: existing.id, source: 'intervals' }) // Include ID to update
@@ -142,10 +147,11 @@ export default defineEventHandler(async (event) => {
       detected
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error autodetecting profile:', error)
     throw createError({
       statusCode: 500,
-      statusMessage: error.message || 'Failed to autodetect profile'
+      statusMessage: 'Failed to autodetect profile'
     })
   }
 })

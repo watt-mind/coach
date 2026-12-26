@@ -29,7 +29,7 @@
       <div class="relative space-y-4 sm:space-y-6">
         <PerformanceSettingsModal v-model:open="isPerformanceSettingsModalOpen" />
 
-        <div class="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-0">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('branding_title') }}
@@ -251,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+  import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { useTranslate } from '@tolgee/vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
   import PerformanceSettingsModal from '~/components/performance/PerformanceSettingsModal.vue'
@@ -535,6 +536,9 @@
   const workoutExplanations = ref<Record<string, any>>({})
   const nutritionExplanations = ref<Record<string, any>>({})
 
+  // The modal is shared: only the score opened last may fill it
+  let latestModalRequest = 0
+
   // Toast for notifications
   const toast = useToast()
 
@@ -548,6 +552,8 @@
     },
     structuredData?: any
   ) => {
+    latestModalRequest++
+    loadingExplanation.value = false
     modalData.value = {
       title: data.title,
       score: data.score ?? null,
@@ -585,10 +591,10 @@
     }
     showModal.value = true
     loadingExplanation.value = true
+    const request = ++latestModalRequest
 
-    if (tags.value.length > 0) {
-      modalData.value.explanation =
-        'Detailed AI insights are currently unavailable for tag-filtered subsets.'
+    if (sport.value !== 'all' || tags.value.length > 0 || !hasExplanationPeriod(period.value)) {
+      modalData.value.explanation = t.value('insights_unavailable_selection')
       loadingExplanation.value = false
       return
     }
@@ -614,6 +620,8 @@
         }
       })
 
+      if (request !== latestModalRequest) return
+
       if (response.cached && response.analysis) {
         // Explanation was found in database
         workoutExplanations.value[cacheKey] = response.analysis
@@ -628,10 +636,11 @@
         modalData.value.explanation = response.message || t.value('no_insights_available')
       }
     } catch (error) {
+      if (request !== latestModalRequest) return
       console.error('Error fetching workout explanation:', error)
       modalData.value.explanation = t.value('failed_to_load_explanation')
     } finally {
-      if (!modalData.value.explanation?.includes('Generating')) {
+      if (request === latestModalRequest && !modalData.value.explanation?.includes('Generating')) {
         loadingExplanation.value = false
       }
     }
@@ -664,6 +673,13 @@
     }
     showModal.value = true
     loadingExplanation.value = true
+    const request = ++latestModalRequest
+
+    if (!hasExplanationPeriod(period.value)) {
+      modalData.value.explanation = t.value('insights_unavailable_selection')
+      loadingExplanation.value = false
+      return
+    }
 
     const metric = getNutritionMetricName(title)
     const cacheKey = `${period.value}-${scope.value}-${metric}`
@@ -686,6 +702,8 @@
         }
       })
 
+      if (request !== latestModalRequest) return
+
       if (response.cached && response.analysis) {
         // Explanation was found in database
         nutritionExplanations.value[cacheKey] = response.analysis
@@ -700,10 +718,11 @@
         modalData.value.explanation = response.message || t.value('no_insights_available')
       }
     } catch (error) {
+      if (request !== latestModalRequest) return
       console.error('Error fetching nutrition explanation:', error)
       modalData.value.explanation = t.value('failed_to_load_explanation')
     } finally {
-      if (!modalData.value.explanation?.includes('Generating')) {
+      if (request === latestModalRequest && !modalData.value.explanation?.includes('Generating')) {
         loadingExplanation.value = false
       }
     }
@@ -758,9 +777,17 @@
       t.value('workout_execution_full')
     ].includes(title)
 
+    const isNutrition = [
+      t.value('nutrition_overall_full'),
+      t.value('nutrition_macro_full'),
+      t.value('nutrition_quality_full'),
+      t.value('nutrition_adherence_full'),
+      t.value('nutrition_hydration_full')
+    ].includes(title)
+
     if (isWorkout) {
       await openWorkoutModal(title, modalData.value.score, modalData.value.color)
-    } else {
+    } else if (isNutrition) {
       await openNutritionModal(title, modalData.value.score, modalData.value.color)
     }
   }
@@ -843,7 +870,7 @@
 
   const scoreSummary = (score?: number | null) =>
     score
-      ? `${t.value('fold_overall_score', { score: Math.round(score * 10) / 10 })} · ${periodLabel.value}`
+      ? `${t.value('fold_overall_score', { score: formatNumber(score, 1, { trimZeros: true }) })} · ${periodLabel.value}`
       : periodLabel.value
 
   function openProfileModal(key: string) {

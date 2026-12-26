@@ -2,7 +2,7 @@ import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { fromZonedTime } from 'date-fns-tz'
 import { pickMealScheduledTime } from './nutrition/meal-pattern'
-import { recalculateNutritionTotals } from './nutrition/totals'
+import { mergeSyncedWaterMl, recalculateNutritionTotals } from './nutrition/totals'
 import { excerptUpstreamBody } from './upstream-error'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
@@ -960,20 +960,50 @@ export function mergeFitbitNutritionWithExisting(
   return {
     ...incomingNutrition,
     ...mergedMeals,
+    ...addOtherItemTotals(incomingNutrition, mergedMeals),
     ...keepHandLoggedWater(incomingNutrition.waterMl, mergedMeals)
   }
 }
 
-// Fitbit's water total must not replace what the athlete logged here. A total they set wins;
-// drinks they added are a floor, since the same drink may also be in Fitbit.
-function keepHandLoggedWater(fitbitWaterMl: number | null, meals: Record<string, any[] | null>) {
-  const items = Object.values(meals).flatMap((meal) => meal || [])
-  const handLogged = items.filter((item) => !isFitbitItem(item) && item?.entryType === 'HYDRATION')
-  if (handLogged.length === 0) return {}
+export function hasStoredFitbitData(nutrition: any): boolean {
+  const raw = nutrition?.rawJson
+  return (
+    raw?.waterLog?.summary?.water > 0 ||
+    raw?.foodLog?.summary?.calories > 0 ||
+    MEAL_KEYS.some((mealKey) => asItemArray(nutrition?.[mealKey]).some(isFitbitItem))
+  )
+}
 
-  const { waterMl } = recalculateNutritionTotals(meals)
-  const setByHand = handLogged.some((item) => item.setsHydrationTotal)
-  return { waterMl: setByHand ? waterMl : Math.max(waterMl, fitbitWaterMl ?? 0) }
+// Fitbit's summary covers only its own foods, so items from elsewhere come on top of it
+function addOtherItemTotals(incoming: any, meals: Record<MealKey, any[] | null>) {
+  const only = (matches: (item: any) => boolean) =>
+    Object.fromEntries(
+      MEAL_KEYS.map((mealKey) => [mealKey, asItemArray(meals[mealKey]).filter(matches)])
+    )
+  const otherItems = only((item) => !isFitbitItem(item))
+  if (Object.values(otherItems).every((items) => items.length === 0)) return {}
+
+  const others = recalculateNutritionTotals(otherItems)
+  const fitbit = recalculateNutritionTotals(only(isFitbitItem))
+  const total = (key: 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sugar') =>
+    (incoming[key] ?? fitbit[key]) + others[key]
+
+  return {
+    calories: Math.round(total('calories')),
+    protein: total('protein'),
+    carbs: total('carbs'),
+    fat: total('fat'),
+    fiber: total('fiber'),
+    sugar: total('sugar')
+  }
+}
+
+// Without a drink added here, Fitbit's water total is taken as it is
+function keepHandLoggedWater(fitbitWaterMl: number | null, meals: Record<string, any[] | null>) {
+  const handLogged = Object.values(meals).some((meal) =>
+    meal?.some((item) => !isFitbitItem(item) && item?.entryType === 'HYDRATION')
+  )
+  return handLogged ? { waterMl: mergeSyncedWaterMl(fitbitWaterMl, meals) } : {}
 }
 
 export function normalizeFitbitNutrition(
@@ -1040,18 +1070,21 @@ export function normalizeFitbitNutrition(
 
   const summary = foodLog?.summary || {}
   const waterMl = waterLog?.summary?.water ?? null
+  const caloriesGoalRaw = foodGoals?.goals?.calories ?? foodLog?.goals?.calories ?? null
+  const roundInt = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null
 
   return {
     userId,
     date: dateObj,
-    calories: summary.calories ?? null,
+    calories: roundInt(summary.calories),
     protein: summary.protein ?? null,
     carbs: summary.carbs ?? null,
     fat: summary.fat ?? null,
     fiber: summary.fiber ?? null,
     sugar: summary.sugar ?? null,
-    waterMl: waterMl ?? null,
-    caloriesGoal: foodGoals?.goals?.calories ?? foodLog?.goals?.calories ?? null,
+    waterMl: roundInt(waterMl),
+    caloriesGoal: roundInt(caloriesGoalRaw),
     proteinGoal: null,
     carbsGoal: null,
     fatGoal: null,

@@ -1,4 +1,5 @@
 import type { WorkoutContractIssue } from './structured-workout-contract'
+import { plannedStepReps } from './planned-step-traversal'
 
 /** Bounds for canonical pace, distance, and duration semantics. */
 export const CANONICAL_SEMANTIC_BOUNDS = {
@@ -46,7 +47,7 @@ export function validateCanonicalSemantics(
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index] as any
       const stepPath = `${path}[${index}]`
-      const reps = Math.max(1, Math.trunc(Number(step?.reps ?? step?.repeat ?? 1)))
+      const reps = plannedStepReps(step || {})
 
       if (Array.isArray(step?.steps) && step.steps.length > 0) {
         visit(step.steps, depth + 1, multiplier * reps, `${stepPath}.steps`)

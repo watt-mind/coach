@@ -42,8 +42,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to trigger task:', error)
     throw createError({
       statusCode: 500,
-      statusMessage: error.message || 'Failed to trigger task',
-      data: error
+      statusMessage: 'Failed to trigger task'
     })
   }
 })

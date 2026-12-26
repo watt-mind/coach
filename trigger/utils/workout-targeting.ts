@@ -9,6 +9,11 @@ import {
   normalizeTargetFormatPolicy,
   type TargetFormatPolicy
 } from '../../server/utils/workout-target-format-policy'
+import {
+  heartRateShareOfThreshold,
+  isMaxHeartRateUnit,
+  withPlausibleHeartRateUnit
+} from '../../shared/heart-rate-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
@@ -263,22 +268,27 @@ function inferIntentFromFactor(
 function targetFactor(
   target: any,
   metric: TargetStepMetric,
-  refs: { ftp: number; lthr: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
 ): number | null {
   const base = toTargetObject(target)
   const value = targetMidpoint(base)
   if (value === null) return null
-  const units = String(base?.units || '').toLowerCase()
+  const units = String(base?.units || '')
+    .trim()
+    .toLowerCase()
 
   if (metric === 'heartRate') {
-    if (units === 'bpm') return refs.lthr > 0 ? value / refs.lthr : null
-    if (value > 2) return value / 100
-    return value
+    if (units.includes('zone')) return null
+    if (units === 'bpm' || (!units && value > 3)) return refs.lthr > 0 ? value / refs.lthr : null
+    const share = value > 2 ? value / 100 : value
+    return heartRateShareOfThreshold(share, units, refs)
   }
 
   if (metric === 'power') {
     if (units.includes('zone')) return null
-    if (units === 'w' || units === 'watts') return refs.ftp > 0 ? value / refs.ftp : null
+    if (units === 'w' || units === 'watts' || (!units && value > 3)) {
+      return refs.ftp > 0 ? value / refs.ftp : null
+    }
     if (value > 3) return value / 100
     return value
   }
@@ -295,9 +305,177 @@ function targetFactor(
   return null
 }
 
+function mpsToPaceUnit(mps: number, units: string, originalValue: number): number | null {
+  if (!Number.isFinite(mps) || mps <= 0) return null
+  const normalized = units.trim().toLowerCase()
+  const isSecondsUnit = normalized.startsWith('s/') || normalized.startsWith('sec')
+
+  if (normalized === 'm/s') return Number(mps.toFixed(3))
+  if (normalized.includes('/100m')) {
+    const secs = 100 / mps
+    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  if (normalized.includes('/500m')) {
+    const secs = 500 / mps
+    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  if (normalized.includes('/mi')) {
+    const secs = 1609.344 / mps
+    return isSecondsUnit || originalValue > 30 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  if (normalized.includes('/km')) {
+    const secs = 1000 / mps
+    return isSecondsUnit || originalValue > 20 ? Math.round(secs) : Number((secs / 60).toFixed(2))
+  }
+  return null
+}
+
+function clampTargetInOwnUnits(
+  target: any,
+  metric: 'heartRate' | 'power' | 'pace',
+  nextFactor: number,
+  step: any,
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
+): any | null {
+  const units = String(target?.units || '').trim()
+  const normalized = units.toLowerCase()
+  if (normalized.includes('zone')) return null
+
+  const rawMid = targetMidpoint(target)
+  if (rawMid === null) return null
+
+  const preserveRange = (
+    clampedMid: number,
+    halfWidth: number,
+    roundFn: (v: number) => number,
+    descending: boolean
+  ) => {
+    const low = Math.max(0, roundFn(clampedMid - halfWidth))
+    const high = Math.max(0, roundFn(clampedMid + halfWidth))
+    return {
+      range: descending ? { start: high, end: low } : { start: low, end: high },
+      ramp: shouldTreatRangeAsRamp(step, target),
+      units: units || undefined
+    }
+  }
+
+  if (metric === 'heartRate') {
+    const isBpm = normalized === 'bpm' || (!normalized && rawMid > 3)
+    if (isBpm) {
+      if (!(refs.lthr > 0)) return null
+      const clampedMid = Math.floor(nextFactor * refs.lthr + 1e-9)
+      if (target?.range) {
+        const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+        return {
+          ...preserveRange(
+            clampedMid,
+            halfWidth,
+            Math.floor,
+            target.range.start > target.range.end
+          ),
+          units: units || 'bpm'
+        }
+      }
+      return { value: clampedMid, units: units || 'bpm' }
+    }
+
+    const isPercent100 = rawMid > 2
+    const targetShare =
+      isMaxHeartRateUnit(units) && refs.lthr > 0 && refs.maxHr && refs.maxHr > 0
+        ? (nextFactor * refs.lthr) / refs.maxHr
+        : nextFactor
+    const clampedValue = isPercent100
+      ? Math.round(targetShare * 100)
+      : Number(targetShare.toFixed(4))
+    if (target?.range) {
+      const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+      const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
+      return {
+        ...preserveRange(clampedValue, halfWidth, roundFn, target.range.start > target.range.end),
+        units: units || 'LTHR'
+      }
+    }
+    return { value: clampedValue, units: units || 'LTHR' }
+  }
+
+  if (metric === 'power') {
+    const isWatts = normalized === 'w' || normalized === 'watts' || (!normalized && rawMid > 3)
+    if (isWatts) {
+      if (!(refs.ftp > 0)) return null
+      const clampedMid = Math.round(nextFactor * refs.ftp)
+      if (target?.range) {
+        const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+        return {
+          ...preserveRange(
+            clampedMid,
+            halfWidth,
+            Math.round,
+            target.range.start > target.range.end
+          ),
+          units: units || 'w'
+        }
+      }
+      return { value: clampedMid, units: units || 'w' }
+    }
+
+    const isPercent100 = rawMid > 3
+    const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
+    if (target?.range) {
+      const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+      const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
+      return {
+        ...preserveRange(clampedValue, halfWidth, roundFn, target.range.start > target.range.end),
+        units: units || '%'
+      }
+    }
+    return { value: clampedValue, units: units || '%' }
+  }
+
+  // metric === 'pace'
+  const isAbsolutePaceUnit = normalized === 'm/s' || normalized.includes('/')
+  if (isAbsolutePaceUnit) {
+    if (!(refs.thresholdPace > 0)) return null
+    const clampedMps = nextFactor * refs.thresholdPace
+    if (target?.range) {
+      const startMps = paceValueToMps(target.range.start, units, refs.thresholdPace)
+      const endMps = paceValueToMps(target.range.end, units, refs.thresholdPace)
+      if (startMps === null || endMps === null) return null
+      const halfFactor = Math.abs(endMps - startMps) / (2 * refs.thresholdPace)
+      const lowMps = Math.max(0.1, nextFactor - halfFactor) * refs.thresholdPace
+      const highMps = (nextFactor + halfFactor) * refs.thresholdPace
+      const startSpeed = startMps <= endMps ? lowMps : highMps
+      const endSpeed = startMps <= endMps ? highMps : lowMps
+      const nextStart = mpsToPaceUnit(startSpeed, units, target.range.start)
+      const nextEnd = mpsToPaceUnit(endSpeed, units, target.range.end)
+      if (nextStart === null || nextEnd === null) return null
+      return {
+        range: { start: nextStart, end: nextEnd },
+        ramp: shouldTreatRangeAsRamp(step, target),
+        units
+      }
+    }
+    const nextValue = mpsToPaceUnit(clampedMps, units, rawMid)
+    if (nextValue === null) return null
+    return { value: nextValue, units }
+  }
+
+  const isPercent100 = rawMid > 20 && rawMid <= 150
+  const clampedValue = isPercent100 ? Math.round(nextFactor * 100) : Number(nextFactor.toFixed(4))
+  if (target?.range) {
+    const halfWidth = Math.max(0, Math.abs(target.range.end - target.range.start) / 2)
+    const roundFn = isPercent100 ? Math.round : (v: number) => Number(v.toFixed(4))
+    return {
+      ...preserveRange(clampedValue, halfWidth, roundFn, target.range.start > target.range.end),
+      units: units || 'Pace'
+    }
+  }
+  return { value: clampedValue, units: units || 'Pace' }
+}
+
 export function applyStepIntentGuard(
   step: any,
-  refs: { ftp: number; lthr: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number },
+  options: { keepTarget?: boolean } = {}
 ) {
   const explicitIntent = normalizeIntent(step?.intent)
   const intent = explicitIntent || defaultIntentForStepType(step?.type)
@@ -328,71 +506,26 @@ export function applyStepIntentGuard(
   if (factor >= band.low && factor <= band.high) return
 
   const shouldClampInferredTarget =
-    !explicitIntent && ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
+    !options.keepTarget &&
+    !explicitIntent &&
+    ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
 
   if (shouldClampInferredTarget) {
-    if (selectedMetric === 'heartRate') {
-      const nextValue = refs.lthr > 0 ? clamp(factor, band.low, band.high) * refs.lthr : null
-      if (nextValue !== null) {
-        if (step.heartRate?.range) {
-          const width = Math.max(0, (step.heartRate.range.end - step.heartRate.range.start) / 2)
-          const clampedMid = Math.floor(nextValue)
-          step.heartRate = {
-            range: {
-              start: Math.max(0, Math.floor(clampedMid - width)),
-              end: Math.max(0, Math.floor(clampedMid + width))
-            },
-            ramp: shouldTreatRangeAsRamp(step, step.heartRate),
-            units: step.heartRate.units || 'bpm'
-          }
-        } else {
-          step.heartRate = {
-            value: Math.floor(nextValue),
-            units: step.heartRate?.units || 'bpm'
-          }
-        }
-      }
-      return
-    }
-
-    if (selectedMetric === 'power') {
-      const nextFactor = clamp(factor, band.low, band.high)
-      if (step.power?.range) {
-        const width = Math.max(0, (step.power.range.end - step.power.range.start) / 2)
-        step.power = {
-          range: {
-            start: Math.max(0, nextFactor - width),
-            end: nextFactor + width
-          },
-          ramp: shouldTreatRangeAsRamp(step, step.power),
-          units: step.power.units || '%'
-        }
-      } else {
-        step.power = { value: nextFactor, units: step.power?.units || '%' }
-      }
-      return
-    }
-
-    if (selectedMetric === 'pace') {
-      const nextFactor = clamp(factor, band.low, band.high)
-      if (step.pace?.range) {
-        const width = Math.max(0, (step.pace.range.end - step.pace.range.start) / 2)
-        step.pace = {
-          range: {
-            start: Math.max(0, nextFactor - width),
-            end: nextFactor + width
-          },
-          ramp: shouldTreatRangeAsRamp(step, step.pace),
-          units: step.pace.units || 'Pace'
-        }
-      } else {
-        step.pace = { value: nextFactor, units: step.pace?.units || 'Pace' }
-      }
+    const nextFactor = clamp(factor, band.low, band.high)
+    if (selectedMetric === 'heartRate' || selectedMetric === 'power' || selectedMetric === 'pace') {
+      const clampedTarget = clampTargetInOwnUnits(
+        step[selectedMetric],
+        selectedMetric,
+        nextFactor,
+        step,
+        refs
+      )
+      if (clampedTarget) step[selectedMetric] = clampedTarget
       return
     }
 
     if (selectedMetric === 'rpe') {
-      step.rpe = Math.min(10, Math.max(1, Math.round(clamp(factor, band.low, band.high) * 10)))
+      step.rpe = Math.min(10, Math.max(1, Math.round(nextFactor * 10)))
       return
     }
   }
@@ -568,15 +701,35 @@ function paceValueToMps(
   const normalizedUnits = String(units || '')
     .trim()
     .toLowerCase()
+  const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
+
+  if (normalizedUnits.includes('/100m')) {
+    const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
+    return secondsPer100m > 0 ? 100 / secondsPer100m : null
+  }
+
+  if (normalizedUnits.includes('/500m')) {
+    const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
+    return secondsPer500m > 0 ? 500 / secondsPer500m : null
+  }
+
+  if (normalizedUnits.includes('/mi')) {
+    const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
+    return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
+  }
 
   if (normalizedUnits.includes('/km')) {
-    const secondsPerKm = value > 20 ? value : value * 60
+    const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
     return secondsPerKm > 0 ? 1000 / secondsPerKm : null
   }
 
   if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
     if (value > 150) return 1000 / value
     if (value > 2 && value <= 20) return 1000 / (value * 60)
+    if (thresholdPace > 0) {
+      return (value > 3 ? value / 100 : value) * thresholdPace
+    }
+    return null
   }
 
   if (normalizedUnits === 'm/s') return value
@@ -585,7 +738,7 @@ function paceValueToMps(
   if (looksLikeAbsolutePaceMps(value, thresholdPace)) return value
 
   if (thresholdPace > 0) {
-    if (value > 3) return value / thresholdPace
+    if (value > 3) return (value / 100) * thresholdPace
     return value * thresholdPace
   }
 
@@ -636,7 +789,7 @@ function normalizeHeartRateTarget(
   targetFormatPolicy: TargetFormatPolicy,
   refs: { lthr: number; maxHr: number; hrZones: any[] }
 ) {
-  const original = toTargetObject(step.heartRate)
+  const original = withPlausibleHeartRateUnit(toTargetObject(step.heartRate), step.type)
   if (!original) return
   const target = { ...original }
   const mode = targetFormatPolicy.heartRate.mode
@@ -657,16 +810,17 @@ function normalizeHeartRateTarget(
 
   // null when the threshold needed for the conversion is unknown: never assume one
   const convert = (value: number, to: 'bpm' | 'lthr' | 'maxHr'): number | null => {
-    const units = String(target.units || '').toLowerCase()
-    const from =
-      units === 'lthr'
+    const units = String(target.units || '')
+      .trim()
+      .toLowerCase()
+    const from = isMaxHeartRateUnit(units)
+      ? 'maxHr'
+      : units === 'lthr' || units.includes('%')
         ? 'lthr'
-        : units === 'hr' || units === 'maxhr'
-          ? 'maxHr'
-          : units === 'bpm' || value > 3
-            ? 'bpm'
-            : 'lthr'
-    const source = units === 'lthr' && value > 2 ? value / 100 : value
+        : units === 'bpm' || value > 3
+          ? 'bpm'
+          : 'lthr'
+    const source = from !== 'bpm' && value > 2 ? value / 100 : value
     if (from === to) return source
     const bpm = from === 'bpm' ? source : refs[from] > 0 ? source * refs[from] : null
     if (bpm === null || to === 'bpm') return bpm
@@ -890,8 +1044,16 @@ function normalizePaceTarget(
 
   // percentPace
   if (thresholdPace > 0) {
+    const normalizedUnits = String(target.units || '')
+      .trim()
+      .toLowerCase()
+    const hasExplicitPaceUnit =
+      normalizedUnits.includes('/') ||
+      normalizedUnits === '%pace' ||
+      normalizedUnits === 'percentpace' ||
+      normalizedUnits === 'm/s'
     const toRelative = (value: number) => {
-      if (looksLikeAbsolutePaceMps(value, thresholdPace, refs.paceZones)) {
+      if (!hasExplicitPaceUnit && looksLikeAbsolutePaceMps(value, thresholdPace, refs.paceZones)) {
         return value / thresholdPace
       }
       const metersPerSecond = paceValueToMps(value, target.units, thresholdPace)
@@ -937,7 +1099,11 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
   }
 }
 
-export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
+export function applyTargetPolicyToStep(
+  step: any,
+  targetPolicy: TargetPolicy,
+  options: { keepPrimaryTarget?: boolean } = {}
+) {
   // A metric missing from the policy (swim) is forbidden, even if the model returned it.
   if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
   if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
@@ -970,13 +1136,26 @@ export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
     if (!orderedMetrics.includes(m)) orderedMetrics.push(m)
   })
 
+  // A target the athlete chose by hand goes before the configured primary.
+  const chosen = step.primaryTarget as TargetStepMetric
+  const keepsChosen =
+    Boolean(options.keepPrimaryTarget) &&
+    candidateMetrics.includes(chosen) &&
+    // Kept without a value too: the save then reports it instead of putting another one back.
+    (hasMetricTarget(step, chosen) || Boolean(step[chosen]?.unresolved))
+
   // 2. Find the first metric that actually has data. In strict mode the configured
   // primary remains authoritative even when generation returned only fallback data.
-  let selectedMetric = targetPolicy.strictPrimary
-    ? policyPrimary
-    : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
+  let selectedMetric = keepsChosen
+    ? chosen
+    : targetPolicy.strictPrimary
+      ? policyPrimary
+      : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
 
-  if (!selectedMetric) {
+  if (keepsChosen && step[chosen]?.unresolved) {
+    // No default value: it would stand for what the athlete typed.
+    selectedMetric = chosen
+  } else if (!selectedMetric) {
     // Fallback if nothing found: use policy primary or first candidate
     selectedMetric = policyPrimary || candidateMetrics[0] || 'heartRate'
     ensureMetricTarget(step, selectedMetric, defaultMetricValue(step?.type))

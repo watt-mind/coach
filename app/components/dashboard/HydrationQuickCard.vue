@@ -272,8 +272,8 @@
     if (targetWaterMl.value <= 0) return 0
     return Math.round((effectiveWaterMl.value / targetWaterMl.value) * 100)
   })
-  const actualLiters = computed(() => `${(effectiveWaterMl.value / 1000).toFixed(1)}L`)
-  const targetLiters = computed(() => `${(targetWaterMl.value / 1000).toFixed(1)}L`)
+  const actualLiters = computed(() => `${formatNumber(effectiveWaterMl.value / 1000, 1)} L`)
+  const targetLiters = computed(() => `${formatNumber(targetWaterMl.value / 1000, 1)} L`)
   const statusLabel = computed(() => {
     if (progressPercent.value >= 100) return t.value('hydration_card_target_reached')
     if (progressPercent.value >= 70) return t.value('hydration_card_nearly_there')
@@ -286,7 +286,7 @@
     }
 
     const remainingMl = Math.max(0, targetWaterMl.value - effectiveWaterMl.value)
-    return t.value('hydration_card_remaining', { ml: Math.round(remainingMl) })
+    return t.value('hydration_card_remaining', { ml: formatNumber(remainingMl) })
   })
   const progressBadgeColor = computed(() => {
     if (progressPercent.value >= 100) return 'success'

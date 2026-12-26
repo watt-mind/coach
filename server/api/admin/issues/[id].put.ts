@@ -49,11 +49,12 @@ export default defineEventHandler(async (event) => {
 
     return report
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('[AdminIssuesUpdate] Error:', error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || 'Internal Server Error',
-      message: error.message || 'An unexpected error occurred while updating the bug report'
+      statusCode: 500,
+      statusMessage: 'Internal Server Error',
+      message: 'An unexpected error occurred while updating the bug report'
     })
   }
 })

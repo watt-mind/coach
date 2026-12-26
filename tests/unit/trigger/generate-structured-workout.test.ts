@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { computeStructuredWorkoutHash } from '../../../server/utils/planned-workout-structure-sync'
 import { hasValidRepeatBlockRecovery } from '../../../server/utils/structured-workout-validation'
 import {
   buildDraftOutputRules,
@@ -7,6 +8,8 @@ import {
 } from '../../../trigger/utils/structure-generation-prompt'
 import { normalizeTargetFormatPolicy } from '../../../server/utils/workout-target-format-policy'
 import { WorkoutConverter } from '../../../server/utils/workout-converter'
+import { writeCanonicalPlannedWorkoutStructure } from '../../../server/utils/canonical-planned-workout-write'
+import { prisma } from '../../../server/utils/db'
 import { runGenerateStructuredWorkout } from '../../../trigger/generate-structured-workout'
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -511,6 +514,56 @@ describe('publishing a generated structure to Intervals.icu', () => {
     user: { ftp: null }
   }
 
+  it('gives back the unit of a run that an edit superseded meanwhile', async () => {
+    mocks.releaseUsage.mockReset()
+    mocks.sync.mockReset()
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async (_prompt, _schema, _model, tracking) => {
+        await tracking.onUsageLogged('usage-1')
+        return ride(active({ power: { value: 0.7, units: '%' } }))
+      })
+    mocks.findPlanned.mockResolvedValue(planned)
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({ stale: true } as any)
+
+    const result = await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+    expect(result).toMatchObject({ success: false, stale: true })
+    expect(mocks.releaseUsage).toHaveBeenCalledOnce()
+    expect(mocks.sync).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the version the athlete saw', { steps: [{ duration: 600 }] }, true],
+    ['a newer version', { steps: [{ duration: 900 }] }, false]
+  ])('ends a conflict by a regeneration chosen for it with %s', async (_name, pending, ends) => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis
+      .mockReset()
+      .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+    mocks.findPlanned.mockResolvedValue({
+      ...planned,
+      syncConflict: true,
+      pendingRemoteStructuredWorkout: pending
+    })
+    vi.mocked(writeCanonicalPlannedWorkoutStructure)
+      .mockClear()
+      .mockResolvedValueOnce({ stale: true } as any)
+
+    await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      resolvedConflictHash: computeStructuredWorkoutHash({ steps: [{ duration: 600 }] })!
+    })
+    const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    expect(extra!.syncConflict).toBe(ends ? false : undefined)
+  })
+
   it.each([
     ['takes the event back when the workout was deleted meanwhile', true],
     ['keeps the event when the workout only changed meanwhile', false]
@@ -537,7 +590,46 @@ describe('publishing a generated structure to Intervals.icu', () => {
     expect(mocks.removeEvents.mock.calls).toEqual(
       isDeleted ? [['user-1', [{ id: 'planned-1', externalId: '777' }]]] : []
     )
+    const saveId = {
+      where: { id: 'planned-1', externalId: 'ai-gen-1' },
+      data: { externalId: '777' }
+    }
+    if (isDeleted) expect(mocks.updatePlanned).not.toHaveBeenCalledWith(saveId)
+    else expect(mocks.updatePlanned).toHaveBeenCalledWith(saveId)
   })
+
+  it.each([
+    ['succeeded', { success: true, synced: true, result: { id: 777 } }, { externalId: '777' }],
+    ['failed', { synced: false, error: 'down' }, { syncStatus: 'PENDING' }]
+  ])(
+    'records a publish that %s on the revision of the structure write, not of the run (CW-1272)',
+    async (_name, syncResult, data) => {
+      mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+      mocks.generateStructuredAnalysis
+        .mockReset()
+        .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+      // Earlier failed runs raised generationRevision past structureRevision.
+      mocks.findPlanned.mockResolvedValue({ ...planned, structureRevision: 1 })
+      mocks.updatePlanned.mockReset().mockResolvedValue({ count: 1 })
+      mocks.sync.mockReset().mockResolvedValue(syncResult)
+
+      await runGenerateStructuredWorkout({
+        plannedWorkoutId: 'planned-1',
+        generationRevision: 3,
+        generatorOverride: 'legacy_json',
+        quotaCheckedAtEnqueue: true
+      })
+
+      expect(mocks.updatePlanned).toHaveBeenCalledWith({
+        where: {
+          id: 'planned-1',
+          structureRevision: 1,
+          ...(syncResult.synced && { syncConflict: false })
+        },
+        data: expect.objectContaining(data)
+      })
+    }
+  )
 })
 
 describe('generate structured workout FTP handling', () => {
@@ -551,6 +643,29 @@ describe('generate structured workout FTP handling', () => {
 
   const returns = (structure: unknown) =>
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
+
+  it('keeps a load that was set by hand on a library template', async () => {
+    const template = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      title: 'Endurance ride',
+      durationSec: 1800,
+      tss: 80,
+      structuredWorkout: { steps: [], isLoadHandSet: true },
+      user: { ftp: null }
+    }
+    vi.mocked(prisma.workoutTemplate.findUnique)
+      .mockResolvedValueOnce(template as any)
+      .mockResolvedValueOnce(template as any)
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(saved().tss).toBe(80)
+    expect(saved().structuredWorkout.isLoadHandSet).toBe(true)
+    expect(saved().workIntensity).toBeCloseTo(0.6, 1)
+  })
 
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {
     returns(ride(active({ power: { value: 0.7, units: '%' } })))

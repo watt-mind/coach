@@ -120,3 +120,32 @@ describe('metabolic-simulation meal time handling', () => {
     expect(result.breakdown.replenishment.targetCarbs).toBe(180)
   })
 })
+
+describe('a water total set by hand', () => {
+  it('counts the drinks it covers once', () => {
+    const drink = (ml: number, extra: object) => ({
+      name: 'Water',
+      fluidMl: ml,
+      logged_at: '2026-02-20T08:00:00Z',
+      ...extra
+    })
+    const fluid = (snacks: object[]) => {
+      const points = calculateEnergyTimeline(
+        { date: '2026-02-20', waterMl: 2000, snacks },
+        [],
+        {},
+        'UTC',
+        undefined,
+        { now: new Date('2026-02-21T12:00:00Z'), startingFluidDeficit: 8000 }
+      )
+      return points[points.length - 1]!.fluidDeficit
+    }
+
+    expect(
+      fluid([
+        drink(500, { coveredByHydrationTotal: true }),
+        drink(2000, { setsHydrationTotal: true })
+      ])
+    ).toBe(fluid([drink(2000, { setsHydrationTotal: true })]))
+  })
+})

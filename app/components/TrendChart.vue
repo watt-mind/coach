@@ -73,27 +73,27 @@
         {
           key: 'overallScore',
           label: t.value('score_overall'),
-          color: theme.colors.value.get('amber', 500)
+          color: chartLineColor('amber')
         },
         {
           key: 'technicalScore',
           label: t.value('score_technical'),
-          color: theme.colors.value.get('blue', 500)
+          color: chartColors.blue
         },
         {
           key: 'effortScore',
           label: t.value('score_effort'),
-          color: theme.colors.value.get('red', 500)
+          color: chartColors.red
         },
         {
           key: 'pacingScore',
           label: t.value('score_pacing'),
-          color: theme.colors.value.get('green', 500)
+          color: chartColors.green
         },
         {
           key: 'executionScore',
           label: t.value('score_execution'),
-          color: theme.colors.value.get('purple', 500)
+          color: chartColors.purple
         }
       ]
     } else {
@@ -101,27 +101,27 @@
         {
           key: 'overallScore',
           label: t.value('score_overall'),
-          color: theme.colors.value.get('amber', 500)
+          color: chartLineColor('amber')
         },
         {
           key: 'macroBalanceScore',
           label: t.value('score_macro_balance'),
-          color: theme.colors.value.get('blue', 500)
+          color: chartColors.blue
         },
         {
           key: 'qualityScore',
           label: t.value('score_quality'),
-          color: theme.colors.value.get('green', 500)
+          color: chartColors.green
         },
         {
           key: 'adherenceScore',
           label: t.value('score_adherence'),
-          color: theme.colors.value.get('purple', 500)
+          color: chartColors.purple
         },
         {
           key: 'hydrationScore',
           label: t.value('score_hydration'),
-          color: theme.colors.value.get('cyan', 500)
+          color: chartColors.cyan
         }
       ]
     }
@@ -153,7 +153,7 @@
     const datasets = metrics.value.map((metric) => ({
       type: (isBar ? 'bar' : 'line') as 'bar' | 'line',
       label: metric.label,
-      // Days without a workout or a meal repeat the last score; the line passes over them.
+      // Days without a workout or a meal hold no score of their own; the line passes over them.
       data: props.data.map((item) => (item.isGhost ? null : item[metric.key] || null)),
       spanGaps: true,
       borderColor: metric.color,
@@ -219,7 +219,7 @@
           size: 12,
           weight: 500
         },
-        formatter: (value: any) => value?.toFixed(1) ?? ''
+        formatter: (value: any) => (value == null ? '' : formatNumber(value, 1))
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -230,7 +230,7 @@
         callbacks: {
           label: (context: any) => {
             if (context.parsed.y == null) return ''
-            return `${context.dataset.label}: ${context.parsed.y.toFixed(1)}/10`
+            return `${context.dataset.label}: ${formatNumber(context.parsed.y, 1)}/10`
           }
         }
       }

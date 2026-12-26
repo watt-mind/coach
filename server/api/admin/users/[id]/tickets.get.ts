@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing User ID' })
   }
 
-  const { items } = await issuesRepository.list({ userId }, 1, 50)
+  const { items } = await issuesRepository.list({ userId }, 1, 50, true)
 
   return items
 })

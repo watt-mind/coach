@@ -3,6 +3,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('chat')
+  const { formatWeight, getUserDateFromLocal, timezone } = useFormat()
 
   interface SummaryStat {
     label: string
@@ -105,26 +106,35 @@
   const { formatToolName } = useToolName()
   const { formatLocalizedDate } = useLocalizedDate()
 
+  /** A time without an offset is the athlete's local time. */
+  const parseInstant = (value: string) => {
+    const local = value.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/)
+    return local ? getUserDateFromLocal(local[1]!, local[2]) : new Date(value)
+  }
+
   const formatDateTime = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return undefined
-    const parsed = new Date(value)
+    const parsed = parseInstant(value)
     if (Number.isNaN(parsed.getTime())) return value
     return formatLocalizedDate(parsed, {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: timezone.value
     })
   }
 
   const formatDateOnly = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return undefined
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-    const parsed = new Date(value)
+    const parsed = parseInstant(value)
     if (Number.isNaN(parsed.getTime())) return value
     return formatLocalizedDate(parsed, {
       month: 'short',
-      day: 'numeric'
+      day: 'numeric',
+      // Calendar dates are stored as UTC midnight
+      timeZone: /T00:00:00(\.0+)?Z$/.test(value) ? 'UTC' : timezone.value
     })
   }
 
@@ -143,7 +153,7 @@
 
   const formatBadgeValue = (label: string, value: unknown) => {
     if (value === undefined || value === null || value === '') return undefined
-    if (typeof value === 'number') return `${label} ${Math.round(value)}`
+    if (typeof value === 'number') return `${label} ${formatNumber(value)}`
     return `${label} ${value}`
   }
 
@@ -310,15 +320,18 @@
       case 'get_nutrition_log':
         values.push(
           { label: t.value('label_days'), value: response.count ?? 0 },
-          { label: t.value('label_calories'), value: Math.round(response.totals?.calories || 0) },
+          { label: t.value('label_calories'), value: formatNumber(response.totals?.calories || 0) },
           {
             label: t.value('label_protein'),
-            value: `${Math.round(response.totals?.protein || 0)} g`
+            value: `${formatNumber(response.totals?.protein || 0)} g`
           },
-          { label: t.value('label_carbs'), value: `${Math.round(response.totals?.carbs || 0)} g` },
+          {
+            label: t.value('label_carbs'),
+            value: `${formatNumber(response.totals?.carbs || 0)} g`
+          },
           {
             label: t.value('label_water'),
-            value: `${Math.round(response.totals?.water_ml || 0)} ml`
+            value: `${formatNumber(response.totals?.water_ml || 0)} ml`
           }
         )
         break
@@ -330,12 +343,12 @@
               ? response.current_meal_items.length
               : 0
           },
-          { label: t.value('label_calories'), value: Math.round(response.totals?.calories || 0) },
+          { label: t.value('label_calories'), value: formatNumber(response.totals?.calories || 0) },
           {
             label: t.value('label_protein'),
-            value: `${Math.round(response.totals?.protein || 0)} g`
+            value: `${formatNumber(response.totals?.protein || 0)} g`
           },
-          { label: t.value('label_carbs'), value: `${Math.round(response.totals?.carbs || 0)} g` }
+          { label: t.value('label_carbs'), value: `${formatNumber(response.totals?.carbs || 0)} g` }
         )
         break
       case 'get_wellness_metrics':
@@ -628,8 +641,18 @@
           title: entry.date || t.value('card_title_nutrition_day'),
           badges: [
             formatBadgeValue('kcal', entry.macros?.calories),
-            formatBadgeValue('P', entry.macros?.protein ? `${entry.macros.protein}g` : undefined),
-            formatBadgeValue('C', entry.macros?.carbs ? `${entry.macros.carbs}g` : undefined),
+            formatBadgeValue(
+              'P',
+              entry.macros?.protein
+                ? `${formatNumber(entry.macros.protein, 2, { trimZeros: true })} g`
+                : undefined
+            ),
+            formatBadgeValue(
+              'C',
+              entry.macros?.carbs
+                ? `${formatNumber(entry.macros.carbs, 2, { trimZeros: true })} g`
+                : undefined
+            ),
             mealCount > 0 ? t.value('card_badge_items', { count: mealCount }) : undefined
           ].filter(Boolean) as string[],
           description: entry.ai_analysis
@@ -644,9 +667,18 @@
         subtitle: formatDateTime(item.logged_at),
         badges: [
           formatBadgeValue('kcal', item.calories),
-          formatBadgeValue('P', item.protein ? `${item.protein}g` : undefined),
-          formatBadgeValue('C', item.carbs ? `${item.carbs}g` : undefined),
-          formatBadgeValue(t.value('label_water'), item.water_ml ? `${item.water_ml}ml` : undefined)
+          formatBadgeValue(
+            'P',
+            item.protein ? `${formatNumber(item.protein, 2, { trimZeros: true })} g` : undefined
+          ),
+          formatBadgeValue(
+            'C',
+            item.carbs ? `${formatNumber(item.carbs, 2, { trimZeros: true })} g` : undefined
+          ),
+          formatBadgeValue(
+            t.value('label_water'),
+            item.water_ml ? `${formatNumber(item.water_ml, 2, { trimZeros: true })} ml` : undefined
+          )
         ].filter(Boolean) as string[],
         description: item.quantity || item.absorptionType
       }))
@@ -677,7 +709,9 @@
           formatBadgeValue('HRV', metric.recovery?.hrv),
           formatBadgeValue(
             t.value('label_sleep'),
-            metric.sleep?.hours ? `${metric.sleep.hours}h` : undefined
+            metric.sleep?.hours
+              ? `${formatNumber(metric.sleep.hours, 2, { trimZeros: true })} h`
+              : undefined
           ),
           formatBadgeValue(t.value('label_readiness'), metric.recovery?.readiness)
         ].filter(Boolean) as string[],
@@ -765,7 +799,7 @@
             formatBadgeValue(
               t.value('label_weight'),
               response.weight
-                ? `${response.weight} ${response.weightUnits || ''}`.trim()
+                ? formatWeight(response.weight, true, response.weightUnits || 'Kilograms')
                 : undefined
             )
           ].filter(Boolean) as string[],
@@ -888,7 +922,7 @@
         response.height
           ? {
               label: t.value('label_height'),
-              value: `${response.height} ${response.heightUnits || ''}`.trim()
+              value: formatHeight(response.height, response.heightUnits)
             }
           : undefined,
         response.restingHr

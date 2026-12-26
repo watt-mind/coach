@@ -1,5 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 
 defineRouteMeta({
   openAPI: {
@@ -56,6 +58,7 @@ export default defineEventHandler(async (event) => {
       isDuplicate: true,
       duplicateOf: true,
       separatedFromIds: true,
+      plannedWorkoutId: true,
       date: true
     }
   })
@@ -94,6 +97,15 @@ export default defineEventHandler(async (event) => {
           }
         }
       })
+      await completeLinkedPlan(tx, workout.plannedWorkoutId)
+    })
+
+    // The merge gave this workout's records to the primary.
+    if (workout.duplicateOf) {
+      await pbDetectionService.reconcileWorkout(userId, workout.duplicateOf)
+    }
+    await pbDetectionService.detectPBs(workoutId).catch((error) => {
+      console.error('[WorkoutUnlink] Failed to check personal bests:', error)
     })
 
     await recalculateStressAfterDate(userId, workout.date)

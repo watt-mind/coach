@@ -57,7 +57,7 @@
             selectedMetrics.includes(metric.key) ? (executionMetric ? 'soft' : 'solid') : 'ghost'
           "
           size="xs"
-          class="shrink-0 font-semibold text-xs px-3"
+          class="shrink-0 px-3"
           :aria-pressed="selectedMetrics.includes(metric.key)"
           @click="
             () => {
@@ -110,7 +110,8 @@
 </template>
 
 <script setup lang="ts">
-  import { chartAlpha, chartColors } from '~/utils/chart-colors'
+  import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
+  import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import type { ChartMetric } from '#shared/workout-render-model'
   import type { PlannedBlock } from '~/utils/workout-execution'
@@ -151,6 +152,8 @@
   interface Props {
     workoutId: string
     publicToken?: string
+    /** Sport of the workout, which decides how its cadence reads. */
+    activityType?: string | null
     /** Leads with one large chart of this metric against the plan; the other streams are optional. */
     executionMetric?: ChartMetric
     plannedBlocks?: PlannedBlock[]
@@ -159,9 +162,10 @@
 
   const props = withDefaults(defineProps<Props>(), {
     publicToken: undefined,
+    activityType: undefined,
     executionMetric: undefined,
     plannedBlocks: () => [],
-    formatValue: (value: number) => String(Math.round(value))
+    formatValue: (value: number) => formatNumber(value)
   })
   const userStore = useUserStore()
 
@@ -230,8 +234,8 @@
       metrics.push({
         key: 'cadence',
         label: t.value('timeline_cadence'),
-        color: chartColors.amber,
-        unit: 'rpm'
+        color: chartLineColor('amber'),
+        unit: resolveCadenceUnit(props.activityType)
       })
     }
     if (streamData.value.grade && streamData.value.grade.length > 0) {
@@ -394,8 +398,8 @@
 
     const numeric = Number(value)
     if (Number.isNaN(numeric)) return '-'
-    if (metricKey === 'distance') return numeric.toFixed(2)
-    return Math.round(numeric).toString()
+    if (metricKey === 'distance') return formatNumber(numeric, 2)
+    return formatNumber(numeric)
   }
 
   function getMetricStreamValues(metricKey: string): any[] {
@@ -417,6 +421,9 @@
     }
     if (metricKey === 'targetPower') {
       return streamData.value.target_power || streamData.value.targetPower || []
+    }
+    if (metricKey === 'cadence') {
+      return toCanonicalCadenceStream(streamData.value.cadence || [], props.activityType)
     }
     return streamData.value[metricKey] || []
   }
@@ -553,9 +560,9 @@
             },
             callback: function (value: any) {
               if (metricKey === 'distance') {
-                return Number(value).toFixed(1)
+                return formatNumber(value, 1)
               }
-              return value.toFixed(0)
+              return formatNumber(value)
             }
           },
           grid: {

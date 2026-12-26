@@ -20,10 +20,16 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
 const toastAddMock = vi.fn()
 
 mockNuxtImport('useToast', () => () => ({ add: toastAddMock }))
+const { completions, showQuotaPaywall } = vi.hoisted(() => ({
+  completions: [] as Array<(run: any) => Promise<void>>,
+  showQuotaPaywall: vi.fn()
+}))
 mockNuxtImport('useUserRunsState', () => () => ({
-  onTaskCompleted: vi.fn(),
+  onTaskCompleted: (_task: string, handler: (run: any) => Promise<void>) =>
+    completions.push(handler),
   onTaskFailed: vi.fn()
 }))
+mockNuxtImport('useQuotaPaywall', () => () => ({ showQuotaPaywall }))
 
 const BASE_PROPS = {
   date: '2026-07-31',
@@ -233,5 +239,87 @@ describe('MealRecommendationModal selection confirmation errors (CW-80)', () => 
     expect(toastAddMock).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
     // A failed confirmation must not be treated as success.
     expect(wrapper.emitted('updated')).toBeFalsy()
+  })
+})
+
+describe('MealRecommendationModal stale and failed requests', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    completions.length = 0
+    showQuotaPaywall.mockReset()
+    toastAddMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  const done = (id: string, title: string) => ({
+    id,
+    status: 'COMPLETED',
+    output: { recommendations: [{ id, title }] }
+  })
+
+  it('ignores the result of a window that was closed', async () => {
+    let posts = 0
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => (++posts === 1 ? Promise.resolve({ runId: 'run-a' }) : new Promise(() => {})))
+    )
+    const wrapper = await mountModal({ windowKey: 'A' })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true, windowKey: 'B' })
+    await flushPromises()
+
+    for (const complete of completions) await complete(done('run-a', 'Recovery shake'))
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Recovery shake')
+  })
+
+  it('still polls when the run ID takes longer than the first poll delay', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) =>
+        url === '/api/runs/run-slow'
+          ? Promise.resolve(done('run-slow', 'Bagel'))
+          : new Promise((resolve) => setTimeout(() => resolve({ runId: 'run-slow' }), 5000))
+      )
+    )
+    const wrapper = await mountModal({ windowKey: 'slow' })
+    await wrapper.setProps({ open: true })
+
+    await vi.advanceTimersByTimeAsync(9000)
+
+    expect(wrapper.text()).toContain('Bagel')
+  })
+
+  it('shows the quota window when the allowance is used up', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url === '/api/runs/run-q'
+            ? {
+                id: 'run-q',
+                status: 'COMPLETED',
+                output: { success: false, reason: 'QUOTA_EXCEEDED' }
+              }
+            : { runId: 'run-q' }
+        )
+      )
+    )
+    const wrapper = await mountModal({ windowKey: 'quota' })
+    await wrapper.setProps({ open: true })
+
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(showQuotaPaywall).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'meal_recommendation' })
+    )
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
   })
 })

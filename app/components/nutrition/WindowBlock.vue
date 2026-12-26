@@ -31,10 +31,12 @@
         >
           <span class="block text-sm tabular-nums text-muted">
             <template v-if="hasLogged">
-              <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}</span>
-              {{ carbsPlanned > 0 ? `/ ${Math.round(carbsPlanned)} g` : 'g' }}
+              <span class="font-semibold text-highlighted">{{ formatNumber(carbsLogged) }}</span>
+              {{ carbsPlanned > 0 ? `/ ${formatNumber(carbsPlanned)} g` : 'g' }}
             </template>
-            <span v-else class="font-semibold text-default">{{ Math.round(carbsPlanned) }} g</span>
+            <span v-else class="font-semibold text-default"
+              >{{ formatNumber(carbsPlanned) }} g</span
+            >
           </span>
           <span class="block text-xs text-muted">{{ t('tab_carbs') }}</span>
         </component>
@@ -85,7 +87,7 @@
         <div v-if="showIntraScript" class="text-sm text-default">
           <p>
             <span class="font-medium">
-              {{ t('carbs_per_hour', { grams: Math.round(targetCarbs / windowHours) }) }}
+              {{ t('carbs_per_hour', { grams: formatNumber(targetCarbs / windowHours) }) }}
             </span>
             <span class="text-muted">({{ getGelCountLabel(targetCarbs) }})</span>
           </p>
@@ -97,8 +99,9 @@
         </div>
 
         <p v-if="showHydration" class="text-sm tabular-nums text-muted">
-          {{ t('fluid_target') }}: {{ (targetFluid || 0) / 1000 }} L · {{ t('sodium_target') }}:
-          {{ targetSodium || 0 }} mg
+          {{ t('fluid_target') }}:
+          {{ formatNumber((targetFluid || 0) / 1000, 2, { trimZeros: true }) }} L ·
+          {{ t('sodium_target') }}: {{ formatNumber(targetSodium || 0) }} mg
         </p>
 
         <p v-if="showSuggestion" class="max-w-prose text-sm text-toned">
@@ -116,11 +119,11 @@
             v-for="(item, idx) in group.items"
             :key="item.id || `${group.meal}-item-${idx}`"
             :type="isLocked ? undefined : 'button'"
-            class="flex w-full items-baseline justify-between gap-3 rounded-md py-1.5 text-left focus-visible:outline-2 focus-visible:outline-primary"
+            class="flex w-full flex-col justify-between gap-x-3 rounded-md py-1.5 text-left sm:flex-row sm:items-baseline focus-visible:outline-2 focus-visible:outline-primary"
             @click="handleItemEdit(item)"
           >
             <span class="min-w-0">
-              <span class="block truncate text-sm font-medium text-default">
+              <span class="line-clamp-2 text-sm font-medium text-default">
                 {{ item.name || item.product_name }}
               </span>
               <span class="block text-xs tabular-nums text-muted">{{ itemDetails(item) }}</span>
@@ -151,8 +154,8 @@
     <template #body>
       <div class="space-y-4">
         <div>
-          <p class="text-3xl font-semibold tabular-nums text-warning">
-            {{ Math.round(targetCarbs) }}g
+          <p class="text-3xl font-semibold tabular-nums text-highlighted">
+            {{ formatNumber(targetCarbs) }} <span class="text-base text-muted">g</span>
           </p>
           <p class="text-xs font-medium text-muted">{{ t('window_target') }}</p>
         </div>
@@ -160,12 +163,12 @@
         <div class="divide-y divide-default">
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('logged_window') }}</span>
-            <span class="font-semibold text-highlighted">{{ Math.round(carbsLogged) }}g</span>
+            <span class="font-semibold text-highlighted">{{ formatNumber(carbsLogged) }} g</span>
           </div>
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
             <span class="text-muted">{{ t('remaining_window') }}</span>
             <span class="font-semibold text-highlighted"
-              >{{ Math.round(windowRemainingCarbs) }}g</span
+              >{{ formatNumber(windowRemainingCarbs) }} g</span
             >
           </div>
           <div class="flex items-center justify-between gap-3 py-3 text-sm">
@@ -204,7 +207,7 @@
   import { computed, ref, useAttrs } from 'vue'
   import { fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
-  import { loggedCarbs, loggedItems, plannedCarbs } from '~/utils/nutrition-timeline'
+  import { loggedCarbs, loggedItems, parseItemTime, plannedCarbs } from '~/utils/nutrition-timeline'
 
   const { t } = useTranslate('nutrition')
 
@@ -274,17 +277,17 @@
   const emit = defineEmits(['add', 'addAi', 'edit'])
 
   function formatMacro(val: number | string | undefined) {
-    if (val === undefined || val === null) return 0
+    if (val === undefined || val === null) return '0'
     const num = typeof val === 'string' ? parseFloat(val) : val
-    if (isNaN(num)) return 0
-    return Math.round(num * 10) / 10
+    if (isNaN(num)) return '0'
+    return formatNumber(num, 1, { trimZeros: true })
   }
 
   function formatKcal(val: number | string | undefined) {
-    if (val === undefined || val === null) return 0
+    if (val === undefined || val === null) return '0'
     const num = typeof val === 'string' ? parseFloat(val) : val
-    if (isNaN(num)) return 0
-    return Math.round(num)
+    if (isNaN(num)) return '0'
+    return formatNumber(num)
   }
 
   const start = computed(() => new Date(props.startTime))
@@ -413,7 +416,7 @@
   }
 
   function getItemTime(item: any) {
-    const { getUserDateFromLocal } = useFormat()
+    const { getUserDateFromLocal, timezone } = useFormat()
     const timeVal = item.logged_at || item.date || item._heuristic_time
     if (!timeVal) return null
 
@@ -423,9 +426,7 @@
       const dateStr = (item.date || new Date().toISOString()).split('T')[0]
       date = getUserDateFromLocal(dateStr, `${timeVal}:00`)
     } else {
-      // Handle YYYY-MM-DD HH:mm:ss by replacing space with T
-      const normalized = typeof timeVal === 'string' ? timeVal.replace(' ', 'T') : timeVal
-      date = new Date(normalized)
+      date = parseItemTime(timeVal, timezone.value)
     }
 
     if (isNaN(date.getTime())) return null
@@ -446,7 +447,11 @@
 
   function itemDetails(item: any) {
     const unit = item.unit || 'g'
-    const amount = item.amount ? `${item.amount}${unit.length > 2 ? ` ${unit}` : unit}` : ''
+    const amount = !item.amount
+      ? ''
+      : /^servings?$/i.test(unit)
+        ? t.value('servings', { count: Number(item.amount) })
+        : `${item.amount} ${unit}`
     return [getItemTime(item), amount, `${formatKcal(item.calories)} kcal`]
       .filter(Boolean)
       .join(' · ')

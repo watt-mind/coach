@@ -53,7 +53,7 @@
         />
       </div>
       <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted">
-        <span class="size-2 rounded-full bg-data-amber" />{{ t('pmc_form') }}
+        <span class="size-2 rounded-full bg-line-amber" />{{ t('pmc_form') }}
       </p>
       <div class="relative h-24">
         <Line
@@ -193,7 +193,7 @@
     return current - start
   })
 
-  const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`
+  const signed = (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value, 1)}`
 
   const statement = computed(() => {
     const days = props.days || 90
@@ -223,7 +223,7 @@
       {
         type: 'fatigue' as const,
         label: t.value('pmc_fatigue'),
-        value: (summary.currentATL ?? 0).toFixed(1),
+        value: formatNumber(summary.currentATL ?? 0, 1),
         valueClass: 'text-highlighted',
         note: atlChange.value ? t.value('pmc_change', { change: signed(atlChange.value) }) : ''
       },
@@ -237,7 +237,7 @@
       {
         type: 'tss' as const,
         label: t.value('pmc_card_avg_tss'),
-        value: (summary.avgTSS ?? 0).toFixed(1),
+        value: formatNumber(summary.avgTSS ?? 0, 1),
         valueClass: 'text-highlighted',
         note: t.value('pmc_per_session')
       }
@@ -279,7 +279,7 @@
     const metric = metrics.value.find((item) => item.type === explanationType.value)
     return {
       ...explanations.value[explanationType.value],
-      value: metric?.value ?? (pmcData.value?.summary?.currentCTL ?? 0).toFixed(1),
+      value: metric?.value ?? formatNumber(pmcData.value?.summary?.currentCTL ?? 0, 1),
       note: metric
         ? metric.note
         : ctlChange.value
@@ -338,15 +338,15 @@
       pointHoverRadius: 4,
       tension: chartSettings.value.smooth ? 0.4 : 0,
       fill: false,
-      endLabel: (value: number) => `${Math.round(value)}`
+      endLabel: (value: number) => formatNumber(value)
     }
   }
 
   const loadData = computed(() => ({
     labels: labels.value,
     datasets: [
-      line('ctl', t.value('pmc_dataset_ctl'), theme.colors.value.get('blue', 500), 3),
-      line('atl', t.value('pmc_dataset_atl'), theme.colors.value.get('orange', 500), 1.5)
+      line('ctl', t.value('pmc_dataset_ctl'), chartColors.blue, 3),
+      line('atl', t.value('pmc_dataset_atl'), chartColors.orange, 1.5)
     ]
   }))
 
@@ -354,8 +354,8 @@
     labels: labels.value,
     datasets: [
       {
-        ...line('tsb', t.value('pmc_dataset_tsb'), theme.colors.value.get('amber', 400), 2),
-        endLabel: (value: number) => `${value > 0 ? '+' : ''}${Math.round(value)}`,
+        ...line('tsb', t.value('pmc_dataset_tsb'), chartLineColor('amber'), 2),
+        endLabel: (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value)}`,
         endLabelColor: theme.colors.value.chartText
       }
     ]
@@ -367,7 +367,7 @@
     bodyFont: { size: 12 },
     displayColors: true,
     callbacks: {
-      label: (context: any) => `${context.dataset.label}: ${context.parsed.y.toFixed(1)}`,
+      label: (context: any) => `${context.dataset.label}: ${formatNumber(context.parsed.y, 1)}`,
       afterBody: (items: any[]) => {
         const events = getWellnessEventsForDate(
           filteredWellnessEvents.value,
@@ -409,7 +409,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: { size: 12, weight: 500 },
-        formatter: (value: any) => Math.round(value)
+        formatter: (value: any) => formatNumber(value)
       },
       tooltip: tooltip.value,
       wellnessOverlays:

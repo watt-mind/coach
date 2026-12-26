@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
-import { getUserTimezone, getUserLocalDate, buildZonedDateTimeFromUtcDate } from '../../utils/date'
+import { getUserTimezone, getUserLocalDate, parseDateTimeInTimezone } from '../../utils/date'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getProfileForItem, getAbsorbedInInterval } from '../../utils/nutrition-domain/absorption'
 
@@ -21,14 +21,32 @@ export default defineEventHandler(async (event) => {
       return Number.isFinite(numeric) ? numeric : 0
     }
 
-    // 1. Get Next Fueling Window and Suggested Intake
-    const context = await metabolicService.getMealTargetContext(userId, today, now)
+    // Run target context, latest activity recommendation, and recent logged items in parallel.
+    const startDate = new Date(today)
+    startDate.setUTCDate(today.getUTCDate() - 1)
 
-    // 2. Get Latest Activity Recommendation (for specific meal advice consistency)
-    const latestRec = await prisma.activityRecommendation.findFirst({
-      where: { userId, date: today, status: 'COMPLETED' },
-      orderBy: { createdAt: 'desc' }
-    })
+    const [context, latestRec, recentRecords] = await Promise.all([
+      metabolicService.getMealTargetContext(userId, today, now),
+      prisma.activityRecommendation.findFirst({
+        where: { userId, date: today, status: 'COMPLETED' },
+        orderBy: { createdAt: 'desc' },
+        select: { analysisJson: true }
+      }),
+      nutritionRepository.getForUser(userId, {
+        startDate,
+        endDate: today,
+        orderBy: { date: 'desc' },
+        limit: 2,
+        select: {
+          id: true,
+          date: true,
+          breakfast: true,
+          lunch: true,
+          dinner: true,
+          snacks: true
+        }
+      })
+    ])
     const mealRecCandidate = (latestRec?.analysisJson as any)?.meal_recommendation
     const nextWindowType = context.nextFuelingWindow?.type as string | undefined
     const recWindowType = mealRecCandidate?.windowType as string | undefined
@@ -48,18 +66,6 @@ export default defineEventHandler(async (event) => {
       context.dailyCarbStatus?.reached === true
     const mealRec = staleMealRec ? null : mealRecCandidate
 
-    // 3. Get Recent Activity (History) - last 3 items
-    // We look back at the last 2 days to find the 3 most recent logged items
-    const startDate = new Date(today)
-    startDate.setUTCDate(today.getUTCDate() - 1)
-
-    const recentRecords = await nutritionRepository.getForUser(userId, {
-      startDate,
-      endDate: today,
-      orderBy: { date: 'desc' },
-      limit: 2
-    })
-
     const allLoggedItems: any[] = []
     const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -69,16 +75,10 @@ export default defineEventHandler(async (event) => {
         items.forEach((item) => {
           // Attempt to parse logged_at or date
           const timeVal = item.logged_at || item.date
-          let loggedAt: Date | null = null
-          if (typeof timeVal === 'string' && /^\d{1,2}:\d{2}$/.test(timeVal)) {
-            // It's a HH:mm string, anchor it to the record's date
-            const recordDate = new Date(record.date)
-            loggedAt = buildZonedDateTimeFromUtcDate(recordDate, timeVal, timezone)
-          } else if (timeVal) {
-            loggedAt = new Date(timeVal)
-          }
+          // Times without an offset (HH:mm, Yazio) are the athlete's local time
+          const loggedAt = parseDateTimeInTimezone(timeVal, timezone, record.date)
 
-          if (loggedAt && !isNaN(loggedAt.getTime())) {
+          if (loggedAt) {
             const itemName = resolveItemName(item)
             allLoggedItems.push({
               id: item.id || `${record.id}-${meal}-${itemName}`,
@@ -121,6 +121,8 @@ export default defineEventHandler(async (event) => {
 
     return {
       success: true,
+      // The athlete's day that the feed is for
+      dateKey: context.dateKey,
       nextWindow: context.nextFuelingWindow,
       suggestedIntake: context.suggestedIntakeNow,
       dailyCarbStatus: context.dailyCarbStatus,

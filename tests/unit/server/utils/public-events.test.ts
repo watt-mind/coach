@@ -125,6 +125,7 @@ describe('public events', () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
         event: {
+          findFirst: vi.fn(),
           findUnique: vi.fn().mockResolvedValue(null),
           upsert: vi.fn().mockResolvedValue({
             id: 'user-event-1',
@@ -141,6 +142,7 @@ describe('public events', () => {
           })
         },
         goal: {
+          findMany: vi.fn().mockResolvedValue([]),
           create: vi.fn()
         }
       })
@@ -168,8 +170,12 @@ describe('public events', () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
-        event: { findUnique: vi.fn().mockResolvedValue(null), upsert: upsertEvent },
-        goal: { create: createGoal }
+        event: {
+          findFirst: vi.fn(),
+          findUnique: vi.fn().mockResolvedValue(null),
+          upsert: upsertEvent
+        },
+        goal: { findMany: vi.fn().mockResolvedValue([]), create: createGoal }
       })
     )
 

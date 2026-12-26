@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildBoostedRecoveryWindow,
   calculatePlannedEnergyKj,
-  findRecoveryWindowIndex
+  findRecoveryWindowIndex,
+  getWorkKj
 } from '../../../trigger/adjust-fueling-post-workout'
 import type {
   SerializedFuelingPlan,
@@ -94,6 +95,14 @@ describe('findRecoveryWindowIndex', () => {
         endedAt: new Date('2026-07-22T18:45:00.000Z')
       })
     ).toBe(1)
+  })
+})
+
+describe('getWorkKj', () => {
+  it('derives the work from power when kilojoules is missing', () => {
+    expect(getWorkKj({ kilojoules: 900, averageWatts: 200, durationSec: 3600 })).toBe(900)
+    expect(getWorkKj({ kilojoules: null, averageWatts: 200, durationSec: 3600 })).toBe(720)
+    expect(getWorkKj({ kilojoules: null, durationSec: 3600 })).toBeNull()
   })
 })
 

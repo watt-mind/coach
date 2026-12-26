@@ -58,7 +58,7 @@
   "nutrition_fat": "脂質 {value}g",
   "workouts_analyzed": "分析したワークアウト（{count}）",
   "workout_minutes": "{value}分",
-  "workout_avg_watts": "平均{value}W",
+  "workout_avg_watts": "平均{value} W",
   "coaching_suggestion": "今日のコーチングの提案",
   "recommended_modification": "推奨される変更：",
   "confidence": "信頼度：{value}%",

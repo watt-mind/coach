@@ -1,0 +1,71 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { computed, ref } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import ActivitiesPage from '../../../../app/pages/activities.vue'
+
+mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => {
+    const translate = (key: string) => key
+    return { t: computed(() => translate) }
+  },
+  useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
+}))
+
+const session = ref<any>(null)
+mockNuxtImport('useAuth', () => () => ({
+  data: session,
+  status: ref('authenticated'),
+  getSession: async () => session.value
+}))
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  clearNuxtData()
+  session.value = null
+})
+
+async function listedIds(activities: any[]) {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn((url: string) =>
+      Promise.resolve(String(url).includes('/api/calendar') ? { activities } : [])
+    )
+  )
+  const wrapper = await mountSuspended(ActivitiesPage, { shallow: true })
+  await flushPromises()
+  return (wrapper.vm as any).sortedActivities.map((a: any) => a.id)
+}
+
+describe('activity list order', () => {
+  it('puts a goal and an untimed workout on their local day', async () => {
+    session.value = { user: { timezone: 'America/Los_Angeles' } }
+    const ids = await listedIds([
+      // 9 December, 20:00 in Los Angeles
+      { id: 'evening', source: 'completed', type: 'Ride', date: '2026-12-10T04:00:00.000Z' },
+      { id: 'goal', source: 'goal', type: 'Goal', date: '2026-12-10T00:00:00.000Z' },
+      { id: 'untimed', source: 'planned', type: 'Run', date: '2026-12-10T00:00:00.000Z' },
+      { id: 'morning', source: 'completed', type: 'Ride', date: '2026-12-10T15:00:00.000Z' }
+    ])
+
+    expect(ids).toEqual(['morning', 'goal', 'untimed', 'evening'])
+  })
+
+  it('sorts a planned workout by its scheduled time', async () => {
+    // Midday dates, so that the day is the same in the test machine's time zone
+    const activities = [
+      { id: 'ride', source: 'completed', type: 'Ride', date: '2026-12-10T12:00:00.000Z' },
+      {
+        id: 'run',
+        source: 'planned',
+        type: 'Run',
+        date: '2026-12-10T00:00:00.000Z',
+        startTime: '23:00'
+      }
+    ]
+    expect(await listedIds(activities)).toEqual(['run', 'ride'])
+  })
+})

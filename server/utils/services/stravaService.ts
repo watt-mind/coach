@@ -11,6 +11,7 @@ import {
   fetchStravaActivityDetails,
   normalizeStravaActivity
 } from '../strava'
+import { areConsecutiveSports } from './deduplicationService'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
@@ -109,7 +110,7 @@ export async function runIngestStrava(payload: {
       const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
       const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
 
-      const existingFromIntervals = await prisma.workout.findFirst({
+      const similarFromIntervals = await prisma.workout.findMany({
         where: {
           userId,
           source: 'intervals',
@@ -123,6 +124,14 @@ export async function runIngestStrava(payload: {
           }
         }
       })
+      const existingFromIntervals = similarFromIntervals.some(
+        (workout) =>
+          !areConsecutiveSports(workout, {
+            date: activity.start_date,
+            durationSec: activity.moving_time,
+            type: activity.sport_type || activity.type
+          })
+      )
 
       if (existingFromIntervals) {
         workoutsSkipped++
@@ -282,7 +291,11 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`],
+          debounce: {
+            key: `strava-activity:${userId}:${object_id}`,
+            delaySec: 15
+          }
         }
       )
       return { handled: true, message: `Triggered ingestion for activity ${object_id}` }

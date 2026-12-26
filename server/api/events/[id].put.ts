@@ -4,6 +4,7 @@ import { eventRepository } from '../../utils/repositories/eventRepository'
 import { syncEventToIntervals } from '../../utils/intervals-sync'
 import { parseEventEndDate } from '../../utils/event-schedule'
 import { prisma } from '../../utils/db'
+import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 
 const eventSchema = z.object({
   title: z.string().min(1),
@@ -53,13 +54,20 @@ export default defineEventHandler(async (event) => {
     })
 
     // 2. Update local event
-    const updatedEvent = await eventRepository.update(id, userId, {
-      ...result.data,
-      priority: result.data.priority || null,
-      date,
-      endDate,
-      syncStatus: integration ? 'PENDING' : 'LOCAL_ONLY'
-    })
+    const updatedEvent = await keepGoalDeadlines(
+      userId,
+      { id },
+      () =>
+        eventRepository.update(id, userId, {
+          ...result.data,
+          priority: result.data.priority || null,
+          date,
+          endDate,
+          syncStatus: integration ? 'PENDING' : 'LOCAL_ONLY'
+        }),
+      prisma,
+      result.data.goalIds
+    )
 
     let finalEvent = updatedEvent
 
@@ -75,9 +83,11 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, event: finalEvent }
   } catch (error: any) {
-    if (error.message.includes('Not authorized')) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    if (error?.message?.includes('Not authorized')) {
       throw createError({ statusCode: 403, message: error.message })
     }
-    throw createError({ statusCode: 500, message: error.message })
+    console.error('Failed to update event:', error)
+    throw createError({ statusCode: 500, message: 'Failed to update event' })
   }
 })

@@ -107,14 +107,17 @@
   )
 
   const enhancedStats = computed(() => [
-    { label: t.value('architect_avg_workouts'), value: props.stats.workoutDensity.toFixed(1) },
+    {
+      label: t.value('architect_avg_workouts'),
+      value: formatNumber(props.stats.workoutDensity, 1)
+    },
     {
       label: t.value('architect_avg_volume'),
       value: formatDuration(Math.round(props.stats.avgWeeklyMinutes) * 60)
     },
     {
       label: t.value('architect_avg_load'),
-      value: `${Math.round(props.stats.avgWeeklyTss)} TSS`
+      value: `${formatNumber(props.stats.avgWeeklyTss)} TSS`
     },
     {
       label: t.value('architect_total_span'),

@@ -6,10 +6,7 @@
         :title="t('upload_nav_title', 'Upload Workouts')"
       >
         <template #leading>
-          <UDashboardSidebarCollapse />
-          <UButton to="/data" color="neutral" variant="ghost" icon="i-ph-arrow-left-bold">
-            {{ t('upload_back_to_data', 'Back to Data') }}
-          </UButton>
+          <UiBackButton to="/data" :label="t('upload_back_to_data', 'Back to Data')" />
         </template>
         <template #right>
           <ClientOnly>
@@ -40,140 +37,124 @@
           </p>
         </div>
 
-        <UCard
-          :ui="{
-            root: 'rounded-xl border-default',
-            body: 'p-0'
+        <div
+          class="flex flex-col items-center justify-center min-h-[300px] border-2 border-dashed border-accented bg-default rounded-xl transition-all duration-300"
+          :class="{
+            'border-primary bg-primary/10 scale-[0.99]': isDragging
           }"
-          class="overflow-hidden"
+          @dragover.prevent="isDragging = true"
+          @dragleave.prevent="isDragging = false"
+          @drop.prevent="handleDrop"
         >
-          <div
-            class="flex flex-col items-center justify-center min-h-[300px] border-2 border-dashed border-default rounded-xl m-4 transition-all duration-300"
-            :class="{
-              'border-primary bg-primary/10 scale-[0.99]': isDragging
-            }"
-            @dragover.prevent="isDragging = true"
-            @dragleave.prevent="isDragging = false"
-            @drop.prevent="handleDrop"
-          >
-            <input
-              ref="fileInput"
-              type="file"
-              class="hidden"
-              accept=".fit"
-              multiple
-              @change="handleFileSelect"
-            />
+          <input
+            ref="fileInput"
+            type="file"
+            class="hidden"
+            accept=".fit"
+            multiple
+            @change="handleFileSelect"
+          />
 
-            <div v-if="selectedFiles.length === 0" class="text-center p-8">
-              <div class="mb-6 opacity-40">
-                <UIcon name="i-ph-file-plus-bold" class="size-12 text-dimmed" />
-              </div>
-              <UButton
-                color="primary"
-                variant="solid"
-                size="lg"
-                class="font-semibold text-xs px-8"
-                @click="
-                  () => {
-                    void fileInput?.click()
-                  }
-                "
-              >
-                {{ t('upload_select_files', 'Select Files') }}
-              </UButton>
-              <p class="text-xs text-muted mt-4 font-medium">
-                {{ t('upload_drag_hint', 'or drag and drop here') }}
-              </p>
-            </div>
+          <div v-if="selectedFiles.length === 0" class="text-center p-8">
+            <UButton
+              color="primary"
+              variant="solid"
+              size="lg"
+              @click="
+                () => {
+                  void fileInput?.click()
+                }
+              "
+            >
+              {{ t('upload_select_files', 'Select Files') }}
+            </UButton>
+            <p class="text-xs text-muted mt-4 font-medium">
+              {{ t('upload_drag_hint', 'or drag and drop here') }}
+            </p>
+          </div>
 
-            <div v-else class="w-full p-6">
-              <div class="mb-4">
-                <h2 class="text-base font-semibold text-highlighted mb-3">
-                  {{ t('upload_queue_title', 'Pending Upload Queue') }}
-                </h2>
-                <div class="max-h-60 overflow-y-auto pr-2 custom-scrollbar divide-y divide-default">
-                  <div
-                    v-for="(file, index) in selectedFiles"
-                    :key="index"
-                    class="flex items-center justify-between group py-3 first:pt-0 last:pb-0"
-                  >
-                    <div class="flex items-center gap-3 min-w-0">
-                      <div
-                        class="size-8 rounded-lg bg-default flex items-center justify-center border border-default"
-                      >
-                        <UIcon name="i-ph-file-text-bold" class="size-4 text-muted" />
+          <div v-else class="w-full p-6">
+            <div class="mb-4">
+              <h2 class="text-base font-semibold text-highlighted mb-3">
+                {{ t('upload_queue_title', 'Pending Upload Queue') }}
+              </h2>
+              <div class="max-h-60 overflow-y-auto pr-2 custom-scrollbar divide-y divide-default">
+                <div
+                  v-for="(file, index) in selectedFiles"
+                  :key="index"
+                  class="flex items-center justify-between group py-3 first:pt-0 last:pb-0"
+                >
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div
+                      class="size-8 rounded-lg bg-default flex items-center justify-center border border-default"
+                    >
+                      <UIcon name="i-ph-file-text-bold" class="size-4 text-muted" />
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-highlighted truncate">
+                        {{ file.name }}
                       </div>
-                      <div class="min-w-0">
-                        <div class="text-xs font-semibold text-highlighted truncate">
-                          {{ file.name }}
-                        </div>
-                        <div class="text-xs text-muted font-medium">
-                          {{ formatFileSize(file.size) }}
-                        </div>
+                      <div class="text-xs text-muted font-medium">
+                        {{ formatFileSize(file.size) }}
                       </div>
                     </div>
-                    <UButton
-                      :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
-                      color="neutral"
-                      variant="ghost"
-                      icon="i-ph-trash-bold"
-                      size="xs"
-                      class="opacity-0 group-hover:opacity-100 transition-opacity"
-                      @click="
-                        () => {
-                          void removeFile(index)
-                        }
-                      "
-                    />
                   </div>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-between mt-6 pt-6 border-t border-default">
-                <div class="flex flex-col">
-                  <span class="text-xs font-medium text-muted leading-none">{{
-                    t('upload_ready_label', 'Ready to Process')
-                  }}</span>
-                  <span class="text-xl font-semibold text-primary leading-tight">{{
-                    sessionCountLabel
-                  }}</span>
-                </div>
-                <div class="flex gap-3">
                   <UButton
+                    :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                     color="neutral"
                     variant="ghost"
-                    class="font-semibold text-xs"
+                    icon="i-ph-trash-bold"
+                    size="xs"
                     @click="
                       () => {
-                        void clearFiles()
+                        void removeFile(index)
                       }
                     "
-                    >{{ t('upload_reset', 'Reset') }}</UButton
-                  >
-                  <UButton
-                    :loading="uploading"
-                    color="primary"
-                    variant="solid"
-                    class="font-semibold text-xs px-6"
-                    @click="
-                      () => {
-                        void uploadFiles()
-                      }
-                    "
-                  >
-                    {{
-                      uploading
-                        ? t('upload_submitting', 'Uploading...')
-                        : t('upload_submit', 'Upload')
-                    }}
-                  </UButton>
+                  />
                 </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between mt-6 pt-6 border-t border-default">
+              <div class="flex flex-col">
+                <span class="text-xs font-medium text-muted leading-none">{{
+                  t('upload_ready_label', 'Ready to Process')
+                }}</span>
+                <span class="text-xl font-semibold text-highlighted leading-tight">{{
+                  sessionCountLabel
+                }}</span>
+              </div>
+              <div class="flex gap-3">
+                <UButton
+                  color="neutral"
+                  variant="ghost"
+                  @click="
+                    () => {
+                      void clearFiles()
+                    }
+                  "
+                  >{{ t('upload_reset', 'Reset') }}</UButton
+                >
+                <UButton
+                  :loading="uploading"
+                  color="primary"
+                  variant="solid"
+                  @click="
+                    () => {
+                      void uploadFiles()
+                    }
+                  "
+                >
+                  {{
+                    uploading
+                      ? t('upload_submitting', 'Uploading...')
+                      : t('upload_submit', 'Upload')
+                  }}
+                </UButton>
               </div>
             </div>
           </div>
-        </UCard>
-
+        </div>
         <div
           v-if="uploadResult"
           role="status"
@@ -313,7 +294,7 @@
     const k = 1024
     const sizes = ['B', 'KB', 'MB', 'GB']
     const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+    return formatNumber(bytes / Math.pow(k, i), 1, { trimZeros: true }) + ' ' + sizes[i]
   }
 
   const { refresh: refreshRuns } = useUserRuns()

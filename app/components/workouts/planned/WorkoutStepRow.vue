@@ -34,6 +34,12 @@
           </div>
           <!-- Type & Reps -->
           <div class="flex items-center gap-1.5">
+            <UiReorderButtons
+              :index="index"
+              :length="count"
+              :label="localName || t('steps_name_placeholder')"
+              @move="$emit('move', $event)"
+            />
             <USelect
               v-model="localType"
               :aria-label="`${localName || t('steps_name_placeholder')}: ${$t({ key: 'step_type', ns: 'a11y' })}`"
@@ -134,7 +140,7 @@
                 v-if="localType !== 'Rest'"
                 variant="ghost"
                 size="xs"
-                class="p-0 h-auto text-2xs font-semibold"
+                class="p-0 h-auto"
                 :color="localIsRamp ? 'primary' : 'neutral'"
                 @click="
                   () => {
@@ -157,7 +163,7 @@
 
         <!-- Col 7: Actions -->
         <div
-          class="flex items-center justify-end opacity-0 group-hover:opacity-100 transition-opacity pt-0.5"
+          class="flex items-center justify-end opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pt-0.5"
         >
           <UDropdownMenu
             :items="[
@@ -215,6 +221,12 @@
             />
           </div>
           <div class="flex items-center gap-2">
+            <UiReorderButtons
+              :index="index"
+              :length="count"
+              :label="localName || t('steps_name_placeholder')"
+              @move="$emit('move', $event)"
+            />
             <UInput
               v-if="!hasNestedSteps"
               v-model.number="localDurationMin"
@@ -277,7 +289,7 @@
               v-if="localType !== 'Rest'"
               variant="ghost"
               size="xs"
-              class="p-0 h-auto text-2xs font-semibold"
+              class="p-0 h-auto"
               :color="localIsRamp ? 'primary' : 'neutral'"
               @click="
                 () => {
@@ -334,6 +346,7 @@
         item-key="uid"
         handle=".drag-handle"
         ghost-class="opacity-50"
+        data-reorder-list
         @update:model-value="updateStepsOrder"
         @change="$emit('update:duration')"
       >
@@ -341,8 +354,10 @@
           <WorkoutStepRow
             :step="child"
             :index="cIdx"
+            :count="step.steps.length"
             :depth="depth + 1"
             :metric="metric"
+            :workout-type="workoutType"
             :user-ftp="userFtp"
             :sport-settings="sportSettings"
             @remove="removeNested(cIdx)"
@@ -351,6 +366,7 @@
             @add-nested="addNestedToChild(child)"
             @add-after="addStepAfterNested(cIdx)"
             @update:step="updateChildStep(cIdx, $event)"
+            @move="moveNested(cIdx, $event)"
           />
         </template>
       </draggable>
@@ -361,9 +377,16 @@
 <script setup lang="ts">
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
+
+  import { plannedStepReps } from '#shared/planned-step-traversal'
 
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
+  import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
+  import { createDraftStep } from '~/utils/workout-step-draft'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
@@ -371,8 +394,10 @@
   const props = defineProps<{
     step: any
     index: number
+    count: number
     depth: number
     metric: 'power' | 'hr' | 'pace'
+    workoutType?: string | null
     userFtp?: number
     sportSettings?: any
   }>()
@@ -383,7 +408,8 @@
     'update:power',
     'add-nested',
     'add-after',
-    'update:step'
+    'update:step',
+    'move'
   ])
 
   const typeOptions = computed(() =>
@@ -402,8 +428,13 @@
   const localIntensityStart = ref(props.step._intensityStartPct || 0)
   const localIntensityEnd = ref(props.step._intensityEndPct || 0)
   const localIsRamp = ref(!!props.step._isRamp)
-  const localCadence = ref(props.step.cadence || null)
-  const localReps = ref(props.step.reps || 1)
+  // Some runs store the cadence of one leg, which is doubled to match the "spm" next to it.
+  const shownCadence = (cadence: any) =>
+    toCanonicalCadence(cadence, isRunningCadenceFamily(props.workoutType)) || null
+  const localCadence = ref(shownCadence(props.step.cadence))
+  // What the input last wrote: showing it converted would change the number while it is typed.
+  let typedCadence: unknown
+  const localReps = ref(plannedStepReps(props.step))
 
   // Watch for external changes
   watch(
@@ -415,8 +446,10 @@
       localIntensityStart.value = newStep._intensityStartPct || 0
       localIntensityEnd.value = newStep._intensityEndPct || 0
       localIsRamp.value = !!newStep._isRamp
-      localCadence.value = newStep.cadence || null
-      localReps.value = newStep.reps || 1
+      if (typedCadence === undefined || (newStep.cadence || null) !== typedCadence) {
+        localCadence.value = shownCadence(newStep.cadence)
+      }
+      localReps.value = plannedStepReps(newStep)
     },
     { deep: true }
   )
@@ -426,19 +459,21 @@
   )
   const indentStyle = computed(() => ({ paddingLeft: `${Math.min(props.depth, 5) * 12}px` }))
 
+  const absoluteUnit = computed(() =>
+    getUnconvertibleUnit(getTargetForMetric(props.step, props.metric), props.metric, props)
+  )
+
   const intensityUnit = computed(() => {
+    if (absoluteUnit.value) return absoluteUnit.value === 'w' ? 'W' : absoluteUnit.value
     if (props.metric === 'power') return '%'
     if (props.metric === 'hr') return '% LTHR'
     return '% PACE'
   })
 
-  const intensityUnitShort = computed(() => {
-    if (props.metric === 'power') return '%'
-    if (props.metric === 'hr') return '%'
-    return '%'
-  })
+  const intensityUnitShort = computed(() => (absoluteUnit.value ? intensityUnit.value : '%'))
 
   const cadenceUnit = computed(() => {
+    if (props.workoutType) return resolveCadenceUnit(props.workoutType)
     return props.metric === 'pace' ? 'spm' : 'rpm'
   })
 
@@ -455,6 +490,7 @@
   })
 
   const zoneName = computed(() => {
+    if (absoluteUnit.value) return '-'
     const intensity = currentIntensity.value
     let zones = []
     let refValue = 0
@@ -487,6 +523,7 @@
 
   const stepColor = computed(() => {
     if (hasNestedSteps.value) return 'transparent'
+    if (absoluteUnit.value) return chartColors.gray
     const intensity = currentIntensity.value
     let colorIdx = 0
     if (intensity <= 0.55) colorIdx = 0
@@ -532,11 +569,23 @@
     updatedStep.name = localName.value
     updatedStep.type = localType.value
     updatedStep.reps = localReps.value
-    updatedStep.cadence = localCadence.value
+    // Imported steps count repeats under other names, which would come back once `reps` is cleared.
+    delete updatedStep.repeat
+    delete updatedStep.intervals
+    if (localCadence.value !== shownCadence(props.step.cadence)) {
+      updatedStep.cadence = localCadence.value
+      typedCadence = localCadence.value || null
+    }
     // The input holds rounded minutes, so only a changed value may overwrite the seconds.
     if (localDurationMin.value !== (props.step._durationMin || 0)) {
       updatedStep.durationSeconds = Math.round(localDurationMin.value * 60)
       updatedStep.duration = updatedStep.durationSeconds
+      // A typed time replaces the distance, which would otherwise still set the length.
+      // An emptied input is no time yet, and the step would be left without any length.
+      if (updatedStep.durationSeconds > 0) {
+        delete updatedStep.distance
+        if (updatedStep._base) updatedStep._base = { ...updatedStep._base, distance: undefined }
+      }
     }
 
     // Internal state for editor
@@ -545,27 +594,43 @@
     updatedStep._intensityEndPct = localIntensityEnd.value
     updatedStep._isRamp = localIsRamp.value
 
+    const intensityChanged =
+      localIntensityStart.value !== (props.step._intensityStartPct || 0) ||
+      localIntensityEnd.value !== (props.step._intensityEndPct || 0) ||
+      localIsRamp.value !== !!props.step._isRamp
+    if (intensityChanged) applyIntensity(updatedStep)
+
+    emit('update:step', updatedStep)
+    emit('update:duration')
+  }
+
+  function applyIntensity(updatedStep: any) {
+    const unit = absoluteUnit.value
+    // Without a threshold the inputs hold the absolute target itself.
+    const scale = unit ? 1 : 100
     const target: any = {}
     if (localIsRamp.value || localIntensityStart.value !== localIntensityEnd.value) {
       target.range = {
-        start: localIntensityStart.value / 100,
-        end: localIntensityEnd.value / 100
+        start: localIntensityStart.value / scale,
+        end: localIntensityEnd.value / scale
       }
       target.ramp = localIsRamp.value
     } else {
-      target.value = localIntensityStart.value / 100
+      target.value = localIntensityStart.value / scale
     }
 
     // Update the correct metric object and CLEAR others to prevent backend confusion
     if (props.metric === 'power') {
-      updatedStep.power = { ...target, units: '%' }
+      updatedStep.power = { ...target, units: unit || '%' }
       updatedStep.primaryTarget = 'power'
     } else if (props.metric === 'hr') {
-      updatedStep.heartRate = { ...target, units: 'LTHR' }
+      updatedStep.heartRate = { ...target, units: unit || 'LTHR' }
       updatedStep.primaryTarget = 'heartRate'
     } else {
       const threshold = Number(props.sportSettings?.thresholdPace || 0)
-      if (threshold <= 0) {
+      if (unit) {
+        updatedStep.pace = { ...target, units: unit }
+      } else if (threshold <= 0) {
         updatedStep.pace = { metric: 'pace', kind: 'freeform', unresolved: true }
       } else if (target.range) {
         updatedStep.pace = {
@@ -590,9 +655,6 @@
       }
       updatedStep.primaryTarget = 'pace'
     }
-
-    emit('update:step', updatedStep)
-    emit('update:duration')
   }
 
   function toggleRamp() {
@@ -607,6 +669,11 @@
     const updatedStep = { ...props.step }
     updatedStep.steps = newSteps
     emit('update:step', updatedStep)
+  }
+
+  function moveNested(from: number, to: number) {
+    updateStepsOrder(moveItem(props.step.steps, from, to))
+    emit('update:duration')
   }
 
   function updateChildStep(idx: number, child: any) {
@@ -627,30 +694,28 @@
     emit('update:duration')
   }
 
+  function createStep(name: string, durationSeconds: number, share: number) {
+    return createDraftStep({
+      uid: safeRandomUUID(),
+      name,
+      metric: props.metric,
+      durationSeconds,
+      share,
+      thresholdPace: props.sportSettings?.thresholdPace
+    })
+  }
+
   function addNestedToChild(child: any) {
     const updatedChild = { ...child }
     if (!updatedChild.steps) updatedChild.steps = []
-    if (!updatedChild.reps) updatedChild.reps = 2
-
-    const defaultTarget = {
-      value: 1.0,
-      units: props.metric === 'power' ? '%' : props.metric === 'hr' ? 'LTHR' : 'Pace'
+    if (!updatedChild.reps) {
+      const reps = plannedStepReps(child)
+      updatedChild.reps = reps > 1 ? reps : 2
     }
 
     updatedChild.steps = [
       ...updatedChild.steps,
-      {
-        uid: safeRandomUUID(),
-        type: 'Active',
-        name: 'Interval',
-        durationSeconds: 60,
-        duration: 60,
-        _durationMin: 1,
-        [props.metric]: defaultTarget,
-        _intensityStartPct: 100,
-        _intensityEndPct: 100,
-        _isRamp: false
-      }
+      createStep(t.value('steps_default_interval'), 60, 1)
     ]
 
     const idx = props.step.steps.findIndex((s: any) => s.uid === child.uid)
@@ -662,23 +727,7 @@
   function addStepAfterNested(idx: number) {
     const updatedStep = { ...props.step }
     updatedStep.steps = [...props.step.steps]
-    const defaultTarget = {
-      value: 0.7,
-      units: props.metric === 'power' ? '%' : props.metric === 'hr' ? 'LTHR' : 'Pace'
-    }
-
-    updatedStep.steps.splice(idx + 1, 0, {
-      uid: safeRandomUUID(),
-      type: 'Active',
-      name: t.value('steps_default_new'),
-      durationSeconds: 300,
-      duration: 300,
-      _durationMin: 5,
-      [props.metric]: defaultTarget,
-      _intensityStartPct: 70,
-      _intensityEndPct: 70,
-      _isRamp: false
-    })
+    updatedStep.steps.splice(idx + 1, 0, createStep(t.value('steps_default_new'), 300, 0.7))
     emit('update:step', updatedStep)
     emit('update:duration')
   }

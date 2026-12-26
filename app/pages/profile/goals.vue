@@ -18,7 +18,7 @@
   const showWizard = computed(() => !!route.query.new || !!route.query.edit)
   const editingGoalId = computed(() => route.query.edit as string)
 
-  const { data, pending: loading, refresh } = await useFetch('/api/goals')
+  const { data, pending: loading, error: goalsError, refresh } = await useFetch('/api/goals')
 
   const PRIORITY_RANK: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 }
   const goalDay = (goal: any) => goal.eventDate || goal.targetDate || '9999'
@@ -234,6 +234,12 @@
     router.push({ query: { edit: goal.id } })
   }
 
+  // An accepted event suggestion that waits in the wizard for its event
+  const suggestedEventGoal = ref<any>(null)
+  watch(showWizard, (open) => {
+    if (!open) suggestedEventGoal.value = null
+  })
+
   function openNewGoal() {
     router.push({ query: { new: 'true' } })
   }
@@ -247,6 +253,9 @@
   }
 
   function onGoalCreated() {
+    if (suggestedEventGoal.value) {
+      acceptedSuggestionKeys.value = [...acceptedSuggestionKeys.value, suggestedEventGoal.value.key]
+    }
     refreshGoals()
     closeWizard()
   }
@@ -350,6 +359,19 @@
     const suggestionKey = getSuggestionKey(suggestion, index)
     if (acceptingSuggestionKeys.value.includes(suggestionKey)) return
 
+    // An event goal needs an event, which the athlete picks in the wizard
+    if (suggestion.type === 'EVENT') {
+      suggestedEventGoal.value = {
+        key: suggestionKey,
+        title: suggestion.title,
+        description: suggestion.description,
+        priority: suggestion.priority,
+        rationale: suggestion.rationale
+      }
+      openNewGoal()
+      return
+    }
+
     acceptingSuggestionKeys.value = [...acceptingSuggestionKeys.value, suggestionKey]
 
     try {
@@ -415,7 +437,6 @@
             variant="solid"
             icon="i-ph-plus-bold"
             size="sm"
-            class="font-semibold"
             @click="
               () => {
                 void openNewGoal()
@@ -432,10 +453,7 @@
     <template #body>
       <div class="space-y-4 sm:space-y-6">
         <!-- Page Header -->
-        <div
-          v-if="!showWizard"
-          class="flex flex-wrap items-center justify-between gap-3 px-1 sm:px-0"
-        >
+        <div v-if="!showWizard" class="flex flex-wrap items-center justify-between gap-3">
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('page_title') }}
           </h1>
@@ -445,7 +463,6 @@
               variant="outline"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold"
               :loading="suggestionsLoading"
               @click="
                 () => {
@@ -461,7 +478,6 @@
               variant="outline"
               icon="i-ph-seal-check-bold"
               size="sm"
-              class="font-semibold"
               :loading="reviewLoading"
               @click="
                 () => {
@@ -478,7 +494,7 @@
           <!-- AI Suggestions Section -->
           <UCard
             v-if="showSuggestions && !showWizard"
-            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
+            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5', header: 'px-4 py-4 sm:px-5' }"
             class="overflow-hidden bg-default"
           >
             <template #header>
@@ -674,7 +690,7 @@
           <!-- Goal Review Section -->
           <UCard
             v-if="showReview && !showWizard"
-            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6', header: 'px-4 py-4 sm:px-6' }"
+            :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5', header: 'px-4 py-4 sm:px-5' }"
             class="overflow-hidden bg-default"
           >
             <template #header>
@@ -1010,6 +1026,8 @@
           <div v-if="showWizard">
             <EventGoalWizard
               :goal="editingGoal"
+              :live-values="data?.liveValues"
+              :prefill="suggestedEventGoal"
               @close="closeWizard"
               @created="onGoalCreated"
               @updated="onGoalUpdated"
@@ -1018,6 +1036,21 @@
 
           <div v-if="loading" class="space-y-3 sm:space-y-4">
             <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
+          </div>
+
+          <div
+            v-else-if="goalsError && !showWizard"
+            class="rounded-xl border border-default bg-default p-6 text-center space-y-3"
+          >
+            <p class="text-base font-semibold text-highlighted">
+              {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+            </p>
+            <p class="text-sm text-muted">
+              {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+            </p>
+            <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+              {{ $t({ key: 'retry', ns: 'common' }) }}
+            </UButton>
           </div>
 
           <UiEmptyState

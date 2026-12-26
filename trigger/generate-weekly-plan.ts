@@ -1,5 +1,7 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { formatStressScore } from '../shared/training-load'
 import './init'
+import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
@@ -46,6 +48,11 @@ import {
   removeReplacedPlannedWorkoutsFromIntervals
 } from '../server/utils/intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
+import {
+  isPreviewOnlyPlan,
+  NOT_A_DRAFT_PREVIEW,
+  saveDraftWeekPreview
+} from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
@@ -58,6 +65,7 @@ import {
 import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 
 const weeklyPlanSchema = {
   type: 'object',
@@ -205,6 +213,26 @@ ${days}`,
   }
 }
 
+/** The draft was activated, or its activation was undone, after its week was requested. */
+const SETTLED_FIELDS = {
+  completed: true,
+  completionStatus: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+} satisfies Prisma.PlannedWorkoutSelect
+
+type Settleable = {
+  completed: boolean | null
+  completionStatus: string | null
+  completedWorkouts?: unknown[]
+}
+const isCompleted = (w: Settleable) =>
+  Boolean(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts?.length)
+const isSettled = (w: Settleable) => isCompleted(w) || w.completionStatus === 'SKIPPED'
+const daysOf = (workouts: Array<{ date: Date }>) =>
+  new Set(workouts.map((w) => formatDateUTC(w.date)))
+
+const PLAN_CHANGED_RESULT = { success: false, skipped: true, reason: 'PLAN_CHANGED' }
+const NO_DAYS_LEFT_RESULT = { success: false, reason: 'NO_DAYS_LEFT' }
 const PLAN_ENDED_RESULT = { success: false, skipped: true, reason: 'PLAN_ENDED' }
 
 export async function runGenerateWeeklyPlan(payload: {
@@ -214,6 +242,10 @@ export async function runGenerateWeeklyPlan(payload: {
   userInstructions?: string
   trainingWeekId?: string
   anchorWorkoutIds?: string[]
+  /** The plan that the week belonged to when it was requested. */
+  planId?: string
+  /** Whether a preview of a draft was requested. Only such a run saves one, and nothing else. */
+  preview?: boolean
   /** First YYYY-MM-DD that may receive a new workout. */
   planFromDate?: string
 }) {
@@ -266,22 +298,52 @@ export async function runGenerateWeeklyPlan(payload: {
   calendarEnd.setUTCDate(calendarEnd.getUTCDate() + (daysToPlan - 1))
   let effectiveDaysToPlan = daysToPlan
 
-  let hasPersistedWeek = false
+  // Read once, so that the week, its plan and the kind of run can't disagree later on.
+  const plannedWeek = trainingWeekId
+    ? await prisma.trainingWeek.findUnique({
+        where: { id: trainingWeekId },
+        include: { block: { include: { plan: { include: { goal: true } } } } }
+      })
+    : null
+  // The week of a draft is only shown in the draft; the live calendar stays as it is.
+  let isPreview = false
   if (trainingWeekId) {
-    const trainingWeek = await prisma.trainingWeek.findUnique({
-      where: { id: trainingWeekId }
-    })
-    if (trainingWeek) {
-      hasPersistedWeek = true
-      calendarStart = new Date(formatDateUTC(trainingWeek.startDate))
-      calendarEnd = new Date(formatDateUTC(trainingWeek.endDate))
-      effectiveDaysToPlan =
-        Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
-    } else {
+    if (!plannedWeek) {
       logger.warn('The planned week no longer exists, skipping generation', { trainingWeekId })
       return PLAN_ENDED_RESULT
     }
+    const { plan: masterPlan } = plannedWeek.block
+    if (hasPlanEnded(masterPlan.status)) {
+      logger.log('The plan of this week has ended, skipping generation', { trainingWeekId })
+      return PLAN_ENDED_RESULT
+    }
+    isPreview = payload.preview ?? isPreviewOnlyPlan(masterPlan)
+    if (
+      isPreviewOnlyPlan(masterPlan) !== isPreview ||
+      (payload.planId && masterPlan.id !== payload.planId)
+    ) {
+      logger.warn('The plan changed since this week was requested, skipping generation', {
+        trainingWeekId
+      })
+      return PLAN_CHANGED_RESULT
+    }
+    calendarStart = new Date(formatDateUTC(plannedWeek.startDate))
+    calendarEnd = new Date(formatDateUTC(plannedWeek.endDate))
+    effectiveDaysToPlan =
+      Math.round((calendarEnd.getTime() - calendarStart.getTime()) / 86400000) + 1
   }
+
+  // What the athlete did or left out on past days stays, so only the rest of a live week is planned.
+  const firstPlannedDay = [
+    formatDateUTC(calendarStart),
+    planFromDate ?? '',
+    isPreview ? '' : formatDateUTC(getUserLocalDate(timezone))
+  ].reduce((latest, date) => (date > latest ? date : latest))
+  if (firstPlannedDay > formatDateUTC(calendarEnd)) {
+    logger.log('This week has no days left to plan, skipping generation', { trainingWeekId })
+    return NO_DAYS_LEFT_RESULT
+  }
+  const hasPastDays = firstPlannedDay > formatDateUTC(calendarStart)
 
   // PlannedWorkout, Wellness and WeeklyTrainingPlan dates are calendar days: compare them with
   // calendarStart and calendarEnd. Completed workouts are instants: use the aligned boundaries.
@@ -289,6 +351,7 @@ export async function runGenerateWeeklyPlan(payload: {
   // Plans saved before CW-1244 can carry the day before as their start, with the right end.
   const planOfThisWeek = {
     userId,
+    ...NOT_A_DRAFT_PREVIEW,
     OR: [
       { weekStartDate: calendarStart },
       {
@@ -340,14 +403,15 @@ export async function runGenerateWeeklyPlan(payload: {
     availabilityRepository.getFullSchedule(userId),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(timezone, 14), // Last 14 days relative to today
-      endDate: alignedWeekStart, // Up to the start of the plan
-      limit: 10,
+      endDate: getEndOfDayUTC(timezone, new Date()), // Also what was done in the running week
+      limit: 20,
       orderBy: { date: 'desc' },
       includeDuplicates: false
     }),
+    // The last 7 days up to today, also while the rest of the running week is planned again.
     wellnessRepository.getForUser(userId, {
-      startDate: getStartOfDaysAgoUTC(timezone, 7), // Last 7 days
-      endDate: calendarStart,
+      startDate: new Date(getUserLocalDate(timezone).getTime() - 6 * 86400000),
+      endDate: getUserLocalDate(timezone),
       limit: 7,
       orderBy: { date: 'desc' }
     }),
@@ -391,19 +455,11 @@ export async function runGenerateWeeklyPlan(payload: {
       }
     }),
 
-    // Existing planned workouts for this week (by Date OR by TrainingWeek ID)
+    // Existing planned workouts on the days of this week
     prisma.plannedWorkout.findMany({
       where: {
         userId,
-        OR: [
-          {
-            date: {
-              gte: calendarStart,
-              lte: calendarEnd
-            }
-          },
-          ...(trainingWeekId ? [{ trainingWeekId }] : [])
-        ]
+        date: { gte: calendarStart, lte: calendarEnd }
       },
       orderBy: { date: 'asc' },
       select: {
@@ -416,7 +472,7 @@ export async function runGenerateWeeklyPlan(payload: {
         distanceMeters: true,
         tss: true,
         targetArea: true,
-        completed: true
+        ...SETTLED_FIELDS
       }
     }),
 
@@ -438,13 +494,17 @@ export async function runGenerateWeeklyPlan(payload: {
   const userAge = calculateAge(user?.dob)
 
   // Split into Anchors and Context
-  // A completed workout is never replaced, so its day gets nothing new. Other workouts of that day
-  // stay as well, because nothing would take their place.
-  const completedDays = new Set(
-    existingPlannedWorkouts.filter((w) => w.completed).map((w) => formatDateUTC(w.date))
-  )
-  const isAnchored = (w: { id: string; date: Date }) =>
-    completedDays.has(formatDateUTC(w.date)) || !!anchorWorkoutIds?.includes(w.id)
+  // A workout that the athlete completed or skipped is never replaced, so its day gets nothing new.
+  // Other workouts of that day stay as well, because nothing would take their place.
+  type ExistingWorkout = (typeof existingPlannedWorkouts)[number]
+  const completedDays = daysOf(existingPlannedWorkouts.filter(isCompleted))
+  const settledDays = daysOf(existingPlannedWorkouts.filter(isSettled))
+  const isAnchored = (w: ExistingWorkout) => {
+    const date = formatDateUTC(w.date)
+    return date < firstPlannedDay || settledDays.has(date) || !!anchorWorkoutIds?.includes(w.id)
+  }
+  const isNotDone = (w: ExistingWorkout) =>
+    !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < firstPlannedDay)
   const anchoredWorkouts = existingPlannedWorkouts.filter(isAnchored)
   const contextWorkouts = existingPlannedWorkouts.filter((w) => !isAnchored(w))
 
@@ -472,12 +532,30 @@ export async function runGenerateWeeklyPlan(payload: {
   // Build availability summary
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
-  // Calculate recent training load
-  const recentTSS = recentWorkouts.reduce((sum, w) => sum + (w.tss || 0), 0)
-  const avgRecovery =
-    recentWellness.length > 0
-      ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) / recentWellness.length
-      : 50
+  // Each session is listed once: a completed locked one with what was done, the others as recent.
+  const describeAnchor = (w: ExistingWorkout) => {
+    const done = recentWorkouts.filter(({ plannedWorkoutId }) => plannedWorkoutId === w.id)
+    const seconds = done.reduce((sum, workout) => sum + workout.durationSec, 0) || w.durationSec
+    const load = done.map(formatStressScore).filter(Boolean)
+    const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
+    return `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})`
+  }
+  const otherWorkouts = recentWorkouts.filter(
+    (w) => !anchoredWorkouts.some(({ id }) => id === w.plannedWorkoutId)
+  )
+  const extraThisWeek = otherWorkouts.filter(
+    (w) => w.date >= alignedWeekStart && w.date <= alignedWeekEndUTC
+  )
+  const earlierWorkouts = otherWorkouts.filter((w) => !extraThisWeek.includes(w))
+  const describeWorkout = (w: (typeof recentWorkouts)[number]) =>
+    `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
+
+  const recoveryScores = recentWellness.flatMap((w) => w.recoveryScore ?? [])
+  const avgRecovery = recoveryScores.length
+    ? `${(recoveryScores.reduce((sum, score) => sum + score, 0) / recoveryScores.length).toFixed(0)}%`
+    : 'N/A (no data)'
+  const latestHrv = recentWellness.find((w) => w.hrv != null)?.hrv
+  const latestRestingHr = recentWellness.find((w) => w.restingHr != null)?.restingHr
 
   // Generate training context for load management
   const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
@@ -501,44 +579,24 @@ export async function runGenerateWeeklyPlan(payload: {
   let planContext = ''
   let weekVolumeTargetMinutes: number | null = null
   let weekTssTarget: number | null = null
-  if (trainingWeekId) {
-    const fullContext = await prisma.trainingWeek.findUnique({
-      where: { id: trainingWeekId },
-      include: {
-        block: {
-          include: {
-            plan: {
-              include: { goal: true }
-            }
-          }
-        }
-      }
-    })
-
-    if (fullContext && hasPlanEnded(fullContext.block.plan.status)) {
-      logger.log('The plan of this week has ended, skipping generation', { trainingWeekId })
-      return PLAN_ENDED_RESULT
-    }
-
-    if (fullContext) {
-      weekVolumeTargetMinutes = fullContext.volumeTargetMinutes || null
-      weekTssTarget = fullContext.tssTarget || null
-      planContext = `
+  if (plannedWeek) {
+    weekVolumeTargetMinutes = plannedWeek.volumeTargetMinutes || null
+    weekTssTarget = plannedWeek.tssTarget || null
+    planContext = `
 CONTEXT FROM MASTER PLAN:
-- Plan Name: ${fullContext.block.plan.name || fullContext.block.plan.goal?.title || 'Custom Plan'}
-- Current Block: "${fullContext.block.name}" (${fullContext.block.type} Phase)
-- Block Focus: ${fullContext.block.primaryFocus}
-- Current Week: Week ${fullContext.weekNumber} of ${fullContext.block.durationWeeks} in this block.
-- Week Focus: ${fullContext.focus || 'Standard Progression'}
-- Target Weekly Volume: ${Math.round(fullContext.volumeTargetMinutes / 60)} hours
+- Plan Name: ${plannedWeek.block.plan.name || plannedWeek.block.plan.goal?.title || 'Custom Plan'}
+- Current Block: "${plannedWeek.block.name}" (${plannedWeek.block.type} Phase)
+- Block Focus: ${plannedWeek.block.primaryFocus}
+- Current Week: Week ${plannedWeek.weekNumber} of ${plannedWeek.block.durationWeeks} in this block.
+- Week Focus: ${plannedWeek.focus || 'Standard Progression'}
+- Target Weekly Volume: ${Math.round(plannedWeek.volumeTargetMinutes / 60)} hours
 - Target Weekly TSS: ${weekTssTarget ?? 'not set'}
 `
-      if (fullContext.block.plan.customInstructions) {
-        planContext += `- Athlete's instructions for the whole plan: ${fullContext.block.plan.customInstructions}\n`
-      }
-      // Override phase instruction with strict block context
-      phaseInstruction = `\nCURRENT PHASE: ${fullContext.block.type}. Focus strictly on ${fullContext.block.primaryFocus}. This is Week ${fullContext.weekNumber} of the block.`
+    if (plannedWeek.block.plan.customInstructions) {
+      planContext += `- Athlete's instructions for the whole plan: ${plannedWeek.block.plan.customInstructions}\n`
     }
+    // Override phase instruction with strict block context
+    phaseInstruction = `\nCURRENT PHASE: ${plannedWeek.block.type}. Focus strictly on ${plannedWeek.block.primaryFocus}. This is Week ${plannedWeek.weekNumber} of the block.`
   }
 
   if (!phaseInstruction && primaryGoal) {
@@ -555,7 +613,8 @@ CONTEXT FROM MASTER PLAN:
           primaryGoal.aiContext.split('Phase Preference:')[1]?.split('.')[0]?.trim() ?? ''
       }
 
-      if (preferredPhase) {
+      // The goal wizards stored BASE without asking, so it says nothing about the athlete.
+      if (preferredPhase && preferredPhase !== 'BASE') {
         phaseInstruction = `\nUSER SPECIFIED PHASE: ${preferredPhase}. Focus the training plan strictly on this phase's objectives.`
       } else if (weeksToGoal > 12) {
         phaseInstruction = `\nRECOMMENDED PHASE: BASE. Focus on building aerobic foundation and muscular endurance.`
@@ -664,7 +723,8 @@ ${activeGoals
     if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
     goalInfo += describeMultiDayGoalEvents(g, '\n  ')
-    if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
+    const goalContext = g.aiContext?.replace(/ ?Phase Preference: BASE\./, '')
+    if (goalContext) goalInfo += `\n  Context: ${goalContext}`
 
     return goalInfo
   })
@@ -713,7 +773,7 @@ ${
     ? anchoredWorkouts
         .map(
           (w) =>
-            `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min, ${w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown'}) - KEEP THIS.`
+            `${describeAnchor(w)} - ${isNotDone(w) ? 'NOT DONE. It adds no load; leave it out of your plan.' : 'KEEP THIS.'}`
         )
         .join('\n')
     : 'None'
@@ -731,27 +791,26 @@ ${
     : 'None'
 }
 
-RECENT TRAINING (Last 14 days):
 ${
-  recentWorkouts
-    .slice(0, 3)
-    .map(
-      (w) =>
-        `${formatUserDate(w.date, timezone)}: ${w.title} (TSS: ${w.tss || 'N/A'}, ${Math.round(w.durationSec / 60)}min)`
-    )
-    .join(', ') || 'No recent workouts'
-}
+  extraThisWeek.length > 0
+    ? `ALREADY DONE THIS WEEK, OUTSIDE THE PLAN (do not add these to your plan):
+${extraThisWeek.map((w) => `- ${describeWorkout(w)}`).join('\n')}
+
+`
+    : ''
+}RECENT TRAINING (Last 14 days${extraThisWeek.length > 0 || anchoredWorkouts.some(isCompleted) ? ', without this week' : ''}):
+${earlierWorkouts.slice(0, 3).map(describeWorkout).join(', ') || 'No recent workouts'}
 
 RECENT RECOVERY (Last 7 days):
-- Average recovery score: ${avgRecovery.toFixed(0)}%
-- Latest HRV (rMSSD): ${recentWellness[0]?.hrv || 'N/A'} ms
-- Latest resting HR: ${recentWellness[0]?.restingHr || 'N/A'} bpm
+- Average recovery score: ${avgRecovery}
+- Latest HRV (rMSSD): ${latestHrv ?? 'N/A'} ms
+- Latest resting HR: ${latestRestingHr ?? 'N/A'} bpm
 
 PLANNING PERIOD:
 - Start: ${formatDateUTC(calendarStart)} (YYYY-MM-DD)
 - End: ${formatDateUTC(calendarEnd)} (YYYY-MM-DD)
 - Days to plan: ${effectiveDaysToPlan}
-- Calendar (use it to match weekday names to dates):
+${hasPastDays ? `- First day for new workouts: ${firstPlannedDay}. Add nothing on earlier days.\n` : ''}- Calendar (use it to match weekday names to dates):
 ${calendar}
 
 INSTRUCTIONS:
@@ -764,7 +823,7 @@ INSTRUCTIONS:
    - "Gym" means strength training.
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
-   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it.
+   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
    - Do not state a total TSS or total duration in weekSummary.
 6. **INTENSITY DISTRIBUTION**:
    - Keep the week polarized or pyramidal unless user constraints dictate otherwise.
@@ -859,7 +918,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   ]
 
-  let planDays: any[] = Array.isArray((plan as any)?.days) ? (plan as any).days : []
+  // Past days only hold what was done, so that nothing made up for them counts towards the week.
+  const takeDays = (): any[] => {
+    if (!Array.isArray((plan as any)?.days)) return []
+    ;(plan as any).days = (plan as any).days.filter(
+      (d: any) => d.date >= firstPlannedDay || completedDays.has(d.date)
+    )
+    return (plan as any).days
+  }
+  let planDays = takeDays()
   // With planFromDate the instructions come from the app, which wants the budget kept.
   const instructionCheck = await checkAthleteInstructions({
     userId,
@@ -895,7 +962,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     )
     if (Array.isArray((retryPlan as any)?.days) && (retryPlan as any).days.length > 0) {
       plan = retryPlan
-      planDays = (plan as any).days
+      planDays = takeDays()
       volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(planDays)], weekTargets)
     }
 
@@ -952,7 +1019,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const workoutsToCreate = daysArray
     // Filter out any days that match an anchored workout date to avoid duplicates if AI ignored instruction
     .filter((d: any) => {
-      if (planFromDate && d.date < planFromDate) return false
+      if (d.date < firstPlannedDay) return false
       if (!anchoredWorkouts.length) return true
 
       // Check if this generated workout conflicts with an anchor
@@ -1046,66 +1113,20 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     dates: workoutsToCreate.map((w: { date: Date }) => w.date)
   })
 
-  // Determine the TrainingWeek ID to link to
-  let targetTrainingWeekId: string | undefined = trainingWeekId
-  let targetTrainingWeekRange:
-    | {
-        start: Date
-        end: Date
-      }
-    | undefined
-
-  // If explicitly passed, verify it exists and use it
-  if (targetTrainingWeekId) {
-    const verifiedWeek = await prisma.trainingWeek.findUnique({
-      where: { id: targetTrainingWeekId }
-    })
-    if (!verifiedWeek) {
-      logger.warn('Explicitly passed trainingWeekId not found in DB', { trainingWeekId })
-      targetTrainingWeekId = undefined // Fallback to search logic
-    } else {
-      targetTrainingWeekRange = {
-        start: getStartOfLocalDateUTC(timezone, verifiedWeek.startDate.toISOString().slice(0, 10)),
-        end: getEndOfLocalDateUTC(timezone, verifiedWeek.endDate.toISOString().slice(0, 10))
-      }
-      logger.log('Using explicitly passed TrainingWeek ID', { trainingWeekId })
-    }
-  }
-
-  // If not found or not passed, search for it
-  if (!targetTrainingWeekId) {
-    // Find the TrainingWeek ID to link these workouts to, if possible
-    const trainingWeek = await prisma.trainingWeek.findFirst({
-      where: {
-        block: {
-          plan: {
-            userId: userId,
-            status: 'ACTIVE'
-          }
+  // A week that was asked for is the only one these workouts may go to. Otherwise the week of the
+  // active plan that covers the days takes them, if there is one.
+  const targetTrainingWeekId: string | undefined =
+    trainingWeekId ??
+    (
+      await prisma.trainingWeek.findFirst({
+        where: {
+          block: { plan: { userId, status: 'ACTIVE' } },
+          startDate: { lte: calendarStart },
+          endDate: { gte: calendarEnd }
         },
-        startDate: {
-          lte: calendarStart
-        },
-        endDate: {
-          gte: calendarEnd
-        }
-      }
-    })
-    if (trainingWeek) {
-      targetTrainingWeekId = trainingWeek.id
-      targetTrainingWeekRange = {
-        start: getStartOfLocalDateUTC(timezone, trainingWeek.startDate.toISOString().slice(0, 10)),
-        end: getEndOfLocalDateUTC(timezone, trainingWeek.endDate.toISOString().slice(0, 10))
-      }
-    }
-  }
-
-  if (hasPersistedWeek && !targetTrainingWeekId) {
-    logger.warn('The planned week was deleted during generation, skipping persistence', {
-      trainingWeekId
-    })
-    return PLAN_ENDED_RESULT
-  }
+        select: { id: true }
+      })
+    )?.id
 
   if (workoutsToCreate.length === 0) {
     logger.warn('No workouts to create found in plan - keeping existing workouts')
@@ -1113,12 +1134,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   }
 
   let linkAnchors = false
-  if (
-    targetTrainingWeekId &&
-    targetTrainingWeekRange &&
-    alignedWeekStart >= targetTrainingWeekRange.start &&
-    alignedWeekEndUTC <= targetTrainingWeekRange.end
-  ) {
+  if (targetTrainingWeekId) {
     logger.log('Linking generated workouts to TrainingWeek', {
       trainingWeekId: targetTrainingWeekId
     })
@@ -1128,99 +1144,155 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
     // Link Anchored Workouts to this week as well
     linkAnchors = anchoredWorkouts.some((w) => anchorWorkoutIds?.includes(w.id))
-  } else {
-    logger.warn('TrainingWeek range mismatch or missing - leaving generated workouts unlinked', {
-      weekStart: alignedWeekStart.toISOString(),
-      weekEnd: alignedWeekEndUTC.toISOString(),
-      trainingWeekId: targetTrainingWeekId || null
-    })
   }
 
   const scope = buildWorkoutCleanupQuery({
     userId,
-    startDate: calendarStart,
+    startDate: new Date(firstPlannedDay),
     endDate: calendarEnd,
-    trainingWeekId,
     anchorWorkoutIds: [
       ...new Set([...(anchorWorkoutIds || []), ...anchoredWorkouts.map((w) => w.id)])
     ]
   })
 
   // Replace the old schedule, the new one and its plan record together, or not at all.
-  const saved = await prisma.$transaction(async (tx) => {
-    // Runs for the same athlete take turns here, so that a later one replaces the earlier
-    // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
-    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+  const saved = await prisma.$transaction(
+    async (tx) => {
+      // Runs for the same athlete take turns here, so that a later one replaces the earlier
+      // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
 
-    // The lock makes a plan that is being ended right now wait for this save, or the reverse.
-    if (targetTrainingWeekId) {
-      const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
-        SELECT plan."status" FROM "TrainingPlan" plan
+      // The lock makes a plan that is being ended right now wait for this save, or the reverse.
+      if (targetTrainingWeekId) {
+        const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
+        SELECT plan."status", plan."isTemplate" FROM "TrainingPlan" plan
         JOIN "TrainingBlock" block ON block."trainingPlanId" = plan."id"
         JOIN "TrainingWeek" week ON week."blockId" = block."id"
         WHERE week."id" = ${targetTrainingWeekId} FOR SHARE OF plan`
-      if (!plan || hasPlanEnded(plan.status)) return null
-    }
-
-    // Read again: the plan may have been deleted, or created by another run, in the meantime.
-    const existingPlan = await tx.weeklyTrainingPlan.findFirst({
-      where: planOfThisWeek,
-      orderBy: { weekStartDate: 'desc' },
-      select: { id: true }
-    })
-    const savedPlan = existingPlan
-      ? await tx.weeklyTrainingPlan.update({
-          where: { id: existingPlan.id },
-          data: { ...planData, updatedAt: new Date() }
+        if (!plan || hasPlanEnded(plan.status)) return PLAN_ENDED_RESULT
+        if (isPreviewOnlyPlan(plan) !== isPreview) return PLAN_CHANGED_RESULT
+        // A timeline edit, which waits for the same lock, moves weeks to other dates. The dates of
+        // this run would then belong to another week, whose workouts must stay.
+        const currentWeek = await tx.trainingWeek.findUnique({
+          where: { id: targetTrainingWeekId },
+          select: { startDate: true, endDate: true }
         })
-      : await tx.weeklyTrainingPlan.create({ data: planData })
-
-    // Unlink User-Managed Workouts (preserve them)
-    await tx.plannedWorkout.updateMany({
-      where: { ...scope, managedBy: 'USER' },
-      data: { trainingWeekId: null }
-    })
-    // Remember our own workouts, to remove their published copies afterwards.
-    const candidates = await tx.plannedWorkout.findMany({
-      where: { ...scope, managedBy: 'COACH_WATTS' },
-      select: {
-        id: true,
-        externalId: true,
-        publishTargets: PUBLISHED_EVENT_TARGETS
+        if (!currentWeek) return PLAN_ENDED_RESULT
+        const weekStart = formatDateUTC(currentWeek.startDate)
+        const weekEnd = formatDateUTC(currentWeek.endDate)
+        const plannedStart = formatDateUTC(calendarStart)
+        const plannedEnd = formatDateUTC(calendarEnd)
+        const isSameWeek = plannedWeek
+          ? weekStart === plannedStart && weekEnd === plannedEnd
+          : weekStart <= plannedStart && weekEnd >= plannedEnd
+        if (!isSameWeek) return PLAN_CHANGED_RESULT
+        if (isPreview) {
+          return {
+            preview: await saveDraftWeekPreview(
+              tx,
+              planData,
+              targetTrainingWeekId,
+              workoutsToCreate
+            )
+          }
+        }
       }
-    })
-    const deleted = await tx.plannedWorkout.deleteMany({
-      where: { ...scope, managedBy: { not: 'USER' } }
-    })
-    // A workout the athlete took over in the meantime survives the delete.
-    const survivors = candidates.length
-      ? await tx.plannedWorkout.findMany({
-          where: { id: { in: candidates.map((w) => w.id) } },
-          select: { id: true }
-        })
-      : []
-    // A publish can record the event only on its target, which the delete cascades away.
-    const replaced = candidates
-      .filter((w) => !survivors.some((s) => s.id === w.id))
-      .map((w) => ({
-        id: w.id,
-        externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
-      }))
-    if (linkAnchors) {
-      await tx.plannedWorkout.updateMany({
-        where: { id: { in: anchorWorkoutIds }, userId },
-        data: { trainingWeekId: targetTrainingWeekId }
+
+      // The athlete can complete or skip a session while the model answers. From here on such an
+      // edit waits for this save. The rule is the one for the days that were settled before.
+      await tx.$queryRaw`
+        SELECT "id" FROM "PlannedWorkout"
+        WHERE "id" = ANY(${existingPlannedWorkouts.map((w) => w.id)}) ORDER BY "id" FOR UPDATE`
+      const current = await tx.plannedWorkout.findMany({
+        where: { userId, date: scope.date },
+        select: { id: true, date: true, ...SETTLED_FIELDS }
       })
-    }
-    // Use createMany but we need to match the type exactly.
-    const created = await tx.plannedWorkout.createMany({ data: workoutsToCreate as any })
-    return { savedPlan, replaced, deleted, created }
-  })
-  if (!saved) {
-    logger.warn('The plan ended during generation, skipping persistence', {
-      trainingWeekId: targetTrainingWeekId
+      const settledDays = daysOf(current.filter(isSettled))
+      const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
+      scope.id.notIn.push(...current.filter(isOnSettledDay).map((w) => w.id))
+      const newWorkouts = workoutsToCreate.filter((w: { date: Date }) => !isOnSettledDay(w))
+
+      // Read again: the plan may have been deleted, or created by another run, in the meantime.
+      const existingPlan = await tx.weeklyTrainingPlan.findFirst({
+        where: planOfThisWeek,
+        orderBy: { weekStartDate: 'desc' },
+        select: { id: true }
+      })
+      const savedPlan = existingPlan
+        ? await tx.weeklyTrainingPlan.update({
+            where: { id: existingPlan.id },
+            data: { ...planData, updatedAt: new Date() }
+          })
+        : await tx.weeklyTrainingPlan.create({ data: planData })
+
+      // Unlink User-Managed Workouts (preserve them)
+      await tx.plannedWorkout.updateMany({
+        where: { ...scope, managedBy: 'USER' },
+        data: { trainingWeekId: null }
+      })
+      // Remember our own workouts, to remove their published copies afterwards.
+      const candidates = await tx.plannedWorkout.findMany({
+        where: { ...scope, managedBy: 'COACH_WATTS' },
+        select: {
+          id: true,
+          externalId: true,
+          publishTargets: PUBLISHED_EVENT_TARGETS
+        }
+      })
+      const deleted = await tx.plannedWorkout.deleteMany({
+        where: { ...scope, managedBy: { not: 'USER' } }
+      })
+      // A workout the athlete took over in the meantime survives the delete.
+      const survivors = candidates.length
+        ? await tx.plannedWorkout.findMany({
+            where: { id: { in: candidates.map((w) => w.id) } },
+            select: { id: true }
+          })
+        : []
+      // A publish can record the event only on its target, which the delete cascades away.
+      const replaced = candidates
+        .filter((w) => !survivors.some((s) => s.id === w.id))
+        .map((w) => ({
+          id: w.id,
+          externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
+        }))
+      if (linkAnchors) {
+        await tx.plannedWorkout.updateMany({
+          where: { id: { in: anchorWorkoutIds }, userId },
+          data: { trainingWeekId: targetTrainingWeekId }
+        })
+      }
+      // Use createMany but we need to match the type exactly.
+      const created = await tx.plannedWorkout.createMany({ data: newWorkouts as any })
+      return { savedPlan, replaced, deleted, created }
+    },
+    // Creating or ending a plan can hold the lock for a while.
+    { maxWait: 10_000, timeout: 60_000 }
+  )
+  if ('skipped' in saved) {
+    logger.warn('The plan ended or changed during generation, skipping persistence', {
+      trainingWeekId: targetTrainingWeekId,
+      reason: saved.reason
     })
-    return PLAN_ENDED_RESULT
+    return saved
+  }
+  const buildResult = (weeklyPlan: {
+    id: string
+    totalTSS: number | null
+    workoutCount: number | null
+  }) => ({
+    success: true,
+    planId: weeklyPlan.id,
+    userId,
+    weekStart: alignedWeekStart.toISOString(),
+    weekEnd: alignedWeekEndUTC.toISOString(),
+    daysPlanned: effectiveDaysToPlan,
+    totalTSS: weeklyPlan.totalTSS,
+    workoutCount: weeklyPlan.workoutCount
+  })
+  if (saved.preview) {
+    logger.log('Draft week preview saved', { planId: saved.preview.id })
+    return buildResult(saved.preview)
   }
   const { savedPlan, replaced, deleted, created } = saved
   logger.log('Replaced planned workouts', {
@@ -1230,6 +1302,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
 
   await removeReplacedPlannedWorkoutsFromIntervals(userId, replaced)
+
+  // Every day of the planned range can have lost or gained a session.
+  await refreshStoredFuelingPlans(
+    userId,
+    Array.from(
+      { length: effectiveDaysToPlan },
+      (_, day) => new Date(calendarStart.getTime() + day * 86400000)
+    ).filter((date) => formatDateUTC(date) >= firstPlannedDay),
+    'GenerateWeeklyPlan'
+  )
 
   const createdExternalIds = workoutsToCreate.map((w: any) => w?.externalId).filter(Boolean)
   if (createdExternalIds.length > 0) {
@@ -1260,16 +1342,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   logger.log('Plan saved', { planId: savedPlan.id })
 
-  return {
-    success: true,
-    planId: savedPlan.id,
-    userId,
-    weekStart: alignedWeekStart.toISOString(),
-    weekEnd: alignedWeekEndUTC.toISOString(),
-    daysPlanned: effectiveDaysToPlan,
-    totalTSS: savedPlan.totalTSS,
-    workoutCount: savedPlan.workoutCount
-  }
+  return buildResult(savedPlan)
 }
 
 registerTaskHandler('generate-weekly-plan', runGenerateWeeklyPlan)
@@ -1286,6 +1359,8 @@ export const generateWeeklyPlanTask = task({
     userInstructions?: string
     trainingWeekId?: string
     anchorWorkoutIds?: string[]
+    planId?: string
+    preview?: boolean
     planFromDate?: string
   }) => {
     return runGenerateWeeklyPlan(payload)

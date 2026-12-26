@@ -7,6 +7,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const loading = ref(false)
   const loadingWorkout = ref(false)
   const workoutsLoaded = ref(false)
+  const workoutsFailed = ref(false)
   const generating = ref(false)
   const generatingAdHoc = ref(false)
   const currentRecommendationId = ref<string | null>(null)
@@ -31,9 +32,11 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         }
         return getTime(a).localeCompare(getTime(b))
       })
+      workoutsFailed.value = false
     } catch (error) {
+      // What was loaded before stays; a failure must not read as "nothing planned"
       console.error('Failed to fetch today workouts:', error)
-      todayWorkouts.value = []
+      workoutsFailed.value = true
     } finally {
       loadingWorkout.value = false
       workoutsLoaded.value = true
@@ -158,6 +161,22 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     )
   })
 
+  onTaskFailed(
+    'recommend-today-activity',
+    async () => {
+      generating.value = false
+      currentRecommendationId.value = null
+      await fetchTodayRecommendation()
+      toast.add({
+        title: t('daily_checkin_generation_failed'),
+        description: t('store_rec_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED', 'CRASHED', 'SYSTEM_FAILURE'] }
+  )
+
   onTaskCompleted('generate-ad-hoc-workout', async (run) => {
     await fetchTodayWorkout()
     generatingAdHoc.value = false
@@ -179,13 +198,18 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     if (!id) return
 
     try {
-      await ($fetch as any)(`/api/recommendations/${id}/accept`, { method: 'POST' })
+      const result = await ($fetch as any)(`/api/recommendations/${id}/accept`, {
+        method: 'POST'
+      })
+      const stepsFailed = result?.structureGeneration === 'failed'
 
       toast.add({
         title: t('store_plan_updated'),
-        description: t('store_plan_updated_desc'),
-        color: 'success',
-        icon: 'i-ph-check-circle-bold'
+        description: t(
+          stepsFailed ? 'store_plan_updated_no_steps_desc' : 'store_plan_updated_desc'
+        ),
+        color: stepsFailed ? 'warning' : 'success',
+        icon: stepsFailed ? 'i-ph-warning-circle-bold' : 'i-ph-check-circle-bold'
       })
 
       // Refresh both recommendation and workout
@@ -209,6 +233,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     loading,
     loadingWorkout,
     workoutsLoaded,
+    workoutsFailed,
     generating,
     generatingAdHoc,
     fetchTodayRecommendation,

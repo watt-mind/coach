@@ -133,7 +133,8 @@ export default defineEventHandler(async (event) => {
     reportConfig = customConfig
     if (customConfig.timeframeType === 'days') {
       const days = customConfig.days || 7
-      dateRangeStart = getStartOfDaysAgoUTC(timezone, days)
+      // Today is one of the days.
+      dateRangeStart = getStartOfDaysAgoUTC(timezone, days - 1)
     } else if (customConfig.timeframeType === 'ytd') {
       dateRangeStart = getStartOfYearUTC(timezone)
     } else if (customConfig.timeframeType === 'count') {
@@ -146,16 +147,16 @@ export default defineEventHandler(async (event) => {
       dateRangeStart = getStartOfLocalDateUTC(timezone, startDate)
       dateRangeEnd = getEndOfLocalDateUTC(timezone, endDate)
     } else {
-      dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
+      dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
     }
   } else if (reportType === 'LAST_3_WORKOUTS') {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 30)
   } else if (reportType === 'LAST_3_NUTRITION') {
-    dateRangeStart = getStartOfDaysAgoUTC(timezone, 3)
+    dateRangeStart = getStartOfDaysAgoUTC(timezone, 2)
   } else if (reportType === 'LAST_7_NUTRITION') {
-    dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
+    dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   } else {
-    dateRangeStart = getStartOfDaysAgoUTC(timezone, 7)
+    dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   }
 
   // Create report record
@@ -267,6 +268,7 @@ export default defineEventHandler(async (event) => {
       message: 'Report generation started'
     }
   } catch (error) {
+    console.error('Failed to trigger report generation:', error)
     // Update report status to failed
     await prisma.report.update({
       where: { id: report.id },
@@ -275,7 +277,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: `Failed to trigger report generation: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to trigger report generation'
     })
   }
 })

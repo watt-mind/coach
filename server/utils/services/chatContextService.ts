@@ -1,13 +1,22 @@
+import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
+import { NOT_A_DRAFT_PREVIEW } from '../plans/draft-preview'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
   getUserLocalDate,
   formatStoredDay,
   formatUserDate,
   formatDateUTC,
-  daysUntilStoredDay
+  daysUntilStoredDay,
+  getEndOfDayUTC,
+  getStartOfDaysAgoUTC
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -18,6 +27,8 @@ import { filterGoalsForContext } from '../goal-context'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
+import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
+import { formatReadiness } from '../../../shared/readiness'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -31,10 +42,18 @@ export async function buildAthleteContext(
   userProfile: any
   systemInstruction: string
   history: any[]
+  aiSettings?: any
 }> {
   const includeDomainToolInstructions = options.includeDomainToolInstructions !== false
-  // 1. Fetch User Profile, Goals and Sport Settings for Context
-  const [userProfile, activeGoals, sportSettings, aiSettings] = await Promise.all([
+  // 1. Fetch User Profile, Goals, Sport Settings, AI Settings, Intervals Settings, and Availability in parallel
+  const [
+    userProfile,
+    activeGoals,
+    sportSettings,
+    aiSettings,
+    intervalsIntegration,
+    trainingAvailability
+  ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -104,44 +123,27 @@ export async function buildAthleteContext(
       }
     }),
     sportSettingsRepository.getByUserId(userId),
-    getUserAiSettings(userId)
+    getUserAiSettings(userId),
+    prisma.integration.findUnique({
+      where: {
+        userId_provider: {
+          userId,
+          provider: 'intervals'
+        }
+      },
+      select: { settings: true }
+    }),
+    prisma.trainingAvailability.findMany({
+      where: { userId },
+      orderBy: { dayOfWeek: 'asc' }
+    })
   ])
 
-  // Fetch Intervals Integration settings for scale preferences
-  const intervalsIntegration = await prisma.integration.findUnique({
-    where: {
-      userId_provider: {
-        userId,
-        provider: 'intervals'
-      }
-    },
-    select: { settings: true }
-  })
   const intervalsSettings = intervalsIntegration?.settings as any
   const readinessScale = intervalsSettings?.readinessScale || 'STANDARD'
   const sleepScoreScale = intervalsSettings?.sleepScoreScale || 'STANDARD'
 
-  // Fetch baseline for HRV4Training if needed
-  let hrv4tBaseline = null
-  if (readinessScale === 'HRV4TRAINING') {
-    const recentWellnessRaw = await wellnessRepository.getForUser(userId, {
-      limit: 30,
-      orderBy: { date: 'desc' }
-    })
-    const rawValues = recentWellnessRaw
-      .map((w) => (w.rawJson as any)?.readiness)
-      .filter((v) => typeof v === 'number')
-
-    if (rawValues.length >= 3) {
-      hrv4tBaseline = {
-        min: Math.min(...rawValues),
-        max: Math.max(...rawValues),
-        count: rawValues.length
-      }
-    }
-  }
-
-  // Get user timezone
+  // Get user timezone and date windows before firing Phase 2 in parallel
   const userTimezone = userProfile?.timezone || 'UTC'
   const nutritionTrackingEnabled = userProfile?.nutritionTrackingEnabled !== false
   const todayDate = getUserLocalDate(userTimezone)
@@ -151,86 +153,110 @@ export async function buildAthleteContext(
     todayDate
   )
 
-  // 2. Fetch Recent Activity Data (Last 7 Days)
-  const sevenDaysAgo = new Date(todayDate)
-  sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7)
+  // Today is one of the seven days. Workouts are instants, so they start at local midnight;
+  // nutrition and wellness are stored per calendar day.
+  const firstRecentDay = new Date(todayDate)
+  firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 6)
 
-  // Fetch recent workouts
-  const recentWorkouts = await workoutRepository.getForUser(userId, {
-    startDate: sevenDaysAgo,
-    orderBy: { date: 'desc' },
-    select: {
-      id: true,
-      date: true,
-      title: true,
-      type: true,
-      durationSec: true,
-      distanceMeters: true,
-      averageWatts: true,
-      normalizedPower: true,
-      averageHr: true,
-      tss: true,
-      intensity: true,
-      trainingLoad: true,
-      rpe: true,
-      feel: true,
-      description: true,
-      overallScore: true,
-      aiAnalysisJson: true
-    }
-  })
+  // The context events cover the last 14 days.
+  const firstContextDay = new Date(todayDate)
+  firstContextDay.setUTCDate(todayDate.getUTCDate() - 13)
+  const fourteenDaysStart = getStartOfDaysAgoUTC(userTimezone, 13)
 
-  // Fetch recent nutrition only when nutrition tracking is enabled
-  const recentNutrition = nutritionTrackingEnabled
-    ? await nutritionRepository.getForUser(userId, {
-        startDate: sevenDaysAgo,
-        orderBy: { date: 'desc' },
-        select: {
-          id: true,
-          date: true,
-          calories: true,
-          protein: true,
-          carbs: true,
-          fat: true,
-          fiber: true,
-          sugar: true,
-          aiAnalysisJson: true
-        }
-      })
-    : []
+  const fourteenDaysAhead = new Date(todayDate)
+  fourteenDaysAhead.setUTCDate(fourteenDaysAhead.getUTCDate() + 14)
 
-  // Fetch recent wellness
-  const recentWellness = await wellnessRepository.getForUser(userId, {
-    startDate: sevenDaysAgo,
-    orderBy: { date: 'desc' },
-    select: {
-      id: true,
-      date: true,
-      recoveryScore: true,
-      hrv: true,
-      restingHr: true,
-      sleepHours: true,
-      sleepScore: true,
-      readiness: true,
-      fatigue: true,
-      soreness: true,
-      stress: true,
-      mood: true,
-      injury: true,
-      tags: true,
-      comments: true
-    }
-  })
+  const currentWeekStart = new Date(todayDate)
+  const dayOfWeek = currentWeekStart.getUTCDay()
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+  currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() + diffToMonday)
 
-  // Fetch recent context events (last 14 days)
-  const contextFourteenDaysAgo = new Date(todayDate)
-  contextFourteenDaysAgo.setUTCDate(todayDate.getUTCDate() - 14)
-
-  const [calendarNotes, journeyEvents] = await Promise.all([
+  // 2. Fetch all date-dependent context queries in parallel
+  const [
+    recentWellnessRaw,
+    recentWorkouts,
+    recentNutrition,
+    recentWellness,
+    storedNotes,
+    journeyEvents,
+    plannedWorkouts,
+    lastPlannedWorkout,
+    currentPlan,
+    trainingContext
+  ] = await Promise.all([
+    readinessScale === 'HRV4TRAINING'
+      ? wellnessRepository.getForUser(userId, {
+          limit: 30,
+          orderBy: { date: 'desc' }
+        })
+      : Promise.resolve(null),
+    workoutRepository.getForUser(userId, {
+      startDate: getStartOfDaysAgoUTC(userTimezone, 6),
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        date: true,
+        title: true,
+        type: true,
+        durationSec: true,
+        distanceMeters: true,
+        averageWatts: true,
+        normalizedPower: true,
+        averageHr: true,
+        ...WORKOUT_LOAD_SELECT,
+        intensity: true,
+        rpe: true,
+        feel: true,
+        description: true,
+        overallScore: true,
+        aiAnalysisStatus: true,
+        aiAnalysisJson: true
+      }
+    }),
+    nutritionTrackingEnabled
+      ? nutritionRepository.getForUser(userId, {
+          startDate: firstRecentDay,
+          orderBy: { date: 'desc' },
+          select: {
+            id: true,
+            date: true,
+            calories: true,
+            protein: true,
+            carbs: true,
+            fat: true,
+            fiber: true,
+            sugar: true,
+            aiAnalysisJson: true
+          }
+        })
+      : Promise.resolve([]),
+    wellnessRepository.getForUser(userId, {
+      startDate: firstRecentDay,
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        date: true,
+        recoveryScore: true,
+        hrv: true,
+        restingHr: true,
+        sleepHours: true,
+        sleepScore: true,
+        readiness: true,
+        lastSource: true,
+        history: true,
+        fatigue: true,
+        soreness: true,
+        stress: true,
+        mood: true,
+        injury: true,
+        tags: true,
+        comments: true
+      }
+    }),
     prisma.calendarNote.findMany({
       where: {
         userId,
-        startDate: { gte: contextFourteenDaysAgo }
+        OR: [{ startDate: { gte: firstContextDay } }, { endDate: { gte: firstContextDay } }]
       },
       orderBy: { startDate: 'desc' },
       select: {
@@ -239,13 +265,15 @@ export async function buildAthleteContext(
         endDate: true,
         title: true,
         description: true,
-        category: true
+        category: true,
+        source: true,
+        rawJson: true
       }
     }),
     prisma.athleteJourneyEvent.findMany({
       where: {
         userId,
-        timestamp: { gte: contextFourteenDaysAgo }
+        timestamp: { gte: fourteenDaysStart }
       },
       orderBy: { timestamp: 'desc' },
       select: {
@@ -255,14 +283,7 @@ export async function buildAthleteContext(
         description: true,
         severity: true
       }
-    })
-  ])
-
-  // Fetch planned workouts (next 14 days)
-  const fourteenDaysAhead = new Date(todayDate)
-  fourteenDaysAhead.setUTCDate(fourteenDaysAhead.getUTCDate() + 14)
-
-  const [plannedWorkouts, lastPlannedWorkout] = await Promise.all([
+    }),
     prisma.plannedWorkout.findMany({
       where: {
         userId,
@@ -289,35 +310,47 @@ export async function buildAthleteContext(
       where: { userId, completed: false, date: { gte: todayDate } },
       orderBy: { date: 'desc' },
       select: { date: true }
+    }),
+    prisma.weeklyTrainingPlan.findFirst({
+      where: {
+        userId,
+        ...NOT_A_DRAFT_PREVIEW,
+        weekStartDate: { lte: currentWeekStart }
+      },
+      orderBy: [{ status: 'asc' }, { weekStartDate: 'desc' }]
+    }),
+    generateTrainingContext(userId, fourteenDaysStart, getEndOfDayUTC(userTimezone), {
+      includeZones: false, // Skip expensive zone calculation for chat context
+      period: 'Last 14 Days',
+      timezone: userProfile?.timezone || 'UTC',
+      adjustForTodayUncompletedPlannedTSS: true
     })
   ])
+
+  const calendarNotes = storedNotes
+    .map((note) => ({ ...note, lastDay: getCalendarNoteDisplayEndDate(note) ?? note.startDate }))
+    .filter((note) => note.lastDay >= firstContextDay)
+
+  let hrv4tBaseline = null
+  if (recentWellnessRaw) {
+    const rawValues = recentWellnessRaw
+      .map((w) => (w.rawJson as any)?.readiness)
+      .filter((v) => typeof v === 'number')
+
+    if (rawValues.length >= 3) {
+      hrv4tBaseline = {
+        min: Math.min(...rawValues),
+        max: Math.max(...rawValues),
+        count: rawValues.length
+      }
+    }
+  }
 
   // Check if we hit the limit
   const hasMorePlannedWorkouts = plannedWorkouts.length > 20
   const displayedPlannedWorkouts = hasMorePlannedWorkouts
     ? plannedWorkouts.slice(0, 20)
     : plannedWorkouts
-
-  // Fetch training availability
-  const trainingAvailability = await prisma.trainingAvailability.findMany({
-    where: { userId },
-    orderBy: { dayOfWeek: 'asc' }
-  })
-
-  // Fetch current training plan
-  const currentWeekStart = new Date(todayDate)
-  // Calculate start of week (Monday) using UTC dates
-  const dayOfWeek = currentWeekStart.getUTCDay()
-  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
-  currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() + diffToMonday)
-
-  const currentPlan = await prisma.weeklyTrainingPlan.findFirst({
-    where: {
-      userId,
-      weekStartDate: { lte: currentWeekStart }
-    },
-    orderBy: [{ status: 'asc' }, { weekStartDate: 'desc' }]
-  })
 
   // 3. Build Comprehensive Athlete Context
   let athleteContext = '\n\n## Athlete Profile\n'
@@ -495,17 +528,6 @@ export async function buildAthleteContext(
       '\n\n## Current Goals\nNo active goals set. Consider creating goals to help focus training efforts.\n'
   }
 
-  // Generate comprehensive training context for last 14 days
-  const fourteenDaysAgo = new Date(todayDate)
-  fourteenDaysAgo.setUTCDate(todayDate.getUTCDate() - 14)
-
-  const trainingContext = await generateTrainingContext(userId, fourteenDaysAgo, todayDate, {
-    includeZones: false, // Skip expensive zone calculation for chat context
-    period: 'Last 14 Days',
-    timezone: userProfile?.timezone || 'UTC',
-    adjustForTodayUncompletedPlannedTSS: true
-  })
-
   const formattedTrainingContext = formatTrainingContextForPrompt(trainingContext)
 
   athleteContext += '\n\n' + formattedTrainingContext
@@ -524,11 +546,12 @@ export async function buildAthleteContext(
       if (workout.distanceMeters)
         athleteContext += ` | Distance: ${formatPromptDistance(workout.distanceMeters, userProfile?.distanceUnits)}`
       if (workout.averageWatts) athleteContext += ` | Avg Power: ${workout.averageWatts}W`
-      if (workout.tss) athleteContext += ` | TSS: ${Math.round(workout.tss)}`
+      const load = getStressScore(workout)
+      if (load > 0) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 
-      if (workout.aiAnalysisJson) {
+      if (workout.aiAnalysisJson && !isAnalysisOutdated(workout)) {
         const analysis = workout.aiAnalysisJson as any
         athleteContext += `  - Key Insight: ${analysis.executive_summary || analysis.quick_take || 'Analysis available'}\n`
       }
@@ -577,18 +600,10 @@ export async function buildAthleteContext(
           metrics.push(`Sleep Score: ${wellness.sleepScore}%`)
         }
       }
-      if (wellness.readiness) {
-        if (readinessScale === 'STANDARD') {
-          // 0-100
-          // DB stores 1-10. We need to convert to 0-100.
-          metrics.push(`Readiness: ${wellness.readiness * 10}%`)
-        } else if (readinessScale === 'HRV4TRAINING') {
-          // DB already stores 1-100 for HRV4TRAINING
-          metrics.push(`Readiness: ${wellness.readiness}%`)
-        } else {
-          // TEN_POINT, POLAR (1-6 ~ 1-10 normalized), or default fallback
-          metrics.push(`Readiness: ${wellness.readiness}/10`)
-        }
+      if (wellness.readiness != null) {
+        metrics.push(
+          `Readiness: ${formatReadiness(wellness.readiness, { ...wellness, readinessScale })}`
+        )
       }
       if (wellness.injury)
         metrics.push(`Injury: ${wellness.injury} (${getInjuryLabel(wellness.injury)})`)
@@ -626,7 +641,9 @@ export async function buildAthleteContext(
 
     // Add Calendar Notes (Intervals.icu periods)
     for (const note of calendarNotes) {
-      const dateStr = formatDateUTC(note.startDate)
+      const firstDay = formatDateUTC(note.startDate)
+      const lastDay = formatDateUTC(note.lastDay)
+      const dateStr = lastDay === firstDay ? firstDay : `${firstDay} to ${lastDay}`
       athleteContext += `- **${dateStr}** [PERIOD]: **${note.title}** (${note.category})\n`
       if (note.description) athleteContext += `  - *Context*: ${note.description}\n`
     }
@@ -810,7 +827,7 @@ export async function buildAthleteContext(
   const nutritionLoggingInstruction = includeDomainToolInstructions
     ? `## Nutrition Logging Accuracy & Efficiency (CRITICAL)
 
-1.  **Pass Local Time**: When logging food "now", "just now", or for the current moment, you MUST pass the exact local time (HH:mm) into the \`logged_at\` parameter of \`log_nutrition_meal\`. First call \`get_current_time\` to obtain it. Never omit the time for "today" logs.
+1.  **Pass Local Time**: When the user names a time ("at 09:15", "around noon"), you MUST pass that time as \`logged_at\` in 24-hour HH:mm ("09:15", "12:00"), never the current one. When logging food "now", "just now", or for the current moment, you MUST pass the \`iso\` value of \`get_current_time\` into the \`logged_at\` parameter of \`log_nutrition_meal\`. Call that tool first. Never omit the time for "today" logs.
 2.  **Non-Destructive Edits**: When the user wants to correct a mistake (e.g. "I actually ate that at 12:30", "it was 500 calories, not 400"), use the \`patch_nutrition_items\` tool. Do NOT delete and recreate the meal. You MUST provide the \`item_id\` for each update.`
     : ''
 
@@ -995,6 +1012,7 @@ Remember: You're not just analyzing data—you're hyping up an athlete to become
     context: athleteContext,
     userProfile,
     systemInstruction,
-    history: []
+    history: [],
+    aiSettings
   }
 }

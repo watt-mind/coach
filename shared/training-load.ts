@@ -14,3 +14,36 @@ export function getStressScore(workout: WorkoutLoad): number {
   const { tss, trainingLoad, hrLoad, trimp } = workout
   return tss ?? [trainingLoad, hrLoad, trimp].find((load) => load && load > 0) ?? 0
 }
+
+/** The fields `getStressScore` reads, for Prisma selects. */
+export const WORKOUT_LOAD_SELECT = {
+  tss: true,
+  trainingLoad: true,
+  hrLoad: true,
+  trimp: true
+} as const
+
+/** A load that comes from TRIMP alone keeps its own unit. */
+export function getStressScoreUnit(workout: WorkoutLoad): 'TSS' | 'TRIMP' {
+  const { tss, trainingLoad, hrLoad } = workout
+  return tss == null && !trainingLoad && !hrLoad && getStressScore(workout) > 0 ? 'TRIMP' : 'TSS'
+}
+
+/** The load with its unit, such as `85 TSS`, or null when there is none. */
+export function formatStressScore(workout: WorkoutLoad): string | null {
+  const load = getStressScore(workout)
+  return load > 0 || workout.tss === 0 ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
+}
+
+/** The load under the key that names its unit, for data handed to the AI. */
+export function getStressScoreFields(workout: WorkoutLoad) {
+  const load = getStressScore(workout)
+  return getStressScoreUnit(workout) === 'TRIMP'
+    ? { tss: null, trimp: load }
+    : { tss: load > 0 ? load : (workout.tss ?? null) }
+}
+
+/** Session-RPE load: effort times minutes. Null without both. */
+export function getSessionRpe(rpe: number | null | undefined, durationSec: number): number | null {
+  return rpe && durationSec > 0 ? Math.round(rpe * (durationSec / 60)) : null
+}

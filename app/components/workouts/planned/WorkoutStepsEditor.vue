@@ -30,7 +30,6 @@
             variant="ghost"
             size="xs"
             icon="i-ph-arrows-clockwise-bold"
-            class="font-semibold text-xs"
             @click="
               () => {
                 void resetSteps()
@@ -69,7 +68,6 @@
           variant="outline"
           size="xs"
           icon="i-ph-plus-bold"
-          class="font-semibold text-xs"
           @click="
             () => {
               void addStep()
@@ -120,23 +118,28 @@
       </UModal>
       <div class="space-y-1">
         <draggable
-          v-model="editedSteps"
+          :model-value="editedSteps"
           item-key="uid"
           handle=".drag-handle"
           ghost-class="opacity-50"
+          data-reorder-list
+          @update:model-value="reorderSteps"
         >
           <template #item="{ element: step, index }">
             <WorkoutStepRow
               :step="step"
               :index="index"
+              :count="editedSteps.length"
               :depth="0"
               :metric="activeMetric"
+              :workout-type="workoutType"
               :user-ftp="userFtp"
               :sport-settings="sportSettings"
               @remove="removeStep(index)"
               @update:step="updateStep(index, $event)"
               @add-nested="addNestedStep(step)"
               @add-after="addStepAfter(index)"
+              @move="reorderSteps(moveItem(editedSteps, index, $event))"
             />
           </template>
         </draggable>
@@ -149,10 +152,9 @@
         color="neutral"
         variant="outline"
         size="sm"
-        class="font-semibold text-xs"
         @click="
           () => {
-            void $emit('cancel')
+            void cancelEditing()
           }
         "
       >
@@ -161,8 +163,9 @@
       <UButton
         color="primary"
         size="sm"
-        class="font-semibold text-xs px-6"
+        class="px-6"
         :loading="saving"
+        :disabled="!editedSteps.length"
         @click="
           () => {
             void saveChanges()
@@ -178,7 +181,20 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
 
+  import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
+  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { plannedStepReps } from '#shared/planned-step-traversal'
+
   import draggable from 'vuedraggable'
+  import { moveItem } from '~/utils/reorder'
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
+  import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
+  import {
+    cleanDraftSteps,
+    createDraftStep,
+    rescaleSteps,
+    toDurationMin
+  } from '~/utils/workout-step-draft'
   import WorkoutStepRow from './WorkoutStepRow.vue'
 
   const { t } = useTranslate('planned-workout')
@@ -189,12 +205,13 @@
     sportSettings?: any
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
+    workoutType?: string | null
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
 
   const activeMetric = ref<'power' | 'hr' | 'pace'>(
-    props.preference || detectBestMetric(props.steps)
+    chosenMetric(props.steps) || props.preference || detectBestMetric(props.steps)
   )
   const targetPolicyChangeNotice = ref('')
   const showMetricConfirm = ref(false)
@@ -213,7 +230,7 @@
     fromMetric: 'power' | 'hr' | 'pace',
     toMetric: 'power' | 'hr' | 'pace'
   ): MetricChangeSummary {
-    const preview = migrateStepsToMetric(editedSteps.value, toMetric, { dryRun: true })
+    const preview = migrateStepsToMetric(editedSteps.value, toMetric, fromMetric)
     let converted = 0
     let retained = 0
     let unresolved = 0
@@ -287,15 +304,30 @@
     const previousMetric = activeMetric.value
     activeMetric.value = newMetric
     targetPolicyChangeNotice.value = notice
-    editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric)
-    originalSteps.value = migrateStepsToMetric(originalSteps.value, newMetric)
-    if (durationFactor.value !== 1) applyScaling()
+    editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
     if (previousMetric !== newMetric && !notice) {
       targetPolicyChangeNotice.value = t.value('steps_policy_changed', {
         from: t.value(`steps_metric_upper_${previousMetric}`),
         to: t.value(`steps_metric_upper_${newMetric}`)
       })
     }
+  }
+
+  /** The metric that every step naming a primary target has its target in. */
+  function chosenMetric(steps: any[]): 'power' | 'hr' | 'pace' | null {
+    const found = new Set<'power' | 'hr' | 'pace'>()
+    const visit = (nodes: any[]) => {
+      for (const step of nodes) {
+        const metric = ({ power: 'power', heartRate: 'hr', pace: 'pace' } as const)[
+          step.primaryTarget as 'power' | 'heartRate' | 'pace'
+        ]
+        // The steps of a repeat say what it is made of, not the repeat itself.
+        if (step.steps?.length) visit(step.steps)
+        else if (metric && getTargetForMetric(step, metric)) found.add(metric)
+      }
+    }
+    visit(steps)
+    return found.size === 1 ? [...found][0]! : null
   }
 
   function detectBestMetric(steps: any[]): 'power' | 'hr' | 'pace' {
@@ -312,7 +344,9 @@
   }
 
   const durationFactor = ref(1)
-  const originalSteps = ref<any[]>([])
+  // The scale the durations in `editedSteps` are written in.
+  let appliedFactor = 1
+  /** The only draft: every edit and the scaling work on it. */
   const editedSteps = ref<any[]>([])
 
   function generateUid() {
@@ -358,6 +392,10 @@
       const lthr = props.sportSettings?.lthr || 0
       return lthr > 0 ? Math.round((val / lthr) * 100) : val
     }
+    if (metric === 'hr' && isMaxHeartRateUnit(units)) {
+      const share = val > 3 ? val / 100 : val
+      return Math.round(heartRateShareOfThreshold(share, units, props.sportSettings || {}) * 100)
+    }
     if (units === 'm/s') {
       const threshold = props.sportSettings?.thresholdPace || 0
       return threshold > 0 ? Math.round((val / threshold) * 100) : val
@@ -369,21 +407,25 @@
     return val > 3 ? Math.round(val) : Math.round(val * 100)
   }
 
-  function getTargetForMetric(step: any, metric: 'power' | 'hr' | 'pace') {
-    if (metric === 'power') return step.power
-    if (metric === 'hr') return step.heartRate
-    return step.pace
-  }
-
   function isRampRange(step: any, target: any) {
     if (!target?.range) return false
     if (target.ramp === true) return true
     return step?.type === 'Warmup' || step?.type === 'Cooldown'
   }
 
-  // Minutes shown in the duration input; fractions keep short intervals visible.
-  function toDurationMin(seconds: number) {
-    return Math.round((seconds / 60) * 100) / 100
+  /** The values of the intensity inputs for the target of a step. */
+  function readIntensity(step: any, metric: 'power' | 'hr' | 'pace') {
+    const target = getTargetForMetric(step, metric)
+    const toPct = (value: unknown) => resolveIntensityPct({ ...target, value }, metric)
+    if (target?.range) {
+      return {
+        _intensityStartPct: toPct(target.range.start),
+        _intensityEndPct: toPct(target.range.end),
+        _isRamp: isRampRange(step, target)
+      }
+    }
+    const intensity = resolveIntensityPct(target, metric)
+    return { _intensityStartPct: intensity, _intensityEndPct: intensity, _isRamp: false }
   }
 
   function initializeSteps(sourceSteps: any[]) {
@@ -393,45 +435,40 @@
       const dur = s.durationSeconds || s.duration || 0
       s._durationMin = toDurationMin(dur)
 
-      const target = getTargetForMetric(s, activeMetric.value)
-
-      if (target?.range) {
-        s._intensityStartPct = resolveIntensityPct(
-          { ...target, value: target.range.start },
-          activeMetric.value
-        )
-        s._intensityEndPct = resolveIntensityPct(
-          { ...target, value: target.range.end },
-          activeMetric.value
-        )
-        s._isRamp = isRampRange(s, target)
-      } else {
-        s._intensityStartPct = resolveIntensityPct(target, activeMetric.value)
-        s._intensityEndPct = s._intensityStartPct
-        s._isRamp = false
-      }
+      // An unresolved target has no value to read, only what the athlete typed.
+      if (
+        s._intensityStartPct === undefined ||
+        !getTargetForMetric(s, activeMetric.value)?.unresolved
+      )
+        Object.assign(s, readIntensity(s, activeMetric.value))
 
       if (s.steps) s.steps = initializeSteps(s.steps)
       return s
     })
   }
 
-  // Initial load
-  originalSteps.value = JSON.parse(JSON.stringify(props.steps))
-  editedSteps.value = initializeSteps(originalSteps.value)
+  editedSteps.value = initializeSteps(props.steps)
 
-  // Watch for external changes if not currently saving
+  const draftText = () => JSON.stringify(cleanDraftSteps(editedSteps.value))
+  const initialDraft = draftText()
+  onBeforeUnmount(() => {
+    hasStructureDraft.value = false
+  })
+
+  let emittedSteps: any[] | null = null
+
+  // The parent sends new steps after a reload, and this draft back after an edit in its chart.
   watch(
     () => props.steps,
     (newSteps) => {
-      if (!props.saving) {
-        originalSteps.value = JSON.parse(JSON.stringify(newSteps))
-        if (durationFactor.value === 1) {
-          editedSteps.value = initializeSteps(originalSteps.value)
-        }
+      if (props.saving || toRaw(newSteps) === emittedSteps) return
+      const isDraft = newSteps.some((step) => step._durationMin !== undefined)
+      if (!isDraft) {
+        durationFactor.value = 1
+        appliedFactor = 1
       }
-    },
-    { deep: true }
+      editedSteps.value = initializeSteps(newSteps)
+    }
   )
 
   // Re-initialize steps when external preference changes
@@ -445,13 +482,20 @@
   function migrateStepsToMetric(
     steps: any[],
     metric: 'power' | 'hr' | 'pace',
-    options: { dryRun?: boolean } = {}
+    from: 'power' | 'hr' | 'pace'
   ): any[] {
     return steps.map((s) => {
       const news = JSON.parse(JSON.stringify(s))
 
-      // news already has _intensityStartPct and _intensityEndPct from previous edits or initialization
-      // We use these numbers to build the new target object
+      // Without a threshold, an absolute target says nothing about the new metric.
+      if (getUnconvertibleUnit(getTargetForMetric(s, from), from, props)) {
+        Object.assign(news, readIntensity(s, metric))
+        if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
+        return news
+      }
+      if (news._intensityStartPct === undefined) Object.assign(news, readIntensity(s, from))
+
+      // We use the values of the intensity inputs to build the new target object
       const start = (news._intensityStartPct || 0) / 100
       const end = (news._intensityEndPct || 0) / 100
       const isRamp = !!news._isRamp
@@ -501,7 +545,7 @@
         news.primaryTarget = 'pace'
       }
 
-      if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric)
+      if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
       return news
     })
   }
@@ -509,9 +553,16 @@
   const totalDuration = computed(() => {
     const calc = (steps: any[]): number => {
       return steps.reduce((acc, s) => {
-        const reps = s.reps || 1
+        const reps = plannedStepReps(s)
         if (s.steps && s.steps.length > 0) return acc + calc(s.steps) * reps
-        return acc + (s.durationSeconds || s.duration || 0) * reps
+        const seconds =
+          s.durationSeconds ||
+          s.duration ||
+          estimateDistanceStepSeconds(s, {
+            refs: { thresholdPace: Number(props.sportSettings?.thresholdPace || 0) },
+            workoutType: props.workoutType
+          })
+        return acc + seconds * reps
       }, 0)
     }
     return calc(editedSteps.value)
@@ -521,172 +572,69 @@
   watch(
     editedSteps,
     (newVal) => {
-      emit('update:steps', cleanForOutput(newVal))
+      emittedSteps = JSON.parse(JSON.stringify(newVal))
+      emit('update:steps', emittedSteps)
+      hasStructureDraft.value = draftText() !== initialDraft
     },
     { deep: true }
   )
 
   function applyScaling() {
-    const factor = durationFactor.value
-    editedSteps.value = scaleStepsRecursive(originalSteps.value, factor)
-  }
-
-  function scaleStepsRecursive(steps: any[], factor: number): any[] {
-    return steps.map((s) => {
-      const news = JSON.parse(JSON.stringify(s)) // Deep copy
-      if (!news.uid) news.uid = generateUid()
-
-      // Scale duration
-      if (s.durationSeconds) news.durationSeconds = Math.round(s.durationSeconds * factor)
-      if (s.duration) news.duration = Math.round(s.duration * factor)
-      if (s.distance) news.distance = Math.round(s.distance * factor)
-      news._durationMin = toDurationMin(news.durationSeconds || news.duration || 0)
-
-      // Initialize internal intensity fields based on selected metric
-      const target = getTargetForMetric(s, activeMetric.value)
-      if (target?.range) {
-        news._intensityStartPct = resolveIntensityPct(
-          { ...target, value: target.range.start },
-          activeMetric.value
-        )
-        news._intensityEndPct = resolveIntensityPct(
-          { ...target, value: target.range.end },
-          activeMetric.value
-        )
-        news._isRamp = isRampRange(news, target)
-      } else {
-        news._intensityStartPct = resolveIntensityPct(target, activeMetric.value)
-        news._intensityEndPct = news._intensityStartPct
-        news._isRamp = false
-      }
-
-      if (s.steps) news.steps = scaleStepsRecursive(s.steps, factor)
-      return news
-    })
+    editedSteps.value = rescaleSteps(editedSteps.value, appliedFactor, durationFactor.value)
+    appliedFactor = durationFactor.value
   }
 
   function updateStep(idx: number, updatedStep: any) {
     editedSteps.value[idx] = updatedStep
-    if (durationFactor.value === 1) {
-      originalSteps.value[idx] = JSON.parse(JSON.stringify(updatedStep))
-    }
   }
 
-  function createNewStep(name = t.value('steps_default_new')): any {
-    const baseStep = {
+  function createNewStep(name = t.value('steps_default_new'), durationSeconds = 300, share = 0.7) {
+    return createDraftStep({
       uid: generateUid(),
-      type: 'Active',
       name,
-      durationSeconds: 300,
-      duration: 300,
-      _durationMin: 5,
-      _intensityStartPct: 70,
-      _intensityEndPct: 70,
-      _isRamp: false
-    }
-
-    const target: any = { value: 0.7 }
-    if (activeMetric.value === 'power') {
-      return { ...baseStep, power: { ...target, units: '%' } }
-    } else if (activeMetric.value === 'hr') {
-      return { ...baseStep, heartRate: { ...target, units: 'LTHR' } }
-    } else {
-      const threshold = Number(props.sportSettings?.thresholdPace || 0)
-      if (threshold <= 0) {
-        return {
-          ...baseStep,
-          pace: { metric: 'pace', kind: 'freeform', unresolved: true },
-          primaryTarget: 'pace'
-        }
-      }
-      return {
-        ...baseStep,
-        pace: {
-          metric: 'pace',
-          kind: 'relative',
-          relativeToThreshold: { min: 0.7, max: 0.7 },
-          rangeMps: { min: 0.7 * threshold, max: 0.7 * threshold },
-          range: { start: 0.7 * threshold, end: 0.7 * threshold },
-          units: 'm/s'
-        },
-        primaryTarget: 'pace'
-      }
-    }
+      metric: activeMetric.value,
+      durationSeconds,
+      share,
+      thresholdPace: props.sportSettings?.thresholdPace
+    })
   }
 
   function addStep() {
-    const newStep = createNewStep()
-    editedSteps.value.push(newStep)
-    if (durationFactor.value === 1) {
-      originalSteps.value.push(JSON.parse(JSON.stringify(newStep)))
-    }
+    editedSteps.value.push(createNewStep())
   }
 
   function addStepAfter(idx: number) {
-    const newStep = createNewStep()
-    editedSteps.value.splice(idx + 1, 0, newStep)
-    if (durationFactor.value === 1) {
-      originalSteps.value.splice(idx + 1, 0, JSON.parse(JSON.stringify(newStep)))
-    }
+    editedSteps.value.splice(idx + 1, 0, createNewStep())
   }
 
   function addNestedStep(parent: any) {
     if (!parent.steps) parent.steps = []
-    if (!parent.reps) parent.reps = 2
-    const newStep = createNewStep(t.value('steps_default_interval'))
-    newStep.durationSeconds = 60
-    newStep.duration = 60
-    newStep._durationMin = 1
-    newStep._intensityStartPct = 100
-    newStep._intensityEndPct = 100
-
-    // Update metric specific target to 100%
-    if (activeMetric.value === 'power') newStep.power.value = 1.0
-    else if (activeMetric.value === 'hr') newStep.heartRate.value = 1.0
-    else {
-      const threshold = Number(props.sportSettings?.thresholdPace || 0)
-      if (threshold > 0) {
-        newStep.pace = {
-          metric: 'pace',
-          kind: 'relative',
-          relativeToThreshold: { min: 1, max: 1 },
-          rangeMps: { min: threshold, max: threshold },
-          range: { start: threshold, end: threshold },
-          units: 'm/s'
-        }
-      }
+    if (!parent.reps) {
+      const reps = plannedStepReps(parent)
+      parent.reps = reps > 1 ? reps : 2
     }
+    parent.steps.push(createNewStep(t.value('steps_default_interval'), 60, 1))
+  }
 
-    parent.steps.push(newStep)
+  function reorderSteps(reordered: any[]) {
+    editedSteps.value = reordered
   }
 
   function removeStep(index: number) {
     editedSteps.value.splice(index, 1)
-    if (durationFactor.value === 1) {
-      originalSteps.value.splice(index, 1)
-    }
   }
 
   function resetSteps() {
     durationFactor.value = 1
-    editedSteps.value = initializeSteps(originalSteps.value)
+    applyScaling()
   }
 
-  function cleanForOutput(steps: any[]): any[] {
-    return steps.map((s) => {
-      // Destructure internal properties to exclude them from output
-      // Note: We KEEP 'uid' now as it's used by the chart for interaction
-      const { _durationMin, _intensityStartPct, _intensityEndPct, _isRamp, ...rest } = s
-      const cleaned: any = { ...rest }
-      if (cleaned.steps) cleaned.steps = cleanForOutput(cleaned.steps)
-      return cleaned
-    })
+  async function cancelEditing() {
+    if (await confirmStructureDiscard()) emit('cancel')
   }
 
   function saveChanges() {
-    const cleaned = cleanForOutput(editedSteps.value)
-    console.log('[StepsEditor] Saving steps. Sample:', cleaned[0])
-    emit('save', cleaned)
+    emit('save', cleanDraftSteps(editedSteps.value))
   }
 
   function formatDuration(seconds: number) {

@@ -109,7 +109,7 @@
             <EButton
               :href="
                 siteUrl +
-                '/settings/integrations' +
+                '/settings/apps' +
                 (utmQuery || '') +
                 '&utm_content=cta_connect_integrations'
               "

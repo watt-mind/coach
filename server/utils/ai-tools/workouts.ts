@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
+import { getPendingSyncStatus } from '../structured-workout-persistence'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
   getStartOfDaysAgoUTC,
@@ -17,9 +19,15 @@ import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
+import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
-import { isAnalysisInProgress } from '../../../shared/analysis-status'
-import { getStressScore } from '../../../shared/training-load'
+import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
+import {
+  getSessionRpe,
+  getStressScore,
+  getStressScoreFields,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
@@ -27,6 +35,11 @@ import {
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis
 } from '../workout-analysis-facts'
+import {
+  isRunningCadenceFamily,
+  resolveCadenceUnit,
+  toCanonicalCadence
+} from '../../../shared/cadence'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -130,11 +143,22 @@ function toPlannedDetails(planned: Record<string, any>) {
   }
 }
 
+// Stored run cadence can be one leg only; rides are passed through as they are
+function runningCadence(workout: Record<string, any>) {
+  if (!isRunningCadenceFamily(workout.type)) return {}
+  return {
+    averageCadence: toCanonicalCadence(workout.averageCadence, true),
+    maxCadence: toCanonicalCadence(workout.maxCadence, true),
+    cadenceUnit: resolveCadenceUnit(workout.type)
+  }
+}
+
 function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   const { streams, plannedWorkout } = workout
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
     plannedWorkout: plannedWorkout
       ? {
@@ -208,7 +232,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         .string()
         .optional()
         .describe('Filter by sport type (Ride, Run, Swim, WeightTraining, etc)'),
-      days: z.number().optional().describe('Number of days to look back')
+      days: z.number().optional().describe('Number of calendar days to cover, today included')
     }),
     execute: async ({ limit: requestedLimit, type, days }) => {
       const limit = requestedLimit ?? (days ? 50 : 5)
@@ -219,7 +243,8 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       if (days) {
-        where.date = { gte: getStartOfDaysAgoUTC(timezone, days) }
+        // Today is one of the days.
+        where.date = { gte: getStartOfDaysAgoUTC(timezone, Math.max(days - 1, 0)) }
       }
 
       const [workouts, total] = await Promise.all([
@@ -237,7 +262,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           sport: w.source === 'strava' ? w.type : w.type, // Map types if needed
           tags: w.tags,
           duration: w.durationSec,
-          tss: w.tss,
+          ...getStressScoreFields(w),
           intensity: w.intensity,
           calories: w.calories,
           rpe: w.rpe,
@@ -288,7 +313,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         sport: w.type,
         tags: w.tags,
         duration: w.durationSec,
-        tss: w.tss,
+        ...getStressScoreFields(w),
         calories: w.calories
       }))
     }
@@ -344,7 +369,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             type: true,
             tags: true,
             durationSec: true,
-            tss: true,
+            ...WORKOUT_LOAD_SELECT,
             intensity: true,
             calories: true,
             rpe: true,
@@ -433,6 +458,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       let queueResult: Awaited<ReturnType<typeof enqueueWorkoutAnalysis>> | undefined
       const status = workout.aiAnalysisStatus
       const quotaSkipped = status === 'QUOTA_EXCEEDED'
+      const isOutdated = isAnalysisOutdated(workout)
+      // Edited during its first analysis, which was then dropped.
+      const wasDropped = isOutdated && !aiAnalysis && !hasStructuredAnalysis
       const isInterrupted =
         (status === 'PENDING' || status === 'PROCESSING') &&
         !isAnalysisInProgress(status, updatedAt)
@@ -457,6 +485,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         status === 'NOT_STARTED' ||
         status === 'FAILED' ||
         quotaSkipped ||
+        wasDropped ||
         isInterrupted
       ) {
         try {
@@ -466,7 +495,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             currentStatus: status,
             updatedAt,
             source: 'MANUAL',
-            allowReanalysis: quotaSkipped
+            allowReanalysis: quotaSkipped || wasDropped
           })
         } catch (error: any) {
           return {
@@ -487,10 +516,19 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           ? {
               analysis_queued: true,
               analysis_run_id: queueResult.runId,
+              ...(isOutdated && !wasDropped ? { outdated: true } : {}),
               message:
-                'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
+                isOutdated && !wasDropped
+                  ? 'The workout was edited after this analysis, so it describes the old values. A new one has been queued. Say so, take the current numbers from get_workout_details, and tell the athlete to ask again shortly for the full breakdown.'
+                  : 'Deep analysis was missing, so it has been queued. Summarize the available metrics now and tell the athlete to ask again shortly for the full breakdown.'
             }
-          : {})
+          : isOutdated && !queueResult
+            ? {
+                outdated: true,
+                message:
+                  'The workout was edited after this analysis, so it describes the old values. Say so, take the current numbers from get_workout_details, and offer a new analysis (analyze_activity).'
+              }
+            : {})
       }
     }
   }),
@@ -581,7 +619,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
                 : incomingNotes
 
           await plannedWorkoutRepository.update(workout_id, userId, {
-            description: nextNotes
+            description: nextNotes,
+            modifiedLocally: true,
+            syncStatus: getPendingSyncStatus(plannedWorkout.syncStatus)
           })
           return {
             success: true,
@@ -642,71 +682,31 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       try {
-        const updateData: Record<string, any> = {}
-        if (title !== undefined) updateData.title = title
-        if (type !== undefined) updateData.type = type
-        if (description !== undefined) updateData.description = description
-        if (duration_seconds !== undefined) updateData.durationSec = duration_seconds
-        if (distance_meters !== undefined) updateData.distanceMeters = distance_meters
-        if (training_load !== undefined) updateData.trainingLoad = training_load
-        if (tss !== undefined) updateData.tss = tss
-        if (rpe !== undefined) updateData.rpe = rpe
-        // Session-RPE load is derived from both values, so either edit recomputes it
-        if (rpe !== undefined || duration_seconds !== undefined) {
-          const effort = rpe ?? workout.rpe
-          const durationSec = duration_seconds ?? workout.durationSec
-          if (!(Number(durationSec) > 0)) {
-            updateData.sessionRpe = null
-          } else if (effort) {
-            updateData.sessionRpe = Math.round(effort * (durationSec / 60))
-          }
-        }
-        if (feel !== undefined) updateData.feel = feel
+        const extra: Record<string, any> = {}
+        if (rpe !== undefined) extra.rpe = rpe
+        if (feel !== undefined) extra.feel = feel
 
-        if (date !== undefined) {
-          const parsedDate = parseWorkoutInstant(date, timezone)
-          if (Number.isNaN(parsedDate.getTime())) {
-            return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
-          }
-          updateData.date = parsedDate
+        const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
+        if (parsedDate && Number.isNaN(parsedDate.getTime())) {
+          return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
         }
 
-        if (Object.keys(updateData).length === 0) {
+        const edit = {
+          title,
+          type,
+          date: parsedDate,
+          description,
+          durationSec: duration_seconds,
+          distanceMeters: distance_meters,
+          trainingLoad: training_load,
+          // The app shows one load and prefers the TSS, so a load given alone is both.
+          tss: tss === undefined ? training_load : tss
+        }
+        if (Object.values({ ...edit, ...extra }).every((value) => value === undefined)) {
           return { error: 'No fields provided to update.' }
         }
 
-        const updatedWorkout = await workoutRepository.update(workout_id, updateData)
-
-        // The day's fueling plan depends on these; a moved workout changes both days
-        const changesFueling = (
-          ['date', 'type', 'durationSec', 'trainingLoad', 'tss'] as const
-        ).some((field) => field in updateData)
-        if (changesFueling) {
-          try {
-            if (await isNutritionTrackingEnabled(userId)) {
-              await metabolicService.refreshFuelingPlanForWorkout(userId, workout.date)
-              if (updateData.date && updateData.date.getTime() !== workout.date.getTime()) {
-                await metabolicService.refreshFuelingPlanForWorkout(userId, updateData.date)
-              }
-            }
-          } catch (err) {
-            console.error('[WorkoutTool] Failed to trigger fueling regeneration:', err)
-          }
-        }
-
-        if (
-          !workout.isDuplicate &&
-          (date !== undefined || getStressScore(updatedWorkout) !== getStressScore(workout))
-        ) {
-          try {
-            await recalculateStressAfterDate(
-              userId,
-              updatedWorkout.date < workout.date ? updatedWorkout.date : workout.date
-            )
-          } catch (error) {
-            console.error('Error recalculating training load after workout update:', error)
-          }
-        }
+        const updatedWorkout = await editWorkout(userId, workout, edit, extra)
 
         return {
           success: true,
@@ -724,7 +724,12 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             rpe: updatedWorkout.rpe,
             feel: updatedWorkout.feel,
             session_rpe: updatedWorkout.sessionRpe
-          }
+          },
+          ...(updatedWorkout.aiAnalysisStatus === 'OUTDATED' && {
+            analysis_outdated: true,
+            analysis_note:
+              'The stored analysis describes the values before this change. Offer the athlete a new one (analyze_activity).'
+          })
         }
       } catch (e: any) {
         return { error: `Failed to update workout: ${e.message}` }
@@ -817,9 +822,19 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       try {
+        if (planned_workout_id) {
+          const planned = await prisma.plannedWorkout.findFirst({
+            where: { id: planned_workout_id, userId },
+            select: { id: true }
+          })
+          if (!planned) {
+            return { error: 'Planned workout not found.' }
+          }
+        }
+
         const workout = await workoutRepository.create({
           userId,
-          externalId: `manual-${Date.now()}`,
+          externalId: `manual-${randomUUID()}`,
           source: 'manual',
           title,
           description: description || null,
@@ -829,7 +844,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           distanceMeters: distance_meters ?? null,
           tss: tss ?? null,
           rpe: rpe ?? null,
-          sessionRpe: rpe ? Math.round(rpe * (duration_seconds / 60)) : null,
+          sessionRpe: getSessionRpe(rpe, duration_seconds),
           plannedWorkoutId: planned_workout_id || null
         })
 

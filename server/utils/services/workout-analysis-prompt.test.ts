@@ -143,6 +143,10 @@ describe('buildWorkoutAnalysisData', () => {
     expect(data.intervals[1].type).toBe('RECOVERY')
   })
 
+  it('passes the calories burned on', () => {
+    expect(buildWorkoutAnalysisData({ type: 'Run', calories: 500 }).calories).toBe(500)
+  })
+
   it('doubles per-foot cadence for running workouts', () => {
     const data = buildWorkoutAnalysisData({
       type: 'TrailRun',
@@ -913,6 +917,27 @@ describe('buildWorkoutAnalysisPrompt', () => {
 
     expect(prompt).toContain('**Split Strategy**: Positive Split (slowed down)')
     expect(prompt).toContain('>20s = Variable pacing')
+  })
+
+  it('compares equal distances, so a short last split does not decide the verdict', () => {
+    const lap_splits = [1, 2, 3, 4, 5].map((lap) => ({
+      lap,
+      distance_m: lap === 5 ? 100 : 1000,
+      time_s: lap === 5 ? 36 : 300
+    }))
+    const promptFor = (distanceUnits: string) =>
+      buildWorkoutAnalysisPrompt(
+        { ...buildWorkoutAnalysisData(STEADY_RUN), lap_splits },
+        'Europe/Budapest',
+        'Supportive',
+        { loadPreference: 'PACE' },
+        { ...USER_PROFILE, distanceUnits }
+      )
+
+    const metric = promptFor('Kilometers')
+    expect(metric).toContain('**Split Strategy**: Even Split')
+    expect(metric).toContain('- Difference: 2.9s/km slower in second half')
+    expect(promptFor('Miles')).toContain('- Difference: 4.7s/mi slower in second half')
   })
 
   it('respects the athlete distanceUnits preference for strength set distances', () => {

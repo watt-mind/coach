@@ -1,0 +1,117 @@
+import type { Integration, Prisma } from '@prisma/client'
+import { deleteIntervalsPlannedWorkout } from './intervals'
+import { queuePlannedWorkoutRemoval } from './intervals-sync'
+import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+
+/** The fields that `isCompletedPlannedWorkout` needs. */
+export const COMPLETION_FIELDS = {
+  completed: true,
+  completionStatus: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+} as const
+
+/** The event of a completed workout stays, next to its activity. */
+export function isCompletedPlannedWorkout(workout: {
+  completed: boolean | null
+  completionStatus: string | null
+  completedWorkouts: unknown[]
+}) {
+  return (
+    workout.completed ||
+    workout.completionStatus === 'COMPLETED' ||
+    workout.completedWorkouts.length > 0
+  )
+}
+
+/**
+ * Deletes planned workouts and queues the removal of the events Coach Watts published for them, so
+ * that the transaction does not wait on Intervals.icu. Imported events stay, and so do those of
+ * completed workouts, next to their activity. Pass `queued` to `processQueuedRemovals` after the
+ * commit.
+ */
+export async function deletePlannedWorkoutsAndQueueRemovals(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  where: Prisma.PlannedWorkoutWhereInput
+): Promise<{ deleted: Prisma.BatchPayload; queued: number }> {
+  const scoped = { ...where, userId }
+  const candidates = await tx.plannedWorkout.findMany({
+    where: scoped,
+    select: {
+      id: true,
+      externalId: true,
+      managedBy: true,
+      ...COMPLETION_FIELDS,
+      publishTargets: PUBLISHED_EVENT_TARGETS
+    }
+  })
+  if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0 }
+
+  const ids = candidates.map((w) => w.id)
+  const deleted = await tx.plannedWorkout.deleteMany({
+    where: { ...scoped, id: { in: ids } }
+  })
+  // Published events are removed whether or not planned workouts are synchronized.
+  const integration = await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
+  if (!integration) return { deleted, queued: 0 }
+
+  // A workout that no longer matches, for example one completed meanwhile, survives the delete.
+  const survivors = await tx.plannedWorkout.findMany({
+    where: { id: { in: ids } },
+    select: { id: true }
+  })
+  const removals = candidates.flatMap((workout) => {
+    if (survivors.some((s) => s.id === workout.id)) return []
+    if (isCompletedPlannedWorkout(workout)) return []
+    const externalId = getPublishedEventId(workout)
+    if (!externalId) return []
+    return {
+      userId,
+      entityType: 'planned_workout',
+      entityId: workout.id,
+      operation: 'DELETE',
+      payload: { externalId },
+      status: 'PENDING',
+      attempts: 0
+    }
+  })
+  if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
+  return { deleted, queued: removals.length }
+}
+
+/**
+ * Removes the published events of workouts that are about to be deleted, and queues the failed
+ * removals. `keptIds` are the workouts whose removal could not be queued either: deleting them
+ * would leave their events behind for good.
+ */
+export async function removePublishedEventsNow(
+  userId: string,
+  integration: Integration,
+  workouts: Array<Parameters<typeof getPublishedEventId>[0] & { id: string }>
+) {
+  let removedCount = 0
+  let pendingCount = 0
+  const keptIds: string[] = []
+
+  await Promise.all(
+    workouts.map(async (workout) => {
+      const eventId = getPublishedEventId(workout)
+      if (!eventId) return
+      try {
+        await deleteIntervalsPlannedWorkout(integration, eventId)
+        removedCount++
+      } catch (error) {
+        console.error(`Failed to delete Intervals workout ${eventId}:`, error)
+        try {
+          await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
+          pendingCount++
+        } catch (queueError) {
+          console.error(`Kept workout ${workout.id}, its removal was not queued:`, queueError)
+          keptIds.push(workout.id)
+        }
+      }
+    })
+  )
+
+  return { removedCount, pendingCount, keptIds }
+}

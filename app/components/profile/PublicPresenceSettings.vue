@@ -608,6 +608,7 @@
   } from '#shared/public-presence'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import {
+    collectDraftProfileUrls,
     formatPublicPresenceApiError,
     getFirstValidationMessage,
     validatePublicPresenceSettings
@@ -732,14 +733,29 @@
     { immediate: true }
   )
 
+  const storedCoachUrls = computed(() => collectDraftProfileUrls((coachData.value as any)?.profile))
+  const storedAthleteUrls = computed(() =>
+    collectDraftProfileUrls((athleteData.value as any)?.profile)
+  )
+
   const coachErrors = computed(() =>
     attemptedCoachSave.value
-      ? validatePublicPresenceSettings(coachProfile.value, 'coach', validationText)
+      ? validatePublicPresenceSettings(
+          coachProfile.value,
+          'coach',
+          validationText,
+          storedCoachUrls.value
+        )
       : {}
   )
   const athleteErrors = computed(() =>
     attemptedAthleteSave.value
-      ? validatePublicPresenceSettings(athleteProfile.value, 'athlete', validationText)
+      ? validatePublicPresenceSettings(
+          athleteProfile.value,
+          'athlete',
+          validationText,
+          storedAthleteUrls.value
+        )
       : {}
   )
 

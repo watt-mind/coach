@@ -134,4 +134,23 @@ describe('chatContextService', () => {
       })
     )
   })
+
+  it('returns aiSettings so callers can reuse them without re-querying user settings (Finding 16)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      name: 'John Doe',
+      nickname: null,
+      timezone: 'UTC',
+      aiPersona: 'Supportive'
+    } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(null)
+
+    const result = await buildAthleteContext(userId)
+
+    expect(result.aiSettings).toBeDefined()
+    expect(result.userProfile?.timezone).toBe('UTC')
+  })
 })

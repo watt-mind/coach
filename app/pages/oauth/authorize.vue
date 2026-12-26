@@ -107,6 +107,9 @@
         </button>
       </form>
 
+      <p v-if="sendsData" class="text-center text-sm text-muted">
+        {{ t('oauth_where_to_find') }}
+      </p>
       <p class="text-center text-xs text-muted">{{ t('oauth_footer') }}</p>
     </div>
   </div>
@@ -131,12 +134,30 @@
   const route = useRoute()
 
   const user = computed(() => authData.value?.user)
-  const loading = ref(true)
   const processing = ref(false)
-  const error = ref<string | null>(null)
-  const app = ref<any>(null)
-
   const query = route.query as any
+  const clientId = computed(() => (query.client_id ? String(query.client_id) : null))
+
+  const {
+    data: app,
+    pending: loading,
+    error: appError
+  } = await useAsyncData<any>(
+    () => `oauth-authorize-app-${clientId.value ?? 'missing'}`,
+    async () => {
+      if (!clientId.value) return null
+      return await $fetch<any, string & {}>('/api/oauth/authorize-details', {
+        params: { client_id: clientId.value }
+      })
+    },
+    { watch: [clientId] }
+  )
+
+  const error = computed<string | null>(() => {
+    if (!clientId.value) return t.value('oauth_missing_client')
+    if (appError.value) return serverError(appError.value) || t.value('oauth_load_failed')
+    return null
+  })
   const authorizeQuery = computed(() => {
     const params = new URLSearchParams()
 
@@ -158,6 +179,11 @@
   const denyActionUrl = computed(() => `/api/oauth/authorize?${authorizeQuery.value}&action=deny`)
 
   const scopeMap: Record<string, any> = MCP_SCOPE_LABELS
+
+  // People who sign up inside another app may never have seen our site.
+  const sendsData = computed(() =>
+    /\b(workout|health|nutrition):write\b/.test(String(query.scope || ''))
+  )
 
   const parsedScopes = computed(() => {
     const scopes = String(query.scope || 'profile:read')
@@ -188,29 +214,6 @@
 
     await logout(callbackUrl)
   }
-
-  async function fetchAppDetails() {
-    if (!query.client_id) {
-      error.value = t.value('oauth_missing_client')
-      loading.value = false
-      return
-    }
-
-    try {
-      const data: any = await $fetch<any, string & {}>('/api/oauth/authorize-details', {
-        params: { client_id: query.client_id }
-      })
-      app.value = data
-    } catch (err: any) {
-      error.value = serverError(err) || t.value('oauth_load_failed')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  onMounted(() => {
-    fetchAppDetails()
-  })
 
   useHead({
     title: () => t.value('oauth_page_title'),

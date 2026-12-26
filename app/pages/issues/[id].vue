@@ -2,11 +2,7 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import IssueFormModal from '~/components/issues/IssueFormModal.vue'
-  import {
-    ISSUE_COMMENT_MAX_LENGTH,
-    ISSUE_COMMENT_MAX_LENGTH_LABEL,
-    ISSUE_COMMENT_WARNING_LENGTH
-  } from '~/utils/issue-constants'
+  import { ISSUE_COMMENT_MAX_LENGTH, ISSUE_COMMENT_WARNING_LENGTH } from '~/utils/issue-constants'
 
   const { enumLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
@@ -24,14 +20,16 @@
   })
 
   const route = useRoute()
-  const id = route.params.id as string
+  const id = computed(() => String(route.params.id || ''))
   const toast = useToast()
 
   const {
     data: report,
     refresh: refreshReport,
     pending: loading
-  } = await useFetch(`/api/issues/${id}`)
+  } = await useFetch(() => `/api/issues/${id.value}`, {
+    key: () => `issue-${id.value}`
+  })
 
   useHead({
     title: () => (report.value as any)?.title || tr('issues_detail_page_title', 'Issue')
@@ -74,7 +72,7 @@
     if (!newComment.value.trim()) return
     sendingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}/comments`, {
+      await $fetch<any, string & {}>(`/api/issues/${id.value}/comments`, {
         method: 'POST',
         body: { content: newComment.value }
       })
@@ -110,7 +108,7 @@
     if (!editingCommentId.value || !editingCommentContent.value.trim()) return
     savingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}/comments/${editingCommentId.value}`, {
+      await $fetch<any, string & {}>(`/api/issues/${id.value}/comments/${editingCommentId.value}`, {
         method: 'PATCH',
         body: { content: editingCommentContent.value }
       })
@@ -134,7 +132,7 @@
   async function deleteComment(commentId: string) {
     deletingCommentId.value = commentId
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}/comments/${commentId}`, {
+      await $fetch<any, string & {}>(`/api/issues/${id.value}/comments/${commentId}`, {
         method: 'DELETE'
       })
       toast.add({ title: tr('issues_detail_comment_deleted', 'Comment deleted'), color: 'success' })
@@ -152,7 +150,7 @@
   async function deleteIssue() {
     deletingIssue.value = true
     try {
-      await $fetch<any, string & {}>(`/api/issues/${id}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/issues/${id.value}`, { method: 'DELETE' })
       toast.add({ title: tr('issues_detail_deleted', 'Issue deleted'), color: 'success' })
       await navigateTo('/issues')
     } catch {
@@ -171,7 +169,7 @@
     acknowledgingCommentId.value = commentId
     try {
       const updatedComment = await ($fetch as any)(
-        `/api/issues/${id}/comments/${commentId}/acknowledge`,
+        `/api/issues/${id.value}/comments/${commentId}/acknowledge`,
         {
           method: 'POST'
         }
@@ -202,7 +200,7 @@
     reactingIssueId.value = true
     isIssueReactionPopoverOpen.value = false
     try {
-      await ($fetch as any)(`/api/issues/${id}/reaction`, {
+      await ($fetch as any)(`/api/issues/${id.value}/reaction`, {
         method: 'POST',
         body: { emoji }
       })
@@ -223,7 +221,7 @@
     reactingCommentId.value = commentId
     openReactionCommentId.value = null
     try {
-      await ($fetch as any)(`/api/issues/${id}/comments/${commentId}/reaction`, {
+      await ($fetch as any)(`/api/issues/${id.value}/comments/${commentId}/reaction`, {
         method: 'POST',
         body: { emoji }
       })
@@ -280,13 +278,7 @@
         :title="report?.title || tr('issues_detail_title', 'Issue Details')"
       >
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/issues"
-            :aria-label="tr('issues_detail_back_aria', 'Back to issues')"
-          />
+          <UiBackButton to="/issues" :label="tr('issues_detail_back_aria', 'Back to issues')" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -296,7 +288,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold"
               :aria-label="tr('issues_detail_edit_aria', 'Edit issue')"
               @click="
                 () => {
@@ -333,14 +324,7 @@
 
     <template #body>
       <div class="max-w-4xl mx-auto w-full">
-        <div v-if="loading" class="flex items-center justify-center py-24">
-          <div class="text-center">
-            <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-muted mx-auto" />
-            <p class="mt-4 text-xs font-medium text-muted">
-              {{ tr('issues_detail_loading', 'Loading Issue...') }}
-            </p>
-          </div>
-        </div>
+        <UiPageSkeleton v-if="loading" />
 
         <div v-else-if="report" class="space-y-6">
           <!-- 0. Hero Header Card -->
@@ -424,7 +408,7 @@
                       variant="subtle"
                       :color="uids.includes(userId) ? 'primary' : 'neutral'"
                       size="xs"
-                      class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-2xs"
+                      class="px-1.5 py-0.5 h-6 min-w-8 rounded-full"
                       @click="
                         () => {
                           toggleIssueReaction(String(emoji))
@@ -592,7 +576,7 @@
                             color="neutral"
                             size="xs"
                             :loading="acknowledgingCommentId === comment.id"
-                            class="text-xs px-1 h-auto font-semibold"
+                            class="px-1 h-auto"
                             @click="
                               () => {
                                 void acknowledgeComment(comment.id)
@@ -612,7 +596,7 @@
                               variant="subtle"
                               :color="uids.includes(userId) ? 'primary' : 'neutral'"
                               size="xs"
-                              class="px-1.5 py-0.5 h-6 min-w-8 rounded-full text-2xs"
+                              class="px-1.5 py-0.5 h-6 min-w-8 rounded-full"
                               @click="
                                 () => {
                                   toggleReaction(comment.id, String(emoji))
@@ -722,8 +706,8 @@
                   >
                     {{
                       tr('issues_detail_characters', '{count}/{max} characters', {
-                        count: newCommentLength.toLocaleString(),
-                        max: ISSUE_COMMENT_MAX_LENGTH_LABEL
+                        count: formatNumber(newCommentLength),
+                        max: formatNumber(ISSUE_COMMENT_MAX_LENGTH)
                       })
                     }}
                   </p>
@@ -870,8 +854,8 @@
             >
               {{
                 tr('issues_detail_characters', '{count}/{max} characters', {
-                  count: editingCommentLength.toLocaleString(),
-                  max: ISSUE_COMMENT_MAX_LENGTH_LABEL
+                  count: formatNumber(editingCommentLength),
+                  max: formatNumber(ISSUE_COMMENT_MAX_LENGTH)
                 })
               }}
             </p>

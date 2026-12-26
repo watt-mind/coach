@@ -65,9 +65,7 @@
   })
 
   const chartColor = computed(() =>
-    props.type === 'workout'
-      ? theme.colors.value.get('blue', 500)
-      : theme.colors.value.get('green', 500)
+    props.type === 'workout' ? chartColors.blue : chartColors.green
   )
 
   const hasScores = computed(() => {
@@ -115,7 +113,7 @@
         bodyFont: { size: 12 },
         callbacks: {
           label: (context: any) => {
-            return `${context.label}: ${context.parsed.r.toFixed(1)}/10`
+            return `${context.label}: ${formatNumber(context.parsed.r, 1)}/10`
           }
         }
       }

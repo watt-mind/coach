@@ -128,7 +128,10 @@ describe('refresh token rotation', () => {
   it('revokes every token of the grant when a used token comes back later', async () => {
     const next = await rotate()
 
-    await expect(rotate()).rejects.toThrow('Refresh token reuse detected')
+    await expect(rotate()).rejects.toMatchObject({
+      message: 'Refresh token reuse detected',
+      oauthError: 'invalid_grant'
+    })
 
     expect(ids()).toEqual(['other_user', 'other_app', 'other_resource'])
     await expect(rotate(next!.refreshToken!)).resolves.toBeNull()
@@ -158,7 +161,10 @@ describe('refresh token rotation', () => {
   ])('changes nothing for %o', async (options, message) => {
     const before = structuredClone(committed)
 
-    await expect(rotate('refresh_1', options)).rejects.toThrow(message)
+    await expect(rotate('refresh_1', options)).rejects.toMatchObject({
+      message,
+      oauthError: 'invalid_grant'
+    })
 
     expect(committed).toEqual(before)
   })

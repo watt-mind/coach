@@ -20,104 +20,98 @@
     </template>
 
     <template #body>
-      <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-              {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
-            </h1>
+      <div class="space-y-4 sm:space-y-6">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ $t({ key: 'navigation_library_plans', ns: 'common' }) }}
+        </h1>
+
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div class="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
+            <UTabs
+              v-model="selectedTab"
+              :content="false"
+              :items="planTabs"
+              class="w-max"
+              :ui="{ trigger: 'whitespace-nowrap' }"
+            />
           </div>
 
-          <div class="flex flex-col items-stretch gap-2 md:items-end">
-            <div v-if="isCoachingMode" class="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              <UButton
-                v-for="option in librarySourceOptions"
-                :key="option.value"
-                size="xs"
-                :aria-pressed="librarySource === option.value"
-                :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'soft' : 'ghost'"
-                class="shrink-0 rounded-xl px-3"
-                @click="
-                  () => {
-                    librarySource = option.value
-                  }
-                "
-              >
-                {{ option.label }}
-              </UButton>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-folder-open-bold"
-                class="min-w-0 flex-1 justify-start rounded-xl px-3 lg:hidden"
-                @click="
-                  () => {
-                    showContextModal = true
-                  }
-                "
-              >
-                <span class="truncate text-xs">{{ contextButtonLabel }}</span>
-              </UButton>
-
-              <UInput
-                v-model="searchQuery"
-                :aria-label="tl('plans_search')"
-                icon="i-ph-magnifying-glass-bold"
-                :placeholder="tl('plans_search')"
-                class="min-w-0 flex-1 md:w-64 md:flex-none"
-              />
-            </div>
+          <div class="flex items-center gap-2">
+            <USelect
+              v-if="isCoachingMode && selectedTab === 'my'"
+              v-model="librarySource"
+              :items="librarySourceOptions"
+              :aria-label="tl('plans_library_source')"
+              class="min-w-0 flex-1 lg:w-44 lg:flex-none"
+            />
+            <UButton
+              v-if="showFolders"
+              color="neutral"
+              variant="outline"
+              icon="i-ph-folder-open-bold"
+              class="min-w-0 max-w-1/2 lg:hidden"
+              @click="
+                () => {
+                  showFolderModal = true
+                }
+              "
+            >
+              <span class="truncate">{{ folderButtonLabel }}</span>
+            </UButton>
+            <UButton
+              v-else-if="canOrganize && planItems.length"
+              color="neutral"
+              variant="ghost"
+              icon="i-ph-folder-plus-bold"
+              class="shrink-0 whitespace-nowrap"
+              :aria-label="tl('plans_new_folder')"
+              @click="
+                () => {
+                  openCreateFolder(null)
+                }
+              "
+            >
+              <span class="hidden sm:inline">{{ tl('plans_new_folder') }}</span>
+            </UButton>
+            <UInput
+              v-model="searchQuery"
+              :aria-label="tl('plans_search')"
+              icon="i-ph-magnifying-glass-bold"
+              :placeholder="tl('plans_search')"
+              class="min-w-0 flex-1 lg:w-56 lg:flex-none"
+            />
           </div>
         </div>
 
-        <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <div class="hidden space-y-4 lg:block">
-            <UCard :ui="{ body: 'p-4' }" class="sticky top-4 space-y-6">
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-ph-folder-open-bold"
-                class="w-full justify-start rounded-xl px-3"
-                @click="
-                  () => {
-                    showContextModal = true
-                  }
-                "
-              >
-                <span class="truncate">{{ selectedTabLabel }}</span>
-              </UButton>
+        <PastPlans v-if="selectedTab === 'past'" :search="searchQuery" />
 
-              <div v-if="selectedTab === 'my'" class="space-y-1 border-t border-default pt-6">
-                <TrainingPlanFolderSelector
-                  :title="tl('plans_my_folders')"
-                  :tree="folderTree"
-                  :counts="folderCounts"
-                  :selected-scope="selectedScope"
-                  :expanded-set="expandedSet"
-                  :dragged-item="draggedItem"
-                  allow-manage
-                  @select-scope="setSelectedScope"
-                  @toggle-folder="toggleExpanded"
-                  @create-folder="openCreateFolder"
-                  @rename-folder="openRenameFolder"
-                  @delete-folder="openDeleteFolder"
-                  @move-folder="moveFolder"
-                  @drop-plans="dropPlansToFolder"
-                  @drag-start="draggedItem = $event"
-                  @drag-end="draggedItem = null"
-                />
-              </div>
-            </UCard>
-          </div>
+        <div v-else :class="showFolders && 'grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]'">
+          <aside v-if="showFolders" class="hidden lg:block">
+            <TrainingPlanFolderSelector
+              :title="tl('plans_my_folders')"
+              :tree="folderTree"
+              :counts="folderCounts"
+              :selected-scope="selectedScope"
+              :expanded-set="expandedSet"
+              :dragged-item="draggedItem"
+              allow-manage
+              class="sticky top-4"
+              @select-scope="setSelectedScope"
+              @toggle-folder="toggleExpanded"
+              @create-folder="openCreateFolder"
+              @rename-folder="openRenameFolder"
+              @delete-folder="openDeleteFolder"
+              @move-folder="moveFolder"
+              @drop-plans="dropPlansToFolder"
+              @drag-start="draggedItem = $event"
+              @drag-end="draggedItem = null"
+            />
+          </aside>
 
-          <div class="space-y-4">
+          <div class="min-w-0 space-y-4">
             <div
               v-if="selectedPlanIds.length"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border-y bg-muted px-4 py-4 sm:p-4"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3"
             >
               <div class="text-sm font-medium text-highlighted">
                 {{ tl('plans_selected', { count: selectedPlanIds.length }) }}
@@ -125,7 +119,6 @@
 
               <div class="flex items-center gap-2">
                 <UButton
-                  v-if="selectedTab === 'my'"
                   size="sm"
                   color="neutral"
                   variant="outline"
@@ -154,43 +147,71 @@
             </div>
 
             <div
+              v-if="status === 'error'"
+              class="rounded-xl border border-default bg-default p-6 text-sm text-muted"
+            >
+              <p role="alert">{{ tl('plans_load_failed') }}</p>
+              <UButton
+                color="neutral"
+                variant="outline"
+                class="mt-3"
+                icon="i-ph-arrows-clockwise-bold"
+                @click="
+                  () => {
+                    void refresh()
+                  }
+                "
+              >
+                {{ $t({ key: 'retry', ns: 'common' }) }}
+              </UButton>
+            </div>
+
+            <div
               v-if="loading && !planItems.length"
               class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
-              <UCard v-for="i in 6" :key="i" class="min-h-[200px]" :ui="mobileListCardUi">
-                <USkeleton class="mb-4 h-4 w-3/4" />
-                <USkeleton class="mb-4 h-20 w-full" />
-                <div class="flex justify-between">
-                  <USkeleton class="h-4 w-20" />
-                  <USkeleton class="h-4 w-20" />
-                </div>
+              <UCard v-for="i in 3" :key="i">
+                <USkeleton class="h-5 w-3/4" />
+                <USkeleton class="mt-3 h-4 w-1/2" />
+                <USkeleton class="mt-4 h-10 w-full" />
               </UCard>
             </div>
 
             <UiEmptyState
-              v-else-if="filteredPlans.length === 0"
-              icon="i-ph-copy-bold"
+              v-else-if="status !== 'error' && filteredPlans.length === 0"
+              icon="i-ph-scroll-bold"
               :title="tl('plans_empty_title')"
-              :description="searchQuery ? tl('plans_empty_search') : tl('plans_empty_new')"
+              :description="emptyText"
             >
               <UButton
+                v-if="selectedTab === 'my' && !searchQuery"
                 @click="
                   () => {
                     void createNewPlanTemplate()
                   }
                 "
-                >{{ tl('plans_create_template') }}</UButton
+                >{{ tl('plans_new') }}</UButton
+              >
+              <UButton
+                v-else-if="selectedTab !== 'public' && !searchQuery"
+                color="neutral"
+                variant="outline"
+                @click="
+                  () => {
+                    selectedTab = 'public'
+                  }
+                "
+                >{{ tl('plans_browse_public') }}</UButton
               >
             </UiEmptyState>
 
             <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-              <UCard
+              <article
                 v-for="plan in filteredPlans"
                 :key="plan.id"
                 data-mouse-shortcut
-                class="group relative flex cursor-pointer flex-col transition-colors hover:ring-accented"
-                :ui="mobileListCardUi"
-                :draggable="selectedTab === 'my'"
+                class="group flex cursor-pointer flex-col rounded-xl border border-default bg-default p-4 transition-colors hover:border-accented"
+                :draggable="showFolders"
                 @click="
                   () => {
                     void editPlan(plan)
@@ -199,140 +220,128 @@
                 @dragstart="onPlanDragStart(plan)"
                 @dragend="draggedItem = null"
               >
-                <template #header>
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-2">
-                        <button
-                          type="button"
-                          class="text-left line-clamp-2 font-semibold text-highlighted group-hover:text-primary"
-                        >
-                          {{ plan.name || tl('plans_untitled') }}
-                        </button>
-                        <UButton
-                          :aria-label="
-                            plan.isFavorite
-                              ? $t({ key: 'a11y_unfavorite', ns: 'common' })
-                              : $t({ key: 'a11y_favorite', ns: 'common' })
-                          "
-                          :icon="plan.isFavorite ? 'i-ph-star-fill' : 'i-ph-star-bold'"
-                          :color="plan.isFavorite ? 'warning' : 'neutral'"
-                          variant="ghost"
-                          size="xs"
-                          class="h-5 w-5 p-0"
-                          @click.stop="toggleFavorite(plan)"
-                        />
-                      </div>
-
-                      <div class="mt-1 flex items-center gap-2">
-                        <div class="text-xs font-medium capitalize text-muted">
-                          {{ enumLabel(plan.strategy) }}
-                        </div>
-                        <UBadge
-                          v-if="plan.ownerScope && librarySource === 'all'"
-                          color="primary"
-                          variant="outline"
-                          size="xs"
-                        >
-                          {{
-                            plan.ownerScope === 'coach'
-                              ? tl('plans_owner_coach')
-                              : tl('plans_owner_athlete')
-                          }}
-                        </UBadge>
-                        <UBadge v-if="plan.folder?.name" color="neutral" variant="soft" size="xs">
-                          {{ plan.folder.name }}
-                        </UBadge>
-                      </div>
-                    </div>
-
-                    <div class="flex items-center gap-1">
-                      <UDropdownMenu :items="getPlanActions(plan)" :content="{ align: 'end' }">
-                        <UButton
-                          :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
-                          size="xs"
-                          color="neutral"
-                          variant="ghost"
-                          icon="i-ph-dots-three-bold"
-                          class="opacity-0 transition-opacity group-hover:opacity-100"
-                          @click.stop
-                        />
-                      </UDropdownMenu>
-
-                      <UCheckbox
-                        :aria-label="tl('plans_select')"
-                        :model-value="selectedPlanIds.includes(plan.id)"
+                <div class="flex items-start gap-2">
+                  <UCheckbox
+                    v-if="showFolders"
+                    class="mt-1"
+                    :aria-label="`${tl('plans_select')}: ${plan.name || tl('plans_untitled')}`"
+                    :model-value="selectedPlanIds.includes(plan.id)"
+                    @click.stop
+                    @update:model-value="togglePlanSelection(plan.id)"
+                  />
+                  <h2 class="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      class="line-clamp-2 text-left text-base font-semibold text-highlighted group-hover:text-primary"
+                    >
+                      {{ plan.name || tl('plans_untitled') }}
+                    </button>
+                  </h2>
+                  <div class="-mr-1.5 -mt-1 flex shrink-0 items-center">
+                    <UButton
+                      :aria-label="
+                        plan.isFavorite
+                          ? $t({ key: 'a11y_unfavorite', ns: 'common' })
+                          : $t({ key: 'a11y_favorite', ns: 'common' })
+                      "
+                      :icon="plan.isFavorite ? 'i-ph-star-fill' : 'i-ph-star-bold'"
+                      :color="plan.isFavorite ? 'warning' : 'neutral'"
+                      variant="ghost"
+                      size="sm"
+                      :disabled="savingFavoriteIds.includes(plan.id)"
+                      @click.stop="toggleFavorite(plan)"
+                    />
+                    <UDropdownMenu
+                      v-if="canEditPlan(plan)"
+                      :items="getPlanActions(plan)"
+                      :content="{ align: 'end' }"
+                    >
+                      <UButton
+                        :aria-label="$t({ key: 'a11y_more', ns: 'common' })"
+                        size="sm"
+                        color="neutral"
+                        variant="ghost"
+                        icon="i-ph-dots-three-bold"
                         @click.stop
-                        @update:model-value="togglePlanSelection(plan.id)"
                       />
-                    </div>
-                  </div>
-                </template>
-
-                <div class="flex-1 space-y-4">
-                  <p class="min-h-[2.5rem] line-clamp-2 text-xs text-muted">
-                    {{ plan.description || tl('plans_no_description') }}
-                  </p>
-
-                  <div
-                    class="flex items-center justify-between border-t border-default pt-3 text-xs font-medium text-muted"
-                  >
-                    <div class="flex items-center gap-1.5">
-                      <UIcon name="i-ph-calendar-dots-bold" class="h-3.5 w-3.5 text-primary" />
-                      {{ tl('plans_weeks', { count: getTotalWeeks(plan) }) }}
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <UIcon name="i-ph-gauge-bold" class="h-3.5 w-3.5 text-muted" />
-                      {{ plan.difficulty || 5 }}/10
-                    </div>
-                    <div v-if="plan.primarySport" class="flex items-center gap-1.5">
-                      <UIcon name="i-ph-tag-bold" class="h-3.5 w-3.5" />
-                      {{ activityTypeLabel(plan.primarySport) }}
-                    </div>
+                    </UDropdownMenu>
                   </div>
                 </div>
 
-                <template #footer>
-                  <div class="flex w-full items-center justify-between">
-                    <div class="flex items-center gap-2">
-                      <UBadge
-                        v-if="plan.visibility === 'PUBLIC'"
-                        color="success"
-                        variant="soft"
-                        size="xs"
-                      >
-                        {{ tl('plans_public') }}
-                      </UBadge>
-                      <UBadge
-                        v-else-if="plan.visibility === 'TEAM'"
-                        color="info"
-                        variant="soft"
-                        size="xs"
-                      >
-                        {{ tl('plans_team') }}
-                      </UBadge>
-                    </div>
+                <p class="mt-1 text-sm text-toned">{{ planFacts(plan) }}</p>
+                <p v-if="plan.description" class="mt-2 line-clamp-2 text-sm text-muted">
+                  {{ plan.description }}
+                </p>
 
-                    <UButton
-                      size="xs"
+                <div class="mt-auto flex items-center justify-between gap-3 pt-4">
+                  <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <UBadge
+                      v-if="plan.ownerScope && isCoachingMode && librarySource === 'all'"
                       color="neutral"
-                      variant="outline"
-                      :label="
-                        canEditPlan(plan) ? tl('plans_architect') : tl('plans_add_to_library')
-                      "
-                      icon="i-ph-note-pencil-bold"
-                      :loading="importingPlanIds.includes(plan.id)"
-                      @click.stop="editStructure(plan)"
-                    />
+                      variant="soft"
+                      size="sm"
+                    >
+                      {{
+                        plan.ownerScope === 'coach'
+                          ? tl('plans_owner_coach')
+                          : tl('plans_owner_athlete')
+                      }}
+                    </UBadge>
+                    <UBadge v-if="plan.folder?.name" color="neutral" variant="soft" size="sm">
+                      <span class="truncate">{{ plan.folder.name }}</span>
+                    </UBadge>
+                    <UBadge
+                      v-if="plan.visibility === 'PUBLIC' && selectedTab !== 'public'"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      icon="i-ph-globe-bold"
+                    >
+                      {{ tl('plans_public') }}
+                    </UBadge>
+                    <UBadge
+                      v-else-if="plan.visibility === 'TEAM' && selectedTab !== 'team'"
+                      color="neutral"
+                      variant="soft"
+                      size="sm"
+                      icon="i-ph-users-bold"
+                    >
+                      {{ tl('plans_team') }}
+                    </UBadge>
                   </div>
-                </template>
-              </UCard>
+
+                  <UButton
+                    v-if="canEditPlan(plan)"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    class="shrink-0"
+                    @click.stop="usePlan(plan)"
+                  >
+                    {{ tl('overview_use_plan') }}
+                  </UButton>
+                  <UButton
+                    v-else
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-ph-plus-bold"
+                    class="shrink-0"
+                    :loading="importingPlanIds.includes(plan.id)"
+                    @click.stop="importPlanToLibrary(plan, 'overview')"
+                  >
+                    {{ tl('plans_add_to_library') }}
+                  </UButton>
+                </div>
+              </article>
             </div>
           </div>
         </div>
       </div>
     </template>
   </UDashboardPanel>
+
+  <PlanUseModal v-model:open="isUseModalOpen" :plan="planToUse" />
 
   <UModal
     v-model:open="isFolderModalOpen"
@@ -445,99 +454,26 @@
     </template>
   </UModal>
 
-  <UModal
-    v-model:open="showContextModal"
-    :title="tl('plans_context_title')"
-    :description="tl('plans_context_desc')"
-  >
+  <UModal v-model:open="showFolderModal" :title="tl('plans_folders')">
     <template #body>
-      <div class="space-y-6">
-        <div class="space-y-1">
-          <div class="mb-2 text-xs font-medium text-muted">
-            {{ tl('plans_view') }}
-          </div>
-          <UButton
-            v-for="tab in planTabs"
-            :key="tab.value"
-            class="w-full justify-start gap-3 rounded-xl border px-3 py-2 text-left"
-            :aria-pressed="selectedTab === tab.value"
-            :color="selectedTab === tab.value ? 'primary' : 'neutral'"
-            :variant="selectedTab === tab.value ? 'soft' : 'ghost'"
-            :icon="tab.icon"
-            @click="
-              () => {
-                void selectPlanTab(tab.value)
-              }
-            "
-          >
-            <span class="flex-1 text-sm font-medium">{{ tab.label }}</span>
-          </UButton>
-        </div>
-
-        <div v-if="selectedTab === 'my'" class="space-y-4">
-          <div v-if="isCoachingMode" class="space-y-2 border-t border-default pt-4">
-            <div class="text-xs font-medium text-muted">
-              {{ tl('plans_library_source') }}
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <UButton
-                v-for="option in librarySourceOptions"
-                :key="option.value"
-                size="sm"
-                :aria-pressed="librarySource === option.value"
-                :color="librarySource === option.value ? 'primary' : 'neutral'"
-                :variant="librarySource === option.value ? 'soft' : 'ghost'"
-                class="rounded-xl px-3"
-                @click="
-                  () => {
-                    librarySource = option.value
-                  }
-                "
-              >
-                {{ option.label }}
-              </UButton>
-            </div>
-          </div>
-
-          <div class="space-y-2 border-t border-default pt-4">
-            <div class="text-xs font-medium text-muted">
-              {{ tl('plans_folders') }}
-            </div>
-            <TrainingPlanFolderSelector
-              :title="tl('plans_my_folders')"
-              :tree="folderTree"
-              :counts="folderCounts"
-              :selected-scope="selectedScope"
-              :expanded-set="expandedSet"
-              :dragged-item="draggedItem"
-              allow-manage
-              @select-scope="setSelectedScope"
-              @toggle-folder="toggleExpanded"
-              @create-folder="openCreateFolder"
-              @rename-folder="openRenameFolder"
-              @delete-folder="openDeleteFolder"
-              @move-folder="moveFolder"
-              @drop-plans="dropPlansToFolder"
-              @drag-start="draggedItem = $event"
-              @drag-end="draggedItem = null"
-            />
-          </div>
-        </div>
-      </div>
-    </template>
-    <template #footer>
-      <div class="flex w-full justify-end">
-        <UButton
-          color="neutral"
-          variant="outline"
-          @click="
-            () => {
-              showContextModal = false
-            }
-          "
-          >{{ tl('plans_done') }}</UButton
-        >
-      </div>
+      <TrainingPlanFolderSelector
+        :title="tl('plans_my_folders')"
+        :tree="folderTree"
+        :counts="folderCounts"
+        :selected-scope="selectedScope"
+        :expanded-set="expandedSet"
+        :dragged-item="draggedItem"
+        allow-manage
+        @select-scope="selectFolderInModal"
+        @toggle-folder="toggleExpanded"
+        @create-folder="openCreateFolder"
+        @rename-folder="openRenameFolder"
+        @delete-folder="openDeleteFolder"
+        @move-folder="moveFolder"
+        @drop-plans="dropPlansToFolder"
+        @drag-start="draggedItem = $event"
+        @drag-end="draggedItem = null"
+      />
     </template>
   </UModal>
 
@@ -579,8 +515,11 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import TrainingPlanFolderSelector from '~/components/plans/library/TrainingPlanFolderSelector.vue'
+  import PastPlans from '~/components/plans/library/PastPlans.vue'
+  import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
   import PlanShareModal from '~/components/plans/library/PlanShareModal.vue'
-  import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+
+  definePageMeta({ middleware: 'auth' })
 
   const { enumLabel, activityTypeLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
@@ -595,11 +534,26 @@
     { itemLabel: 'plans' }
   )
 
-  const selectedTab = ref<'my' | 'team' | 'public' | 'favorites'>('my')
+  const TABS = ['my', 'favorites', 'team', 'public', 'past'] as const
+  type PlanTab = (typeof TABS)[number]
+
+  const route = useRoute()
+  const router = useRouter()
+  /** Part of the address, so that a link or the way back opens the same list. */
+  const selectedTab = computed<PlanTab>({
+    get: () => TABS.find((tab) => tab === route.query.view) || 'my',
+    set: (tab) => {
+      void router.replace({
+        query: { ...route.query, view: tab === 'my' ? undefined : tab }
+      })
+    }
+  })
   const searchQuery = ref('')
   const isCreating = ref(false)
   const selectedPlanIds = ref<string[]>([])
-  const showContextModal = ref(false)
+  const showFolderModal = ref(false)
+  const isUseModalOpen = ref(false)
+  const planToUse = ref<any>(null)
   const draggedItem = ref<{ type: 'folder' | 'plans'; ids: string[] } | null>(null)
   const importingPlanIds = ref<string[]>([])
 
@@ -618,27 +572,13 @@
     librarySource
   })
 
-  const planTabs = computed(() => [
-    { label: tl.value('plans_tab_my'), value: 'my' as const, icon: 'i-ph-file-text-bold' },
-    {
-      label: tl.value('plans_tab_favorites'),
-      value: 'favorites' as const,
-      icon: 'i-ph-star-bold'
-    },
-    { label: tl.value('plans_tab_team'), value: 'team' as const, icon: 'i-ph-users-bold' },
-    { label: tl.value('plans_tab_public'), value: 'public' as const, icon: 'i-ph-globe-bold' }
-  ])
+  const planTabs = computed(() =>
+    TABS.map((value) => ({ label: tl.value(`plans_tab_${value}`), value }))
+  )
 
-  const queryParams = computed(() => ({
-    scope: librarySource.value,
-    type: selectedTab.value,
-    folderId:
-      selectedTab.value === 'my' && selectedScope.value !== 'all'
-        ? selectedScope.value === 'unfiled'
-          ? null
-          : selectedScope.value
-        : undefined
-  }))
+  // Folders sort the plans of one library, so they need one and only one.
+  const canOrganize = computed(() => selectedTab.value === 'my' && librarySource.value !== 'all')
+  const showFolders = computed(() => canOrganize.value && folderTree.value.length > 0)
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
@@ -648,19 +588,19 @@
     status
   } = (await useAsyncData<any>(
     'library-plans',
-    () =>
-      requestFetch('/api/library/plans', {
+    async () => {
+      if (selectedTab.value === 'past') return []
+      return requestFetch('/api/library/plans', {
         query: {
           scope: librarySource.value,
           type: selectedTab.value,
           folderId:
             selectedTab.value === 'my' && selectedScope.value !== 'all'
-              ? selectedScope.value === 'unfiled'
-                ? null
-                : selectedScope.value
+              ? selectedScope.value
               : undefined
         }
-      }),
+      })
+    },
     {
       // A server-side $fetch carries no session or act-as cookie, and the server does not
       // know the stored source and folder.
@@ -672,9 +612,24 @@
   // `idle` until the browser starts the first request.
   const loading = computed(() => status.value === 'idle' || status.value === 'pending')
 
+  // A failed reload empties `plans`; the same list as loaded before stays on screen.
+  const listKey = computed(() =>
+    [librarySource.value, selectedTab.value, selectedScope.value].join()
+  )
+  const lastLoaded = ref<{ key: string; plans: any } | null>(null)
+  watch(
+    plans,
+    (value) => {
+      if (value) lastLoaded.value = { key: listKey.value, plans: value }
+    },
+    { immediate: true, flush: 'sync' }
+  )
+
   const planItems = computed(() => {
-    if (Array.isArray(plans.value)) return plans.value
-    return [...(plans.value?.coach || []), ...(plans.value?.athlete || [])]
+    const list =
+      lastLoaded.value?.key === listKey.value ? lastLoaded.value.plans : (plans.value ?? [])
+    if (Array.isArray(list)) return list
+    return [...(list.coach || []), ...(list.athlete || [])]
   })
 
   const filteredPlans = computed(() => {
@@ -691,29 +646,16 @@
     return result
   })
 
-  const selectedTabLabel = computed(
-    () =>
-      planTabs.value.find((tab) => tab.value === selectedTab.value)?.label ||
-      tl.value('plans_title')
-  )
-  const selectedLibrarySourceLabel = computed(
-    () =>
-      librarySourceOptions.value.find((option) => option.value === librarySource.value)?.label ||
-      tl.value('plans_owner_coach')
-  )
-  const selectedFolderContextLabel = computed(() => {
-    if (librarySource.value === 'all')
-      return tl.value('plans_context_source', { source: selectedLibrarySourceLabel.value })
-    if (selectedScope.value === 'all')
-      return tl.value('plans_context_all', { source: selectedLibrarySourceLabel.value })
-    if (selectedScope.value === 'unfiled') {
-      return tl.value('plans_context_unfiled', { source: selectedLibrarySourceLabel.value })
-    }
-    return `${selectedLibrarySourceLabel.value} • ${selectedFolderLabel.value}`
+  const emptyText = computed(() => {
+    if (searchQuery.value) return tl.value('plans_empty_search')
+    if (selectedTab.value === 'my') return tl.value('plans_empty_new')
+    return tl.value(`plans_empty_${selectedTab.value}`)
   })
-  const contextButtonLabel = computed(() =>
-    selectedTab.value === 'my' ? selectedFolderContextLabel.value : selectedTabLabel.value
-  )
+
+  const folderButtonLabel = computed(() => {
+    if (selectedScope.value === 'all') return tl.value('plans_folders')
+    return selectedFolderLabel.value
+  })
 
   const isFolderModalOpen = ref(false)
   const isDeleteFolderModalOpen = ref(false)
@@ -749,6 +691,7 @@
         body: {
           name: tl.value('plans_default_blueprint_name'),
           description: tl.value('plans_default_blueprint_description'),
+          ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
           folderId:
             selectedTab.value === 'my' &&
             selectedScope.value !== 'all' &&
@@ -822,19 +765,34 @@
     void importPlanToLibrary(plan, 'overview')
   }
 
-  function editStructure(plan: any) {
-    if (canEditPlan(plan)) {
-      navigateTo(`/library/plans/${plan.id}/architect`)
-      return
-    }
-    void importPlanToLibrary(plan, 'architect')
+  function usePlan(plan: any) {
+    planToUse.value = plan
+    isUseModalOpen.value = true
   }
 
-  function selectPlanTab(tab: typeof selectedTab.value) {
-    selectedTab.value = tab
+  function selectFolderInModal(scope: string) {
+    setSelectedScope(scope)
+    showFolderModal.value = false
   }
+
+  /** Length, sport and method in one line: "12 weeks · Cycling · Linear". */
+  function planFacts(plan: any) {
+    const weeks = getTotalWeeks(plan)
+    return [
+      weeks ? tl.value('plans_weeks', { count: weeks }) : '',
+      plan.primarySport ? activityTypeLabel(plan.primarySport) : '',
+      plan.strategy ? enumLabel(plan.strategy) : ''
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  const savingFavoriteIds = ref<string[]>([])
 
   async function toggleFavorite(plan: any) {
+    // One change at a time, so that the answers cannot overtake each other
+    if (savingFavoriteIds.value.includes(plan.id)) return
+    savingFavoriteIds.value = [...savingFavoriteIds.value, plan.id]
     const next = !plan.isFavorite
     plan.isFavorite = next
     try {
@@ -845,6 +803,8 @@
     } catch (e) {
       plan.isFavorite = !next
       toast.add({ title: tl.value('plans_toast_update_failed'), color: 'error' })
+    } finally {
+      savingFavoriteIds.value = savingFavoriteIds.value.filter((id) => id !== plan.id)
     }
   }
 
@@ -875,6 +835,11 @@
 
     return [
       [
+        {
+          label: tl.value('overview_edit_structure'),
+          icon: 'i-ph-note-pencil-bold',
+          onSelect: () => void navigateTo(`/library/plans/${plan.id}/architect`)
+        },
         {
           label: tl.value('plans_menu_copy_link'),
           icon: 'i-ph-link-bold',
@@ -1015,6 +980,9 @@
       })
       await Promise.all([refresh(), refreshFolders()])
       isDeleteFolderModalOpen.value = false
+    } catch (error) {
+      console.error('Failed to delete folder:', error)
+      toast.add({ title: tl.value('plans_toast_folder_save_failed'), color: 'error' })
     } finally {
       savingFolder.value = false
     }
@@ -1053,6 +1021,9 @@
       selectedPlanIds.value = []
       isMovePlansModalOpen.value = false
       await Promise.all([refresh(), refreshFolders()])
+    } catch (error) {
+      console.error('Failed to move plans:', error)
+      toast.add({ title: tl.value('plans_toast_move_failed'), color: 'error' })
     } finally {
       movingPlans.value = false
     }

@@ -49,6 +49,13 @@ describe('POST /api/workouts/streams limits', () => {
     expect(stream.time).toHaveLength(expected)
   })
 
+  it('keeps the first and the last sample of a long recording', async () => {
+    const [stream] = await call({ workoutIds: ['w-0'], points: 150 })
+
+    expect(stream.time[0]).toBe(0)
+    expect(stream.time.at(-1)).toBe(24999)
+  })
+
   it('reads only the baseline when no optional series is asked for', async () => {
     await call({ workoutIds: ['w-0'], keys: ['hrZoneTimes', 'heartrate', 'watts', 'time'] })
 

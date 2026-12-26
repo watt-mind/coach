@@ -4,6 +4,9 @@
   import ChatMessageContent from '~/components/chat/ChatMessageContent.vue'
   import ChatWelcomeTips from '~/components/chat/ChatWelcomeTips.vue'
   import {
+    buildChatScrollSignature,
+    showFailedTurns,
+    isNearBottom,
     shouldHideAssistantBubble,
     shouldShowAssistantStatusRow
   } from '~/utils/chat-message-state'
@@ -19,6 +22,7 @@
     editingMessageId?: string | null
     editingContent?: string
     savingEditedMessage?: boolean
+    restartingTurnId?: string | null
   }>()
 
   const emit = defineEmits([
@@ -36,6 +40,7 @@
   ])
   const toast = useToast()
   const { showQuotaPaywall } = useQuotaPaywall()
+  const { loadVoiceSettings, updateCachedVoiceSettings } = useChatVoiceSettings()
   const { t } = useTranslate('chat')
   const messageListRef = ref<HTMLElement | null>(null)
   let listActive = true
@@ -45,6 +50,7 @@
   const ttsLoadingMessageId = ref<string | null>(null)
   const ttsPlayingMessageId = ref<string | null>(null)
   const isVoiceSettingsOpen = ref(false)
+  const hasVoiceSettingsOpened = useOpenedOnce(isVoiceSettingsOpen)
   const defaultVoicePreset = ref<'coach' | 'calm' | 'direct' | 'energetic'>('coach')
   const geminiVoiceName = ref<
     | 'Zephyr'
@@ -167,7 +173,7 @@
 
   // Filter out tool messages (responses) as they are internal state or handled via UI
   const filteredMessages = computed(() => {
-    return props.messages.filter((m) => m.role !== 'tool')
+    return showFailedTurns(props.messages).filter((m) => m.role !== 'tool')
   })
   const latestSpeakableAssistantMessage = computed(() => {
     for (let index = filteredMessages.value.length - 1; index >= 0; index -= 1) {
@@ -219,12 +225,6 @@
     typeof props.status === 'string' ? props.status : String(props.status || '')
   )
   const showTypingIndicator = computed(() => normalizedStatus.value === 'streaming')
-  const getToolArtifactSignature = (entries: any[]) =>
-    (Array.isArray(entries) ? entries : []).map((entry: any) => ({
-      id: entry?.id || entry?.toolCallId || null,
-      name: entry?.name || entry?.toolName || null,
-      state: entry?.state || null
-    }))
   // Screen readers get a new answer once, when it is complete, not while it streams.
   const answerAnnouncement = ref('')
   let answerBeforeTurn = ''
@@ -242,27 +242,28 @@
     }
   })
   const scrollSignature = computed(() =>
-    JSON.stringify({
-      status: normalizedStatus.value,
-      typing: showTypingIndicator.value,
-      messages: filteredMessages.value.map((message: any) => ({
-        id: message?.id,
-        role: message?.role,
-        content: typeof message?.content === 'string' ? message.content : '',
-        parts: Array.isArray(message?.parts)
-          ? message.parts.map((part: any) => ({
-              type: part?.type,
-              text: typeof part?.text === 'string' ? part.text : '',
-              state: part?.state,
-              toolCallId: part?.toolCallId
-            }))
-          : [],
-        turnStatus: message?.metadata?.turnStatus,
-        toolCalls: getToolArtifactSignature(message?.metadata?.toolCalls),
-        toolResults: getToolArtifactSignature(message?.metadata?.toolResults)
-      }))
-    })
+    buildChatScrollSignature(
+      filteredMessages.value,
+      normalizedStatus.value,
+      showTypingIndicator.value
+    )
   )
+  // Someone who scrolled up is reading: new text must not pull them down.
+  let followsBottom = true
+  let lastScrollTop = 0
+  const handleScroll = () => {
+    const list = messageListRef.value
+    if (!list) return
+    if (isNearBottom(list)) followsBottom = true
+    else if (list.scrollTop < lastScrollTop) followsBottom = false
+    lastScrollTop = list.scrollTop
+  }
+  const latestUserMessageId = computed(
+    () => filteredMessages.value.findLast((message: any) => message?.role === 'user')?.id
+  )
+  watch(latestUserMessageId, () => {
+    followsBottom = true
+  })
   const scrollToBottom = async (behavior: ScrollBehavior = 'smooth') => {
     await nextTick()
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
@@ -595,15 +596,17 @@
     if (!didHydrateTtsPrefs.value) return
 
     try {
+      const payload = {
+        aiTtsStyle: defaultVoicePreset.value,
+        aiTtsVoiceName: geminiVoiceName.value,
+        aiTtsSpeed: voiceSpeed.value,
+        aiTtsAutoReadMessages: autoReadMessages.value
+      }
       await ($fetch as any)('/api/settings/ai', {
         method: 'POST',
-        body: {
-          aiTtsStyle: defaultVoicePreset.value,
-          aiTtsVoiceName: geminiVoiceName.value,
-          aiTtsSpeed: voiceSpeed.value,
-          aiTtsAutoReadMessages: autoReadMessages.value
-        }
+        body: payload
       })
+      updateCachedVoiceSettings(payload)
     } catch (error: any) {
       toast.add({
         title: t.value('msg_voice_save_failed'),
@@ -679,32 +682,32 @@
 
     void (async () => {
       try {
-        const settings = (await ($fetch as any)('/api/settings/ai')) as {
+        const settings = (await loadVoiceSettings()) as {
           aiTtsStyle?: TtsPresetKey
           aiTtsVoiceName?: GeminiVoiceName
           aiTtsSpeed?: TtsSpeedKey
           aiTtsAutoReadMessages?: boolean
-        }
+        } | null
 
         if (
-          settings.aiTtsStyle &&
+          settings?.aiTtsStyle &&
           ttsPresets.some((preset) => preset.key === settings.aiTtsStyle)
         ) {
           defaultVoicePreset.value = settings.aiTtsStyle
         }
         if (
-          settings.aiTtsVoiceName &&
+          settings?.aiTtsVoiceName &&
           geminiVoices.some((voice) => voice.name === settings.aiTtsVoiceName)
         ) {
           geminiVoiceName.value = settings.aiTtsVoiceName
         }
         if (
-          settings.aiTtsSpeed &&
+          settings?.aiTtsSpeed &&
           speedOptions.some((option) => option.key === settings.aiTtsSpeed)
         ) {
           voiceSpeed.value = settings.aiTtsSpeed
         }
-        if (typeof settings.aiTtsAutoReadMessages === 'boolean') {
+        if (typeof settings?.aiTtsAutoReadMessages === 'boolean') {
           autoReadMessages.value = settings.aiTtsAutoReadMessages
         }
       } catch (error) {
@@ -724,6 +727,7 @@
   onBeforeUnmount(() => {
     if (!import.meta.client) return
     listActive = false
+    heightObserver?.disconnect()
     touchMediaQuery?.removeEventListener('change', updateTouchMode)
     document.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true })
     if (saveTtsSettingsTimeout) {
@@ -784,7 +788,31 @@
         return
       }
 
-      await scrollToBottom('smooth')
+      if (followsBottom) await scrollToBottom('smooth')
+    },
+    { flush: 'post' }
+  )
+
+  // An opened chat starts at its end. Its messages get their full height only after they are shown.
+  const SETTLING_MS = 3000
+  let openedAt = 0
+  let heightObserver: ResizeObserver | null = null
+  watch(
+    [() => props.loading, bottomAnchorRef],
+    ([loading, anchor], [wasLoading]) => {
+      if (wasLoading && !loading) {
+        openedAt = Date.now()
+        followsBottom = true
+      }
+      heightObserver?.disconnect()
+      const content = anchor?.previousElementSibling
+      if (loading || !content) return
+      heightObserver ??= new ResizeObserver(() => {
+        const list = messageListRef.value
+        if (!list || !followsBottom || Date.now() - openedAt > SETTLING_MS) return
+        list.scrollTop = list.scrollHeight
+      })
+      heightObserver.observe(content)
     },
     { flush: 'post' }
   )
@@ -828,7 +856,7 @@
 </script>
 
 <template>
-  <div ref="messageListRef" class="flex-1 overflow-y-auto">
+  <div ref="messageListRef" class="flex-1 overflow-y-auto" @scroll.passive="handleScroll">
     <div class="sr-only" aria-live="polite">{{ answerAnnouncement }}</div>
     <UContainer class="h-full max-w-[47.5rem]">
       <div v-if="loading" class="space-y-6 py-8">
@@ -877,6 +905,7 @@
             side: 'right',
             variant: 'soft',
             ui: {
+              root: '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
               content: 'min-h-0 bg-transparent p-0 text-highlighted shadow-none',
               container:
                 'relative w-fit flex items-center ltr:justify-end ms-auto max-w-[75%] gap-2 !pb-0',
@@ -888,6 +917,7 @@
             side: 'left',
             variant: 'naked',
             ui: {
+              root: '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
               content: 'rounded-[1.2rem] px-4 py-3',
               container: 'relative flex items-start rtl:justify-end !pb-0',
               actions:
@@ -1069,6 +1099,7 @@
                 color="neutral"
                 variant="ghost"
                 :label="t('msg_resume')"
+                :disabled="Boolean(restartingTurnId)"
                 @click="
                   () => {
                     resumeTurn(getMessageTurnId(message))
@@ -1081,6 +1112,7 @@
                 color="neutral"
                 variant="ghost"
                 :label="t('msg_retry')"
+                :disabled="Boolean(restartingTurnId)"
                 @click="
                   () => {
                     retryTurn(getMessageTurnId(message))
@@ -1178,7 +1210,8 @@
     </UContainer>
   </div>
 
-  <SettingsAiVoiceSettingsModal
+  <LazySettingsAiVoiceSettingsModal
+    v-if="hasVoiceSettingsOpened"
     v-model:open="isVoiceSettingsOpen"
     v-model:gemini-voice-name="geminiVoiceName"
     v-model:voice-style="defaultVoicePreset"

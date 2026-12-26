@@ -1,7 +1,7 @@
 <template>
   <UDashboardPanel id="activities" :ui="{ body: 'pb-4 sm:pb-6' }">
     <template #header>
-      <UDashboardNavbar :title="t('meta_title')">
+      <UDashboardNavbar :title="$t({ key: 'navigation_coaching_calendar', ns: 'common' })">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
@@ -17,7 +17,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               :aria-label="t('header_upload')"
             >
               <span class="hidden md:inline">{{ t('header_upload') }}</span>
@@ -38,7 +37,6 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="font-semibold text-xs"
               :loading="status === 'pending' || integrationStore.syncingData"
               :aria-label="t('header_refresh')"
               @click="
@@ -56,7 +54,6 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="font-semibold text-xs"
               :aria-label="t('header_new_chat')"
             >
               <span class="hidden md:inline">{{ t('header_new_chat') }}</span>
@@ -83,64 +80,68 @@
     <template #body>
       <div class="h-full flex flex-col">
         <Head>
-          <Title>{{ t('meta_title') }}</Title>
+          <Title>{{ $t({ key: 'navigation_coaching_calendar', ns: 'common' }) }}</Title>
           <Meta name="description" :content="t('meta_description')" />
         </Head>
 
-        <!-- Secondary Controls -->
-        <div
-          class="flex flex-col md:flex-row md:items-center justify-between gap-2 px-4 py-2 md:gap-4 md:py-3 border-b border-default"
-        >
-          <div class="flex min-w-0 items-center gap-4 flex-wrap">
-            <UiGarminCredit class="mt-0!" />
-            <!-- Legend (Calendar Only) -->
-            <div
-              v-if="viewMode === 'calendar'"
-              class="hidden lg:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-muted"
-            >
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-success" />
-                <span>{{ tl('completed') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-info" />
-                <span>{{ tl('plan') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-warning" />
-                <span>{{ tl('proposed') }}</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-error" />
-                <span>{{ tl('missed') }}</span>
-              </div>
-              <div
-                v-if="nutritionEnabled"
-                class="flex items-center gap-3 border-l border-accented pl-4 ml-1"
-              >
-                <div class="flex items-center gap-1">
-                  <div
-                    class="w-1.5 h-1.5 rounded-full bg-data-blue"
-                    :title="t('page_fuel_state_eco')"
-                  />
-                  <div
-                    class="w-1.5 h-1.5 rounded-full bg-data-orange"
-                    :title="t('page_fuel_state_steady')"
-                  />
-                  <div
-                    class="w-1.5 h-1.5 rounded-full bg-data-red"
-                    :title="t('page_fuel_state_performance')"
-                  />
-                </div>
-                <span>{{ tl('fuel_states') }}</span>
-              </div>
-            </div>
+        <!-- Month on the left, what to do with it on the right -->
+        <div class="flex flex-wrap items-center gap-x-1 gap-y-1 px-4 pb-1 pt-2 sm:gap-x-4">
+          <div class="-ml-2 flex items-center">
+            <UButton
+              icon="i-ph-caret-left-bold"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              class="size-11 min-h-11 min-w-11 justify-center"
+              :aria-label="t('controls_previous_month')"
+              @click="
+                () => {
+                  void prevMonth()
+                }
+              "
+            />
+            <UButton
+              icon="i-ph-caret-right-bold"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              class="size-11 min-h-11 min-w-11 justify-center"
+              :aria-label="t('controls_next_month')"
+              @click="
+                () => {
+                  void nextMonth()
+                }
+              "
+            />
+            <h2 class="ml-1 whitespace-nowrap text-base font-semibold sm:text-lg text-highlighted">
+              <span class="sm:hidden">{{ currentMonthShortLabel }}</span>
+              <span class="hidden sm:inline">{{ currentMonthLabel }}</span>
+            </h2>
+            <UIcon
+              v-if="status === 'pending'"
+              name="i-ph-circle-notch-bold"
+              class="ml-2 hidden size-4 animate-spin text-muted sm:block"
+            />
+            <UButton
+              v-if="!isCurrentMonth"
+              :label="t('controls_today')"
+              size="sm"
+              variant="outline"
+              color="neutral"
+              class="ml-1.5 sm:ml-3"
+              @click="
+                () => {
+                  void goToToday()
+                }
+              "
+            />
           </div>
+          <UiGarminCredit
+            class="order-last mt-0! basis-full px-1 md:order-none md:basis-auto md:px-0"
+          />
 
           <!-- List View Controls -->
-          <div
-            class="flex flex-wrap items-center gap-2 justify-between sm:gap-3 md:justify-end lg:shrink-0"
-          >
+          <div class="ml-auto flex flex-wrap items-center gap-2 sm:gap-3 lg:shrink-0">
             <UInput
               v-if="viewMode === 'list'"
               v-model="tableSearch"
@@ -164,7 +165,6 @@
                 variant="outline"
                 trailing-icon="i-ph-caret-down-bold"
                 size="sm"
-                class="font-semibold text-xs"
                 :aria-label="t('page_toggle_columns')"
                 :disabled="columnMenuItems.length === 0"
               />
@@ -209,7 +209,7 @@
                 color="neutral"
                 :variant="viewMode === 'calendar' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_view_calendar')"
                 @click="
                   () => {
@@ -222,57 +222,11 @@
                 color="neutral"
                 :variant="viewMode === 'list' ? 'soft' : 'ghost'"
                 size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
+                class="size-11 min-h-11 min-w-11 justify-center"
                 :aria-label="t('controls_view_list')"
                 @click="
                   () => {
                     viewMode = 'list'
-                  }
-                "
-              />
-            </div>
-
-            <!-- Month Navigation -->
-            <div class="flex items-center gap-1 max-sm:order-first max-sm:-ml-3">
-              <UButton
-                v-if="!isCurrentMonth"
-                :label="t('controls_today')"
-                size="sm"
-                variant="ghost"
-                color="neutral"
-                class="font-semibold text-xs hidden sm:flex"
-                @click="
-                  () => {
-                    void goToToday()
-                  }
-                "
-              />
-              <UButton
-                icon="i-ph-caret-left-bold"
-                variant="ghost"
-                size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
-                :aria-label="t('controls_previous_month')"
-                @click="
-                  () => {
-                    void prevMonth()
-                  }
-                "
-              />
-              <span
-                class="px-3 text-xs font-semibold min-w-[80px] sm:min-w-[120px] text-center whitespace-nowrap"
-              >
-                {{ currentMonthLabel }}
-              </span>
-              <UButton
-                icon="i-ph-caret-right-bold"
-                variant="ghost"
-                size="sm"
-                class="size-11 min-h-11 min-w-11 justify-center rounded-lg"
-                :aria-label="t('controls_next_month')"
-                @click="
-                  () => {
-                    void nextMonth()
                   }
                 "
               />
@@ -293,22 +247,13 @@
             <!-- Calendar View -->
             <div
               v-if="viewMode === 'calendar'"
-              class="overflow-x-hidden overflow-y-auto h-full relative lg:overflow-x-auto"
+              class="overflow-x-hidden overflow-y-auto h-full relative transition-opacity"
+              :class="status === 'pending' ? 'opacity-60' : ''"
+              :aria-busy="status === 'pending'"
             >
-              <!-- Loading Overlay -->
-              <div
-                v-if="status === 'pending'"
-                class="absolute inset-0 z-50 flex items-center justify-center bg-default backdrop-blur-[1px]"
-              >
-                <div class="flex flex-col items-center gap-2">
-                  <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
-                  <span class="text-xs font-medium text-muted">{{ t('header_refresh') }}...</span>
-                </div>
-              </div>
-
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid grid-cols-[124px_repeat(7,minmax(130px,1fr))] gap-px bg-accented border border-default rounded-lg overflow-hidden min-w-[1000px]"
+                class="hidden lg:grid min-h-full grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
               >
                 <!-- Header Row -->
                 <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
@@ -327,98 +272,13 @@
                   v-for="({ week, summary }, weekIdx) in orderedCalendarWeeksWithSummary"
                   :key="weekIdx"
                 >
-                  <!-- Week Summary Cell -->
-                  <div
-                    v-press
-                    class="bg-default p-2 flex flex-col justify-between border-r border-default cursor-pointer hover:bg-muted transition-colors"
-                    @click="
-                      () => {
-                        void openWeekZoneDetail(week)
-                      }
-                    "
-                  >
-                    <div
-                      class="text-xs font-semibold"
-                      :class="
-                        week[0] && isCurrentWeek(week[0].date) ? 'text-success' : 'text-muted'
-                      "
-                    >
-                      W{{ week[0] ? getWeekNumber(week[0].date) : '' }}
-                    </div>
-                    <div class="mt-2 text-2xs space-y-0.5">
-                      <!-- Header -->
-                      <div
-                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 font-semibold text-muted text-right mb-1"
-                      >
-                        <span />
-                        <span>{{ t('page_summary_plan') }}</span>
-                        <span>{{ t('page_summary_actual') }}</span>
-                      </div>
-
-                      <!-- Time -->
-                      <div
-                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
-                      >
-                        <span class="text-muted">{{ t('page_summary_time') }}</span>
-                        <span class="font-semibold text-muted text-right">{{
-                          formatDuration(summary.duration + summary.plannedDuration)
-                        }}</span>
-                        <span class="font-semibold text-right">{{
-                          formatDuration(summary.duration)
-                        }}</span>
-                      </div>
-
-                      <!-- Distance -->
-                      <div
-                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
-                      >
-                        <span class="text-muted">{{ distanceUnit }}</span>
-                        <span class="font-semibold text-muted text-right">{{
-                          formatWeekDistance(summary.distance + summary.plannedDistance).split(
-                            ' '
-                          )[0]
-                        }}</span>
-                        <span class="font-semibold text-right">{{
-                          formatWeekDistance(summary.distance).split(' ')[0]
-                        }}</span>
-                      </div>
-
-                      <!-- TSS -->
-                      <div
-                        class="grid grid-cols-[auto_1fr_1fr] gap-x-2 items-center whitespace-nowrap"
-                      >
-                        <span class="text-muted">TSS</span>
-                        <span class="font-semibold text-muted text-right">{{
-                          Math.round(summary.tss + summary.plannedTss)
-                        }}</span>
-                        <span class="font-semibold text-right">{{ Math.round(summary.tss) }}</span>
-                      </div>
-
-                      <!-- Training Stress Trends -->
-                      <div v-if="summary.ctl !== null" class="pt-1 mt-1 border-t border-default">
-                        <div class="flex items-center justify-between text-2xs">
-                          <span class="text-muted">{{ t('page_summary_fitness') }}</span>
-                          <span class="font-semibold text-info">{{
-                            Math.round(summary.ctl!)
-                          }}</span>
-                        </div>
-                        <div class="flex items-center justify-between text-2xs">
-                          <span class="text-muted">{{ t('page_summary_form') }}</span>
-                          <UTooltip :text="getFormStatusTooltip(summary.tsb)">
-                            <span class="font-semibold" :class="getTSBColor(summary.tsb!)">
-                              {{ Math.round(summary.tsb!) }}
-                            </span>
-                          </UTooltip>
-                        </div>
-                        <div
-                          class="text-2xs text-center mt-0.5 font-medium capitalize"
-                          :class="getTSBColor(summary.tsb!)"
-                        >
-                          {{ getFormStatusText(summary.tsb) }}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <CalendarWeekSummary
+                    :week-number="week[0] ? getWeekNumber(week[0].date) : 0"
+                    :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
+                    :is-past="Boolean(week[6] && isPastDate(week[6].date))"
+                    :summary="summary"
+                    @open="openWeekZoneDetail(week)"
+                  />
 
                   <!-- Day Cells -->
                   <CalendarDayCell
@@ -427,20 +287,13 @@
                     :date="day.date"
                     :activities="day.activities"
                     :is-other-month="day.isOtherMonth"
-                    :is-today="isTodayDate(day.date)"
-                    :streams="streamsMap"
-                    :user-zones="userZones"
-                    :all-sport-settings="allSportSettings"
                     :settings="calendarSettings"
-                    :saving-activity-id="savingToLibraryId"
+                    @day-click="openDay"
                     @activity-click="openActivity"
-                    @wellness-click="openWellnessModal"
-                    @nutrition-click="openNutrition"
                     @merge-activity="onMergeActivity"
                     @link-activity="onLinkActivity"
                     @reschedule-activity="onRescheduleActivity"
                     @schedule-template="onScheduleTemplate"
-                    @save-to-library="saveActivityToLibrary"
                   />
 
                   <!-- Metabolic Horizon Wave -->
@@ -485,10 +338,12 @@
                           getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
                         )
                       }}</span>
-                      <span>{{ formatWeekDistance(getWeekSummary(week).distance) }}</span>
+                      <span v-if="getWeekSummary(week).distance">{{
+                        formatWeekDistance(getWeekSummary(week).distance)
+                      }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          Math.round(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
+                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
                         }}
                         TSS</span
                       >
@@ -512,11 +367,15 @@
                           mobileDragTargetDateKey === getDateKey(day.date) && mobileDraggingActivity
                       }"
                     >
-                      <div class="w-12 text-center shrink-0 pt-1">
-                        <div class="text-xs text-muted">
+                      <button
+                        type="button"
+                        class="w-12 shrink-0 self-start rounded-lg pb-2 pt-1 text-center focus-visible:outline-2 focus-visible:outline-primary"
+                        @click="openDay(day.date)"
+                      >
+                        <span class="block text-xs text-muted">
                           {{ formatLocalizedDate(day.date, { weekday: 'short', timeZone: 'UTC' }) }}
-                        </div>
-                        <div
+                        </span>
+                        <span
                           class="w-8 h-8 mx-auto flex items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                           :class="[
                             isTodayDate(day.date)
@@ -527,8 +386,9 @@
                           ]"
                         >
                           {{ formatDateUTC(day.date, 'd') }}
-                        </div>
-                      </div>
+                        </span>
+                        <span class="sr-only">{{ t('day_open') }}</span>
+                      </button>
 
                       <div class="min-w-0 flex-1 space-y-1.5 pb-3">
                         <!-- Actual activities -->
@@ -552,45 +412,30 @@
                             <UiSportIcon
                               :type="activity.type"
                               size="sm"
-                              :planned="activity.source === 'planned'"
+                              :planned="!calendarText.isDone(activity)"
                             />
                             <div class="min-w-0 flex-1">
                               <div class="line-clamp-2 text-sm font-medium text-highlighted">
                                 {{ activity.title }}
                               </div>
 
-                              <div>
-                                <div class="flex flex-wrap items-center gap-1 text-xs text-muted">
-                                  <template
-                                    v-for="(item, i) in [
-                                      getStressScore(activity) || activity.plannedTss
-                                        ? {
-                                            label: `${Math.round(getStressScore(activity) || activity.plannedTss || 0)} TSS`
-                                          }
-                                        : null,
-                                      activity.duration || activity.plannedDuration
-                                        ? {
-                                            label: formatDurationCompact(
-                                              activity.duration || activity.plannedDuration || 0
-                                            )
-                                          }
-                                        : null,
-                                      activity.distance || activity.plannedDistance
-                                        ? {
-                                            label: formatDistance(
-                                              activity.distance || activity.plannedDistance || 0
-                                            )
-                                          }
-                                        : null
-                                    ].filter(Boolean) as { label: string; class?: string }[]"
-                                    :key="i"
-                                  >
-                                    <span v-if="i > 0">·</span>
-                                    <span v-if="item" :class="item.class">{{ item.label }}</span>
-                                  </template>
-                                </div>
+                              <div class="flex flex-wrap items-center gap-x-1 text-xs text-muted">
+                                <span class="tabular-nums">{{ mobileFacts(activity) }}</span>
+                                <span
+                                  v-if="calendarText.isMissedOrSkipped(activity)"
+                                  class="font-medium"
+                                  :class="activity.status === 'missed' ? 'text-error' : ''"
+                                >
+                                  · {{ $t({ key: calendarText.statusKey(activity)!, ns: 'a11y' }) }}
+                                </span>
                               </div>
                             </div>
+                            <template v-if="calendarText.isDone(activity)">
+                              <UIcon name="i-ph-check-bold" class="size-4 shrink-0 text-success" />
+                              <span class="sr-only">{{
+                                $t({ key: 'status_completed', ns: 'a11y' })
+                              }}</span>
+                            </template>
                           </div>
                           <div class="flex shrink-0 items-center">
                             <UButton
@@ -626,7 +471,7 @@
                               size="sm"
                               class="size-11 min-h-11 min-w-11 touch-none text-dimmed"
                               :aria-label="t('controls_drag_reschedule')"
-                              @click.stop.prevent
+                              @click.stop.prevent="openActivity(activity)"
                               @touchstart.stop.prevent="onMobileActivityDragStart($event, activity)"
                               @touchmove.stop.prevent="onMobileActivityDragMove($event)"
                               @touchend.stop.prevent="onMobileActivityDragEnd"
@@ -648,7 +493,7 @@
                           "
                         >
                           <UIcon :name="markerIcon(marker)!" class="size-4 shrink-0 text-muted" />
-                          <span class="truncate">{{ marker.title }}</span>
+                          <span class="truncate">{{ milestoneTitle(marker) }}</span>
                         </button>
                         <details
                           v-if="dayBests(day).length > 1"
@@ -673,52 +518,9 @@
                               }
                             "
                           >
-                            {{ best.title }}
+                            {{ milestoneTitle(best) }}
                           </button>
                         </details>
-
-                        <div
-                          v-if="day.activities.some((a) => a.wellness || a.nutrition)"
-                          class="flex gap-4 px-1 text-xs text-muted"
-                        >
-                          <button
-                            v-if="day.activities.find((a) => a.wellness)?.wellness?.recoveryScore"
-                            type="button"
-                            class="min-h-8 tabular-nums"
-                            @click="
-                              () => {
-                                void openWellnessModal(day.date)
-                              }
-                            "
-                          >
-                            {{
-                              t('page_day_recovery', {
-                                value: day.activities.find((a) => a.wellness)?.wellness
-                                  ?.recoveryScore
-                              })
-                            }}
-                          </button>
-                          <button
-                            v-if="
-                              nutritionEnabled &&
-                              day.activities.find((a) => a.nutrition)?.nutrition?.calories
-                            "
-                            type="button"
-                            class="min-h-8 tabular-nums"
-                            @click="
-                              () => {
-                                void openNutrition(day.date)
-                              }
-                            "
-                          >
-                            {{
-                              Math.round(
-                                day.activities.find((a) => a.nutrition)?.nutrition?.calories || 0
-                              )
-                            }}
-                            kcal
-                          </button>
-                        </div>
 
                         <div
                           v-if="
@@ -844,7 +646,7 @@
 
                 <template #intensity-cell="{ row }">
                   <span v-if="row.original.intensity != null">
-                    {{ (row.original.intensity * 100).toFixed(0) }}%
+                    {{ formatNumber(row.original.intensity * 100) }}%
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -863,7 +665,7 @@
 
                 <template #trainingLoad-cell="{ row }">
                   <span v-if="row.original.trainingLoad">
-                    {{ Math.round(row.original.trainingLoad) }}
+                    {{ formatNumber(row.original.trainingLoad) }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -888,35 +690,35 @@
                 </template>
                 <template #averageWatts-cell="{ row }">
                   <span v-if="row.original.averageWatts" class="font-medium">
-                    {{ Math.round(row.original.averageWatts) }}W
+                    {{ Math.round(row.original.averageWatts) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #normalizedPower-cell="{ row }">
                   <span v-if="row.original.normalizedPower" class="font-medium">
-                    {{ Math.round(row.original.normalizedPower) }}W
+                    {{ Math.round(row.original.normalizedPower) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #weightedAvgWatts-cell="{ row }">
                   <span v-if="row.original.weightedAvgWatts" class="font-medium">
-                    {{ Math.round(row.original.weightedAvgWatts) }}W
+                    {{ Math.round(row.original.weightedAvgWatts) }} W
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #kilojoules-cell="{ row }">
                   <span v-if="row.original.kilojoules">
-                    {{ Math.round(row.original.kilojoules) }} kJ
+                    {{ formatNumber(row.original.kilojoules) }} kJ
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
 
                 <template #calories-cell="{ row }">
                   <span v-if="row.original.calories">
-                    {{ Math.round(row.original.calories) }} kcal
+                    {{ formatNumber(row.original.calories) }} kcal
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -995,6 +797,26 @@
       </div>
     </template>
   </UDashboardPanel>
+
+  <!-- Before the dialogs, because they open on top of the opened day. -->
+  <CalendarDayPanel
+    v-model:open="showDayPanel"
+    :day="openedDay"
+    :has-previous="openedDayIndex > 0"
+    :has-next="openedDayIndex < calendarDays.length - 1"
+    :nutrition-enabled="nutritionEnabled"
+    :streams="streamsMap"
+    :zones-for="getActivityZones"
+    :chart-preference-for="getActivityChartPreference"
+    :saving-activity-id="savingToLibraryId"
+    @step="stepDay"
+    @activity-click="openActivity"
+    @wellness-click="openWellnessModal"
+    @nutrition-click="openNutrition"
+    @merge-activity="onMergeActivity"
+    @save-to-library="saveActivityToLibrary"
+    @open-library="openLibraryFromDay"
+  />
 
   <!-- Modals -->
   <PlannedWorkoutModal
@@ -1216,7 +1038,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
-  import { nextTick } from 'vue'
+  import { markRaw, nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
@@ -1227,10 +1049,13 @@
   import DeduplicateModal from '~/components/activities/DeduplicateModal.vue'
   import BulkDeleteModal from '~/components/workouts/BulkDeleteModal.vue'
   import CalendarMetabolicWave from '~/components/activities/CalendarMetabolicWave.vue'
+  import CalendarDayPanel from '~/components/activities/CalendarDayPanel.vue'
+  import CalendarWeekSummary from '~/components/activities/CalendarWeekSummary.vue'
   import CalendarSettingsModal from '~/components/activities/CalendarSettingsModal.vue'
   import MilestoneModal from '~/components/activities/MilestoneModal.vue'
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
   import { getDefaultSportSettings, getSportSettingsForActivity } from '~/utils/sportSettings'
+  import { resolveCalendarSettings } from '~/utils/calendar-settings'
   import { getWorkoutChartPreference } from '~/utils/workoutChartContext'
   import {
     getCalendarActivityDateKey,
@@ -1243,13 +1068,17 @@
     getStructuredWorkoutObject,
     hasStructuredWorkoutPreviewData
   } from '~/utils/structuredWorkout'
-  import { formatDistance as formatDist } from '~/utils/metrics'
+  import {
+    convertDistance,
+    formatDistance as formatDist,
+    getDistanceUnitLabel
+  } from '~/utils/metrics'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
-  const { t: tl } = useTranslate('legend')
+  const { milestoneTitle } = useMilestoneText()
   const { distanceUnit } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -1270,27 +1099,20 @@
       userStore.user?.nutritionTrackingEnabled !== false
   )
 
-  const defaultCalendarSettings = {
-    showMetabolicWave: false,
-    showFuelState: true,
-    showWeekSeparator: true,
-    reverseWeekOrder: false,
-    alignActivitiesByTime: false,
-    showWellness: true,
-    showNutrition: true,
-    showTrainingStress: false
-  }
-
-  const calendarSettings = computed(() => {
-    return {
-      ...defaultCalendarSettings,
-      ...(userStore.user?.dashboardSettings?.activityCalendar || {})
-    }
-  })
+  const calendarSettings = computed(() =>
+    resolveCalendarSettings(userStore.user?.dashboardSettings?.activityCalendar)
+  )
 
   const showCalendarSettingsModal = ref(false)
-  const { formatDate, formatDateUTC, formatDateTime, formatTime, getUserLocalDate, timezone } =
-    useFormat()
+  const {
+    formatDate,
+    formatDateUTC,
+    formatDateTime,
+    formatTime,
+    getUserLocalDate,
+    getUserDateFromLocal,
+    timezone
+  } = useFormat()
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -1369,11 +1191,23 @@
     refresh: refreshWorkoutTemplates
   } = (useLazyFetch as any)('/api/library/workouts', {
     server: false,
+    immediate: false,
+    watch: false,
     default: () => [] as any[],
     query: computed(() => ({
       scope: workoutLibrarySource.value
     }))
   }) as any
+
+  watch(
+    [isWorkoutDrawerVisible, workoutLibrarySource],
+    ([visible]) => {
+      if (visible) {
+        void refreshWorkoutTemplates()
+      }
+    },
+    { immediate: true }
+  )
 
   const activityMenuItems = computed(() => {
     const isTReady = typeof t.value === 'function'
@@ -1565,7 +1399,7 @@
   const metabolicWavePoints = computed(() => metabolicWaveResponse.value?.points || [])
 
   // Bulk fetch streams for visible activities
-  const streamsMap = ref<Record<string, any>>({})
+  const streamsMap = shallowRef<Record<string, any>>({})
   const streamsLoading = ref(false)
   let latestStreamsRequest = 0
 
@@ -1604,9 +1438,9 @@
         })) as any[]
         if (request !== latestStreamsRequest) return
 
-        // Create map
+        // Create map (raw stream arrays do not need deep reactive proxies)
         const map: Record<string, any> = {}
-        streams.forEach((s) => (map[s.workoutId] = s))
+        streams.forEach((s) => (map[s.workoutId] = markRaw(s)))
         streamsMap.value = map
       } catch (e) {
         console.error('Error fetching bulk streams:', e)
@@ -1617,10 +1451,12 @@
     { immediate: true }
   )
 
-  // User Profile for Zones
-  const { data: profile } = (useFetch as any)('/api/profile') as any
+  // Reuse sport settings already loaded into userStore by the default layout
+  if (!userStore.profile) {
+    void userStore.fetchProfile()
+  }
 
-  const allSportSettings = computed(() => profile.value?.profile?.sportSettings || [])
+  const allSportSettings = computed(() => userStore.profile?.sportSettings || [])
 
   const userZones = computed(() => {
     const defaultProfile = getDefaultSportSettings(allSportSettings.value)
@@ -1771,20 +1607,7 @@
       })
 
       // Sort activities by time within the day, newest first.
-      dayActivities.sort((a, b) => {
-        const getTimestamp = (activity: CalendarActivity) => {
-          if (activity.source === 'planned' && typeof activity.startTime === 'string') {
-            const baseDate = String(activity.date).split('T')[0]
-            const plannedDate = new Date(`${baseDate}T${activity.startTime}`)
-            if (!isNaN(plannedDate.getTime())) return plannedDate.getTime()
-          }
-
-          const date = new Date(activity.date)
-          return isNaN(date.getTime()) ? 0 : date.getTime()
-        }
-
-        return getTimestamp(b) - getTimestamp(a)
-      })
+      dayActivities.sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
       // Check if other month based on UTC month index
       // currentDate.value is already UTC midnight User Local Date
@@ -1841,6 +1664,11 @@
 
   const currentMonthLabel = computed(() =>
     formatLocalizedDate(currentDate.value, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  )
+
+  /** Leaves room on a phone for the arrows, Today and the view switch in one row. */
+  const currentMonthShortLabel = computed(() =>
+    formatLocalizedDate(currentDate.value, { month: 'short', year: 'numeric', timeZone: 'UTC' })
   )
 
   const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
@@ -1933,16 +1761,25 @@
     return getCalendarWeekNumber(date)
   }
 
-  function isCurrentWeek(date: Date) {
-    return isSameCalendarWeek(date, getUserLocalDate())
+  function isPastDate(date: Date) {
+    return formatDateUTC(date, 'yyyy-MM-dd') < formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
   }
 
-  function getTSBColor(tsb: number | null): string {
-    if (tsb === null) return 'text-muted'
-    if (tsb >= 5) return 'text-success'
-    if (tsb >= -10) return 'text-warning'
-    if (tsb >= -25) return 'text-info'
-    return 'text-error'
+  const calendarText = useCalendarActivity()
+
+  function mobileFacts(activity: CalendarActivity) {
+    return [
+      calendarText.startText(activity),
+      calendarText.durationText(activity),
+      calendarText.distanceText(activity),
+      calendarText.loadText(activity)
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  function isCurrentWeek(date: Date) {
+    return isSameCalendarWeek(date, getUserLocalDate())
   }
 
   function getFormStatusText(tsb: number | null): string {
@@ -1966,16 +1803,17 @@
   }
 
   function formatDuration(seconds: number): string {
-    if (!seconds) return '0.0h'
+    if (!seconds) return `${formatNumber(0, 1)} h`
     const hours = seconds / 3600
-    return `${hours.toFixed(1)}h`
+    return `${formatNumber(hours, 1)} h`
   }
 
   // The week column is narrow: "109 km", not "108.78 km". Short weeks keep a decimal: "2.5 km".
   function formatWeekDistance(meters: number): string {
-    const [value, unit] = formatDistance(meters).split(' ')
-    const distance = Number(value)
-    return `${distance < 10 ? Number(distance.toFixed(1)) : Math.round(distance)} ${unit}`
+    const units = userStore.profile?.distanceUnits || 'Kilometers'
+    const distance = convertDistance(meters, units)
+    const value = formatNumber(distance, distance < 10 ? 1 : 0, { trimZeros: true })
+    return `${value} ${getDistanceUnitLabel(units)}`
   }
 
   function formatDistance(meters: number): string {
@@ -2004,20 +1842,22 @@
   function onMobileActivityDragMove(event: TouchEvent) {
     if (!mobileDraggingActivity.value || !event.touches.length) return
 
-    const touch = event.touches[0]
-    if (!touch) return
+    // Outside every day there is no target, so letting go there moves nothing.
+    mobileDragTargetDateKey.value = getMobileDayKeyAt(event.touches[0])
+  }
 
+  function getMobileDayKeyAt(touch: Touch | undefined): string | null {
+    if (!touch) return null
     const dayElement = document
       .elementFromPoint(touch.clientX, touch.clientY)
       ?.closest('[data-mobile-day-key]') as HTMLElement | null
-
-    if (!dayElement?.dataset.mobileDayKey) return
-    mobileDragTargetDateKey.value = dayElement.dataset.mobileDayKey
+    return dayElement?.dataset.mobileDayKey ?? null
   }
 
-  async function onMobileActivityDragEnd() {
+  async function onMobileActivityDragEnd(event: TouchEvent) {
     const drag = mobileDraggingActivity.value
-    const targetDateKey = mobileDragTargetDateKey.value
+    // The finger may have moved on after the last move event.
+    const targetDateKey = getMobileDayKeyAt(event.changedTouches[0])
 
     mobileDraggingActivity.value = null
     mobileDragTargetDateKey.value = null
@@ -2041,6 +1881,9 @@
     mobileDragTargetDateKey.value = null
   }
 
+  // Only the activity clicked last may open, however long the earlier ones take to load.
+  let latestQuickView = 0
+
   async function openActivity(activity: CalendarActivity) {
     if (activity.source === 'completed') {
       // Open quick view modal for completed workouts
@@ -2056,6 +1899,7 @@
       activity.source === 'threshold' ||
       activity.source === 'pb'
     ) {
+      latestQuickView++
       selectedMilestone.value = activity
       showMilestoneModal.value = true
     }
@@ -2065,11 +1909,14 @@
   const selectedCalendarNote = ref<any>(null)
 
   async function openCalendarNoteModal(noteId: string) {
+    const request = ++latestQuickView
     try {
       const note = await $fetch<any, string & {}>(`/api/calendar/notes/${noteId}`)
+      if (request !== latestQuickView) return
       selectedCalendarNote.value = note
       showCalendarNoteModal.value = true
     } catch (error) {
+      if (request !== latestQuickView) return
       console.error('Error fetching calendar note:', error)
       toast.add({
         title: t.value('page_toast_note_failed'),
@@ -2080,13 +1927,16 @@
   }
 
   async function openPlannedWorkoutModal(plannedWorkoutId: string) {
+    const request = ++latestQuickView
     try {
       const plannedWorkout = await $fetch<any, string & {}>(
         `/api/planned-workouts/${plannedWorkoutId}`
       )
+      if (request !== latestQuickView) return
       selectedPlannedWorkout.value = plannedWorkout
       showPlannedWorkoutModal.value = true
     } catch (error) {
+      if (request !== latestQuickView) return
       console.error('Error fetching planned workout:', error)
       toast.add({
         title: t.value('page_toast_planned_failed'),
@@ -2097,11 +1947,14 @@
   }
 
   async function openWorkoutModal(workoutId: string) {
+    const request = ++latestQuickView
     try {
       const workout = await $fetch<any, string & {}>(`/api/workouts/${workoutId}`)
+      if (request !== latestQuickView) return
       selectedWorkout.value = workout
       showWorkoutModal.value = true
     } catch (error) {
+      if (request !== latestQuickView) return
       console.error('Error fetching workout:', error)
       toast.add({
         title: t.value('page_toast_workout_failed'),
@@ -2111,25 +1964,58 @@
     }
   }
 
-  function handlePlannedWorkoutCompleted() {
+  // A slow action can finish after another workout was opened, which then stays open.
+  function closePlannedWorkoutModal(plannedWorkoutId?: string) {
+    if (plannedWorkoutId && selectedPlannedWorkout.value?.id !== plannedWorkoutId) return
     showPlannedWorkoutModal.value = false
     selectedPlannedWorkout.value = null
+  }
+
+  function handlePlannedWorkoutCompleted(plannedWorkoutId?: string) {
+    closePlannedWorkoutModal(plannedWorkoutId)
     refresh() // Refresh the activities list
   }
 
-  function handlePlannedWorkoutDeleted() {
-    showPlannedWorkoutModal.value = false
-    selectedPlannedWorkout.value = null
+  function handlePlannedWorkoutDeleted(plannedWorkoutId?: string) {
+    closePlannedWorkoutModal(plannedWorkoutId)
     refresh() // Refresh the activities list
   }
 
-  function handleWorkoutDeleted() {
-    showWorkoutModal.value = false
-    selectedWorkout.value = null
+  function handleWorkoutDeleted(workoutId: string) {
+    if (selectedWorkout.value?.id === workoutId) {
+      showWorkoutModal.value = false
+      selectedWorkout.value = null
+    }
     refresh() // Refresh the activities list
+  }
+
+  // The opened day is read from the month, so that it follows every change to it.
+  const showDayPanel = ref(false)
+  const openedDayKey = ref('')
+  const calendarDays = computed(() => calendarWeeks.value.flat())
+  const openedDayIndex = computed(() =>
+    calendarDays.value.findIndex((day) => getDateKey(day.date) === openedDayKey.value)
+  )
+  const openedDay = computed(() => calendarDays.value[openedDayIndex.value] || null)
+
+  function openDay(date: Date) {
+    openedDayKey.value = getDateKey(date)
+    showDayPanel.value = true
+  }
+
+  function stepDay(direction: 1 | -1) {
+    const day = calendarDays.value[openedDayIndex.value + direction]
+    if (day) openedDayKey.value = getDateKey(day.date)
+  }
+
+  function openLibraryFromDay() {
+    showDayPanel.value = false
+    isWorkoutDrawerVisible.value = true
+    isWorkoutDrawerOpen.value = true
   }
 
   function openWellnessModal(date: Date) {
+    latestQuickView++
     selectedWellnessDate.value = date
     showWellnessModal.value = true
   }
@@ -2683,6 +2569,22 @@
     }))
   })
 
+  /**
+   * When an entry takes place. The date of a planned workout, goal or note is a day and not a
+   * moment; a planned workout keeps its local time apart from it.
+   */
+  function getActivityTimestamp(activity: CalendarActivity) {
+    if (['planned', 'goal', 'note'].includes(activity.source)) {
+      const day = getCalendarActivityDateKey(activity, timezone.value)
+      const time = (activity.source === 'planned' && activity.startTime) || '00:00'
+      const local = getUserDateFromLocal(day, time)
+      if (!isNaN(local.getTime())) return local.getTime()
+    }
+
+    const date = new Date(activity.date)
+    return isNaN(date.getTime()) ? 0 : date.getTime()
+  }
+
   const sortedActivities = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
     if (list.length === 0) return []
@@ -2690,7 +2592,7 @@
     // Filter out wellness dummy entries from the list view
     let result = list.filter((a) => a.type !== 'wellness')
 
-    result = [...result].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    result = [...result].sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
     if (tableSearch.value) {
       const q = tableSearch.value.toLowerCase()
@@ -2730,7 +2632,7 @@
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
-    if (activity.source === 'goal') return formatListDay(activity.date)
+    if (['goal', 'note'].includes(activity.source)) return formatListDay(activity.date)
     if (activity.source === 'planned') {
       const dateLabel = formatListDay(activity.date)
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''
@@ -2825,6 +2727,10 @@
       plannedDuration: summary.plannedDuration,
       plannedDistance: summary.plannedDistance,
       plannedTss: summary.plannedTss,
+      fitness: summary.ctl,
+      form: summary.tsb,
+      formStatus: getFormStatusText(summary.tsb),
+      formHint: getFormStatusTooltip(summary.tsb),
       workoutIds: completedActivities.map((a) => a.id),
       activities: completedActivities,
       plannedActivities: allPlannedActivities
@@ -2850,7 +2756,9 @@
 
   const unlinkedPlannedWorkouts = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
-    return list.filter((a) => a.source === 'planned' && a.status === 'missed')
+    return list.filter(
+      (a) => a.source === 'planned' && (a.status === 'missed' || a.status === 'skipped')
+    )
   })
 </script>
 

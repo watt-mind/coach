@@ -1,3 +1,5 @@
+import { plannedStepReps } from '../../shared/planned-step-traversal'
+
 type SwimStepLike = {
   name?: string
   text?: string
@@ -9,12 +11,17 @@ type SwimStepLike = {
   steps?: SwimStepLike[]
 }
 
-const SWIM_DISTANCE_TOKEN_RE = /\b(\d+(?:\.\d+)?)\s*(km|mtr|mtrs|m)\b/i
+/** The "100m" of a pace such as "1:40/100m" is not a distance. */
+const SWIM_DISTANCE_TOKEN_RE =
+  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b(\d+(?:\.\d+)?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
+
+const METERS_PER_YARD = 0.9144
 
 function toDistanceMeters(rawValue: string, rawUnit: string) {
   const value = Number.parseFloat(rawValue)
   if (!Number.isFinite(value) || value <= 0) return null
   const normalizedUnit = rawUnit.toLowerCase()
+  if (normalizedUnit.startsWith('y')) return Math.round(value * METERS_PER_YARD)
   if (normalizedUnit === 'km') return Math.round(value * 1000)
   if (normalizedUnit === 'mtr' || normalizedUnit === 'mtrs') return Math.round(value)
   if (normalizedUnit === 'm') {
@@ -49,9 +56,11 @@ export function normalizeSwimStep(step: SwimStepLike): SwimStepLike {
   if (Array.isArray(step.steps) && step.steps.length > 0) {
     step.steps.forEach((child) => normalizeSwimStep(child))
 
-    const reps = Number(step.reps) || 1
+    const reps = plannedStepReps(step)
     const nestedDistance = step.steps.reduce((sum, child) => {
-      const childDistance = Number(child?.distance) || 0
+      // The distance of a group already counts its repeats.
+      const childReps = child?.steps?.length ? 1 : plannedStepReps(child || {})
+      const childDistance = (Number(child?.distance) || 0) * childReps
       return sum + childDistance
     }, 0)
     if ((!Number(step.distance) || Number(step.distance) <= 0) && nestedDistance > 0) {

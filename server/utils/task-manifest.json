@@ -10,6 +10,14 @@
     }
   },
   {
+    "id": "daily-recommendation-email-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "*/15 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "finalize-daily-nutrition"
   },
   {
@@ -289,8 +297,8 @@
     "id": "deduplicate-workouts",
     "maxDuration": 300,
     "queue": {
-      "name": "user-background",
-      "concurrencyLimit": 5
+      "name": "user-deduplication",
+      "concurrencyLimit": 1
     }
   },
   {

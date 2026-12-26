@@ -36,12 +36,23 @@ export const userReportsQueue = queue({
 /**
  * User Background Tasks Queue
  *
- * This queue handles background tasks like deduplication and planning.
+ * This queue handles background tasks like planning.
  * Each user gets their own queue instance with a limit of 5 concurrent jobs.
  */
 export const userBackgroundQueue = queue({
   name: 'user-background',
   concurrencyLimit: 5
+})
+
+/**
+ * User Deduplication Queue
+ *
+ * One run at a time per user (dispatch with concurrencyKey: userId). Overlapping runs would each
+ * decide from workouts that the other one is changing. Further runs wait and start afterwards.
+ */
+export const userDeduplicationQueue = queue({
+  name: 'user-deduplication',
+  concurrencyLimit: 1
 })
 
 /**

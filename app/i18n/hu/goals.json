@@ -130,6 +130,8 @@
   "wizard_create": "Cél létrehozása",
   "wizard_current_weight_in": "Jelenlegi súly ({unit})",
   "wizard_current_value": "Jelenlegi érték",
+  "wizard_current_from_ftp": "A sportbeállításaidban megadott FTP-ből származik. Ott módosíthatod.",
+  "wizard_current_from_weight": "A profilodban megadott testsúlyból származik. Az alapbeállításokban módosíthatod.",
   "wizard_ai_suggest": "AI-javaslat",
   "wizard_back_to_config": "Vissza a beállításhoz",
   "wizard_description": "Leírás",

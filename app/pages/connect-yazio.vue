@@ -52,6 +52,10 @@
 </template>
 
 <script setup lang="ts">
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { serverError } = useServerMessage()
   const { p, tr } = useConnectI18n('yazio')
 

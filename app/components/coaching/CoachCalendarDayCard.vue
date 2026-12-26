@@ -62,9 +62,28 @@
         @dragstart="onActivityDragStart($event, activity)"
       >
         <div
+          v-if="activity.source === 'planned' && copyTargets?.length"
+          data-mouse-extra
+          class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+        >
+          <UDropdownMenu :items="copyItems(activity)" :content="{ align: 'end' }">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-ph-copy-bold"
+              class="h-6 w-6 p-0"
+              :aria-label="`${t('calendar_day_copy_to')}: ${activity.title}`"
+              :title="t('calendar_day_copy_to')"
+              @click.stop
+            />
+          </UDropdownMenu>
+        </div>
+
+        <div
           v-if="activity.source === 'completed' && activity.id"
           data-mouse-extra
-          class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100"
+          class="absolute right-1.5 top-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
         >
           <UButton
             size="xs"
@@ -91,10 +110,10 @@
             </div>
             <div class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-muted">
               <span>{{ activityTypeLabel(activity.type) || t('preview_workout_fallback') }}</span>
-              <span v-if="activity.tss || activity.plannedTss" class="opacity-50">•</span>
-              <span v-if="activity.tss || activity.plannedTss" class="whitespace-nowrap"
-                >{{ Math.round(activity.tss || activity.plannedTss || 0) }} TSS</span
-              >
+              <template v-if="loadText(activity)">
+                <span class="opacity-50">•</span>
+                <span class="whitespace-nowrap">{{ loadText(activity) }}</span>
+              </template>
             </div>
 
             <div
@@ -139,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -155,6 +175,7 @@
     compact?: boolean
     isToday?: boolean
     isDragTarget?: boolean
+    copyTargets?: Array<{ label: string; value: string }>
   }>()
 
   const emit = defineEmits<{
@@ -162,6 +183,7 @@
     drop: [event: DragEvent]
     'activity-click': [activity: CalendarActivity]
     'compare-activity': [activity: CalendarActivity]
+    'copy-activity': [athleteId: string, activity: CalendarActivity]
   }>()
 
   const { formatDateUTC } = useFormat()
@@ -183,6 +205,23 @@
     return t.value('status_readiness_low')
   })
 
+  function copyItems(activity: CalendarActivity) {
+    return (props.copyTargets || []).map((target) => ({
+      label: target.label,
+      onSelect: () => emit('copy-activity', target.value, activity)
+    }))
+  }
+
+  /** The load that counts, or the planned one while there is none. */
+  function loadText(activity: CalendarActivity) {
+    // A plan with a TSS of 0 has no estimate, unlike a recorded 0.
+    const hasNoEstimate = activity.source === 'planned' && !activity.tss
+    return (
+      (!hasNoEstimate && formatStressScore(activity)) ||
+      (activity.plannedTss ? `${Math.round(activity.plannedTss)} TSS` : '')
+    )
+  }
+
   function activityClass(activity: CalendarActivity) {
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
@@ -190,6 +229,7 @@
     ) {
       return 'border-default bg-elevated'
     }
+    if (activity.status === 'skipped') return 'border-default bg-muted'
     if (activity.source === 'planned') {
       return activity.status === 'missed'
         ? 'border-error/25 bg-error/10'
@@ -208,6 +248,7 @@
     ) {
       return t.value('compliance_completed_as_planned')
     }
+    if (activity.status === 'skipped') return t.value('compliance_skipped_workout')
     if (activity.source === 'planned') {
       return activity.status === 'missed'
         ? t.value('compliance_missed_workout')
@@ -223,6 +264,7 @@
     ) {
       return 'bg-data-blue'
     }
+    if (activity.status === 'skipped') return 'bg-accented'
     if (activity.source === 'planned') {
       return activity.status === 'missed' ? 'bg-error' : 'bg-warning'
     }

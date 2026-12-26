@@ -22,7 +22,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="flex flex-col justify-between gap-4 px-1 md:flex-row md:items-center sm:px-0">
+        <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
               {{ t('exercises_title') }}
@@ -38,7 +38,7 @@
                 :aria-pressed="librarySource === option.value"
                 :color="librarySource === option.value ? 'primary' : 'neutral'"
                 :variant="librarySource === option.value ? 'soft' : 'ghost'"
-                class="shrink-0 rounded-xl px-3"
+                class="shrink-0 px-3"
                 @click="
                   () => {
                     librarySource = option.value
@@ -209,7 +209,7 @@
             :ui="{
               ...mobileListCardUi,
               header: 'px-4 py-3 sm:px-4',
-              body: 'flex flex-1 flex-col px-4 py-3 sm:px-4',
+              body: 'flex flex-1 flex-col px-4 pt-0 pb-3 sm:px-4 sm:pt-0',
               footer: 'px-4 py-3 sm:px-4'
             }"
             @click="
@@ -223,7 +223,7 @@
                 <div class="min-w-0">
                   <button
                     type="button"
-                    class="block w-full truncate text-left text-sm font-semibold leading-snug text-highlighted"
+                    class="line-clamp-2 w-full text-left text-sm font-semibold leading-snug text-highlighted"
                   >
                     {{ exercise.title }}
                   </button>
@@ -1136,7 +1136,8 @@
       requestFetch('/api/library/strength-exercises', {
         query: {
           scope: librarySource.value,
-          q: searchQuery.value || undefined
+          q: searchQuery.value || undefined,
+          all: true
         }
       }),
     {

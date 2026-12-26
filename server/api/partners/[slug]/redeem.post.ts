@@ -1,9 +1,11 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { redeemPartnerCampaign } from '../../../utils/partner-campaigns'
 import { checkRateLimit, getRateLimitKeyFromEvent } from '../../../utils/rate-limit'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
+  rejectWhileActingAsAthlete(event.context.session)
   const slug = getRouterParam(event, 'slug')
 
   if (!slug) {

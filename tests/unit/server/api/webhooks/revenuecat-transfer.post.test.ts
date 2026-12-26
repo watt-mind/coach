@@ -154,11 +154,11 @@ describe('RevenueCat transfers', () => {
   })
 
   it('links the event to the source when the destination is not local', async () => {
-    holders = []
+    holders = ['$RCAnonymousID:2']
 
     await deliver({ transferred_to: ['$RCAnonymousID:2'] })
 
-    expect(fetched).toEqual(['user_a'])
+    expect(fetched).toEqual(['$RCAnonymousID:2', 'user_a'])
     expect(account('user_a')).toMatchObject(none)
     expect(prisma.subscriptionLifecycleEvent.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ userId: 'user_a' }) })
@@ -182,8 +182,29 @@ describe('RevenueCat transfers', () => {
 
     expect(account('user_a')).toMatchObject(none)
     expect(account('user_b')).toMatchObject(paid)
-    expect(auditLogRepository.log).toHaveBeenCalledTimes(2)
+    const actions = vi.mocked(auditLogRepository.log).mock.calls.map(([entry]) => entry.action)
+    expect(actions).toEqual([
+      'REVENUECAT_WEBHOOK_UNCONFIRMED',
+      'REVENUECAT_WEBHOOK_TRANSFER',
+      'REVENUECAT_WEBHOOK_TRANSFER'
+    ])
     await expect(deliver()).resolves.toEqual({ received: true, duplicate: true })
+  })
+
+  it('keeps every plan while RevenueCat lists no purchase at the destination', async () => {
+    holders = []
+
+    await expect(deliver()).rejects.toMatchObject({ statusCode: 503 })
+
+    expect(fetched).toEqual(['user_b', 'unknown'])
+    expect(account('user_a')).toMatchObject(paid)
+    expect(claims.size).toBe(0)
+    expect(auditLogRepository.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'REVENUECAT_WEBHOOK_UNCONFIRMED',
+        metadata: { eventId: 'evt_1', eventType: 'TRANSFER', statusCode: 503 }
+      })
+    )
   })
 
   describe('when an earlier delivery was interrupted', () => {
@@ -249,5 +270,38 @@ describe('RevenueCat transfers', () => {
 
     expect(fetched).toEqual(['user_b'])
     expect(account('user_b')).toMatchObject(paid)
+  })
+
+  it('asks for another delivery when a new plan is not listed yet', async () => {
+    holders = []
+    const event = { transferred_from: ['$RCAnonymousID:1'], transferred_to: ['user_b'] }
+
+    await expect(deliver(event)).rejects.toMatchObject({ statusCode: 503 })
+    holders = ['user_b']
+    await deliver(event)
+
+    expect(account('user_b')).toMatchObject(paid)
+  })
+
+  it('settles without an answer when there is no plan to end', async () => {
+    holders = []
+    rowOf('user_a')!.status = 'EXPIRED'
+
+    await expect(deliver({ transferred_to: ['unknown'] })).resolves.toMatchObject({
+      reconciled: true
+    })
+
+    expect(fetched).toEqual([])
+  })
+
+  it('keeps a plan that RevenueCat does not list at a temporary grant', async () => {
+    await deliver({
+      type: 'TEMPORARY_ENTITLEMENT_GRANT',
+      app_user_id: 'user_a',
+      transferred_from: undefined,
+      transferred_to: undefined
+    })
+
+    expect(account('user_a')).toMatchObject(paid)
   })
 })

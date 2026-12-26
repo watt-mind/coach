@@ -1,8 +1,8 @@
+import { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
-import { workoutRepository } from '../../utils/repositories/workoutRepository'
+import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
-import { subDays } from 'date-fns'
-import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
+import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { buildEfficiencyTrendData } from '../../utils/efficiency-trends'
 
@@ -85,23 +85,67 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfYearUTC(timezone)
   } else {
     const days = Number(query.days) || 90
-    startDate = subDays(now, days)
+    startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), days - 1)
   }
 
-  // Fetch workouts with power and HR data
-  const workouts = await workoutRepository.getForUser(userId, {
-    startDate,
-    endDate: now,
-    tags,
-    includeDuplicates: false,
-    where: sport ? { type: sport } : undefined
-  })
+  // Extract only the two decoupling keys from rawJson in Postgres instead of pulling full
+  // rawJson/aiAnalysisJson blobs for every workout in the range.
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`"userId" = ${userId}`,
+    Prisma.sql`"isDuplicate" = false`,
+    Prisma.sql`"date" >= ${startDate}`,
+    Prisma.sql`"date" <= ${now}`,
+    Prisma.sql`("averageWatts" > 0 OR "normalizedPower" > 0)`,
+    Prisma.sql`"averageHr" > 0`
+  ]
 
-  // Filter for workouts that have both Power and HR (needed for Efficiency Factor)
-  // And filter for workouts that have Normalized Power (needed for Decoupling usually, or use Avg Power if NP missing)
-  const relevantWorkouts = workouts
-    .filter((w) => (w.averageWatts || w.normalizedPower) && w.averageHr && w.averageHr > 0)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  if (sport) {
+    conditions.push(Prisma.sql`"type" = ${sport}`)
+  }
+  if (tags.length > 0) {
+    conditions.push(Prisma.sql`"tags" && ${tags}::text[]`)
+  }
+
+  const rows = await prisma.$queryRaw<
+    Array<{
+      id: string
+      date: Date
+      normalizedPower: number | null
+      averageWatts: number | null
+      averageHr: number | null
+      rawDecoupling: unknown
+      rawAerobicDecoupling: unknown
+    }>
+  >(Prisma.sql`
+    SELECT
+      "id",
+      "date",
+      "normalizedPower",
+      "averageWatts",
+      "averageHr",
+      CASE WHEN jsonb_typeof("rawJson") = 'object' THEN "rawJson"->'decoupling' ELSE NULL END AS "rawDecoupling",
+      CASE WHEN jsonb_typeof("rawJson") = 'object' THEN "rawJson"->'aerobic_decoupling' ELSE NULL END AS "rawAerobicDecoupling"
+    FROM "Workout"
+    WHERE ${Prisma.join(conditions, ' AND ')}
+    ORDER BY "date" ASC
+  `)
+
+  const relevantWorkouts = rows.map((row) => ({
+    id: row.id,
+    date: row.date,
+    normalizedPower: row.normalizedPower,
+    averageWatts: row.averageWatts,
+    averageHr: row.averageHr,
+    rawJson:
+      row.rawDecoupling != null || row.rawAerobicDecoupling != null
+        ? {
+            ...(row.rawDecoupling != null ? { decoupling: row.rawDecoupling } : {}),
+            ...(row.rawAerobicDecoupling != null
+              ? { aerobic_decoupling: row.rawAerobicDecoupling }
+              : {})
+          }
+        : null
+  }))
 
   // Calculate EF for each workout
   // EF = Normalized Power / Average Heart Rate

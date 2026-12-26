@@ -41,7 +41,8 @@ vi.mock('../../../../../server/utils/lifetime-subscription', () => ({
   isLifetimeSubscriber: vi.fn(() => false),
   stripeBillingResetData: vi.fn(() => ({}))
 }))
-vi.mock('../../../../../server/utils/provider-subscriptions', () => ({
+vi.mock('../../../../../server/utils/provider-subscriptions', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   assertNoActiveStoreSubscription: assertNoStore
 }))
 vi.mock('../../../../../server/utils/subscription-tier', () => ({
@@ -100,6 +101,63 @@ describe('POST /api/stripe/change-plan', () => {
     expect(assertNoStore).not.toHaveBeenCalled()
     expect(retrieve).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
+  })
+
+  it('calculates the change for the moment of the confirmed amount, and refuses an outdated one', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const item = (start: number) => ({
+      items: { data: [{ id: 'si_1', current_period_start: start }] }
+    })
+    retrieve.mockResolvedValueOnce(item(now - 86_400))
+    await changePlan({}, 'price_new', { chargeNowConfirmed: true, prorationDate: now - 60 })
+    expect(update.mock.lastCall![1].proration_date).toBe(now - 60)
+
+    update.mockClear()
+    for (const [prorationDate, periodStart] of [
+      [now - 60, now - 30],
+      [now - 7_200, now - 86_400],
+      [now + 600, now - 86_400]
+    ] as const) {
+      retrieve.mockResolvedValueOnce(item(periodStart))
+      await expect(
+        changePlan({}, 'price_new', { chargeNowConfirmed: true, prorationDate })
+      ).rejects.toMatchObject({ statusCode: 409, data: { code: 'AMOUNT_OUTDATED' } })
+    }
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('refuses an amount that was calculated from another plan', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    retrieve.mockResolvedValue({
+      items: {
+        data: [{ id: 'si_1', price: { id: 'price_monthly' }, current_period_start: now - 86_400 }]
+      }
+    })
+    const confirmation = { chargeNowConfirmed: true, prorationDate: now - 60 }
+
+    await expect(
+      changePlan({}, 'price_new', { ...confirmation, currentPriceId: 'price_supporter' })
+    ).rejects.toMatchObject({ data: { code: 'AMOUNT_OUTDATED' } })
+    // Also when the change from the present plan would not be charged now.
+    resolveTier.mockResolvedValue('PRO')
+    retrieve.mockResolvedValueOnce({
+      items: {
+        data: [
+          {
+            id: 'si_1',
+            price: { id: 'price_new', recurring: { interval: 'year' } },
+            current_period_start: now - 86_400
+          }
+        ]
+      }
+    })
+    await expect(
+      changePlan({}, 'price_monthly', { ...confirmation, currentPriceId: 'price_supporter' })
+    ).rejects.toMatchObject({ data: { code: 'AMOUNT_OUTDATED' } })
+    expect(update).not.toHaveBeenCalled()
+
+    await changePlan({}, 'price_new', { ...confirmation, currentPriceId: 'price_monthly' })
+    expect(update).toHaveBeenCalledOnce()
   })
 
   it('changes the plan of the own account', async () => {

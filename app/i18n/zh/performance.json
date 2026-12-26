@@ -22,7 +22,7 @@
   "meta_description": "对你的运动表现进行详细分析，包括 FTP 变化、训练负荷、营养质量和训练执行情况。",
   "nav_customize": "自定义",
   "nav_generate_insights": "生成洞察",
-  "no_insights_available": "暂无洞察报告。点击“生成洞察报告”进行创建。",
+  "no_insights_available": "暂无分析。",
   "nutrition_adherence_full": "目标执行度",
   "nutrition_adherence_title": "执行度",
   "nutrition_header": "营养质量",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "此时间段内没有心率记录。请切换到功率，或同步使用心率计记录的训练。",
   "bests_meta_title": "个人最佳 | Coach Watts",
   "bests_meta_description": "查看 Coach Watts 检测到的历史纪录和巅峰表现。",
-  "bests_page_title": "历史个人最佳",
+  "bests_page_title": "个人最佳",
   "bests_back": "返回表现",
-  "bests_trophy_case": "荣誉陈列室",
   "bests_load_failed": "无法加载个人最佳。",
   "bests_retry": "重试",
   "power_curve_explain_aria": "解释功率-时长曲线",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "高风险",
   "highlights_low_load": "负荷偏低",
   "highlights_caution": "注意",
-  "bests_summary_full_case": "完整荣誉陈列室",
+  "bests_summary_full_case": "全部",
   "bests_summary_running": "跑步",
   "bests_summary_cycling": "骑行",
   "bests_summary_swimming": "游泳",
@@ -230,5 +229,6 @@
   "scope_tags": "标签",
   "generation_failed": "生成失败",
   "zones_empty": "该时间段没有训练数据。",
-  "highlights_too_little_data": "数据不足"
+  "highlights_too_little_data": "数据不足",
+  "insights_unavailable_selection": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天、全部运动项目且未按标签筛选的数据。"
 }

@@ -6,8 +6,9 @@ import {
   integrationDisconnectedResult,
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
-import { shouldIngestNutrition } from '../server/utils/integration-settings'
+import { shouldIngestNutrition, shouldIngestWellness } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { getUserTimezone, getUserLocalDate, toStoredDay } from '../server/utils/date'
 import {
@@ -22,6 +23,7 @@ import {
   fetchFitbitSpO2Summary,
   fetchFitbitWaterLog,
   fetchFitbitWeightLog,
+  hasStoredFitbitData,
   mergeFitbitNutritionWithExisting,
   normalizeFitbitNutrition,
   normalizeFitbitWellness
@@ -71,8 +73,10 @@ export const ingestFitbitTask = task({
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
-      if (!shouldIngestNutrition(settings)) {
-        logger.log('[Fitbit Ingest] Nutrition Disabled - Skipping')
+      const nutritionEnabled = shouldIngestNutrition(settings)
+      const wellnessEnabled = shouldIngestWellness(settings)
+      if (!nutritionEnabled && !wellnessEnabled) {
+        logger.log('[Fitbit Ingest] Nutrition and Wellness Disabled - Skipping')
         await writeSyncStatus(integration.id, {
           syncStatus: 'SUCCESS',
           lastSyncAt: new Date(),
@@ -82,7 +86,8 @@ export const ingestFitbitTask = task({
         return {
           success: true,
           counts: {
-            nutrition: 0
+            nutrition: 0,
+            wellness: 0
           },
           userId,
           startDate,
@@ -152,10 +157,12 @@ export const ingestFitbitTask = task({
 
       let foodGoals: any = null
 
-      try {
-        foodGoals = await fetchFitbitFoodGoals(integration)
-      } catch (error) {
-        logger.warn('Failed to fetch Fitbit food goals', { error })
+      if (nutritionEnabled) {
+        try {
+          foodGoals = await fetchFitbitFoodGoals(integration)
+        } catch (error) {
+          logger.warn('Failed to fetch Fitbit food goals', { error })
+        }
       }
 
       const intradayHeartRateEnabled =
@@ -180,27 +187,29 @@ export const ingestFitbitTask = task({
 
           if (!isRecentDate) {
             const [existingNutrition, existingWellness] = await Promise.all([
-              nutritionRepository.getByDate(userId, dateObj),
-              wellnessRepository.getByDate(userId, dateObj)
+              nutritionEnabled ? nutritionRepository.getByDate(userId, dateObj) : null,
+              wellnessEnabled ? wellnessRepository.getByDate(userId, dateObj) : null
             ])
 
             hasExistingNutrition =
-              !!existingNutrition &&
-              !!(
-                existingNutrition.calories ||
-                existingNutrition.breakfast ||
-                existingNutrition.lunch
-              )
+              !nutritionEnabled ||
+              (!!existingNutrition &&
+                !!(
+                  existingNutrition.calories ||
+                  existingNutrition.breakfast ||
+                  existingNutrition.lunch
+                ))
 
             hasExistingWellness =
-              !!existingWellness &&
-              !!(
-                existingWellness.hrv ||
-                existingWellness.restingHr ||
-                existingWellness.sleepHours ||
-                existingWellness.sleepSecs ||
-                existingWellness.sleepQuality
-              )
+              !wellnessEnabled ||
+              (!!existingWellness &&
+                !!(
+                  existingWellness.hrv ||
+                  existingWellness.restingHr ||
+                  existingWellness.sleepHours ||
+                  existingWellness.sleepSecs ||
+                  existingWellness.sleepQuality
+                ))
 
             if (hasExistingNutrition && hasExistingWellness) {
               skippedCount++
@@ -211,8 +220,8 @@ export const ingestFitbitTask = task({
             logger.log(`[${date}] Recent date - will update even if data exists`)
           }
 
-          const shouldFetchNutrition = isRecentDate || !hasExistingNutrition
-          const shouldFetchWellness = isRecentDate || !hasExistingWellness
+          const shouldFetchNutrition = nutritionEnabled && (isRecentDate || !hasExistingNutrition)
+          const shouldFetchWellness = wellnessEnabled && (isRecentDate || !hasExistingWellness)
 
           logger.log(`[${date}] Fetching Fitbit nutrition + wellness logs...`)
 
@@ -311,8 +320,12 @@ export const ingestFitbitTask = task({
           const calories = foodLog?.summary?.calories || 0
           const water = waterLog?.summary?.water || 0
 
+          // An empty day is still merged when Fitbit data is stored for it, so that food and water
+          // deleted in Fitbit disappear here too.
           const hasNutritionData =
-            shouldFetchNutrition && !(foodsCount === 0 && calories === 0 && water === 0)
+            shouldFetchNutrition &&
+            (!(foodsCount === 0 && calories === 0 && water === 0) ||
+              hasStoredFitbitData(await nutritionRepository.getByDate(userId, dateObj)))
 
           const wellness = normalizeFitbitWellness(
             sleepLog,
@@ -341,35 +354,10 @@ export const ingestFitbitTask = task({
               timezone
             })
 
-            const existingDay = await nutritionRepository.getByDate(userId, nutrition.date)
-            const mergedNutrition = mergeFitbitNutritionWithExisting(nutrition, existingDay)
-
-            const result = await nutritionRepository.upsert(
-              userId,
-              mergedNutrition.date,
-              mergedNutrition as any,
-              {
-                ...mergedNutrition,
-                aiAnalysis: null,
-                aiAnalysisJson: null,
-                aiAnalysisStatus: 'NOT_STARTED',
-                aiAnalyzedAt: null,
-                overallScore: null,
-                macroBalanceScore: null,
-                qualityScore: null,
-                adherenceScore: null,
-                hydrationScore: null,
-                nutritionalBalanceExplanation: null,
-                calorieAdherenceExplanation: null,
-                macroDistributionExplanation: null,
-                hydrationStatusExplanation: null,
-                timingOptimizationExplanation: null
-              } as any
+            await saveImportedNutritionDay(userId, nutrition.date, (existing) =>
+              mergeFitbitNutritionWithExisting(nutrition, existing)
             )
-
-            if (result) {
-              nutritionUpsertedCount++
-            }
+            nutritionUpsertedCount++
           }
 
           if (wellness) {

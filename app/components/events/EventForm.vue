@@ -208,6 +208,9 @@
     goalIds: [] as string[]
   })
 
+  // A select option cannot have an empty value.
+  const NO_PRIORITY = 'NONE'
+
   const isEditing = computed(() => !!props.initialData)
 
   // Populate state when initialData changes
@@ -225,7 +228,7 @@
         state.startTime = newData.startTime || ''
         state.type = newData.type || 'Run'
         state.subType = newData.subType || ''
-        state.priority = newData.priority || ''
+        state.priority = newData.priority || NO_PRIORITY
         state.city = newData.city || ''
         state.country = newData.country || ''
         state.location = newData.location || ''
@@ -348,7 +351,7 @@
   )
 
   const priorityOptions = computed(() => [
-    { label: t.value('form_priority_none'), value: 'NONE' },
+    { label: t.value('form_priority_none'), value: NO_PRIORITY },
     { label: t.value('form_priority_a'), value: 'A' },
     { label: t.value('form_priority_b'), value: 'B' },
     { label: t.value('form_priority_c'), value: 'C' }
@@ -385,6 +388,7 @@
         ...state,
         date: eventDate,
         endDate: state.endDate || null,
+        priority: state.priority === NO_PRIORITY ? null : state.priority,
         distance: distanceInputToKm(state.distance, units.value, props.initialData?.distance),
         elevation: elevationInputToMeters(
           state.elevation,

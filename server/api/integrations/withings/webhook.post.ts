@@ -83,7 +83,8 @@ export default defineEventHandler(async (event) => {
     eventType: 'NOTIFICATION',
     payload: params,
     headers,
-    status: 'PENDING'
+    // Handled directly in this endpoint, so the worker SQL poller must not claim it.
+    status: 'PROCESSING'
   })
 
   console.log('[Withings Webhook] Received notification:', {

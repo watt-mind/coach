@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: `Failed to start analysis: ${error.message}`
+      message: 'Failed to start analysis'
     })
   }
 })

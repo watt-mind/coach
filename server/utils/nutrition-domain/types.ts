@@ -72,6 +72,16 @@ export interface WorkoutEvent {
   title: string
 }
 
+/** What is still going on when a simulated day ends at midnight. */
+export interface DayCarryOver {
+  /** Meals not fully digested yet, with the time they were eaten */
+  meals: MealContext[]
+  workouts: WorkoutEvent[]
+  /** Released by meals but above what the gut could take up so far */
+  gutCarbs: number
+  gutKcal: number
+}
+
 export interface MetabolicContext {
   userId: string
   date: Date
@@ -88,6 +98,7 @@ export interface FuelingProfile {
   preWorkoutWindow?: number // min (default 90)
   postWorkoutWindow?: number // min (default 60)
   fuelingSensitivity?: number
+  carbScalingFactor?: number
   fuelState1Trigger?: number
   fuelState1Min?: number
   fuelState1Max?: number
@@ -104,6 +115,7 @@ export interface FuelingProfile {
   goalProfile?: string
   baseProteinPerKg?: number
   baseFatPerKg?: number
+  dietaryConstraints?: string[]
 }
 
 export interface CalorieBreakdown {
@@ -155,6 +167,8 @@ export interface SerializedFuelingWindow {
   startTime: string // ISO string
   endTime: string // ISO string
   targetCarbs: number // grams
+  /** Set when the session's strategy limits this meal, so carbohydrate is never added above it. */
+  maxCarbs?: number
   targetProtein: number // grams
   targetFat: number // grams
   targetFluid: number // ml
@@ -182,6 +196,8 @@ export interface SerializedFuelingPlan {
   dailyTotals: {
     calories: number
     carbs: number
+    /** Carbohydrate the day calls for that its eating windows cannot hold, already left out of `carbs`. */
+    unplacedCarbs?: number
     protein: number
     fat: number
     fluid: number

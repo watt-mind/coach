@@ -19,6 +19,7 @@ vi.mock('pg', () => ({
   default: {
     Pool: class {
       end = async () => {}
+      query = async () => ({ rows: [{ transaction_read_only: 'on' }] })
     }
   }
 }))

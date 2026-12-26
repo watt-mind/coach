@@ -6,7 +6,12 @@ type Row = Record<string, any>
 
 // Stands in for the database, so that several repository calls work on the same rows.
 const db = vi.hoisted(() => {
-  const state = { requests: [] as Row[], relationships: [] as Row[], codeUpdates: [] as Row[] }
+  const state = {
+    requests: [] as Row[],
+    relationships: [] as Row[],
+    codeUpdates: [] as Row[],
+    groupMemberDeletes: [] as Row[]
+  }
   const matches = (row: Row, where: Row) =>
     Object.entries(where).every(([key, value]) => row[key] === value)
 
@@ -48,6 +53,12 @@ const db = vi.hoisted(() => {
       }
     },
     user: { findUnique: async () => ({ id: 'athlete', email: 'athlete@example.com' }) },
+    athleteGroupMember: {
+      deleteMany: async (args: Row) => {
+        state.groupMemberDeletes.push(args)
+        return { count: 1 }
+      }
+    },
     $queryRaw: async () => [
       {
         id: 'invite-1',
@@ -78,6 +89,7 @@ describe('coaching requests when a pair connects or disconnects', () => {
     db.state.requests = [request('old')]
     db.state.relationships = []
     db.state.codeUpdates = []
+    db.state.groupMemberDeletes = []
   })
 
   it.each([
@@ -142,5 +154,20 @@ describe('coaching requests when a pair connects or disconnects', () => {
       count: 0
     })
     expect(statusOf('old')).toBe('PENDING')
+  })
+
+  it('removes the athlete from the coach private groups when disconnecting', async () => {
+    db.state.relationships = [{ coachId: 'coach', athleteId: 'athlete', status: 'ACTIVE' }]
+
+    await coachingRepository.removeRelationship('coach', 'athlete')
+
+    expect(db.state.groupMemberDeletes).toEqual([
+      {
+        where: {
+          athleteId: 'athlete',
+          group: { coachId: 'coach', teamId: null }
+        }
+      }
+    ])
   })
 })

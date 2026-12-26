@@ -1,5 +1,14 @@
 import { addMinutes } from 'date-fns'
-import { fromZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
+
+// A time without an offset, as Yazio sends it, is the athlete's local time
+const LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
+
+export function parseItemTime(value: string | Date, timezone: string): Date {
+  if (typeof value !== 'string') return new Date(value)
+  const normalized = value.replace(' ', 'T')
+  return LOCAL_DATETIME_RE.test(value) ? fromZonedTime(normalized, timezone) : new Date(normalized)
+}
 
 export type WindowType =
   'PRE_WORKOUT' | 'INTRA_WORKOUT' | 'POST_WORKOUT' | 'TRANSITION' | 'DAILY_BASE' | 'WORKOUT_EVENT'
@@ -53,15 +62,21 @@ export function getWorkoutDate(workout: any, timezone: string): number {
     return 0
   }
 
-  // If it's a completed workout, it usually has a precise timestamp in 'date'
-  // We should trust it unless it's strictly midnight UTC (which implies a date-only field)
-  const isCompleted =
-    workout.source === 'completed' ||
-    workout.source === 'intervals' ||
-    workout.status === 'completed'
+  // Planned rows have a `completed` field, Workout rows don't. Any other row happened, so its
+  // timestamp is trusted. Midnight UTC can also be a date without a time: it is an instant only on
+  // a row that happened, has no other start time, and where it is not midnight for the athlete.
+  const isPlanned =
+    workout.source === 'planned' || workout.completed === false || workout.completed === null
+  const isCompleted = workout.status === 'completed' || !isPlanned
   const hasTime = d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0
 
-  if (isCompleted && hasTime) {
+  const isInstant =
+    hasTime ||
+    (workout.completed === undefined &&
+      !workout.startTime &&
+      formatInTimeZone(d, timezone, 'HH:mm') !== '00:00')
+
+  if (isCompleted && isInstant) {
     return d.getTime()
   }
 
@@ -101,8 +116,14 @@ export function getWorkoutDate(workout: any, timezone: string): number {
   }
 }
 
+/** A workout the athlete skipped needs no fuel. */
+export function isSkippedWorkout(workout: any): boolean {
+  return workout.status === 'skipped' || workout.completionStatus === 'SKIPPED'
+}
+
 export function hasMissingPlannedWorkoutStartTime(workout: any): boolean {
   if (!workout || workout.type === 'Rest' || workout.type === 'Note') return false
+  if (isSkippedWorkout(workout)) return false
 
   const source = String(workout.source || '').toLowerCase()
   const isCompleted =
@@ -184,7 +205,7 @@ export function mapNutritionToTimeline(
   workouts: any[],
   options: TimelineOptions
 ): FuelingTimelineWindow[] {
-  const trainingWorkouts = workouts.filter((w) => w.type !== 'Rest')
+  const trainingWorkouts = workouts.filter((w) => w.type !== 'Rest' && !isSkippedWorkout(w))
   const dateStr =
     nutritionRecord.date instanceof Date
       ? nutritionRecord.date.toISOString().split('T')[0]
@@ -472,8 +493,7 @@ export function mapNutritionToTimeline(
         if (typeof timeVal === 'string' && /^\d{2}:\d{2}$/.test(timeVal)) {
           itemTime = fromZonedTime(`${dateStr}T${timeVal}:00`, options.timezone)
         } else {
-          const normalized = typeof timeVal === 'string' ? timeVal.replace(' ', 'T') : timeVal
-          itemTime = new Date(normalized)
+          itemTime = parseItemTime(timeVal, options.timezone)
         }
       } catch (e) {
         // ignore error

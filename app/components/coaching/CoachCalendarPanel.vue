@@ -75,8 +75,10 @@
             :day-summary="day.daySummary"
             :is-today="day.isToday"
             :is-drag-target="dragTargetDateKey === day.key"
+            :copy-targets="copyTargets"
             @activity-click="$emit('activity-click', athlete.id, $event)"
             @compare-activity="$emit('compare-activity', athlete.id, $event)"
+            @copy-activity="(target, activity) => copyToAthlete(target, activity, day.date)"
             @dragover="dragTargetDateKey = day.key"
             @drop="onDrop(day.date, $event)"
           />
@@ -98,8 +100,10 @@
             :compact="true"
             :is-today="cell.isToday"
             :is-drag-target="dragTargetDateKey === cell.key"
+            :copy-targets="copyTargets"
             @activity-click="$emit('activity-click', athlete.id, $event)"
             @compare-activity="$emit('compare-activity', athlete.id, $event)"
+            @copy-activity="(target, activity) => copyToAthlete(target, activity, cell.date)"
             @dragover="dragTargetDateKey = cell.key"
             @drop="onDrop(cell.date, $event)"
           />
@@ -184,6 +188,7 @@
   function getActivitiesForDate(date: Date) {
     const key = dateKey(date)
     return (props.data?.activities || []).filter((activity) => {
+      if (activity.dateKey) return activity.dateKey === key
       const base =
         typeof activity.date === 'string' ? activity.date : new Date(activity.date).toISOString()
       return formatDateUTC(base, 'yyyy-MM-dd') === key
@@ -219,6 +224,21 @@
       return buildDay(date, date.getUTCMonth() === props.currentDate.getUTCMonth())
     })
   })
+
+  const copyTargets = computed(() =>
+    props.athleteOptions.filter((option) => option.value !== props.athlete?.id)
+  )
+
+  // Dragging onto another athlete's calendar copies the workout; this does the same.
+  function copyToAthlete(targetAthleteId: string, activity: CalendarActivity, date: Date) {
+    if (!props.athlete?.id) return
+    emit('duplicatePlannedWorkout', {
+      sourceAthleteId: props.athlete.id,
+      targetAthleteId,
+      workoutId: activity.id,
+      date
+    })
+  }
 
   function onDrop(date: Date, event: DragEvent) {
     dragTargetDateKey.value = null

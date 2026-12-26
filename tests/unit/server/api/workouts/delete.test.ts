@@ -43,6 +43,7 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]) => row[key] === value)
   const client: any = {
     $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
     fitFile: { deleteMany: vi.fn() },
     personalBest: {
       findMany: vi.fn(async ({ where }) => db.bests.filter((b) => matches(b, where))),
@@ -86,6 +87,7 @@ vi.mock('../../../../../server/utils/db', () => {
 })
 
 const workout = (id: string, plannedWorkoutId: string | null, isDuplicate = false) => ({
+  type: 'Ride',
   id,
   userId: 'user-1',
   date: new Date('2026-03-10T08:00:00.000Z'),
@@ -148,6 +150,7 @@ describe('DELETE /api/workouts/:id', () => {
     const best = (type: string, value: number, workoutId: string | null, userId = 'user-1') => ({
       userId,
       type,
+      category: type.startsWith('RUN_') ? 'RUN' : 'CYCLE',
       value,
       workoutId
     })

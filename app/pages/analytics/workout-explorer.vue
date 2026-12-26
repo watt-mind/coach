@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
+  import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { useTranslate } from '@tolgee/vue'
@@ -101,12 +103,13 @@
   } | null>(null)
   const { onZoom, onSelection } = useAnalyticsBus()
 
+  // A pinned chart can have another alignment than the main chart
   const stopZoom = onZoom((event) => {
     if (event.workoutId === selectedWorkoutId.value) {
       activeRange.value = {
         start: event.startX,
         end: event.endX,
-        alignment: streamAlignment.value
+        alignment: event.alignment
       }
     }
   })
@@ -116,7 +119,7 @@
       activeRange.value = {
         start: event.startX,
         end: event.endX,
-        alignment: streamAlignment.value
+        alignment: event.alignment
       }
     }
   })
@@ -142,7 +145,6 @@
   const streamFieldUnits: Record<string, string> = {
     watts: 'W',
     heartrate: 'bpm',
-    cadence: 'rpm',
     // Display unit, not storage: the `velocity` stream is persisted in m/s
     // (see `metresPerSecondToKmh` in `shared/units.ts`) and converted to km/h
     // server-side before it reaches this chart, so the unit that goes with
@@ -513,7 +515,13 @@
       if (isRange && rangeMap[label] !== undefined) {
         return formatNumberWithUnit(rangeMap[label], unit)
       }
-      return formatNumberWithUnit((workout as any)[field], unit)
+      const value = (workout as any)[field]
+      return formatNumberWithUnit(
+        field === 'averageCadence'
+          ? toCanonicalCadence(value, isRunningCadenceFamily(workout.type))
+          : value,
+        unit
+      )
     }
 
     return [
@@ -563,7 +571,7 @@
       },
       {
         label: isRange ? t.value('explorer_stat_segment_cadence') : t.value('cadence'),
-        value: getVal('averageCadence', 'Average Cadence', 'rpm'),
+        value: getVal('averageCadence', 'Average Cadence', resolveCadenceUnit(workout.type)),
         icon: 'i-ph-gauge-bold'
       }
     ].filter((item) => item.value !== '—')
@@ -653,8 +661,12 @@
       const streamFields = options.preset.stream?.fields?.length
         ? options.preset.stream.fields
         : [options.streamField]
-      const primaryUnit = streamFieldUnits[streamFields[0]!] || ''
-      const secondaryUnit = streamFields[1] ? streamFieldUnits[streamFields[1]] || '' : ''
+      const unitOf = (field: string) =>
+        field === 'cadence'
+          ? resolveCadenceUnit(selectedWorkout.value?.type)
+          : streamFieldUnits[field] || ''
+      const primaryUnit = unitOf(streamFields[0]!)
+      const secondaryUnit = streamFields[1] ? unitOf(streamFields[1]) : ''
 
       return {
         ...base,
@@ -674,7 +686,7 @@
           x: streamAlignmentUnits[options.streamAlignment] || '',
           y: primaryUnit,
           y1: options.preset.visualType === 'combo' ? secondaryUnit : '',
-          datasets: streamFields.map((field) => streamFieldUnits[field] || '')
+          datasets: streamFields.map(unitOf)
         },
         metrics: [],
         styling: options.preset.stream?.datasetTypes
@@ -769,7 +781,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '—'
-    if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)} h`
+    if (seconds >= 3600) return `${formatNumber(seconds / 3600, 1)} h`
     return `${Math.round(seconds / 60)} min`
   }
 
@@ -783,15 +795,16 @@
     return formatElevation(meters, userStore.profile?.distanceUnits || 'Kilometers')
   }
 
-  function formatLoad(value: number | null | undefined) {
-    if (value === null || value === undefined) return '—'
-    return t.value('load_value', { value: Math.round(value) })
+  function formatLoad(workout: WorkoutLoad) {
+    const load = getStressScore(workout)
+    if (!load) return '—'
+    if (getStressScoreUnit(workout) === 'TRIMP') return `${formatNumber(load)} TRIMP`
+    return t.value('load_value', { value: formatNumber(load) })
   }
 
   function formatNumberWithUnit(value: number | null | undefined, unit = '') {
     if (value === null || value === undefined) return '—'
-    const rounded =
-      Math.abs(value) >= 100 || Number.isInteger(value) ? Math.round(value) : value.toFixed(1)
+    const rounded = formatNumber(value, Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 1)
     return `${rounded}${unit ? ` ${unit}` : ''}`
   }
 
@@ -940,19 +953,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-arrow-left-bold"
-              to="/analytics"
-              :aria-label="t('back_to_analytics')"
-              :title="t('back_to_analytics')"
-            >
-              <span class="hidden min-[1800px]:inline">{{ t('back_to_analytics') }}</span>
-            </UButton>
-          </div>
+          <UiBackButton to="/analytics" :label="t('back_to_analytics')" icon-only />
         </template>
         <template #title>{{ t('workout_explorer') }}</template>
         <template #right>
@@ -962,7 +963,6 @@
               variant="outline"
               icon="i-ph-git-diff-bold"
               size="sm"
-              class="font-semibold"
               to="/analytics/workout-comparison"
               :aria-label="t('explorer_comparison_mode')"
               :title="t('explorer_comparison_mode')"
@@ -974,7 +974,6 @@
               variant="solid"
               icon="i-ph-push-pin-bold"
               size="sm"
-              class="font-semibold"
               :loading="saving"
               :disabled="!selectedWorkoutId"
               :aria-label="t('pin_to_dashboard')"
@@ -1115,7 +1114,7 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span>{{ formatLoad(workout.trainingLoad || workout.tss) }}</span>
+                          <span>{{ formatLoad(workout) }}</span>
                         </div>
                       </div>
                     </div>
@@ -1242,7 +1241,7 @@
 
         <div class="min-w-0 flex-1 overflow-y-auto bg-canvas">
           <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6">
-            <div class="rounded-xl border border-default bg-default p-4 sm:p-6">
+            <div class="rounded-xl border border-default bg-default p-4 sm:p-5">
               <div class="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">
@@ -1261,7 +1260,7 @@
                       variant="subtle"
                       size="xs"
                       icon="i-ph-git-diff-bold"
-                      class="ml-auto font-semibold"
+                      class="ml-auto"
                       @click="
                         () => {
                           void toggleComparison(selectedWorkout)
@@ -1312,7 +1311,7 @@
                         <UIcon name="i-ph-fire-bold" class="h-3.5 w-3.5" />
                         {{ t('load_label') }}
                         <span class="text-toned">
-                          {{ formatLoad(selectedWorkout.trainingLoad || selectedWorkout.tss) }}
+                          {{ formatLoad(selectedWorkout) }}
                         </span>
                       </div>
                     </div>

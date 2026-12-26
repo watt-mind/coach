@@ -103,7 +103,6 @@
         variant="outline"
         size="sm"
         block
-        class="font-semibold"
         @click="
           () => {
             void $emit('open-training-load')
@@ -114,7 +113,10 @@
       </UButton>
     </template>
 
-    <DashboardPerformanceScoresSettingsModal v-model:open="showSettingsModal" />
+    <LazyDashboardPerformanceScoresSettingsModal
+      v-if="hasSettingsModalOpened"
+      v-model:open="showSettingsModal"
+    />
   </UCard>
 </template>
 
@@ -160,8 +162,8 @@
   } = (useFetch as any)('/api/scores/athlete-profile', {
     lazy: true,
     server: false,
-    immediate: true,
-    watch: [isOnboarded]
+    immediate: false,
+    watch: false
   })
 
   const profileScores = computed(() => scoresData.value?.scores || null)
@@ -170,35 +172,9 @@
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
 
-  // Fetch PMC data for TL/ATL/TSB if enabled
-  const {
-    data: pmcData,
-    pending: loadingPMC,
-    refresh: refreshPmc
-  } = (useFetch as any)('/api/performance/pmc', {
-    lazy: true,
-    server: false,
-    query: computed(() => ({
-      days: 7,
-      displayMode: trainingLoadDisplayMode.value
-    })),
-    immediate: true,
-    watch: [isOnboarded, trainingLoadDisplayMode]
-  })
-
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
-  onTaskCompleted('generate-athlete-profile', () => refreshScores())
-  onTaskFailed('generate-athlete-profile', () => refreshScores())
-
-  defineExpose({
-    refresh: () => Promise.all([refreshScores(), refreshPmc()])
-  })
-
-  const pmcSummary = computed(() => pmcData.value?.summary || null)
-  const pmcHistory = computed(() => pmcData.value?.data || [])
-
   // Settings State
   const showSettingsModal = ref(false)
+  const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
 
   const defaultSettings = {
     showTrends: true,
@@ -228,6 +204,58 @@
     }
     return defaultSettings
   })
+
+  const needsPmc = computed(() => {
+    const visible = settings.value.visibleScores || defaultSettings.visibleScores
+    return Boolean(visible.ctl || visible.atl || visible.tsb || visible.avgTss)
+  })
+
+  // Fetch PMC data for CTL/ATL/TSB/avgTSS only when at least one PMC score is visible
+  const {
+    data: pmcData,
+    pending: loadingPMC,
+    refresh: refreshPmc
+  } = (useFetch as any)('/api/performance/pmc', {
+    lazy: true,
+    server: false,
+    query: computed(() => ({
+      days: 7,
+      displayMode: trainingLoadDisplayMode.value
+    })),
+    immediate: false,
+    watch: false
+  })
+
+  watch(
+    isOnboarded,
+    (onboarded) => {
+      if (onboarded) {
+        void refreshScores()
+      }
+    },
+    { immediate: true }
+  )
+
+  watch(
+    [isOnboarded, needsPmc, trainingLoadDisplayMode],
+    ([onboarded, shouldFetchPmc]) => {
+      if (onboarded && shouldFetchPmc) {
+        void refreshPmc()
+      }
+    },
+    { immediate: true }
+  )
+
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  onTaskCompleted('generate-athlete-profile', () => refreshScores())
+  onTaskFailed('generate-athlete-profile', () => refreshScores())
+
+  defineExpose({
+    refresh: () => Promise.all([refreshScores(), needsPmc.value ? refreshPmc() : Promise.resolve()])
+  })
+
+  const pmcSummary = computed(() => pmcData.value?.summary || null)
+  const pmcHistory = computed(() => pmcData.value?.data || [])
 
   // Computed visible scores
   const allScoreConfigs = computed(() => ({
@@ -341,7 +369,8 @@
 
   function formatScoreValue(key: string) {
     const digits = ['ctl', 'tsb'].includes(key) ? 1 : 0
-    return getCurrentValue(key)?.toFixed(digits) || 'N/A'
+    const value = getCurrentValue(key)
+    return value == null ? 'N/A' : formatNumber(value, digits)
   }
 
   // Get history for a key

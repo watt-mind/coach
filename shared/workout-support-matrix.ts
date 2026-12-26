@@ -44,7 +44,7 @@ const RIDE_TARGETS: Record<TargetKind, MatrixCell> = {
     garmin: 'rejected',
     rouvy: 'rejected',
     zwo: 'rejected',
-    fit: 'rejected',
+    fit: 'converted',
     mrc: 'rejected',
     erg: 'rejected'
   },
@@ -138,7 +138,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     garmin: 'display_only',
     rouvy: 'rejected',
     zwo: 'rejected',
-    fit: 'display_only',
+    fit: 'converted',
     mrc: 'rejected',
     erg: 'rejected'
   },
@@ -150,7 +150,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     garmin: 'display_only',
     rouvy: 'rejected',
     zwo: 'rejected',
-    fit: 'display_only',
+    fit: 'converted',
     mrc: 'rejected',
     erg: 'rejected'
   },
@@ -221,29 +221,26 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 }
 
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
-  const normalized = String(type || '')
-    .trim()
-    .toLowerCase()
-  if (
-    normalized.includes('ride') ||
-    normalized.includes('bike') ||
-    normalized.includes('cycle') ||
-    normalized === 'virtualride'
-  ) {
-    return 'ride'
-  }
-  if (normalized.includes('run') || normalized.includes('walk') || normalized === 'trailrun') {
-    return 'run'
-  }
+  const normalized = String(type || '').toLowerCase()
+  if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
+  if (/run|walk|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
-  if (
-    normalized.includes('gym') ||
-    normalized.includes('weight') ||
-    normalized.includes('strength')
-  ) {
-    return 'strength'
-  }
+  if (/gym|weight|strength|resistance/.test(normalized)) return 'strength'
   return 'other'
+}
+
+/** Sports without a place of their own in the matrix, by the words that name them. */
+const OTHER_SPORTS =
+  /hik|row|snowboard|ski(?!ll)|skat|kayak|canoe|paddl|surf|sail|yoga|pilates|elliptical|stair|climb|boulder|crossfit|hyrox|hiit|box|martial|golf|tennis|squash|badminton|soccer|football|basketball|baseball|volleyball/
+
+/**
+ * The sport that a type names in free text, or null when it names none, as "Active Recovery" or
+ * an empty type.
+ */
+export function namedWorkoutSport(type?: string | null): string | null {
+  const sport = normalizeWorkoutSport(type)
+  if (sport !== 'other') return sport
+  return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
 }
 
 export function getSupportLevel(
@@ -276,6 +273,14 @@ export type DestinationValidationIssue = {
   message: string
 }
 
+const INTERVAL_FILE_FORMATS = new Set<WorkoutDestination>(['zwo', 'fit', 'mrc', 'erg'])
+
+/** Cues that go along with a target. A format that cannot hold one leaves it out. */
+const SECONDARY_CUES = new Set<TargetKind>(['cadence', 'rpe'])
+
+/** Formats with a step that has no target, which is what a step with cadence alone becomes. */
+const OPEN_STEP_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'fit', 'rouvy'])
+
 /** Validates whether canonical steps can be exported to a destination. */
 export function validateCanonicalForDestination(
   structure: { steps?: any[]; exercises?: any[]; blocks?: any[] },
@@ -285,10 +290,27 @@ export function validateCanonicalForDestination(
   const sport = normalizeWorkoutSport(sportType)
   const issues: DestinationValidationIssue[] = []
 
+  // The download formats hold intervals only, so a list of exercises would come out empty.
+  const hasExercises = Boolean(structure.exercises?.length || structure.blocks?.length)
+  if (
+    hasExercises &&
+    INTERVAL_FILE_FORMATS.has(destination) &&
+    (sport === 'strength' || !structure.steps?.length)
+  ) {
+    return [
+      {
+        path: structure.exercises?.length ? 'exercises' : 'blocks',
+        target: 'freeform',
+        level: 'rejected',
+        message: 'This workout is a list of exercises, which this file format cannot express.'
+      }
+    ]
+  }
+
   // Strength exports are driven by native strength structures (`blocks` / `exercises`), not
   // interval-style `steps`. When blocks/exercises exist, step-level target validation can
   // falsely block exports (e.g. leftover steps from legacy normalization).
-  if (sport === 'strength' && (structure.exercises?.length || structure.blocks?.length)) {
+  if (sport === 'strength' && hasExercises) {
     return []
   }
 
@@ -301,8 +323,21 @@ export function validateCanonicalForDestination(
         visit(step.steps, `${stepPath}.steps`)
         continue
       }
-      for (const target of detectStepTargetKinds(step)) {
+      const targets = detectStepTargetKinds(step)
+      const hasSupportedTarget = targets.some((target) =>
+        destinationAllowsExport(getSupportLevel(sport, target, destination))
+      )
+      for (const target of targets) {
         const level = getSupportLevel(sport, target, destination)
+        if (hasSupportedTarget && SECONDARY_CUES.has(target)) continue
+        if (
+          target === 'cadence' &&
+          targets.length === 1 &&
+          level === 'display_only' &&
+          OPEN_STEP_DESTINATIONS.has(destination)
+        ) {
+          continue
+        }
         if (!destinationAllowsExport(level)) {
           issues.push({
             path: stepPath,

@@ -25,7 +25,7 @@ vi.mock('@tolgee/vue', () => ({
 }))
 
 describe('parameterised translations (CW-916)', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     bridge.tolgee = Tolgee()
       .use(FormatIcu())
@@ -38,7 +38,6 @@ describe('parameterised translations (CW-916)', () => {
           'en:admin-stats': enAdminStats
         }
       })
-    await bridge.tolgee.run()
   })
 
   it.each([

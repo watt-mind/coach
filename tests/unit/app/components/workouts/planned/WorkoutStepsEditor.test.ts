@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 
+import {
+  confirmStructureDiscard,
+  hasStructureDraft
+} from '../../../../../../app/utils/structure-draft'
+import StructureActions from '../../../../../../app/components/workouts/planned/StructureActions.vue'
+import WorkoutStepRow from '../../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
 
 vi.mock('@tolgee/vue', async () => {
@@ -62,9 +68,9 @@ const steps = [
   step('Steady', { durationSeconds: 300 })
 ]
 
-const mountEditor = () =>
+const mountEditor = (props: Record<string, unknown> = {}) =>
   mount(WorkoutStepsEditor, {
-    props: { steps },
+    props: { steps, ...props },
     global: {
       stubs: {
         UInput,
@@ -125,5 +131,264 @@ describe('WorkoutStepsEditor durations', () => {
     await nameInputs(wrapper)[0]!.setValue('Sprint scaled')
 
     expect(seconds(await save(wrapper))).toEqual([45, 68, 135, 450])
+  })
+
+  it('keeps every step when one is edited and scaled after a move', async () => {
+    const wrapper = mountEditor()
+    const vm = wrapper.vm as any
+    const row = wrapper.findAllComponents(WorkoutStepRow)[1]!
+    row.vm.$emit('move', 0)
+    await nextTick()
+    await nameInputs(wrapper)[0]!.setValue('Surge edited')
+    vm.durationFactor = 2
+    vm.applyScaling()
+
+    expect((await save(wrapper)).map(({ name }) => name)).toEqual([
+      'Surge edited',
+      'Sprint',
+      'Set',
+      'Steady'
+    ])
+  })
+})
+
+describe('WorkoutStepsEditor scaling', () => {
+  const scale = async (wrapper: ReturnType<typeof mountEditor>, factor: number) => {
+    const vm = wrapper.vm as any
+    vm.durationFactor = factor
+    vm.applyScaling()
+    await nextTick()
+  }
+
+  it('keeps what was renamed, added and removed at another scale', async () => {
+    const wrapper = mountEditor()
+    await scale(wrapper, 1.5)
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+    ;(wrapper.vm as any).removeStep(1)
+    ;(wrapper.vm as any).addStep()
+    await scale(wrapper, 1.6)
+
+    const saved = await save(wrapper)
+    expect(saved.map(({ name }) => name)).toEqual(['Renamed', 'Set', 'Steady', 'New Step'])
+    expect(saved[0].durationSeconds).toBe(32)
+
+    ;(wrapper.vm as any).resetSteps()
+    expect((await save(wrapper)).map(({ name }) => name)).toHaveLength(4)
+    expect((await save(wrapper))[0].durationSeconds).toBe(20)
+  })
+})
+
+describe('WorkoutStepsEditor nested heart rate steps', () => {
+  it.each(['add-after', 'add-nested'])('saves a target for a step from %s', async (event) => {
+    const wrapper = mountEditor({ preference: 'hr' })
+    const child = wrapper
+      .findAllComponents(WorkoutStepRow)
+      .find((row) => (row.props() as any).step.name === 'Over')!
+    child.vm.$emit(event)
+    await nextTick()
+
+    const [first, second] = (await save(wrapper))[2].steps
+    const added = event === 'add-after' ? second : first.steps[0]
+    expect(added).toMatchObject({ heartRate: { units: 'LTHR' }, primaryTarget: 'heartRate' })
+    expect(added).not.toHaveProperty('hr')
+  })
+})
+
+describe('WorkoutStepsEditor targets without a threshold', () => {
+  const watts = { value: 200, units: 'w' }
+  const mountWatts = () =>
+    mountEditor({ steps: [step('Steady', { durationSeconds: 600, power: watts })] })
+
+  it('keeps watts when the step is renamed', async () => {
+    const wrapper = mountWatts()
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+
+    expect((await save(wrapper))[0]).toMatchObject({ name: 'Renamed', power: watts })
+  })
+
+  it('keeps the unit when the target changes', async () => {
+    const wrapper = mountWatts()
+    const row = wrapper.findComponent(WorkoutStepRow).vm as any
+    row.localIntensityStart = 210
+    row.handleIntensityStartChange()
+    await nextTick()
+
+    expect((await save(wrapper))[0].power).toEqual({ value: 210, units: 'w' })
+  })
+
+  it('does not turn watts into a heart rate', async () => {
+    const wrapper = mountWatts()
+    ;(wrapper.vm as any).applyMetricChange('hr', '')
+
+    const [saved] = await save(wrapper)
+    expect(saved.power).toEqual(watts)
+    expect(saved).not.toHaveProperty('heartRate')
+  })
+})
+
+describe('cadence unit of a step', () => {
+  it('follows the sport, whatever the targets are set in', () => {
+    const wrapper = mountEditor({
+      steps: [step('Main', { cadence: 170 })],
+      preference: 'hr',
+      workoutType: 'Run'
+    })
+
+    expect(wrapper.text()).toContain('spm')
+    expect(wrapper.text()).not.toContain('rpm')
+  })
+})
+
+describe('one-leg run cadence (CW-1347)', () => {
+  const cadenceInputs = (wrapper: ReturnType<typeof mountEditor>) =>
+    wrapper.findAll('input').filter((i) => i.attributes('aria-label')?.includes('cadence'))
+  const mountRun = () =>
+    mountEditor({
+      steps: [step('Stride', { durationSeconds: 60, cadence: 88 })],
+      workoutType: 'Run',
+      preference: 'power'
+    })
+
+  it('shows steps per minute and leaves the stored value alone', async () => {
+    const wrapper = mountRun()
+    expect((cadenceInputs(wrapper)[0]!.element as HTMLInputElement).value).toBe('176')
+
+    await nameInputs(wrapper)[0]!.setValue('Renamed')
+    expect((await save(wrapper))[0]).toMatchObject({ name: 'Renamed', cadence: 88 })
+  })
+
+  it('does not change a number while it is typed', async () => {
+    const wrapper = mountRun()
+    for (const typed of [1, 18, 180]) {
+      wrapper
+        .findAllComponents(UInput)
+        .find((i) => i.attributes('aria-label')?.includes('cadence'))!
+        .vm.$emit('update:modelValue', typed)
+      await nextTick()
+      await nextTick()
+      expect((cadenceInputs(wrapper)[0]!.element as HTMLInputElement).value).toBe(String(typed))
+    }
+    expect((await save(wrapper))[0].cadence).toBe(180)
+  })
+})
+
+describe('leaving the editor with unsaved changes (CW-1337)', () => {
+  const mountActions = () =>
+    mount(StructureActions, {
+      props: { editing: true, canEdit: true },
+      global: {
+        stubs: {
+          UButton: defineComponent({
+            setup:
+              (_, { slots }) =>
+              () =>
+                h('button', slots.default?.())
+          }),
+          UDropdownMenu: true,
+          UModal: defineComponent({
+            props: ['open'],
+            setup:
+              (props, { slots }) =>
+              () =>
+                props.open ? h('div', { 'data-modal': '' }, slots.footer?.()) : null
+          })
+        }
+      }
+    })
+
+  it('asks only when something was changed, and forgets the draft when the editor closes', async () => {
+    hasStructureDraft.value = false
+    const editor = mountEditor()
+    const actions = mountActions()
+    await actions.find('button').trigger('click')
+    expect(actions.emitted('edit')).toHaveLength(1)
+
+    await nameInputs(editor)[0]!.setValue('Changed')
+    expect(hasStructureDraft.value).toBe(true)
+    await actions.find('button').trigger('click')
+    expect(actions.emitted('edit')).toHaveLength(1)
+    await actions.findAll('[data-modal] button')[1]!.trigger('click')
+    expect(actions.emitted('edit')).toHaveLength(2)
+
+    editor.unmount()
+    expect(hasStructureDraft.value).toBe(false)
+  })
+
+  it('asks before Cancel and before leaving the page', async () => {
+    hasStructureDraft.value = false
+    const editor = mountEditor()
+    const actions = mountActions()
+    const answer = async (index: number) => {
+      await actions.findAll('[data-modal] button')[index]!.trigger('click')
+      await flushPromises()
+    }
+    expect(await confirmStructureDiscard()).toBe(true)
+
+    await nameInputs(editor)[0]!.setValue('Changed')
+    void (editor.vm as any).cancelEditing()
+    await nextTick()
+    await answer(0)
+    expect(editor.emitted('cancel')).toBeUndefined()
+
+    const leaving = confirmStructureDiscard()
+    await nextTick()
+    await answer(0)
+    expect(await leaving).toBe(false)
+
+    void (editor.vm as any).cancelEditing()
+    await nextTick()
+    await answer(1)
+    expect(editor.emitted('cancel')).toHaveLength(1)
+    expect(actions.find('[data-modal]').exists()).toBe(false)
+    editor.unmount()
+  })
+})
+
+describe('WorkoutStepsEditor length and metric', () => {
+  it('drops the distance of a step whose time is typed', async () => {
+    const wrapper = mountEditor({
+      steps: [step('Kilometre', { durationSeconds: 270, distance: 1000 })]
+    })
+    const duration = wrapper
+      .findAll('input')
+      .find((i) => (i.element as HTMLInputElement).value === '4.5')!
+    await duration.setValue('5')
+
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ durationSeconds: 300 })
+    expect(saved).not.toHaveProperty('distance')
+
+    ;(wrapper.vm as any).durationFactor = 1.5
+    ;(wrapper.vm as any).applyScaling()
+    expect((await save(wrapper))[0].distance).toBeFalsy()
+  })
+
+  it('keeps the distance when the time is only emptied, or something else is edited', async () => {
+    const wrapper = mountEditor({
+      steps: [step('Kilometre', { durationSeconds: 271, distance: 1000 })]
+    })
+    const inputs = wrapper.findAll('input')
+    await inputs
+      .find((i) => (i.element as HTMLInputElement).value === 'Kilometre')!
+      .setValue('Fast')
+    expect((await save(wrapper))[0]).toMatchObject({ distance: 1000, durationSeconds: 271 })
+
+    await inputs.find((i) => (i.element as HTMLInputElement).value === '4.52')!.setValue('')
+    expect((await save(wrapper))[0].distance).toBe(1000)
+  })
+
+  it('opens in the metric the steps name, over the preference', () => {
+    const wrapper = mountEditor({
+      preference: 'hr',
+      steps: [
+        step('Tempo', {
+          durationSeconds: 60,
+          heartRate: { value: 0.8, units: 'LTHR' },
+          primaryTarget: 'power'
+        })
+      ]
+    })
+
+    expect((wrapper.vm as any).activeMetric).toBe('power')
   })
 })

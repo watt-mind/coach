@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
+import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
-import { createIntervalsPlannedWorkout } from '../../../../server/utils/intervals'
 import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/intervals-sync'
 import {
   createPlannedWorkoutForUser,
   deletePlannedWorkoutForUser,
+  takeOverPlannedWorkout,
   updatePlannedWorkoutForUser
 } from '../../../../server/utils/planned-workout-service'
 import { plannedWorkoutRepository } from '../../../../server/utils/repositories/plannedWorkoutRepository'
+import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    workoutTemplate: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
@@ -20,12 +24,13 @@ vi.mock('../../../../server/utils/db', () => ({
       update: vi.fn()
     },
     syncQueue: { updateMany: vi.fn() },
+    workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
+    llmUsage: { findFirst: vi.fn() },
     $transaction: vi.fn()
   }
 }))
 
 vi.mock('../../../../server/utils/intervals', () => ({
-  createIntervalsPlannedWorkout: vi.fn(),
   deleteIntervalsPlannedWorkout: vi.fn(),
   normalizeIntervalsSportType: vi.fn((value: string) => value),
   isIntervalsEventId: vi.fn((value: unknown) => /^\d+$/.test(String(value))),
@@ -37,6 +42,11 @@ vi.mock('../../../../server/utils/intervals-sync', () => ({
   queueSyncOperation: vi.fn(),
   removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
   syncPlannedWorkoutToIntervals: vi.fn()
+}))
+
+vi.mock('../../../../server/utils/planned-workout-structure-trigger', async (importActual) => ({
+  ...(await importActual<object>()),
+  restartStructureGeneration: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -168,17 +178,41 @@ describe('deletePlannedWorkoutForUser (CW-1222)', () => {
 })
 
 describe('events that Coach Watts published (CW-1206)', () => {
-  it('records the event of a workout the athlete creates', async () => {
+  it.each([
+    [
+      'is published',
+      { success: true, synced: true, result: { id: 55 } },
+      { syncStatus: 'SYNCED', externalId: '55', rawJson: { id: 55 } }
+    ],
+    [
+      'waits in the queue',
+      { success: true, synced: false, error: 'Intervals API error: 503' },
+      { syncStatus: 'PENDING', syncError: 'Intervals API error: 503' }
+    ]
+  ])('publishes a created workout after saving it, which %s', async (_case, sync, saved) => {
+    const steps = [{ type: 'Active', durationSeconds: 600, power: { value: 0.8, units: '%' } }]
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
-    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 55 } as any)
-    await createPlannedWorkoutForUser('user-1', { date: '2026-07-19', title: 'Ride' })
-
-    expect(vi.mocked(plannedWorkoutRepository.create).mock.lastCall![0]).toMatchObject({
-      externalId: '55',
-      publishTargets: {
-        create: { provider: 'intervals', externalId: '55', createdByCoachWatts: true }
-      }
+    vi.mocked(plannedWorkoutRepository.create).mockResolvedValueOnce({ id: 'new' } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValueOnce(sync)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValueOnce({ id: 'new' } as any)
+    await createPlannedWorkoutForUser('user-1', {
+      date: '2026-07-19',
+      title: 'Ride',
+      structuredWorkout: { steps }
     })
+
+    expect(vi.mocked(plannedWorkoutRepository.create).mock.lastCall![0].syncStatus).toBe('PENDING')
+    // The saved workout has an id, so a failed publication can be queued.
+    expect(syncPlannedWorkoutToIntervals).toHaveBeenLastCalledWith(
+      'CREATE',
+      expect.objectContaining({ id: 'new' }),
+      'user-1'
+    )
+    expect(plannedWorkoutRepository.update).toHaveBeenLastCalledWith(
+      'new',
+      'user-1',
+      expect.objectContaining(saved)
+    )
   })
 
   it('records the event of a generated workout when the athlete takes it over', async () => {
@@ -259,6 +293,238 @@ describe('updatePlannedWorkoutForUser publishing', () => {
   })
 })
 
+describe('updatePlannedWorkoutForUser with publishLocal off (CW-1270)', () => {
+  const edit = async (workout: object, integration: object | null = { settings: {} }) => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(integration as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ synced: false } as any)
+    const stored = { id: 'w1', date: new Date('2026-07-13T00:00:00.000Z'), ...workout }
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue(stored as any)
+    return updatePlannedWorkoutForUser('user-1', 'w1', { title: 'New' }, { publishLocal: false })
+  }
+
+  it('sends the change of a published workout to Intervals.icu', async () => {
+    const result = await edit({ externalId: '55', syncStatus: 'SYNCED' })
+    expect(result.syncStatus).toBe('pending')
+    expect(vi.mocked(syncPlannedWorkoutToIntervals).mock.calls[0]![0]).toBe('UPDATE')
+  })
+
+  it('stays local when Intervals.icu is no longer connected', async () => {
+    const result = await edit({ externalId: '55', syncStatus: 'SYNCED' }, null)
+    expect(result.syncStatus).toBe('local')
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+  })
+
+  it('does not publish a workout that is only in Coach Watts', async () => {
+    const result = await edit({ externalId: 'ai-1', syncStatus: 'LOCAL_ONLY' })
+    expect(result.syncStatus).toBe('local')
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+    expect(plannedWorkoutRepository.update).toHaveBeenCalledOnce()
+  })
+})
+
+describe('updatePlannedWorkoutForUser with a structured session', () => {
+  const step = (durationSeconds: number, extra = {}) => ({
+    type: 'Active',
+    durationSeconds,
+    ...extra
+  })
+  const structuredWorkout = {
+    schemaVersion: 1,
+    steps: [step(600), { reps: 2, steps: [step(900), step(600, { type: 'Rest' })] }]
+  }
+  const edit = async (body: object, workout: object = {}) => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
+    const stored = {
+      id: 'w1',
+      type: 'Ride',
+      date: new Date('2026-07-13T00:00:00.000Z'),
+      durationSec: 3600,
+      tss: 60,
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout,
+      ...workout
+    }
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue(stored as any)
+    await updatePlannedWorkoutForUser('user-1', 'w1', body)
+    return vi.mocked(plannedWorkoutRepository.update).mock.calls[0]![2] as any
+  }
+  const superseded = () =>
+    vi.mocked(prisma.workoutStructureGenerationRun.updateMany).mock.calls.length > 0
+
+  it('clears the steps and stops their generation when the sport changes', async () => {
+    const data = await edit({ type: 'Run' })
+    expect(data).toMatchObject({
+      type: 'Run',
+      structuredWorkout: Prisma.JsonNull,
+      generationRevision: { increment: 1 }
+    })
+    expect(superseded()).toBe(true)
+  })
+
+  it('stretches the steps to a new duration', async () => {
+    const data = await edit({ durationSec: 1800 })
+    expect(data).toMatchObject({
+      durationSec: 1800,
+      tss: 30,
+      generationRevision: { increment: 1 },
+      structuredWorkout: {
+        steps: [step(300), { reps: 2, steps: [step(450), step(300, { type: 'Rest' })] }]
+      }
+    })
+    expect(superseded()).toBe(true)
+  })
+
+  it.each([
+    ['the same values', { type: 'Ride', durationSec: 3600, title: 'New' }, false],
+    ['a form of the same sport', { type: 'VirtualRide' }, false],
+    ['a duration that the steps have already', { duration_minutes: 60 }, true, 3000]
+  ])('keeps the steps with %s', async (_name, body, stops, durationSec = 3600) => {
+    const data = await edit(body, { durationSec })
+    expect(data).not.toHaveProperty('structuredWorkout')
+    expect(superseded()).toBe(stops)
+  })
+
+  it.each([
+    ['Ride', 'Cycling'],
+    ['Cycling', 'Ride'],
+    ['Run', 'Easy jog'],
+    ['WeightTraining', 'Strength'],
+    ['NordicSki', 'Nordic Ski'],
+    ['', 'Ride'],
+    [null, 'Run'],
+    ['Active Recovery', 'Ride'],
+    ['Ride', 'Active Recovery']
+  ])('keeps the steps when the type goes from %s to %s', async (from, to) => {
+    expect(await edit({ type: to }, { type: from })).not.toHaveProperty('structuredWorkout')
+    expect(superseded()).toBe(false)
+  })
+
+  it.each([
+    ['Cycling', 'Running'],
+    ['Ride', 'Rowing'],
+    ['Ride', 'Rest'],
+    ['Rowing', 'Hike']
+  ])('clears the steps when the type goes from %s to %s', async (from, to) => {
+    expect(await edit({ type: to }, { type: from })).toMatchObject({
+      structuredWorkout: Prisma.JsonNull
+    })
+  })
+
+  it('scales load and distance by the planned duration, the steps by their own total', async () => {
+    const data = await edit(
+      { durationSec: 5400 },
+      { durationSec: 2700, tss: 40, distanceMeters: 20000 }
+    )
+    expect(data).toMatchObject({ tss: 80, distanceMeters: 40000 })
+    expect(data.structuredWorkout.steps[0]).toEqual(step(900))
+    // The steps fit already, the load does not
+    const fitting = await edit({ durationSec: 3600 }, { durationSec: 1800, tss: 30 })
+    expect(fitting).not.toHaveProperty('structuredWorkout')
+    expect(fitting.tss).toBe(60)
+    expect((await edit({ durationSec: 1800, tss: 45 })).tss).toBe(45)
+  })
+
+  describe('while its steps are being generated', () => {
+    const run = {
+      mode: 'generate',
+      source: 'block',
+      requestSnapshot: null,
+      startedAt: null,
+      createdAt: new Date()
+    }
+    const editDuring = async (
+      body: object,
+      active: object | null,
+      workout: object = {},
+      options?: object
+    ) => {
+      vi.mocked(prisma.workoutStructureGenerationRun.findFirst).mockResolvedValue(active as any)
+      vi.mocked(restartStructureGeneration).mockClear()
+      const stored = {
+        id: 'w1',
+        type: 'Ride',
+        date: new Date('2026-07-13T00:00:00.000Z'),
+        durationSec: 3600,
+        syncStatus: 'LOCAL_ONLY',
+        ...workout
+      }
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(plannedWorkoutRepository.update).mockResolvedValue({ ...stored, ...body } as any)
+      await updatePlannedWorkoutForUser('user-1', 'w1', body, options)
+      return vi.mocked(restartStructureGeneration).mock.calls
+    }
+
+    it('generates them again for the new values', async () => {
+      expect(await editDuring({ durationSec: 1800 }, run)).toEqual([
+        [{ userId: 'user-1', plannedWorkoutId: 'w1', run, keepOverrides: true }]
+      ])
+      expect(await editDuring({ type: 'Run' }, run)).toMatchObject([[{ keepOverrides: false }]])
+    })
+
+    it('starts them after the edit itself is published, also when that fails', async () => {
+      let publishedFirst = false
+      vi.mocked(restartStructureGeneration).mockImplementationOnce(async () => {
+        publishedFirst = vi.mocked(syncPlannedWorkoutToIntervals).mock.calls.length > 0
+      })
+      vi.mocked(syncPlannedWorkoutToIntervals).mockClear()
+      vi.mocked(syncPlannedWorkoutToIntervals).mockRejectedValueOnce(new Error('offline'))
+      await expect(
+        editDuring({ durationSec: 1800 }, run, { syncStatus: 'SYNCED', externalId: '55' })
+      ).rejects.toThrow('offline')
+      expect(restartStructureGeneration).toHaveBeenCalledOnce()
+      expect(publishedFirst).toBe(true)
+    })
+
+    it.each([
+      ['no run is active', { durationSec: 1800 }, null],
+      ['the run timed out', { durationSec: 1800 }, { ...run, createdAt: new Date(0) }],
+      ['the edit changes neither sport nor duration', { title: 'New' }, run],
+      ['it becomes a rest day', { type: 'Rest' }, run],
+      [
+        'steps were only being adjusted',
+        { durationSec: 1800 },
+        { ...run, mode: 'adjust' },
+        { structuredWorkout }
+      ],
+      ['the caller generates them itself', { type: 'Run' }, run, {}, { restartGeneration: false }]
+    ])('does not when %s', async (_name, body, active, workout = {}, options?: object) => {
+      expect(await editDuring(body, active, workout, options)).toEqual([])
+    })
+  })
+
+  it('leaves exercises as they are for a new duration', async () => {
+    const data = await edit(
+      { durationSec: 1800 },
+      { type: 'WeightTraining', structuredWorkout: { exercises: [{ name: 'Squat', sets: 3 }] } }
+    )
+    expect(data).not.toHaveProperty('structuredWorkout')
+  })
+})
+
+describe('takeOverPlannedWorkout (CW-1270)', () => {
+  it('makes a plan workout the athlete’s own and keeps its event', async () => {
+    vi.clearAllMocks()
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({
+      id: 'w1',
+      externalId: '55',
+      managedBy: 'COACH_WATTS'
+    } as any)
+    await takeOverPlannedWorkout('user-1', 'w1')
+    expect(plannedWorkoutRepository.update).toHaveBeenCalledWith('w1', 'user-1', {
+      managedBy: 'USER',
+      publishTargets: { externalId: '55' }
+    })
+
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({ managedBy: 'USER' } as any)
+    await takeOverPlannedWorkout('user-1', 'w1')
+    expect(plannedWorkoutRepository.update).toHaveBeenCalledOnce()
+  })
+})
+
 describe('updatePlannedWorkoutForUser fueling', () => {
   const monday = new Date('2026-07-13T00:00:00.000Z')
   const tuesday = new Date('2026-07-14T00:00:00.000Z')
@@ -325,13 +591,17 @@ describe('movePlannedWorkoutForUser fueling', () => {
       await import('../../../../server/utils/planned-workout-service')
     const monday = new Date('2026-07-13T00:00:00.000Z')
     const tuesday = new Date('2026-07-14T00:00:00.000Z')
-    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
-      id: 'w1',
-      userId: 'user-1',
-      date: monday
-    } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
-    vi.mocked(prisma.$transaction).mockResolvedValue([])
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) =>
+      fn({
+        $queryRaw: vi.fn(),
+        integration: { findFirst: vi.fn() },
+        plannedWorkout: {
+          update: vi.fn(),
+          findMany: vi.fn(async () => [{ id: 'w1', date: monday, completedWorkouts: [] }])
+        }
+      })
+    )
 
     await movePlannedWorkoutForUser('user-1', 'w1', '2026-07-14T00:00:00.000Z')
 
@@ -404,12 +674,7 @@ describe('movePlannedWorkoutForUser sync', () => {
     const { movePlannedWorkoutForUser } =
       await import('../../../../server/utils/planned-workout-service')
     vi.mocked(isIntervalsEventId).mockImplementation(((id: string) => /^\d+$/.test(id)) as any)
-    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
-      id: 'w1',
-      userId: 'user-1',
-      date: monday
-    } as any)
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'w2' } as any)
+    const day = new Date(`${options.date ?? '2026-07-14'}T00:00:00.000Z`)
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({
       settings: options.settings ?? {}
     } as any)
@@ -417,18 +682,19 @@ describe('movePlannedWorkoutForUser sync', () => {
       { id: 'w1', externalId: '101', title: 'One' }
     ] as any)
     const tx = {
+      $queryRaw: vi.fn(),
       integration: prisma.integration,
       plannedWorkout: {
         update: vi.fn(),
         updateMany: vi.fn(),
         findMany: vi.fn(async () => [
-          { id: 'w1', externalId: '101' },
-          { id: 'w2', externalId: 'ai_gen_2' }
+          { id: 'w1', externalId: '101', date: monday, completedWorkouts: [] },
+          { id: 'w2', externalId: 'ai_gen_2', date: day, completedWorkouts: [] }
         ])
       }
     }
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(tx))
-    await movePlannedWorkoutForUser('user-1', 'w1', options.date ?? '2026-07-14')
+    await movePlannedWorkoutForUser('user-1', 'w1', options.date ?? '2026-07-14', 'w2')
     vi.mocked(isIntervalsEventId).mockImplementation((() => false) as any)
     return { tx, queueSyncOperation }
   }
@@ -447,13 +713,235 @@ describe('movePlannedWorkoutForUser sync', () => {
     )
   })
 
-  it.each([
-    ['sync is off', { settings: { importPlannedWorkouts: false } }],
-    ['the day is unchanged', { date: '2026-07-13' }]
-  ])('only writes dates when %s', async (_name, options) => {
-    const { tx, queueSyncOperation } = await move(options)
+  it('marks a move but queues nothing when sync is off', async () => {
+    const { tx, queueSyncOperation } = await move({ settings: { importPlannedWorkouts: false } })
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: ['w1'] } },
+      data: { syncStatus: 'PENDING', modifiedLocally: true }
+    })
+    expect(queueSyncOperation).not.toHaveBeenCalled()
+  })
+
+  it('only writes dates when the day is unchanged', async () => {
+    const { tx, queueSyncOperation } = await move({ date: '2026-07-13' })
     expect(tx.plannedWorkout.update).toHaveBeenCalled()
     expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
     expect(queueSyncOperation).not.toHaveBeenCalled()
+  })
+})
+
+describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
+  const create = async (
+    body: Record<string, unknown>,
+    options?: { publish?: boolean; keepTss?: boolean }
+  ) => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ settings: {} } as any)
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ success: true, synced: true })
+    vi.mocked(plannedWorkoutRepository.create).mockResolvedValue({ id: 'w1' } as any)
+    await createPlannedWorkoutForUser(
+      'user-1',
+      { date: '2026-07-13', title: 'Day', startTime: '06:00', ...body },
+      options
+    )
+    return vi.mocked(plannedWorkoutRepository.create).mock.calls[0]![0] as any
+  }
+
+  it.each([
+    ['a rest day of no time', { type: 'Rest', durationSec: 0 }, 0],
+    ['a note of no time', { type: 'Note', durationSec: 0 }, 0],
+    ['a rest day without a duration', { type: 'Rest' }, 3600],
+    ['a ride of no time', { type: 'Ride', durationSec: 0 }, 3600]
+  ])('saves %s', async (_name, body, durationSec) => {
+    expect((await create(body)).durationSec).toBe(durationSec)
+  })
+
+  it.each([
+    [{ keepTss: true }, 85],
+    [undefined, 49]
+  ])('saves the TSS of a structured workout with options %j', async (options, tss) => {
+    const structuredWorkout = {
+      steps: [
+        { type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' }, name: 'Steady' }
+      ]
+    }
+
+    const saved = await create({ type: 'Ride', tss: 85, structuredWorkout }, options)
+
+    expect(saved.tss).toBeCloseTo(tss, 0)
+  })
+
+  describe('from a library session', () => {
+    const hour = (power: { value: number; units: string }) => ({
+      steps: [{ type: 'Active', durationSeconds: 3600, power, name: 'Steady' }]
+    })
+    const schedule = async (tss: number, structuredWorkout: unknown, workIntensity?: number) => {
+      vi.mocked(prisma.workoutTemplate.findUnique).mockResolvedValue({ userId: 'coach-1' } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
+        async (userId: string) => ({ ftp: userId === 'coach-1' ? 250 : 200 }) as any
+      )
+      return await create({
+        type: 'Ride',
+        tss,
+        workIntensity,
+        structuredWorkout,
+        libraryTemplateId: 't1'
+      })
+    }
+
+    it('keeps a TSS entered by hand', async () => {
+      expect((await schedule(90, hour({ value: 0.8, units: '%' }))).tss).toBe(90)
+    })
+
+    it('keeps a TSS entered by hand over the intensity of the steps', async () => {
+      expect((await schedule(90, hour({ value: 0.8, units: '%' }), 0.8)).tss).toBe(90)
+    })
+
+    it('keeps a TSS marked as entered by hand, whatever the steps come to', async () => {
+      const steps = { ...hour({ value: 200, units: 'W' }), isLoadHandSet: true }
+      expect((await schedule(64, steps, 0.8)).tss).toBe(64)
+    })
+
+    it('calculates a TSS again that came from thresholds nobody has any more', async () => {
+      // 200 W was 44 TSS at an FTP of 300; now the athlete has 200 and the coach 250.
+      expect((await schedule(44, hour({ value: 200, units: 'W' }), 0.67)).tss).toBe(100)
+    })
+
+    it('calculates a TSS again that belongs to steps edited since', async () => {
+      expect((await schedule(122, hour({ value: 0.8, units: '%' }), 0.9)).tss).toBe(64)
+    })
+
+    it("calculates the coach's calculated TSS again for the athlete's FTP", async () => {
+      // 200 W is 64 TSS at the coach's FTP of 250 and 100 at the athlete's 200.
+      expect((await schedule(64, hour({ value: 200, units: 'W' }))).tss).toBe(100)
+    })
+  })
+
+  it('keeps a workout off Intervals.icu when asked to', async () => {
+    const saved = await create({ type: 'Rest', durationSec: 0 }, { publish: false })
+
+    expect(syncPlannedWorkoutToIntervals).not.toHaveBeenCalled()
+    expect(saved.syncStatus).toBe('LOCAL_ONLY')
+  })
+})
+
+describe('movePlannedWorkoutForUser swap (CW-1272)', () => {
+  const monday = new Date('2026-07-13T00:00:00.000Z')
+  const tuesday = new Date('2026-07-14T00:00:00.000Z')
+  const move = async (
+    targetWorkoutId?: string,
+    target: Record<string, unknown> = {},
+    source: Record<string, unknown> = {},
+    sourceDate?: string,
+    coveringWeek: { id: string } | null = null
+  ) => {
+    vi.clearAllMocks()
+    const { movePlannedWorkoutForUser } =
+      await import('../../../../server/utils/planned-workout-service')
+    const rows: Record<string, any> = {
+      w1: { id: 'w1', userId: 'user-1', date: monday, completedWorkouts: [], ...source },
+      w2: { id: 'w2', userId: 'user-1', date: tuesday, completedWorkouts: [], ...target }
+    }
+    const update = vi.fn()
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) =>
+      fn({
+        $queryRaw: vi.fn(),
+        integration: { findFirst: vi.fn() },
+        trainingWeek: {
+          findUnique: vi.fn(async () => ({
+            block: { trainingPlanId: 'plan-1', plan: { isTemplate: false } }
+          })),
+          findFirst: vi.fn(async () => coveringWeek)
+        },
+        plannedWorkout: {
+          update,
+          findMany: vi.fn(async ({ where }: any) =>
+            Object.values(rows).filter(
+              (row) => where.id.in.includes(row.id) && row.userId === where.userId
+            )
+          )
+        }
+      })
+    )
+    const result = movePlannedWorkoutForUser(
+      'user-1',
+      'w1',
+      '2026-07-14',
+      targetWorkoutId,
+      sourceDate
+    )
+    return { result, update }
+  }
+
+  it('moves without touching other workouts of the day', async () => {
+    const { result, update } = await move()
+
+    await expect(result).resolves.toEqual({ success: true })
+    expect(update.mock.calls).toEqual([[{ where: { id: 'w1' }, data: { date: tuesday } }]])
+    expect(prisma.plannedWorkout.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('swaps with the chosen workout', async () => {
+    const { result, update } = await move('w2')
+
+    await expect(result).resolves.toEqual({ success: true })
+    expect(update.mock.calls).toEqual([
+      [{ where: { id: 'w2' }, data: { date: monday } }],
+      [{ where: { id: 'w1' }, data: { date: tuesday } }]
+    ])
+  })
+
+  it('puts a workout into the week it is moved to', async () => {
+    const source = { trainingWeekId: 'week-1', managedBy: 'COACH_WATTS' }
+    const { result, update } = await move(undefined, {}, source, undefined, { id: 'week-2' })
+
+    await result
+    expect(update.mock.calls[0]![0].data).toEqual({
+      date: tuesday,
+      trainingWeek: { connect: { id: 'week-2' } }
+    })
+  })
+
+  it('hands a workout moved out of its plan to the athlete', async () => {
+    const source = { trainingWeekId: 'week-1', managedBy: 'COACH_WATTS' }
+    const { result, update } = await move(undefined, {}, source)
+
+    await result
+    expect(update.mock.calls[0]![0].data).toEqual({
+      date: tuesday,
+      trainingWeek: { disconnect: true },
+      managedBy: 'USER'
+    })
+  })
+
+  it('refuses a move of a workout that has left the day the athlete saw it on', async () => {
+    const { result, update } = await move(undefined, {}, {}, '2026-07-10')
+
+    await expect(result).rejects.toMatchObject({ statusCode: 409 })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('plans skipped workouts again on their new day', async () => {
+    const skipped = { completionStatus: 'SKIPPED' }
+    const { result, update } = await move('w2', skipped, skipped)
+
+    await result
+    expect(update.mock.calls.map(([args]) => args.data)).toEqual([
+      { date: monday, completionStatus: 'PENDING' },
+      { date: tuesday, completionStatus: 'PENDING' }
+    ])
+  })
+
+  it.each([
+    ['a target of another athlete', 404, { userId: 'user-2' }, {}],
+    ['a target that left the day', 409, { date: monday }, {}],
+    ['a completed target', 409, { completed: true }, {}],
+    ['a target with an activity', 409, { completedWorkouts: [{ id: 'a1' }] }, {}],
+    ['a completed source', 409, {}, { completionStatus: 'COMPLETED' }]
+  ])('refuses %s', async (_name, statusCode, target, source) => {
+    const { result, update } = await move('w2', target, source)
+
+    await expect(result).rejects.toMatchObject({ statusCode })
+    expect(update).not.toHaveBeenCalled()
   })
 })

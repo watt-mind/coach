@@ -34,9 +34,15 @@ vi.mock('../../../../../../server/utils/db', () => ({
       count: vi.fn(),
       deleteMany: vi.fn()
     },
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() },
+    user: { findUnique: vi.fn() },
+    integration: { findFirst: vi.fn() },
+    syncQueue: { createMany: vi.fn() },
     $transaction: vi.fn()
   }
 }))
+
+vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 type PlannedRow = {
   id: string
@@ -44,6 +50,7 @@ type PlannedRow = {
   externalId: string
   date: Date
   title: string
+  isTemplate?: boolean
 }
 
 type EventRow = {
@@ -294,7 +301,10 @@ function matchPlanned(row: PlannedRow, where: any) {
   }
   if (where.date && !inRange(row.date, where.date.gte, where.date.lte)) return false
   if (!matchTitle(row.title, where.title)) return false
-  return true
+  const isTemplate = row.isTemplate ?? false
+  return (where.OR ?? [{ trainingWeekId: null }]).some((option: any) =>
+    option.trainingWeek ? option.trainingWeek.block.plan.isTemplate === isTemplate : !isTemplate
+  )
 }
 
 function matchEvent(row: EventRow, where: any) {
@@ -374,7 +384,8 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       db.notes = db.notes.filter((row) => !victims.includes(row))
       return { count: victims.length }
     }) as any)
-    vi.mocked(prisma.$transaction).mockImplementation(async (ops: any) => await Promise.all(ops))
+    vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
   })
 
   it('rejects unauthenticated callers', async () => {
@@ -428,6 +439,26 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(findWhere).not.toHaveProperty('externalId')
   })
 
+  it('moves a goal deadline that was taken from a deleted race', async () => {
+    const goal = (days: string[]) => ({
+      id: 'goal',
+      targetDate: new Date('2026-07-20'),
+      eventDate: null,
+      events: days.map((day) => ({ id: day, date: new Date(day), endDate: null }))
+    })
+    vi.mocked(prisma.goal.findMany)
+      .mockResolvedValueOnce([goal(['2026-06-01', '2026-07-20'])] as any)
+      .mockResolvedValueOnce([goal(['2026-06-01'])] as any)
+    const handler = await getHandler()
+
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(prisma.goal.update).toHaveBeenCalledWith({
+      where: { id: 'goal' },
+      data: { targetDate: new Date('2026-06-01') }
+    })
+  })
+
   it('uses equivalent selection rules for preview and deletion', async () => {
     const handler = await getHandler()
     const preview = await handler({ body: rangeBody({ source: 'coach-wattz' }) } as any)
@@ -465,6 +496,24 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     expect(db.notes.map((row) => row.id).sort()).toEqual(
       ['note-int-1', 'note-out', 'note-other'].sort()
     )
+  })
+
+  it.each(['all', 'coach-wattz'])('keeps the workouts of saved templates (%s)', async (source) => {
+    const handler = await getHandler()
+    db.planned.push({
+      id: 'pw-template',
+      userId: 'user-1',
+      externalId: 'template-1',
+      date: D('2026-06-10T00:00:00Z'),
+      title: 'Morning Ride',
+      isTemplate: true
+    })
+
+    await handler({ body: rangeBody({ source, preview: false }) } as any)
+
+    expect(db.planned.map((row) => row.id)).toContain('pw-template')
+    const deletion = vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0]!.where!
+    expect(deletion.date).toBeDefined()
   })
 
   it('deletes intervals selection without touching local or other-user records', async () => {
@@ -557,6 +606,36 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     )
     expect(db.events.map((row) => row.id).sort()).toEqual(['ev-out', 'ev-other'].sort())
     expect(db.notes.map((row) => row.id).sort()).toEqual(['note-out', 'note-other'].sort())
+  })
+
+  it.each([
+    { completed: true },
+    { completionStatus: 'COMPLETED' },
+    { completedWorkouts: [{ id: 'ride-1' }] }
+  ])('keeps the published event of a completed workout: %o', async (completion) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    for (const row of db.planned) Object.assign(row, { completedWorkouts: [] })
+    Object.assign(db.planned[2]!, { managedBy: 'COACH_WATTS', ...completion })
+
+    const handler = await getHandler()
+    const result = await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(result.deleted!.total).toBe(12)
+    expect(prisma.syncQueue.createMany).not.toHaveBeenCalled()
+  })
+
+  it('queues the removal of published events and leaves imported ones', async () => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    for (const row of db.planned) Object.assign(row, { completedWorkouts: [] })
+    Object.assign(db.planned[0]!, { managedBy: 'USER' })
+    Object.assign(db.planned[2]!, { managedBy: 'COACH_WATTS' })
+
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(vi.mocked(prisma.syncQueue.createMany).mock.calls[0]![0]!.data).toEqual([
+      expect.objectContaining({ entityId: 'pw-synced', payload: { externalId: '99999' } })
+    ])
   })
 
   it('keeps the event/note source behavior for local selections', async () => {

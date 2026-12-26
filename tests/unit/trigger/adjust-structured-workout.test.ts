@@ -1,12 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../server/utils/db'
 import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-workout'
 
 const mocks = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn(),
   findUsage: vi.fn(),
   templateUpdate: vi.fn(),
-  sportSettings: vi.fn()
+  sportSettings: vi.fn(),
+  findPlanned: vi.fn(),
+  updatePlanned: vi.fn(),
+  sync: vi.fn()
 }))
+
+vi.mock('../../../server/utils/intervals-sync', () => ({
+  syncPlannedWorkoutToIntervals: mocks.sync
+}))
+
+vi.mock('../../../server/utils/canonical-planned-workout-write', () => ({
+  writeCanonicalPlannedWorkoutStructure: vi.fn(async () => ({ stale: false }))
+}))
+
+vi.mock('../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
 vi.mock('../../../server/utils/gemini', () => ({
   generateStructuredAnalysis: mocks.generateStructuredAnalysis,
@@ -17,6 +31,8 @@ vi.mock('../../../server/utils/gemini', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     llmUsage: { findFirst: mocks.findUsage },
+    user: { findUnique: vi.fn(async () => null) },
+    plannedWorkout: { findUnique: mocks.findPlanned, updateMany: mocks.updatePlanned },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
         id: 'template-1',
@@ -137,6 +153,29 @@ describe('adjust structured workout FTP handling', () => {
   const returns = (structure: unknown) =>
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
 
+  it('keeps a load that was set by hand on a library template', async () => {
+    const template = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      title: 'Endurance ride',
+      durationSec: 1800,
+      tss: 80,
+      structuredWorkout: { steps: [], isLoadHandSet: true },
+      user: { ftp: null }
+    }
+    vi.mocked(prisma.workoutTemplate.findUnique)
+      .mockResolvedValueOnce(template as any)
+      .mockResolvedValueOnce(template as any)
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(saved().tss).toBe(80)
+    expect(saved().structuredWorkout.isLoadHandSet).toBe(true)
+    expect(saved().workIntensity).toBeCloseTo(0.6, 1)
+  })
+
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {
     returns(ride(active({ power: { value: 0.7, units: '%' } })))
 
@@ -206,4 +245,51 @@ describe('adjust structured workout FTP handling', () => {
     expect(prompts()[0]).not.toContain('FTP is unknown')
     expect(savedMain().power).toMatchObject({ value: 0.8, units: '%' })
   })
+})
+
+describe('adjusting a published planned workout (CW-1272)', () => {
+  it.each([
+    ['succeeded', { synced: true }, { syncStatus: 'SYNCED' }],
+    ['failed', { synced: false, error: 'down' }, { syncError: 'down' }]
+  ])(
+    'records a sync that %s on the revision of the structure write',
+    async (_name, syncResult, data) => {
+      mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+      mocks.generateStructuredAnalysis
+        .mockReset()
+        .mockImplementation(async () => ride(active({ power: { value: 0.7, units: '%' } })))
+      mocks.findPlanned.mockResolvedValue({
+        id: 'planned-1',
+        userId: 'user-1',
+        externalId: '555',
+        syncStatus: 'SYNCED',
+        structureRevision: 1,
+        type: 'Ride',
+        title: 'Endurance ride',
+        date: new Date('2026-03-16T00:00:00Z'),
+        durationSec: 1800,
+        structuredWorkout: null,
+        user: { ftp: null }
+      })
+      mocks.updatePlanned.mockReset().mockResolvedValue({ count: 1 })
+      mocks.sync.mockResolvedValue(syncResult)
+
+      await runAdjustStructuredWorkout({
+        plannedWorkoutId: 'planned-1',
+        generationRevision: 3,
+        adjustments: {},
+        generatorOverride: 'legacy_json',
+        quotaCheckedAtEnqueue: true
+      })
+
+      expect(mocks.updatePlanned).toHaveBeenCalledWith({
+        where: {
+          id: 'planned-1',
+          structureRevision: 1,
+          ...(syncResult.synced && { syncConflict: false })
+        },
+        data: expect.objectContaining(data)
+      })
+    }
+  )
 })

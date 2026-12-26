@@ -3,6 +3,7 @@ import { prisma } from './db'
 import { eventLastDay } from '../../shared/event-dates'
 import { isValidSlug, normalizeSlug } from '../../shared/slug'
 import { eventRepository } from './repositories/eventRepository'
+import { keepGoalDeadlines } from './goal-deadlines'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
 
@@ -183,56 +184,62 @@ export async function joinPublicEventAsGoal(
         externalId: publicEvent.id
       }
     }
-    const userEvent = await tx.event.upsert({
-      where,
-      update: {
-        title: publicEvent.title,
-        description: publicEvent.description,
-        date: publicEvent.date,
-        endDate: await eventRepository.endAfterMove(where, publicEvent.date, tx),
-        type: publicEvent.type,
-        subType: publicEvent.subType,
-        distance: publicEvent.distance,
-        elevation: publicEvent.elevation,
-        expectedDuration: publicEvent.expectedDuration,
-        terrain: publicEvent.terrain,
-        city: publicEvent.city,
-        country: publicEvent.country,
-        location: publicEvent.location,
-        isVirtual: publicEvent.isVirtual,
-        websiteUrl: publicEvent.websiteUrl,
-        startTime: publicEvent.startTime,
-        syncStatus: 'SYNCED'
-      },
-      create: {
-        userId,
-        source: PUBLIC_EVENT_SOURCE,
-        externalId: publicEvent.id,
-        title: publicEvent.title,
-        description: publicEvent.description,
-        date: publicEvent.date,
-        type: publicEvent.type,
-        subType: publicEvent.subType,
-        distance: publicEvent.distance,
-        elevation: publicEvent.elevation,
-        expectedDuration: publicEvent.expectedDuration,
-        terrain: publicEvent.terrain,
-        city: publicEvent.city,
-        country: publicEvent.country,
-        location: publicEvent.location,
-        isVirtual: publicEvent.isVirtual,
-        websiteUrl: publicEvent.websiteUrl,
-        startTime: publicEvent.startTime,
-        isPublic: false,
-        syncStatus: 'SYNCED'
-      },
-      include: {
-        goals: {
-          where: { userId, type: 'EVENT', status: { not: 'ARCHIVED' } },
-          take: 1
-        }
-      }
-    })
+    const userEvent = await keepGoalDeadlines(
+      userId,
+      { source: PUBLIC_EVENT_SOURCE, externalId: publicEvent.id },
+      async () =>
+        tx.event.upsert({
+          where,
+          update: {
+            title: publicEvent.title,
+            description: publicEvent.description,
+            date: publicEvent.date,
+            endDate: await eventRepository.endAfterMove(where, publicEvent.date, tx),
+            type: publicEvent.type,
+            subType: publicEvent.subType,
+            distance: publicEvent.distance,
+            elevation: publicEvent.elevation,
+            expectedDuration: publicEvent.expectedDuration,
+            terrain: publicEvent.terrain,
+            city: publicEvent.city,
+            country: publicEvent.country,
+            location: publicEvent.location,
+            isVirtual: publicEvent.isVirtual,
+            websiteUrl: publicEvent.websiteUrl,
+            startTime: publicEvent.startTime,
+            syncStatus: 'SYNCED'
+          },
+          create: {
+            userId,
+            source: PUBLIC_EVENT_SOURCE,
+            externalId: publicEvent.id,
+            title: publicEvent.title,
+            description: publicEvent.description,
+            date: publicEvent.date,
+            type: publicEvent.type,
+            subType: publicEvent.subType,
+            distance: publicEvent.distance,
+            elevation: publicEvent.elevation,
+            expectedDuration: publicEvent.expectedDuration,
+            terrain: publicEvent.terrain,
+            city: publicEvent.city,
+            country: publicEvent.country,
+            location: publicEvent.location,
+            isVirtual: publicEvent.isVirtual,
+            websiteUrl: publicEvent.websiteUrl,
+            startTime: publicEvent.startTime,
+            isPublic: false,
+            syncStatus: 'SYNCED'
+          },
+          include: {
+            goals: {
+              where: { userId, type: 'EVENT', status: { not: 'ARCHIVED' } },
+              take: 1
+            }
+          }
+        }),
+      tx
+    )
 
     const existingGoal = userEvent.goals[0]
     if (existingGoal) {

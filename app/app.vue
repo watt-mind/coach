@@ -1,7 +1,8 @@
 <script setup lang="ts">
+  import tokens from '~~/shared/colors/tokens.json'
   const colorMode = useColorMode()
 
-  const color = computed(() => (colorMode.value === 'dark' ? '#1b1718' : 'white'))
+  const color = computed(() => tokens[colorMode.value === 'dark' ? 'dark' : 'light'].surface.canvas)
 
   const { language, uiLocale } = useInterfaceLanguage()
 

@@ -105,8 +105,8 @@ describe('analysis status theme pairs', () => {
   type Rgb = [number, number, number]
   const require = createRequire(import.meta.url)
   const tailwind = readFileSync(require.resolve('tailwindcss/theme.css'), 'utf8')
-  const main = readFileSync(new URL('../assets/css/main.css', import.meta.url), 'utf8')
-  const block = (start: string) => main.slice(main.indexOf(start)).split('\n}')[0]!
+  const css = readFileSync(new URL('../assets/css/tokens.css', import.meta.url), 'utf8')
+  const block = (start: string) => css.slice(css.indexOf(start)).split('\n}')[0]!
   const tokens = { light: block('\n:root {'), dark: block('\n.dark {') }
 
   function parse(value: string): Rgb {
@@ -115,7 +115,7 @@ describe('analysis status theme pairs', () => {
     if (hex) return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255) as Rgb
     const name = value.match(/^var\(--(?:ui-)?color-(.+)\)$/)?.[1]?.replace('neutral-', 'zinc-')
     if (name) {
-      const found = `${main}\n${tailwind}`.match(new RegExp(`--color-${name}: ([^;]+);`))
+      const found = `${css}\n${tailwind}`.match(new RegExp(`--color-${name}: ([^;]+);`))
       if (found) return parse(found[1]!)
     }
     const oklch = value.match(/^oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)$/)
@@ -139,7 +139,7 @@ describe('analysis status theme pairs', () => {
 
   const token = (mode: 'light' | 'dark', name: string) => {
     const found = tokens[mode].match(new RegExp(`--ui-${name}: ([^;]+);`))
-    if (!found) throw new Error(`main.css sets no --ui-${name} for ${mode} mode`)
+    if (!found) throw new Error(`tokens.css sets no --ui-${name} for ${mode} mode`)
     return parse(found[1]!)
   }
   const luminance = (rgb: Rgb) => {

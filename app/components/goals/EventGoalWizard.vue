@@ -353,13 +353,33 @@
                     {{ t('wizard_current_value') }}
                   </div>
                 </template>
+                <UInput
+                  v-if="liveCurrentValue"
+                  :model-value="liveCurrentValue.text"
+                  :aria-label="t('wizard_current_value')"
+                  readonly
+                  size="xl"
+                  class="w-full"
+                />
                 <UInputNumber
-                  v-model="form.startValue"
+                  v-else
+                  v-model="performanceValue"
                   :aria-label="t('wizard_current_value')"
                   size="xl"
                   placeholder="250"
                   class="w-full"
                 />
+                <template v-if="liveCurrentValue" #help>
+                  <UButton
+                    :to="liveCurrentValue.settingsPath"
+                    variant="link"
+                    color="neutral"
+                    size="sm"
+                    class="p-0"
+                  >
+                    {{ t(liveCurrentValue.hintKey) }}
+                  </UButton>
+                </template>
               </UFormField>
               <UFormField>
                 <template #label>
@@ -479,7 +499,7 @@
                   }}</span>
                   <span class="text-sm font-medium">{{
                     event.elevation
-                      ? `${elevationValue(event.elevation)} ${elevationUnit}`
+                      ? `${formatNumber(elevationValue(event.elevation))} ${elevationUnit}`
                       : t('wizard_not_available')
                   }}</span>
                 </div>
@@ -514,7 +534,7 @@
             color="primary"
             :loading="saving"
             icon="i-ph-check-bold"
-            class="px-10 font-semibold"
+            class="px-10"
             @click="
               () => {
                 void saveGoal()
@@ -533,12 +553,22 @@
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { getGoalLiveMetric } from '../../../shared/goal-current-value'
   import { sportForRaceType } from '../../../shared/race-types'
 
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
     hideApproach?: boolean
+    /** The profile's values that some goals follow, as /api/goals returns them */
+    liveValues?: { weight?: number | null; ftp?: number | null } | null
+    /** A suggested event goal, still in need of its event */
+    prefill?: {
+      title: string
+      description?: string
+      priority?: string
+      rationale?: string
+    } | null
   }>()
 
   const emit = defineEmits(['close', 'created', 'updated'])
@@ -588,6 +618,7 @@
     description: '',
     priority: 'MEDIUM',
     startValue: undefined as number | undefined,
+    currentValue: undefined as number | null | undefined,
     targetValue: undefined as number | undefined,
     targetDate: undefined as string | undefined,
     eventDate: undefined as string | undefined,
@@ -596,12 +627,43 @@
     elevation: undefined as number | undefined,
     expectedDuration: undefined as number | undefined,
     terrain: 'Rolling',
-    phase: 'BASE',
+    phase: '',
     metric: '',
     eventId: undefined as string | undefined,
     eventIds: [] as string[],
     externalId: undefined as string | undefined,
     source: undefined as string | undefined
+  })
+
+  const blankForm = { ...form }
+
+  // A new goal's current value is its starting value; a saved goal keeps the two apart.
+  const performanceValue = computed({
+    get: () => (isEditMode.value ? form.currentValue : form.startValue) ?? undefined,
+    set: (value) => {
+      if (isEditMode.value) form.currentValue = value ?? null
+      else form.startValue = value
+    }
+  })
+
+  /** Set when the current value follows the profile, so that a value typed here would not show. */
+  const liveCurrentValue = computed(() => {
+    const metric = getGoalLiveMetric({ ...form, type: selectedType.value })
+    const value = metric && props.liveValues?.[metric]
+    if (!value) return null
+    return metric === 'ftp'
+      ? {
+          value,
+          text: `${formatNumber(value)} W`,
+          hintKey: 'wizard_current_from_ftp',
+          settingsPath: '/profile/settings?tab=sports'
+        }
+      : {
+          value,
+          text: `${formatNumber(value, 1, { trimZeros: true })} kg`,
+          hintKey: 'wizard_current_from_weight',
+          settingsPath: '/profile/settings?tab=basic'
+        }
   })
 
   // The race type is only saved when the user picks one, so other edits leave it alone.
@@ -734,7 +796,7 @@
     const distance = event.distance ?? props.goal?.distance
     return distance == null
       ? t.value('wizard_not_available')
-      : `${eventDistanceValue(distance)} ${distanceUnit.value}`
+      : `${formatNumber(eventDistanceValue(distance), 1, { trimZeros: true })} ${distanceUnit.value}`
   }
 
   // Proxy to handle unified date input in Step 3
@@ -775,13 +837,20 @@
     }
   }
 
+  function latestEventDay() {
+    return selectedEvents.value.map(eventLastDay).sort().at(-1)
+  }
+
   function toggleUserEvent(event: any) {
+    // A deadline that was typed in stays; one taken from the events follows the selection.
+    const followsEvents = !form.targetDate || form.targetDate === latestEventDay()
     const index = form.eventIds.indexOf(event.id)
     if (index === -1) {
       form.eventIds.push(event.id)
     } else {
       form.eventIds.splice(index, 1)
     }
+    if (followsEvents) form.targetDate = latestEventDay()
 
     // Update form details based on the LAST selected event (as primary)
     if (form.eventIds.length > 0) {
@@ -789,16 +858,17 @@
       const primaryEvent = userEvents.value.find((e) => e.id === lastId)
 
       if (primaryEvent) {
-        // If multiple, maybe generic title?
-        if (form.eventIds.length > 1) {
+        // A suggestion brings its own wording
+        if (props.prefill) {
+          form.title = props.prefill.title
+        } else if (form.eventIds.length > 1) {
           form.title = t.value('wizard_title_and_others', { title: primaryEvent.title })
         } else {
           form.title = primaryEvent.title
         }
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        form.targetDate = eventLastDay(primaryEvent) // Initialize goal deadline with event date
-        form.description = primaryEvent.description || ''
+        form.description = props.prefill?.description || primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 
         form.distance = primaryEvent.distance ?? undefined
@@ -811,11 +881,19 @@
     } else {
       // Reset if empty
       form.eventId = undefined
-      form.title = ''
+      form.title = props.prefill?.title || ''
     }
   }
 
   function selectType(id: string) {
+    // Nothing from the abandoned flow may reach the new goal
+    if (selectedType.value && selectedType.value !== id) {
+      const { title, description, priority } = form
+      // An event goal's wording comes from its event
+      const keep = selectedType.value === 'EVENT' ? { priority } : { title, description, priority }
+      Object.assign(form, blankForm, { eventIds: [] }, keep)
+      raceTypeChosen.value = false
+    }
     selectedType.value = id
     if (id === 'EVENT') {
       step.value = 2
@@ -825,6 +903,14 @@
     }
   }
 
+  onMounted(() => {
+    if (!props.prefill || props.goal) return
+    form.title = props.prefill.title
+    form.description = props.prefill.description || ''
+    form.priority = props.prefill.priority || 'MEDIUM'
+    selectType('EVENT')
+  })
+
   function openEventUrl(eventId: string) {
     window.open(`/events/${eventId}`, '_blank')
   }
@@ -833,10 +919,16 @@
     saving.value = true
 
     // Construct AI Context
-    let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}. Phase Preference: ${form.phase}.`
+    let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}.`
+    // BASE used to be saved without being chosen, so it is not a preference.
+    if (form.phase && form.phase !== 'BASE') aiContext += ` Phase Preference: ${form.phase}.`
     if (selectedType.value === 'EVENT') {
       if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
       aiContext += ` Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
+    }
+
+    if (selectedType.value === 'EVENT' && props.prefill?.rationale) {
+      aiContext += ` ${props.prefill.rationale}`
     }
 
     // Construct Payload
@@ -844,21 +936,36 @@
       title: form.title,
       description: form.description,
       priority: form.priority,
-      startValue: form.startValue,
+      startValue:
+        !isEditMode.value && selectedType.value === 'PERFORMANCE' && liveCurrentValue.value
+          ? liveCurrentValue.value.value
+          : form.startValue,
       targetValue: form.targetValue,
       type: selectedType.value,
       aiContext,
-      metric: form.metric,
-      phase: form.phase,
-      eventId: form.eventId,
-      eventIds: form.eventIds,
+      // Weight goals have no metric field in this form
+      metric:
+        selectedType.value === 'BODY_COMPOSITION'
+          ? (isEditMode.value && form.metric) || 'weight_kg'
+          : form.metric || undefined,
+      phase: form.phase || undefined,
       targetDate: form.targetDate
         ? getUserDateFromLocal(form.targetDate, '23:59:59').toISOString()
-        : undefined
+        : // null clears a saved deadline; a missing one is left out
+          props.goal?.targetDate
+          ? null
+          : undefined
+    }
+
+    // Only send the current value when it was changed, not the one the goal was opened with.
+    if (isEditMode.value && !liveCurrentValue.value && form.currentValue !== initialCurrentValue) {
+      payload.currentValue = form.currentValue
     }
 
     // Handle Event Specifics
     if (selectedType.value === 'EVENT') {
+      payload.eventId = form.eventId
+      payload.eventIds = form.eventIds
       if (raceTypeChosen.value) payload.eventType = form.eventType
 
       // Only send event metadata during creation. In edit mode, a newly picked race type is the
@@ -910,6 +1017,8 @@
     }
   }
 
+  let initialCurrentValue: number | null | undefined
+
   watchEffect(() => {
     if (props.goal) {
       selectedType.value = props.goal.type
@@ -917,6 +1026,8 @@
       form.description = props.goal.description || ''
       form.priority = props.goal.priority || 'MEDIUM'
       form.startValue = props.goal.startValue
+      initialCurrentValue = props.goal.currentValue ?? props.goal.startValue
+      form.currentValue = initialCurrentValue
       form.targetValue = props.goal.targetValue
       form.targetDate = props.goal.targetDate
         ? formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
@@ -932,7 +1043,8 @@
       form.elevation = props.goal.elevation
       form.expectedDuration = props.goal.duration
       form.terrain = props.goal.terrain || 'Rolling'
-      form.phase = props.goal.phase || 'BASE'
+      form.phase = props.goal.phase || ''
+      form.metric = props.goal.metric || ''
       form.eventId = props.goal.eventId
       form.eventIds =
         props.goal.events?.map((e: any) => e.id) || (props.goal.eventId ? [props.goal.eventId] : []) // Note: events relation usually returns Event objects with id, not join table with eventId

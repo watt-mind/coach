@@ -74,8 +74,8 @@ export default defineEventHandler(async (event) => {
 
   const where =
     body.role === 'coach'
-      ? { coachProfileSlug: body.slug, coachProfileEnabled: true }
-      : { athleteProfileSlug: body.slug, athleteProfileEnabled: true }
+      ? { coachProfileSlug: body.slug, coachProfileEnabled: true, deactivatedAt: null }
+      : { athleteProfileSlug: body.slug, athleteProfileEnabled: true, deactivatedAt: null }
 
   const user = await prisma.user.findFirst({
     where,
@@ -84,6 +84,7 @@ export default defineEventHandler(async (event) => {
       name: true,
       email: true,
       visibility: true,
+      deactivatedAt: true,
       coachProfileEnabled: true,
       coachProfileSlug: true,
       coachPublicPage: true,

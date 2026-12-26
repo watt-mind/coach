@@ -23,8 +23,11 @@
 </script>
 
 <template>
-  <section class="rounded-xl border border-default bg-default p-4 sm:p-5">
-    <dl class="grid grid-cols-3 gap-x-3 gap-y-4 lg:grid-cols-6">
+  <section
+    v-if="numbers.length || personalBests.length"
+    class="rounded-xl border border-default bg-default p-4 sm:p-5"
+  >
+    <dl v-if="numbers.length" class="grid grid-cols-3 gap-x-3 gap-y-4 lg:grid-cols-6">
       <div v-for="number in visible" :key="number.label" class="min-w-0">
         <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
         <dd
@@ -51,7 +54,8 @@
     </UButton>
     <p
       v-if="personalBests.length"
-      class="mt-3 flex items-start gap-2 border-t border-default pt-3 text-sm text-muted"
+      class="flex items-start gap-2 text-sm text-muted"
+      :class="{ 'mt-3 border-t border-default pt-3': numbers.length }"
     >
       <UIcon name="i-ph-trophy-bold" class="mt-0.5 size-4 shrink-0 text-warning" />
       <span>

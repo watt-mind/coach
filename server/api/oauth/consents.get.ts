@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { oauthRepository } from '../../utils/repositories/oauthRepository'
+import { toSafeLinkUrl } from '../../../shared/safe-url'
 
 defineRouteMeta({
   openAPI: {
@@ -45,5 +46,14 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const { id: userId } = await requireAuth(event, undefined, { allowOAuth: false })
 
-  return await oauthRepository.listConsents(userId)
+  const consents = await oauthRepository.listConsents(userId)
+  return consents.map((consent: any) => ({
+    ...consent,
+    app: consent.app
+      ? {
+          ...consent.app,
+          homepageUrl: toSafeLinkUrl(consent.app.homepageUrl)
+        }
+      : consent.app
+  }))
 })

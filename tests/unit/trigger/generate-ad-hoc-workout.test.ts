@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
-import { generateStructuredAnalysis } from '../../../server/utils/gemini'
+import { buildWorkoutSummary, generateStructuredAnalysis } from '../../../server/utils/gemini'
+import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
 
@@ -9,6 +10,7 @@ const h = vi.hoisted(() => ({
   create: vi.fn(),
   find: vi.fn(),
   dispatched: vi.fn(),
+  refresh: vi.fn(),
   upload: vi.fn()
 }))
 
@@ -51,6 +53,9 @@ vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
 vi.mock('../../../server/utils/intervals-sync', () => ({
   autoUploadPlannedWorkoutToIntervalsIfEnabled: h.upload
 }))
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: h.refresh
+}))
 vi.mock('../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
 
 const run = () => runGenerateAdHocWorkout({ userId: 'user-1', date: new Date() })
@@ -70,6 +75,13 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
   })
 
+  it('refreshes the stored day targets of the new workout (CW-1277)', async () => {
+    const date = new Date('2027-01-04T00:00:00Z')
+    h.create.mockResolvedValueOnce({ id: 'pw-1', date })
+    await run()
+    expect(h.refresh).toHaveBeenCalledWith('user-1', [date], 'GenerateAdHocWorkout')
+  })
+
   it("gives the AI the athlete's name (CW-764)", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
       name: 'Alex Example',
@@ -82,6 +94,12 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
       name: true,
       nickname: true
     })
+  })
+
+  it('dates recent workouts in the timezone of the athlete (CW-1361)', async () => {
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([{ id: 'w-1' }] as any)
+    await run()
+    expect(vi.mocked(buildWorkoutSummary).mock.calls[0]![1]).toBe('UTC')
   })
 
   it('reserves a unit when it queues the structure run', async () => {

@@ -1,11 +1,19 @@
 import { z } from 'zod'
 import { config } from '@vue-email/compiler'
-import { resolve } from 'path'
+import { resolve, sep } from 'path'
 import fs from 'fs'
 import {
   authorizeInternalApiRequest,
   describeInternalAuthFailure
 } from '../../utils/internal-api-token'
+
+const renderEmailBodySchema = z.object({
+  templateKey: z
+    .string()
+    .min(1)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Invalid template key'),
+  props: z.record(z.string(), z.unknown()).optional().default({})
+})
 
 /**
  * Internal API to render Vue email templates to HTML/Text.
@@ -44,25 +52,39 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
 
-  const templateKey = body?.templateKey
-  const props = body?.props || {}
-
-  if (!templateKey || typeof templateKey !== 'string') {
+  if (!body?.templateKey || typeof body.templateKey !== 'string') {
     throw createError({
       statusCode: 400,
       statusMessage: 'Bad Request: templateKey is required'
     })
   }
 
+  const parsed = renderEmailBodySchema.safeParse(body)
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Bad Request: invalid email render payload'
+    })
+  }
+
+  const { templateKey, props } = parsed.data
+
   const rootDir = process.cwd()
   const emailDir = resolve(rootDir, 'app/emails')
   const templateFileName = `${templateKey}.vue`
   const fullPath = resolve(emailDir, templateFileName)
 
+  if (!fullPath.startsWith(emailDir + sep)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Bad Request: invalid templateKey'
+    })
+  }
+
   if (!fs.existsSync(fullPath)) {
     throw createError({
       statusCode: 404,
-      statusMessage: `Template file not found at ${fullPath}`
+      statusMessage: 'Template file not found'
     })
   }
 
@@ -80,7 +102,7 @@ export default defineEventHandler(async (event) => {
     console.error(`[InternalRender] Error rendering ${templateKey}:`, err)
     throw createError({
       statusCode: 500,
-      statusMessage: `Rendering failed: ${err.message}`
+      statusMessage: 'Failed to render email template'
     })
   }
 })

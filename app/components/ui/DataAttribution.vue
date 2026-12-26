@@ -40,7 +40,7 @@
       {{ rule.textFormat(deviceName) }}
     </span>
     <span
-      v-else-if="fallbackLabel"
+      v-else-if="fallbackLabel && !rule?.logoHasName"
       class="font-medium text-default whitespace-nowrap"
       :class="fallbackTextClasses"
     >

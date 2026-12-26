@@ -86,7 +86,7 @@
                   class="w-4 h-4 text-error shrink-0"
                 />
                 <UIcon v-else name="i-ph-clock-bold" class="w-4 h-4 text-dimmed shrink-0" />
-                <span class="font-medium text-sm truncate" :title="run.taskIdentifier">
+                <span class="font-medium text-sm truncate">
                   {{ formatTaskName(run.taskIdentifier) }}
                 </span>
               </div>
@@ -100,7 +100,7 @@
                     size="xs"
                     variant="soft"
                   >
-                    {{ run.status }}
+                    {{ t(backgroundTaskStatusKey(run.status)) }}
                   </UBadge>
                 </Transition>
               </div>
@@ -128,12 +128,9 @@
               </div>
             </div>
 
-            <div class="flex items-center justify-between text-xs text-muted mt-1">
-              <span class="font-mono">{{ run.id.slice(-8) }}</span>
-              <div class="flex items-center gap-2">
-                <span>{{ formatDuration(run) }}</span>
-                <span>{{ formatTime(run.startedAt) }}</span>
-              </div>
+            <div class="mt-1 flex items-center gap-2 pl-6 text-xs text-muted">
+              <span>{{ formatTime(run.startedAt) }}</span>
+              <span>{{ formatDuration(run) }}</span>
             </div>
 
             <!-- Error Message -->
@@ -170,6 +167,7 @@
   import { useNow } from '@vueuse/core'
   import type { TriggerRun } from '~/utils/user-runs-client'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
+  import { backgroundTaskLabel, backgroundTaskStatusKey } from '~/utils/background-task-label'
 
   const { t } = useTranslate('dashboard')
   const STALE_ACTIVE_RUN_MS = 60 * 60 * 1000
@@ -182,7 +180,7 @@
 
   const { runs, refresh, isLoading, cancelRun, isConnected } = useUserRuns()
   const { formatDate } = useFormat()
-  const now = useNow({ interval: 1000 })
+  const { now, pause: pauseNow, resume: resumeNow } = useNow({ interval: 1000, controls: true })
   const cancellingId = ref<string | null>(null)
 
   const isRunning = (status: string) => {
@@ -202,6 +200,19 @@
 
   const activeCount = computed(
     () => visibleRuns.value.filter((run) => ACTIVE_STATUSES.includes(run.status)).length
+  )
+
+  watch(
+    () => props.modelValue && activeCount.value > 0,
+    (shouldTick) => {
+      if (shouldTick) {
+        now.value = new Date()
+        resumeNow()
+      } else {
+        pauseNow()
+      }
+    },
+    { immediate: true }
   )
 
   // Initialize based on current state to prevent flash
@@ -237,6 +248,7 @@
     () => props.modelValue,
     async (isOpen) => {
       if (isOpen) {
+        now.value = new Date()
         // Set initial state immediately based on current store data
         // This prevents the "flash" of history while the refresh happens
         if (activeCount.value > 0) {
@@ -306,10 +318,8 @@
   }
 
   const formatTaskName = (id: string) => {
-    return id
-      .split('-')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ')
+    const { key, service } = backgroundTaskLabel(id)
+    return service ? t.value(key, { service }) : t.value(key)
   }
 
   const formatTime = (isoString: string) => {

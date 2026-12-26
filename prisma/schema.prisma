@@ -291,6 +291,7 @@ model UserSystemMessageDismissal {
 
   @@unique([userId, systemMessageId])
   @@index([userId])
+  @@index([systemMessageId])
 }
 
 model OAuthApp {
@@ -334,6 +335,7 @@ model OAuthConsent {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, appId])
+  @@index([appId])
 }
 
 model OAuthAuthCode {
@@ -349,6 +351,9 @@ model OAuthAuthCode {
   createdAt           DateTime @default(now())
   app                 OAuthApp @relation(fields: [appId], references: [id], onDelete: Cascade)
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([appId])
 }
 
 model OAuthToken {
@@ -373,6 +378,8 @@ model OAuthToken {
 
   @@index([accessToken])
   @@index([refreshToken])
+  @@index([userId])
+  @@index([appId])
 }
 
 model McpToolExecution {
@@ -395,6 +402,7 @@ model McpToolExecution {
   @@index([userId, createdAt])
   @@index([appId, createdAt])
   @@index([requestId])
+  @@index([tokenId])
 }
 
 model McpIdempotencyKey {
@@ -412,6 +420,7 @@ model McpIdempotencyKey {
 
   @@unique([appId, tokenId, toolName, idempotencyKey])
   @@index([expiresAt])
+  @@index([tokenId])
 }
 
 model AuditLog {
@@ -492,6 +501,7 @@ model CoachingInvite {
   athlete   User     @relation(fields: [athleteId], references: [id], onDelete: Cascade)
 
   @@index([code])
+  @@index([athleteId])
 }
 
 model CoachAthleteInvite {
@@ -612,6 +622,7 @@ model Account {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Session {
@@ -621,6 +632,8 @@ model Session {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model VerificationToken {
@@ -728,6 +741,8 @@ model Workout {
   autoLinkDisabledAt              DateTime?
   /// Activities the athlete separated this one from; deduplication keeps them apart.
   separatedFromIds                String[]          @default([])
+  /// Imported values the athlete corrected; a later sync leaves them alone.
+  manuallyEditedFields            String[]          @default([])
   calories                        Int?
   commute                         Boolean?          @default(false)
   deviceName                      String?
@@ -766,6 +781,8 @@ model Workout {
   @@index([userId, isDuplicate])
   @@index([date])
   @@index([oauthAppId])
+  @@index([plannedWorkoutId])
+  @@index([duplicateOf])
 }
 
 model Exercise {
@@ -1040,6 +1057,7 @@ model PlannedWorkout {
   @@unique([userId, externalId])
   @@index([userId, date])
   @@index([userId, syncStatus])
+  @@index([trainingWeekId])
 }
 
 model WorkoutStructureGenerationRun {
@@ -1244,6 +1262,8 @@ model Nutrition {
   startingFluidDeficit          Float?
   endingGlycogenPercentage      Float?
   endingFluidDeficit            Float?
+  /// When the athlete last reset the hydration debt on this day
+  hydrationResetAt              DateTime?
   isChainValid                  Boolean           @default(false)
   user                          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   reports                       ReportNutrition[]
@@ -1361,6 +1381,9 @@ model Report {
   user                           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   nutrition                      ReportNutrition[]
   workouts                       ReportWorkout[]
+
+  @@index([userId, type, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 model ReportWorkout {
@@ -1409,6 +1432,7 @@ model ActivityRecommendation {
   user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
+  @@index([plannedWorkoutId])
 }
 
 model NutritionRecommendation {
@@ -1546,6 +1570,8 @@ model TrainingPlan {
   @@index([visibility, accessState])
   @@index([primarySport, sportSubtype])
   @@index([skillLevel, daysPerWeek])
+  @@index([goalId])
+  @@index([fromTemplateId])
 }
 
 model TrainingBlock {
@@ -1770,6 +1796,7 @@ model ChatParticipant {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, roomId])
+  @@index([roomId])
 }
 
 model ChatMessage {
@@ -1788,6 +1815,7 @@ model ChatMessage {
   turn      ChatTurn? @relation(fields: [turnId], references: [id], onDelete: SetNull)
 
   @@index([roomId, createdAt])
+  @@index([roomId, updatedAt(sort: Desc)])
   @@index([turnId])
 }
 
@@ -2277,6 +2305,8 @@ model UserNotification {
   @@index([userId])
   @@index([read])
   @@index([createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, read])
 }
 
 /// Expo push tokens for the native companion app (watts-mobile).
@@ -2407,7 +2437,7 @@ model EmailPreference {
   billing           Boolean                @default(true) // usually required/limited toggle UX
   productUpdates    Boolean                @default(true)
   retentionNudges   Boolean                @default(true)
-  dailyCoach        Boolean                @default(true)
+  dailyCoach        Boolean                @default(false)
   dailyCoachTime    String?                @default("07:00") // 24h format HH:mm
   dailyCoachDays    String[]               @default(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"])
   marketing         Boolean                @default(false)
@@ -2494,6 +2524,7 @@ model MetricHistory {
   @@index([userId])
   @@index([type])
   @@index([date])
+  @@index([workoutId])
 }
 
 /// What Coach Watts last sent to the Intervals.icu wellness record of a day, so that
@@ -2545,7 +2576,7 @@ model PersonalBest {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   
-  type      String   // RUN_1K, RUN_5K, POWER_5S, POWER_20M, CLIMB_MAX, etc.
+  type      String   // RUN_5K, POWER_20M and ELEVATION_GAIN (cycling), RUN_POWER_20M, OTHER_ELEVATION_GAIN, etc.
   category  String   // RUN, CYCLE, SWIM, OTHER
   value     Float
   unit      String
@@ -2563,6 +2594,7 @@ model PersonalBest {
   @@unique([userId, type]) // Each user has one all-time best per type
   @@index([userId])
   @@index([category])
+  @@index([workoutId])
 }
 
 enum TeamRole {
@@ -2655,6 +2687,7 @@ model TeamInvite {
   @@index([teamId])
   @@index([code])
   @@index([invitedById])
+  @@index([groupId])
 }
 
 model CustomFieldDefinition {

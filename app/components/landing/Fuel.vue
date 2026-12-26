@@ -23,7 +23,9 @@
   )
   const shown = computed<SessionKey>(() => (comparePlanned.value ? 'full' : props.session))
   const lessThanPlanned = computed(() => carbTarget('full') - carbTarget(shown.value))
-  const rideColor = computed(() => `var(--zone-${shown.value === 'easy' ? 2 : 5})`)
+  const rideColor = computed(() =>
+    shown.value === 'easy' ? 'var(--effort-easy)' : 'var(--effort-max)'
+  )
 
   const clock = (hour: number) => `${Math.floor(hour)}:${hour % 1 ? '30' : '00'}`
   const x = (hour: number) => 60 + (hour - 6) * (1240 / 16)
@@ -309,7 +311,7 @@
     .level i {
       display: block;
       height: 100%;
-      background: var(--zone-2);
+      background: var(--effort-easy);
     }
   }
 </style>

@@ -1,3 +1,5 @@
+import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
+import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
 import crypto from 'node:crypto'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -11,6 +13,7 @@ import {
   extractFitExtrasMeta,
   type FitData
 } from '../fit'
+import { omitUnstatedSessionTotals } from '../fit-session-totals'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import {
   calculateLapSplits,
@@ -118,8 +121,23 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
 
     // Update workout with detailed data from FIT
     // The provider identity set by the activity sync must survive: resync looks it up.
-    const { externalId: _externalId, source: _source, ...fitDetails } = workoutData
-    await workoutRepository.update(workoutId, fitDetails)
+    // So must the title and sport of ROUVY, because the file only has generic ones.
+    const {
+      externalId: _externalId,
+      source: _source,
+      title: _title,
+      type: _type,
+      ...fitDetails
+    } = workoutData
+    const stored = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+    })
+    const updated = await workoutRepository.update(
+      workoutId,
+      keepManualEdits(omitUnstatedSessionTotals(fitDetails, session), stored)
+    )
+    await discardAdherenceIfRemeasured(stored, updated)
 
     // Save streams
     await workoutStreamRepository.upsert(workoutId, {

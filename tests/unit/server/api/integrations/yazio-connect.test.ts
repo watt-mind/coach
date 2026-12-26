@@ -147,7 +147,7 @@ describe('syncing Yazio', () => {
 
   it('leaves the stored password alone when no date could be read', async () => {
     mocks.summary.mockRejectedValue(new Error('Unauthorized'))
-    await sync()
+    await expect(sync()).rejects.toThrow('Unauthorized')
     expect(mocks.row.refreshToken).toBe(PASSWORD)
   })
 

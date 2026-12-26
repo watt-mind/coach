@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import unlinkDuplicateHandler from '../../../../../server/api/workouts/[id]/unlink-duplicate.post'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
+import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
 
 // Hoisted so the globals exist when the handler modules are evaluated.
@@ -12,12 +14,15 @@ const db = vi.hoisted(() => {
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   vi.stubGlobal('recalculateStressAfterDate', async () => {})
-  return { workouts: [] as any[] }
+  return { workouts: [] as any[], plans: {} as Record<string, any> }
 })
 
 vi.mock('@trigger.dev/sdk/v3', () => ({ logger: { log: vi.fn(), warn: vi.fn() } }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1' } }))
+}))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
@@ -28,16 +33,32 @@ vi.mock('../../../../../server/utils/db', () => {
       return row[key] === value
     })
   const client: any = {
+    $queryRaw: async () => [],
+    plannedWorkout: {
+      update: async ({ where, data }: any) => {
+        db.plans[where.id] = data.completionStatus
+      },
+      updateMany: async ({ where, data }: any) => {
+        db.plans[where.id] = data.completionStatus
+      }
+    },
     workout: {
-      findFirst: async ({ where }: any) => db.workouts.find((w) => matches(w, where)) ?? null,
+      count: async ({ where }: any) => db.workouts.filter((w) => matches(w, where)).length,
+      findFirst: async ({ where }: any) => {
+        const row = db.workouts.find((w) => matches(w, where))
+        return row ? { ...row } : null
+      },
       findMany: async ({ where }: any) =>
         db.workouts.filter((w) => matches(w, where)).map((w) => ({ ...w })),
       update: async ({ where, data }: any) => {
         const { separatedFromIds, ...rest } = data
         const row = db.workouts.find((w) => w.id === where.id)!
         Object.assign(row, rest, separatedFromIds && { separatedFromIds: separatedFromIds.set })
-      }
-    }
+      },
+      updateMany: async ({ where, data }: any) =>
+        db.workouts.filter((w) => matches(w, where)).forEach((w) => Object.assign(w, data))
+    },
+    personalBest: { updateMany: async () => ({ count: 0 }) }
   }
   client.$transaction = async (fn: any) => fn(client)
   return { prisma: client }
@@ -69,7 +90,11 @@ const groups = (workouts = db.workouts) =>
 const row = (id: string) => db.workouts.find((w) => w.id === id)
 
 describe('POST /api/workouts/[id]/unlink-duplicate', () => {
+  const reconcile = vi.spyOn(pbDetectionService, 'reconcileWorkout')
+  const detect = vi.spyOn(pbDetectionService, 'detectPBs')
   beforeEach(() => {
+    reconcile.mockReset().mockResolvedValue()
+    detect.mockReset().mockResolvedValue([])
     db.workouts = [
       copy('garmin', 'garmin'),
       copy('strava', 'strava', 'garmin'),
@@ -119,5 +144,50 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
     await merge('garmin', 'manual')
 
     expect(row('strava').separatedFromIds.sort()).toEqual(['garmin', 'whoop'])
+  })
+
+  it('works the records of both activities out again once they are apart', async () => {
+    reconcile.mockImplementation(async () => expect(row('strava').isDuplicate).toBe(false))
+    await separate('strava')
+
+    expect(reconcile).toHaveBeenCalledExactlyOnceWith('user-1', 'garmin')
+    expect(detect).toHaveBeenCalledExactlyOnceWith('strava')
+    expect(reconcile.mock.invocationCallOrder[0]!).toBeLessThan(detect.mock.invocationCallOrder[0]!)
+  })
+})
+
+describe('the plans of merged activities', () => {
+  beforeEach(() => {
+    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue()
+    vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    db.plans = {}
+    db.workouts = [
+      { ...copy('garmin', 'garmin'), plannedWorkoutId: 'plan-visible' },
+      { ...copy('strava', 'strava', 'garmin'), plannedWorkoutId: 'plan-hidden' },
+      copy('manual', 'manual')
+    ]
+  })
+
+  it('completes the own plan of a separated copy', async () => {
+    await separate('strava')
+
+    expect(db.plans).toEqual({ 'plan-hidden': 'COMPLETED' })
+  })
+
+  it.each([
+    ['promoted', () => (promoteHandler as any)({ context: { params: { id: 'strava' } } })],
+    ['merged as the primary', () => merge('strava', 'garmin')]
+  ])('completes the own plan of a copy that is %s', async (_name, run) => {
+    await run()
+
+    expect(row('strava').isDuplicate).toBe(false)
+    expect(db.plans).toEqual({ 'plan-hidden': 'COMPLETED', 'plan-visible': 'PENDING' })
+  })
+
+  it('takes the plan of the visible activity when a hidden copy is merged', async () => {
+    await merge('manual', 'strava')
+
+    expect(row('manual').plannedWorkoutId).toBe('plan-visible')
+    expect(db.plans['plan-visible']).toBe('COMPLETED')
   })
 })

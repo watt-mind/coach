@@ -17,7 +17,7 @@
               color="neutral"
               variant="outline"
               size="sm"
-              class="max-md:size-11 max-md:justify-center font-semibold text-xs"
+              class="max-md:size-11 max-md:justify-center"
               :aria-label="t('feed_filters')"
               @click="
                 () => {
@@ -33,7 +33,7 @@
               color="primary"
               variant="solid"
               size="sm"
-              class="max-sm:hidden font-semibold text-xs"
+              class="max-sm:hidden"
               :aria-label="t('header_chat')"
             >
               <span class="hidden sm:inline">{{ t('header_chat') }}</span>
@@ -158,7 +158,7 @@
               color="neutral"
               variant="outline"
               icon="i-ph-arrows-clockwise-bold"
-              class="font-semibold text-xs px-8 py-3"
+              class="px-8 py-3"
               @click="
                 () => {
                   void loadMore()

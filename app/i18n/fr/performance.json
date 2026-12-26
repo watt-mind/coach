@@ -22,7 +22,7 @@
   "meta_description": "Analyse détaillée de votre performance athlétique, incluant l'évolution de la FTP, la charge d'entraînement, la qualité de la nutrition et l'exécution des séances.",
   "nav_customize": "Personnaliser",
   "nav_generate_insights": "Générer des analyses",
-  "no_insights_available": "Aucune analyse disponible. Cliquez sur \"Générer des analyses\" pour les créer.",
+  "no_insights_available": "Il n’y a pas encore d’analyse.",
   "nutrition_adherence_full": "Respect de l'objectif",
   "nutrition_adherence_title": "Respect",
   "nutrition_header": "Qualité nutritionnelle",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "Aucune donnée de fréquence cardiaque sur cette période. Passez à la puissance ou synchronisez des séances avec un cardiofréquencemètre.",
   "bests_meta_title": "Records personnels | Coach Watts",
   "bests_meta_description": "Consultez vos records et performances maximales détectés par Coach Watts.",
-  "bests_page_title": "Records personnels de tous les temps",
+  "bests_page_title": "Records personnels",
   "bests_back": "Retour aux performances",
-  "bests_trophy_case": "Vitrine des trophées",
   "bests_load_failed": "Impossible de charger les records personnels.",
   "bests_retry": "Réessayer",
   "power_curve_explain_aria": "Expliquer la courbe de puissance",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "Risque élevé",
   "highlights_low_load": "Charge faible",
   "highlights_caution": "Prudence",
-  "bests_summary_full_case": "Toute la vitrine",
+  "bests_summary_full_case": "Tous",
   "bests_summary_running": "Course à pied",
   "bests_summary_cycling": "Cyclisme",
   "bests_summary_swimming": "Natation",
@@ -230,5 +229,6 @@
   "scope_tags": "Étiquettes",
   "generation_failed": "Échec de la génération",
   "zones_empty": "Aucune donnée d’entraînement pour cette période.",
-  "highlights_too_little_data": "Pas assez de données"
+  "highlights_too_little_data": "Pas assez de données",
+  "insights_unavailable_selection": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours, tous sports confondus et sans filtre d'étiquette."
 }

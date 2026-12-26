@@ -189,7 +189,8 @@ export default defineEventHandler(async (event) => {
     }
 
     const processedStream = { ...stream }
-    const step = stream.time.length / TARGET_POINTS
+    // The last point is the last sample, so the finish is never cut off
+    const step = (stream.time.length - 1) / Math.max(1, TARGET_POINTS - 1)
 
     keysToSample.forEach((key) => {
       // Only sample if key was requested
@@ -199,7 +200,7 @@ export default defineEventHandler(async (event) => {
       if (data && Array.isArray(data)) {
         const sampled: any[] = []
         for (let i = 0; i < TARGET_POINTS; i++) {
-          const index = Math.floor(i * step)
+          const index = Math.round(i * step)
           if (index < data.length) {
             sampled.push(data[index])
           }

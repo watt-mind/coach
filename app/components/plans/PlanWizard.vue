@@ -1088,7 +1088,11 @@
       :description="t('wizard_create_goal_description')"
     >
       <template #body>
-        <EventGoalWizard @created="onGoalCreated" @close="showCreateGoal = false" />
+        <EventGoalWizard
+          :live-values="liveGoalValues"
+          @created="onGoalCreated"
+          @close="showCreateGoal = false"
+        />
       </template>
     </UModal>
 
@@ -1216,7 +1220,7 @@
   const emit = defineEmits(['close', 'plan-created'])
   const toast = useToast()
   const upgradeModal = useUpgradeModal()
-  const { getUserLocalDate, timezone, calculateAge } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
   const userStore = useUserStore()
 
   // State
@@ -1235,6 +1239,7 @@
   const loadingGoals = ref(false)
   const showCreateGoal = ref(false)
   const goals = ref<any[]>([])
+  const liveGoalValues = ref<{ weight?: number | null; ftp?: number | null } | null>(null)
   const selectedGoal = ref<any>(null)
 
   function handleQuotaError(
@@ -1281,10 +1286,8 @@
   const startingPhase = ref('BASE')
 
   // Determine age-based recommendation
-  const userAge = computed(() => {
-    if (!userStore.profile?.dob) return 0
-    return calculateAge(userStore.profile.dob)
-  })
+  // The dashboard profile carries the age, not the birth date. 0 means unknown.
+  const userAge = computed(() => userStore.profile?.age || 0)
 
   watch(
     userAge,
@@ -1405,6 +1408,7 @@
     try {
       const data: any = await $fetch<any, string & {}>('/api/goals')
       goals.value = data.goals || []
+      liveGoalValues.value = data.liveValues
     } catch (error) {
       console.error('Error fetching goals', error)
     } finally {
@@ -1555,11 +1559,10 @@
     if (volumeHours.value > 10) {
       aiRecommendation.value = t.value('wizard_rec_high_volume')
       strategy.value = 'POLARIZED'
-    } else if (isEventBased.value && selectedGoal.value?.eventDate) {
-      // Check time to event
-      const weeks =
-        (new Date(selectedGoal.value.eventDate).getTime() - getUserLocalDate().getTime()) /
-        (1000 * 60 * 60 * 24 * 7)
+    } else if (isEventBased.value && endDate.value) {
+      // Check time to event. A goal linked to an event has no date of its own, `endDate` has it.
+      const from = startDate.value ? new Date(startDate.value) : getUserLocalDate()
+      const weeks = (new Date(endDate.value).getTime() - from.getTime()) / (1000 * 60 * 60 * 24 * 7)
       if (weeks < 8) {
         aiRecommendation.value = t.value('wizard_rec_block')
         strategy.value = 'BLOCK'
@@ -1590,7 +1593,8 @@
       // Adjust to end of that day
       finalEndDate = d.toISOString().split('T')[0] + 'T23:59:59'
     } else if (finalEndDate) {
-      finalEndDate = finalEndDate.split('T')[0] + 'T23:59:59'
+      // Event days are stored as UTC days, so the browser's time zone must not shift them.
+      finalEndDate = finalEndDate.split('T')[0] + 'T00:00:00.000Z'
     }
 
     // Map volume hours to bucket for backend (temporary until backend supports direct hours)
@@ -1605,6 +1609,7 @@
           goalId: selectedGoal.value.id,
           startDate: startDate.value,
           endDate: finalEndDate ? new Date(finalEndDate).toISOString() : undefined,
+          durationWeeks: isEventBased.value ? undefined : durationWeeks.value,
           volumePreference: volumeBucket,
           volumeHours: volumeHours.value,
           strategy: strategy.value,

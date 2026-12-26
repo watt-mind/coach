@@ -39,4 +39,18 @@ describe('GET /api/nutrition/active-feed', () => {
 
     expect(result.recentItems[0].loggedAt.toISOString()).toBe(instant)
   })
+
+  it("reads Yazio's time without an offset as the athlete's local time", async () => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      {
+        id: 'n1',
+        date: new Date('2026-07-21T00:00:00Z'),
+        lunch: [{ name: 'Rice', logged_at: '2026-07-21 12:00:00' }]
+      }
+    ] as any)
+
+    const result: any = await (handler as any)({})
+
+    expect(result.recentItems[0].loggedAt.toISOString()).toBe('2026-07-21T10:00:00.000Z')
+  })
 })

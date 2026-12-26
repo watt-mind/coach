@@ -13,6 +13,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       update: vi.fn(),
       upsert: vi.fn(),
       updateMany: vi.fn(),
+      updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
     personalBest: { findMany: vi.fn(async () => []) },
@@ -108,6 +109,37 @@ describe('workoutRepository', () => {
       expect(prisma.workout.update).toHaveBeenCalledWith({
         where: { id: workoutId },
         data: { aiAnalysisStatus: 'COMPLETED' }
+      })
+    })
+  })
+
+  describe('markAnalysisOutdated', () => {
+    it('takes the scores away from an earlier analysis whose latest attempt failed', async () => {
+      vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValueOnce([])
+      vi.mocked(prisma.workout.updateMany).mockResolvedValueOnce({ count: 1 } as any)
+
+      expect(await workoutRepository.markAnalysisOutdated(workoutId)).toBe(false)
+
+      const { data } = vi.mocked(prisma.workout.updateMany).mock.calls[0]![0]
+      expect(data).toMatchObject({ overallScore: null, technicalScore: null })
+      expect(data).not.toHaveProperty('aiAnalysisStatus')
+    })
+  })
+
+  describe('upsert', () => {
+    it('leaves the values the athlete corrected out of the update', async () => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+        ...mockWorkout,
+        isDuplicate: true,
+        manuallyEditedFields: ['title', 'tss', 'trainingLoad']
+      } as any)
+      vi.mocked(prisma.workout.upsert).mockResolvedValue(mockWorkout as any)
+      const update = { title: 'Provider', description: 'New', tss: null, trainingLoad: null }
+
+      await workoutRepository.upsert(userId, 'strava', '1', {} as any, update)
+
+      expect(vi.mocked(prisma.workout.upsert).mock.calls[0]![0].update).toEqual({
+        description: 'New'
       })
     })
   })

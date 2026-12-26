@@ -91,7 +91,6 @@
             :label="t('share_modal_claim_button')"
             color="primary"
             variant="solid"
-            class="font-semibold rounded-xl"
             :disabled="!hasShareIntent || claimingReward"
             :loading="claimingReward"
             @click="
@@ -309,7 +308,7 @@
 
   watch(
     () => open.value,
-    async (isOpen) => {
+    async (isOpen, wasOpen) => {
       if (isOpen) {
         hasShareIntent.value = false
         shareCompleted.value = false
@@ -320,12 +319,13 @@
         }
         trackShareModalOpen()
         trackModalOpen('share_coach_watts')
-      } else {
+      } else if (wasOpen) {
         if (!shareCompleted.value) {
           trackModalDismiss('share_coach_watts')
         }
         hasShareIntent.value = false
       }
-    }
+    },
+    { immediate: true }
   )
 </script>

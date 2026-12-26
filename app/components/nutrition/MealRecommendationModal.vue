@@ -30,29 +30,37 @@
 
         <!-- Options State -->
         <div v-else-if="recommendations && recommendations.length" class="space-y-4">
-          <div class="rounded-xl border border-default bg-muted p-3">
+          <div class="rounded-lg bg-muted p-3">
             <p class="text-xs font-medium text-muted">
               {{ t('daily_impact') }}
             </p>
             <div class="mt-2 grid grid-cols-3 gap-2 text-xs">
               <div>
                 <p class="text-xs text-muted">{{ t('col_target') }}</p>
-                <p class="font-semibold">{{ dayTargetCarbs }}g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(dayTargetCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
               <div>
                 <p class="text-xs text-muted">{{ t('planned_now') }}</p>
-                <p class="font-semibold">{{ dayPlannedCarbs }}g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(dayPlannedCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
               <div>
                 <p class="text-xs text-muted">
                   {{ t('horizon_legend_projected') }}
                 </p>
-                <p class="font-semibold text-primary">{{ projectedDayCarbs }}g</p>
+                <p class="font-semibold">
+                  {{ formatNumber(projectedDayCarbs, 1, { trimZeros: true }) }} g
+                </p>
               </div>
             </div>
             <p class="mt-1 text-2xs text-muted">
               {{ t('remaining_after') }}
-              <span class="font-semibold">{{ projectedRemainingCarbs }}g</span>
+              <span class="font-semibold"
+                >{{ formatNumber(projectedRemainingCarbs, 1, { trimZeros: true }) }} g</span
+              >
               <span v-if="isMergedAssignment" class="ml-1">{{
                 t('split_across', { count: assignmentCount })
               }}</span>
@@ -62,7 +70,7 @@
             <p class="text-xs text-muted font-medium">
               {{
                 t('scaled_options', {
-                  window: windowType?.replace('_', ' ') || t('current_window'),
+                  window: windowName || t('current_window'),
                   grams: targetCarbs
                 })
               }}
@@ -175,6 +183,7 @@
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('nutrition')
+  const { showQuotaPaywall } = useQuotaPaywall()
 
   const recommendationCache = new Map<
     string,
@@ -213,6 +222,10 @@
   const source = ref<'catalog' | 'llm'>('catalog')
   const selectedOption = ref<any>(null)
   const currentRunId = ref<string | null>(null)
+  // Every request takes a new number. An answer that arrives for an older one is dropped.
+  let requestGeneration = 0
+  /** The cache key of the request in progress, fixed when it was made. */
+  let requestCacheKey = ''
   const loadingStageIndex = ref(0)
   let loadingStageTimer: NodeJS.Timeout | null = null
   let loadingStageOrder: number[] = []
@@ -295,12 +308,22 @@
     Array.isArray(props.windowAssignments) ? props.windowAssignments.length : 0
   )
   const isMergedAssignment = computed(() => assignmentCount.value > 1)
+  const { windowName: nameOfWindow } = useFuelingWindowName()
+  /** `windowType` is a type such as `PRE_WORKOUT`, or the key of a meal such as `DAILY_BASE:lunch`. */
+  const windowName = computed(() => {
+    if (!props.windowType) return ''
+    return nameOfWindow({
+      type: props.windowType.split(/[:#]/)[0]!,
+      windowKey: props.windowType,
+      slotName: props.slotName
+    })
+  })
   const recommendationSubtitle = computed(() => {
     if (isMergedAssignment.value) {
       return t.value('merged_subtitle', { grams: props.targetCarbs })
     }
     return t.value('window_carbs_subtitle', {
-      window: props.windowType?.replace('_', ' ') || t.value('strategic_meal'),
+      window: windowName.value || t.value('strategic_meal'),
       grams: props.targetCarbs
     })
   })
@@ -355,18 +378,12 @@
   }
 
   function runIdsMatch(expectedId: string | null, actualId: string) {
-    const match =
-      !expectedId ||
+    if (!expectedId) return false
+    return (
       actualId === expectedId ||
       actualId.startsWith(`${expectedId}.`) ||
       expectedId.startsWith(`${actualId}.`)
-    console.log('[MealRecommendationModal] runIdsMatch', { expectedId, actualId, match })
-    if (match) return true
-    if (!expectedId) return true
-    if (actualId === expectedId) return true
-    if (actualId.startsWith(`${expectedId}.`)) return true
-    if (expectedId.startsWith(`${actualId}.`)) return true
-    return false
+    )
   }
 
   function extractRecommendationsPayload(raw: any, depth = 0): any | null {
@@ -418,7 +435,13 @@
       runId: run.id,
       hasInlineOutput: !!run.output
     })
+    const generation = requestGeneration
     const output = run.output ?? (await fetchRunOutput(run.id))
+    if (generation !== requestGeneration) return
+    if ((output?.reason ?? output?.output?.reason) === 'QUOTA_EXCEEDED') {
+      await showQuotaExhausted()
+      return
+    }
     console.log('[MealRecommendationModal] applyRunOutput:rawOutput', output)
     const normalizedOutput = extractRecommendationsPayload(output)
     console.log('[MealRecommendationModal] applyRunOutput:resolvedOutput', {
@@ -432,7 +455,7 @@
     if (normalizedOutput?.recommendations) {
       recommendations.value = normalizedOutput.recommendations
       source.value = normalizedOutput.source || 'catalog'
-      recommendationCache.set(cacheKey.value, {
+      recommendationCache.set(requestCacheKey, {
         recommendations: recommendations.value,
         source: source.value
       })
@@ -456,6 +479,20 @@
       loading: loading.value,
       loadingLlm: loadingLlm.value
     })
+  }
+
+  async function showQuotaExhausted() {
+    abandonRequest()
+    // The paywall would open behind this window
+    isOpen.value = false
+    await showQuotaPaywall({ operation: 'meal_recommendation', reason: 'quota_exceeded' })
+  }
+
+  function abandonRequest() {
+    requestGeneration += 1
+    currentRunId.value = null
+    loading.value = false
+    loadingLlm.value = false
   }
 
   // Handle completion of the recommendation task
@@ -498,16 +535,24 @@
     })
   })
 
-  watch(isOpen, (val) => {
-    console.log('[MealRecommendationModal] isOpen changed', { isOpen: val })
-    if (val) {
+  // The window the dialog shows can also change while it stays open
+  watch(
+    () => [isOpen.value, props.date, props.windowKey || props.windowType, props.slotName].join('|'),
+    () => {
+      console.log('[MealRecommendationModal] context changed', { isOpen: isOpen.value })
+      abandonRequest()
+      recommendations.value = []
+      selectedOption.value = null
+      if (!isOpen.value) {
+        loadingStageIndex.value = 0
+        stopLoadingStageRotation()
+        return
+      }
+
       const cached = recommendationCache.get(cacheKey.value)
       if (cached?.recommendations?.length) {
         recommendations.value = cached.recommendations
         source.value = cached.source
-        selectedOption.value = null
-        loading.value = false
-        loadingLlm.value = false
         console.log('[MealRecommendationModal] loaded cached recommendations', {
           key: cacheKey.value,
           count: cached.recommendations.length,
@@ -515,16 +560,9 @@
         })
         return
       }
-      triggerRecommendations()
-    } else {
-      recommendations.value = []
-      selectedOption.value = null
-      currentRunId.value = null
-      loadingStageIndex.value = 0
-      stopLoadingStageRotation()
-      console.log('[MealRecommendationModal] state reset on close')
+      void triggerRecommendations()
     }
-  })
+  )
 
   async function triggerRecommendations(forceLlm = false) {
     console.log('[MealRecommendationModal] triggerRecommendations:start', {
@@ -536,8 +574,13 @@
       targetProtein: props.targetProtein,
       targetKcal: props.targetKcal
     })
+    const generation = ++requestGeneration
+    const key = cacheKey.value
+    requestCacheKey = key
+    currentRunId.value = null
     if (forceLlm) loadingLlm.value = true
     else loading.value = true
+    startDeadline()
 
     try {
       const res = await ($fetch as any)('/api/nutrition/recommendations/meal', {
@@ -554,6 +597,7 @@
         }
       })
       console.log('[MealRecommendationModal] triggerRecommendations:response', res)
+      if (generation !== requestGeneration) return
 
       // A recent suggestion for the same window and targets is reused server-side, so read the
       // stored result rather than replaying a trigger run that has already finished.
@@ -561,12 +605,13 @@
         const stored = await ($fetch as any)(
           `/api/nutrition/recommendations/${res.recommendationId}`
         )
+        if (generation !== requestGeneration) return
         const payload = extractRecommendationsPayload(stored?.recommendation?.resultJson)
 
         if (payload?.recommendations?.length) {
           recommendations.value = payload.recommendations
           source.value = payload.source || 'catalog'
-          recommendationCache.set(cacheKey.value, {
+          recommendationCache.set(key, {
             recommendations: recommendations.value,
             source: source.value
           })
@@ -601,7 +646,12 @@
         loadingLlm.value = false
         console.warn('[MealRecommendationModal] triggerRecommendations:noRunId')
       }
-    } catch (e) {
+    } catch (e: any) {
+      if (generation !== requestGeneration) return
+      if ((e?.statusCode ?? e?.status) === 429) {
+        await showQuotaExhausted()
+        return
+      }
       loading.value = false
       loadingLlm.value = false
       console.error('[MealRecommendationModal] triggerRecommendations:error', e)
@@ -617,8 +667,8 @@
   const POLL_MAX_TOTAL_MS = 90000
   const TERMINAL_RUN_STATUSES = ['FAILED', 'CANCELED', 'TIMED_OUT']
   let pollTimer: ReturnType<typeof setTimeout> | null = null
+  let deadlineTimer: ReturnType<typeof setTimeout> | null = null
   let pollAttempt = 0
-  let pollStartedAt = 0
 
   function stopPolling() {
     if (pollTimer) {
@@ -626,6 +676,32 @@
       pollTimer = null
     }
     pollAttempt = 0
+  }
+
+  function stopDeadline() {
+    if (deadlineTimer) {
+      clearTimeout(deadlineTimer)
+      deadlineTimer = null
+    }
+  }
+
+  // Ends the wait also when the request or a status read never answers
+  function startDeadline() {
+    stopDeadline()
+    deadlineTimer = setTimeout(() => {
+      console.warn('[MealRecommendationModal] polling timed out', { runId: currentRunId.value })
+      requestGeneration += 1
+      currentRunId.value = null
+      finishWithError(t.value('still_working'), t.value('still_working_desc'))
+    }, POLL_MAX_TOTAL_MS)
+  }
+
+  function schedulePoll() {
+    const delay = POLL_INTERVALS_MS[Math.min(pollAttempt, POLL_INTERVALS_MS.length - 1)]
+    pollAttempt += 1
+    pollTimer = setTimeout(() => {
+      void pollRunStatus()
+    }, delay)
   }
 
   function finishWithError(title: string, description: string) {
@@ -645,30 +721,21 @@
   async function pollRunStatus() {
     pollTimer = null
 
-    if (!isWaitingForRun.value || !currentRunId.value) {
+    const runId = currentRunId.value
+    if (!isWaitingForRun.value || !runId) {
       stopPolling()
       return
     }
 
-    if (Date.now() - pollStartedAt >= POLL_MAX_TOTAL_MS) {
-      console.warn('[MealRecommendationModal] polling timed out', {
-        runId: currentRunId.value
-      })
-      finishWithError(t.value('still_working'), t.value('still_working_desc'))
-      return
-    }
-
     try {
-      console.log('[MealRecommendationModal] polling run status', {
-        runId: currentRunId.value,
-        attempt: pollAttempt
-      })
-      const run = await ($fetch as any)(`/api/runs/${currentRunId.value}`)
+      console.log('[MealRecommendationModal] polling run status', { runId, attempt: pollAttempt })
+      const run = await ($fetch as any)(`/api/runs/${runId}`)
       console.log('[MealRecommendationModal] polling run status response', {
-        runId: currentRunId.value,
+        runId,
         status: run.status,
         hasOutput: !!run.output
       })
+      if (runId !== currentRunId.value) return
 
       if (run.status === 'COMPLETED') {
         stopPolling()
@@ -683,6 +750,7 @@
     } catch (e) {
       console.warn('[MealRecommendationModal] polling error', e)
       // Transient network/fetch error — keep polling rather than giving up.
+      if (runId !== currentRunId.value) return
     }
 
     if (!isWaitingForRun.value) {
@@ -690,29 +758,17 @@
       return
     }
 
-    const delay = POLL_INTERVALS_MS[Math.min(pollAttempt, POLL_INTERVALS_MS.length - 1)]
-    pollAttempt += 1
-    pollTimer = setTimeout(() => {
-      void pollRunStatus()
-    }, delay)
+    schedulePoll()
   }
 
   const isWaitingForRun = computed(() => loading.value || loadingLlm.value)
 
-  watch(isWaitingForRun, (val) => {
-    console.log('[MealRecommendationModal] isWaitingForRun changed', {
-      isWaitingForRun: val,
-      currentRunId: currentRunId.value
-    })
-    if (val) {
-      pollAttempt = 0
-      pollStartedAt = Date.now()
-      pollTimer = setTimeout(() => {
-        void pollRunStatus()
-      }, POLL_INTERVALS_MS[0])
-    } else {
-      stopPolling()
-    }
+  // The run ID arrives after the waiting state starts, so both are watched
+  watch([isWaitingForRun, currentRunId], ([waiting, runId]) => {
+    console.log('[MealRecommendationModal] waiting state changed', { waiting, runId })
+    stopPolling()
+    if (!waiting) stopDeadline()
+    else if (runId) schedulePoll()
   })
 
   watch(loading, (val) => {
@@ -725,8 +781,10 @@
   })
 
   onUnmounted(() => {
+    requestGeneration += 1
     stopLoadingStageRotation()
     stopPolling()
+    stopDeadline()
   })
 
   async function getLlmRecommendations() {

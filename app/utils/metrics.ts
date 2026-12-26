@@ -1,3 +1,4 @@
+import { formatNumber } from './number-format'
 import { MPS_TO_KPH } from '#shared/units'
 
 export const KG_TO_LBS = 2.20462262185
@@ -52,10 +53,8 @@ export const metricDefinitions: Record<string, MetricDefinition> = {
  * Convert CM to feet and inches
  */
 export function cmToFtIn(cm: number): { ft: number; in: number } {
-  const totalInches = cm / 2.54
-  const ft = Math.floor(totalInches / 12)
-  const inches = Math.round(totalInches % 12)
-  return { ft, in: inches }
+  const totalInches = Math.round(cm / 2.54)
+  return { ft: Math.floor(totalInches / 12), in: totalInches % 12 }
 }
 
 /**
@@ -64,6 +63,14 @@ export function cmToFtIn(cm: number): { ft: number; in: number } {
 export function ftInToCm(ft: number, inches: number): number {
   const totalInches = ft * 12 + inches
   return Math.round(totalInches * 2.54)
+}
+
+/** A duration per kilometre, such as a pace difference, per the athlete's distance unit. */
+export function convertPaceSeconds(
+  secondsPerKm: number,
+  distanceUnits: string | null | undefined
+): number {
+  return usesImperialDistance(distanceUnits) ? secondsPerKm * KM_TO_MILE_PACE_FACTOR : secondsPerKm
 }
 
 /**
@@ -95,10 +102,10 @@ export function formatDistance(meters: number | null | undefined, units: string)
   if (meters === null || meters === undefined) return 'N/A'
   if (units === 'Miles') {
     const miles = meters / 1609.344
-    return `${miles.toFixed(2)} mi`
+    return `${formatNumber(miles, 2)} mi`
   }
   const km = meters / 1000
-  return `${km.toFixed(2)} km`
+  return `${formatNumber(km, 2)} km`
 }
 
 /**
@@ -108,9 +115,9 @@ export function formatTemperature(celsius: number | null | undefined, units: str
   if (celsius === null || celsius === undefined) return 'N/A'
   if (units === 'Fahrenheit') {
     const fahrenheit = (celsius * 9) / 5 + 32
-    return `${fahrenheit.toFixed(1)}°F`
+    return `${formatNumber(fahrenheit, 1)}°F`
   }
-  return `${celsius.toFixed(1)}°C`
+  return `${formatNumber(celsius, 1)}°C`
 }
 
 export function usesImperialDistance(units: string | null | undefined): boolean {
@@ -146,7 +153,7 @@ export function formatElevation(
   units: string | null | undefined
 ): string {
   if (meters === null || meters === undefined) return 'N/A'
-  return `${Math.round(convertElevation(meters, units))} ${getElevationUnitLabel(units)}`
+  return `${formatNumber(convertElevation(meters, units))} ${getElevationUnitLabel(units)}`
 }
 
 export function isRideWorkoutType(type: string | null | undefined): boolean {
@@ -178,7 +185,7 @@ export function formatVelocity(
   }
 
   const converted = convertVelocity(metersPerSecond, units)
-  return `${converted.toFixed(decimals)} ${getVelocityUnitLabel(units)}`
+  return `${formatNumber(converted, decimals)} ${getVelocityUnitLabel(units)}`
 }
 
 /**

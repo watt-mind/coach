@@ -212,7 +212,7 @@
             },
             beforeBody: (items: any[]) => {
               const week = props.weeks[items[0]?.dataIndex]
-              return week ? [`"${week.weekFocus}"`, ''] : []
+              return week?.weekFocus ? [`"${week.weekFocus}"`, ''] : []
             },
             label: (item: any) => {
               const label = item.dataset.label

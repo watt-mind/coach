@@ -2,8 +2,15 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { defineEventHandler, createError, getQuery } from 'h3'
-import { eachDayOfInterval, format, isSameDay } from 'date-fns'
-import { getUserTimezone, getStartOfYearUTC, getUserLocalDate } from '../../utils/date'
+import {
+  getUserTimezone,
+  getUserLocalDate,
+  getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC,
+  getTimestampDateKey,
+  formatDateUTC,
+  parseWorkoutInstant
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 
 defineRouteMeta({
@@ -86,81 +93,101 @@ export default defineEventHandler(async (event) => {
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 
-  const user = await prisma.user.findUnique({
-    where: { email: session.user.email }
-  })
+  const sessionUser = session.user as { id?: string; email?: string; timezone?: string | null }
+  let userId = sessionUser.id
+  let timezone = sessionUser.timezone ?? undefined
 
-  if (!user) {
-    throw createError({
-      statusCode: 404,
-      message: 'User not found'
+  if (!userId) {
+    const user = await prisma.user.findUnique({
+      where: { email: session.user.email },
+      select: { id: true, timezone: true }
     })
+
+    if (!user) {
+      throw createError({
+        statusCode: 404,
+        message: 'User not found'
+      })
+    }
+
+    userId = user.id
+    timezone = user.timezone ?? undefined
   }
 
-  const timezone = await getUserTimezone(user.id)
+  timezone = timezone || (await getUserTimezone(userId))
   const endDate = getUserLocalDate(timezone)
-  let startDate = getUserLocalDate(timezone)
+  const firstDay = getUserLocalDate(timezone)
 
   if (query.days === 'YTD') {
-    startDate = getStartOfYearUTC(timezone)
+    firstDay.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 30
-    startDate.setUTCDate(startDate.getUTCDate() - daysRequested)
+    // Today is one of the requested days
+    firstDay.setUTCDate(firstDay.getUTCDate() - (daysRequested - 1))
   }
 
-  const workouts = await workoutRepository.getForUser(user.id, {
-    startDate,
+  const workouts = await workoutRepository.getForUser(userId, {
+    startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(firstDay)),
+    endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
     tags,
     where: sport ? { type: sport } : undefined,
-    orderBy: { date: 'asc' }
+    orderBy: { date: 'asc' },
+    select: {
+      id: true,
+      date: true,
+      overallScore: true,
+      technicalScore: true,
+      effortScore: true,
+      pacingScore: true,
+      executionScore: true
+    }
   })
 
   // Fill in missing days for smoother trends
   const filledWorkouts = []
-  const allDays = eachDayOfInterval({ start: startDate, end: endDate })
+  // The athlete's calendar days, as keys
+  const allDays: string[] = []
+  for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
+    allDays.push(formatDateUTC(day))
+  }
+  const workoutsByDay = new Map<string, typeof workouts>()
+  for (const workout of workouts) {
+    const key = getTimestampDateKey(workout.date, timezone)
+    workoutsByDay.set(key, [...(workoutsByDay.get(key) || []), workout])
+  }
 
-  // Initialize with the first available non-zero value to avoid starting at 0
-  // If no data exists in the period, it defaults to 0
-  let lastOverall = workouts.find((w) => w.overallScore)?.overallScore || 0
-  let lastTechnical = workouts.find((w) => w.technicalScore)?.technicalScore || 0
-  let lastEffort = workouts.find((w) => w.effortScore)?.effortScore || 0
-  let lastPacing = workouts.find((w) => w.pacingScore)?.pacingScore || 0
-  let lastExecution = workouts.find((w) => w.executionScore)?.executionScore || 0
+  const noScores = {
+    overallScore: null,
+    technicalScore: null,
+    effortScore: null,
+    pacingScore: null,
+    executionScore: null
+  }
 
   for (const day of allDays) {
-    const workoutOnDay = workouts.find((w) => isSameDay(new Date(w.date), day))
+    const workoutsOnDay = workoutsByDay.get(day) || []
 
-    if (workoutOnDay) {
-      // If the workout has a score, update the running "last" value
-      // If it doesn't (null/0), keep the previous value (carry forward)
-      lastOverall = workoutOnDay.overallScore || lastOverall
-      lastTechnical = workoutOnDay.technicalScore || lastTechnical
-      lastEffort = workoutOnDay.effortScore || lastEffort
-      lastPacing = workoutOnDay.pacingScore || lastPacing
-      lastExecution = workoutOnDay.executionScore || lastExecution
-
-      // Push a new object with the potentially backfilled scores
-      // limiting to the fields we need to avoid circular refs or massive payloads (Fixes COACH-WATTS-6)
+    for (const workout of workoutsOnDay) {
+      // A missing score stays missing: it was not analyzed, or was cleared to be redone.
+      // Only these fields, to avoid circular refs or massive payloads (Fixes COACH-WATTS-6)
       filledWorkouts.push({
-        id: workoutOnDay.id,
-        date: workoutOnDay.date,
-        overallScore: lastOverall,
-        technicalScore: lastTechnical,
-        effortScore: lastEffort,
-        pacingScore: lastPacing,
-        executionScore: lastExecution,
+        id: workout.id,
+        date: workout.date,
+        overallScore: workout.overallScore,
+        technicalScore: workout.technicalScore,
+        effortScore: workout.effortScore,
+        pacingScore: workout.pacingScore,
+        executionScore: workout.executionScore,
         isGhost: false
       })
-    } else {
-      // Create a "ghost" workout entry for charting continuity
-      // We only include the scores for the trend line
+    }
+
+    if (workoutsOnDay.length === 0) {
+      // A day without a workout still has its place on the time axis
       filledWorkouts.push({
-        date: day,
-        overallScore: lastOverall,
-        technicalScore: lastTechnical,
-        effortScore: lastEffort,
-        pacingScore: lastPacing,
-        executionScore: lastExecution,
+        // Noon of that day, so the chart labels it with the same date
+        date: parseWorkoutInstant(day, timezone),
+        ...noScores,
         isGhost: true // Flag to identify synthesized data
       })
     }

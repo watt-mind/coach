@@ -15,7 +15,6 @@
               variant="solid"
               icon="i-ph-user-plus-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void openInviteModal('email')
@@ -31,7 +30,7 @@
 
     <template #body>
       <div class="space-y-6">
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ tr('athletes_title', 'My Athletes') }}
           </h1>
@@ -41,7 +40,7 @@
              of the page so a coach scanning for "anything wrong" cannot scroll past one. A failure
              must never be rendered as an empty list — missing a real connection request costs a
              client, and a roster that failed to load must not read as "you have no athletes". -->
-        <div v-if="listError || requestsError || invitesError" class="px-1 sm:px-0 space-y-3">
+        <div v-if="listError || requestsError || invitesError" class="space-y-3">
           <UAlert
             v-if="listError"
             color="error"
@@ -61,7 +60,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingList || loading"
                 :label="tr('athletes_list_error_retry', 'Retry')"
                 @click="
@@ -92,7 +90,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingRequests || loading"
                 :label="tr('athletes_requests_error_retry', 'Retry')"
                 @click="
@@ -123,7 +120,6 @@
                 variant="outline"
                 size="xs"
                 icon="i-ph-arrows-clockwise-bold"
-                class="font-semibold"
                 :loading="retryingInvites || loading"
                 :label="tr('athletes_invites_error_retry', 'Retry')"
                 @click="
@@ -145,7 +141,7 @@
           @refresh="fetchGroups"
         />
 
-        <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+        <UCard v-if="pendingRequests.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
           <div class="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 class="text-lg font-semibold text-highlighted">
@@ -343,7 +339,7 @@
           </p>
         </div>
 
-        <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-6' }">
+        <UCard v-if="pendingInvites.length > 0" :ui="{ ...mobileListCardUi, body: 'p-4 sm:p-5' }">
           <div class="mb-4">
             <h2 class="text-lg font-semibold text-highlighted">
               {{ tr('athletes_pending_invites_title', 'Pending Invitations') }}
@@ -767,6 +763,8 @@
         body: { code }
       })
       toast.add({ title: t.value('athletes_toast_connected'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       await fetchData()
       isConnectModalOpen.value = false
       connectCode.value = ''
@@ -859,6 +857,8 @@
         method: 'POST'
       })
       toast.add({ title: t.value('athletes_toast_approved'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       await fetchData()
     } catch (err: any) {
       toast.add({
@@ -879,6 +879,8 @@
         method: 'POST'
       })
       toast.add({ title: t.value('athletes_toast_declined'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       pendingRequests.value = pendingRequests.value.filter((request) => request.id !== requestId)
     } catch (err: any) {
       toast.add({

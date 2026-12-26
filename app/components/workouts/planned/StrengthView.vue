@@ -1,15 +1,6 @@
 <template>
-  <div
-    :class="[
-      'px-0 py-4 sm:p-6 transition-colors',
-      isBlueprint
-        ? 'bg-default border-x-0 border border-default rounded-none shadow-sm  sm:rounded-xl'
-        : 'bg-default border-x-0 border border-default shadow-sm rounded-none  sm:rounded-xl'
-    ]"
-  >
-    <div
-      class="mb-4 flex flex-col gap-3 px-1 sm:px-0 sm:flex-row sm:items-center sm:justify-between"
-    >
+  <div class="rounded-xl border border-default bg-default p-4 shadow-sm sm:p-6">
+    <div class="mb-4 flex items-center justify-between gap-2">
       <h2 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h2>
       <WorkoutStructureActions
         :editing="activeTab === 'edit'"
@@ -22,14 +13,12 @@
       />
     </div>
 
-    <dl class="mb-5 flex flex-wrap gap-x-8 gap-y-2 px-4 sm:px-0">
+    <dl v-if="activeTab !== 'edit'" class="mb-5 flex flex-wrap gap-x-8 gap-y-2">
       <div
         v-for="item in [
           { label: t('strength_blocks'), value: summary.blockCount },
           { label: t('strength_exercises'), value: summary.exerciseCount },
-          { label: t('strength_sets'), value: summary.totalSets },
-          { label: t('detail_col_duration'), value: formatDuration(displayDurationSec) },
-          { label: 'TSS', value: displayTss }
+          { label: t('strength_sets'), value: summary.totalSets }
         ]"
         :key="item.label"
       >
@@ -45,6 +34,7 @@
         :owner-scope="workout.ownerScope"
         :initial-duration-sec="workout.durationSec"
         :initial-tss="workout.tss"
+        :saving="saving"
         @save="$emit('save', $event)"
         @cancel="activeTab = 'view'"
       />
@@ -53,35 +43,29 @@
       <div
         v-for="(block, blockIndex) in blocks"
         :key="block.id"
-        class="overflow-hidden rounded-none border-x-0 border border-default bg-default sm:rounded-xl"
+        class="border-t border-default pt-4"
       >
-        <div class="border-b border-default bg-muted px-4 py-3 sm:px-5 sm:py-4">
-          <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-            <div class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <UBadge color="primary" variant="soft" size="sm">
-                  {{ blockTypeLabel(block.type) }}
-                </UBadge>
-                <div class="text-xs text-muted">
-                  {{ t('strength_exercise_count', { count: block.steps.length }) }}
-                </div>
-              </div>
-              <div class="text-lg font-semibold text-highlighted">{{ block.title }}</div>
-              <div v-if="block.notes" class="max-w-3xl text-sm text-muted">{{ block.notes }}</div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="space-y-1">
+            <h3 class="text-base font-semibold text-highlighted">{{ block.title }}</h3>
+            <div class="text-sm text-muted">
+              {{ blockTypeLabel(block.type) }} ·
+              {{ t('strength_exercise_count', { count: block.steps.length }) }}
             </div>
-            <div v-if="block.durationSec" class="text-sm font-medium text-muted">
-              {{ formatDuration(block.durationSec) }}
-            </div>
+            <div v-if="block.notes" class="max-w-3xl text-sm text-muted">{{ block.notes }}</div>
+          </div>
+          <div v-if="block.durationSec" class="shrink-0 text-sm font-medium text-muted">
+            {{ formatDuration(block.durationSec) }}
           </div>
         </div>
 
-        <div class="space-y-3 p-3 sm:p-5">
+        <div class="mt-2 divide-y divide-default">
           <div
             v-for="(step, stepIndex) in block.steps"
             :key="step.id"
             data-mouse-shortcut
-            class="rounded-none bg-muted px-3 py-4 transition-colors sm:rounded-xl sm:p-4"
-            :class="allowEdit ? 'cursor-pointer hover:bg-elevated' : ''"
+            class="-mx-2 px-2 py-4 transition-colors"
+            :class="allowEdit ? 'cursor-pointer hover:bg-muted' : ''"
             @click="
               () => {
                 void openStepDetails(blockIndex, stepIndex)
@@ -128,13 +112,7 @@
                     </div>
                     <div class="mt-0.5 flex flex-wrap text-sm text-muted">
                       <span>{{ t('strength_set_count', { count: step.setRows.length }) }}</span>
-                      <span class="mx-2">•</span>
-                      <span>{{ prescriptionColumnLabel(step.prescriptionMode) }}</span>
-                      <span v-if="step.loadMode !== 'none'" class="mx-2">•</span>
-                      <span v-if="step.loadMode !== 'none'">{{
-                        loadModeLabel(step.loadMode)
-                      }}</span>
-                      <span v-if="step.defaultRest" class="mx-2">•</span>
+                      <span v-if="step.defaultRest" class="mx-2">·</span>
                       <span v-if="step.defaultRest">{{
                         t('strength_rest_value', { value: step.defaultRest })
                       }}</span>
@@ -165,14 +143,14 @@
               </div>
 
               <div class="overflow-x-auto xl:self-start">
-                <table class="min-w-full divide-y divide-default/70 text-sm xl:table-fixed">
+                <table class="min-w-full divide-y divide-default text-sm xl:table-fixed">
                   <colgroup>
                     <col style="width: 56px" />
                     <col v-if="step.loadMode !== 'none'" style="width: 110px" />
                     <col />
                     <col v-if="step.showRestColumn" style="width: 120px" />
                   </colgroup>
-                  <thead class="bg-muted">
+                  <thead>
                     <tr>
                       <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                         {{ t('strength_set') }}
@@ -194,15 +172,15 @@
                       </th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-default/70">
+                  <tbody class="divide-y divide-default">
                     <tr v-for="row in step.setRows" :key="row.id">
                       <td class="px-3 py-2 font-medium text-highlighted">{{ row.index }}</td>
                       <td v-if="step.loadMode !== 'none'" class="px-3 py-2">
-                        {{ row.loadValue || '--' }}
+                        {{ row.loadValue || '–' }}
                       </td>
                       <td class="px-3 py-2">{{ formatSetValue(step, row) }}</td>
                       <td v-if="step.showRestColumn" class="px-3 py-2">
-                        {{ row.restOverride || step.defaultRest || '--' }}
+                        {{ row.restOverride || step.defaultRest || '–' }}
                       </td>
                     </tr>
                   </tbody>
@@ -251,14 +229,14 @@
                 {{ t('strength_movement_pattern') }}
               </div>
               <div class="mt-2 text-sm text-highlighted">
-                {{ selectedStep.movementPattern || '--' }}
+                {{ selectedStep.movementPattern || '–' }}
               </div>
             </div>
             <div class="rounded-xl border border-default bg-muted p-4">
               <div class="text-xs font-medium text-muted">
                 {{ t('strength_intent') }}
               </div>
-              <div class="mt-2 text-sm text-highlighted">{{ selectedStep.intent || '--' }}</div>
+              <div class="mt-2 text-sm text-highlighted">{{ selectedStep.intent || '–' }}</div>
             </div>
           </div>
 
@@ -284,8 +262,8 @@
           </div>
 
           <div class="overflow-x-auto rounded-xl border border-default bg-default">
-            <table class="min-w-full divide-y divide-default/70 text-sm">
-              <thead class="bg-muted">
+            <table class="min-w-full divide-y divide-default text-sm">
+              <thead>
                 <tr>
                   <th class="px-3 py-2 text-left text-xs font-medium text-muted">
                     {{ t('strength_set') }}
@@ -307,15 +285,15 @@
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-default/70">
+              <tbody class="divide-y divide-default">
                 <tr v-for="row in selectedStep.setRows" :key="row.id">
                   <td class="px-3 py-2 font-medium text-highlighted">{{ row.index }}</td>
                   <td v-if="selectedStep.loadMode !== 'none'" class="px-3 py-2">
-                    {{ row.loadValue || '--' }}
+                    {{ row.loadValue || '–' }}
                   </td>
                   <td class="px-3 py-2">{{ formatSetValue(selectedStep, row) }}</td>
                   <td v-if="selectedStep.showRestColumn" class="px-3 py-2">
-                    {{ row.restOverride || selectedStep.defaultRest || '--' }}
+                    {{ row.restOverride || selectedStep.defaultRest || '–' }}
                   </td>
                 </tr>
               </tbody>
@@ -340,6 +318,7 @@
 
   import StrengthExercisesEditor from './StrengthExercisesEditor.vue'
   import {
+    formatStrengthSetValue,
     normalizeStrengthBlocks,
     summarizeStrengthBlocks,
     type StrengthBlock,
@@ -356,6 +335,7 @@
   const props = defineProps<{
     workout: any
     generating?: boolean
+    saving?: boolean
     allowEdit?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean
@@ -372,13 +352,6 @@
     normalizeStrengthBlocks(props.workout.structuredWorkout || {})
   )
   const summary = computed(() => summarizeStrengthBlocks(blocks.value))
-  const displayDurationSec = computed(
-    () => Number(props.workout?.durationSec || 0) || summary.value.durationSec
-  )
-  const displayTss = computed(() => {
-    const tss = Number(props.workout?.tss || 0)
-    return tss > 0 ? Math.round(tss) : '--'
-  })
   const isStepDetailsOpen = ref(false)
   const selectedStep = ref<StrengthBlockStep | null>(null)
 
@@ -428,25 +401,7 @@
 
   function formatSetValue(step: StrengthBlockStep, row: StrengthSetRow) {
     const value = String(row.value || '').trim()
-    if (!value) return '--'
-    switch (step.prescriptionMode) {
-      case 'reps_per_side':
-        return t.value('strength_value_side', { value })
-      case 'duration':
-        return `${value}s`
-      case 'distance_meters':
-        return `${value} m`
-      case 'distance_km':
-        return `${value} km`
-      case 'distance_ft':
-        return `${value} ft`
-      case 'distance_yd':
-        return `${value} yd`
-      case 'distance_miles':
-        return t.value('strength_value_miles', { value })
-      default:
-        return value
-    }
+    return value ? formatStrengthSetValue(step.prescriptionMode, value, t.value) : '–'
   }
 
   function alphabet(index: number) {

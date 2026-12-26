@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { buildDefaultCoachPublicProfile } from '../../../../shared/public-presence'
 import {
   buildFeaturedPublicPlanPreview,
   buildPublicPlanDetail,
@@ -109,6 +110,29 @@ describe('getPublicAuthorSummary', () => {
       slug,
       displayName: 'Coach A',
       bio: slug && 'bio'
+    })
+  })
+
+  it('gives only web and mail links', () => {
+    const coachPublicPage = buildDefaultCoachPublicProfile()
+    Object.assign(coachPublicPage.settings, {
+      websiteUrl: 'ftp://coach.example',
+      socialLinks: [
+        { label: 'Blog', url: 'https://coach.example' },
+        { label: 'Files', url: 'ftp://coach.example' }
+      ]
+    })
+    const author = {
+      id: 'u',
+      name: 'Coach A',
+      visibility: 'Public',
+      coachProfileEnabled: true,
+      coachProfileSlug: 'coach-a',
+      coachPublicPage
+    }
+    expect(getPublicAuthorSummary(author)).toMatchObject({
+      websiteUrl: null,
+      socialLinks: [{ label: 'Blog' }]
     })
   })
 })

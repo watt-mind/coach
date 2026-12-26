@@ -3,17 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              icon="i-ph-arrow-left-bold"
-              color="neutral"
-              variant="ghost"
-              to="/coaching/athletes"
-              class="mr-2"
-            />
-          </div>
+          <UiBackButton to="/coaching/athletes" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -89,9 +79,7 @@
       </div>
 
       <div v-else-if="athlete" class="space-y-6 pt-2">
-        <div
-          class="flex flex-col gap-4 px-1 sm:px-0 lg:flex-row lg:items-center lg:justify-between"
-        >
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div class="flex items-center gap-5">
             <UAvatar
               :src="athlete.image || undefined"
@@ -390,16 +378,18 @@
                     >
                       <div class="w-14 text-center shrink-0">
                         <p class="text-xs font-medium text-muted">
-                          {{ formatDayShort(workout.date) }}
+                          {{ formatWorkoutDayShort(workout.date) }}
                         </p>
-                        <p class="text-sm font-semibold">{{ formatDateDay(workout.date) }}</p>
+                        <p class="text-sm font-semibold">
+                          {{ formatWorkoutDateDay(workout.date) }}
+                        </p>
                       </div>
                       <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold truncate">{{ workout.title }}</p>
                         <p class="text-xs text-muted">
                           {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }} •
                           {{ formatDurationMinutes(workout.durationSec) }} •
-                          {{ formatTss(workout.tss) }}
+                          {{ formatStressScore(workout) || '--' }}
                         </p>
                       </div>
                       <div class="text-right shrink-0">
@@ -563,7 +553,7 @@
                         <div class="min-w-0">
                           <p class="font-semibold">{{ workout.title }}</p>
                           <p class="text-sm text-muted mt-1">
-                            {{ formatLongDate(workout.date) }} •
+                            {{ formatWorkoutLongDate(workout.date) }} •
                             {{ activityTypeLabel(workout.type) || t('preview_workout_fallback') }}
                           </p>
                         </div>
@@ -670,7 +660,7 @@
           <div class="text-lg font-semibold">{{ selectedWorkout.title }}</div>
           <div class="text-xs text-muted">
             {{ activityTypeLabel(selectedWorkout.type) || t('preview_workout_fallback') }} •
-            {{ formatLongDate(selectedWorkout.date) }}
+            {{ formatWorkoutLongDate(selectedWorkout.date) }}
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -683,9 +673,11 @@
             </div>
           </div>
           <div>
-            <div class="text-xs font-medium text-muted">TSS</div>
+            <div class="text-xs font-medium text-muted">
+              {{ getStressScoreUnit(selectedWorkout) }}
+            </div>
             <div class="mt-1 text-base font-semibold">
-              {{ Math.round(selectedWorkout.tss || 0) }}
+              {{ Math.round(getStressScore(selectedWorkout)) }}
             </div>
           </div>
         </div>
@@ -695,6 +687,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
@@ -733,14 +726,14 @@
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, timezone: coachTimezone } = useFormat()
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const route = useRoute()
   const router = useRouter()
   const coachingStore = useCoachingStore()
   const { messageAthlete: openAthleteChat } = useCoachingMessageAthlete()
   const toast = useToast()
-  const athleteId = route.params.id as string
+  const athleteId = computed(() => String(route.params.id || ''))
   const removingAthlete = ref(false)
 
   interface AthleteProfile {
@@ -748,6 +741,7 @@
     name: string | null
     email: string | null
     image: string | null
+    timezone?: string | null
     currentFitnessScore: number | null
     profileLastUpdated: Date | string | null
     recommendations: any[]
@@ -794,10 +788,11 @@
     pending,
     error
   } = useAsyncData<AthleteProfile>(
-    `athlete-${athleteId}`,
-    () => requestFetch(`/api/coaching/athletes/${athleteId}`),
+    () => `athlete-${athleteId.value}`,
+    () => requestFetch(`/api/coaching/athletes/${athleteId.value}`),
     {
-      lazy: true
+      lazy: true,
+      watch: [athleteId]
     }
   ) as any
 
@@ -954,14 +949,16 @@
   }
 
   function formatMetricNumber(value: number | null | undefined) {
-    return value === null || value === undefined ? '–' : Math.round(value).toString()
+    return formatNumber(value)
   }
 
   function formatSignedMetricNumber(value: number | null | undefined) {
     if (value === null || value === undefined) return '–'
     const rounded = Math.round(value)
-    return rounded > 0 ? `+${rounded}` : `${rounded}`
+    return rounded > 0 ? `+${formatNumber(rounded)}` : formatNumber(rounded)
   }
+
+  const athleteTimezone = computed(() => athlete.value?.timezone || coachTimezone.value || 'UTC')
 
   function formatDayShort(date: string) {
     return formatLocalizedDate(date, { weekday: 'short', timeZone: 'UTC' })
@@ -980,6 +977,23 @@
     })
   }
 
+  function formatWorkoutDayShort(date: string) {
+    return formatLocalizedDate(date, { weekday: 'short', timeZone: athleteTimezone.value })
+  }
+
+  function formatWorkoutDateDay(date: string) {
+    return formatLocalizedDate(date, { day: 'numeric', timeZone: athleteTimezone.value })
+  }
+
+  function formatWorkoutLongDate(date: string | Date) {
+    return formatLocalizedDate(date, {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: athleteTimezone.value
+    })
+  }
+
   function formatDurationMinutes(durationSec: number | null | undefined) {
     if (!durationSec) return '–'
     return `${Math.round(durationSec / 60)}m`
@@ -987,7 +1001,7 @@
 
   function formatTss(tss: number | null | undefined) {
     if (tss === null || tss === undefined) return '–'
-    return `${Math.round(tss)} TSS`
+    return `${formatNumber(tss)} TSS`
   }
 
   function getDaysUntil(date: string) {
@@ -1086,7 +1100,9 @@
 
     removingAthlete.value = true
     try {
-      await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId.value}`, {
+        method: 'DELETE'
+      })
       toast.add({ title: t.value('athlete_detail_toast_removed'), color: 'success' })
       await router.push('/coaching/athletes')
     } catch (err: any) {
@@ -1100,13 +1116,13 @@
   }
 
   function openPlannedWorkout(_workout: { id: string }) {
-    void router.push(`/coaching/calendar?athlete=${athleteId}`)
+    void router.push(`/coaching/calendar?athlete=${athleteId.value}`)
   }
 
   async function openCompletedWorkout(workout: { id: string }) {
     try {
       selectedWorkout.value = await $fetch<any, string & {}>(
-        `/api/coaching/athletes/${athleteId}/workouts/${workout.id}`
+        `/api/coaching/athletes/${athleteId.value}/workouts/${workout.id}`
       )
       showWorkoutPreviewModal.value = true
     } catch (error: any) {

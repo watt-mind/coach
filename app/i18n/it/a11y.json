@@ -45,6 +45,7 @@
   "status_completed": "Completato",
   "status_missed": "Saltato",
   "status_planned": "Pianificato",
+  "status_skipped": "Saltato di proposito",
   "step_type": "Tipo di fase",
   "stream_field": "Serie di dati",
   "time_period": "Periodo",

@@ -116,7 +116,7 @@
             :class="percentDiff >= 0 ? 'text-success' : 'text-warning'"
           >
             <UIcon :name="diffIcon" class="size-4" />
-            {{ Math.abs(percentDiff).toFixed(1) }}%
+            {{ formatNumber(Math.abs(percentDiff), 1) }}%
           </dd>
         </div>
       </dl>
@@ -127,7 +127,7 @@
 </template>
 
 <script setup lang="ts">
-  import { chartColors } from '~/utils/chart-colors'
+  import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import {
@@ -355,7 +355,7 @@
   const formatValue = (val: number) => {
     if (val === null || val === undefined) return '0'
     // Whole numbers, except for small ones: a month with little training still needs its scale.
-    return val.toLocaleString(undefined, { maximumFractionDigits: Math.abs(val) < 10 ? 1 : 0 })
+    return formatNumber(val, Math.abs(val) < 10 ? 1 : 0, { trimZeros: true })
   }
 
   // Chart Logic
@@ -479,7 +479,7 @@
           value: `${formatValue(targetValue)} ${unitLabel.value}`.trim()
         }),
         data: labels.map(() => targetValue),
-        borderColor: theme.isDark.value ? chartColors.amber : chartColors.amber, // amber
+        borderColor: chartLineColor('amber'),
         borderWidth: 1,
         borderDash: [10, 5],
         pointRadius: 0,

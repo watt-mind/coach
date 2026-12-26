@@ -161,12 +161,13 @@ export default defineEventHandler(async (event) => {
       message: 'Nutrition analysis started'
     }
   } catch (error) {
+    console.error('Failed to trigger nutrition analysis:', error)
     // Update status to failed
     await nutritionRepository.updateStatus(nutritionId, 'FAILED')
 
     throw createError({
       statusCode: 500,
-      message: `Failed to trigger nutrition analysis: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to trigger nutrition analysis'
     })
   }
 })

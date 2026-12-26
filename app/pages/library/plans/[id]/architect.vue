@@ -3,27 +3,14 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <div class="flex items-center gap-1">
-            <UDashboardSidebarCollapse />
-            <UButton
-              :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-caret-left-bold"
-              @click="
-                () => {
-                  void navigateTo('/library/plans')
-                }
-              "
-            />
-          </div>
+          <UiBackButton to="/library/plans" icon-only />
         </template>
 
         <template #title>
           <ClientOnly>
-            <span>{{ draftPlan?.name || t('architect_title') }}</span>
+            <span class="max-lg:sr-only">{{ draftPlan?.name || t('architect_title') }}</span>
             <template #fallback>
-              <span>{{ t('architect_title') }}</span>
+              <span class="max-lg:sr-only">{{ t('architect_title') }}</span>
             </template>
           </ClientOnly>
         </template>
@@ -219,7 +206,7 @@
 
               <!-- Table / Board View Switcher Area -->
               <section v-if="viewMode === 'table'" class="space-y-6">
-                <div class="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
+                <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
                   <PlanArchitectBlockTable
                     :block-analytics="blockAnalytics"
                     :week-analytics="weekAnalytics"
@@ -234,10 +221,11 @@
                     @add-day-item="createAndEditDayItem"
                     @update-week-target="updateWeekTarget"
                     @table-workout-drop="handleTableWorkoutDrop"
+                    @move-workout="openMovePlacement"
                   />
 
                   <!-- Selected Week Summary Card -->
-                  <div class="rounded-xl border border-default bg-muted px-4 py-5 sm:p-5">
+                  <div class="rounded-xl border border-default bg-default px-4 py-5 sm:p-5">
                     <div v-if="selectedWeekAnalytics" class="h-full flex flex-col">
                       <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
@@ -247,9 +235,18 @@
                           <div
                             class="mt-2 text-xl font-semibold tracking-tight text-highlighted line-clamp-2"
                           >
-                            {{ selectedWeekAnalytics.focus || selectedWeekAnalytics.weekFocus }}
+                            {{
+                              selectedWeekAnalytics.weekFocus ||
+                              t('architect_block_week', {
+                                block: selectedWeekAnalytics.blockName,
+                                week: selectedWeekAnalytics.weekNumber
+                              })
+                            }}
                           </div>
-                          <div class="mt-1 text-sm text-muted">
+                          <div
+                            v-if="selectedWeekAnalytics.weekFocus"
+                            class="mt-1 text-sm text-muted"
+                          >
                             {{
                               t('architect_block_week', {
                                 block: selectedWeekAnalytics.blockName,
@@ -271,7 +268,7 @@
                             }
                           "
                         >
-                          {{ t('architect_board') }}
+                          {{ t('architect_weekly_board') }}
                         </UButton>
                       </div>
 
@@ -288,8 +285,8 @@
                         <div class="">
                           <div class="text-xs font-medium text-muted">TSS</div>
                           <div class="mt-1 text-sm font-semibold text-highlighted">
-                            {{ selectedWeekAnalytics.scheduledTss }} /
-                            {{ selectedWeekAnalytics.targetTss }}
+                            {{ formatNumber(selectedWeekAnalytics.scheduledTss) }} /
+                            {{ formatNumber(selectedWeekAnalytics.targetTss) }}
                           </div>
                         </div>
                       </div>
@@ -631,7 +628,9 @@
       </div>
     </template>
     <template #footer>
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        class="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
+      >
         <UButton
           v-if="workoutEditorMode === 'edit'"
           color="error"
@@ -645,9 +644,9 @@
         >
           {{ isEditingNote ? t('architect_delete_note') : t('architect_remove_workout') }}
         </UButton>
-        <div v-else />
+        <div v-else class="max-sm:hidden" />
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"
@@ -697,12 +696,14 @@
     </template>
   </UModal>
 
-  <USlideover
-    v-model:open="isUtilityPanelOpen"
-    :title="t('architect_utility_panel')"
-    side="right"
-    :ui="{ body: 'p-0 sm:p-4' }"
-  >
+  <PlanArchitectPlacementModal
+    :placement="placement"
+    :weeks="publicationWeekOptions"
+    @close="placement = null"
+    @confirm="applyPlacement"
+  />
+
+  <USlideover v-model:open="isUtilityPanelOpen" :title="t('architect_utility_panel')" side="right">
     <template #body>
       <PlanArchitectUtilityPanel
         v-if="draftPlan"
@@ -721,8 +722,11 @@
       :error="workoutTemplateStatus === 'error'"
       :library-source="librarySource"
       :is-coaching-mode="isCoachingLibraryMode"
+      allow-calendar-target
+      :calendar-target-label="tPlans('architect_add_to_plan')"
       @toggle="isWorkoutDrawerOpen = !isWorkoutDrawerOpen"
       @update:library-source="librarySource = $event"
+      @open-calendar-picker="openAddPlacement"
       @created="refreshWorkoutTemplates"
     />
   </ClientOnly>
@@ -735,6 +739,9 @@
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
   import PlanArchitectBlockTable from '~/components/plans/PlanArchitectBlockTable.vue'
   import PlanArchitectBoard from '~/components/plans/PlanArchitectBoard.vue'
+  import PlanArchitectPlacementModal, {
+    type PlanPlacement
+  } from '~/components/plans/PlanArchitectPlacementModal.vue'
   import PlanPublicationSettings from '~/components/plans/PlanPublicationSettings.vue'
   import PlanArchitectUtilityPanel from '~/components/plans/PlanArchitectUtilityPanel.vue'
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
@@ -965,7 +972,7 @@
           weekId: week.id,
           weekNumber: globalWeek++,
           focus: week.focus,
-          weekFocus: week.focus || t.value('architect_untitled'),
+          weekFocus: week.focus || '',
           blockId: block.id,
           blockName: block.name,
           blockType: block.type,
@@ -1049,7 +1056,7 @@
       value: formatStrategy(draftPlan.value?.strategy)
     },
     { label: t.value('architect_target_time'), value: formatMinutes(totalTargetMinutes.value) },
-    { label: t.value('architect_target_load'), value: `${totalTargetTss.value} TSS` }
+    { label: t.value('architect_target_load'), value: `${formatNumber(totalTargetTss.value)} TSS` }
   ])
 
   const utilityPanelStats = computed(() => {
@@ -1222,6 +1229,39 @@
     if (data) {
       const { template } = JSON.parse(data)
       addWorkoutFromTemplate(weekId, dayIndex, template)
+    }
+  }
+
+  // The keyboard versions of the two drags: a workout to another day, a template onto a day.
+  const placement = ref<PlanPlacement | null>(null)
+
+  function openMovePlacement(weekId: string, workout: any) {
+    placement.value = {
+      kind: 'move',
+      weekId,
+      dayIndex: workout.dayIndex || 0,
+      workoutId: workout.id,
+      title: workout.title
+    }
+  }
+
+  function openAddPlacement({ template }: { template: any }) {
+    const weeks = publicationWeekOptions.value
+    // The active week can be one that was removed since
+    const weekId = (weeks.find(({ id }) => id === activeWeekId.value) ?? weeks[0])?.id
+    if (!weekId) return
+    placement.value = { kind: 'add', weekId, dayIndex: 0, template, title: template.title }
+  }
+
+  function applyPlacement(target: { weekId: string; dayIndex: number }) {
+    const current = placement.value
+    placement.value = null
+    if (!current) return
+    if (current.kind === 'move') {
+      if (target.weekId === current.weekId && target.dayIndex === current.dayIndex) return
+      moveWorkout(current.weekId, current.workoutId, target.weekId, target.dayIndex)
+    } else {
+      addWorkoutFromTemplate(target.weekId, target.dayIndex, current.template)
     }
   }
 

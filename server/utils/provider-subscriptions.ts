@@ -526,24 +526,30 @@ export async function subscriptionSummary(userId: string) {
   }
 }
 
-/**
- * Backfill the row of a Stripe subscription that predates provider rows. The user's plan is
- * a projection of all rows, so it is never copied when a row already accounts for it.
- */
-export async function ensureLegacyStripeSubscription(userId: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      stripeSubscriptionId: true,
-      subscriptionTier: true,
-      subscriptionStatus: true,
-      subscriptionPeriodEnd: true,
-      providerSubscriptions: {
-        select: { provider: true, tier: true, status: true, entitlementEnd: true }
-      }
-    }
-  })
-  if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
+/** What `missingLegacyStripeRow` reads of a user. */
+export const LEGACY_STRIPE_FIELDS = {
+  id: true,
+  stripeSubscriptionId: true,
+  subscriptionTier: true,
+  subscriptionStatus: true,
+  subscriptionPeriodEnd: true,
+  providerSubscriptions: {
+    select: { provider: true, tier: true, status: true, entitlementEnd: true }
+  }
+} as const
+
+/** The row to add for a Stripe plan that is only stored on the user, or null. Writes nothing. */
+export function missingLegacyStripeRow(
+  user: Prisma.UserGetPayload<{ select: typeof LEGACY_STRIPE_FIELDS }>
+) {
+  if (!user.stripeSubscriptionId || user.subscriptionTier === 'FREE') return null
+  if (user.subscriptionStatus === 'CONTRIBUTOR') return null
+  const planHasRow = user.providerSubscriptions.some(
+    (row) =>
+      row.tier === user.subscriptionTier &&
+      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
+  )
+  if (planHasRow) return null
   const status: ProviderSubscriptionStatus =
     user.subscriptionStatus === 'ACTIVE'
       ? 'ACTIVE'
@@ -552,28 +558,32 @@ export async function ensureLegacyStripeSubscription(userId: string) {
         : user.subscriptionStatus === 'PAST_DUE'
           ? 'PAST_DUE'
           : 'UNKNOWN'
-  const planHasRow = user.providerSubscriptions.some(
-    (row) =>
-      row.tier === user.subscriptionTier &&
-      row.entitlementEnd?.getTime() === user.subscriptionPeriodEnd?.getTime()
-  )
-  if (!planHasRow && user.subscriptionStatus !== 'CONTRIBUTOR') {
-    await prisma.providerSubscription.createMany({
-      data: [
-        {
-          userId,
-          provider: 'STRIPE',
-          externalId: user.stripeSubscriptionId,
-          productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
-          tier: user.subscriptionTier,
-          status,
-          rawStatus: user.subscriptionStatus,
-          entitlementEnd: user.subscriptionPeriodEnd,
-          environment: 'PRODUCTION'
-        }
-      ],
-      skipDuplicates: true
-    })
+  return {
+    userId: user.id,
+    provider: 'STRIPE' as const,
+    externalId: user.stripeSubscriptionId,
+    productId: `legacy:${user.subscriptionTier.toLowerCase()}`,
+    tier: user.subscriptionTier,
+    status,
+    rawStatus: user.subscriptionStatus,
+    entitlementEnd: user.subscriptionPeriodEnd,
+    environment: 'PRODUCTION' as const
+  }
+}
+
+/**
+ * Backfill the row of a Stripe subscription that predates provider rows. The user's plan is
+ * a projection of all rows, so it is never copied when a row already accounts for it.
+ */
+export async function ensureLegacyStripeSubscription(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: LEGACY_STRIPE_FIELDS
+  })
+  if (!user?.stripeSubscriptionId || user.subscriptionTier === 'FREE') return
+  const missingRow = missingLegacyStripeRow(user)
+  if (missingRow) {
+    await prisma.providerSubscription.createMany({ data: [missingRow], skipDuplicates: true })
   }
   const end = user.subscriptionPeriodEnd
   const isFromStore = isStorePlan(user.providerSubscriptions, user.subscriptionTier, end)

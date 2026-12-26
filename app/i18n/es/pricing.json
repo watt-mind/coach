@@ -39,6 +39,7 @@
     "cancel": "Cancelar",
     "confirm_change": "Confirmar cambio",
     "description": "Revisa los cambios en tu plan de suscripción",
+    "due_today": "A pagar hoy: {amount}.",
     "keep_plan": "Mantener mi plan actual",
     "stripe_note": "Stripe calculará automáticamente los créditos por el tiempo no utilizado y los aplicará a tus facturas futuras.",
     "switch_to": "¿Cambiar a {name}?",

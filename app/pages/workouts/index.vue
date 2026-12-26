@@ -28,7 +28,6 @@
               variant="outline"
               size="sm"
               icon="i-ph-sparkle-bold"
-              class="font-semibold"
               @click="
                 () => {
                   void analyzeAllWorkouts()
@@ -44,7 +43,6 @@
               variant="solid"
               icon="i-ph-sparkle-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   void generateExplanations()
@@ -77,7 +75,7 @@
     <template #body>
       <div class="relative space-y-4 sm:space-y-6">
         <!-- Dashboard Branding -->
-        <div class="px-1 sm:px-0">
+        <div>
           <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
             {{ t('index_title') }}
           </h1>
@@ -183,7 +181,7 @@
             <UCard
               :ui="{
                 root: 'rounded-xl ',
-                body: 'p-4 sm:p-6'
+                body: 'p-4 sm:p-5'
               }"
             >
               <template #header>
@@ -467,6 +465,9 @@
 </template>
 
 <script setup lang="ts">
+  import { hasExplanationPeriod } from '~/utils/score-explanations'
+  import { addDays, dayKey, getPeriodWindow, weekStartMonday } from '~/utils/period-window'
+  import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -542,11 +543,11 @@
     }
   )
 
-  const { formatDate, getUserLocalDate, timezone } = useFormat()
+  const { formatDate, formatUserDate, getUserLocalDate, timezone } = useFormat()
   const { t } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const formatMonthDay = (date: Date) =>
-    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: timezone.value })
+    formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
   definePageMeta({
     middleware: 'auth',
@@ -664,6 +665,7 @@
   const filterAnalysis = ref<string | undefined>(undefined)
   const filterSource = ref<string | undefined>(undefined)
   const selectedWorkoutTags = ref<string[]>([])
+  const selectedPeriod = ref<string | number>(30)
 
   // Filter options
   const activityTypeOptions = computed(() => [
@@ -692,10 +694,18 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const { data: workoutTagsData } = (await useAsyncData<Array<{ value: string; count: number }>>(
-    'workouts-tags',
-    () => requestFetch('/api/workouts/tags')
-  )) as any
+  const [{ data: workoutTagsData }, { data: workoutTrendsData, pending: workoutTrendsLoading }] =
+    (await Promise.all([
+      useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+        requestFetch('/api/workouts/tags')
+      ),
+      useFetch('/api/scores/workout-trends', {
+        query: computed(() => ({
+          days: selectedPeriod.value,
+          tags: selectedWorkoutTags.value.join(',') || undefined
+        }))
+      })
+    ])) as any
 
   const tagOptions = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
@@ -733,66 +743,32 @@
   }
 
   // Computed properties
-  function atStartOfDay(date: Date): Date {
-    const next = new Date(date)
-    next.setHours(0, 0, 0, 0)
-    return next
+  // The athlete's calendar day of a workout, as the list shows it
+  function workoutDayKey(workout: any) {
+    return formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd')
   }
 
-  function atEndOfDay(date: Date): Date {
-    const next = new Date(date)
-    next.setHours(23, 59, 59, 999)
-    return next
-  }
+  const summaryPeriodWindow = computed(() =>
+    getPeriodWindow(getUserLocalDate(), selectedPeriod.value)
+  )
 
-  function differenceInDaysInclusive(start: Date, end: Date): number {
-    const oneDay = 24 * 60 * 60 * 1000
-    return Math.floor((atStartOfDay(end).getTime() - atStartOfDay(start).getTime()) / oneDay) + 1
-  }
-
-  function getSummaryPeriodWindow() {
-    const now = getUserLocalDate()
-    const currentEnd = atEndOfDay(now)
-    let currentStart: Date
-    let periodDays: number
-
-    if (selectedPeriod.value === 'YTD') {
-      currentStart = atStartOfDay(new Date(now.getFullYear(), 0, 1))
-      periodDays = differenceInDaysInclusive(currentStart, currentEnd)
-    } else {
-      const days =
-        typeof selectedPeriod.value === 'string'
-          ? parseInt(selectedPeriod.value)
-          : selectedPeriod.value
-      periodDays = days || 30
-      currentStart = atStartOfDay(new Date(now))
-      currentStart.setDate(currentStart.getDate() - (periodDays - 1))
-    }
-
-    const previousStart = new Date(currentStart)
-    previousStart.setDate(previousStart.getDate() - periodDays)
-    const previousEnd = new Date(currentStart)
-    previousEnd.setMilliseconds(previousEnd.getMilliseconds() - 1)
-
-    return { currentStart, currentEnd, previousStart, previousEnd }
-  }
-
-  const summaryPeriodWindow = computed(() => getSummaryPeriodWindow())
-
-  function inDateRange(date: Date, start: Date, end: Date): boolean {
-    return date.getTime() >= start.getTime() && date.getTime() <= end.getTime()
+  function workoutsBetween(start: Date, end: Date) {
+    const from = dayKey(start)
+    const to = dayKey(end)
+    return allWorkouts.value.filter((w) => {
+      const key = workoutDayKey(w)
+      return key >= from && key <= to
+    })
   }
 
   const workoutsInCurrentPeriod = computed(() => {
     const { currentStart, currentEnd } = summaryPeriodWindow.value
-    return allWorkouts.value.filter((w) => inDateRange(new Date(w.date), currentStart, currentEnd))
+    return workoutsBetween(currentStart, currentEnd)
   })
 
   const workoutsInPreviousPeriod = computed(() => {
     const { previousStart, previousEnd } = summaryPeriodWindow.value
-    return allWorkouts.value.filter((w) =>
-      inDateRange(new Date(w.date), previousStart, previousEnd)
-    )
+    return workoutsBetween(previousStart, previousEnd)
   })
 
   function calcAvgScore(workouts: any[]): number | null {
@@ -857,8 +833,8 @@
   function formatNumericDelta(current: number, previous: number, unit = ''): string {
     const delta = current - previous
     const sign = delta > 0 ? '+' : ''
-    if (unit) return `${sign}${delta.toFixed(1)} ${unit}`
-    return `${sign}${Math.round(delta)}`
+    if (unit) return `${sign}${formatNumber(delta, 1)} ${unit}`
+    return `${sign}${formatNumber(delta)}`
   }
 
   function formatPercentDeltaLabel(current: number, previous: number): string {
@@ -866,7 +842,7 @@
     if (delta === null) return t.value('index_no_prior_baseline')
     const sign = delta > 0 ? '+' : ''
     if (Math.abs(delta) < 0.1) return t.value('index_zero_vs_previous')
-    return t.value('index_percent_vs_previous', { percent: `${sign}${delta.toFixed(0)}` })
+    return t.value('index_percent_vs_previous', { percent: `${sign}${formatNumber(delta)}` })
   }
 
   function formatSummaryValue(
@@ -874,9 +850,9 @@
     value: number | null
   ): string {
     if (value === null || Number.isNaN(value)) return t.value('index_na')
-    if (metric === 'avgScore') return `${value.toFixed(1)}`
-    if (metric === 'totalHours') return `${Math.round(value)}h`
-    return `${Math.round(value)}`
+    if (metric === 'avgScore') return formatNumber(value, 1)
+    if (metric === 'totalHours') return `${formatNumber(value)} h`
+    return formatNumber(value)
   }
 
   function openSummaryMetricModal(
@@ -984,7 +960,9 @@
 
     if (filterAnalysis.value) {
       if (filterAnalysis.value === 'NOT_STARTED') {
-        workouts = workouts.filter((w) => !w.aiAnalysisStatus)
+        workouts = workouts.filter(
+          (w) => !w.aiAnalysisStatus || w.aiAnalysisStatus === 'NOT_STARTED'
+        )
       } else {
         workouts = workouts.filter((w) => w.aiAnalysisStatus === filterAnalysis.value)
       }
@@ -1042,18 +1020,6 @@
 
   // Score trends and insights functionality
   const generatingExplanations = ref(false)
-  const selectedPeriod = ref<string | number>(30)
-
-  // Fetch workout trends data
-  const { data: workoutTrendsData, pending: workoutTrendsLoading } = await useFetch(
-    '/api/scores/workout-trends',
-    {
-      query: computed(() => ({
-        days: selectedPeriod.value,
-        tags: selectedWorkoutTags.value.join(',') || undefined
-      }))
-    }
-  )
 
   // Modal state
   const showModal = ref(false)
@@ -1116,6 +1082,9 @@
     'Workout Execution': 'index_workout_execution'
   }
 
+  // The modal is shared: only the score opened last may fill it
+  let latestModalRequest = 0
+
   // Open workout modal with AI insights
   async function openWorkoutModal(title: string, score: number | null, color?: string) {
     if (!score) return
@@ -1130,9 +1099,14 @@
       color: color as any
     }
     showModal.value = true
+    const request = ++latestModalRequest
 
     if (selectedWorkoutTags.value.length > 0) {
       modalData.value.explanation = t.value('index_tags_unavailable')
+      return
+    }
+    if (!hasExplanationPeriod(selectedPeriod.value)) {
+      modalData.value.explanation = t.value('index_period_unavailable')
       return
     }
 
@@ -1145,6 +1119,8 @@
         }
       })
 
+      if (request !== latestModalRequest) return
+
       if (response.cached === false && response.generating) {
         // Wait 3 seconds and retry
         await new Promise((resolve) => setTimeout(resolve, 3000))
@@ -1155,6 +1131,7 @@
             metric: metricName
           }
         })
+        if (request !== latestModalRequest) return
         modalData.value.analysisData = retryResponse.analysis
         modalData.value.explanation = null
       } else if (response.cached === false && !response.generating) {
@@ -1165,6 +1142,7 @@
         modalData.value.explanation = null
       }
     } catch (error) {
+      if (request !== latestModalRequest) return
       console.error('Error fetching workout explanation:', error)
       modalData.value.explanation = t.value('index_explanation_failed')
     }
@@ -1222,22 +1200,6 @@
     }
   })
 
-  function toDateKey(date: Date): string {
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    return `${year}-${month}-${day}`
-  }
-
-  function toWeekStartMonday(date: Date): Date {
-    const next = new Date(date)
-    next.setHours(0, 0, 0, 0)
-    const day = next.getDay()
-    const offset = (day + 6) % 7
-    next.setDate(next.getDate() - offset)
-    return next
-  }
-
   function sum(values: number[]): number {
     return values.reduce((total, value) => total + value, 0)
   }
@@ -1251,7 +1213,7 @@
   }
 
   function workloadScore(workout: any): number {
-    return Number(workout.trainingLoad ?? workout.tss ?? 0) || 0
+    return getStressScore(workout)
   }
 
   function percentile(values: number[], p: number): number {
@@ -1276,7 +1238,7 @@
     if (!Number.isFinite(previous) || previous <= 0) return t.value('index_no_baseline')
     const delta = ((current - previous) / previous) * 100
     const sign = delta >= 0 ? '+' : ''
-    return `${sign}${delta.toFixed(0)}%${unit}`
+    return `${sign}${formatNumber(delta)}%${unit}`
   }
 
   const relativeEffortBandOptions = computed(() => [
@@ -1292,11 +1254,7 @@
   }
 
   const dailyLoadSeries = computed(() => {
-    const today = getUserLocalDate()
-    today.setHours(0, 0, 0, 0)
-
-    const startDate = new Date(today)
-    startDate.setDate(startDate.getDate() - 29)
+    const startDate = addDays(getUserLocalDate(), -29)
 
     const labels: string[] = []
     const keys: string[] = []
@@ -1304,18 +1262,16 @@
     const indexByKey = new Map<string, number>()
 
     for (let i = 0; i < 30; i++) {
-      const date = new Date(startDate)
-      date.setDate(startDate.getDate() + i)
+      const date = addDays(startDate, i)
       labels.push(formatMonthDay(date))
-      const key = toDateKey(date)
+      const key = dayKey(date)
       keys.push(key)
       values.push(0)
       indexByKey.set(key, i)
     }
 
     allWorkouts.value.forEach((workout) => {
-      const date = new Date(workout.date)
-      const key = toDateKey(date)
+      const key = workoutDayKey(workout)
       const index = indexByKey.get(key)
       if (index === undefined || values[index] === undefined) return
       values[index] += workloadScore(workout)
@@ -1330,16 +1286,13 @@
   })
 
   const weeklySeries = computed(() => {
-    const currentWeekStart = toWeekStartMonday(getUserLocalDate())
-    const startWeek = new Date(currentWeekStart)
-    startWeek.setDate(startWeek.getDate() - 7 * 7)
+    const startWeek = addDays(weekStartMonday(getUserLocalDate()), -7 * 7)
 
     const buckets = Array.from({ length: 8 }, (_, index) => {
-      const start = new Date(startWeek)
-      start.setDate(startWeek.getDate() + index * 7)
+      const start = addDays(startWeek, index * 7)
       return {
         start,
-        key: toDateKey(start),
+        key: dayKey(start),
         label: formatMonthDay(start),
         score: 0,
         volumeHours: 0
@@ -1349,9 +1302,8 @@
     const indexByWeek = new Map(buckets.map((bucket, index) => [bucket.key, index]))
 
     allWorkouts.value.forEach((workout) => {
-      const date = new Date(workout.date)
-      const weekStart = toWeekStartMonday(date)
-      const index = indexByWeek.get(toDateKey(weekStart))
+      const day = new Date(`${workoutDayKey(workout)}T00:00:00Z`)
+      const index = indexByWeek.get(dayKey(weekStartMonday(day)))
       if (index === undefined || !buckets[index]) return
 
       buckets[index]!.score += workloadScore(workout)
@@ -1704,7 +1656,7 @@
       anchor: 'end' as const,
       offset: 4,
       font: { size: 12, weight: 'bold' as const },
-      formatter: (value: any) => Math.round(value)
+      formatter: (value: any) => formatNumber(value)
     }
 
     opts.plugins.tooltip = {
@@ -1712,9 +1664,9 @@
       callbacks: {
         label: (context: any) => {
           if (context.dataset.label === t.value('index_7d_average')) {
-            return t.value('index_7d_avg_tooltip', { value: context.parsed.y.toFixed(0) })
+            return t.value('index_7d_avg_tooltip', { value: formatNumber(context.parsed.y) })
           }
-          return t.value('index_load_tooltip', { value: context.parsed.y.toFixed(0) })
+          return t.value('index_load_tooltip', { value: formatNumber(context.parsed.y) })
         }
       }
     }
@@ -1738,7 +1690,7 @@
       anchor: 'end' as const,
       offset: 4,
       font: { size: 12, weight: 'bold' as const },
-      formatter: (value: any) => value.toFixed(1)
+      formatter: (value: any) => formatNumber(value, 1)
     }
 
     opts.plugins.tooltip = {
@@ -1771,7 +1723,7 @@
         anchor: 'end' as const,
         offset: 4,
         font: { size: 12, weight: 'bold' as const },
-        formatter: (value: any) => Math.round(value)
+        formatter: (value: any) => formatNumber(value)
       },
       tooltip: {
         ...theme.colors.value.chartTooltip,
@@ -1779,7 +1731,7 @@
         callbacks: {
           label: (context: any) => {
             if (context.dataset.label !== t.value('index_weekly_score')) return null
-            return t.value('index_score_tooltip', { value: Math.round(context.parsed.y) })
+            return t.value('index_score_tooltip', { value: formatNumber(context.parsed.y) })
           },
           afterLabel: (context: any) => {
             if (context.dataset.label !== t.value('index_weekly_score')) return null

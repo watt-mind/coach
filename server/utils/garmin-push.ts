@@ -1,10 +1,16 @@
 import type { Integration } from '@prisma/client'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
+import { prescribedStepLength } from '../../shared/planned-step-distance'
+import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { ensureValidGarminToken } from './garmin'
 
 export type GarminTargetThresholds = {
   ftp?: number
   lthr?: number
   maxHr?: number
+  hrZones?: Array<{ name?: string; min?: number; max?: number }> | null
+  powerZones?: Array<{ name?: string; min?: number; max?: number }> | null
+  paceZones?: Array<{ name?: string; min?: number; max?: number }> | null
 }
 
 type GarminTargetFields = {
@@ -64,17 +70,6 @@ function mapStepIntensity(stepType: string): string {
   return 'ACTIVE'
 }
 
-function getDurationType(step: any): string {
-  if (step?.distance) return 'DISTANCE'
-  if (step?.durationSec || step?.durationSeconds || step?.duration) return 'TIME'
-  return 'OPEN'
-}
-
-function getDurationValue(step: any): number {
-  if (step?.distance) return Number(step.distance) || 0
-  return Number(step?.durationSec || step?.durationSeconds || step?.duration) || 0
-}
-
 function normalizeRelativeFraction(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0
   if (value > 3) return value / 100
@@ -95,12 +90,10 @@ function isRelativeHeartRateUnits(units: unknown): boolean {
     .trim()
     .toLowerCase()
   return (
+    isMaxHeartRateUnit(units) ||
     normalized.includes('%') ||
     normalized === '' ||
-    normalized === 'lthr' ||
-    normalized === '%lthr' ||
-    normalized === 'max_hr' ||
-    normalized === 'maxhr'
+    normalized === 'lthr'
   )
 }
 
@@ -109,8 +102,6 @@ function toAbsolutePower(
   units: unknown,
   thresholds: GarminTargetThresholds
 ): number | null {
-  // A zone number is not a wattage
-  if (String(units || '').includes('zone')) return null
   if (!isRelativePowerUnits(units)) return Math.round(value)
   const ftp = Number(thresholds.ftp)
   if (!ftp) return null
@@ -123,12 +114,31 @@ function toAbsoluteHeartRate(
   thresholds: GarminTargetThresholds
 ): number | null {
   if (!isRelativeHeartRateUnits(units)) return Math.round(value)
-  const normalized = String(units || '')
-    .trim()
-    .toLowerCase()
-  const basis = Number(normalized.includes('max') ? thresholds.maxHr : thresholds.lthr)
+  const usesMaxHr = isMaxHeartRateUnit(units)
+  const basis = Number(usesMaxHr ? thresholds.maxHr : thresholds.lthr)
   if (!basis) return null
   return Math.round(normalizeRelativeFraction(value) * basis)
+}
+
+function isZoneUnits(units: unknown): boolean {
+  return String(units || '')
+    .toLowerCase()
+    .includes('zone')
+}
+
+/** A zone target in the units of the athlete's zones: watts, bpm or m/s. */
+function resolveZoneTarget(
+  kind: 'POWER' | 'HEART_RATE' | 'PACE',
+  target: any,
+  thresholds: GarminTargetThresholds
+): GarminMetricCandidate | null {
+  const bounds =
+    kind === 'POWER'
+      ? powerZoneTargetWatts(target, thresholds.powerZones)
+      : zoneTargetBounds(target, kind === 'PACE' ? thresholds.paceZones : thresholds.hrZones)
+  if (!bounds) return null
+  const round = (value: number) => (kind === 'PACE' ? value : Math.round(value))
+  return { kind, targetValueLow: round(bounds.low), targetValueHigh: round(bounds.high) }
 }
 
 function extractCadenceValue(cadence: unknown): number | null {
@@ -146,7 +156,7 @@ function collectMetricCandidates(
 ): GarminMetricCandidate[] {
   const candidates: GarminMetricCandidate[] = []
   const power = step?.power
-  const hr = step?.heartRate || step?.hr
+  const hr = withPlausibleHeartRateUnit(step?.heartRate || step?.hr, step?.type)
   const pace = step?.pace
   const cadence = extractCadenceValue(step?.cadence)
 
@@ -156,21 +166,36 @@ function collectMetricCandidates(
       const low = convert(Number(target.range.start) || 0, target.units, thresholds)
       const high = convert(Number(target.range.end) || 0, target.units, thresholds)
       if (low !== null && high !== null) {
-        candidates.push({ kind, targetValueLow: low, targetValueHigh: high })
+        candidates.push({
+          kind,
+          targetValueLow: Math.min(low, high),
+          targetValueHigh: Math.max(low, high)
+        })
       }
     } else if (typeof target?.value === 'number') {
       const value = convert(target.value, target.units, thresholds)
       if (value !== null) candidates.push({ kind, targetValue: value })
     }
   }
-  push('POWER', power, toAbsolutePower)
-  push('HEART_RATE', hr, toAbsoluteHeartRate)
+  const pushZone = (kind: 'POWER' | 'HEART_RATE' | 'PACE', target: any) => {
+    const candidate = resolveZoneTarget(kind, target, thresholds)
+    if (candidate) candidates.push(candidate)
+  }
 
-  if (pace?.range) {
+  if (isZoneUnits(power?.units)) pushZone('POWER', power)
+  else push('POWER', power, toAbsolutePower)
+  if (isZoneUnits(hr?.units)) pushZone('HEART_RATE', hr)
+  else push('HEART_RATE', hr, toAbsoluteHeartRate)
+
+  if (isZoneUnits(pace?.units)) {
+    pushZone('PACE', pace)
+  } else if (pace?.range) {
+    const start = Number(pace.range.start) || 0
+    const end = Number(pace.range.end) || 0
     candidates.push({
       kind: 'PACE',
-      targetValueLow: Number(pace.range.start) || 0,
-      targetValueHigh: Number(pace.range.end) || 0
+      targetValueLow: Math.min(start, end),
+      targetValueHigh: Math.max(start, end)
     })
   } else if (typeof pace?.value === 'number') {
     candidates.push({ kind: 'PACE', targetValue: pace.value })
@@ -181,6 +206,17 @@ function collectMetricCandidates(
   }
 
   return candidates
+}
+
+/** The metric a step names as its primary target, in Garmin's name for it. */
+function primaryTargetKind(step: any): GarminMetricCandidate['kind'] | null {
+  const primary = String(step?.primaryTarget || '')
+    .trim()
+    .toLowerCase()
+  if (['heartrate', 'heart_rate', 'hr'].includes(primary)) return 'HEART_RATE'
+  if (primary === 'power') return 'POWER'
+  if (primary === 'pace') return 'PACE'
+  return null
 }
 
 /** Sport-aware metric priority for primary/secondary Garmin targets. */
@@ -243,7 +279,9 @@ function getTargets(
   thresholds: GarminTargetThresholds = {}
 ): GarminTargetFields {
   const candidates = collectMetricCandidates(step, thresholds)
+  const chosen = primaryTargetKind(step)
   const priority = metricPriorityForSport(sport)
+  if (chosen) priority.unshift(chosen)
   const ranked = [...candidates].sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind))
 
   const primary = ranked[0]
@@ -272,8 +310,9 @@ function buildWorkoutStep(
   sport: string,
   thresholds: GarminTargetThresholds
 ): Record<string, unknown> {
-  const durationType = getDurationType(step)
-  const durationValue = getDurationValue(step)
+  const length = prescribedStepLength(step, sport)
+  const durationType = length.type.toUpperCase()
+  const durationValue = length.value
   const targets = getTargets(step, sport, thresholds)
 
   return {

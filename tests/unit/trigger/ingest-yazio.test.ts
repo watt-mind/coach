@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ingestYazioTask } from '../../../trigger/ingest-yazio'
+
+const mocks = vi.hoisted(() => ({
+  getByDate: vi.fn(),
+  save: vi.fn(async (..._args: unknown[]) => ({ id: 'n1' })),
+  status: vi.fn(async (_id: string, _data: Record<string, unknown>) => true),
+  product: vi.fn(),
+  summary: vi.fn(),
+  items: vi.fn()
+}))
+
+vi.mock('../../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', () => ({
+  task: vi.fn((config) => config),
+  queue: vi.fn((config) => config),
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    integration: { findUnique: vi.fn(async () => ({ id: 'int-1', settings: {} })) },
+    yazioProductCache: { findUnique: vi.fn(async () => null), upsert: vi.fn() }
+  }
+}))
+vi.mock('../../../server/utils/integration-sync-status', () => ({
+  writeSyncStatus: mocks.status,
+  integrationDisconnectedResult: vi.fn()
+}))
+vi.mock('../../../server/utils/integration-settings', () => ({
+  shouldIngestNutrition: () => true
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
+  nutritionRepository: { getByDate: mocks.getByDate, saveWithVersionCheck: mocks.save }
+}))
+vi.mock('../../../server/utils/yazio', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/yazio')>()),
+  getYazioPassword: vi.fn(),
+  encryptLegacyYazioPassword: vi.fn(),
+  fetchYazioDailySummary: mocks.summary,
+  fetchYazioConsumedItems: mocks.items,
+  fetchYazioProductDetails: mocks.product
+}))
+
+const run = () =>
+  (ingestYazioTask as any).run({
+    userId: 'user-1',
+    startDate: '2026-07-21',
+    endDate: '2026-07-21'
+  })
+
+const manual = { id: 'm1', name: 'Apple', calories: 80, source: 'manual' }
+
+describe('ingest-yazio empty days', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-21T12:00:00Z'))
+    mocks.summary.mockResolvedValue({ water_intake: 0, meals: {} })
+    mocks.items.mockResolvedValue({ products: [], simple_products: [], recipe_portions: [] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('removes stored Yazio items of a recent day and keeps manual ones', async () => {
+    mocks.getByDate.mockResolvedValue({
+      date: new Date('2026-07-21T00:00:00Z'),
+      lunch: [{ id: 'y1', source: 'yazio', calories: 500 }, manual]
+    })
+
+    await run()
+
+    const data = mocks.save.mock.calls[0]![3] as any
+    expect(data.lunch).toEqual([manual])
+    expect(data.calories).toBe(80)
+  })
+
+  it('skips the day when no Yazio items are stored', async () => {
+    mocks.getByDate.mockResolvedValue({ lunch: [manual] })
+
+    await run()
+
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+
+  it('does not treat a response without a body as an empty day', async () => {
+    mocks.getByDate.mockResolvedValue({ lunch: [{ id: 'y1', source: 'yazio' }] })
+    mocks.items.mockResolvedValue(undefined)
+
+    await expect(run()).rejects.toThrow('Yazio sync failed for every day')
+
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(mocks.status).toHaveBeenLastCalledWith(
+      'int-1',
+      expect.objectContaining({ syncStatus: 'FAILED' }),
+      expect.anything()
+    )
+  })
+
+  it('reports a partly failed sync without moving the last-sync time', async () => {
+    mocks.getByDate.mockResolvedValue(null)
+    mocks.summary.mockRejectedValueOnce(new Error('boom'))
+
+    await (ingestYazioTask as any).run({
+      userId: 'user-1',
+      startDate: '2026-07-20',
+      endDate: '2026-07-21'
+    })
+
+    const last = mocks.status.mock.lastCall![1]
+    expect(last).toMatchObject({ errorMessage: '1 of 2 days failed to sync: boom' })
+    expect(last).not.toHaveProperty('lastSyncAt')
+  })
+
+  it('removes water deleted in Yazio from a day that had nothing else', async () => {
+    mocks.getByDate.mockResolvedValue({
+      date: new Date('2026-07-21T00:00:00Z'),
+      waterMl: 1200,
+      rawJson: { summary: { water_intake: 1200 } }
+    })
+
+    await run()
+
+    expect((mocks.save.mock.calls[0]![3] as any).waterMl).toBeNull()
+  })
+
+  it('keeps the figures of a product whose lookup failed', async () => {
+    const product = {
+      id: 'y1',
+      product_id: 'p1',
+      daytime: 'lunch',
+      amount: 1,
+      source: 'yazio',
+      product_name: 'Rice',
+      product_nutrients: { 'energy.energy': 320, 'nutrient.carb': 45 },
+      calories: 320,
+      carbs: 45
+    }
+    mocks.getByDate.mockResolvedValue({ lunch: [product, manual] })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }]
+    })
+    mocks.product.mockRejectedValue(new Error('unavailable'))
+
+    await run()
+
+    expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 400, carbs: 45 })
+  })
+
+  it('saves an older day with an unknown product again only once the lookup succeeds', async () => {
+    vi.setSystemTime(new Date('2026-07-30T12:00:00Z'))
+    mocks.getByDate.mockResolvedValue({
+      lunch: [
+        {
+          id: 'y1',
+          product_id: 'p1',
+          source: 'yazio',
+          product_name: 'Unknown Product',
+          unresolved_product: true
+        }
+      ]
+    })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }]
+    })
+    mocks.product.mockRejectedValue(new Error('unavailable'))
+
+    await run()
+    expect(mocks.save).not.toHaveBeenCalled()
+
+    mocks.product.mockResolvedValue({ name: 'Rice', nutrients: { 'energy.energy': 320 } })
+    await run()
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+  })
+
+  it("takes Yazio's day figures when a new product cannot be looked up", async () => {
+    mocks.getByDate.mockResolvedValue({ lunch: [manual] })
+    mocks.summary.mockResolvedValue({
+      water_intake: 0,
+      meals: { lunch: { nutrients: { 'energy.energy': 320, 'nutrient.carb': 45 } } }
+    })
+    mocks.items.mockResolvedValue({
+      products: [{ id: 'y1', product_id: 'p1', daytime: 'lunch', amount: 1 }]
+    })
+    mocks.product.mockRejectedValue(new Error('unavailable'))
+
+    await run()
+
+    expect(mocks.save.mock.calls[0]![3]).toMatchObject({ calories: 400, carbs: 45 })
+  })
+})

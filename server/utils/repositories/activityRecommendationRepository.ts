@@ -1,6 +1,10 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 
+/** The card shows this text. */
+export const RECOMMENDATION_FAILED_REASONING =
+  'We could not generate your recommendation. Please try again.'
+
 export const activityRecommendationRepository = {
   async findToday(userId: string, date: Date) {
     return prisma.activityRecommendation.findFirst({
@@ -12,6 +16,14 @@ export const activityRecommendationRepository = {
         plannedWorkout: true
       },
       orderBy: { createdAt: 'desc' }
+    })
+  },
+
+  /** Today's latest finished advice, also while a newer one is being worked out or has failed. */
+  async findCompletedToday(userId: string, date: Date) {
+    return prisma.activityRecommendation.findFirst({
+      where: { userId, date, status: 'COMPLETED' },
+      select: { id: true }
     })
   },
 
@@ -48,6 +60,14 @@ export const activityRecommendationRepository = {
     return prisma.activityRecommendation.update({
       where: { id, userId },
       data
+    })
+  },
+
+  /** Ends a recommendation whose run is gone. One that is finished stays as it is. */
+  async failUnfinished(id: string, userId: string) {
+    return prisma.activityRecommendation.updateMany({
+      where: { id, userId, status: 'PROCESSING' },
+      data: { status: 'FAILED', reasoning: RECOMMENDATION_FAILED_REASONING }
     })
   },
 

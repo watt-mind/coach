@@ -97,7 +97,8 @@
   }))
 
   const { t } = useTranslate('performance')
-  const chosenType = ref<'power' | 'hr' | null>(null)
+  // Shared with a parent that sums up the shown measurement; null until the athlete picks one.
+  const chosenType = defineModel<'power' | 'hr' | null>('type', { default: null })
 
   const { data, pending, refresh } = await useFetch<WeeklyZonesResponse, Error, string & {}>(
     '/api/analytics/weekly-zones',
@@ -205,7 +206,8 @@
           displayColors: true,
           boxPadding: 4,
           callbacks: {
-            label: (context: any) => ` ${context.dataset.label}: ${context.parsed.y.toFixed(1)} h`
+            label: (context: any) =>
+              ` ${context.dataset.label}: ${formatNumber(context.parsed.y, 1)} h`
           }
         }
       },

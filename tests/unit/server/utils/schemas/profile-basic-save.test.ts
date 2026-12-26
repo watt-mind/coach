@@ -63,4 +63,14 @@ describe('profileUpdateSchema basic settings save payload', () => {
   it('rejects an unsupported timezone', () => {
     expect(profileUpdateSchema.safeParse({ timezone: 'Europe/Berln' }).success).toBe(false)
   })
+
+  it('keeps the pace display unit of a sport profile', () => {
+    const zoneConfiguration = { paceDisplayUnit: 'PER_MILE', other: true }
+    const result = profileUpdateSchema.safeParse({
+      sportSettings: [{ types: ['Run'], zoneConfiguration }]
+    })
+    expect(result.success && result.data.sportSettings?.[0]?.zoneConfiguration).toEqual(
+      zoneConfiguration
+    )
+  })
 })

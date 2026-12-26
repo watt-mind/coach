@@ -42,6 +42,18 @@ describe('structure generation prompt helpers', () => {
     ).toBe('')
   })
 
+  it('asks for one length per run step', () => {
+    const rules = buildSportSpecificInstructions({
+      workoutType: 'Run',
+      targetFormatPolicy: normalizeTargetFormatPolicy(null),
+      steadyTargetStyleRule: ''
+    })
+    expect(rules).toContain('one length')
+    expect(rules).not.toContain('on every step')
+    expect(buildLegacyStructureJsonRules('Run')).toContain('or a distance')
+    expect(buildLegacyStructureJsonRules('Ride')).not.toContain('or a distance')
+  })
+
   it('builds a compact targeting block once', () => {
     const targetPolicy = normalizeTargetPolicy({
       primaryMetric: 'power',

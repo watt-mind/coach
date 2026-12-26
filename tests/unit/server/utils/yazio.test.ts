@@ -210,6 +210,30 @@ describe('normalizeYazioData', () => {
       })
     ])
   })
+
+  it('rounds top-level Int columns (calories, waterMl, caloriesGoal) to integers', () => {
+    const summary: YazioDailySummary = {
+      water_intake: 1250.6,
+      goals: {
+        'energy.energy': 2150.4
+      },
+      meals: {
+        breakfast: { nutrients: { 'energy.energy': 412.6 } },
+        lunch: { nutrients: { 'energy.energy': 618.2 } }
+      }
+    }
+
+    const result = normalizeYazioData(
+      summary,
+      { products: [], simple_products: [], recipe_portions: [] },
+      'user-1',
+      '2026-04-03'
+    )
+
+    expect(result.calories).toBe(1031)
+    expect(result.waterMl).toBe(1251)
+    expect(result.caloriesGoal).toBe(2150)
+  })
 })
 
 describe('mergeYazioNutritionWithExisting', () => {
@@ -358,5 +382,53 @@ describe('mergeYazioNutritionWithExisting hydration total', () => {
     )
 
     expect(merged.breakfast?.[0]).toMatchObject({ coveredByHydrationTotal: true })
+  })
+})
+
+describe('mergeYazioNutritionWithExisting water total', () => {
+  const incoming = (waterMl: number | null) => ({
+    waterMl,
+    breakfast: null,
+    lunch: [{ id: 'y1', source: 'yazio', product_name: 'Rice', calories: 200 }],
+    dinner: null,
+    snacks: null
+  })
+  const drink = (water_ml: number, extra = {}) => ({
+    id: `d${water_ml}`,
+    name: 'Water',
+    entryType: 'HYDRATION',
+    water_ml,
+    ...extra
+  })
+  const merge = (waterMl: number | null, snacks: any[]) =>
+    mergeYazioNutritionWithExisting(incoming(waterMl), { snacks }).waterMl
+
+  it("keeps Yazio's own total, with drinks logged here as a floor", () => {
+    expect(merge(1500, [])).toBe(1500)
+    // The same drink may also be in Yazio, so it is not added on top
+    expect(merge(1500, [drink(500)])).toBe(1500)
+    expect(merge(null, [drink(500)])).toBeGreaterThanOrEqual(500)
+    expect(merge(300, [drink(2000)])).toBeGreaterThanOrEqual(2000)
+  })
+
+  it('counts fluid that was added to an item from Yazio', () => {
+    const lunch = [
+      { id: 'y1', source: 'yazio', product_name: 'Rice', entryType: 'HYDRATION', water_ml: 900 }
+    ]
+    const merged = mergeYazioNutritionWithExisting(incoming(300), { lunch })
+    expect(merged.waterMl).toBeGreaterThanOrEqual(900)
+  })
+
+  it('adds quick-added water on top of the synced total, once per drink (CW-1277)', () => {
+    const quick = drink(500, { addsToSyncedTotal: true })
+    const first = mergeYazioNutritionWithExisting(incoming(1500), { snacks: [quick] })
+    expect(first.waterMl).toBe(2000)
+    expect(mergeYazioNutritionWithExisting(incoming(1500), first).waterMl).toBe(2000)
+  })
+
+  it('lets a total set by hand win', () => {
+    const set = drink(800, { setsHydrationTotal: true })
+    // 800 set plus the meal-linked water of the Yazio lunch
+    expect(merge(3000, [set])).toBe(1200)
   })
 })

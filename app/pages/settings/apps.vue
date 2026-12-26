@@ -454,30 +454,21 @@
 
   const syncingProviders = ref(new Set<string>())
 
-  const { data: publicApps, pending: pendingPublicApps } = (await useAsyncData<any[] | null>(
-    'public-apps',
-    () => ($fetch as any)('/api/oauth/public-apps'),
-    {
+  const [
+    { data: publicApps, pending: pendingPublicApps },
+    { data: consents, pending: pendingConsents, refresh: refreshConsents }
+  ] = (await Promise.all([
+    useAsyncData<any[] | null>('public-apps', () => ($fetch as any)('/api/oauth/public-apps'), {
       lazy: true,
       server: false,
       default: () => null
-    }
-  )) as any
-
-  // Authorized Apps Logic
-  const {
-    data: consents,
-    pending: pendingConsents,
-    refresh: refreshConsents
-  } = (await useAsyncData<any[] | null>(
-    'oauth-consents',
-    () => ($fetch as any)('/api/oauth/consents'),
-    {
+    }),
+    useAsyncData<any[] | null>('oauth-consents', () => ($fetch as any)('/api/oauth/consents'), {
       lazy: true,
       server: false,
       default: () => null
-    }
-  )) as any
+    })
+  ])) as any
 
   const isRevokeModalOpen = ref(false)
   const revoking = ref(false)
@@ -885,8 +876,10 @@
     }
   }
 
+  const { pageAfterConnecting } = useOnboardingStatus()
+
   // Handle OAuth callback messages
-  onMounted(() => {
+  onMounted(async () => {
     if (intervalsConnectError.value === 'account-already-linked') {
       toast.add({
         title: tr('apps_toast_connection_failed', 'Connection Failed'),
@@ -1023,7 +1016,9 @@
         })
         refreshIntegrations()
       }
-      router.replace({ query: {} })
+      const nextPage = await pageAfterConnecting()
+      // They may have gone somewhere else in the meantime.
+      if (route.path === '/settings/apps') await router.replace(nextPage)
     } else if (
       route.query.whoop_error ||
       route.query.oura_error ||

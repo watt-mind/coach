@@ -4,8 +4,17 @@ import GoogleProvider from 'next-auth/providers/google'
 import StravaProvider from 'next-auth/providers/strava'
 import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
+import { getCachedSessionLookup, lookupSessionByToken } from '../../utils/session-lookup'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, getCookie, isMethod, readBody, setCookie } from 'h3'
+import {
+  deleteCookie,
+  eventHandler,
+  getCookie,
+  getRouterParam,
+  isMethod,
+  readBody,
+  setCookie
+} from 'h3'
 import { logAction } from '../../utils/audit'
 import { COOKIE_CONSENT_NAME } from '../../../shared/cookie-consent'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
@@ -112,11 +121,18 @@ adapter.getUserByEmail = async (email: string) => {
 }
 const originalGetSessionAndUser = adapter.getSessionAndUser
 adapter.getSessionAndUser = async (sessionToken: string) => {
-  if ((await currentEvent())?.context.providerStartsNewSession) {
+  const event = await currentEvent()
+  if (event?.context.providerStartsNewSession) {
     await prisma.session.deleteMany({ where: { sessionToken } })
     return null
   }
-  return originalGetSessionAndUser!(sessionToken)
+  // A provider sign-in works on the whole user, read now. Reading a session needs far less.
+  if (event?.context.providerLogin) return originalGetSessionAndUser!(sessionToken)
+  const cached = getCachedSessionLookup(event, sessionToken)
+  const row = cached ? cached.row : await lookupSessionByToken(sessionToken)
+  if (!row) return null
+  const { user, ...session } = row
+  return { user, session } as any
 }
 const originalCreateSession = adapter.createSession
 adapter.createSession = async (session: any) => {
@@ -157,7 +173,6 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        lastSyncAt: new Date(),
         syncStatus: 'SUCCESS'
       },
       create: {
@@ -169,7 +184,6 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         externalUserId: account.providerAccountId,
         scope: account.scope,
         syncStatus: 'SUCCESS',
-        lastSyncAt: new Date(),
         ingestWorkouts: true
       }
     })
@@ -210,7 +224,6 @@ const syncStravaIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        lastSyncAt: new Date(),
         syncStatus: 'SUCCESS'
       },
       create: {
@@ -222,7 +235,6 @@ const syncStravaIntegration = async (user: any, account: any) => {
         externalUserId: account.providerAccountId,
         scope: account.scope,
         syncStatus: 'SUCCESS',
-        lastSyncAt: new Date(),
         ingestWorkouts: true
       }
     })
@@ -561,7 +573,7 @@ const authHandler = NuxtAuthHandler({
 })
 
 export default eventHandler(async (event) => {
-  const [action, provider] = event.context.params?._?.split('/') ?? []
+  const [action, provider] = getRouterParam(event, '_')?.split('/') ?? []
   if (action === 'signin' && isMethod(event, 'POST')) {
     const body = await readBody(event).catch(() => null)
     const asksToLink = String(body?.link) === 'true'

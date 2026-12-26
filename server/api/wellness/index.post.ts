@@ -188,12 +188,15 @@ export default defineEventHandler(async (event) => {
     rawJson?.source === 'healthkit' || rawJson?.source === 'health_connect'
       ? rawJson.source
       : undefined
-  if (platformSource && event.context.authType === 'oauth' && event.context.oauthAppId) {
+  // Without a health platform behind it, an upload from our own app is the athlete's entry.
+  let athleteEntry = false
+  if (event.context.authType === 'oauth' && event.context.oauthAppId) {
     const app = await prisma.oAuthApp.findUnique({
       where: { id: event.context.oauthAppId },
       select: { isOfficial: true }
     })
-    if (app?.isOfficial) writeSource = platformSource
+    if (app?.isOfficial && platformSource) writeSource = platformSource
+    athleteEntry = Boolean(app?.isOfficial) && !rawJson
   }
 
   // Ensure date is UTC midnight for wellness
@@ -210,11 +213,12 @@ export default defineEventHandler(async (event) => {
     targetDate,
     { ...data, userId: user.id, date: targetDate, rawJson: rawJson || null },
     { ...data, rawJson: rawJson || null },
-    writeSource
+    writeSource,
+    athleteEntry ? { athleteEntry } : {}
   )
 
   // Only measurements sent in this request belong to this source; the merged record
-  // also holds values from other sources.
+  // also holds values from other sources. A value the athlete cleared stays cleared there.
   await bodyMeasurementService.recordWellnessMetrics(
     user.id,
     {
@@ -222,7 +226,10 @@ export default defineEventHandler(async (event) => {
       date: record.date,
       weight: data.weight,
       bodyFat: data.bodyFat,
-      rawJson
+      rawJson,
+      stored: record,
+      // A script with an API key writes as 'manual' too, but only the web app is the athlete.
+      athleteEntry: athleteEntry || event.context.authType === 'session'
     },
     writeSource
   )

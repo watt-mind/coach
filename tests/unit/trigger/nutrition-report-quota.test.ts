@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getStartOfDaysAgoUTC } from '../../../server/utils/date'
 
 const { generateStructuredAnalysis } = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn()
@@ -41,8 +42,10 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   formatUserDate: vi.fn((date: unknown) => String(date)),
-  formatDateUTC: vi.fn(() => '2026-03-08'),
-  getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z'))
+  formatDateUTC: vi.fn((date: Date) => date.toISOString().slice(0, 10)),
+  getStartOfLocalDateUTC: vi.fn((_zone: string, day: string) => new Date(`${day}T05:00:00Z`)),
+  getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z')),
+  getUserLocalDate: vi.fn(() => new Date('2026-03-08T00:00:00.000Z'))
 }))
 
 vi.mock('../../../server/utils/gemini', () => ({
@@ -137,11 +140,26 @@ describe('nutrition report quota tracking (CW-846)', () => {
     expect(txReportUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'report-3' },
-        data: expect.objectContaining({ status: 'COMPLETED' })
+        data: expect.objectContaining({
+          status: 'COMPLETED',
+          // The start of each calendar day in the athlete's timezone, here as mocked above
+          dateRangeStart: new Date('2026-03-05T05:00:00.000Z'),
+          dateRangeEnd: new Date('2026-03-07T05:00:00.000Z')
+        })
       })
     )
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-3' })
+    // Today and the 2 days before
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 2)
+    expect(nutritionGetForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        endDate: new Date('2026-03-08T00:00:00.000Z'),
+        where: { calories: { gt: 0 } },
+        limit: 3
+      })
+    )
   })
 
   it('tracks last-7 nutrition generation as unified_report_generation and completes the report', async () => {
@@ -174,11 +192,22 @@ describe('nutrition report quota tracking (CW-846)', () => {
     expect(txReportUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'report-7' },
-        data: expect.objectContaining({ status: 'COMPLETED' })
+        data: expect.objectContaining({
+          status: 'COMPLETED',
+          // The start of each calendar day in the athlete's timezone, here as mocked above
+          dateRangeStart: new Date('2026-03-01T05:00:00.000Z'),
+          dateRangeEnd: new Date('2026-03-07T05:00:00.000Z')
+        })
       })
     )
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-7' })
+    // Today and the 6 days before
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 6)
+    expect(nutritionGetForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ endDate: new Date('2026-03-08T00:00:00.000Z'), limit: 7 })
+    )
   })
 
   it('keeps daily nutrition quota mapping separate from recurring report accounting', async () => {

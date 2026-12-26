@@ -468,7 +468,7 @@
               </EButton>
               <EButton
                 v-if="chatUrl"
-                :href="chatUrl + (utmQuery || '') + '&utm_content=cta_chat'"
+                :href="chatUrl + (utmQuery || '').replace('?', '&') + '&utm_content=cta_chat'"
                 style="
                   background-color: #0f172a;
                   color: #ffffff;

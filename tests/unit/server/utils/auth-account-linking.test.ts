@@ -339,6 +339,9 @@ describe('provider callback', () => {
 
     expect(h.adapter.linkAccount).toHaveBeenCalledTimes(1)
     expect(h.prisma.integration.upsert).toHaveBeenCalledTimes(1)
+    // Nothing is imported yet: a retry reads the missing date as a first import (CW-1347).
+    const { create, update } = h.prisma.integration.upsert.mock.calls[0]![0]
+    expect({ ...create, ...update }).not.toHaveProperty('lastSyncAt')
     expect(triggerInitialProviderIngest).toHaveBeenCalledTimes(1)
     expect(triggerInitialProviderIngest).toHaveBeenCalledWith(expect.any(String), provider)
     vi.mocked(userHasHealthConsent).mockResolvedValue(false)

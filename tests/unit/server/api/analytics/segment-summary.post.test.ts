@@ -61,6 +61,18 @@ describe('workout explorer summary of an empty selection', () => {
     expect(result.datasets).toEqual([])
   })
 
+  it('limits the mean maximal power curve to the selected range', async () => {
+    const whole = await summarize({ summaryType: 'advanced', advancedMode: 'mmp_curve' })
+    const part = await summarize({
+      summaryType: 'advanced',
+      advancedMode: 'mmp_curve',
+      range: { start: 0, end: 10, alignment: 'elapsed_time' }
+    })
+
+    expect(whole.datasets[0].data[0]).toEqual({ x: 5, y: 300 })
+    expect(part.datasets[0].data[0]).toEqual({ x: 5, y: 200 })
+  })
+
   it('still summarizes a range that partly overlaps', async () => {
     const result = await summarize({
       metrics: [{ field: 'averageWatts' }],

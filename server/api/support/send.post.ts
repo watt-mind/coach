@@ -1,16 +1,35 @@
-import { z } from 'zod'
+import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { sendEmail } from '../../utils/email'
 import { prisma } from '../../utils/db'
 import { escapeHtml } from '../../utils/html'
+import { checkRateLimit, getRateLimitKeyFromEvent } from '../../utils/rate-limit'
+
+const SUPPORT_RATE_LIMIT = {
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 5,
+  minIntervalMs: 30 * 1000
+}
+
+const supportPayloadSchema = z.object({
+  subject: z.string().trim().min(1).max(200),
+  message: z.string().trim().min(1).max(5000),
+  email: z
+    .string()
+    .trim()
+    .max(254)
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Valid email address is required'),
+  name: z.string().trim().max(120).optional().nullable()
+})
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const session = await getServerSession(event)
 
-  const { subject, message, email, name } = body
+  const rawSubject = typeof body?.subject === 'string' ? body.subject.trim() : ''
+  const rawMessage = typeof body?.message === 'string' ? body.message.trim() : ''
 
-  if (!subject || !message) {
+  if (!rawSubject || !rawMessage) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Subject and message are required'
@@ -19,13 +38,41 @@ export default defineEventHandler(async (event) => {
 
   // Identify user or guest
   const userId = session?.user?.id
-  const userEmail = session?.user?.email || email
-  const userName = session?.user?.name || name
+  const rawEmail = session?.user?.email || (typeof body?.email === 'string' ? body.email : '')
+  const rawName = session?.user?.name || (typeof body?.name === 'string' ? body.name : undefined)
 
-  if (!userEmail) {
+  if (!rawEmail?.trim()) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Email is required (log in or provide email)'
+    })
+  }
+
+  const parsed = supportPayloadSchema.safeParse({
+    subject: rawSubject,
+    message: rawMessage,
+    email: rawEmail,
+    name: rawName
+  })
+
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: parsed.error.issues[0]?.message || 'Invalid support request'
+    })
+  }
+
+  const { subject, message, email: userEmail, name: userName } = parsed.data
+
+  const clientIp = getRateLimitKeyFromEvent({
+    headers: { 'x-forwarded-for': getHeader(event, 'x-forwarded-for') }
+  })
+  const rateLimitKey = userId ? `user:${userId}` : `ip:${clientIp}`
+  const rateLimit = checkRateLimit('support-send', rateLimitKey, SUPPORT_RATE_LIMIT)
+  if (!rateLimit.allowed) {
+    throw createError({
+      statusCode: 429,
+      statusMessage: 'Too many support messages sent recently. Please try again later.'
     })
   }
 

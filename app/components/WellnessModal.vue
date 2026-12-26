@@ -60,7 +60,7 @@
           </div>
 
           <!-- Sleep -->
-          <div v-if="wellnessData.hoursSlept != null" class="p-4 bg-elevated rounded-xl">
+          <div v-if="wellnessData.sleepHours != null" class="p-4 bg-elevated rounded-xl">
             <div class="flex items-center gap-2 mb-2">
               <UIcon name="i-ph-moon-bold" class="w-4 h-4 text-muted" />
               <span class="text-xs font-semibold text-default">{{
@@ -68,15 +68,15 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.hoursSlept.toFixed(1) }}
+              {{ formatNumber(wellnessData.sleepHours, 1) }}
               <span class="text-xs font-medium text-muted">{{
                 t('wellness_modal_hours_unit')
               }}</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
-                :current="wellnessData.hoursSlept ?? 0"
-                :previous="trendData.map((d) => d.hoursSlept).filter((v) => v != null)"
+                :current="wellnessData.sleepHours ?? 0"
+                :previous="trendData.map((d) => d.sleepHours).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -133,12 +133,12 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.readiness }}{{ wellnessData.readiness > 10 ? '%' : '/10' }}
+              {{ formatReadiness(wellnessData.readiness, wellnessData) }}
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
               <TrendIndicator
-                :current="wellnessData.readiness ?? 0"
-                :previous="trendData.map((d) => d.readiness).filter((v) => v != null)"
+                :current="readinessPercent(wellnessData.readiness, wellnessData)"
+                :previous="readinessTrend"
                 type="higher-is-better"
                 compact
                 show-value
@@ -175,7 +175,7 @@
               <span class="text-xs font-semibold text-default">SpO2</span>
             </div>
             <div class="text-2xl font-semibold text-highlighted">
-              {{ wellnessData.spO2.toFixed(0) }}
+              {{ formatNumber(wellnessData.spO2) }}
               <span class="text-xs font-medium text-muted">%</span>
             </div>
             <div v-if="trendData.length > 0" class="mt-2">
@@ -278,7 +278,7 @@
               color="neutral"
               variant="link"
               size="xs"
-              class="p-0 text-muted hover:text-primary transition-colors font-medium"
+              class="p-0 text-muted hover:text-primary transition-colors"
               :loading="analyzingWellness"
               :disabled="analyzingWellness"
               @click="
@@ -418,13 +418,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hrv ? Math.round(day.hrv) + 'ms' : '—' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hrv ? Math.round(day.hrv) + 'ms' : 'N/A' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -441,7 +441,7 @@
             </div>
 
             <!-- Sleep Trend Chart -->
-            <div v-if="trendData.some((d) => d.hoursSlept != null)" class="space-y-3">
+            <div v-if="trendData.some((d) => d.sleepHours != null)" class="space-y-3">
               <div class="flex items-center justify-between px-1">
                 <span class="text-xs font-semibold text-default">{{
                   t('wellness_modal_sleep_duration')
@@ -454,21 +454,21 @@
                     :key="idx"
                     class="flex-1 bg-elevated rounded-lg hover:bg-data-purple transition-all duration-300 relative group"
                     :style="{
-                      height: day.hoursSlept
-                        ? `${Math.max((day.hoursSlept / 12) * 100, 10)}%`
+                      height: day.sleepHours
+                        ? `${Math.max((day.sleepHours / 12) * 100, 10)}%`
                         : '4px'
                     }"
                   >
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : '—' }}
+                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hoursSlept ? day.hoursSlept.toFixed(1) + 'h' : 'N/A' }}
+                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -506,13 +506,13 @@
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.restingHr ? day.restingHr + 'bpm' : '—' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.restingHr ? day.restingHr + 'bpm' : 'N/A' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : 'N/A' }}
                     </div>
                   </div>
                 </div>
@@ -768,9 +768,15 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness, readinessPercent } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
-  import { subDays, format as formatDateFns } from 'date-fns'
-  import { getMoodLabel, getStressLabel, normalizeStressScore } from '~/utils/wellness'
+  import { format as formatDateFns } from 'date-fns'
+  import {
+    getMoodLabel,
+    getStressLabel,
+    normalizeStressScore,
+    withSleepHours
+  } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
   const { serverError, errorText } = useServerMessage()
@@ -834,33 +840,56 @@
   const analyzingWellness = ref(false)
   const savingWellness = ref(false)
 
-  const localWellness = ref({
-    mood: 5,
-    stress: 5,
-    fatigue: 5,
-    soreness: 5,
-    comments: '',
-    customMetrics: {} as Record<string, any>
+  /** What the form shows for a stored record; missing scores start in the middle. */
+  const toForm = (stored?: any) => ({
+    mood: stored?.mood || 5,
+    stress: stored?.stress || 5,
+    fatigue: stored?.fatigue || 5,
+    soreness: stored?.soreness || 5,
+    comments: stored?.comments || '',
+    customMetrics: { ...stored?.customMetrics } as Record<string, any>
   })
+  const localWellness = ref(toForm())
 
   const customFieldDefinitions = ref<any[]>([])
 
-  const hasChanges = computed(() => {
-    if (!wellnessData.value) return false
-    return (
-      localWellness.value.mood !== (wellnessData.value.mood || 5) ||
-      localWellness.value.stress !== (wellnessData.value.stress || 5) ||
-      localWellness.value.fatigue !== (wellnessData.value.fatigue || 5) ||
-      localWellness.value.soreness !== (wellnessData.value.soreness || 5) ||
-      localWellness.value.comments !== (wellnessData.value.comments || '') ||
-      JSON.stringify(localWellness.value.customMetrics) !==
-        JSON.stringify(wellnessData.value.customMetrics || {})
+  /** Only these are saved: a score the athlete did not touch must not count as entered. */
+  const changedValues = computed(() => {
+    const filledWith: Record<string, unknown> = toForm(wellnessData.value)
+    return Object.fromEntries(
+      Object.entries(localWellness.value).filter(
+        ([field, value]) => JSON.stringify(value) !== JSON.stringify(filledWith[field])
+      )
     )
   })
+  /** The stored record, with what the athlete changed and has not saved yet on top. */
+  function withUnsavedEdits(stored: any) {
+    const { customMetrics: editedMetrics, ...edited } = changedValues.value as any
+    const form = { ...toForm(stored), ...edited }
+    // Custom metrics are compared one by one, so that an edit to one keeps the new others
+    if (editedMetrics) {
+      const before = toForm(wellnessData.value).customMetrics
+      for (const key of new Set([...Object.keys(before), ...Object.keys(editedMetrics)])) {
+        if (JSON.stringify(editedMetrics[key]) !== JSON.stringify(before[key])) {
+          form.customMetrics[key] = editedMetrics[key]
+        }
+      }
+    }
+    return form
+  }
+
+  const hasChanges = computed(
+    () => Boolean(wellnessData.value) && Object.keys(changedValues.value).length > 0
+  )
 
   const normalizedStress = computed(() => normalizeStressScore(wellnessData.value?.stress))
   const normalizedStressTrend = computed(() =>
     trendData.value.map((d) => normalizeStressScore(d.stress)).filter((v) => v != null)
+  )
+
+  // Devices store readiness out of 10 and the edit form out of 100, so compare percentages.
+  const readinessTrend = computed(() =>
+    trendData.value.filter((d) => d.readiness != null).map((d) => readinessPercent(d.readiness, d))
   )
 
   // Background Task Monitoring
@@ -870,7 +899,7 @@
   // Listeners
   onTaskCompleted('analyze-wellness', async (run) => {
     if (props.date) {
-      await fetchWellnessData(props.date)
+      await fetchWellnessData(props.date, { background: true })
     }
     analyzingWellness.value = false
     toast.add({
@@ -882,7 +911,7 @@
 
   onTaskFailed('analyze-wellness', async () => {
     if (props.date) {
-      await fetchWellnessData(props.date)
+      await fetchWellnessData(props.date, { background: true })
     }
     analyzingWellness.value = false
   })
@@ -907,9 +936,18 @@
     }
   )
 
-  async function fetchWellnessData(date: Date) {
+  // Only the answer asked for last may fill the modal
+  let latestFetch = 0
+  let finishedSaves = 0
+
+  /** A background reload of the open day keeps what is shown and what the athlete is editing. */
+  async function fetchWellnessData(date: Date, { background = false } = {}) {
     if (import.meta.server) return
-    loading.value = true
+    // While a day is loading, what is shown belongs to the day before it
+    const refreshing = background && Boolean(wellnessData.value) && !loading.value
+    const request = ++latestFetch
+    const savesBefore = finishedSaves
+    if (!refreshing) loading.value = true
     fetchError.value = null
 
     try {
@@ -917,54 +955,63 @@
 
       // Fetch wellness data for the specific date
       const response = await $fetch<any, string & {}>(`/api/wellness/${dateStr}`)
-      wellnessData.value = response
-
+      if (request !== latestFetch) return
+      // This answer may be older than what was saved in the meantime
+      if (refreshing && savesBefore !== finishedSaves) {
+        await fetchWellnessData(date, { background: true })
+        return
+      }
       // Initialize local state
       if (response) {
-        const data = response as any
-        localWellness.value = {
-          mood: data.mood || 5,
-          stress: data.stress || 5,
-          fatigue: data.fatigue || 5,
-          soreness: data.soreness || 5,
-          comments: data.comments || '',
-          customMetrics: data.customMetrics ? { ...data.customMetrics } : {}
-        }
+        localWellness.value = refreshing ? withUnsavedEdits(response) : toForm(response)
       }
+      wellnessData.value = response && withSleepHours(response)
 
       // Fetch 7-day trend data
-      const startDate = formatDateUTC(subDays(date, 6), 'yyyy-MM-dd')
+      // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
+      const startDate = formatDateUTC(new Date(date.getTime() - 6 * 86_400_000), 'yyyy-MM-dd')
       const endDate = dateStr
       const trendResponse = (await ($fetch as any)(
         `/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`
       )) as any[]
+      if (request !== latestFetch) return
       trendData.value = trendResponse.map((d: any) => ({
-        ...d,
+        ...withSleepHours(d),
         date: new Date(d.date)
       }))
 
       // Fetch Custom Field Definitions
       const fieldsData = await $fetch<any[], string & {}>('/api/analytics/fields/definitions')
+      if (request !== latestFetch) return
       customFieldDefinitions.value = fieldsData.filter((f) => f.entityType === 'WELLNESS')
     } catch (error: any) {
+      if (request !== latestFetch) return
       console.error('Error fetching wellness data:', error)
+      if (refreshing) return
       fetchError.value = errorText(error) || t.value('wellness_modal_load_failed')
       wellnessData.value = null
       trendData.value = []
     } finally {
-      loading.value = false
+      if (request === latestFetch) loading.value = false
     }
   }
 
   async function saveWellness() {
-    if (!wellnessData.value?.id) return
+    const id = wellnessData.value?.id
+    if (!id) return
     savingWellness.value = true
     try {
-      const response = await $fetch<any, string & {}>(`/api/wellness/${wellnessData.value.id}`, {
+      const response = await $fetch<any, string & {}>(`/api/wellness/${id}`, {
         method: 'PATCH',
-        body: localWellness.value
+        body: changedValues.value
       })
-      wellnessData.value = response
+      finishedSaves++
+      if (wellnessData.value?.id === id) {
+        wellnessData.value = {
+          ...wellnessData.value,
+          ...withSleepHours(response.wellness)
+        }
+      }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
     } catch (e) {
       toast.add({ title: t.value('wellness_modal_logs_save_failed'), color: 'error' })
@@ -1099,7 +1146,7 @@
 
     const recovery = wellnessData.value.recoveryScore
     const hrv = wellnessData.value.hrv
-    const sleep = wellnessData.value.hoursSlept
+    const sleep = wellnessData.value.sleepHours
     const restingHr = wellnessData.value.restingHr
 
     // High recovery

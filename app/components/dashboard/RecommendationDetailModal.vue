@@ -8,12 +8,16 @@
       <div v-if="recommendation" class="space-y-4">
         <div v-if="recommendation.status === 'COMPLETED'">
           <p class="text-2xl font-semibold tracking-tight text-highlighted">
-            {{ getRecommendationLabel(recommendation.recommendation) }}
+            {{
+              isUnplannedSessionAdvice(recommendation)
+                ? t('training_recommendation_no_workout')
+                : getRecommendationLabel(recommendation.recommendation)
+            }}
           </p>
           <p class="text-sm text-muted">
             {{
               t('recommendation_modal_confidence', {
-                percent: (recommendation.confidence * 100).toFixed(0)
+                percent: formatNumber(recommendation.confidence * 100)
               })
             }}
           </p>
@@ -72,7 +76,12 @@
         </div>
 
         <!-- Planned Workout -->
-        <div v-if="recommendation.analysisJson?.planned_workout">
+        <div
+          v-if="
+            recommendation.analysisJson?.planned_workout &&
+            !isUnplannedSessionAdvice(recommendation)
+          "
+        >
           <h3 class="text-base font-semibold text-highlighted mb-1">
             {{ t('recommendation_modal_original_plan') }}
           </h3>
@@ -100,7 +109,10 @@
             <p class="font-medium">
               {{ recommendation.analysisJson.suggested_modifications.new_title }}
             </p>
-            <p class="text-sm text-muted mb-2">
+            <p
+              v-if="recommendation.analysisJson.suggested_modifications.new_duration_min"
+              class="text-sm text-muted mb-2"
+            >
               {{
                 t('recommendation_modal_duration_tss', {
                   minutes: recommendation.analysisJson.suggested_modifications.new_duration_min,
@@ -155,6 +167,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isUnplannedSessionAdvice } from '~/utils/recommendation'
   import type { RecoveryContextItem } from '~/types/recovery-context'
 
   const { t } = useTranslate('dashboard')

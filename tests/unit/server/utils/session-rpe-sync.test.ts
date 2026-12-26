@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { keepManualEdits } from '../../../../server/utils/workout-edits'
+
+// 60 minutes at RPE 5, corrected to 30 minutes
+const stored = {
+  durationSec: 1800,
+  rpe: 5,
+  sessionRpe: 150,
+  manuallyEditedFields: ['durationSec', 'sessionRpe']
+}
+
+describe('session-RPE load after a sync', () => {
+  it('follows a new effort over a corrected duration', () => {
+    expect(keepManualEdits({ durationSec: 3600, rpe: 8, sessionRpe: 480 }, stored)).toEqual({
+      rpe: 8,
+      sessionRpe: 240
+    })
+  })
+
+  it('follows a new duration under an effort the athlete entered', () => {
+    const rated = { ...stored, manuallyEditedFields: ['rpe', 'sessionRpe'] }
+    expect(keepManualEdits({ durationSec: 3600, rpe: 2 }, rated)).toEqual({
+      durationSec: 3600,
+      sessionRpe: 300
+    })
+  })
+
+  it('replaces a stored load that no longer fits effort and duration', () => {
+    expect(keepManualEdits({ rpe: 8, sessionRpe: 480 }, { ...stored, sessionRpe: 999 })).toEqual({
+      rpe: 8,
+      sessionRpe: 240
+    })
+  })
+
+  it('follows a new effort when only the load was derived here', () => {
+    const confirmed = { ...stored, manuallyEditedFields: ['sessionRpe'] }
+    expect(keepManualEdits({ rpe: 7 }, confirmed)).toEqual({ rpe: 7, sessionRpe: 210 })
+  })
+
+  it('does not derive a load from an effort that the update clears', () => {
+    expect(keepManualEdits({ rpe: null, sessionRpe: null }, stored)).toEqual({
+      rpe: null,
+      sessionRpe: null
+    })
+  })
+
+  it("leaves the provider's load alone without a correction", () => {
+    const untouched = { ...stored, manuallyEditedFields: ['title'] }
+    expect(keepManualEdits({ rpe: 8, sessionRpe: 470 }, untouched)).toEqual({
+      rpe: 8,
+      sessionRpe: 470
+    })
+  })
+})

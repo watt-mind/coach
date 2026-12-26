@@ -78,18 +78,18 @@
               <span v-else class="text-muted">-</span>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
-              {{ item.readiness ? item.readiness + '/10' : '-' }}
+              {{ item.readiness != null ? formatReadiness(item.readiness, item) : '-' }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
               <div class="font-semibold tabular-nums">
-                {{ item.sleepHours ? item.sleepHours.toFixed(1) + 'h' : '-' }}
+                {{ item.sleepHours ? formatNumber(item.sleepHours, 1) + ' h' : '-' }}
               </div>
               <div v-if="item.sleepScore" class="text-xs font-medium text-muted">
                 {{ t('table_sleep_quality', { score: item.sleepScore }) }}
               </div>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
-              {{ item.hrv ? Math.round(item.hrv) + 'ms' : '-' }}
+              {{ item.hrv ? Math.round(item.hrv) + ' ms' : '-' }}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned font-semibold tabular-nums">
               {{ item.restingHr ? item.restingHr : '-' }}
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatReadiness } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
@@ -159,7 +160,7 @@
   function getRecoveryBadgeClass(score: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
     if (score > 80) return `${baseClass} bg-success/10 text-success`
-    if (score >= 60) return `${baseClass} bg-info/10 text-info`
+    if (score >= 60) return `${baseClass} bg-elevated text-default`
     if (score >= 40) return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-error/10 text-error`
   }
@@ -167,7 +168,7 @@
   function getMoodBadgeClass(mood: number) {
     const baseClass = 'px-2 py-1 rounded text-xs font-semibold'
     if (mood >= 8) return `${baseClass} bg-success/10 text-success`
-    if (mood >= 6) return `${baseClass} bg-info/10 text-info`
+    if (mood >= 6) return `${baseClass} bg-elevated text-default`
     if (mood >= 4) return `${baseClass} bg-warning/10 text-warning`
     return `${baseClass} bg-error/10 text-error`
   }

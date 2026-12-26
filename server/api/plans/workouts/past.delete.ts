@@ -1,10 +1,10 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../utils/db'
-import { deleteIntervalsPlannedWorkout } from '../../../utils/intervals'
-import { queuePlannedWorkoutRemoval } from '../../../utils/intervals-sync'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
-import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
+import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
+import { removePublishedEventsNow } from '../../../utils/published-event-removal'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -32,20 +32,21 @@ export default defineEventHandler(async (event) => {
   // 2. In the past
   // 3. Not completed (flag is false)
   // 4. Not linked to any actual workout (double check)
-  const pastWorkouts = await prisma.plannedWorkout.findMany({
-    where: {
-      userId,
-      date: {
-        lt: today
-      },
-      managedBy: 'COACH_WATTS',
-      // Saved plan templates store their workouts with placeholder dates in January 1970
-      OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
-      completed: false,
-      completedWorkouts: {
-        none: {}
-      }
+  const where = {
+    userId,
+    date: {
+      lt: today
     },
+    managedBy: 'COACH_WATTS',
+    // Saved plan templates store their workouts with placeholder dates in January 1970
+    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
+    completed: false,
+    completedWorkouts: {
+      none: { isDuplicate: false }
+    }
+  } satisfies Prisma.PlannedWorkoutWhereInput
+  const pastWorkouts = await prisma.plannedWorkout.findMany({
+    where,
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
   })
 
@@ -55,42 +56,18 @@ export default defineEventHandler(async (event) => {
 
   if (pastWorkouts.length > 0) {
     // 1. Delete from remote (Intervals.icu) if integrated
+    let keptIds: string[] = []
     if (integration) {
-      // Process remote deletions
-      const results = await Promise.allSettled(
-        pastWorkouts.map(async (workout) => {
-          const eventId = getPublishedEventId(workout)
-          if (eventId) {
-            try {
-              await deleteIntervalsPlannedWorkout(integration, eventId)
-              remoteDeleteCount++
-            } catch (error) {
-              await queuePlannedWorkoutRemoval(userId, workout.id, eventId, error)
-              pendingCount++
-              throw error
-            }
-          }
-        })
-      )
-
-      // Log errors if any
-      results.forEach((result, index) => {
-        if (result.status === 'rejected') {
-          const workout = pastWorkouts[index]
-          console.error(
-            `Failed to delete past Intervals workout ${workout?.id || 'unknown'}:`,
-            result.reason
-          )
-        }
-      })
+      const removal = await removePublishedEventsNow(userId, integration, pastWorkouts)
+      remoteDeleteCount = removal.removedCount
+      pendingCount = removal.pendingCount
+      keptIds = removal.keptIds
     }
 
     // 2. Delete from local DB
-    const idsToDelete = pastWorkouts.map((w) => w.id)
+    const idsToDelete = pastWorkouts.map((w) => w.id).filter((id) => !keptIds.includes(id))
     const localDeleteResult = await prisma.plannedWorkout.deleteMany({
-      where: {
-        id: { in: idsToDelete }
-      }
+      where: { ...where, id: { in: idsToDelete } }
     })
     localDeleteCount = localDeleteResult.count
   }

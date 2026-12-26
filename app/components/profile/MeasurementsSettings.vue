@@ -132,7 +132,7 @@
                 {{ formatValue(entry) }}
               </p>
               <p class="text-xs text-muted">
-                {{ formatDateTime(entry.recordedAt) }}
+                {{ formatRecordedAt(entry) }}
               </p>
             </div>
             <UBadge
@@ -235,7 +235,7 @@
           </template>
 
           <template #recordedAt-cell="{ row }">
-            {{ formatDateTime(row.original.recordedAt) }}
+            {{ formatRecordedAt(row.original) }}
           </template>
 
           <template #source-cell="{ row }">
@@ -326,7 +326,7 @@
               {{ editingEntry ? formatMetricName(editingEntry) : '' }}
             </p>
             <p class="text-xs text-muted">
-              {{ editingEntry ? formatDateTime(editingEntry.recordedAt) : '' }}
+              {{ editingEntry ? formatRecordedAt(editingEntry) : '' }}
             </p>
           </div>
 
@@ -414,7 +414,7 @@
   }
 
   const toast = useToast()
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, formatUserDate, getUserDateFromLocal, timezone } = useFormat()
   const userStore = useUserStore()
   const PAGE_SIZE = 250
 
@@ -496,6 +496,11 @@
   const heightIn = ref<number | null>(null)
   const editHeightFt = ref<number | null>(null)
   const editHeightIn = ref<number | null>(null)
+  // What the edit form showed when it opened: rounded, so not the stored value
+  let shownEditValue = ''
+  const editedValueKey = () =>
+    JSON.stringify([editValue.value, editHeightFt.value, editHeightIn.value])
+  // Entered and shown in the athlete's timezone, which may differ from the browser's.
   const recordedAt = ref(toDateTimeLocalInput(new Date()))
   const defaultMetricOption = { label: 'Weight', value: 'weight', unit: 'kg' as const }
   const entries = ref<any[]>([])
@@ -704,12 +709,10 @@
       .join(' ')
   }
 
-  function formatDate(value: string) {
-    return formatDateUTC(value, 'yyyy-MM-dd')
-  }
-
-  function formatDateTime(value: string) {
-    return formatDateUTC(value, 'yyyy-MM-dd HH:mm')
+  function formatRecordedAt(entry: { recordedAt: string; sourceRefType?: string | null }) {
+    // A wellness entry belongs to a calendar day, stored as UTC midnight.
+    if (entry.sourceRefType === 'wellness') return formatDateUTC(entry.recordedAt, 'yyyy-MM-dd')
+    return formatUserDate(entry.recordedAt, timezone.value, 'yyyy-MM-dd HH:mm')
   }
 
   function formatValue(entry: any) {
@@ -718,7 +721,9 @@
       return `${ft} ft ${inches} in`
     }
 
-    const displayValue = toDisplayValue(entry.value, entry.metricKey, entry.unit)
+    const displayValue = formatNumber(toDisplayValue(entry.value, entry.metricKey, entry.unit), 2, {
+      trimZeros: true
+    })
     const label = getDisplayUnitLabel(entry.metricKey, entry.unit)
     if (label === '%') return `${displayValue}%`
     return `${displayValue} ${label}`
@@ -786,8 +791,7 @@
   }
 
   function toDateTimeLocalInput(date: Date) {
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    return local.toISOString().slice(0, 16)
+    return formatUserDate(date, timezone.value, "yyyy-MM-dd'T'HH:mm")
   }
 
   function buildMetricKey() {
@@ -896,7 +900,9 @@
       await $fetch<any, string & {}>('/api/body-measurements', {
         method: 'POST',
         body: {
-          recordedAt: new Date(recordedAt.value).toISOString(),
+          recordedAt: getUserDateFromLocal(
+            ...(recordedAt.value.split('T') as [string, string])
+          ).toISOString(),
           metricKey: buildMetricKey(),
           displayName: selectedMetric.value === 'custom' ? customName.value.trim() : null,
           value: canonicalValue,
@@ -971,6 +977,7 @@
       editHeightFt.value = null
       editHeightIn.value = null
     }
+    shownEditValue = editedValueKey()
     showEditModal.value = true
   }
 
@@ -1004,7 +1011,8 @@
       await $fetch<any, string & {}>(`/api/body-measurements/${editingEntry.value.id}`, {
         method: 'PATCH',
         body: {
-          value: nextValue,
+          // Sending the rounded display value back would count as a correction
+          value: editedValueKey() === shownEditValue ? undefined : nextValue,
           notes: editNotes.value.trim() || null
         }
       })

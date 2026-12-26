@@ -46,6 +46,8 @@ export async function enqueueWorkoutAnalysis(input: {
       id: input.workoutId,
       userId: input.userId,
       aiAnalysisStatus: input.currentStatus,
+      // Deduplication may have hidden it since it was picked
+      ...(input.source === 'AUTOMATIC' ? { isDuplicate: false } : {}),
       // Of two restarts of an interrupted analysis, only the first still finds this time.
       ...(isInterrupted ? { updatedAt: input.updatedAt! } : {})
     },
@@ -86,7 +88,10 @@ export async function enqueueWorkoutAnalysis(input: {
   }
 }
 
-export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
+export async function enqueueAutomaticWorkoutAnalysesForUser(
+  userId: string,
+  options: { createdBefore?: Date } = {}
+) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { aiAutoAnalyzeWorkouts: true, aiConsentGranted: true }
@@ -99,11 +104,14 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
     where: {
       userId,
       date: { gte: thirtyDaysAgo },
+      ...(options.createdBefore ? { createdAt: { lt: options.createdBefore } } : {}),
       isDuplicate: false,
       OR: [
         { aiAnalysisStatus: null },
         { aiAnalysisStatus: 'NOT_STARTED' },
-        { aiAnalysisStatus: 'FAILED' }
+        { aiAnalysisStatus: 'FAILED' },
+        // Edited during its first analysis, which was then dropped
+        { aiAnalysisStatus: 'OUTDATED', aiAnalysis: null }
       ]
     },
     select: { id: true, title: true, date: true, type: true, aiAnalysisStatus: true }
@@ -129,7 +137,8 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(userId: string) {
       workoutId: workout.id,
       userId,
       currentStatus: workout.aiAnalysisStatus,
-      source: 'AUTOMATIC'
+      source: 'AUTOMATIC',
+      allowReanalysis: workout.aiAnalysisStatus === 'OUTDATED'
     })
 
     if (!result.queued) continue

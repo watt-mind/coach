@@ -1,9 +1,10 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
-import { allowAutoLinkForCopies } from '../../../utils/planned-workout-linking'
+import { linkWorkoutToPlannedWorkout } from '../../../utils/planned-workout-linking'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
+import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
   openAPI: {
@@ -106,71 +107,27 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await prisma.$transaction(
-      async (tx) => {
-        // Serializable isolation prevents concurrent relinks from committing a
-        // reconciliation based on an obsolete link or remaining-link count.
-        const [currentWorkout, currentPlan] = await Promise.all([
-          tx.workout.findFirst({ where: { id: workoutId, userId } }),
-          tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
-        ])
-        if (!currentWorkout || !currentPlan) {
-          throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
-        }
-        if (
-          formatUserDate(currentWorkout.date, timezone, 'yyyy-MM-dd') !==
-          formatDateUTC(currentPlan.date, 'yyyy-MM-dd')
-        ) {
-          throw createError({
-            statusCode: 400,
-            message: 'Workout and planned workout must be on the same day to link.'
-          })
-        }
-        const previousPlannedWorkoutId = currentWorkout.plannedWorkoutId
-        // Link the workout to the planned workout
-        await tx.workout.update({
-          where: { id: workoutId },
-          data: {
-            plannedWorkoutId: plannedWorkoutId,
-            autoLinkDisabledAt: null
-          }
+    await runSerializable(async (tx) => {
+      // Serializable isolation prevents concurrent relinks from committing a
+      // reconciliation based on an obsolete link or remaining-link count.
+      const [currentWorkout, currentPlan] = await Promise.all([
+        tx.workout.findFirst({ where: { id: workoutId, userId } }),
+        tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
+      ])
+      if (!currentWorkout || !currentPlan) {
+        throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
+      }
+      if (
+        formatUserDate(currentWorkout.date, timezone, 'yyyy-MM-dd') !==
+        formatDateUTC(currentPlan.date, 'yyyy-MM-dd')
+      ) {
+        throw createError({
+          statusCode: 400,
+          message: 'Workout and planned workout must be on the same day to link.'
         })
-
-        await allowAutoLinkForCopies(tx, userId, currentWorkout)
-
-        // Update planned workout status
-        await tx.plannedWorkout.update({
-          where: { id: plannedWorkoutId },
-          data: {
-            completed: true,
-            completionStatus: 'COMPLETED'
-          }
-        })
-
-        // Reconcile the previous plan when relinking: only reset it when no
-        // other workout remains linked to it. Stays inside the same transaction
-        // so a failed relink rolls back atomically.
-        if (previousPlannedWorkoutId && previousPlannedWorkoutId !== plannedWorkoutId) {
-          const otherLinkedWorkouts = await tx.workout.count({
-            where: {
-              plannedWorkoutId: previousPlannedWorkoutId,
-              id: { not: workoutId }
-            }
-          })
-
-          if (otherLinkedWorkouts === 0) {
-            await tx.plannedWorkout.update({
-              where: { id: previousPlannedWorkoutId },
-              data: {
-                completed: false,
-                completionStatus: 'PENDING'
-              }
-            })
-          }
-        }
-      },
-      { isolationLevel: 'Serializable' }
-    )
+      }
+      await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
+    })
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {

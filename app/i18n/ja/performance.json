@@ -22,7 +22,7 @@
   "meta_description": "FTPの推移、トレーニング負荷、栄養の質、ワークアウトの遂行度など、パフォーマンスの詳細な分析です。",
   "nav_customize": "カスタマイズ",
   "nav_generate_insights": "インサイトを生成",
-  "no_insights_available": "インサイトはまだありません。「インサイトを生成」をクリックして作成してください。",
+  "no_insights_available": "まだ分析がありません。",
   "nutrition_adherence_full": "目標遵守",
   "nutrition_adherence_title": "遵守度",
   "nutrition_header": "栄養の質",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "この期間の心拍数データはありません。パワーに切り替えるか、心拍計で記録したワークアウトを同期してください。",
   "bests_meta_title": "自己ベスト | Coach Watts",
   "bests_meta_description": "Coach Wattsが検出した歴代記録と最高パフォーマンスを確認できます。",
-  "bests_page_title": "歴代自己ベスト",
+  "bests_page_title": "自己ベスト",
   "bests_back": "パフォーマンスに戻る",
-  "bests_trophy_case": "トロフィーケース",
   "bests_load_failed": "自己ベストを読み込めませんでした。",
   "bests_retry": "再試行",
   "power_curve_explain_aria": "パワーデュレーションカーブの説明",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "高リスク",
   "highlights_low_load": "低負荷",
   "highlights_caution": "注意",
-  "bests_summary_full_case": "トロフィーケース全体",
+  "bests_summary_full_case": "すべて",
   "bests_summary_running": "ランニング",
   "bests_summary_cycling": "サイクリング",
   "bests_summary_swimming": "水泳",
@@ -230,5 +229,6 @@
   "scope_tags": "タグ",
   "generation_failed": "生成できませんでした",
   "zones_empty": "この期間のトレーニングデータはありません。",
-  "highlights_too_little_data": "データ不足"
+  "highlights_too_little_data": "データ不足",
+  "insights_unavailable_selection": "詳しいAI分析は、直近7日・14日・30日・90日の全スポーツが対象で、タグで絞り込んでいない場合に利用できます。"
 }

@@ -22,7 +22,7 @@
   "meta_description": "Análisis detallado de tu rendimiento deportivo, incluida la evolución del FTP, la carga de entrenamiento, la calidad de la nutrición y la ejecución de los entrenamientos.",
   "nav_customize": "Personalizar",
   "nav_generate_insights": "Generar análisis",
-  "no_insights_available": "No hay análisis disponibles. Haz clic en «Generar análisis» para crearlos.",
+  "no_insights_available": "Todavía no hay ningún análisis.",
   "nutrition_adherence_full": "Cumplimiento de objetivos",
   "nutrition_adherence_title": "Cumplimiento",
   "nutrition_header": "Calidad nutricional",
@@ -112,9 +112,8 @@
   "zone_chart_no_hr": "No hay datos de frecuencia cardíaca en este periodo. Cambia a potencia o sincroniza entrenamientos con pulsómetro.",
   "bests_meta_title": "Mejores marcas | Coach Watts",
   "bests_meta_description": "Consulta tus récords históricos y máximos rendimientos detectados por Coach Watts.",
-  "bests_page_title": "Mejores marcas personales históricas",
+  "bests_page_title": "Mejores marcas personales",
   "bests_back": "Volver a Rendimiento",
-  "bests_trophy_case": "Vitrina de trofeos",
   "bests_load_failed": "No se pudieron cargar las mejores marcas.",
   "bests_retry": "Reintentar",
   "power_curve_explain_aria": "Explicar la curva de potencia",
@@ -198,7 +197,7 @@
   "highlights_high_risk": "Riesgo alto",
   "highlights_low_load": "Carga baja",
   "highlights_caution": "Precaución",
-  "bests_summary_full_case": "Vitrina de trofeos completa",
+  "bests_summary_full_case": "Todos",
   "bests_summary_running": "Carrera a pie",
   "bests_summary_cycling": "Ciclismo",
   "bests_summary_swimming": "Natación",
@@ -230,5 +229,6 @@
   "scope_tags": "Etiquetas",
   "generation_failed": "Error al generar",
   "zones_empty": "No hay datos de entrenamiento en este periodo.",
-  "highlights_too_little_data": "Datos insuficientes"
+  "highlights_too_little_data": "Datos insuficientes",
+  "insights_unavailable_selection": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días, con todos los deportes y sin filtros de etiquetas."
 }

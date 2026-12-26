@@ -73,8 +73,9 @@
                 item-key="id"
                 handle=".drag-handle"
                 class="mt-2 space-y-2"
+                data-reorder-list
               >
-                <template #item="{ element }">
+                <template #item="{ element, index }">
                   <div
                     class="flex min-h-11 items-center gap-2 rounded-lg border ps-2 pe-3"
                     :class="sectionButtonClass(element.id)"
@@ -95,6 +96,12 @@
                     >
                       {{ formatSectionLabel(element.type) }}
                     </button>
+                    <UiReorderButtons
+                      :index="index"
+                      :length="reorderableSections.length"
+                      :label="formatSectionLabel(element.type)"
+                      @move="reorderableSections = moveItem(reorderableSections, index, $event)"
+                    />
                     <USwitch
                       v-model="element.enabled"
                       :aria-label="`${formatSectionLabel(element.type)}: ${t('pp_visible_on_page')}`"
@@ -567,6 +574,7 @@
                         item-key="id"
                         handle=".drag-handle"
                         class="space-y-3"
+                        data-reorder-list
                       >
                         <template #item="{ element, index }">
                           <div class="rounded-lg border border-default p-3">
@@ -599,6 +607,14 @@
                                   {{ t('pp_image_order', { number: index + 1 }) }}
                                 </div>
                               </div>
+                              <UiReorderButtons
+                                :index="index"
+                                :length="galleryMediaModel.length"
+                                :label="element.alt || t('pp_image_order', { number: index + 1 })"
+                                @move="
+                                  galleryMediaModel = moveItem(galleryMediaModel, index, $event)
+                                "
+                              />
                               <UButton
                                 :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
                                 color="error"
@@ -701,8 +717,9 @@
                           item-key="planId"
                           handle=".drag-handle"
                           class="space-y-3"
+                          data-reorder-list
                         >
-                          <template #item="{ element }">
+                          <template #item="{ element, index }">
                             <div class="rounded-lg border border-primary/20 bg-primary/5 p-4">
                               <div class="flex items-start gap-3">
                                 <UIcon
@@ -739,6 +756,20 @@
                                       </div>
                                     </div>
                                     <div class="flex gap-2">
+                                      <UiReorderButtons
+                                        :index="index"
+                                        :length="featuredPlanConfigsModel.length"
+                                        :label="
+                                          planById(element.planId)?.name || t('pp_selected_plan')
+                                        "
+                                        @move="
+                                          featuredPlanConfigsModel = moveItem(
+                                            featuredPlanConfigsModel,
+                                            index,
+                                            $event
+                                          )
+                                        "
+                                      />
                                       <UButton
                                         color="neutral"
                                         variant="outline"
@@ -937,7 +968,7 @@
                       </div>
                       <div
                         v-for="(link, index) in profile.settings.socialLinks"
-                        :key="index"
+                        :key="socialLinkKey(link)"
                         class="grid gap-3 @md:grid-cols-[180px_minmax(0,1fr)_auto]"
                       >
                         <UInput
@@ -1310,6 +1341,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import draggable from 'vuedraggable'
+  import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
+  import { moveItem } from '~/utils/reorder'
   import { buildPublicPlanPath } from '#shared/public-plans'
   import { getYouTubeEmbedUrl, normalizeYouTubeUrl } from '~/utils/strengthExerciseLibrary'
   import PlanOverviewModal from '~/components/plans/PlanOverviewModal.vue'
@@ -1660,6 +1693,19 @@
 
   function removeAchievement(id: string) {
     profile.value.achievements = profile.value.achievements.filter((item: any) => item.id !== id)
+  }
+
+  const socialLinkKeys = new WeakMap<object, string>()
+  let nextSocialLinkKey = 0
+
+  function socialLinkKey(link: object) {
+    const raw = toRaw(link)
+    let key = socialLinkKeys.get(raw)
+    if (!key) {
+      key = `social-link-${++nextSocialLinkKey}`
+      socialLinkKeys.set(raw, key)
+    }
+    return key
   }
 
   function addSocialLink() {

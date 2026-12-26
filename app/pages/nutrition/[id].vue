@@ -3,15 +3,7 @@
     <template #header>
       <UDashboardNavbar>
         <template #leading>
-          <UButton
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            :aria-label="t('detail_back')"
-            to="/nutrition/history"
-          >
-            <span class="hidden sm:inline">{{ t('detail_back') }}</span>
-          </UButton>
+          <UiBackButton to="/nutrition/history" />
         </template>
         <template #right>
           <div class="flex items-center gap-2">
@@ -43,9 +35,7 @@
 
     <template #body>
       <div class="max-w-4xl mx-auto w-full">
-        <div v-if="loading && !nutrition" class="flex items-center justify-center py-24">
-          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-muted" />
-        </div>
+        <UiPageSkeleton v-if="loading && !nutrition" title />
 
         <div v-else-if="error" class="p-6 text-center">
           <UAlert
@@ -156,6 +146,7 @@
               @add-ai="openAiModal"
               @edit="editItem"
             />
+            <USkeleton v-else-if="loading" class="h-64 w-full" />
             <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
           </section>
 

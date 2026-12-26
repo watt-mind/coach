@@ -130,6 +130,59 @@ describe('PATCH /api/nutrition/:id/items', () => {
     })
   })
 
+  it('scales the stored nutrients for an update that gives only the amount', async () => {
+    const nutrition = {
+      ...baseNutrition(),
+      breakfast: [
+        {
+          id: 'oats',
+          name: 'Oats',
+          amount: 100,
+          unit: 'g',
+          calories: 380,
+          carbs: 64,
+          protein: 13,
+          fat: 7
+        }
+      ]
+    }
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: {
+        action: 'update',
+        mealType: 'breakfast',
+        item: { id: 'oats', name: 'Oats', amount: 200 }
+      }
+    } as any)
+
+    const data = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+    expect((data.breakfast as any[])[0]).toMatchObject({
+      calories: 760,
+      carbs: 128,
+      protein: 26,
+      fat: 14
+    })
+  })
+
+  it('stores zero for nutrients that an added food does not give', async () => {
+    const nutrition = baseNutrition()
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: { action: 'add', mealType: 'lunch', item: { name: 'Tea' } }
+    } as any)
+
+    const data = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+    expect((data.lunch as any[])[0]).toMatchObject({ calories: 0, protein: 0, carbs: 0, fat: 0 })
+  })
+
   it.each(['delete', 'update'] as const)(
     'reconciles after persisting a food %s',
     async (action) => {
@@ -214,6 +267,74 @@ describe('PATCH /api/nutrition/:id/items', () => {
     const written: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
     expect(written.breakfast).toEqual([])
     expect(written.lunch[0].mealType).toBe('lunch')
+  })
+
+  describe('an editor that opened an older version', () => {
+    const opened = {
+      id: 'item-1',
+      name: 'Rice',
+      calories: 300,
+      carbs: 50,
+      protein: 5,
+      fat: 1,
+      logged_at: '2026-07-21T07:00:00.000Z'
+    }
+    const save = async (day: object, body: object) => {
+      const nutrition = { ...baseNutrition(), breakfast: [], ...day }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      await handler({ params: { id: 'n1' }, body: { action: 'update', ...body } } as any)
+      return vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2] as any
+    }
+    const corrected = { ...opened, calories: 400, carbs: 65 }
+    const retimed = { ...opened, logged_at: '2026-07-21T08:00:00.000Z', absorptionType: 'BALANCED' }
+    const sent = { original: { ...opened, meal: 'breakfast' }, originalMealType: 'breakfast' }
+
+    it('changes only the field that was edited', async () => {
+      const written = await save(
+        { breakfast: [corrected] },
+        { mealType: 'breakfast', item: retimed, ...sent }
+      )
+      expect(written.breakfast[0]).toMatchObject({
+        calories: 400,
+        carbs: 65,
+        logged_at: retimed.logged_at
+      })
+    })
+
+    it('rejects a second change of the same field', async () => {
+      await expect(
+        save(
+          { breakfast: [corrected] },
+          { mealType: 'breakfast', item: { ...opened, calories: 350 }, ...sent }
+        )
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
+    it('leaves the item in the meal it was moved to elsewhere', async () => {
+      const written = await save(
+        { lunch: [opened] },
+        { mealType: 'breakfast', item: retimed, ...sent }
+      )
+      expect(written).not.toHaveProperty('breakfast')
+      expect(written.lunch).toEqual([expect.objectContaining({ logged_at: retimed.logged_at })])
+    })
+
+    it('rejects a move of an item that was moved elsewhere', async () => {
+      await expect(
+        save({ lunch: [opened] }, { mealType: 'dinner', item: opened, ...sent })
+      ).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('saves the whole item for a client that does not send the original', async () => {
+      const written = await save(
+        { breakfast: [corrected] },
+        { mealType: 'breakfast', item: retimed }
+      )
+      expect(written.breakfast[0]).toMatchObject({ calories: 300, logged_at: retimed.logged_at })
+    })
   })
 
   describe('item identity (action: update)', () => {
@@ -411,6 +532,107 @@ describe('PATCH /api/nutrition/:id/items', () => {
         statusCode: 404
       })
       expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+  })
+
+  it('keeps synced totals without items when an item is deleted (CW-1271)', async () => {
+    const nutrition = { ...baseNutrition(), calories: 1600, protein: 100 }
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+
+    const handler = await getHandler()
+    await handler({
+      params: { id: 'n1' },
+      body: { action: 'delete', mealType: 'breakfast', itemId: 'item-1' }
+    } as any)
+
+    const [, , data] = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]!
+    expect(data).toMatchObject({ calories: 1500, protein: 90 })
+  })
+
+  describe('changed portion', () => {
+    const stored = {
+      id: 'item-1',
+      name: 'Rice',
+      amount: 100,
+      unit: 'g',
+      calories: 200,
+      protein: 4,
+      carbs: 30,
+      fat: 1,
+      fiber: 2
+    }
+
+    async function save(body: Record<string, any>) {
+      const nutrition = { ...baseNutrition(), breakfast: [stored] }
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(nutrition as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(nutrition as any)
+      const handler = await getHandler()
+      await handler({
+        params: { id: 'n1' },
+        body: { action: 'update', mealType: 'breakfast', ...body }
+      } as any)
+      return vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2] as any
+    }
+
+    it('scales the day when the editor changed only the amount', async () => {
+      const data = await save({ item: { ...stored, amount: 200 }, original: stored })
+
+      expect(data.breakfast[0]).toMatchObject({ calories: 400, carbs: 60, fiber: 4 })
+      expect(data).toMatchObject({ calories: 400, carbs: 60 })
+    })
+
+    it('stores the nutrients the editor showed beside the new amount', async () => {
+      const data = await save({
+        item: { ...stored, amount: 200, carbs: 60 },
+        original: stored,
+        nutrientsMatchAmount: true
+      })
+
+      expect(data.breakfast[0]).toMatchObject({ amount: 200, calories: 200, carbs: 60, fiber: 4 })
+    })
+
+    it('stores an amount and nutrients sent without the opened item as sent', async () => {
+      const data = await save({ item: { ...stored, amount: 200, calories: 250 } })
+
+      expect(data.breakfast[0]).toMatchObject({
+        amount: 200,
+        calories: 250,
+        carbs: 30,
+        fiber: 2
+      })
+    })
+
+    it('accepts an empty unit and time as the form sends them back', async () => {
+      const data = await save({
+        item: { ...stored, unit: null, logged_at: null, calories: 200 },
+        original: { ...stored, unit: null, logged_at: null }
+      })
+
+      expect(data.breakfast[0]).toMatchObject({ calories: 200, unit: stored.unit })
+    })
+
+    it('stores how fast the food that replaces another is absorbed', async () => {
+      const item = { ...stored, name: 'Oats', absorptionType: 'FAST' }
+      const data = await save({ item, original: item, replaced: true })
+
+      expect(data.breakfast[0].absorptionType).toBe('FAST')
+    })
+
+    it('stores a replacement whole, also where it equals the old food', async () => {
+      const data = await save({
+        item: { ...stored, name: 'Oats', amount: 50, calories: 190 },
+        original: stored,
+        replaced: true
+      })
+
+      expect(data.breakfast[0]).toMatchObject({
+        name: 'Oats',
+        amount: 50,
+        calories: 190,
+        carbs: 30,
+        fiber: 2
+      })
     })
   })
 })

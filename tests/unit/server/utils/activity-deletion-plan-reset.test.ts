@@ -44,7 +44,12 @@ vi.mock('../../../../server/utils/db', () => {
         db.workouts = db.workouts.filter((w) => !matches(w, where))
       })
     },
-    plannedWorkout: { update: vi.fn(async ({ data }) => Object.assign(db.plan, data)) }
+    plannedWorkout: {
+      update: vi.fn(async ({ data }) => Object.assign(db.plan, data)),
+      updateMany: vi.fn(async ({ where, data }) => {
+        if (db.plan.completionStatus !== where.completionStatus.not) Object.assign(db.plan, data)
+      })
+    }
   }
   client.$transaction = vi.fn(async (run: any) => run(client))
   return { prisma: client }
@@ -133,3 +138,15 @@ it.each(paths)(
     expect(db.plan.completed).toBe(true)
   }
 )
+
+it('completes the own plan of the copy shown in place of a deleted activity', async () => {
+  db.plan = { completed: false, completionStatus: 'PENDING' }
+  db.workouts = [
+    activity('w', { plannedWorkoutId: null }),
+    activity('copy', { isDuplicate: true, duplicateOf: 'w' })
+  ]
+
+  await workoutRepository.delete('w', 'user')
+
+  expect(db.plan).toEqual({ completed: true, completionStatus: 'COMPLETED' })
+})

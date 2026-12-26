@@ -1,4 +1,5 @@
-import { createError } from 'h3'
+import type { H3Event } from 'h3'
+import { createError, getCookie, getHeader } from 'h3'
 import type { CustomSession } from './session'
 
 /** Account matters stay with the athlete: answers 403 while a coach acts as them. */
@@ -9,4 +10,15 @@ export function rejectWhileActingAsAthlete(session: CustomSession | null | undef
       message: 'This is not available while acting as an athlete'
     })
   }
+}
+
+/** True when the request carries an act-as target different from the signed-in user. */
+export function hasActAsAthleteSelection(
+  event: H3Event | undefined,
+  baseUserId?: string | null
+): boolean {
+  if (!event?.node?.req?.headers) return false
+  const actAsUserId =
+    getHeader(event, 'x-act-as-user') || getCookie(event, 'coach_wattz_act_as_user')
+  return Boolean(actAsUserId && (!baseUserId || actAsUserId !== baseUserId))
 }

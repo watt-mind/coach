@@ -29,6 +29,13 @@ interface User {
   language?: string
   uiLanguage?: string
   entitlements?: UserEntitlements
+  coachingRole?: {
+    coachedAthletesCount: number
+    pendingCoachRequestsCount: number
+    ownCoachesCount: number
+    isCoachForAnyone: boolean
+    isPureAthlete: boolean
+  }
   activePromotionalGrant?: {
     tier: SubscriptionTier
     endsAt: string
@@ -198,6 +205,8 @@ export const useUserStore = defineStore('user', () => {
       if (!(import.meta.server && error.statusCode === 401)) {
         console.error('Error fetching profile:', error)
       }
+      // A failed refresh keeps what is shown, unless the session is over.
+      if (profile.value && (error?.statusCode ?? error?.status) !== 401) return
       profile.value = null
       dataSyncStatus.value = null
       missingFields.value = []
@@ -308,7 +317,7 @@ export const useUserStore = defineStore('user', () => {
     trackAthleteProfileGenerate()
     generating.value = true
     try {
-      await ($fetch as any)('/api/profile/generate', { method: 'POST' })
+      const { reportId } = await ($fetch as any)('/api/profile/generate', { method: 'POST' })
       refreshRuns()
 
       showDashboardProgressToast(
@@ -321,6 +330,7 @@ export const useUserStore = defineStore('user', () => {
         },
         'user.profile.start'
       )
+      return reportId as string
     } catch (error: any) {
       generating.value = false
 
@@ -414,6 +424,14 @@ export const useUserStore = defineStore('user', () => {
       'user.profile.complete'
     )
   })
+
+  onTaskFailed(
+    'generate-athlete-profile',
+    () => {
+      generating.value = false
+    },
+    { statuses: ['CANCELED'] }
+  )
 
   onTaskFailed('generate-athlete-profile', async (run) => {
     generating.value = false

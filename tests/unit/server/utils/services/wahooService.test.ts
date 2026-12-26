@@ -1,15 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { add, findFirst, upsert } = vi.hoisted(() => ({
-  add: vi.fn(),
-  findFirst: vi.fn(),
-  upsert: vi.fn()
-}))
+const { add, calculateWorkoutStress, findFirst, upsert, findUnique, findSession } = vi.hoisted(
+  () => ({
+    calculateWorkoutStress: vi.fn(),
+    add: vi.fn(),
+    findFirst: vi.fn(),
+    upsert: vi.fn(),
+    findUnique: vi.fn(),
+    findSession: vi.fn()
+  })
+)
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { integration: { findFirst }, workout: { upsert } }
+  prisma: { integration: { findFirst }, workout: { upsert, findUnique, findFirst: findSession } }
 }))
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 // The real dispatcher runs, so these tests see the options the queue gets.
-vi.mock('../../../../../server/utils/queue', () => ({ mainTaskQueue: { add } }))
+vi.mock('../../../../../server/utils/queue', () => ({
+  mainTaskQueue: { add },
+  getRedisConnection: () => ({
+    set: async () => 'OK',
+    zadd: async () => 1,
+    zremrangebyrank: async () => 0,
+    expire: async () => 1,
+    sadd: async () => 1
+  })
+}))
 
 const NOW = new Date('2026-03-10T12:00:00.000Z')
 const TWO_MINUTES = 120_000
@@ -37,7 +52,9 @@ describe('processWahooWebhookEvent', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     add.mockReset().mockResolvedValue({ id: 'job-1' })
-    upsert.mockReset()
+    upsert.mockReset().mockResolvedValue({ id: 'workout-1' })
+    calculateWorkoutStress.mockReset()
+    findSession.mockReset().mockResolvedValue(null)
     findFirst
       .mockReset()
       .mockImplementation(async ({ where }: any) =>
@@ -110,8 +127,41 @@ describe('processWahooWebhookEvent', () => {
         externalId: '99',
         title: 'Posted ride'
       })
+      expect(calculateWorkoutStress).toHaveBeenCalledWith('workout-1', 'user-1')
       expect(add).not.toHaveBeenCalled()
       expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('keeps the workout when its training load cannot be calculated', async () => {
+      calculateWorkoutStress.mockRejectedValue(new Error('offline'))
+
+      expect(await processEvent(buildPayload())).toMatchObject({ handled: true })
+    })
+
+    it('keeps what the summary does not have, such as details of the FIT file', async () => {
+      await processEvent(buildPayload())
+
+      const { create, update } = upsert.mock.calls[0]![0]
+      expect(create.averageWatts).toBeNull()
+      expect(update).not.toHaveProperty('averageWatts')
+      expect(update.durationSec).toBe(3600)
+    })
+
+    it('keeps the sport of the FIT file when Wahoo names none', async () => {
+      await processEvent(buildPayload())
+
+      expect(upsert.mock.calls[0]![0].update).not.toHaveProperty('type')
+    })
+
+    it('leaves the totals of a multisport workout to its sessions', async () => {
+      findSession.mockResolvedValue({ id: 'run' })
+
+      await processEvent(buildPayload())
+
+      expect(findSession.mock.calls[0]![0].where.externalId).toBe('99_session_2')
+      const { update } = upsert.mock.calls[0]![0]
+      expect(update).not.toHaveProperty('durationSec')
+      expect(update.title).toBe('Posted ride')
     })
 
     it.each([undefined, 'wrong-key', 'test-kez'])('rejects the token %s', async (webhook_token) => {

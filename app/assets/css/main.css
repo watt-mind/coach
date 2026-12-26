@@ -1,6 +1,7 @@
 @import 'tailwindcss' theme(static);
 @import '@nuxt/ui';
 @import '@fontsource-variable/inter';
+@import './tokens.css';
 
 /*
  * `prose` styles raw HTML (v-html, the TipTap editors). Do not put it around <MDC> or
@@ -42,30 +43,6 @@
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
 
-  --color-green-50: #effdf5;
-  --color-green-100: #d9fbe8;
-  --color-green-200: #b3f5d1;
-  --color-green-300: #75edae;
-  --color-green-400: #00dc82;
-  --color-green-500: #00c16a;
-  --color-green-600: #00a155;
-  --color-green-700: #006b39;
-  --color-green-800: #016538;
-  --color-green-900: #0a5331;
-  --color-green-950: #052e16;
-
-  /* Colours of data (charts, zones, sports). Keep in step with app/utils/chart-colors.ts. */
-  --color-data-green: #0a9150;
-  --color-data-blue: #1f6feb;
-  --color-data-amber: #f2a20c;
-  --color-data-orange: #f0641e;
-  --color-data-red: #e0362c;
-  --color-data-purple: #7c4ddb;
-  --color-data-pink: #d63a8a;
-  --color-data-cyan: #0c9db0;
-  --color-data-indigo: #4f5fe0;
-  --color-data-gray: #8b938e;
-
   /* Same greys as the Nuxt UI neutral (zinc). Tailwind's own grey is blue and clashed in dark mode. */
   --color-gray-50: oklch(98.5% 0 0);
   --color-gray-100: oklch(96.7% 0.001 286.375);
@@ -80,86 +57,19 @@
   --color-gray-950: oklch(14.1% 0.005 285.823);
 }
 
-/* Page background behind the cards. Text on the primary colour stays readable in both themes. */
+/*
+ * The colours come from shared/colors/tokens.json through tokens.css. Here are only the shades of
+ * the green scale that Nuxt UI should use for text and fills, because the mid greens are too pale
+ * on white.
+ */
 :root {
-  /*
-   * Light mode has to hold up next to dark mode: white cards on a clearly tinted page, visible
-   * hairlines, and secondary text one step darker than Nuxt UI's defaults.
-   */
-  --ui-canvas: #e7efea;
-  --ui-border: #cdd5cf;
-  --ui-border-muted: #dde3de;
-  --ui-border-accented: #aab5ad;
-  --ui-text-dimmed: #64646d;
-  --ui-text-muted: var(--ui-color-neutral-600);
-  --ui-text-toned: var(--ui-color-neutral-700);
-  --ui-text: var(--ui-color-neutral-800);
-  --ui-text-highlighted: var(--ui-color-neutral-950);
-  --ui-bg-muted: #f1f5f2;
-  --ui-bg-elevated: #dfe6e1;
-  --ui-bg-accented: #cbd5ce;
-  --ui-primary: var(--ui-color-primary-700);
-  /* The mid greens are too pale on white, so the shades used for text and fills go darker. */
   --ui-color-primary-500: var(--color-green-700);
   --ui-color-primary-600: var(--color-green-700);
-  --ui-success: var(--color-green-700);
-  --ui-warning: #9e3f00;
-  --ui-error: var(--color-red-700);
-  --ui-info: var(--color-blue-700);
 }
 
-/* Same specificity as Nuxt UI's own dark block, which these light values would otherwise beat. */
 .dark {
-  /* The brand's green runs through the dark surfaces too: page, card, raised, each a step up. */
-  --ui-canvas: #0b1210;
-  --ui-bg: #141e1a;
-  --ui-bg-muted: #1a2621;
-  --ui-bg-elevated: #22302a;
-  --ui-bg-accented: #2f4038;
-  --ui-border: #2a3932;
-  --ui-border-muted: #2a3932;
-  --ui-border-accented: #41554b;
-  --ui-text-dimmed: #84978d;
-  --ui-text-muted: #a9bab1;
-  --ui-text-toned: #c6d3cc;
-  --ui-text: #dce6e0;
-  --ui-text-highlighted: #f4f9f6;
-  /* A calmer green than the brand's neon: it marks actions and links all over the page. */
-  --ui-primary: #4fcf94;
   --ui-color-primary-500: var(--color-green-400);
   --ui-color-primary-600: var(--color-green-500);
-  --ui-success: var(--color-green-400);
-  --ui-warning: var(--color-amber-400);
-  --ui-error: var(--color-red-400);
-  --ui-info: var(--color-blue-400);
-}
-
-/*
- * The menu is deep green in light mode. It redefines the theme tokens for everything inside it,
- * so its content uses the ordinary classes. To go back to a white menu, delete this block.
- */
-html:not(.dark) .app-sidebar,
-.brand-surface {
-  --ui-bg: #06301d;
-  --ui-bg-muted: #0b3d26;
-  --ui-bg-elevated: #0f4a2f;
-  --ui-bg-accented: #1a5c3d;
-  --ui-border: #1c553a;
-  --ui-border-muted: #1c553a;
-  --ui-border-accented: #2a6a4a;
-  --ui-text: #e4f2ea;
-  --ui-text-toned: #d3e8dc;
-  --ui-text-muted: #a9cbb8;
-  --ui-text-dimmed: #8db59f;
-  --ui-text-highlighted: white;
-  --ui-text-inverted: #04331e;
-  --ui-primary: var(--color-green-400);
-  color: var(--ui-text);
-}
-
-/* The menu keeps its own green in dark mode, one shade away from the page. */
-.dark .app-sidebar {
-  --ui-canvas: #071b13;
 }
 
 @theme inline {
@@ -179,6 +89,25 @@ html:not(.dark) .app-sidebar,
 @media (max-width: 1023px) {
   :root:has(.app-tab-bar) {
     --tab-bar: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/*
+ * On phones and tablets the "Viewing as" bars get their own room, so they never cover the end of a
+ * page or the chat's text box. Wider screens have enough room below the page already.
+ */
+@media screen and (max-width: 1023px) {
+  :root:has(.app-view-as) {
+    --view-as-bar: 4.5rem;
+  }
+
+  :root:has(.app-view-as ~ * .app-view-as) {
+    --view-as-bar: 8.5rem;
+  }
+
+  #main-content {
+    padding-bottom: var(--view-as-bar, 0px);
+    background: var(--ui-canvas);
   }
 }
 
@@ -217,217 +146,6 @@ button:not(:disabled):not([aria-disabled='true']),
 a[href],
 [role='button']:not([aria-disabled='true']) {
   cursor: pointer;
-}
-
-/* Chat Typography Improvements */
-.vac-room-container {
-  font-family: var(--font-sans);
-}
-
-/* Message Content Typography */
-.vac-text-message-content {
-  font-size: 15px !important;
-  line-height: 1.6 !important;
-  letter-spacing: 0.01em !important;
-}
-
-/* Enhanced Message Paragraphs */
-.vac-text-message-content p {
-  margin-bottom: 0.75em;
-  line-height: 1.65;
-}
-
-.vac-text-message-content p:last-child {
-  margin-bottom: 0;
-}
-
-/* Section Headers (Training:, Nutrition:, etc.) */
-.vac-text-message-content strong {
-  font-weight: 600 !important;
-  font-size: 16px !important;
-  color: inherit;
-  display: block;
-  margin-top: 1.25em;
-  margin-bottom: 0.5em;
-  opacity: 0.95;
-}
-
-/* First strong element in message (no top margin) */
-.vac-text-message-content > :first-child strong:first-child,
-.vac-text-message-content p:first-child strong:first-child {
-  margin-top: 0;
-}
-
-/* Add subtle emphasis to section headers */
-.dark .vac-message-box-author .vac-text-message-content strong {
-  color: rgba(255, 255, 255, 0.98);
-  font-weight: 650;
-}
-
-/* Enhanced Bullet Points */
-.vac-text-message-content ul {
-  margin: 0.85em 0 1em 0;
-  padding-left: 1.5em;
-  list-style: none;
-}
-
-.vac-text-message-content li {
-  position: relative;
-  margin-bottom: 1.15em;
-  line-height: 1.7;
-  padding-left: 0.5em;
-}
-
-.vac-text-message-content li:last-child {
-  margin-bottom: 0;
-}
-
-.vac-text-message-content li::before {
-  content: '•';
-  position: absolute;
-  left: -1.15em;
-  font-weight: 700;
-  opacity: 0.65;
-  font-size: 1.1em;
-}
-
-/* Nested content within bullets */
-.vac-text-message-content li strong {
-  margin-top: 0;
-  margin-bottom: 0.15em;
-  display: block;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-/* Sub-content in bullets (after strong tags) */
-.vac-text-message-content li strong + * {
-  margin-top: 0.25em;
-}
-
-/* AI Message Bubble Styling */
-.vac-message-box-me .vac-message-card {
-  padding: 16px 20px !important;
-  border-radius: 18px !important;
-  border-bottom-right-radius: 4px !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
-}
-
-/* User Message Bubble Styling */
-.vac-message-box-author .vac-message-card {
-  padding: 14px 18px !important;
-  border-radius: 18px !important;
-  border-bottom-left-radius: 4px !important;
-  background: linear-gradient(135deg, #00dc82 0%, #00c16a 100%) !important;
-  box-shadow: 0 1px 3px rgba(0, 220, 130, 0.15) !important;
-}
-
-.vac-message-box-author .vac-text-message-content {
-  color: white !important;
-}
-
-/* Dark mode AI message bubble */
-.dark .vac-message-box-me .vac-message-card {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
-}
-
-/* Message Spacing */
-.vac-message-wrapper {
-  margin-bottom: 16px !important;
-}
-
-.vac-messages-container .vac-card-window {
-  padding: 20px 16px !important;
-}
-
-/* Improve spacing between consecutive AI messages */
-.vac-message-box-me + .vac-message-box-me {
-  margin-top: 8px !important;
-}
-
-/* Timestamp Styling */
-.vac-text-timestamp {
-  font-size: 12px !important;
-  opacity: 0.6 !important;
-  font-weight: 400 !important;
-  margin-top: 6px !important;
-}
-
-/* Date Divider */
-.vac-text-date {
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  opacity: 0.5 !important;
-  font-style: italic;
-}
-
-/* Room List Typography */
-.vac-rooms-container .vac-room-name {
-  font-weight: 500 !important;
-  font-size: 15px !important;
-}
-
-.vac-rooms-container .vac-text-last {
-  font-size: 13.5px !important;
-  line-height: 1.4 !important;
-  opacity: 0.75 !important;
-}
-
-.vac-rooms-container .vac-text-date {
-  font-size: 12px !important;
-}
-
-/* Input Field Typography */
-.vac-textarea {
-  font-size: 15px !important;
-  line-height: 1.5 !important;
-  font-family: var(--font-sans) !important;
-}
-
-/* Emoji and Special Characters */
-.vac-text-message-content {
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-/* Dark Mode Adjustments */
-.dark .vac-message-box-author .vac-message-card {
-  background: linear-gradient(135deg, #00c16a 0%, #00a155 100%) !important;
-}
-
-.dark .vac-text-message-content strong {
-  opacity: 0.95;
-}
-
-/* Improved Readability for Long Messages */
-.vac-text-message-content {
-  max-width: 100%;
-}
-
-@media (min-width: 768px) {
-  .vac-text-message-content {
-    font-size: 15.5px !important;
-  }
-
-  .vac-message-box-me .vac-message-card {
-    padding: 18px 24px !important;
-    max-width: 85%;
-  }
-
-  .vac-message-box-author .vac-message-card {
-    padding: 16px 20px !important;
-  }
-}
-
-/* Improve readability of inline strong text within bullets */
-.vac-text-message-content li strong {
-  background: rgba(0, 220, 130, 0.08);
-  padding: 0.05em 0.25em;
-  border-radius: 3px;
-}
-
-.dark .vac-text-message-content li strong {
-  background: rgba(0, 220, 130, 0.12);
 }
 
 /* Athletic / Performance Typography Utility — roman display, never italic */

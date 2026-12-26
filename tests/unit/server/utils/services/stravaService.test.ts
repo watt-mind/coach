@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { processStravaWebhookEvent } from '../../../../../server/utils/services/stravaService'
 
 const state = vi.hoisted(() => ({
@@ -82,6 +83,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {}
 }))
 vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
+  completeLinkedPlan: vi.fn(),
   resetPlanWithoutActivities: vi.fn()
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
@@ -298,5 +300,43 @@ describe('Strava event confirmation', () => {
     await expect(deauthorize()).rejects.toThrow('could not confirm')
     expect(row('primary')).toBeDefined()
     expect(updateIntegration).not.toHaveBeenCalled()
+  })
+})
+
+describe('Strava webhook activity debounce', () => {
+  beforeEach(() => {
+    vi.mocked(dispatchTask).mockReset()
+  })
+
+  it.each([
+    ['create', false],
+    ['update', true]
+  ])('debounces %s activity ingestion by user and activity id', async (aspectType, isUpdate) => {
+    const result = await processStravaWebhookEvent('user-1', 'activity', {
+      object_type: 'activity',
+      aspect_type: aspectType,
+      object_id: 987654
+    })
+
+    expect(result).toEqual({
+      handled: true,
+      message: 'Triggered ingestion for activity 987654'
+    })
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'ingest-strava-activity',
+      {
+        userId: 'user-1',
+        activityId: 987654,
+        isUpdate
+      },
+      {
+        concurrencyKey: 'user-1',
+        tags: ['user:user-1'],
+        debounce: {
+          key: 'strava-activity:user-1:987654',
+          delaySec: 15
+        }
+      }
+    )
   })
 })

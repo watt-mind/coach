@@ -7,7 +7,11 @@ import {
   isEncryptedCredential
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
-import { recalculateNutritionTotals } from './nutrition/totals'
+import {
+  isHydrationLikeItem,
+  mergeSyncedWaterMl,
+  recalculateNutritionTotals
+} from './nutrition/totals'
 
 export interface YazioDailySummary {
   steps?: number
@@ -408,6 +412,23 @@ export function mergeYazioNutritionWithExisting(
   }
   const totals = recalculateNutritionTotals(mergedNutrition)
 
+  // Without a product's nutrients the items add up to too little: take Yazio's own figures for
+  // its part of the day.
+  if (hasUnresolvedYazioItems(incomingNutrition)) {
+    const others = recalculateNutritionTotals(
+      Object.fromEntries(
+        MEAL_KEYS.map((mealKey) => [
+          mealKey,
+          mergedMealItems[mealKey].filter((item) => !isLikelyYazioItem(item, incomingIdentities))
+        ])
+      )
+    )
+    for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const) {
+      totals[key] = Math.max(totals[key], (incomingNutrition[key] ?? 0) + others[key])
+    }
+    totals.calories = Math.round(totals.calories)
+  }
+
   return {
     ...mergedNutrition,
     calories: totals.calories,
@@ -416,8 +437,44 @@ export function mergeYazioNutritionWithExisting(
     fat: totals.fat,
     fiber: totals.fiber,
     sugar: totals.sugar,
-    waterMl: totals.waterMl
+    waterMl: mergeWaterMl(incomingNutrition.waterMl ?? null, mergedMeals)
   }
+}
+
+// Without any fluid logged, Yazio's total is taken as it is
+function mergeWaterMl(
+  yazioWaterMl: number | null,
+  meals: Record<MealGroupKey, any[] | null>
+): number | null {
+  const hasFluid = Object.values(meals).some((meal) => meal?.some(isHydrationLikeItem))
+  return hasFluid ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
+}
+
+export function hasStoredYazioData(nutrition: any): boolean {
+  return (
+    nutrition?.rawJson?.summary?.water_intake > 0 ||
+    MEAL_KEYS.some((mealKey) =>
+      asItemArray(nutrition?.[mealKey]).some((item) => isLikelyYazioItem(item, new Set()))
+    )
+  )
+}
+
+export function hasUnresolvedYazioItems(nutrition: any): boolean {
+  return MEAL_KEYS.some((mealKey) =>
+    asItemArray(nutrition?.[mealKey]).some((item) => item?.unresolved_product)
+  )
+}
+
+export function findUnresolvedYazioProductIds(nutrition: any): string[] {
+  return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).flatMap((item) =>
+    item?.unresolved_product && item.product_id ? [item.product_id] : []
+  )
+}
+
+export function findStoredYazioProduct(nutrition: any, productId: string): any {
+  return MEAL_KEYS.flatMap((mealKey) => asItemArray(nutrition?.[mealKey])).find(
+    (item) => item?.product_id === productId && item.product_nutrients
+  )
 }
 
 export function normalizeYazioData(
@@ -634,17 +691,20 @@ export function normalizeYazioData(
     }
   })
 
+  const roundOptionalInt = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) && value !== 0 ? Math.round(value) : null
+
   const result = {
     userId,
     date: dateObj,
-    calories: totals.calories || null,
+    calories: roundOptionalInt(totals.calories),
     protein: totals.protein || null,
     carbs: totals.carbs || null,
     fat: totals.fat || null,
     fiber: totals.fiber || null,
     sugar: totals.sugar || null,
-    waterMl: summary.water_intake || null,
-    caloriesGoal: summary.goals?.['energy.energy'] || null,
+    waterMl: roundOptionalInt(summary.water_intake),
+    caloriesGoal: roundOptionalInt(summary.goals?.['energy.energy']),
     proteinGoal: summary.goals?.['nutrient.protein'] || null,
     carbsGoal: summary.goals?.['nutrient.carb'] || null,
     fatGoal: summary.goals?.['nutrient.fat'] || null,

@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
 import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../../../../utils/date'
 import { getUserNutritionSettings } from '../../../../utils/nutrition/settings'
+import { isNutritionTrackingEnabled } from '../../../../utils/nutrition/feature'
 import { metabolicService } from '../../../../utils/services/metabolicService'
 
 defineRouteMeta({
@@ -34,23 +35,40 @@ export default defineEventHandler(async (event) => {
   await requireCoachAccessToAthlete(event, athleteId)
 
   const timezone = await getUserTimezone(athleteId)
+  if (!(await isNutritionTrackingEnabled(athleteId))) {
+    return {
+      athleteId,
+      timezone,
+      nutritionTrackingEnabled: false,
+      targets: null,
+      upcomingFuelingPlan: []
+    }
+  }
+
   const today = getUserLocalDate(timezone)
-  const settings = await getUserNutritionSettings(athleteId)
+  const endDate = new Date(today)
+  endDate.setUTCDate(today.getUTCDate() + UPCOMING_DAYS - 1)
+
+  const [settings, dayPlans] = await Promise.all([
+    getUserNutritionSettings(athleteId),
+    metabolicService.calculateFuelingPlansForRange(athleteId, today, endDate, {
+      persist: false
+    })
+  ])
 
   const upcomingFuelingPlan = []
   for (let i = 0; i < UPCOMING_DAYS; i++) {
     const date = new Date(today)
     date.setUTCDate(today.getUTCDate() + i)
+    const dateKey = formatDateUTC(date)
 
-    const dayPlan = await metabolicService.calculateFuelingPlanForDate(athleteId, date, {
-      persist: false
-    })
-    const plan = dayPlan.plan as any
+    const dayPlan = dayPlans.get(dateKey)
+    const plan = dayPlan?.plan as any
     const totals = plan?.dailyTotals
     const state = totals?.fuelState || 1
 
     upcomingFuelingPlan.push({
-      date: formatDateUTC(date),
+      date: dateKey,
       state,
       label: state === 3 ? 'Performance' : state === 2 ? 'Steady' : 'Eco',
       carbsTarget: totals ? Math.round(totals.carbs) : null,
@@ -61,6 +79,7 @@ export default defineEventHandler(async (event) => {
   return {
     athleteId,
     timezone,
+    nutritionTrackingEnabled: true,
     // Fueling strategy/targets only - intentionally excludes logged meals, hydration debt,
     // and symptom history since those are more sensitive, log-derived athlete data.
     targets: {
@@ -73,7 +92,7 @@ export default defineEventHandler(async (event) => {
       },
       currentCarbMaxPerHour: settings.currentCarbMax,
       ultimateCarbGoalPerHour: settings.ultimateCarbGoal,
-      sodiumTargetMgPerHour: settings.sodiumTarget,
+      sodiumTargetMgPerLiter: settings.sodiumTarget,
       proteinPerKg: settings.baseProteinPerKg,
       fatPerKg: settings.baseFatPerKg,
       preWorkoutWindowMinutes: settings.preWorkoutWindow,

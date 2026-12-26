@@ -5,21 +5,9 @@
     :ui="{ body: 'print:block print:overflow-visible print:p-0' }"
   >
     <template #header>
-      <UDashboardNavbar class="print:hidden">
+      <UDashboardNavbar class="print:hidden" :ui="{ title: 'hidden!' }" :title="t('athlete_title')">
         <template #leading>
-          <UDashboardSidebarCollapse />
-          <UButton
-            :aria-label="$t({ key: 'a11y_back', ns: 'common' })"
-            icon="i-ph-arrow-left-bold"
-            color="neutral"
-            variant="ghost"
-            to="/dashboard"
-            size="sm"
-          />
-          <USeparator orientation="vertical" class="h-4" />
-          <h1 class="text-sm sm:text-base font-semibold truncate max-w-[100px] sm:max-w-none">
-            {{ t('athlete_title') }}
-          </h1>
+          <UiBackButton to="/dashboard" history />
         </template>
         <template #right>
           <div class="flex items-center gap-1 sm:gap-2">
@@ -33,7 +21,6 @@
               variant="outline"
               icon="i-ph-share-network-bold"
               size="sm"
-              class="font-semibold"
               @click="
                 () => {
                   isShareModalOpen = true
@@ -50,7 +37,6 @@
                 variant="outline"
                 icon="i-ph-calendar-blank-bold"
                 size="sm"
-                class="font-semibold"
               >
                 <span class="hidden sm:inline">{{ selectedDateLabel }}</span>
               </UButton>
@@ -86,17 +72,22 @@
 
     <template #body>
       <div class="w-full max-w-4xl mx-auto space-y-4 sm:space-y-6">
-        <div v-if="pending" class="flex justify-center py-20">
-          <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+          {{ t('athlete_title') }}
+        </h1>
+
+        <UiPageSkeleton v-if="pending" />
 
         <div v-else-if="profile" class="space-y-4 sm:space-y-6">
           <!-- Header -->
-          <div class="mb-6 px-1 sm:px-0">
+          <div class="mb-6">
             <div class="flex items-center justify-between mb-4">
               <div>
-                <h2 class="text-lg font-semibold text-highlighted">
-                  {{ profile.analysisJson?.title || t('athlete_title') }}
+                <h2
+                  v-if="profile.analysisJson?.title"
+                  class="text-lg font-semibold text-highlighted"
+                >
+                  {{ profile.analysisJson.title }}
                 </h2>
                 <p class="text-toned mt-2">
                   {{ t('athlete_generated', { date: formatDate(profile.createdAt) }) }}
@@ -709,6 +700,10 @@
   import { type DateValue, getLocalTimeZone, today as getTodayDate } from '@internationalized/date'
   import { athleteProfileCardUi } from '~/utils/mobile-surface-ui'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { t } = useTranslate('profile')
   const toast = useToast()
   const { formatDate, formatShortDate } = useFormat()
@@ -812,32 +807,37 @@
     // refresh will be triggered automatically by watch
   }
 
-  // Poll for updates if profile is processing
+  // Poll for updates while the profile is queued or being generated
+  const isGenerating = (status?: string) =>
+    ['PENDING', 'QUEUED', 'PROCESSING'].includes(status ?? '')
+
   const startPolling = () => {
-    if (profile.value?.status === 'PROCESSING') {
-      poll(
-        async () => {
-          await refresh()
-          return profile.value
-        },
-        (data: any) => data?.status !== 'PROCESSING',
-        {
-          interval: 5000
-        }
-      )
-    }
+    poll(
+      async () => {
+        await refresh()
+        return profile.value
+      },
+      (data: any) => !isGenerating(data?.status),
+      {
+        interval: 5000,
+        // As long as the generation task may run
+        maxAttempts: 120
+      }
+    )
   }
 
-  // Watch for profile status changes to trigger polling
+  // On the way into generating only, so that a queued profile that starts has one poll
   watch(
-    () => profile.value?.status,
-    (newStatus) => {
-      if (newStatus === 'PROCESSING') {
-        startPolling()
-      }
+    () => isGenerating(profile.value?.status),
+    (generating) => {
+      if (generating) startPolling()
     },
     { immediate: true }
   )
+
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  onTaskCompleted('generate-athlete-profile', () => refresh())
+  onTaskFailed('generate-athlete-profile', () => refresh(), { statuses: ['FAILED', 'CANCELED'] })
 
   const statusColor = computed(() => {
     if (!profile.value) return 'neutral'
