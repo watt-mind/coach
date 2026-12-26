@@ -453,6 +453,19 @@ describe('recommendationTools', () => {
       expect(result).toMatchObject({ success: false, error: expect.stringContaining(reason) })
     })
 
+    it.each([
+      ['VirtualSki', 'Hills', undefined],
+      ['Walk', 'Treadmill walk', undefined],
+      ['Hike', 'Hills', '40 min on the treadmill at 8%']
+    ])('keeps a %s that is done indoors', async (type, title, description) => {
+      const rec: any = daily(type)
+      Object.assign(rec.plannedWorkout, { title, description })
+      vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue(rec)
+
+      const result = await recommend({ day_of_week: 3, indoor_only: true })
+      expect(result.recommendation?.title).toBe(title)
+    })
+
     it('keeps a ride that can be done on a trainer', async () => {
       const result = await recommend({ day_of_week: 3, indoor_only: true })
       expect(result.recommendation.title).toBe('Hills')

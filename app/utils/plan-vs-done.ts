@@ -26,7 +26,6 @@ interface PlannedAmounts {
 function sportOf(type?: string | null): string | null {
   const family = sportFamily(type)
   if (family) return family === 'Hike' ? 'Walk' : family
-  if (/weight|strength|gym/i.test(type ?? '')) return 'Strength'
   return /ski/i.test(type ?? '') ? 'Ski' : null
 }
 

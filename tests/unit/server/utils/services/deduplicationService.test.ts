@@ -557,9 +557,8 @@ describe('deduplicationService with entries logged by hand for different plans (
       .findDuplicateGroups(rows)
       .map((group) => group.workouts.map((w) => w.id).sort())
 
-  it('keeps both, but still merges two entries without a plan or for the same one', () => {
+  it('keeps both, but still merges two entries for the same plan', () => {
     expect(groupsOf([morning, evening])).toEqual([])
-    expect(groupsOf([morning, { ...evening, plannedWorkoutId: null }])).toHaveLength(1)
     expect(groupsOf([morning, { ...evening, plannedWorkoutId: 'plan-1' }])).toHaveLength(1)
   })
 
@@ -590,6 +589,20 @@ describe('deduplicationService with entries logged by hand for different plans (
     expect(groupsOf([garmin({ plannedWorkoutId: 'plan-2' }), morning, evening])).toEqual([
       ['evening', 'garmin']
     ])
+  })
+
+  it('keeps two entries without a time apart, also when only one or none has a plan', () => {
+    const [walk, other] = [morning, evening].map((w) => ({ ...w, plannedWorkoutId: null }))
+    expect(groupsOf([morning, other])).toEqual([])
+    expect(groupsOf([walk, other])).toEqual([])
+    // A recording joins one of them only
+    expect(groupsOf([walk, other, garmin()])[0]).toHaveLength(2)
+  })
+
+  it('still merges two entries with nearly the same start', () => {
+    const [walk, other] = [morning, evening].map((w) => ({ ...w, plannedWorkoutId: null }))
+    const date = new Date('2026-12-20T12:05:00Z')
+    expect(groupsOf([walk, { ...other, date }])).toHaveLength(1)
   })
 
   it('leaves entries alone that the athlete merged', () => {

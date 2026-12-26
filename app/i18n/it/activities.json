@@ -238,6 +238,7 @@
   "week_zones_actual": "Effettivo: {time}",
   "week_zones_by_type": "Tempo per tipo di allenamento",
   "week_zones_type_count": "{count, plural, one {# allenamento} other {# allenamenti}}",
+  "week_zones_marked_done": "Segnati come completati senza registrazione: {count, plural, one {# allenamento} other {# allenamenti}}, {time}",
   "week_zones_unknown": "Sconosciuto",
   "week_zones_close": "Chiudi",
   "note_fallback_title": "Nota",

@@ -89,10 +89,12 @@ export async function getCalendarDataForUser(
   const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(calendarStart, 'yyyy-MM-dd'))
   const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(calendarEnd, 'yyyy-MM-dd'))
 
-  // Goal dates are stored as UTC midnight or as a local time, so fetch both kinds of day.
+  // Days of goals, races and notes are stored in UTC at any hour, or as a local time, so fetch both
+  // kinds of day.
+  const lastUtcMoment = new Date(calendarEnd.getTime() + 24 * 60 * 60 * 1000 - 1)
   const goalWindow = {
     gte: rangeStart < calendarStart ? rangeStart : calendarStart,
-    lte: rangeEnd > calendarEnd ? rangeEnd : calendarEnd
+    lte: rangeEnd > lastUtcMoment ? rangeEnd : lastUtcMoment
   }
   const firstDay = formatDateUTC(calendarStart)
   const lastDay = formatDateUTC(calendarEnd)
@@ -800,9 +802,20 @@ export async function getCalendarDataForUser(
 
   const activities: any[] = []
   const daySummaries: Record<string, any> = {}
+  // A linked plan counts on its own day, also when its activity was moved to another one.
+  const linkedByPlanDay = new Map<string, any[]>()
+  for (const activity of [...activitiesByDate.values()].flat()) {
+    const planDay = activity.linkedPlannedWorkout?.date.slice(0, 10)
+    if (!planDay || planDay < firstDay || planDay > lastDay) continue
+    linkedByPlanDay.set(planDay, [...(linkedByPlanDay.get(planDay) ?? []), activity])
+    if (!activitiesByDate.has(planDay)) activitiesByDate.set(planDay, [])
+  }
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
     activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
-    const sessions = countPlannedSessions(dateActivities)
+    const sessions = countPlannedSessions([
+      ...dateActivities.filter((a) => a.source !== 'completed'),
+      ...(linkedByPlanDay.get(dateKey) ?? [])
+    ])
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,

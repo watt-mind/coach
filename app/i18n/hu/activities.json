@@ -238,6 +238,7 @@
   "week_zones_actual": "Tényleges: {time}",
   "week_zones_by_type": "Idő edzéstípusonként",
   "week_zones_type_count": "{count} edzés",
+  "week_zones_marked_done": "Felvétel nélkül késznek jelölve: {count} edzés, {time}",
   "week_zones_unknown": "Ismeretlen",
   "week_zones_close": "Bezárás",
   "note_fallback_title": "Jegyzet",

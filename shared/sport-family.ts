@@ -1,6 +1,6 @@
 import { sportProfileTypes } from './ski-types'
 
-export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing'
+export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
@@ -8,7 +8,8 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],
-  [/row/, 'Rowing']
+  [/row/, 'Rowing'],
+  [/gym|weight|strength|resistance/, 'Strength']
 ]
 
 /**
@@ -19,6 +20,24 @@ export function sportFamily(type?: string | null): SportFamily | null {
   const key = (type || '').toLowerCase()
   if (key.includes('motor')) return null
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
+}
+
+/** Families whose names have nothing in common: Strava's `Gym` is a `WeightTraining` elsewhere. */
+const FAMILY_SEARCH_WORDS: Partial<Record<SportFamily, string[]>> = {
+  Rowing: ['row'],
+  Strength: ['gym', 'weight', 'strength', 'resistance']
+}
+
+const containsWord = (word: string) => ({
+  type: { contains: word, mode: 'insensitive' as const }
+})
+
+/** The Prisma filter for a sport that someone asks for in words, to add to the `AND` of a query. */
+export function sportSearchFilter(type: string) {
+  const words = FAMILY_SEARCH_WORDS[sportFamily(type) as SportFamily]
+  if (words) return { OR: words.map(containsWord) }
+  if (/^\s*tennis\s*$/i.test(type)) return { ...containsWord('tennis'), NOT: containsWord('table') }
+  return containsWord(type)
 }
 
 /**

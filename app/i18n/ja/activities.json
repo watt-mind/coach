@@ -238,6 +238,7 @@
   "week_zones_actual": "実績：{time}",
   "week_zones_by_type": "ワークアウト種類別の時間",
   "week_zones_type_count": "{count}件のワークアウト",
+  "week_zones_marked_done": "記録なしで完了にしたワークアウト：{count}件、{time}",
   "week_zones_unknown": "不明",
   "week_zones_close": "閉じる",
   "note_fallback_title": "メモ",

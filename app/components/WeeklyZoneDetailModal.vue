@@ -10,6 +10,14 @@
               count: weekData.completedWorkouts
             })
           }}
+          <p v-if="weekData.markedDone?.length">
+            {{
+              t('week_zones_marked_done', {
+                count: weekData.markedDone.length,
+                time: formatTime(markedDoneDuration)
+              })
+            }}
+          </p>
         </div>
 
         <!-- Summary Stats -->
@@ -171,6 +179,8 @@
     weekData: {
       weekNumber: number
       completedWorkouts: number
+      /** Those of them that were marked done without a recording. */
+      markedDone?: { duration?: number }[]
       totalDuration: number
       plannedDuration?: number
       totalDistance: number
@@ -239,6 +249,10 @@
       }
     })
   })
+
+  const markedDoneDuration = computed(() =>
+    (props.weekData?.markedDone ?? []).reduce((sum, { duration }) => sum + (duration || 0), 0)
+  )
 
   const workoutTypeBreakdown = computed(() => {
     if (!props.weekData) return []

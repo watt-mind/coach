@@ -238,6 +238,7 @@
   "week_zones_actual": "Факт: {time}",
   "week_zones_by_type": "Время по типам тренировок",
   "week_zones_type_count": "{count, plural, one {# тренировка} few {# тренировки} many {# тренировок} other {# тренировки}}",
+  "week_zones_marked_done": "Отмечено выполненным без записи: {count, plural, one {# тренировка} few {# тренировки} many {# тренировок} other {# тренировки}}, {time}",
   "week_zones_unknown": "Неизвестно",
   "week_zones_close": "Закрыть",
   "note_fallback_title": "Заметка",

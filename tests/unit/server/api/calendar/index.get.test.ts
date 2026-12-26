@@ -525,6 +525,46 @@ describe('GET /api/calendar threshold milestones', () => {
     expect(result.daySummaries['2026-07-16']).toMatchObject({ completedTss: 60 })
   })
 
+  it('finds a race late on the last day in UTC, also east of UTC (CW-1458)', async () => {
+    const handler = await getHandler()
+    vi.mocked(getEndOfLocalDateUTC).mockImplementation(
+      (_tz: string, dateStr: string) => new Date(`${dateStr}T14:59:59.999Z`)
+    )
+    const date = new Date('2025-08-31T20:00:00Z')
+    vi.mocked(prisma.event.findMany).mockImplementation((async ({ where }: any) =>
+      date <= where.date.lte ? [{ id: 'race', title: 'Race', date }] : []) as any)
+
+    const result = await handler({
+      query: { startDate: '2025-08-01', endDate: '2025-08-31' }
+    } as any)
+
+    expect(result.activities).toEqual([
+      expect.objectContaining({ id: 'race', dateKey: '2025-08-31' })
+    ])
+  })
+
+  it('counts the plan of a moved workout on the day of the plan', async () => {
+    const handler = await getHandler()
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      {
+        id: 'w1',
+        date: new Date('2026-02-02T10:00:00Z'),
+        durationSec: 3600,
+        tss: 40,
+        plannedWorkoutId: 'p1',
+        plannedWorkout: { id: 'p1', date: new Date('2026-02-01'), type: 'Run', tss: 50 }
+      }
+    ] as any)
+
+    const { daySummaries } = await handler({
+      query: { startDate: '2026-01-26', endDate: '2026-03-01' }
+    } as any)
+
+    const done = { plannedCount: 1, completedCount: 1, plannedTss: 50 }
+    expect(daySummaries['2026-02-01']).toMatchObject({ ...done, completedTss: 0 })
+    expect(daySummaries['2026-02-02']).toMatchObject({ plannedCount: 0, completedTss: 40 })
+  })
+
   it('asks for notes from the start of the first calendar day, also west of UTC', async () => {
     const handler = await getHandler()
     vi.mocked(getStartOfLocalDateUTC).mockImplementation(

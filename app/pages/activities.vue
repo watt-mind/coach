@@ -2729,7 +2729,8 @@
 
     return {
       weekNumber: week[0] ? getWeekNumber(week[0].date) : 0,
-      completedWorkouts: completedActivities.length,
+      completedWorkouts: completedActivities.length + summary.markedDone.length,
+      markedDone: summary.markedDone,
       totalDuration: summary.duration,
       totalDistance: summary.distance,
       totalTSS: summary.tss,
@@ -2741,7 +2742,7 @@
       formStatus: getFormStatusText(summary.tsb, isDetrained),
       formHint: getFormStatusTooltip(summary.tsb, isDetrained),
       workoutIds: completedActivities.map((a) => a.id),
-      activities: completedActivities,
+      activities: [...completedActivities, ...summary.markedDone],
       plannedActivities: [...allPlannedActivities, ...linkedPlans.values()]
     }
   }

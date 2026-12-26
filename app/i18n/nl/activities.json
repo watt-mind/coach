@@ -238,6 +238,7 @@
   "week_zones_actual": "Werkelijk: {time}",
   "week_zones_by_type": "Tijd per type training",
   "week_zones_type_count": "{count, plural, one {# training} other {# trainingen}}",
+  "week_zones_marked_done": "Als voltooid gemarkeerd zonder opname: {count, plural, one {# training} other {# trainingen}}, {time}",
   "week_zones_unknown": "Onbekend",
   "week_zones_close": "Sluiten",
   "note_fallback_title": "Notitie",

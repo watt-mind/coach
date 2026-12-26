@@ -238,6 +238,7 @@
   "week_zones_actual": "Réalisé : {time}",
   "week_zones_by_type": "Temps par type de séance",
   "week_zones_type_count": "{count, plural, one {# séance} other {# séances}}",
+  "week_zones_marked_done": "Marquées comme faites sans enregistrement : {count, plural, one {# séance} other {# séances}}, {time}",
   "week_zones_unknown": "Inconnu",
   "week_zones_close": "Fermer",
   "note_fallback_title": "Note",

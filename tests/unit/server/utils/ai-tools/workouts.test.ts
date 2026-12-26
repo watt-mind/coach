@@ -692,7 +692,7 @@ describe('workoutTools', () => {
       ] as any)
 
       const result = await tools.search_workouts.execute(
-        { date: '2025-07-29', title_search: 'Blur' },
+        { date: '2025-07-29', title_search: 'Blur', type: 'Rowing' },
         { toolCallId: '1', messages: [], context: {} }
       )
 
@@ -703,6 +703,7 @@ describe('workoutTools', () => {
           offset: 0,
           where: expect.objectContaining({
             title: { contains: 'Blur', mode: 'insensitive' },
+            AND: [{ OR: [{ type: { contains: 'row', mode: 'insensitive' } }] }],
             date: {
               gte: new Date('2025-07-29T00:00:00.000Z'),
               lte: new Date('2025-07-29T23:59:59.999Z')

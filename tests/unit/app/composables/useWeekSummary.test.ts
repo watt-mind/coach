@@ -94,6 +94,17 @@ describe('getWeekSummary', () => {
       targetDistance: 0
     })
   })
+  it('names the sessions marked done without a recording', () => {
+    const session = { source: 'planned', status: 'completed_plan', plannedDuration: 3600 }
+    const activities = [
+      { ...session, id: 'gym', type: 'WeightTraining' },
+      { ...session, id: 'rest', type: 'Rest', plannedDuration: 0 },
+      { ...session, id: 'moved', type: 'Run', isDoneElsewhere: true }
+    ] as any
+    const summary = getWeekSummary([{ activities }])
+    expect(summary.duration).toBe(3600)
+    expect(summary.markedDone.map(({ id }) => id)).toEqual(['gym'])
+  })
   it('counts only the target of a plan whose activity lies outside the loaded days', () => {
     const activities = [
       {

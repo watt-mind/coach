@@ -95,3 +95,11 @@ it('offers a retry instead of empty zone bars after a failed request', async () 
   await modal.get('[role="alert"] button').trigger('click')
   expect(modal.emitted('retry-streams')).toHaveLength(1)
 })
+
+it('says how many sessions were marked done without a recording', async () => {
+  const modal = await openWeek()
+  expect(modal.text()).not.toContain('week_zones_marked_done')
+  const week = modal.props('weekData')!
+  await modal.setProps({ weekData: { ...week, markedDone: [{ duration: 3600 }] } })
+  expect(modal.text()).toContain('week_zones_marked_done')
+})
