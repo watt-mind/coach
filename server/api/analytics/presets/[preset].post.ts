@@ -317,19 +317,20 @@ function buildSingleSeriesChart(
 
 function addAverageDataset(
   labels: string[],
-  datasets: Array<{ data: number[]; color?: string }>,
+  datasets: Array<{ data: (number | null)[]; color?: string }>,
   label: string
 ) {
   if (!datasets.length) return null
 
   return {
     label,
-    data: labels.map((_, index) =>
-      round(
-        datasets.reduce((sum, dataset) => sum + Number(dataset.data[index] || 0), 0) /
-          datasets.length
-      )
-    ),
+    data: labels.map((_, index) => {
+      const values = datasets
+        .map((dataset) => dataset.data[index])
+        .filter((value) => typeof value === 'number')
+      if (!values.length) return null
+      return round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    }),
     color: CHART_COLORS[2],
     type: 'line' as const
   }
@@ -1230,6 +1231,40 @@ async function buildPowerDurationChart(
   }
 }
 
+/** The fitness and fatigue of several athletes, as their own fitness charts show them. */
+async function correctTeamLoads<
+  T extends { userId: string; date: Date; ctl: number | null; atl: number | null }
+>(records: T[], zones: Map<string, string>): Promise<T[]> {
+  const recordsByUser = new Map<string, T[]>()
+  const usersWithLoads = new Set<string>()
+  let earliestStoredMs = Infinity
+  for (const item of records) {
+    const list = recordsByUser.get(item.userId)
+    if (list) list.push(item)
+    else recordsByUser.set(item.userId, [item])
+    if (item.ctl != null && item.atl != null) {
+      usersWithLoads.add(item.userId)
+      earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
+    }
+  }
+  if (usersWithLoads.size === 0) return records
+
+  const rowsByUser = await loadRowsForUsers(
+    [...usersWithLoads],
+    prisma,
+    new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
+  )
+  const corrected = await Promise.all(
+    [...recordsByUser].map(([userId, items]) =>
+      correctWellnessLoads(userId, items, {
+        timezone: zones.get(userId),
+        rows: rowsByUser.get(userId)
+      })
+    )
+  )
+  return corrected.flat()
+}
+
 async function buildTeamHeatmap(
   userIds: string[],
   startDate: Date,
@@ -1253,40 +1288,7 @@ async function buildTeamHeatmap(
       recoveryScore: true
     }
   })
-  let wellness = records
-  if (mode === 'fatigue') {
-    const recordsByUser = new Map<string, typeof records>()
-    let earliestStoredMs = Infinity
-    for (const item of records) {
-      const list = recordsByUser.get(item.userId)
-      if (list) list.push(item)
-      else recordsByUser.set(item.userId, [item])
-      if (item.ctl != null && item.atl != null) {
-        earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
-      }
-    }
-    const activeUserIds = userIds.filter((userId) =>
-      (recordsByUser.get(userId) || []).some((item) => item.ctl != null && item.atl != null)
-    )
-    const rowsByUser =
-      activeUserIds.length > 0 && Number.isFinite(earliestStoredMs)
-        ? await loadRowsForUsers(
-            activeUserIds,
-            prisma,
-            new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
-          )
-        : new Map()
-    wellness = (
-      await Promise.all(
-        userIds.map((userId) =>
-          correctWellnessLoads(userId, recordsByUser.get(userId) || [], {
-            timezone: zones.get(userId),
-            rows: rowsByUser.get(userId)
-          })
-        )
-      )
-    ).flat()
-  }
+  const wellness = mode === 'fatigue' ? await correctTeamLoads(records, zones) : records
 
   const athletes = users
     .map((entry) => ({ id: entry.id, name: entry.name || 'Unknown athlete' }))
@@ -1402,14 +1404,16 @@ async function buildTeamComparisonChart(
   const buckets = buildWeeklyBuckets(range.first, range.last)
 
   if (mode === 'ctl') {
-    const wellness = await prisma.wellness.findMany({
+    const records = await prisma.wellness.findMany({
       where: dayRangeWhere(zones, startDate, endDate),
       select: {
         userId: true,
         date: true,
-        ctl: true
+        ctl: true,
+        atl: true
       }
     })
+    const wellness = await correctTeamLoads(records, zones)
 
     const weeklyTotals = new Map<string, Map<string, { total: number; count: number }>>()
     for (const userId of userIds) {
@@ -1430,18 +1434,14 @@ async function buildTeamComparisonChart(
       label: names.get(userId) || `Athlete ${index + 1}`,
       data: buckets.map((bucket) => {
         const current = weeklyTotals.get(userId)?.get(bucket)
-        if (!current || current.count === 0) return 0
+        if (!current || current.count === 0) return null
         return round(current.total / current.count)
       }),
       color: CHART_COLORS[index % CHART_COLORS.length],
       type: 'line' as const
     }))
 
-    const averageDataset = addAverageDataset(
-      buckets,
-      datasets as Array<{ data: number[]; color?: string }>,
-      'Squad Average'
-    )
+    const averageDataset = addAverageDataset(buckets, datasets, 'Squad Average')
 
     return {
       labels: buckets,

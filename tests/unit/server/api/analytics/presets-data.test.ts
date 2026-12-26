@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   readinessHistory: vi.fn(),
   runSettings: vi.fn(),
   settings: vi.fn(),
+  fitness: new Map<string, number>(),
   streams: new Map<string, Record<string, number[]>>()
 }))
 vi.mock('h3', async (original) => ({
@@ -35,7 +36,8 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../../server/utils/training-stress', async (original) => ({
   ...(await original<typeof import('../../../../../server/utils/training-stress')>()),
-  correctWellnessLoads: async (_userId: string, wellness: unknown[]) => wellness
+  correctWellnessLoads: async (userId: string, wellness: any[]) =>
+    wellness.map((day) => ({ ...day, ctl: mocks.fitness.get(userId) ?? day.ctl }))
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
@@ -76,6 +78,7 @@ describe('analytics presets data', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.streams.clear()
+    mocks.fitness.clear()
     mocks.scope.mockResolvedValue(['a'])
     mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC' }])
     mocks.workouts.mockResolvedValue([])
@@ -373,4 +376,30 @@ describe('daily charts of several athletes (CW-1301)', () => {
     ])
     expect(await valuesOf('macro-accuracy-delta')).toEqual([[0], [5], [5]])
   })
+})
+
+it('compares the fitness of a team as each athlete sees it (CW-1301)', async () => {
+  mocks.scope.mockResolvedValue(['a', 'b', 'c'])
+  mocks.users.mockResolvedValue([
+    { id: 'a', name: 'Alex', timezone: 'UTC' },
+    { id: 'b', name: 'Bo', timezone: 'UTC' },
+    { id: 'c', name: 'Cleo', timezone: 'UTC' }
+  ])
+  const date = new Date('2026-11-08T00:00:00Z')
+  mocks.wellness.mockResolvedValue([
+    { userId: 'a', date, ctl: 900, atl: 70 },
+    { userId: 'b', date, ctl: 40, atl: 50 }
+  ])
+  mocks.fitness.set('a', 60)
+
+  const { datasets } = await run('team-comparison', { mode: 'ctl' })
+
+  // Cleo has no values that week, which is not a fitness of 0
+  expect(datasets.map(({ label, data }: any) => [label, data])).toEqual([
+    ['Alex', [60]],
+    ['Bo', [40]],
+    ['Cleo', [null]],
+    ['Squad Average', [50]]
+  ])
+  mocks.fitness.clear()
 })
