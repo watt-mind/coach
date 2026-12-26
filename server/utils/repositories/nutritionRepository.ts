@@ -25,6 +25,14 @@ const CLEARED_ANALYSIS = {
   timingOptimizationExplanation: null
 }
 
+/** Imported food stored before it had a `name` holds the same text as its product name only. */
+const withName = (items: unknown) =>
+  Array.isArray(items)
+    ? items.map((item) =>
+        item?.product_name && item.name === undefined ? { ...item, name: item.product_name } : item
+      )
+    : items
+
 /** Whether writing `next` over `prev` leaves the logged intake as it is. */
 function isSameIntake(next: unknown, prev: unknown) {
   if (prev === undefined) return false
@@ -33,7 +41,7 @@ function isSameIntake(next: unknown, prev: unknown) {
     return Math.abs(next - prev) < 1
   }
   // Stored JSON has no undefined values, and its object keys in any order
-  return isDeepStrictEqual(JSON.parse(JSON.stringify(next)), prev)
+  return isDeepStrictEqual(withName(JSON.parse(JSON.stringify(next))), withName(prev))
 }
 
 /** Without the stored row every write of an intake field counts as a change. */

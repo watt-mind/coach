@@ -226,6 +226,11 @@ export function mergeSyncedWaterMl(
   return Math.round(Math.max(waterMl, toNumber(syncedWaterMl) + added))
 }
 
+/** The water total of the last food sync, as its provider reported it. */
+function lastSyncedWaterMl(rawJson: any): number {
+  return toNumber(rawJson?.summary?.water_intake ?? rawJson?.waterLog?.summary?.water)
+}
+
 /**
  * Day totals after logged items were added, edited or deleted. A stored total can hold more than
  * its items (a sync or an API upload without items); that surplus is kept, per field.
@@ -245,6 +250,15 @@ export function recalculateTotalsAfterItemChange(
   }
   totals.calories = Math.round(totals.calories)
   totals.waterMl = Math.round(totals.waterMl)
+
+  // The fluid of a removed item may have been within the synced total, which then stays as it is
+  const syncedMl = lastSyncedWaterMl(stored.rawJson)
+  if (syncedMl > 0 && toNumber(stored.waterMl) >= mergeSyncedWaterMl(syncedMl, stored)) {
+    totals.waterMl = Math.max(
+      totals.waterMl,
+      mergeSyncedWaterMl(syncedMl, { ...stored, ...mealChanges })
+    )
+  }
 
   return totals
 }

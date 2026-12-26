@@ -660,7 +660,7 @@ ${formatAthleteIdentity(athlete)}
 
       // List items with their macros
       mealItems.forEach((item: any, index: number) => {
-        const itemName = item.product_name || item.name || 'Unknown item'
+        const itemName = item.name || item.product_name || 'Unknown item'
         const itemAmount = describePortion(item)
 
         prompt += `  ${index + 1}. ${itemName}`

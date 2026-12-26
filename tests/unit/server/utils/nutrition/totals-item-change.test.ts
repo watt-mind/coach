@@ -90,3 +90,25 @@ describe('meal-linked water (CW-1391)', () => {
     expect(recalculateNutritionTotals({ snacks: [withLunch] }).waterMl).toBe(amount)
   })
 })
+
+describe('removing what was within the synced water', () => {
+  const rawJson = { summary: { water_intake: 1500 } }
+  const drink = { id: 'w', name: 'Water', entryType: 'HYDRATION', water_ml: 250 }
+
+  it.each([
+    ['food', { lunch: [food] }, { lunch: [] }],
+    ['a drink', { snacks: [drink] }, { snacks: [] }]
+  ])('keeps the synced water without %s', (_, meals, changes) => {
+    const stored = { ...meals, rawJson, waterMl: 1500 }
+    expect(recalculateTotalsAfterItemChange(stored, changes).waterMl).toBe(1500)
+  })
+
+  it('takes away what came on top of it, and leaves a lower total alone', () => {
+    const added = { ...drink, addsToSyncedTotal: true }
+    const stored = { snacks: [added], rawJson, waterMl: 1750 }
+    expect(recalculateTotalsAfterItemChange(stored, { snacks: [] }).waterMl).toBe(1500)
+    expect(
+      recalculateTotalsAfterItemChange({ ...stored, waterMl: 250 }, { snacks: [] }).waterMl
+    ).toBe(0)
+  })
+})

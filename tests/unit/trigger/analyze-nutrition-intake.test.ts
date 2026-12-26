@@ -195,6 +195,12 @@ describe('nutrition analysis and the intake it describes', () => {
     expect(mocks.generate.mock.lastCall![0]).toContain(`1. Food ${portion}\n`)
   })
 
+  it('names an imported food as the athlete renamed it', async () => {
+    mocks.row.breakfast = [{ name: 'Oat milk', product_name: 'Milk', calories: 100, amount: 80 }]
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+    expect(mocks.generate.mock.lastCall![0]).toContain('1. Oat milk (80 g)\n')
+  })
+
   it('names a known zero and an unknown value apart', async () => {
     Object.assign(mocks.row, { calories: 300, protein: 60, carbs: 0, fat: null })
     await runAnalyzeNutrition({ nutritionId: 'n1' })
