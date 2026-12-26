@@ -677,6 +677,22 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       )
     })
 
+    it('only finishes a saved block whose first week was removed since', async () => {
+      await run()
+      const [, second] = savedWeeks()
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+        ...block,
+        durationWeeks: 1,
+        weeks: [{ ...second!, weekNumber: 1 }]
+      })
+      mocks.generate.mockClear()
+      mocks.prisma.plannedWorkout.findMany.mockResolvedValue([])
+
+      await expect(run()).resolves.toMatchObject({ success: true, blockId: 'block-1' })
+      expect(mocks.generate).not.toHaveBeenCalled()
+    })
+
     it('saves nothing when another attempt saved the block during its generation', async () => {
       await run()
       mocks.tx.trainingWeek.findMany.mockResolvedValue(savedWeeks())

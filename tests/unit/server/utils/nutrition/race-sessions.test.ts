@@ -182,6 +182,14 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ events, recorded: [warmUp] })).toHaveLength(1)
   })
 
+  it('takes a session without a length at the start of the race for the race', async () => {
+    const plan = { type: 'Run', durationSec: null, startTime: '08:00' }
+    expect(await sessions({ planned: [plan] })).toEqual([])
+    expect(await sessions({ planned: [{ ...plan, startTime: '07:55' }] })).toEqual([])
+    expect(await sessions({ planned: [{ ...plan, startTime: '06:00' }] })).toHaveLength(1)
+    expect(await sessions({ planned: [{ ...plan, startTime: '18:00' }] })).toHaveLength(1)
+  })
+
   it('knows a handcycle race by its recording, and no other sport for it', async () => {
     const events = [race({ type: 'Handcycle', subType: null })]
     expect(await sessions({ events })).toHaveLength(1)

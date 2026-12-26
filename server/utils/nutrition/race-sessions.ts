@@ -173,8 +173,10 @@ export async function loadRaceSessions(
     ) => {
       if (!session.startTime || startsAt === null) return true
       const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
-      const endsAt = startsAt + (durationSec ?? 0) * 1000
-      return endsAt > start && startsAt <= start + session.durationSec * 1000
+      const reachesStart = durationSec
+        ? startsAt + durationSec * 1000 > start
+        : startsAt >= start - EARLY_START_MS
+      return reachesStart && startsAt <= start + session.durationSec * 1000
     }
     const plannedStart = (plan: (typeof planned)[number]) =>
       plan.startTime ? getWorkoutDate({ ...plan, source: 'planned' }, timezone) : null

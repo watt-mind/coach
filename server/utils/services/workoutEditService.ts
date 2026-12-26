@@ -223,6 +223,8 @@ async function applyEdit(
   // Together with the date: a repeated request would no longer see that the workout was moved.
   let unlinkedPlanId: string | null | undefined
   const timezone = editedFields.includes('date') ? await getUserTimezone(userId) : null
+  // An update without values would only read the row, without the lock that `merge` counts on.
+  if (merge) updateData.updatedAt = new Date()
   const updateTogether =
     isRecordEdited || merge
       ? async (updated: Workout, tx: Prisma.TransactionClient) => {

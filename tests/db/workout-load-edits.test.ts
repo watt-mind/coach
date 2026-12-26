@@ -156,3 +156,33 @@ describe('a ride moved to a date with another FTP (CW-1458)', () => {
     expect(await read()).toMatchObject({ ftp: 200, intensity: 1, tss: 100 })
   })
 })
+
+describe('values that are merged into the stored ones (CW-1479)', () => {
+  it('keeps what a sync saves while only the tags are edited', async () => {
+    const workout = await read()
+    let release = () => {}
+    const isReleased = new Promise<void>((resolve) => (release = resolve))
+    let sync: Promise<unknown> = Promise.resolve()
+    await new Promise<void>((isWritten) => {
+      // A sync does not take the lock of the athlete
+      sync = prisma.$transaction(async (tx) => {
+        await tx.workout.update({ where: { id }, data: { tags: ['icu:race'] } })
+        isWritten()
+        await isReleased
+      })
+    })
+    const edit = editWorkout(userId, workout, {}, {}, (stored) => ({
+      tags: [...stored.tags, 'local']
+    }))
+    // The edit waits for the row now, or has read it without a lock
+    await vi.waitFor(async () => {
+      const [waiting] = await prisma.$queryRaw<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM pg_locks WHERE NOT granted`
+      expect(waiting!.count).toBeGreaterThan(0)
+    })
+    release()
+    await Promise.all([sync, edit])
+
+    expect((await read()).tags).toEqual(['icu:race', 'local'])
+  })
+})

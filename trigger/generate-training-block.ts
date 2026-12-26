@@ -132,6 +132,9 @@ const trainingBlockSchema = {
   required: ['weeks']
 }
 
+/** The longest plan, of which a block is a part. */
+const MAX_BLOCK_WEEKS = 104
+
 /** The schema of an answer that can only hold the given sports. */
 function blockSchemaFor(sports: string[]) {
   const schema = structuredClone(trainingBlockSchema)
@@ -450,8 +453,9 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const { requestedAt } = payload
   const runWeekId = (weekNumber: number) =>
     requestedAt ? uuidv5(JSON.stringify([blockId, requestedAt, weekNumber]), uuidv5.URL) : undefined
-  const isOfThisRun = (week: { id: string; weekNumber: number }) =>
-    week.id === runWeekId(week.weekNumber)
+  // Any number: an edit of the plan between two attempts can number the weeks anew.
+  const runWeekIds = new Set(Array.from({ length: MAX_BLOCK_WEEKS }, (_, i) => runWeekId(i + 1)))
+  const isOfThisRun = (week: { id: string }) => runWeekIds.has(week.id)
   const savedWeeks = requestedAt ? block.weeks.filter(isOfThisRun) : []
   if (requestedAt && savedWeeks.length > 0) {
     logger.log('[GenerateBlock] An earlier attempt has saved the block, finishing it', { blockId })
