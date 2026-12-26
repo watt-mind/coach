@@ -118,6 +118,9 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'carbs used') return workout.carbsUsed ?? null
   if (key === 'ctl (fitness)' || key === 'fitness (ctl)') return workout.ctl ?? null
   if (key === 'atl (fatigue)' || key === 'fatigue (atl)') return workout.atl ?? null
+  if (key === 'form (tsb)') {
+    return workout.ctl == null || workout.atl == null ? null : workout.ctl - workout.atl
+  }
   if (key === 'ftp at time') return workout.ftp ?? null
   if (key === 'rpe') return workout.rpe ?? null
   if (key === 'session rpe') return workout.sessionRpe ?? null

@@ -190,19 +190,19 @@ export default defineEventHandler(async (event) => {
     prisma.workout.findFirst({
       where: {
         userId: user.id,
-        date: { lt: workout.date },
-        isDuplicate: false
+        isDuplicate: false,
+        OR: [{ date: { lt: workout.date } }, { date: workout.date, id: { lt: workout.id } }]
       },
-      orderBy: { date: 'desc' },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
       select: { id: true }
     }),
     prisma.workout.findFirst({
       where: {
         userId: user.id,
-        date: { gt: workout.date },
-        isDuplicate: false
+        isDuplicate: false,
+        OR: [{ date: { gt: workout.date } }, { date: workout.date, id: { gt: workout.id } }]
       },
-      orderBy: { date: 'asc' },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
       select: { id: true }
     }),
     sportSettingsRepository.getForActivityType(user.id, workout.type || ''),

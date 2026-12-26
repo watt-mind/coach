@@ -203,6 +203,7 @@
   "bests_summary_running": "跑步",
   "bests_summary_cycling": "骑行",
   "bests_summary_swimming": "游泳",
+  "chart_load_failed": "无法加载功率曲线",
   "chart_empty": "暂无数据",
   "chart_power": "功率",
   "chart_heart_rate": "心率",

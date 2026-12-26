@@ -1,0 +1,117 @@
+// @vitest-environment nuxt
+
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
+
+const { toast, navigate } = vi.hoisted(() => ({ toast: vi.fn(), navigate: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: toast }))
+mockNuxtImport('navigateTo', () => navigate)
+mockNuxtImport('useFormat', (original: any) => () => ({
+  ...original(),
+  timezone: ref('Europe/Berlin')
+}))
+mockNuxtImport('useRoute', () => () => ({
+  path: '/workouts/w1',
+  fullPath: '/workouts/w1',
+  params: { id: 'w1' },
+  query: {},
+  hash: '',
+  meta: {},
+  matched: []
+}))
+vi.mock('@tolgee/vue', async () => {
+  const { ref } = await import('vue')
+  return {
+    useTranslate: () => ({ t: ref((key: string) => key) }),
+    useTolgee: () => ref({ getLanguage: () => 'en', on: () => ({ unsubscribe: () => {} }) })
+  }
+})
+
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+const ride = (extra = {}) => ({
+  id: 'w1',
+  title: 'Ride',
+  type: 'Ride',
+  date: '2026-06-01T22:30:00Z',
+  tags: [],
+  ...extra
+})
+
+const open = async (answer: () => unknown) => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (url: string) => (/^\/api\/workouts\/w1(\?|$)/.test(url) ? answer() : []))
+  )
+  const wrapper = await mountSuspended(WorkoutPage, {
+    shallow: true,
+    global: { stubs: { UDashboardPanel: { template: '<div><slot name="body" /></div>' } } }
+  })
+  await flushPromises()
+  return wrapper.vm as any
+}
+
+describe('refreshing an open workout', () => {
+  it('keeps the page mounted while it loads and when it fails', async () => {
+    let answer: () => unknown = () => ride()
+    const page = await open(() => answer())
+    let fail!: (error: Error) => void
+    answer = () => new Promise((_, reject) => (fail = reject))
+
+    const refresh = page.fetchWorkout()
+    expect(page.loading).toBe(false)
+    fail(new Error('down'))
+    await refresh
+
+    expect(page.workout.title).toBe('Ride')
+    expect(page.error).toBeNull()
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+  })
+
+  it('ignores the answer to an earlier request that arrives last', async () => {
+    let answer: () => unknown = () => ride()
+    const page = await open(() => answer())
+    const answers: ((value: unknown) => void)[] = []
+    answer = () => new Promise((resolve) => answers.push(resolve))
+
+    void page.fetchWorkout()
+    void page.fetchWorkout()
+    answers[1]!(ride({ title: 'New' }))
+    await flushPromises()
+    answers[0]!(ride({ title: 'Old' }))
+    await flushPromises()
+
+    expect(page.workout.title).toBe('New')
+  })
+})
+
+it("goes to the day after the athlete's own day", async () => {
+  const page = await open(() => ride())
+  page.navigateDate(1)
+
+  expect(navigate).toHaveBeenCalledWith({ path: '/activities', query: { date: '2026-06-03' } })
+})
+
+it('finds out that an analysis has ended when no message arrives', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  let status = 'PROCESSING'
+  const page = await open(() =>
+    ride({ aiAnalysisStatus: status, updatedAt: new Date().toISOString() })
+  )
+  expect(page.isAnalyzingWorkout).toBe(true)
+  status = 'COMPLETED'
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  await flushPromises()
+
+  expect(page.isAnalyzingWorkout).toBe(false)
+  expect(page.workout.aiAnalysisStatus).toBe('COMPLETED')
+})

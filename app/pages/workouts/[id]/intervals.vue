@@ -239,6 +239,15 @@
       })
     }
 
+    if (data.value.chartData.pace?.length > 0) {
+      datasets.push({
+        label: t.value('detail_velocity'),
+        data: data.value.chartData.pace,
+        color: chartColors.blue,
+        unit: 'm/s'
+      })
+    }
+
     return datasets
   })
 

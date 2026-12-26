@@ -51,7 +51,7 @@
 
   interface Props {
     label?: string
-    dataPoints?: number[]
+    dataPoints?: (number | null)[]
     labels: any[]
     color?: string
     yAxisLabel?: string

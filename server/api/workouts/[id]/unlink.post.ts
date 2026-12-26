@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
+import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { resetPlanWithoutActivities } from '../../../utils/planned-workout-linking'
 
 defineRouteMeta({
@@ -64,11 +65,11 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const unlinkedIds = await prisma.$transaction(async (tx) => {
       // The link may have changed since the check above
       const current = await tx.workout.findFirst({ where: { id: workoutId, userId } })
       const plannedWorkoutId = current?.plannedWorkoutId
-      if (!plannedWorkoutId) return
+      if (!plannedWorkoutId) return []
       const { duplicateOf } = current
 
       // Unlink the workout and keep automatic matching from linking it again
@@ -90,6 +91,10 @@ export default defineEventHandler(async (event) => {
         ],
         id: { not: workoutId }
       }
+      const linkedCopies = await tx.workout.findMany({
+        where: { ...copies, plannedWorkoutId },
+        select: { id: true }
+      })
       await tx.workout.updateMany({
         where: { ...copies, plannedWorkoutId },
         data: { plannedWorkoutId: null }
@@ -102,7 +107,9 @@ export default defineEventHandler(async (event) => {
       })
 
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
+      return [workoutId, ...linkedCopies.map(({ id }) => id)]
     })
+    await markAnalysesOutdatedByPlan(unlinkedIds)
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {

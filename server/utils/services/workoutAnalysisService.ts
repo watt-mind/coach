@@ -19,11 +19,11 @@ import {
   clampAnalysisScore
 } from './workout-analysis-prompt'
 import { generateWorkoutAnalysis } from './workout-analysis-generation'
+import { saveWorkoutAnalysis } from '../workout-analysis-result'
 import { registerTaskHandler } from '../task-registry'
 import { allowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
-  ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
@@ -104,6 +104,7 @@ export async function runWorkoutAnalysis(
       return SUPERSEDED_RUN_RESULT
     }
 
+    const readAt = new Date()
     const workoutRecord = await prisma.workout.findUnique({
       where: { id: workoutId },
       include: {
@@ -291,14 +292,12 @@ export async function runWorkoutAnalysis(
 
     const markdownAnalysis = convertWorkoutAnalysisToMarkdown(structuredAnalysis)
 
-    const saved = await workoutRepository.updateAnalysis(
-      workoutId,
-      ANALYSIS_RESULT_STATUSES,
+    const saved = await saveWorkoutAnalysis(
+      workout,
+      readAt,
       {
         aiAnalysis: markdownAnalysis,
         aiAnalysisJson: structuredAnalysis as any,
-        aiAnalysisStatus: 'COMPLETED',
-        aiAnalyzedAt: new Date(),
         overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
         technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
         effortScore: clampAnalysisScore(structuredAnalysis.scores?.effort),
@@ -336,6 +335,11 @@ export async function runWorkoutAnalysis(
       await pbDetectionService.detectPBs(workoutId)
     } catch {
       // ignore error
+    }
+
+    if (saved === 'OUTDATED') {
+      logger.log('The workout changed during its analysis', { workoutId })
+      return { success: true, workoutId, outdated: true }
     }
 
     if (source === 'AUTOMATIC') {

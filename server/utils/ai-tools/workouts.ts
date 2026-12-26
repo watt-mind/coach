@@ -23,7 +23,11 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
-import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
+import {
+  isAnalysisInProgress,
+  isAnalysisOutdated,
+  replacesAnalyzedNote
+} from '../../../shared/analysis-status'
 import {
   getSessionRpe,
   getStressScore,
@@ -729,6 +733,11 @@ export const workoutTools = (
             notes: nextNotes,
             notesUpdatedAt: new Date()
           })
+          if (replacesAnalyzedNote(workout, nextNotes)) {
+            await workoutRepository
+              .markAnalysisOutdated(workout_id)
+              .catch((err) => console.error('Failed to mark the analysis outdated:', err))
+          }
           return {
             success: true,
             message:

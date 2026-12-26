@@ -203,6 +203,7 @@
   "bests_summary_running": "Hardlopen",
   "bests_summary_cycling": "Fietsen",
   "bests_summary_swimming": "Zwemmen",
+  "chart_load_failed": "Vermogenscurve laden mislukt",
   "chart_empty": "Nog geen gegevens",
   "chart_power": "Vermogen",
   "chart_heart_rate": "Hartslag",
