@@ -108,7 +108,7 @@ export const useFormat = () => {
   // "Today" is mostly read once, in setup, so it can't wait for the cookie like the formatted dates do.
   const nowZoned = () => {
     const known = (data.value?.user as any)?.timezone || tzCookie.value
-    const browser = import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
+    const browser = !known && import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
     return toZonedTime(new Date(), known || browser || 'UTC')
   }
 
