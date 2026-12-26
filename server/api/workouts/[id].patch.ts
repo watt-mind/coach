@@ -7,10 +7,9 @@ import {
   mergeWorkoutTags,
   normalizeTagList
 } from '../../utils/workout-tags'
+import { workoutValueError } from '../../utils/workout-values'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { editWorkout } from '../../utils/services/workoutEditService'
-
-const NOT_NEGATIVE = ['durationSec', 'distanceMeters', 'trainingLoad', 'tss', 'calories'] as const
 
 const patchSchema = z.object({
   title: z.string().optional(),
@@ -140,15 +139,11 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // An old import can hold a negative value. Clients send it back with an edit of something else.
-  const isNegative = (field: (typeof NOT_NEGATIVE)[number]) =>
-    (body[field] ?? 0) < 0 && body[field] !== workout[field]
-  if (NOT_NEGATIVE.some(isNegative)) {
-    throw createError({
-      statusCode: 400,
-      message: 'Duration, distance, load and calories must not be negative'
-    })
-  }
+  const valueError = workoutValueError(
+    { type, durationSec, distanceMeters, trainingLoad, tss, calories, elevationGain },
+    workout
+  )
+  if (valueError) throw createError({ statusCode: 400, message: valueError })
 
   const extra: Record<string, any> = {}
   if (customMetrics !== undefined) extra.customMetrics = toPrismaInputJsonValue(customMetrics)

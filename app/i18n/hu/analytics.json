@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Nem sikerült kitűzni a widgetet",
   "toast_preset_readonly": "A rendszersablonok nem szerkeszthetők",
   "browse_edit_source": "Forrás szerkesztése",
+  "browse_delete": "Diagram törlése",
+  "browse_delete_description": "A(z) „{name}” törlődik a diagramjaid közül, és nem állítható vissza. Az irányítópultra kitűzött másolatok megmaradnak.",
+  "browse_toast_deleted": "A diagram törölve",
+  "browse_toast_delete_failed": "A diagramot nem sikerült törölni",
   "pin_to_dashboard": "Kitűzés az irányítópultra",
   "viewing": "Megjelenítve:",
   "source": "Forrás:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Edzés összegzése",
   "preset_source_zones": "Edzés zónái",
   "preset_source_intervals": "Edzés intervallumai",
-  "comparison_choose_workouts": "Edzések kiválasztása"
+  "comparison_choose_workouts": "Edzések kiválasztása",
+  "builder_toast_field_required": "Válassz mezőt minden mutatóhoz."
 }

@@ -62,9 +62,11 @@ describe('GET /api/workouts/planned/:id/fueling', () => {
   })
 
   it('calculates a workout that its day does not count on its own', async () => {
-    dayPlan.mockResolvedValue({ plan: { windows: [{ type: 'DAILY_BASE' }] } } as any)
+    const dailyTotals = { fuelState: 1, carbs: 196, calories: 3418 }
+    dayPlan.mockResolvedValue({ plan: { windows: [{ type: 'DAILY_BASE' }], dailyTotals } } as any)
     const { fuelingPlan } = await getFueling()
     expect(fuelingPlan.windows.some((window: any) => window.type === 'INTRA_WORKOUT')).toBe(true)
+    expect(fuelingPlan.dailyTotals).toEqual(dailyTotals)
   })
 
   it.each([{ completionStatus: 'SKIPPED' }, { type: 'Rest' }, { category: 'Note' }])(

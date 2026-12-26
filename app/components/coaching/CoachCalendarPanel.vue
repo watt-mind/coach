@@ -140,7 +140,13 @@
     'select-athlete': [athleteId: string | null]
     scheduleTemplate: [payload: { athleteId: string; template: any; date: Date }]
     movePlannedWorkout: [
-      payload: { athleteId: string; workoutId: string; date: Date; sourceDate?: string }
+      payload: {
+        athleteId: string
+        workoutId: string
+        date: Date
+        sourceDate?: string
+        isNote?: boolean
+      }
     ]
     duplicatePlannedWorkout: [
       payload: {
@@ -270,7 +276,8 @@
           athleteId: props.athlete.id,
           workoutId: parsed.workoutId,
           date,
-          sourceDate: parsed.date
+          sourceDate: parsed.date,
+          isNote: parsed.isNote
         })
         return
       }

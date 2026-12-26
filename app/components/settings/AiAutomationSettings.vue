@@ -12,11 +12,11 @@
       <div class="flex items-start justify-between">
         <div class="flex-1">
           <USwitch
-            v-model="localSettings.aiAutoAnalyzeReadiness"
+            :model-value="canUseTier('SUPPORTER') && localSettings.aiAutoAnalyzeReadiness"
             :label="t('automation_readiness_label')"
             :description="t('automation_readiness_desc')"
             :disabled="!canUseTier('SUPPORTER')"
-            @update:model-value="handleChange"
+            @update:model-value="localSettings.aiAutoAnalyzeReadiness = $event"
           />
         </div>
         <div v-if="!canUseTier('SUPPORTER')" class="flex items-center gap-2">
@@ -46,11 +46,11 @@
       <div class="flex items-start justify-between">
         <div class="flex-1">
           <USwitch
-            v-model="localSettings.aiAutoAnalyzeWorkouts"
+            :model-value="canUseTier('SUPPORTER') && localSettings.aiAutoAnalyzeWorkouts"
             :label="t('automation_workouts_label')"
             :description="t('automation_workouts_desc')"
             :disabled="!canUseTier('SUPPORTER')"
-            @update:model-value="handleChange"
+            @update:model-value="localSettings.aiAutoAnalyzeWorkouts = $event"
           />
         </div>
         <div v-if="!canUseTier('SUPPORTER')" class="flex items-center gap-2">
@@ -80,11 +80,11 @@
       <div class="flex items-start justify-between">
         <div class="flex-1">
           <USwitch
-            v-model="localSettings.aiAutoAnalyzeNutrition"
+            :model-value="canUseTier('SUPPORTER') && localSettings.aiAutoAnalyzeNutrition"
             :label="t('automation_nutrition_label')"
             :description="t('automation_nutrition_desc')"
             :disabled="!canUseTier('SUPPORTER')"
-            @update:model-value="handleChange"
+            @update:model-value="localSettings.aiAutoAnalyzeNutrition = $event"
           />
         </div>
         <div v-if="!canUseTier('SUPPORTER')" class="flex items-center gap-2">
@@ -114,11 +114,11 @@
       <div class="flex items-start justify-between">
         <div class="flex-1">
           <USwitch
-            v-model="localSettings.aiWeeklySummaryEnabled"
+            :model-value="canUseTier('SUPPORTER') && localSettings.aiWeeklySummaryEnabled"
             :label="t('automation_weekly_label')"
             :description="t('automation_weekly_desc')"
             :disabled="!canUseTier('SUPPORTER')"
-            @update:model-value="handleChange"
+            @update:model-value="localSettings.aiWeeklySummaryEnabled = $event"
           />
         </div>
         <div v-if="!canUseTier('SUPPORTER')" class="flex items-center gap-2">
@@ -148,11 +148,11 @@
       <div class="flex items-start justify-between">
         <div class="flex-1">
           <USwitch
-            v-model="localSettings.aiProactivityEnabled"
+            :model-value="canUseTier('PRO') && localSettings.aiProactivityEnabled"
             :label="t('automation_proactive_label')"
             :description="t('automation_proactive_desc')"
             :disabled="!canUseTier('PRO')"
-            @update:model-value="handleChange"
+            @update:model-value="localSettings.aiProactivityEnabled = $event"
           />
         </div>
         <div v-if="!canUseTier('PRO')" class="flex items-center gap-2">

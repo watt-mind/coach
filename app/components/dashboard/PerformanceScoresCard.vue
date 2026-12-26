@@ -377,7 +377,8 @@
     if (dStr === yStr) return t.value('navigation_search_nutrition_yesterday').toLowerCase()
 
     const diffDays = Math.floor((today.getTime() - scoreDate.getTime()) / (1000 * 60 * 60 * 24))
-    if (diffDays > 1 && diffDays < 7) return `${diffDays} days ago`
+    if (diffDays > 1 && diffDays < 7)
+      return t.value('athlete_profile_days_ago', { count: diffDays })
     return formatDate(scoreDate, 'MMM d')
   }
 
@@ -393,7 +394,7 @@
   function formatScoreValue(key: string) {
     const digits = ['ctl', 'tsb'].includes(key) ? 1 : 0
     const value = getCurrentValue(key)
-    return value == null ? 'N/A' : formatNumber(value, digits)
+    return formatNumber(value, digits)
   }
 
   // Get history for a key

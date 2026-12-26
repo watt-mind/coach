@@ -1,7 +1,8 @@
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
-import { formatPromptPace } from '../ai-prompt-format'
+import { isSwimActivity } from '../../../shared/swim-pace'
+import { formatSplitPace } from '../pacing'
 import { buildHeartRateChartSvg } from './hr-chart'
 import { buildStaticMapSvg } from './static-map'
 
@@ -222,7 +223,7 @@ export const imageGenerator = {
       heroUnit: miles ? 'MI' : 'KM',
       stat1Label: 'Avg Pace',
       stat1Value: paceStr,
-      stat1Unit: miles ? '/MI' : '/KM',
+      stat1Unit: isSwimActivity(workout.type) ? '/100 M' : miles ? '/MI' : '/KM',
       stat2Label: 'Heart Rate',
       stat2Value: workout.averageHr ? Math.round(workout.averageHr) : '--',
       stat2Unit: 'BPM',
@@ -916,10 +917,8 @@ function getPaceString(workout: WorkoutData) {
       : workout.durationSec > 0
         ? (workout.distanceMeters || 0) / workout.durationSec
         : 0
-  return formatPromptPace(speed > 0 ? 1000 / speed : null, workout.distanceUnits).replace(
-    /\/(km|mi)$/,
-    ''
-  )
+  if (!(speed > 0)) return 'N/A'
+  return formatSplitPace(1000 / speed, workout.distanceUnits, workout.type).split('/')[0]!
 }
 
 function hasWorkoutMap(workout: WorkoutData) {

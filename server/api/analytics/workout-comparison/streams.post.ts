@@ -11,6 +11,7 @@ import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 // The page adds compared workouts one at a time, from a list of 80.
@@ -54,10 +55,10 @@ function resolveAlignedSeries(
   distanceUnits?: string | null,
   workoutType?: string | null
 ) {
-  const rawValues = toNumberArray(workoutStream?.[field])
+  const rawValues = toStreamReadings(workoutStream?.[field], field)
   const valueStream =
     field === 'cadence' ? toCanonicalCadenceStream(rawValues, workoutType) : rawValues
-  if (valueStream.length === 0) return null
+  if (!hasReading(valueStream)) return null
 
   let axisStream: number[] = []
 

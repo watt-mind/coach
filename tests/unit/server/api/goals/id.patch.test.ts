@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
@@ -44,6 +44,7 @@ const getHandler = async () => (await import('../../../../../server/api/goals/[i
 const ownedGoal = {
   id: 'goal-1',
   userId: 'attacker-1',
+  title: 'Race weight',
   events: []
 }
 
@@ -263,6 +264,32 @@ describe('PATCH /api/goals/:id editable fields', () => {
     })
   })
 
+  it('refuses a blank title and a changed deadline in the past, not old values', async () => {
+    const handler = await getHandler()
+    const old = {
+      id: 'goal-1',
+      userId: 'attacker-1',
+      type: 'BODY_COMPOSITION',
+      title: 'Lose weight',
+      metric: 'weight_kg',
+      targetDate: new Date('2019-05-01T00:00:00Z'),
+      targetValue: -5,
+      events: []
+    }
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue(old as any)
+    const patch = (body: any) => handler({ context: { params: { id: 'goal-1' } }, body } as any)
+
+    await expect(patch({ title: ' ' })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(patch({ targetDate: '2019-05-02' })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(patch({ targetValue: -6 })).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+
+    await patch({ title: ' Race weight ', targetDate: '2019-05-02T03:59:59Z', targetValue: -5 })
+    expect(vi.mocked(prisma.goal.update).mock.calls[0]![0].data).toMatchObject({
+      title: 'Race weight'
+    })
+  })
+
   it('preserves explicit null dates without adding omitted fields', async () => {
     const handler = await getHandler()
     await handler({
@@ -367,6 +394,7 @@ describe('PATCH /api/goals/:id with other races', () => {
   const stored = { id: 'goal-1', targetDate: day('2026-10-10'), eventDate: null }
 
   beforeEach(() => {
+    vi.useFakeTimers({ now: day('2026-09-01'), toFake: ['Date'] })
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({ ...ownedGoal, events: [race] } as any)
@@ -377,6 +405,10 @@ describe('PATCH /api/goals/:id with other races', () => {
     vi.mocked(prisma.trainingPlan.findMany).mockResolvedValueOnce([
       { id: 'plan', targetDate: day('2026-10-10') }
     ] as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   const patch = async (body: any) =>

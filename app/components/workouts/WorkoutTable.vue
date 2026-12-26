@@ -5,9 +5,10 @@
       <div v-if="loading" class="space-y-4 p-4">
         <USkeleton v-for="i in 6" :key="i" class="h-12 w-full" />
       </div>
-      <p v-else-if="workouts.length === 0" class="p-8 text-center text-toned">
-        {{ t('table_empty') }}
-      </p>
+      <div v-else-if="workouts.length === 0" class="space-y-3 p-8 text-center text-toned">
+        <p>{{ t('table_empty') }}</p>
+        <slot name="empty-action" />
+      </div>
       <ul v-else class="divide-y divide-default">
         <li v-for="workout in workouts" :key="workout.id">
           <NuxtLink
@@ -88,8 +89,9 @@
         </tbody>
         <tbody v-else-if="workouts.length === 0" class="bg-default">
           <tr>
-            <td colspan="8" class="p-8 text-center text-toned">
-              {{ t('table_empty') }}
+            <td colspan="9" class="space-y-3 p-8 text-center text-toned">
+              <p>{{ t('table_empty') }}</p>
+              <slot name="empty-action" />
             </td>
           </tr>
         </tbody>

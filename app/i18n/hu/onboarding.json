@@ -37,6 +37,7 @@
   "fallback_desc": "Készíts edzéstervet, vagy kérdezd az edzőt most. Alkalmazást bármikor csatlakoztathatsz.",
   "fallback_upload_fit": "FIT-fájl feltöltése",
   "fallback_connect_later": "Csatlakoztatás később",
+  "setup_status_load_failed": "Nem sikerült betölteni a beállítás állapotát.",
   "setup_progress_connect_title": "Fejezd be az adatok csatlakoztatását",
   "setup_progress_connect_desc": "Csatlakoztass egy edzésalkalmazást a személyre szabott edzéstámogatás feloldásához.",
   "setup_progress_importing_title": "Importálás folyamatban",

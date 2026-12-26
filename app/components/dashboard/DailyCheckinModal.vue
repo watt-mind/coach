@@ -438,14 +438,15 @@
     remainingLabel: checkinRemainingLabel
   } = useOperationLockState('daily_checkin')
   const toast = useToast()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const { localDay } = useAthleteDay()
   const entryDate = computed(() =>
     checkin.value?.date ? formatDateUTC(checkin.value.date, 'EEE, MMM d, yyyy') : ''
   )
   const viewingHistory = computed(
     () =>
       Boolean(checkin.value?.date) &&
-      new Date(checkin.value.date).getTime() !== getUserLocalDate().getTime()
+      new Date(checkin.value.date).getTime() !== localDay.value.getTime()
   )
   const { trackDailyCheckinStart, trackDailyCheckinComplete } = useAnalytics()
 

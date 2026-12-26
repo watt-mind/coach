@@ -51,6 +51,11 @@ describe('the load of a library session after an edit', () => {
     expect(written).toMatchObject({ tss: 32, workIntensity: 0.8, durationSec: 1800 })
   })
 
+  it('is filled in for a template that has none, also when only its title changes', async () => {
+    const written = await save(null, { title: 'Renamed', structuredWorkout: ride(3600) })
+    expect(written.tss).toBe(64)
+  })
+
   it('uses the new sport thresholds on a type-only edit without rewriting the steps', async () => {
     h.findFirst.mockResolvedValue({
       id: 'template-1',
@@ -102,6 +107,12 @@ describe('the load of a library session after an edit', () => {
       0.9
     )
     expect(written).toMatchObject({ tss: 32, workIntensity: 0.8 })
+  })
+
+  it('goes by the session length for a strength routine without exercises yet', async () => {
+    const routine = { exercises: [] }
+    const written = await save(null, { structuredWorkout: routine, durationSec: 3600, type: 'Gym' })
+    expect(written.tss).toBeGreaterThan(0)
   })
 
   it('is calculated from the exercises again when it was emptied', async () => {
@@ -166,6 +177,29 @@ describe('the load of a library session after an edit', () => {
     // An emptied load is calculated again, and so is the next one.
     expect(await edit({ structuredWorkout: ride(3600), tss: null })).not.toBe(90)
     expect(await edit({ structuredWorkout: ride(1800) })).toBe(32)
+  })
+
+  it('follows the length of a strength session', async () => {
+    const strength = { exercises: [{ name: 'Squat', sets: 2, reps: 10 }] }
+    const saveStrength = async (tss: number, body: object) => {
+      h.update.mockClear()
+      h.findFirst.mockResolvedValue({
+        id: 'template-1',
+        userId: 'user-1',
+        type: 'WeightTraining',
+        tss,
+        workIntensity: 0.63,
+        durationSec: 2700,
+        structuredWorkout: strength
+      })
+      await handler({ body })
+      return h.update.mock.calls[0]![0].data
+    }
+    expect((await saveStrength(30, { durationSec: 3600 })).tss).toBe(40)
+    expect(
+      (await saveStrength(30, { durationSec: 3600, tss: 30, structuredWorkout: strength })).tss
+    ).toBe(40)
+    expect((await saveStrength(55, { durationSec: 3600 })).tss).toBe(55)
   })
 
   it('is left alone when the steps come to the same load', async () => {

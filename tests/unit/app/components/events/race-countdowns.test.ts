@@ -87,7 +87,13 @@ describe('race countdowns', () => {
     const wrapper = await mountSuspended(NextUpCard, {
       shallow: true,
       global: { stubs: { NuxtLink: { template: '<a><slot/></a>' } } },
-      props: { workouts: [], events: [later, stageRace], loading: false, error: null }
+      props: {
+        today: '2026-06-03',
+        workouts: [],
+        events: [later, stageRace],
+        loading: false,
+        error: null
+      }
     })
     expect(wrapper.text()).toContain('Tour')
     expect(wrapper.text()).toContain('table_running')

@@ -48,4 +48,52 @@ describe('snapshot stability across render surfaces', () => {
     expect(before).toBeCloseTo(after, 5)
     expect(before).toBeGreaterThan(0)
   })
+
+  describe('after a new FTP', () => {
+    const settings = (ftp: number) => ({
+      ftp,
+      lthr: ftp / 2,
+      powerZones: [
+        { min: 0, max: ftp * 0.75 },
+        { min: ftp * 0.75, max: ftp * 1.05 }
+      ],
+      hrZones: [{ min: 0, max: ftp / 2 }]
+    })
+    const structuredWorkout = { zoneProfileSnapshot: createZoneProfileSnapshot(settings(200)) }
+
+    it('shows a planned workout with the current threshold and zones', () => {
+      const effective = resolveWorkoutChartSportSettings({ structuredWorkout }, settings(300))
+      expect(effective).toMatchObject(settings(300))
+    })
+
+    it('keeps a completed workout on the threshold and zones it was saved with', () => {
+      const effective = resolveWorkoutChartSportSettings(
+        { structuredWorkout, completed: true },
+        settings(300)
+      )
+      expect(effective).toMatchObject(settings(200))
+    })
+
+    it('never mixes the zones of one threshold with another', () => {
+      const old = structuredClone(structuredWorkout) as any
+      delete old.zoneProfileSnapshot.power.thresholdWatts
+      const { ftp, powerZones } = resolveWorkoutChartSportSettings(
+        { structuredWorkout: old, completed: true },
+        settings(300)
+      )
+      expect({ ftp, powerZones }).toEqual({ ftp: 300, powerZones: settings(300).powerZones })
+
+      const generated = resolveWorkoutChartSportSettings(
+        {
+          structuredWorkout,
+          lastGenerationSettingsSnapshot: {
+            thresholds: { ftp: 250, lthr: 125 },
+            zones: { power: settings(250).powerZones, heartRate: settings(250).hrZones }
+          }
+        },
+        settings(300)
+      )
+      expect(generated).toMatchObject(settings(250))
+    })
+  })
 })

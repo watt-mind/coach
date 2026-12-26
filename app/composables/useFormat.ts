@@ -92,8 +92,9 @@ export { formatActivityType }
 
 export const TIMEZONE_COOKIE_NAME = 'cw_tz'
 
-export const useFormat = () => {
+export const useFormat = (zone?: Ref<string>) => {
   const { data } = useAuth()
+  const userStore = useUserStore()
   const tzCookie = useCookie<string | null>(TIMEZONE_COOKIE_NAME, {
     maxAge: 60 * 60 * 24 * 365,
     sameSite: 'lax'
@@ -101,14 +102,13 @@ export const useFormat = () => {
 
   // Reactive timezone shared between SSR and client: user profile timezone, then detected cookie,
   // falling back to UTC until the client plugin writes the browser timezone after hydration.
-  const timezone = computed(() => {
-    return (data.value?.user as any)?.timezone || tzCookie.value || 'UTC'
-  })
+  const knownZone = () => zone?.value || (data.value?.user as any)?.timezone || tzCookie.value
+  const timezone = computed(() => knownZone() || 'UTC')
 
   // "Today" is mostly read once, in setup, so it can't wait for the cookie like the formatted dates do.
   const nowZoned = () => {
-    const known = (data.value?.user as any)?.timezone || tzCookie.value
-    const browser = import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
+    const known = knownZone()
+    const browser = !known && import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
     return toZonedTime(new Date(), known || browser || 'UTC')
   }
 
@@ -226,7 +226,7 @@ export const useFormat = () => {
   ) => {
     if (weightKg === null || weightKg === undefined) return '-'
 
-    const unit = overrideUnits || (data.value?.user as any)?.weightUnits || 'Kilograms'
+    const unit = overrideUnits || userStore.profile?.weightUnits || 'Kilograms'
     let value = weightKg
 
     if (unit === 'Pounds') {

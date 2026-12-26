@@ -15,7 +15,9 @@ const answerSchema = z.object({
 })
 
 const requestBodySchema = z.object({
-  answers: z.array(answerSchema).max(20).default([])
+  answers: z.array(answerSchema).max(20).default([]),
+  /** Set when the athlete knows that a request is waiting and wants to change it. */
+  replacePending: z.boolean().default(false)
 })
 
 export default defineEventHandler(async (event) => {
@@ -109,6 +111,7 @@ export default defineEventHandler(async (event) => {
       coachId: coachUser.id,
       athleteId: athlete.id,
       answers,
+      replacePending: body.replacePending,
       athleteSnapshot: {
         name: athlete.name,
         email: athlete.email,
@@ -116,7 +119,10 @@ export default defineEventHandler(async (event) => {
       }
     })
   } catch (error: any) {
-    if (error?.message === 'You are already connected with this coach') {
+    if (
+      error?.message === 'You are already connected with this coach' ||
+      error?.message === 'You already have a pending request with this coach'
+    ) {
       throw createError({ statusCode: 409, message: error.message })
     }
     throw createError({

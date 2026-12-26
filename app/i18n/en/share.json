@@ -151,6 +151,7 @@
   "wellness_weight": "Weight",
   "workout_advanced_analytics": "Advanced analytics",
   "workout_ai_analysis": "AI analysis",
+  "workout_analysis_outdated": "The workout changed after this analysis.",
   "workout_areas_improve": "Areas for improvement",
   "workout_avg_hr": "Avg HR",
   "workout_avg_power": "Avg power",

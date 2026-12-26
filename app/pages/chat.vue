@@ -10,6 +10,7 @@
     provide
   } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { useNow } from '@vueuse/core'
   import { chatRoomName } from '~/utils/stored-texts'
   import { Chat } from '@ai-sdk/vue'
   import { DefaultChatTransport } from 'ai'
@@ -17,7 +18,7 @@
   import ChatMessageList from '~/components/chat/ChatMessageList.vue'
   import ChatInput from '~/components/chat/ChatInput.vue'
   import { createLatestRequest } from '~/utils/latest-request'
-  import { areMessageListsEquivalent } from '~/utils/chat-message-state'
+  import { areMessageListsEquivalent, buildSystemNotice } from '~/utils/chat-message-state'
   import {
     applyChatTextDelta,
     applyChatTurnStatus,
@@ -75,7 +76,6 @@
   const loadingRooms = ref(true)
   const chatSidebarRef = ref<{ open: () => void; close: () => void } | null>(null)
   const { text: input, append: appendToDraft, clear: clearDrafts } = useChatDrafts(currentRoomId)
-  const quotaSystemNotices = ref<any[]>([])
   const chatInputRef = ref<any>(null)
   const toast = useToast()
   const editingMessage = ref<any | null>(null)
@@ -148,28 +148,14 @@
   )
 
   const { refresh: refreshRuns } = useUserRuns()
-  const { showQuotaPaywall, getOperationQuota } = useQuotaPaywall()
+  const { showQuotaPaywall, getOperationQuota, getQuotaForOperation, useOperationLockState } =
+    useQuotaPaywall()
+  const now = useNow({ interval: 60_000 })
+  const { locked: isChatLimitReached } = useOperationLockState('chat')
   const { formatRelative } = useCoachingRelativeTime()
 
   async function handleChatQuotaExceeded() {
     const quota = await getOperationQuota('chat')
-    const resetLabel = quota?.resetsAt ? formatRelative(quota.resetsAt) : t.value('quota_soon')
-
-    const roomId = currentRoomId.value
-    if (roomId) {
-      quotaSystemNotices.value = quotaSystemNotices.value.filter(
-        (notice) => notice.roomId !== roomId
-      )
-      quotaSystemNotices.value.push({
-        id: `quota-notice-${roomId}`,
-        roomId,
-        role: 'assistant',
-        content: t.value('quota_notice', { time: resetLabel }),
-        metadata: { systemNotice: 'quota_exceeded' },
-        createdAt: new Date()
-      })
-    }
-
     await showQuotaPaywall({
       operation: 'chat',
       title: t.value('quota_paywall_title'),
@@ -178,6 +164,19 @@
       quota
     })
   }
+
+  /** Stands below the chat for as long as the allowance is used up, also after a reload. */
+  const quotaNotice = computed(() => {
+    const quota = getQuotaForOperation('chat')
+    // `now` keeps the time left up to date. A quota that could not be read allows everything.
+    if (!now.value || !isChatLimitReached.value || quota?.allowed !== false) return null
+    return buildSystemNotice(
+      'quota_exceeded',
+      t.value('quota_notice', {
+        time: quota.resetsAt ? formatRelative(quota.resetsAt) : t.value('quota_soon')
+      })
+    )
+  })
   const userStore = useUserStore()
   const { trackChatSessionStart, trackChatError } = useAnalytics()
 
@@ -632,11 +631,7 @@
         localQueueState: message.failed ? 'FAILED' : 'QUEUED'
       }
     }))
-    const combinedMessages = [
-      ...sanitizedMessages,
-      ...queuedMessages,
-      ...quotaSystemNotices.value.filter((notice) => notice.roomId === currentRoomId.value)
-    ].sort(
+    const combinedMessages = [...sanitizedMessages, ...queuedMessages].sort(
       (left, right) =>
         new Date(left.createdAt || 0).getTime() - new Date(right.createdAt || 0).getTime()
     )
@@ -645,7 +640,9 @@
       (hasActiveChatTurn(chat.messages as any[]) && !hasVisibleActiveAnswer(chat.messages as any[]))
 
     if (!needsTypingPlaceholder) {
-      return combinedMessages
+      return quotaNotice.value && !hasActiveChatTurn(chat.messages as any[])
+        ? [...combinedMessages, quotaNotice.value]
+        : combinedMessages
     }
 
     return [

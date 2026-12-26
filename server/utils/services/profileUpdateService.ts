@@ -6,11 +6,51 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
-import { isOutOfRange } from '../../../shared/body-ranges'
-import { BODY_RANGE_ERRORS } from '../body-range-errors'
+import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
+import { impossibleSportSettings, isLthrAboveMaxHr } from '../../../shared/sport-setting-ranges'
+import { isImpossibleThresholdPace } from '../../../shared/threshold-pace-plausibility'
+import {
+  BODY_RANGE_ERRORS,
+  LTHR_ABOVE_MAX_HR_ERROR,
+  SPORT_SETTING_ERRORS,
+  THRESHOLD_PACE_ERROR
+} from '../body-range-errors'
 
 /** A value that must not be saved; the message is for the athlete. */
 export class ProfileInputError extends Error {}
+
+function assertInRange(entry: Record<string, any>, stored: any) {
+  const [field] = impossibleSportSettings(entry, stored)
+  if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+}
+
+function assertLthrBelowMaxHr(entry: Record<string, any>, stored: any) {
+  if (isLthrAboveMaxHr(entry, stored)) throw new ProfileInputError(LTHR_ABOVE_MAX_HR_ERROR)
+}
+
+/** Refuses thresholds that cannot be right; `stored` are the athlete's sport profiles. */
+export function assertPossibleSportSettings(settings: any[], stored: any[]) {
+  for (const setting of settings) {
+    const before = stored.find((other) =>
+      setting.id
+        ? other.id === setting.id
+        : setting.externalId &&
+          other.externalId === setting.externalId &&
+          other.source === setting.source
+    )
+    assertInRange(setting, before)
+    assertLthrBelowMaxHr(setting, before)
+
+    // Forms send the stored pace back, sometimes rounded
+    const { thresholdPace } = setting
+    const isSamePace = Math.abs(thresholdPace - (before?.thresholdPace ?? 0)) < 0.001
+    const types = setting.types ?? before?.types
+    const profile = { isDefault: before?.isDefault, types, thresholdPace }
+    if (!isSamePace && isImpossibleThresholdPace(profile)) {
+      throw new ProfileInputError(THRESHOLD_PACE_ERROR)
+    }
+  }
+}
 
 type ProfileUpdate = {
   /** Kilograms, whatever unit the athlete prefers. */
@@ -34,14 +74,24 @@ export const profileUpdateService = {
     const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
     // Stored as whole centimetres. The database would cut off the fraction of converted inches.
     if (fields.height != null) fields.height = Math.round(fields.height)
-    const currentUser = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        name: true,
-        weight: true,
-        height: true
-      }
-    })
+    const entered = { ftp, maxHr, lthr, restingHr }
+    const hasThresholds = Object.values(entered).some((value) => value != null)
+    const [currentUser, defaultProfile] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          weight: true,
+          height: true,
+          dob: true,
+          ftp: true,
+          maxHr: true,
+          lthr: true,
+          restingHr: true
+        }
+      }),
+      hasThresholds ? sportSettingsRepository.getDefault(userId) : null
+    ])
 
     if (fields.name !== undefined && !fields.name) {
       if (currentUser?.name?.trim()) throw new ProfileInputError('Enter your name.')
@@ -61,6 +111,25 @@ export const profileUpdateService = {
     }
     if (heightChanged && isOutOfRange('height', fields.height)) {
       throw new ProfileInputError(BODY_RANGE_ERRORS.height)
+    }
+
+    // Clients show the values of the Default sport profile where it has them, and send them back
+    const shown: Record<string, any> = Object.fromEntries(
+      (Object.keys(entered) as (keyof typeof entered)[]).map((field) => [
+        field,
+        defaultProfile?.[field] || currentUser?.[field]
+      ])
+    )
+    const changed = Object.entries(entered).filter(([field, value]) => value !== shown[field])
+    assertInRange(Object.fromEntries(changed), currentUser)
+    assertLthrBelowMaxHr(entered, shown)
+
+    if (typeof fields.dob === 'string' && fields.dob) {
+      const birthDate = fields.dob.slice(0, 10)
+      const isChanged = birthDate !== currentUser?.dob?.toISOString().slice(0, 10)
+      if (isChanged && !isPossibleBirthDate(birthDate, new Date().toISOString().slice(0, 10))) {
+        throw new ProfileInputError(BODY_RANGE_ERRORS.dob)
+      }
     }
 
     if (Object.keys(fields).length > 0) {
@@ -109,6 +178,7 @@ export const profileUpdateService = {
   /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */
   async updateSportSettings(userId: string, settings: any[]) {
     const stored = await sportSettingsRepository.getByUserId(userId)
+    assertPossibleSportSettings(settings, stored)
     const updated = await sportSettingsRepository.upsertSettings(userId, settings)
     await athleteMetricsService.applySportThresholdChanges(userId, stored, settings)
     return updated

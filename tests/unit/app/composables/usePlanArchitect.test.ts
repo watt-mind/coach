@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { createPinia, setActivePinia } from 'pinia'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { isReactive, nextTick } from 'vue'
 import { usePlanArchitect } from '../../../../app/composables/usePlanArchitect'
@@ -41,6 +42,9 @@ mockNuxtImport('useFetch', () => () => {
   return { data: api.response, status: ref('success'), refresh: api.refresh }
 })
 
+// The composable formats dates for the athlete, whose store it finds only inside a component
+beforeEach(() => setActivePinia(createPinia()))
+
 describe('usePlanArchitect Composable', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -55,6 +59,29 @@ describe('usePlanArchitect Composable', () => {
       method: 'PATCH',
       body: expect.objectContaining({ teamId: 'team-42' })
     })
+  })
+  it('saves the plan but opens the details when publishing misses fields', async () => {
+    const { draftPlan, savePlan, isPlanEditorOpen, showPublicationErrors, hasUnsavedChanges } =
+      usePlanArchitect('plan-123')
+    Object.assign(draftPlan.value, { visibility: 'PUBLIC', accessState: 'FREE' })
+    await savePlan()
+
+    const urls = vi.mocked(globalThis.$fetch).mock.calls.map(([url]) => url)
+    expect(urls).toContain('/api/library/plans/plan-123/architect')
+    expect(urls).not.toContain('/api/library/plans/plan-123/publication')
+    expect([isPlanEditorOpen.value, showPublicationErrors.value]).toEqual([true, true])
+    expect(hasUnsavedChanges.value).toBe(true)
+  })
+  it('keeps the details open while the address cannot be used', () => {
+    const { draftPlan, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
+    isPlanEditorOpen.value = true
+    draftPlan.value.slug = '???'
+    applyPlanDetails()
+    expect(isPlanEditorOpen.value).toBe(true)
+
+    draftPlan.value.slug = 'base'
+    applyPlanDetails()
+    expect(isPlanEditorOpen.value).toBe(false)
   })
   it('initializes plan architect state and normalizes plan response', () => {
     const { draftPlan, loading, viewMode } = usePlanArchitect('plan-123')
@@ -162,6 +189,9 @@ function fakeServer() {
       name: 'Plan',
       visibility: 'PUBLIC',
       accessState: 'RESTRICTED',
+      primarySport: 'RUNNING',
+      skillLevel: 'BEGINNER',
+      publicDescription: 'Base weeks',
       sampleWeeks: [] as { weekId: string }[],
       blocks: [
         {

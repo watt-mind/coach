@@ -1,4 +1,5 @@
 import pkg from './package.json'
+import { configurePrefetch } from './shared/asset-prefetch'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -154,12 +155,7 @@ export default defineNuxtConfig({
           }))
       )
     },
-    // Only the visitor's language is needed, so browsers must not fetch the others ahead.
-    'build:manifest': (manifest) => {
-      for (const [key, file] of Object.entries(manifest)) {
-        if (/(^|\/)locale-messages\//.test(file.src ?? key)) file.prefetch = false
-      }
-    }
+    'build:manifest': configurePrefetch
   },
   ignore: ['examples/**', 'coverage/**', 'backups/**'],
   compatibilityDate: '2025-07-15',

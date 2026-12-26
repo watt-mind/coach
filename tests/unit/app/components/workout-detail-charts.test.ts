@@ -64,8 +64,8 @@ describe('failed charts', () => {
 })
 
 describe('advanced metrics per sport', () => {
-  const analysis = {
-    chartData: { time: [0, 1], power: [], heartrate: [120, 121], pace: [3, 3] },
+  const analysis = (power: number[]) => ({
+    chartData: { time: [0, 1], power, heartrate: [120, 121], pace: [3, 3] },
     advanced: {
       ftpUsed: 250,
       surges: [],
@@ -74,20 +74,24 @@ describe('advanced metrics per sport', () => {
       wPrime: null,
       decoupling: null
     }
-  }
-  const open = async (activityType: string) =>
+  })
+  const open = async (activityType: string, power: number[] = []) =>
     (
       await mountSuspended(AdvancedWorkoutMetrics, {
-        props: { workoutId: 'w1', activityType, analysis }
+        props: { workoutId: 'w1', activityType, analysis: analysis(power) }
       })
     ).text()
 
   it('has the pedaling and coasting cards only on a ride', async () => {
-    const [ride, run] = [await open('Ride'), await open('Run')]
+    const [ride, run] = [await open('Ride', [200, 210]), await open('Run', [200, 210])]
     for (const card of ['[advanced_quadrant_title]', '[advanced_coasting_title]']) {
       expect(ride).toContain(card)
       expect(run).not.toContain(card)
     }
+  })
+
+  it('has no pedaling card on a ride without power', async () => {
+    expect(await open('Ride')).not.toContain('[advanced_quadrant_title]')
   })
 
   it('claims no zero surges without power', async () => {
@@ -116,7 +120,7 @@ describe('intervals chart', () => {
 
     expect(data.datasets[0].label).toBe('[intervals_card_pace]')
     const label = options.plugins.tooltip.callbacks.label
-    expect(label({ dataset: { label: 'Pace' }, parsed: { y: 3.21 } })).toMatch(/3[.,]21 m\/s/)
+    expect(label({ dataset: { label: 'Pace' }, parsed: { y: 3.21 } })).toBe('Pace: 5:12/km')
   })
 
   it('names no five-minute peak that the recording does not have', async () => {

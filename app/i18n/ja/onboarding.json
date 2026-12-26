@@ -37,6 +37,7 @@
   "fallback_desc": "今すぐトレーニングプランを作成したり、コーチに質問したりできます。アプリはいつでも接続できます。",
   "fallback_upload_fit": "FITファイルをアップロード",
   "fallback_connect_later": "後で接続",
+  "setup_status_load_failed": "初期設定の進捗状況を読み込めませんでした。",
   "setup_progress_connect_title": "データの接続を完了しましょう",
   "setup_progress_connect_desc": "トレーニングアプリを接続して、パーソナライズされたコーチングを利用しましょう。",
   "setup_progress_importing_title": "インポート中",

@@ -265,6 +265,27 @@ function addToBucket(map: Map<string, number>, key: string, amount: number) {
   map.set(key, (map.get(key) || 0) + amount)
 }
 
+/** The value of each day, averaged over the athletes that have one. */
+function averageByDay<T extends { date: Date }>(
+  items: T[],
+  buckets: string[],
+  valueOf: (item: T) => number | null
+) {
+  const byDay = new Map<string, number[]>()
+  for (const item of items) {
+    const value = valueOf(item)
+    if (value === null) continue
+    const key = toDayKey(item.date)
+    byDay.set(key, [...(byDay.get(key) ?? []), value])
+  }
+  return buckets.map((key) => {
+    const values = byDay.get(key)
+    if (!values) return null
+    if (values.length === 1) return values[0]!
+    return round(values.reduce((sum, value) => sum + value, 0) / values.length)
+  })
+}
+
 function round(value: number, digits = 1) {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor
@@ -296,19 +317,20 @@ function buildSingleSeriesChart(
 
 function addAverageDataset(
   labels: string[],
-  datasets: Array<{ data: number[]; color?: string }>,
+  datasets: Array<{ data: (number | null)[]; color?: string }>,
   label: string
 ) {
   if (!datasets.length) return null
 
   return {
     label,
-    data: labels.map((_, index) =>
-      round(
-        datasets.reduce((sum, dataset) => sum + Number(dataset.data[index] || 0), 0) /
-          datasets.length
-      )
-    ),
+    data: labels.map((_, index) => {
+      const values = datasets
+        .map((dataset) => dataset.data[index])
+        .filter((value) => typeof value === 'number')
+      if (!values.length) return null
+      return round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    }),
     color: CHART_COLORS[2],
     type: 'line' as const
   }
@@ -729,27 +751,18 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, { systolic: number | null; diastolic: number | null }>()
-    for (const item of wellness) {
-      const key = toDayKey(item.date)
-      byDay.set(key, {
-        systolic: item.systolic,
-        diastolic: item.diastolic
-      })
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'Systolic',
-          data: buckets.map((key) => byDay.get(key)?.systolic || null),
+          data: averageByDay(wellness, buckets, (item) => item.systolic || null),
           color: CHART_COLORS[0],
           type: 'line' as const
         },
         {
           label: 'Diastolic',
-          data: buckets.map((key) => byDay.get(key)?.diastolic || null),
+          data: averageByDay(wellness, buckets, (item) => item.diastolic || null),
           color: CHART_COLORS[3],
           type: 'line' as const
         }
@@ -769,26 +782,18 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, { hrv: number | null; restingHr: number | null }>()
-    for (const item of wellness) {
-      byDay.set(toDayKey(item.date), {
-        hrv: item.hrv,
-        restingHr: item.restingHr
-      })
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'HRV',
-          data: buckets.map((key) => byDay.get(key)?.hrv ?? null),
+          data: averageByDay(wellness, buckets, (item) => item.hrv),
           color: CHART_COLORS[4],
           type: 'line' as const
         },
         {
           label: 'Resting HR',
-          data: buckets.map((key) => byDay.get(key)?.restingHr ?? null),
+          data: averageByDay(wellness, buckets, (item) => item.restingHr),
           color: CHART_COLORS[3],
           yAxisID: 'y1' as const,
           type: 'line' as const
@@ -813,38 +818,30 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, any>()
-    for (const item of nutrition) {
-      byDay.set(toDayKey(item.date), item)
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'Carbs Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.carbs || 0) - Number(d.carbsGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.carbs || 0) - Number(day.carbsGoal || 0))
+          ),
           color: CHART_COLORS[0],
           type: 'bar' as const
         },
         {
           label: 'Protein Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.protein || 0) - Number(d.proteinGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.protein || 0) - Number(day.proteinGoal || 0))
+          ),
           color: CHART_COLORS[1],
           type: 'bar' as const
         },
         {
           label: 'Fat Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.fat || 0) - Number(d.fatGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.fat || 0) - Number(day.fatGoal || 0))
+          ),
           color: CHART_COLORS[2],
           type: 'bar' as const
         }
@@ -1257,6 +1254,40 @@ async function buildPowerDurationChart(
   }
 }
 
+/** The fitness and fatigue of several athletes, as their own fitness charts show them. */
+async function correctTeamLoads<
+  T extends { userId: string; date: Date; ctl: number | null; atl: number | null }
+>(records: T[], zones: Map<string, string>): Promise<T[]> {
+  const recordsByUser = new Map<string, T[]>()
+  const usersWithLoads = new Set<string>()
+  let earliestStoredMs = Infinity
+  for (const item of records) {
+    const list = recordsByUser.get(item.userId)
+    if (list) list.push(item)
+    else recordsByUser.set(item.userId, [item])
+    if (item.ctl != null && item.atl != null) {
+      usersWithLoads.add(item.userId)
+      earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
+    }
+  }
+  if (usersWithLoads.size === 0) return records
+
+  const rowsByUser = await loadRowsForUsers(
+    [...usersWithLoads],
+    prisma,
+    new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
+  )
+  const corrected = await Promise.all(
+    [...recordsByUser].map(([userId, items]) =>
+      correctWellnessLoads(userId, items, {
+        timezone: zones.get(userId),
+        rows: rowsByUser.get(userId)
+      })
+    )
+  )
+  return corrected.flat()
+}
+
 async function buildTeamHeatmap(
   userIds: string[],
   startDate: Date,
@@ -1280,40 +1311,7 @@ async function buildTeamHeatmap(
       recoveryScore: true
     }
   })
-  let wellness = records
-  if (mode === 'fatigue') {
-    const recordsByUser = new Map<string, typeof records>()
-    let earliestStoredMs = Infinity
-    for (const item of records) {
-      const list = recordsByUser.get(item.userId)
-      if (list) list.push(item)
-      else recordsByUser.set(item.userId, [item])
-      if (item.ctl != null && item.atl != null) {
-        earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
-      }
-    }
-    const activeUserIds = userIds.filter((userId) =>
-      (recordsByUser.get(userId) || []).some((item) => item.ctl != null && item.atl != null)
-    )
-    const rowsByUser =
-      activeUserIds.length > 0 && Number.isFinite(earliestStoredMs)
-        ? await loadRowsForUsers(
-            activeUserIds,
-            prisma,
-            new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
-          )
-        : new Map()
-    wellness = (
-      await Promise.all(
-        userIds.map((userId) =>
-          correctWellnessLoads(userId, recordsByUser.get(userId) || [], {
-            timezone: zones.get(userId),
-            rows: rowsByUser.get(userId)
-          })
-        )
-      )
-    ).flat()
-  }
+  const wellness = mode === 'fatigue' ? await correctTeamLoads(records, zones) : records
 
   const athletes = users
     .map((entry) => ({ id: entry.id, name: entry.name || 'Unknown athlete' }))
@@ -1429,14 +1427,16 @@ async function buildTeamComparisonChart(
   const buckets = buildWeeklyBuckets(range.first, range.last)
 
   if (mode === 'ctl') {
-    const wellness = await prisma.wellness.findMany({
+    const records = await prisma.wellness.findMany({
       where: dayRangeWhere(zones, startDate, endDate),
       select: {
         userId: true,
         date: true,
-        ctl: true
+        ctl: true,
+        atl: true
       }
     })
+    const wellness = await correctTeamLoads(records, zones)
 
     const weeklyTotals = new Map<string, Map<string, { total: number; count: number }>>()
     for (const userId of userIds) {
@@ -1457,18 +1457,14 @@ async function buildTeamComparisonChart(
       label: names.get(userId) || `Athlete ${index + 1}`,
       data: buckets.map((bucket) => {
         const current = weeklyTotals.get(userId)?.get(bucket)
-        if (!current || current.count === 0) return 0
+        if (!current || current.count === 0) return null
         return round(current.total / current.count)
       }),
       color: CHART_COLORS[index % CHART_COLORS.length],
       type: 'line' as const
     }))
 
-    const averageDataset = addAverageDataset(
-      buckets,
-      datasets as Array<{ data: number[]; color?: string }>,
-      'Squad Average'
-    )
+    const averageDataset = addAverageDataset(buckets, datasets, 'Squad Average')
 
     return {
       labels: buckets,

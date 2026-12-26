@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Impossible d’épingler le widget",
   "toast_preset_readonly": "Les préréglages système ne peuvent pas être modifiés",
   "browse_edit_source": "Modifier la source",
+  "browse_delete": "Supprimer le graphique",
+  "browse_delete_description": "« {name} » est supprimé de vos graphiques et ne peut pas être récupéré. Les copies épinglées à un tableau de bord y restent.",
+  "browse_toast_deleted": "Graphique supprimé",
+  "browse_toast_delete_failed": "Le graphique n'a pas pu être supprimé",
   "pin_to_dashboard": "Épingler au tableau de bord",
   "viewing": "Affichage :",
   "source": "Source :",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Résumé de la séance",
   "preset_source_zones": "Zones de la séance",
   "preset_source_intervals": "Intervalles de la séance",
-  "comparison_choose_workouts": "Choisir des séances"
+  "comparison_choose_workouts": "Choisir des séances",
+  "builder_toast_field_required": "Choisissez un champ pour chaque métrique."
 }

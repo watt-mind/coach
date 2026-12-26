@@ -134,4 +134,35 @@ describe('custom chart', () => {
     const { datasets } = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
     expect(datasets[1].data).toEqual([10, null, 30])
   })
+
+  it.each([
+    ['normalizedPower', 'W', 'tss', 'tss', ['y', 'y1']],
+    ['trainingLoad', 'load', 'tss', 'tss', ['y', 'y']]
+  ])('puts %s (%s) and %s on fitting axes', async (first, y, second, y1, axes) => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['Ride'],
+        datasets: [
+          { label: 'First', data: [1] },
+          { label: 'Second', data: [2] }
+        ]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: {
+        config: {
+          name: 'Comparison',
+          visualType: 'bar',
+          comparison: { type: 'workouts', mode: 'summary' },
+          metrics: [{ field: first }, { field: second }],
+          units: { y, y1, datasets: [y, y1] }
+        }
+      }
+    })
+    await flushPromises()
+    const { datasets } = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
+    expect(datasets.map((dataset: { yAxisID: string }) => dataset.yAxisID)).toEqual(axes)
+  })
 })

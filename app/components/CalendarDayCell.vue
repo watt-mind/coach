@@ -218,6 +218,7 @@
     date: Date
     activities: CalendarActivity[]
     isOtherMonth: boolean
+    isToday?: boolean
     settings?: CalendarSettings
   }>()
 
@@ -234,17 +235,13 @@
 
   const { t } = useTranslate('activities')
   const { milestoneTitle } = useMilestoneText()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
   const { durationText, loadText, startText, startSortKey, isDone, statusKey } =
     useCalendarActivity()
 
   const dayNumber = computed(() => formatDateUTC(props.date, 'd'))
   const dayLabel = computed(() => formatDateUTC(props.date, 'PPPP'))
   const dayDateKey = computed(() => formatDateUTC(props.date, 'yyyy-MM-dd'))
-  const isToday = computed(
-    () => dayDateKey.value === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-  )
-
   function isTopPriority(activity: CalendarActivity) {
     return activity.source === 'event' ? activity.priority === 'A' : activity.priority === 'HIGH'
   }
@@ -362,10 +359,14 @@
 
           if (sourceActivity.id === targetActivity.id) return
 
-          // Dropped on a card that it can't be linked to: it means the day. A note links to nothing.
+          // Dropped on a card that it can't be linked to: it means the day. A note links to nothing,
+          // and a plan only to a workout of its own day.
           if (
             sourceActivity.source === 'planned' &&
-            (targetActivity.source !== 'completed' || sourceActivity.status === 'note')
+            (targetActivity.source !== 'completed' ||
+              sourceActivity.status === 'note' ||
+              formatDateUTC(new Date(sourceActivity.date), 'yyyy-MM-dd') !==
+                formatDateUTC(props.date, 'yyyy-MM-dd'))
           ) {
             onDayDrop(event)
             return

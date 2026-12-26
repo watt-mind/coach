@@ -16,6 +16,8 @@ import {
   isRecoveryWeek
 } from '../../utils/plans/week-targets'
 import { fitBlocksToWeeks, linearBlocks, type BlockConfig } from '../../utils/plans/block-durations'
+import { dailyRecommendationLocale } from '../../utils/daily-recommendation-i18n'
+import { UI_LOCALE_TO_AI_LANGUAGE } from '../../../shared/ui-locale'
 import { isGoalDay } from '../../utils/plans/goal-days'
 import { eventLastDay } from '../../../shared/event-dates'
 import { describeRace, multiDayEventGuidance } from '../../utils/event-schedule'
@@ -115,6 +117,8 @@ export default defineEventHandler(async (event) => {
   })
   const age = calculateAge(user?.dob)
 
+  const locale = dailyRecommendationLocale(user)
+
   let targetDate = endDate ? new Date(endDate) : goal.targetDate || goal.eventDate
   if (!targetDate && goal.events.length > 0 && goal.events[0] && !endDate) {
     targetDate = new Date(eventLastDay(goal.events[0]))
@@ -172,6 +176,7 @@ export default defineEventHandler(async (event) => {
     4. Align blocks so that "Race" or "Peak" blocks coincide with the A-Priority events if possible.
     5. Block Types: [BASE, BUILD, PEAK, RACE, TRANSITION].
     6. Focus: [AEROBIC_ENDURANCE, SWEET_SPOT, TEMPO, THRESHOLD, VO2_MAX, ANAEROBIC_CAPACITY, RACE_SPECIFIC].
+    7. Write the block names and the rationale in ${UI_LOCALE_TO_AI_LANGUAGE[locale]}. Keep the values of type and focus as listed above.
     
     Output a JSON object with a 'rationale' string and a 'blocks' array.
   `
@@ -216,7 +221,7 @@ export default defineEventHandler(async (event) => {
 
   // 4. Define Blocks
   const aiBlocks = fitBlocksToWeeks(aiStructure?.blocks || [], totalWeeks)
-  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks)
+  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks, locale)
 
   // 4.5 Ramp-rate cap (CW-320): base the on-ramp on what the athlete actually
   // trained in the last 4 weeks, so a plan can't jump straight to a multiple

@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Failed to pin widget",
   "toast_preset_readonly": "System presets cannot be edited",
   "browse_edit_source": "Edit source",
+  "browse_delete": "Delete chart",
+  "browse_delete_description": "“{name}” is removed from your charts and cannot be restored. Copies you pinned to a dashboard stay there.",
+  "browse_toast_deleted": "Chart deleted",
+  "browse_toast_delete_failed": "The chart could not be deleted",
   "pin_to_dashboard": "Pin to dashboard",
   "viewing": "Viewing:",
   "source": "Source:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Workout summary",
   "preset_source_zones": "Workout zones",
   "preset_source_intervals": "Workout intervals",
-  "comparison_choose_workouts": "Choose workouts"
+  "comparison_choose_workouts": "Choose workouts",
+  "builder_toast_field_required": "Choose a field for every metric."
 }

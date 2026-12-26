@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest'
 import {
   COACH_DEFAULT_TEXTS,
   coachDefaultBullet,
-  coachDefaultText
+  coachDefaultText,
+  isDefaultAccountStep
 } from '../../../../app/utils/coachDefaultText'
+import { buildDefaultCoachPublicProfile } from '../../../../shared/public-presence'
 import { UI_LOCALES } from '../../../../shared/ui-locale'
 
 const messages = (locale: string) =>
@@ -55,5 +57,23 @@ describe('coach page default texts (CW-1170)', () => {
         'We will connect your athlete account to this coach using their current public join link.'
       )
     ).toBe('[default_coach_join_step_connect_description]')
+  })
+})
+
+describe('the default account step, which a signed-in visitor does not see', () => {
+  const { startPage, joinPage } = buildDefaultCoachPublicProfile()
+  const isAccount = (step: { id: string }) => step.id.endsWith('-step-account')
+
+  it('is one step on each page', () => {
+    expect(startPage.steps.filter(isDefaultAccountStep)).toEqual(startPage.steps.filter(isAccount))
+    expect(joinPage.steps.filter(isDefaultAccountStep)).toEqual(joinPage.steps.filter(isAccount))
+    expect(startPage.steps.filter(isAccount)).toHaveLength(1)
+    expect(joinPage.steps.filter(isAccount)).toHaveLength(1)
+  })
+
+  it('counts an earlier wording, but not a text the coach wrote', () => {
+    const step = startPage.steps.find(isAccount)!
+    expect(isDefaultAccountStep({ ...step, title: 'Create your account or log in' })).toBe(true)
+    expect(isDefaultAccountStep({ ...step, title: 'Book a call first' })).toBe(false)
   })
 })

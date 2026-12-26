@@ -1,47 +1,20 @@
 import { useTranslate } from '@tolgee/vue'
 
 export const useDataStatus = () => {
-  const { getUserLocalDate } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
   const { t } = useTranslate('dashboard')
 
-  const getDaysAgo = (dateStr: string | null | undefined): number | null => {
-    if (!dateStr) return null
-
-    const targetDate = new Date(dateStr)
-    const today = getUserLocalDate() // User's local "today" at midnight
-
-    // Normalize both to UTC midnight timestamps for accurate day diff
-    const utcToday = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
-    const utcTarget = Date.UTC(
-      targetDate.getFullYear(),
-      targetDate.getMonth(),
-      targetDate.getDate()
-    )
-
-    const diffTime = utcToday - utcTarget
-    return Math.floor(diffTime / (1000 * 60 * 60 * 24))
-  }
+  const getDaysAgo = (day: string) => (localDay.value.getTime() - Date.parse(day)) / 86_400_000
 
   const checkWellnessStale = (latestWellnessDate: string | null | undefined) => {
     if (!latestWellnessDate) return { isStale: true, label: t.value('data_status_none') }
 
-    const wellnessDateObj = new Date(latestWellnessDate)
-    const todayObj = getUserLocalDate()
-
-    // Compare dates only (ignoring time)
-    const wellnessDateStr = wellnessDateObj.toISOString().split('T')[0]
-    const todayStr = todayObj.toISOString().split('T')[0]
-
-    if (wellnessDateStr === todayStr)
-      return { isStale: false, label: t.value('data_status_current') }
-
-    const daysAgo = getDaysAgo(latestWellnessDate)
-    if (daysAgo !== null && daysAgo < 0) {
-      return { isStale: true, label: t.value('data_status_future') }
-    }
+    const daysAgo = getDaysAgo(latestWellnessDate.slice(0, 10))
+    if (daysAgo === 0) return { isStale: false, label: t.value('data_status_current') }
+    if (daysAgo < 0) return { isStale: true, label: t.value('data_status_future') }
     if (daysAgo === 1) return { isStale: true, label: t.value('data_status_yesterday') }
 
-    return { isStale: true, label: t.value('data_status_days_old', { count: daysAgo ?? 0 }) }
+    return { isStale: true, label: t.value('data_status_days_old', { count: daysAgo }) }
   }
 
   const checkProfileStale = (
@@ -60,8 +33,8 @@ export const useDataStatus = () => {
     }
 
     // Fallback to time-based staleness (7 days)
-    const daysAgo = getDaysAgo(profileLastUpdated)
-    if (daysAgo !== null && daysAgo > 7) {
+    const daysAgo = getDaysAgo(formatUserDate(profileLastUpdated, timezone.value))
+    if (daysAgo > 7) {
       return { isStale: true, label: t.value('profile_status_days_old', { count: daysAgo }) }
     }
 

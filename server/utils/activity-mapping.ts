@@ -302,3 +302,114 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
 
   return 'Other'
 }
+
+/** FIT sports that are one of our types whatever their sub sport is. Others keep their name. */
+const FIT_SPORT_MAP: Record<string, string> = {
+  e_biking: 'EBikeRide',
+  walking: 'Walk',
+  hiking: 'Hike',
+  mountaineering: 'Hike',
+  snowshoeing: 'Hike',
+  rowing: 'Rowing',
+  kayaking: 'Kayaking',
+  canoeing: 'Kayaking',
+  paddling: 'Kayaking',
+  stand_up_paddleboarding: 'StandUpPaddling',
+  surfing: 'Surfing',
+  rock_climbing: 'RockClimbing',
+  floor_climbing: 'StairStepper',
+  inline_skating: 'InlineSkate',
+  ice_skating: 'IceSkate',
+  hiit: 'HIIT',
+  boxing: 'BoxFitness',
+  mixed_martial_arts: 'MartialArts',
+  meditation: 'Meditation',
+  mobility: 'Yoga',
+  golf: 'Golf',
+  tennis: 'Tennis',
+  soccer: 'Soccer',
+  american_football: 'Football',
+  basketball: 'Basketball',
+  baseball: 'Baseball',
+  volleyball: 'Volleyball',
+  kitesurfing: 'Kitesurf',
+  wakeboarding: 'Wakeboard',
+  water_skiing: 'WaterSki',
+  wheelchair_push_walk: 'Walk',
+  wheelchair_push_run: 'Run',
+  multisport: 'Multisport',
+  jump_rope: 'Workout',
+  training: 'Workout',
+  fitness_equipment: 'Workout'
+}
+
+const FIT_CYCLING_MAP: Record<string, string> = {
+  spin: 'VirtualRide',
+  indoor_cycling: 'VirtualRide',
+  virtual_activity: 'VirtualRide',
+  mountain: 'MountainBikeRide',
+  downhill: 'MountainBikeRide',
+  gravel_cycling: 'GravelRide',
+  e_bike_fitness: 'EBikeRide',
+  e_bike_mountain: 'EMountainBikeRide'
+}
+
+const FIT_RUNNING_MAP: Record<string, string> = {
+  trail: 'TrailRun',
+  virtual_activity: 'VirtualRun'
+}
+
+/** What is done in a gym, where the sport only says `training` or `fitness_equipment`. */
+const FIT_TRAINING_MAP: Record<string, string> = {
+  strength_training: 'WeightTraining',
+  flexibility_training: 'Yoga',
+  yoga: 'Yoga',
+  pilates: 'Pilates',
+  hiit: 'HIIT',
+  amrap: 'HIIT',
+  emom: 'HIIT',
+  tabata: 'HIIT',
+  elliptical: 'Elliptical',
+  stair_climbing: 'StairStepper',
+  indoor_rowing: 'Rowing',
+  treadmill: 'Run',
+  indoor_running: 'Run',
+  indoor_walking: 'Walk',
+  spin: 'VirtualRide',
+  indoor_cycling: 'VirtualRide',
+  indoor_climbing: 'RockClimbing',
+  bouldering: 'RockClimbing'
+}
+
+/** FIT values that name no sport. `activity` is what a file without a session summary gets. */
+const NAMELESS_FIT_SPORTS = new Set(['', 'generic', 'activity', 'other', 'all', 'transition'])
+
+/** A FIT name as people read it: `horseback_riding` is `Horseback Riding`. */
+const readableFitName = (name: string) =>
+  name.replace(/_+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+
+const fitName = (value: unknown) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+
+/** Our type for the `sport` and `sub_sport` of a FIT session. */
+export function normalizeFitSport(sport: unknown, subSport?: unknown): string {
+  const name = fitName(sport)
+  const detail = fitName(subSport)
+
+  const snowSport = normalizeSnowSport(`${detail}_${name}`)
+  if (snowSport) return snowSport
+
+  if (name === 'cycling') return FIT_CYCLING_MAP[detail] ?? 'Ride'
+  if (name === 'running') return FIT_RUNNING_MAP[detail] ?? 'Run'
+  if (name === 'swimming') return 'Swim'
+  if (['training', 'fitness_equipment', 'generic', ''].includes(name) && FIT_TRAINING_MAP[detail]) {
+    return FIT_TRAINING_MAP[detail]
+  }
+  if (FIT_SPORT_MAP[name]) return FIT_SPORT_MAP[name]
+  // Sports that the profile of the parser does not know arrive as a number.
+  if (NAMELESS_FIT_SPORTS.has(name) || !/^[a-z][a-z_]*$/.test(name)) return 'Other'
+  return readableFitName(name)
+}

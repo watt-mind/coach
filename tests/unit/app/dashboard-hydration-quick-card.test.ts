@@ -218,4 +218,33 @@ describe('DashboardHydrationQuickCard', () => {
 
     expect(wrapper.text()).toContain('2.6 L')
   })
+
+  it('keeps a late water total on the day it was logged', async () => {
+    const yesterday = Promise.withResolvers<{ totalWaterMl: number }>()
+    fetchMock.mockReturnValueOnce(yesterday.promise).mockResolvedValueOnce({ totalWaterMl: 250 })
+    const wrapper = mount(DashboardHydrationQuickCard, {
+      props: {
+        embedded: true,
+        showHeader: false,
+        settings: {},
+        date: '2026-03-31',
+        nutrition: { waterMl: 1500 }
+      },
+      global: { stubs: { UButton: { template: '<button><slot /></button>' } } }
+    })
+    await wrapper.get('button').trigger('click')
+    await wrapper.setProps({ date: '2026-04-01', nutrition: { waterMl: 0 } })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    yesterday.resolve({ totalWaterMl: 1750 })
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/nutrition/hydration-quick-add', {
+      method: 'POST',
+      body: { date: '2026-04-01', volumeMl: 250 }
+    })
+    expect(wrapper.text()).toContain('0.3 L')
+    expect(wrapper.emitted('refresh')).toHaveLength(1)
+    wrapper.unmount()
+  })
 })

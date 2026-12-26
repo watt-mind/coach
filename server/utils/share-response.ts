@@ -1,4 +1,4 @@
-import { isAnalysisOutdated, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
 import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
@@ -85,7 +85,7 @@ const SHARED_WORKOUT_FIELDS = [
 ] as const
 
 const SHARED_WORKOUT_RELATION_FIELDS = {
-  user: ['name', 'image'],
+  user: ['name', 'image', 'distanceUnits', 'temperatureUnits'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
   planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],
@@ -99,8 +99,6 @@ const hasReadings = (stream: unknown) =>
 export function sanitizeSharedWorkout(record: Record<string, unknown>) {
   const workout: Record<string, any> = {
     ...record,
-    // Visitors cannot tell that an assessment describes an earlier version of the workout
-    ...(isAnalysisOutdated(record) ? { ...WITHOUT_ANALYSIS_SCORES, aiAnalysisJson: null } : {}),
     ...(record.planAdherence
       ? { planAdherence: readPlanAdherence(record.planAdherence).result }
       : {})
@@ -113,6 +111,8 @@ export function sanitizeSharedWorkout(record: Record<string, unknown>) {
   }
   // The page offers the pacing chart by this; the readings come from the streams endpoint
   if (shared.streams && hasReadings(workout.streams.velocity)) shared.streams.hasVelocity = true
+  // The page says that the assessment describes an earlier version of the workout
+  if (isAnalysisOutdated(record)) shared.analysisOutdated = true
   return shared
 }
 

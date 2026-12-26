@@ -74,6 +74,38 @@ describe('journey event changes and the stored fueling plans', () => {
     expect(refreshedDays()).toEqual(['2026-07-21', '2026-07-22', '2026-07-24', '2026-07-25'])
   })
 
+  it('refuses a move to a day that has not begun', async () => {
+    vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+    mocks.body.mockResolvedValue({
+      timestamp: new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString(),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await expect(call('patch')).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'A recovery event cannot be logged for a future day.'
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('accepts the unchanged time of an old future event without its seconds', async () => {
+    const day = new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString().slice(0, 10)
+    const stored = { ...severe, timestamp: new Date(`${day}T10:00:42.500Z`) }
+    mocks.findUnique.mockResolvedValue(stored)
+    mocks.update.mockResolvedValue(stored)
+    mocks.body.mockResolvedValue({
+      timestamp: `${day}T10:00:00.000Z`,
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await call('patch')
+    expect(mocks.update).toHaveBeenCalledOnce()
+  })
+
   it('leaves the plans alone for a mild symptom', async () => {
     mocks.findUnique.mockResolvedValue({ ...severe, severity: 3 })
     await call('delete')

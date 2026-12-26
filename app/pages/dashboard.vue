@@ -74,10 +74,10 @@
       <div>
         <ClientOnly>
           <template #fallback>
-            <DashboardTodaySkeleton />
+            <DashboardTodaySkeleton :summary="scheduledWorkout" />
           </template>
 
-          <DashboardTodaySkeleton v-if="isLoading || onboardingStatusLoading" />
+          <DashboardTodaySkeleton v-if="isLoading" :summary="scheduledWorkout" />
 
           <!-- Onboarding View (New User) -->
           <div
@@ -110,9 +110,25 @@
 
               <DashboardSystemMessageCard />
 
-              <!-- Without data the cards below are empty, so finishing the setup comes first. -->
+              <div
+                v-if="!onboardingStatus"
+                class="flex items-center justify-between gap-3 rounded-xl border border-default bg-default px-4 py-3 sm:px-5"
+              >
+                <p class="text-sm text-muted" role="alert">
+                  {{ setupText('setup_status_load_failed') }}
+                </p>
+                <UButton
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :loading="onboardingStatusLoading"
+                  @click="refreshOnboardingStatus"
+                >
+                  {{ $t({ key: 'retry', ns: 'common' }) }}
+                </UButton>
+              </div>
               <DashboardSetupProgressCard
-                v-if="showCompactSetupCard && onboardingStatus"
+                v-else-if="showCompactSetupCard"
                 :status="onboardingStatus"
                 :is-starting="isStartingInsight"
                 @sync="handleSync"
@@ -135,6 +151,7 @@
                   v-if="nutritionEnabled"
                   class="lg:col-span-2"
                   :nutrition="todayNutrition"
+                  :nutrition-date="dayKey"
                   :active-feed="nutritionActiveFeed"
                   :loading-feed="loadingNutrition"
                   :settings="nutritionSettings"
@@ -144,6 +161,7 @@
                   @stale-feed="fetchTodayNutrition"
                 />
                 <DashboardNextUpCard
+                  :today="dayKey"
                   :class="{ 'lg:col-span-3': !nutritionEnabled }"
                   :workouts="upcomingWorkouts"
                   :events="dashboardEvents"
@@ -238,6 +256,7 @@
                 <div class="flex flex-col gap-3 sm:gap-5">
                   <DashboardAthleteProfileCard
                     :today-nutrition="todayNutrition"
+                    :today="dayKey"
                     :events="dashboardEvents"
                     :pmc-data="dashboardPmcData"
                     :pmc-loading="loadingDashboardPmc"
@@ -319,8 +338,16 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    canReuseDashboard,
+    matchesDashboard,
+    dashboardDay,
+    dashboardRender,
+    type DashboardRender
+  } from '~/utils/dashboard-render'
+  import { fetchDashboardToday, scheduledWorkoutSummary } from '~/utils/dashboard-today'
   import { useTranslate } from '@tolgee/vue'
-  import { useDebounceFn, useLocalStorage, useMediaQuery } from '@vueuse/core'
+  import { useDebounceFn, useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -330,7 +357,7 @@
   const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
 
-  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDate } = useFormat()
 
   definePageMeta({
     middleware: 'auth'
@@ -339,20 +366,6 @@
   const config = useRuntimeConfig()
   const route = useRoute()
   const { formatLocalizedDate } = useLocalizedDate()
-  /** The day whose data is on screen. */
-  let loadedDay = ''
-  const { day: localDay, currentDay } = useLocalDay(() => {
-    if (hasLoadedDashboardWidgets.value && currentDay() !== loadedDay) void handleNewDay()
-  })
-  const todayLabel = computed(() => {
-    void localDay.value
-    return formatLocalizedDate(getUserLocalDate(), {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC'
-    })
-  })
   const buildVersionDisplay = computed(
     () =>
       (config.public.buildVersion as string) ||
@@ -363,6 +376,7 @@
   const integrationStore = useIntegrationStore()
   const {
     status: onboardingStatus,
+    connectLater,
     isLoading: onboardingStatusLoading,
     activationComplete,
     showFullSetupHub,
@@ -373,9 +387,47 @@
     startFirstInsight
   } = useOnboardingStatus()
   const userStore = useUserStore()
+  const { timezone: athleteZone, localDay, dayKey, actingAs } = useAthleteDay()
+  const todayLabel = computed(() => {
+    return formatLocalizedDate(localDay.value, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+  })
   const { missingFields } = storeToRefs(userStore)
 
   const recommendationStore = useRecommendationStore()
+
+  const isFirstPage = useNuxtApp().isHydrating
+  const render = useState<DashboardRender | null>('dashboard-render', () => null)
+  const { data: session } = useAuth()
+  if (import.meta.server) {
+    useResponseHeader('Cache-Control').value = 'private, no-store'
+    const profile = userStore.profile
+    const stamp = dashboardRender(session.value?.user?.id, profile?.id, profile?.timezone)
+    const data = await fetchDashboardToday(useRequestFetch(), connectLater.value)
+    if (data) {
+      render.value = stamp
+      onboardingStatus.value = data.status
+      recommendationStore.setTodayWorkouts(data.workouts)
+      recommendationStore.todayRecommendation = data.recommendation
+    }
+  }
+  const hasInitialToday = ref(
+    (import.meta.server || isFirstPage) &&
+      recommendationStore.workoutsLoaded &&
+      Boolean(onboardingStatus.value)
+  )
+  const scheduledWorkout = computed(() =>
+    hasInitialToday.value && activationComplete.value && !showFullSetupHub.value
+      ? scheduledWorkoutSummary(
+          recommendationStore.todayWorkouts,
+          recommendationStore.todayRecommendation
+        )
+      : null
+  )
 
   const activityStore = useActivityStore()
   const checkinStore = useCheckinStore()
@@ -424,7 +476,7 @@
     await performanceScoresCard.value?.refresh()
   }
 
-  async function refreshDashboard() {
+  async function refreshDashboard(withNutrition = nutritionEnabled.value) {
     await Promise.all([
       // Sync delivers fresh profile data server-side; bypass the populated
       // cache so the athlete card reflects post-sync values (CW-852).
@@ -436,23 +488,20 @@
       fetchDashboardEvents(),
       fetchDashboardPmc(),
       checkinStore.fetchToday(),
-      nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
+      withNutrition ? fetchTodayNutrition() : Promise.resolve()
     ])
     await refreshCards()
   }
 
-  async function handleNewDay() {
-    loadedDay = currentDay()
-    // Nothing of yesterday may pass for today's, also when a request fails
-    recommendationStore.todayRecommendation = null
-    recommendationStore.todayWorkouts = []
-    recommendationStore.workoutsLoaded = false
-    checkinStore.currentCheckin = null
-    todayNutrition.value = null
-    nutritionActiveFeed.value = null
-    await refreshDashboard()
-    // A computer that wakes up may have no network yet: the next check tries again
-    if (recommendationStore.workoutsFailed) loadedDay = ''
+  // A computer that wakes up may have no network yet: each check tries again
+  let retryNewDay = false
+  useLocalDay(() => {
+    if (retryNewDay) void loadNewDay()
+  })
+  async function loadNewDay(withNutrition = nutritionEnabled.value) {
+    retryNewDay = false
+    await refreshDashboard(withNutrition)
+    retryNewDay = recommendationStore.workoutsFailed
   }
 
   /** What new activities and workouts change. An import sends many events, so it waits for them. */
@@ -562,8 +611,6 @@
       onboardingStatus.value?.hasUsableData ||
       false
   )
-  // Also without an app, because a plan made by hand belongs on Today too.
-  const showsToday = computed(() => Boolean(onboardingStatus.value) && !showFullSetupHub.value)
   const todayNutrition = ref<any>(null)
   const nutritionActiveFeed = ref<any>(null)
   const nutritionSettings = ref<any>(null)
@@ -587,30 +634,42 @@
     }
   }
 
+  // A sleeping tab can receive a response before its midnight timer fires.
+  function isCurrentDay(date: string) {
+    return (
+      date === dayKey.value && date === (dashboardDay(athleteZone.value) ?? dashboardDay('UTC'))
+    )
+  }
+
+  let pmcRequest = 0
   async function fetchDashboardPmc() {
+    const request = ++pmcRequest
+    const date = dayKey.value
     loadingDashboardPmc.value = !dashboardPmcData.value
     try {
-      dashboardPmcData.value = await ($fetch as any)('/api/performance/pmc', {
+      const data = await ($fetch as any)('/api/performance/pmc', {
         query: { days: 8, displayMode: trainingLoadDisplayMode.value }
       })
+      if (request === pmcRequest && isCurrentDay(date)) dashboardPmcData.value = data
     } catch (error) {
+      if (request !== pmcRequest || !isCurrentDay(date)) return
       console.error('Failed to fetch dashboard PMC:', error)
       dashboardPmcData.value = null
     } finally {
-      loadingDashboardPmc.value = false
+      if (request === pmcRequest) loadingDashboardPmc.value = false
     }
   }
 
-  async function loadDashboardWidgets() {
-    if (!showsToday.value || hasLoadedDashboardWidgets.value) {
+  async function loadDashboardWidgets(reuseToday = false) {
+    if (showFullSetupHub.value || hasLoadedDashboardWidgets.value) {
       return
     }
 
     hasLoadedDashboardWidgets.value = true
-    loadedDay = currentDay()
     await Promise.all([
-      recommendationStore.fetchTodayRecommendation(),
-      recommendationStore.fetchTodayWorkout(),
+      !reuseToday &&
+        recommendationStore.fetchTodayRecommendation({ background: hasInitialToday.value }),
+      !reuseToday && recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       fetchDashboardEvents(),
@@ -620,32 +679,58 @@
     ])
   }
 
+  watch(localDay, () => {
+    if (!hasLoadedDashboardWidgets.value && !hasInitialToday.value) return
+    hasInitialToday.value = false
+    recommendationStore.todayWorkouts = []
+    recommendationStore.workoutsLoaded = false
+    recommendationStore.workoutsFailed = false
+    recommendationStore.todayRecommendation = null
+    checkinStore.currentCheckin = null
+    upcomingWorkouts.value = []
+    dashboardPmcData.value = null
+    if (!hasLoadedDashboardWidgets.value) return
+    // The nutrition has its own watcher below
+    void loadNewDay(false)
+  })
+
+  let nutritionRequest = 0
+
+  watch([dayKey, nutritionEnabled], () => {
+    todayNutrition.value = null
+    nutritionActiveFeed.value = null
+    nutritionSettings.value = null
+    if (hasLoadedDashboardWidgets.value) void fetchTodayNutrition()
+  })
+
   async function fetchTodayNutrition() {
+    const request = ++nutritionRequest
+    const date = dayKey.value
     if (!nutritionEnabled.value) {
-      todayNutrition.value = null
-      nutritionActiveFeed.value = null
-      nutritionSettings.value = null
       loadingNutrition.value = false
       return
     }
+
+    const isCurrent = () => request === nutritionRequest && isCurrentDay(date)
+
     loadingNutrition.value = true
     try {
-      const dateStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       const [nData, sData, feedData] = await Promise.all([
-        ($fetch as any)(`/api/nutrition/${dateStr}`),
+        ($fetch as any)(`/api/nutrition/${date}`),
         ($fetch as any)('/api/profile/nutrition'),
         ($fetch as any)('/api/nutrition/active-feed').catch(() => null)
       ])
+      if (!isCurrent()) return
       todayNutrition.value = nData
       nutritionActiveFeed.value = feedData
       nutritionSettings.value = sData.settings
     } catch (error: any) {
-      if (error.statusCode !== 404) {
+      if (!isCurrent()) return
+      if (error?.statusCode !== 404) {
         console.error('Failed to fetch today nutrition:', error)
       }
-    } finally {
-      loadingNutrition.value = false
     }
+    loadingNutrition.value = false
   }
 
   function handleNutritionRefresh() {
@@ -658,22 +743,25 @@
     void fetchUpcomingWorkouts()
   }
 
+  let upcomingRequest = 0
   async function fetchUpcomingWorkouts() {
+    const request = ++upcomingRequest
     loadingUpcoming.value = true
     upcomingWorkoutsError.value = null
     try {
       const { workouts } = (await ($fetch as any)('/api/workouts/planned/upcoming')) as {
         workouts: any[]
       }
-      if (workouts) {
+      if (request === upcomingRequest && workouts) {
         upcomingWorkouts.value = workouts
       }
     } catch (error: any) {
+      if (request !== upcomingRequest) return
       console.error('Failed to fetch upcoming workouts:', error)
       upcomingWorkoutsError.value =
         error?.statusMessage || error?.message || t.value('upcoming_workouts_error')
     } finally {
-      loadingUpcoming.value = false
+      if (request === upcomingRequest) loadingUpcoming.value = false
     }
   }
 
@@ -715,16 +803,40 @@
     }
   }
 
-  useSetupProgress({ onImported: handleIngestTaskComplete })
-
-  // The layout loads the profile on the server for every first page, not only for this one
-  const isFirstPage = useNuxtApp().isHydrating
+  // A back/forward cache restore resumes this instance without mounting it again.
+  if (import.meta.client) {
+    useEventListener(window, 'pagehide', (event) => {
+      if (event.persisted) {
+        hasInitialToday.value = false
+        isLoading.value = true
+      }
+    })
+    useEventListener(window, 'pageshow', (event) => {
+      if (event.persisted) window.location.reload()
+    })
+  }
 
   // Initial data fetch
   onMounted(async () => {
     try {
+      // Hydrate the original placeholder exactly, then validate it before showing the live cards.
+      const account = session.value?.user
+      const current = dashboardRender(
+        account?.id,
+        actingAs.value || account?.id,
+        actingAs.value ? athleteZone.value : account?.timezone
+      )
+      const reuseToday = hasInitialToday.value && canReuseDashboard(render.value, current)
+      if (isFirstPage && !matchesDashboard(render.value, current)) {
+        hasInitialToday.value = false
+        onboardingStatus.value = null
+        recommendationStore.todayWorkouts = []
+        recommendationStore.todayRecommendation = null
+        recommendationStore.workoutsLoaded = false
+      }
+      useSetupProgress({ onImported: handleIngestTaskComplete })
       const skipFreshSsrRefresh =
-        isFirstPage && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
+        reuseToday && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
       if (skipFreshSsrRefresh) {
         userStore.profileHydratedFromSsr = false
       }
@@ -733,9 +845,9 @@
         // A profile cached before this visit misses what was added or deleted since,
         // but a profile just hydrated by SSR for this visit does not need a second fetch.
         userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
-        refreshOnboardingStatus()
+        !reuseToday && refreshOnboardingStatus()
       ])
-      void loadDashboardWidgets()
+      void loadDashboardWidgets(reuseToday && hasInitialToday.value)
     } finally {
       isLoading.value = false
     }
@@ -747,10 +859,8 @@
     }
   })
 
-  watch(showsToday, async (enabled) => {
-    if (enabled) {
-      await loadDashboardWidgets()
-    }
+  watch(showFullSetupHub, (needsSetup) => {
+    if (!needsSetup && !isLoading.value) void loadDashboardWidgets()
   })
 
   watch(
@@ -799,13 +909,9 @@
   // Wellness modal handlers
   function openWellnessModal() {
     trackWidgetClick('athlete_profile', 'open_wellness')
-    // Use today's date or the latest wellness date
-    const latestDate = userStore.profile?.latestWellnessDate
-      ? new Date(userStore.profile.latestWellnessDate)
-      : getUserLocalDate()
-
-    const today = getUserLocalDate()
-    wellnessModalDate.value = latestDate > today ? today : latestDate
+    const latest = userStore.profile?.latestWellnessDate
+    const latestDate = latest ? new Date(latest) : localDay.value
+    wellnessModalDate.value = latestDate < localDay.value ? latestDate : localDay.value
     showWellnessModal.value = true
   }
 
