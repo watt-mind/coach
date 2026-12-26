@@ -58,8 +58,10 @@ export function resolveWorkoutExportContext(input: {
   // The general FTP is one of cycling. Without a threshold of its own, another sport has none, and
   // its relative targets stay relative.
   const isGeneral = usesGeneralFtp(input.workout?.type || input.type)
+  // Snapshots from before that rule can hold it for any sport.
+  const profile = snapshot?.profile as Parameters<typeof hasOwnFtp>[0]
   const ftp =
-    Number(thresholds.ftp) ||
+    ((isGeneral || !profile || hasOwnFtp(profile)) && Number(thresholds.ftp)) ||
     (isGeneral && Number(input.explicitFtp)) ||
     ((isGeneral || hasOwnFtp(input.liveSportSettings)) && Number(input.liveSportSettings?.ftp)) ||
     (isGeneral && (Number(input.workout?.user?.ftp) || Number(input.liveUserFtp))) ||

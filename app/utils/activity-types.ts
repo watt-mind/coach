@@ -219,6 +219,12 @@ export function storedActivityTypes(type: string): string[] {
   return [...new Set([...names, ...aliases])]
 }
 
+/** The stored types that a type chosen for a report covers: other runs have no choice of their own. */
+export function reportActivityTypes(type: string): string[] {
+  const types = type === 'Run' ? ['Run', 'TrailRun', 'VirtualRun'] : [type]
+  return types.flatMap(storedActivityTypes)
+}
+
 /** One name for each activity type, whatever spelling it was imported with. */
 export function getCanonicalActivityType(type: string): string {
   const key = activityTypeKey(type)
