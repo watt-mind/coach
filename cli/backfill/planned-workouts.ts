@@ -3,7 +3,7 @@ import chalk from 'chalk'
 import { PrismaClient, Prisma } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { normalizeIntervalsPlannedWorkout } from '../../server/utils/intervals'
+import { isIntervalsEventId, normalizeIntervalsPlannedWorkout } from '../../server/utils/intervals'
 
 const backfillPlannedWorkoutsCommand = new Command('planned-workouts')
 
@@ -45,8 +45,10 @@ backfillPlannedWorkoutsCommand
       // Find workouts with missing duration OR invalid intensity
       const workouts = await prisma.plannedWorkout.findMany({
         where: {
+          modifiedLocally: false,
+          syncConflict: false,
           OR: [{ durationSec: null }, { workIntensity: { gt: 2 } }],
-          rawJson: { not: Prisma.JsonNull }
+          rawJson: { path: ['start_date_local'], not: Prisma.AnyNull }
         },
         take: limit
       })
@@ -65,7 +67,11 @@ backfillPlannedWorkoutsCommand
 
         // We need to construct a mock "IntervalsPlannedWorkout" object from rawJson + db fields to pass to normalize
         // rawJson usually IS the IntervalsPlannedWorkout object
-        if (!raw) {
+        if (
+          !isIntervalsEventId(workout.externalId) ||
+          String(raw?.id) !== workout.externalId ||
+          !raw.start_date_local
+        ) {
           skippedCount++
           continue
         }
@@ -73,53 +79,32 @@ backfillPlannedWorkoutsCommand
         // Use the shared normalization logic
         const normalized = normalizeIntervalsPlannedWorkout(raw, workout.userId)
 
-        // Check if we actually found new data
-        const hasNewDuration =
-          normalized.durationSec !== null &&
-          normalized.durationSec !== undefined &&
-          (workout.durationSec === null || workout.durationSec === undefined)
-        const hasNewStructure =
-          normalized.structuredWorkout !== null &&
-          normalized.structuredWorkout !== undefined &&
-          !workout.structuredWorkout
-        const hasNewTss =
-          normalized.tss !== null &&
-          normalized.tss !== undefined &&
-          (workout.tss === null || workout.tss === undefined)
-
-        // Check for intensity fix (if DB has > 2 and normalized has <= 2)
-        const hasNewIntensity =
-          normalized.workIntensity !== null &&
+        const data: Prisma.PlannedWorkoutUpdateInput = {}
+        for (const key of ['durationSec', 'distanceMeters', 'tss'] as const) {
+          const value = normalized[key]
+          if (value != null && workout[key] == null) data[key] = value
+        }
+        if (normalized.structuredWorkout != null && workout.structuredWorkout == null) {
+          data.structuredWorkout = normalized.structuredWorkout as Prisma.InputJsonValue
+        }
+        if (
+          normalized.workIntensity != null &&
           normalized.workIntensity <= 2 &&
-          (workout.workIntensity === null || workout.workIntensity > 2)
-
-        if (hasNewDuration || hasNewStructure || hasNewTss || hasNewIntensity) {
+          (workout.workIntensity == null || workout.workIntensity > 2)
+        ) {
+          data.workIntensity = normalized.workIntensity
+        }
+        if (Object.keys(data).length) {
           if (isDryRun) {
             console.log(
               chalk.green(
-                `[DRY RUN] Would update workout "${workout.title}" (${workout.date.toISOString().split('T')[0]})`
+                `[DRY RUN] Would update workout ${workout.id}: ${Object.keys(data).join(', ')}`
               )
             )
-            if (hasNewDuration)
-              console.log(
-                chalk.gray(`  Duration: ${workout.durationSec} -> ${normalized.durationSec}`)
-              )
-            if (hasNewTss) console.log(chalk.gray(`  TSS: ${workout.tss} -> ${normalized.tss}`))
-            if (hasNewIntensity)
-              console.log(
-                chalk.gray(`  Intensity: ${workout.workIntensity} -> ${normalized.workIntensity}`)
-              )
-            if (hasNewStructure) console.log(chalk.gray(`  Structure: Added`))
           } else {
             await prisma.plannedWorkout.update({
-              where: { id: workout.id },
-              data: {
-                durationSec: normalized.durationSec,
-                distanceMeters: normalized.distanceMeters,
-                tss: normalized.tss,
-                workIntensity: normalized.workIntensity,
-                structuredWorkout: normalized.structuredWorkout as any
-              }
+              where: { id: workout.id, modifiedLocally: false, syncConflict: false },
+              data
             })
             process.stdout.write('.')
           }
@@ -139,6 +124,7 @@ backfillPlannedWorkoutsCommand
         console.log(chalk.cyan('\nRun without --dry-run to apply changes.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()
