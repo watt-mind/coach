@@ -102,6 +102,42 @@ it('wipes the imported data and keeps what the athlete entered', async () => {
   expect(await prisma.wellness.count({ where: { userId: otherId } })).toBe(1)
 })
 
+it('removes the imported copies in Measurements and keeps the entries of the athlete', async () => {
+  const history = [imported]
+  const wiped = await addDay(1, { weight: 82, rawJson: {}, history })
+  await addWeight(wiped.id, 1, {})
+  await addWeight(wiped.id, 1, { metricKey: 'body_fat_pct', unit: 'pct', value: 20 })
+  const corrected = await addDay(2, { weight: 82, rawJson: {}, history })
+  await addWeight(corrected.id, 2, { value: 72, customMetrics: correctedFrom(82) })
+  await addWeight(corrected.id, 2, { source: 'intervals' })
+  // Entered in our own app, which writes under its client name
+  const app = 'oauth:app'
+  const typed = await addDay(3, {
+    weight: 71,
+    history: [{ source: app, athleteEntry: true, changes: 'created', changedFields: ['weight'] }]
+  })
+  await addWeight(typed.id, 3, { source: app, value: 71 })
+  await addWeight('an-earlier-wipe', 4, {})
+  await addWeight('an-earlier-wipe', 4, { source: app, value: 70 })
+  await addWeight(wiped.id, 5, { source: 'manual_measurement', sourceRefType: null, value: 69 })
+
+  await wipe({ context: {} })
+
+  const left = await prisma.bodyMeasurementEntry.findMany({
+    where: { userId },
+    orderBy: { recordedAt: 'asc' }
+  })
+  expect(left.map((entry) => entry.value)).toEqual([72, 71, 70, 69])
+})
+
+it('shows a measurement that was moved to a day when only that day is read', async () => {
+  const from = await addDay(1, { weight: 82 })
+  const to = await addDay(2, { hrv: 50 })
+  await addWeight(from.id, 2, { customMetrics: correctedFrom(82) })
+
+  expect((await applyMeasurementCorrections(userId, [to]))[0]!.weight).toBe(82)
+})
+
 it('shows days with the weight as corrected, deleted or moved in Measurements', async () => {
   const days = []
   for (const number of [1, 2, 3, 4, 5, 6]) {

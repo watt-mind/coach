@@ -343,6 +343,10 @@
               ...payload,
               ...(typeof currentItemId.value === 'string' && currentItemId.value.length > 0
                 ? { id: currentItemId.value }
+                : {}),
+              // Left empty, the server chose the time when it saved the food
+              ...(action === 'update' && !openedItem.value && !payload.logged_at
+                ? { logged_at: undefined }
                 : {})
             },
             ...(openedItem.value

@@ -3,7 +3,11 @@ import { readinessOutOf, readinessScaleForSource } from '../../../shared/readine
 import { getReadinessScale } from '../readiness-scale'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
-import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
+import {
+  getWellnessAnalysisInputs,
+  getWellnessEventInputs,
+  WELLNESS_ANALYSIS_INPUT_FIELDS
+} from '../wellness'
 import { normalizeWellnessFields } from '../wellnessNormalization'
 import {
   PROVIDER_RAW_KEYS,
@@ -200,15 +204,16 @@ function mergeWellness(
 
   // Stored advice no longer describes the record once one of its inputs changes. Another writer
   // alone is no change: with two providers, the last source alternates at every sync.
+  const updated = { ...existing, ...finalUpdateData } as Wellness
   if (
     existing &&
-    getWellnessAnalysisInputs({ ...existing, readinessScale: options.readinessScale }) !==
+    (getWellnessAnalysisInputs({ ...existing, readinessScale: options.readinessScale }) !==
       getWellnessAnalysisInputs({
-        ...existing,
-        ...finalUpdateData,
+        ...updated,
         readinessScale: options.readinessScale,
         lastSource: existing.lastSource
-      })
+      }) ||
+      (isAthlete && getWellnessEventInputs(existing) !== getWellnessEventInputs(updated)))
   ) {
     Object.assign(finalUpdateData, {
       aiAnalysisJson: Prisma.DbNull,

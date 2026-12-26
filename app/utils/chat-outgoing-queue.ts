@@ -1,8 +1,18 @@
+import { ref } from 'vue'
+
 export const CHAT_OUTGOING_QUEUE_STORAGE_KEY = 'coach-chat-outgoing-queue'
+
+/** Counts the clearings, so that an open chat page drops its copy instead of storing it again. */
+export const chatOutgoingClearings = ref(0)
 
 export function clearChatOutgoingQueue() {
   if (!import.meta.client) return
-  sessionStorage.removeItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY)
+  chatOutgoingClearings.value++
+  try {
+    sessionStorage.removeItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY)
+  } catch (error) {
+    console.warn('[Chat] Could not clear the unsent messages:', error)
+  }
 }
 
 type StoredChatOutgoing = {
@@ -39,11 +49,14 @@ export function loadChatOutgoingQueue<T extends StoredChatOutgoing>(
     Object.entries(readStoredQueue()).map(([roomId, messages]) => [
       roomId,
       messages
-        .filter((message) => message.accountId === accountId)
+        .filter((message) => !message.accountId || message.accountId === accountId)
         // The page that was sending it is gone.
         .map(({ sending: _sending, ...message }) => ({
           ...message,
-          createdAt: new Date(message.createdAt)
+          accountId,
+          // An earlier version of the app stored no account. Such a message counts as old, so it
+          // goes back to the message field of its room and is not sent by itself.
+          createdAt: new Date(message.accountId ? message.createdAt : 0)
         }))
     ])
   )

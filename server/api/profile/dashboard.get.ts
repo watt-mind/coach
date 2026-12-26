@@ -7,6 +7,7 @@ import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 import { normalizeStressScore } from '../../utils/wellness'
 
@@ -178,7 +179,7 @@ export default defineEventHandler(async (event) => {
           bodyFat: { not: null }
         },
         orderBy: { date: 'desc' },
-        select: { bodyFat: true }
+        select: { id: true, date: true, bodyFat: true }
       }),
       bodyMetricResolver.resolveEffectiveWeight(user.id, {
         weight: user.weight,
@@ -311,7 +312,10 @@ export default defineEventHandler(async (event) => {
     const recentRestingHR = wellnessData?.restingHr ?? null
     const recentHRV = wellnessData?.hrv ?? null
     const recentWeight = effectiveWeight.value
-    const recentBodyFat = latestBodyFatWellness?.bodyFat ?? null
+    const [measured] = latestBodyFatWellness
+      ? await applyMeasurementCorrections(user.id, [latestBodyFatWellness])
+      : []
+    const recentBodyFat = measured?.bodyFat ?? null
 
     const dailyMetricSleepData = latestSleepDailyMetric
       ? {

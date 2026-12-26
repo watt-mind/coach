@@ -564,7 +564,7 @@
       nextDate = getUserDateFromLocal(formatDateUTC(day, 'yyyy-MM-dd'), '09:00')
     }
 
-    journeyForm.timestamp = toLocalDateTimeValue(nextDate)
+    setTimestamp(nextDate)
   }
 
   async function handleSave() {

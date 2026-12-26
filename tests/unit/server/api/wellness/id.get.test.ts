@@ -19,6 +19,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    bodyMeasurementEntry: { findMany: async () => [] },
     dailyMetric: { findFirst: h.dailyMetric, findMany: async () => [] },
     integration: { findUnique: h.integration },
     llmUsage: { findFirst: async () => null }

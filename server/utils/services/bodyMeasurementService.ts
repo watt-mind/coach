@@ -3,7 +3,7 @@ import { prisma } from '../db'
 import { isOutOfRange, MEASUREMENT_RANGE_FIELDS } from '../../../shared/body-ranges'
 import { BODY_RANGE_ERRORS } from '../body-range-errors'
 import { LBS_TO_KG, roundToTwoDecimals } from '../number'
-import { clearedBodyMetrics } from '../wellness-edits'
+import { clearedBodyMetrics, isAthleteWrite } from '../wellness-edits'
 
 type BodyMeasurementInput = {
   userId: string
@@ -83,7 +83,7 @@ const CORRECTABLE_FIELDS = { weight: 'weight', bodyFat: 'body_fat_pct' } as cons
 export async function applyMeasurementCorrections<
   T extends { id: string; date: Date; weight?: number | null; bodyFat?: number | null }
 >(userId: string, rows: T[], client: Prisma.TransactionClient = prisma): Promise<T[]> {
-  if (!rows.some((row) => row.weight != null || row.bodyFat != null)) return rows
+  if (!rows.some((row) => 'weight' in row || 'bodyFat' in row)) return rows
 
   const corrected = await client.bodyMeasurementEntry.findMany({
     where: {
@@ -108,7 +108,7 @@ export async function applyMeasurementCorrections<
   })
 
   const isOnDay = (entry: BodyMeasurementEntry, date: Date) =>
-    entry.recordedAt.toISOString().slice(0, 10) === date.toISOString().slice(0, 10)
+    Math.floor(entry.recordedAt.getTime() / 86_400_000) === Math.floor(date.getTime() / 86_400_000)
 
   const resolve = (row: T, field: keyof typeof CORRECTABLE_FIELDS) => {
     const stored = row[field]
@@ -130,7 +130,7 @@ export async function applyMeasurementCorrections<
         entry.sourceRefId === row.id && entry.metricKey === metricKey && entry.value === value
     )
     // The athlete entered this value on the day itself, which is no part of the correction.
-    if (same.some((entry) => entry.source === 'manual_edit')) return stored
+    if (same.some((entry) => isAthleteWrite(entry.source))) return stored
 
     const entry = corrected.find((candidate) => {
       if (candidate.sourceRefId !== row.id || candidate.metricKey !== metricKey) return false
