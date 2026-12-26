@@ -94,10 +94,12 @@ describe('sanitizeSharedWorkout', () => {
     )
     expect(sanitizeSharedWorkout({ ...workout, streams: { time: [1] } })).toEqual({
       ...workout,
+      hasVelocity: false,
       hasStreams: true
     })
     expect(sanitizeSharedWorkout({ ...workout, streams: null })).toEqual({
       ...workout,
+      hasVelocity: false,
       hasStreams: false
     })
   })
@@ -123,6 +125,7 @@ describe('sanitizeSharedWorkout', () => {
       oauthApp: { name: 'App', sourceName: 'Watch' },
       plannedWorkout: null,
       planAdherence: { overallScore: 90 },
+      hasVelocity: false,
       hasStreams: true
     })
   })

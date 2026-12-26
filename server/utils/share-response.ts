@@ -92,6 +92,7 @@ const SHARED_WORKOUT_RELATION_FIELDS = {
 export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
   const shared = pickFields(workout, SHARED_WORKOUT_FIELDS)
   shared.hasStreams = Boolean(workout.streams)
+  shared.hasVelocity = (workout.streams as { hasVelocity?: boolean } | null)?.hasVelocity === true
   for (const [relation, fields] of Object.entries(SHARED_WORKOUT_RELATION_FIELDS)) {
     if (!(relation in workout)) continue
     const value = workout[relation] as Record<string, unknown> | null

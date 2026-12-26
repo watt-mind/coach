@@ -483,7 +483,9 @@
     return form >= -30 ? 'text-warning' : 'text-error'
   }
 
-  const hasSpeed = computed(() => Boolean(workout.value?.averageSpeed))
+  const hasSpeed = computed(() =>
+    Boolean(workout.value?.averageSpeed || workout.value?.hasVelocity)
+  )
 
   const scoreRows = computed(() => {
     const w = workout.value

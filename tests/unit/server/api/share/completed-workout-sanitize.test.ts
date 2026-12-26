@@ -64,6 +64,12 @@ describe('public completed workout response (CW-822)', () => {
     }))
   })
 
+  it('advertises speed samples without an average or any sample arrays', async () => {
+    mocks.attach.mockResolvedValueOnce({ ...record, streams: { hasVelocity: true } })
+    const result = await (await getHandler())({} as any)
+    expect(result.hasVelocity).toBe(true)
+    expect(result).not.toHaveProperty('streams')
+  })
   it('only reads recording presence on the initial request', async () => {
     const result = await (await getHandler())({} as any)
     expect(result).toHaveProperty('hasStreams', true)
@@ -75,6 +81,7 @@ describe('public completed workout response (CW-822)', () => {
     expect(result.plannedWorkout).toEqual(publicPlan)
     expect(Object.keys(result).sort()).toEqual([
       'hasStreams',
+      'hasVelocity',
       'id',
       'planAdherence',
       'plannedWorkout',

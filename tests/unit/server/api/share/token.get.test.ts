@@ -72,7 +72,8 @@ describe('GET /api/share/:token', () => {
     expect((await call()).data).toEqual({
       id: 'workout',
       title: 'Ride',
-      hasStreams: true
+      hasStreams: true,
+      hasVelocity: false
     })
   })
 
