@@ -15,6 +15,13 @@ defineRouteMeta({
         in: 'query',
         required: true,
         schema: { type: 'string' }
+      },
+      { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200 } },
+      {
+        name: 'before',
+        in: 'query',
+        description: 'Exclusive message ID in this room',
+        schema: { type: 'string' }
       }
     ],
     responses: {
@@ -46,9 +53,16 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['chat:read'])
   const userId = user.id
 
-  const { roomId } = getQuery(event) as { roomId: string }
+  const { roomId, limit, before } = getQuery(event)
+  const paged = limit !== undefined || before !== undefined
+  if (
+    (limit !== undefined &&
+      (typeof limit !== 'string' || !/^[1-9]\d*$/.test(limit) || Number(limit) > 200)) ||
+    (before !== undefined && (typeof before !== 'string' || !before.trim()))
+  )
+    throw createError({ statusCode: 400, message: 'Invalid message pagination' })
 
-  if (!roomId) {
+  if (typeof roomId !== 'string' || !roomId) {
     throw createError({ statusCode: 400, message: 'Room ID required' })
   }
 
@@ -75,7 +89,9 @@ export default defineEventHandler(async (event) => {
 
   const messages = await prisma.chatMessage.findMany({
     where: { roomId },
-    orderBy: { createdAt: 'asc' },
+    orderBy: paged ? [{ createdAt: 'desc' }, { id: 'desc' }] : { createdAt: 'asc' },
+    ...(limit !== undefined ? { take: Number(limit) } : {}),
+    ...(before ? { cursor: { id: before, roomId }, skip: 1 } : {}),
     select: {
       id: true,
       content: true,
@@ -97,6 +113,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
+  if (paged) messages.reverse()
   return signChatMessages(
     expandStoredChatMessages(await attachTurnSkillSelections(messages)),
     userId

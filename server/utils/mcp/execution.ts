@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../ai-tools/write-refusal'
 import { createHash } from 'node:crypto'
 import { prisma } from '../db'
 import { getUserAiSettings } from '../ai-user-settings'
@@ -94,10 +95,13 @@ async function reserveIdempotencyKey(params: {
       throw new McpClientError('Idempotency conflict', 'idempotency_conflict')
     }
     const now = new Date()
-    if (existing.expiresAt <= now) {
+    if (existing.expiresAt <= now || existing.status === 'refused') {
       // One statement, so that only one of several simultaneous requests takes the key over.
       const takenOver = await prisma.mcpIdempotencyKey.updateMany({
-        where: { id: existing.id, expiresAt: { lte: now } },
+        where: {
+          id: existing.id,
+          ...(existing.status === 'refused' ? { status: 'refused' } : { expiresAt: { lte: now } })
+        },
         data: { status: 'in_progress', responseHash: null, expiresAt }
       })
       if (takenOver.count > 0) return null
@@ -125,7 +129,7 @@ async function finalizeIdempotencyKey(params: {
   tokenId: string
   toolName: string
   idempotencyKey: string
-  status: 'completed' | 'failed'
+  status: 'completed' | 'failed' | 'refused'
   responseHash?: string
 }) {
   await prisma.mcpIdempotencyKey.update({
@@ -239,12 +243,16 @@ export async function executeMcpTool(
       })
     ])
 
+    const outcome = result as { error?: unknown; success?: boolean; message?: string } | null
+    const failed = Boolean(outcome?.error) || outcome?.success === false
     const response = mcpSuccessResult(result)
+    if (failed) response.isError = true
 
     await prisma.mcpToolExecution.update({
       where: { id: audit.id },
       data: {
-        status: 'completed',
+        status: failed ? 'failed' : 'completed',
+        errorCode: failed ? 'tool_error' : undefined,
         durationMs: Date.now() - startedAt,
         completedAt: new Date()
       }
@@ -256,8 +264,8 @@ export async function executeMcpTool(
         tokenId: ctx.tokenId,
         toolName,
         idempotencyKey,
-        status: 'completed',
-        responseHash: JSON.stringify(response)
+        status: failed ? (isWriteRefusal(result) ? 'refused' : 'failed') : 'completed',
+        responseHash: failed ? undefined : JSON.stringify(response)
       })
     }
 

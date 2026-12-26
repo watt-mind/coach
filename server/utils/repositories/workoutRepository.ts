@@ -3,7 +3,7 @@ import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
 import type { Prisma } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
-import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured } from '../outdated-adherence'
@@ -244,10 +244,12 @@ export const workoutRepository = {
     const created = plannedWorkoutId
       ? await prisma.$transaction(async (tx) => {
           const workout = await tx.workout.create({ data })
-          await tx.plannedWorkout.update({
+          const plan = await tx.plannedWorkout.update({
             where: { id: plannedWorkoutId, userId: data.userId },
-            data: { completed: true, completionStatus: 'COMPLETED' }
+            data: { completed: true, completionStatus: 'COMPLETED' },
+            select: { date: true, user: { select: { timezone: true } } }
           })
+          assertSameDayAsPlan(workout, plan, plan.user.timezone || 'UTC')
           return workout
         })
       : await prisma.workout.create({ data })
@@ -281,7 +283,7 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields'>
+    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>
   ) {
     const updated = await prisma.workout.update({
       where: { ...condition, id },

@@ -78,3 +78,17 @@ describe('GET/PUT /api/mobile/devices/preferences', () => {
     })
   })
 })
+
+const upsert = vi.fn()
+vi.mock('../../../../../server/utils/db', () => ({ prisma: { mobilePushDevice: { upsert } } }))
+it('refreshes a token without erasing its last known app version', async () => {
+  requireAuth.mockResolvedValue({ id: 'user-1' })
+  readBody.mockResolvedValue({ token: 'test', platform: 'ios' })
+  upsert.mockImplementation(({ update }) => ({
+    appVersion: '1.2',
+    ...update,
+    updatedAt: new Date()
+  }))
+  const handler = (await import('../../../../../server/api/mobile/devices.post')).default
+  expect((await handler({ context: {} } as any)).appVersion).toBe('1.2')
+})

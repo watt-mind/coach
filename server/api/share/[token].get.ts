@@ -113,7 +113,9 @@ export default defineEventHandler(async (event) => {
     data = report ? sanitizeSharedReport(report) : null
   } else if (shareToken.resourceType === 'WORKOUT') {
     const workoutRecord = await workoutRepository.getById(shareToken.resourceId, shareToken.userId)
-    data = workoutRecord ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord)) : null
+    data = workoutRecord
+      ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord, { fields: [] }))
+      : null
   } else if (shareToken.resourceType === 'NUTRITION') {
     const nutrition = await nutritionRepository.getByIdInternal(shareToken.resourceId)
     data = nutrition ? sanitizeSharedNutrition(nutrition) : null

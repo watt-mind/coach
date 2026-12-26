@@ -175,6 +175,7 @@ async function loadTriggerModules() {
     import('../../trigger/suggest-goals'),
     import('../../trigger/summarize-chat'),
     import('../../trigger/sync-garmin-workouts'),
+    import('../../trigger/telegram-reply'),
     import('../../trigger/trial-ending-reminder'),
     import('../../trigger/weekly-summary'),
     import('../../trigger/plan-proposals'),
