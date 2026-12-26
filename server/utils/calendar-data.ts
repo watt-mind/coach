@@ -217,7 +217,8 @@ export async function getCalendarDataForUser(
             tss: true,
             type: true,
             fuelingStrategy: true,
-            startTime: true
+            startTime: true,
+            structuredWorkout: true
           }
         }
       }
@@ -702,7 +703,8 @@ export async function getCalendarDataForUser(
             distance: linkedPlan.distanceMeters,
             durationSec: linkedPlan.durationSec,
             tss: linkedPlan.tss,
-            type: linkedPlan.type
+            type: linkedPlan.type,
+            structuredWorkout: linkedPlan.structuredWorkout
           }
         : null,
       originalId: w.id

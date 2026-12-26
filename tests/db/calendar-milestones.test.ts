@@ -52,7 +52,14 @@ describe('personal bests and thresholds in the calendar', () => {
     const plans = await Promise.all(
       ['one', 'two'].map((externalId) =>
         prisma.plannedWorkout.create({
-          data: { userId, externalId, date: day, title: externalId, durationSec: 3600 }
+          data: {
+            userId,
+            externalId,
+            date: day,
+            title: externalId,
+            durationSec: 3600,
+            structuredWorkout: { steps: [{ durationSeconds: 3600 }] }
+          }
         })
       )
     )
@@ -74,6 +81,10 @@ describe('personal bests and thresholds in the calendar', () => {
       'part-0': true,
       'part-1': true,
       'part-2': false
+    })
+    // The weekly zones compare against the steps of a linked plan (CW-1441)
+    expect(parts[0].linkedPlannedWorkout.structuredWorkout).toEqual({
+      steps: [{ durationSeconds: 3600 }]
     })
     await prisma.workout.deleteMany({ where: { userId, externalId: { startsWith: 'part-' } } })
   })

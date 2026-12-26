@@ -74,6 +74,7 @@ export interface CalendarActivity {
     distance?: number
     tss?: number
     type?: string
+    structuredWorkout?: any
   } | null
   structuredWorkout?: any | null
 
