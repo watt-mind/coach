@@ -8,6 +8,7 @@ import {
   MEASURED_SELECT,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { scheduleLoadsAfterDateChange } from '../server/utils/calculate-workout-stress'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
@@ -187,6 +188,7 @@ export const ingestLiftosaurTask = task({
               id: true,
               manuallyEditedFields: true,
               rawJson: true,
+              date: true,
               ...MEASURED_SELECT,
               ...EFFORT_SELECT
             }
@@ -250,6 +252,7 @@ export const ingestLiftosaurTask = task({
               )
             })
 
+            await discardAdherenceIfRemeasured(existing, workout, tx)
             if (keepStoredSets) return workout
 
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
@@ -300,10 +303,10 @@ export const ingestLiftosaurTask = task({
                 })
               }
             }
+            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
             return workout
           })
-          await discardAdherenceIfRemeasured(existing, saved)
-          if (!keepStoredSets) await discardAdherenceIfSetsChanged(storedSets, saved)
+          await scheduleLoadsAfterDateChange(userId, existing?.date, saved.date)
 
           if (!existing) newWorkouts++
           if (parsed.warnings.length > 0) {

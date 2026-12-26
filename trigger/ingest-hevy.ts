@@ -8,6 +8,7 @@ import {
   discardAdherenceIfSetsChanged,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { scheduleLoadsAfterDateChange } from '../server/utils/calculate-workout-stress'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -140,29 +141,6 @@ export const ingestHevyTask = task({
             // Actually, safe to just update.
           }
 
-          // Normalize and Upsert Workout
-          const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-
-          const workout = await prisma.workout.upsert({
-            where: {
-              userId_source_externalId: {
-                userId,
-                source: 'hevy',
-                externalId: normalized.externalId
-              }
-            },
-            // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-            update: keepManualEdits(normalized, existingWorkout),
-            create: normalized
-          })
-          await discardAdherenceIfRemeasured(existingWorkout, workout)
-          // Only a workout with a plan has a comparison that new sets can outdate
-          const storedSets = existingWorkout?.plannedWorkoutId
-            ? await readRecordedSets(existingWorkout.id)
-            : null
-
-          if (!existingWorkout) newWorkouts++
-
           // Handle Exercises & Sets
           const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []
 
@@ -249,14 +227,38 @@ export const ingestHevyTask = task({
             })
           }
 
-          // 3. Replace the stored exercises in one step, so a failure can't leave half of them
-          await prisma.$transaction([
-            prisma.workoutExercise.deleteMany({ where: { workoutId: workout.id } }),
-            ...exercises.map((data) =>
-              prisma.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
-            )
-          ])
-          await discardAdherenceIfSetsChanged(storedSets, workout)
+          const normalized = normalizeHevyWorkout(hevyWorkout, userId)
+          // Only a workout with a plan has a comparison that new sets can outdate
+          const storedSets = existingWorkout?.plannedWorkoutId
+            ? await readRecordedSets(existingWorkout.id)
+            : null
+
+          // 3. Save the workout, its exercises and what that outdates in one step, so a failure
+          // can't leave half of them
+          const workout = await prisma.$transaction(async (tx) => {
+            const workout = await tx.workout.upsert({
+              where: {
+                userId_source_externalId: {
+                  userId,
+                  source: 'hevy',
+                  externalId: normalized.externalId
+                }
+              },
+              // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
+              update: keepManualEdits(normalized, existingWorkout),
+              create: normalized
+            })
+            await discardAdherenceIfRemeasured(existingWorkout, workout, tx)
+            await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
+            for (const data of exercises) {
+              await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
+            }
+            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+            return workout
+          })
+          await scheduleLoadsAfterDateChange(userId, existingWorkout?.date, workout.date)
+
+          if (!existingWorkout) newWorkouts++
         }
 
         totalSynced += workouts.length

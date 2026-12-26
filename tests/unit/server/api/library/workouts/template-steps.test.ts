@@ -208,3 +208,17 @@ it('refuses to overwrite a template moved by another tab', async () => {
     })
   ).rejects.toMatchObject({ statusCode: 409 })
 })
+
+it('keeps the intervals of a new ride template sent with an empty exercise list', async () => {
+  h.create.mockResolvedValue({ id: 'template-2', userId: 'user-1' })
+  h.create.mockClear()
+  const interval = { type: 'Active', durationSeconds: 600, power: { value: 0.8, units: '%' } }
+
+  await create({
+    body: { title: 'Ride', type: 'Ride', structuredWorkout: { steps: [interval], exercises: [] } }
+  })
+
+  const { structuredWorkout } = h.create.mock.calls[0]![0].data
+  expect(structuredWorkout.blocks).toBeUndefined()
+  expect(structuredWorkout.steps[0].power).toMatchObject({ value: 0.8 })
+})

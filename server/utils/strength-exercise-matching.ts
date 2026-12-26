@@ -379,6 +379,14 @@ Return JSON only.`
   return candidates.find((candidate) => candidate.id === result.matchedId) || null
 }
 
+/** Exercises saved before load modes exist hold "100 kg" or "100" without one. */
+function holdsWorkingWeight(libraryExercise: any) {
+  if (normalizeText(libraryExercise?.loadMode).startsWith('weight')) return true
+  return [libraryExercise, ...getStepRows(libraryExercise)].some((entry) =>
+    /^\d+([.,]\d+)?$|\d\s*(kg|lbs?)\b/i.test(normalizeText(entry?.weight ?? entry?.loadValue))
+  )
+}
+
 export function applyMatchedLibraryDefaultsToStrengthStep(
   step: any,
   libraryExercise: any,
@@ -386,7 +394,7 @@ export function applyMatchedLibraryDefaultsToStrengthStep(
 ) {
   const existingRows = Array.isArray(step?.setRows) ? step.setRows : []
   // The saved weight of an exercise is its working weight, not one to warm up with.
-  const dropsWeight = isWarmup && normalizeText(libraryExercise?.loadMode).startsWith('weight')
+  const dropsWeight = isWarmup && holdsWorkingWeight(libraryExercise)
   const starterRows = buildLibraryStarterRows(libraryExercise).map((row, index) =>
     dropsWeight ? { ...row, loadValue: normalizeText(existingRows[index]?.loadValue) } : row
   )

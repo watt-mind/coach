@@ -275,6 +275,8 @@ export function usePlanArchitect(planId: string) {
 
   function buildArchitectPayload(plan: any) {
     return {
+      // A 0 in this payload is an entered load; a missing one is null
+      sendsNullLoads: true,
       name: plan.name,
       description: plan.description,
       coachNotes: plan.coachNotes,
@@ -529,7 +531,13 @@ export function usePlanArchitect(planId: string) {
 
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
     const isNote = kind === 'note'
-    const hasTss = source.tss !== undefined && source.tss !== null && source.tss !== ''
+    // A library session with steps can hold 0 for no load; only a marked one was entered.
+    const isUnsetZero =
+      Boolean(source.structuredWorkout) &&
+      Number(source.tss) === 0 &&
+      !source.structuredWorkout.isLoadHandSet
+    const hasTss =
+      source.tss !== undefined && source.tss !== null && source.tss !== '' && !isUnsetZero
     const item = {
       id: tempId('workout'),
       dayIndex,
@@ -541,7 +549,7 @@ export function usePlanArchitect(planId: string) {
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
       // Without a TSS of its own, a structured session is estimated from its steps on save.
-      tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? 0 : 20,
+      tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? null : 20,
       category: source.category || (isNote ? 'Note' : 'Workout'),
       structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
       // Only library sessions have an id here; the server counts their use on save
@@ -777,8 +785,7 @@ export function usePlanArchitect(planId: string) {
           type: workout.type,
           category: workout.category,
           durationSec: workout.durationSec,
-          // A draft without a load holds 0, which is not one the coach entered.
-          tss: workout.tss || (workout.structuredWorkout?.isLoadHandSet ? 0 : undefined),
+          tss: workout.tss ?? undefined,
           structuredWorkout: workout.structuredWorkout || null
         }
       })

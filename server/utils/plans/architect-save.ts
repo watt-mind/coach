@@ -103,7 +103,10 @@ const PLAN_FIELDS = [
   'isPublic'
 ] as const
 
-type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & { blocks: StableBlock[] }
+type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & {
+  blocks: StableBlock[]
+  sendsNullLoads?: boolean
+}
 
 export const isCompletedInPlan = (workout: any) =>
   Boolean(
@@ -159,7 +162,7 @@ export async function isPlanAlreadySaved(
   for (const { workout, weekId } of sent) {
     const stored = storedWorkouts.get(workout.id ?? '')
     if (!stored) return false
-    const { fields } = architectWorkoutWrite(workout, stored, profiles)
+    const { fields } = architectWorkoutWrite(workout, stored, profiles, request.sendsNullLoads)
     // These keep their day when the weeks move, and so end up in the week that has it then.
     const isDone = plan.isTemplate === false && isCompletedInPlan(stored)
     const isRace =

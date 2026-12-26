@@ -60,6 +60,8 @@ const architectPatchSchema = z.object({
   // Of the plan as the editor loaded it. Pages opened before a release leave it out; they cannot
   // remove weeks or workouts.
   revision: z.string().optional(),
+  // Set by editors that send null for a session without a load. From others a 0 can mean that.
+  sendsNullLoads: z.boolean().optional(),
   name: z.string().optional(),
   description: z.string().nullable().optional(),
   coachNotes: z.string().optional(),
@@ -576,7 +578,12 @@ export default defineEventHandler(async (event) => {
           // 4. Iterate Workouts
           for (const woData of wData.workouts) {
             const stored = storedWorkouts.get(woData.id ?? '')
-            const { fields, structureChanged } = architectWorkoutWrite(woData, stored, profiles)
+            const { fields, structureChanged } = architectWorkoutWrite(
+              woData,
+              stored,
+              profiles,
+              validation.data.sendsNullLoads
+            )
             if (woData.id) {
               // id already verified against this plan's workouts
               const previous = previousSlots.get(woData.id)

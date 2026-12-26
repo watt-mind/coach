@@ -12,6 +12,7 @@ import {
 import { validateCanonicalSemantics } from '../../shared/workout-canonical-validation'
 import { moveMessagesWithSteps } from './planned-workout-structure-sync'
 import { nameStepsOutOfRange, unresolvedPaceMessage } from './step-issue-message'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 /**
  * The thresholds and zones that the targets of a template refer to: those captured with the
@@ -118,6 +119,14 @@ export function hasSameSteps(first: any, second: any): boolean {
       JSON.stringify(structure?.steps ?? null, (key, value) => (key === 'uid' ? undefined : value))
     )
   return isDeepStrictEqual(comparable(first), comparable(second))
+}
+
+/** Where the type has intervals, its steps count, and exercises left from another sport do not. */
+export function withoutLeftoverExercises(structure: any, type: string) {
+  const sport = normalizeWorkoutSport(type)
+  if (!['ride', 'run', 'swim'].includes(sport) || !structure?.steps?.length) return structure
+  const { blocks: _blocks, exercises: _exercises, ...intervals } = structure
+  return intervals
 }
 
 export function hasTemplateSteps(structure: any): boolean {

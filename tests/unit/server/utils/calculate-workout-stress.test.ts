@@ -8,6 +8,7 @@ import {
   recalculateStressAfterDate,
   recalculateStressAfterMove,
   recalculateStressAfterRecentChanges,
+  scheduleLoadsAfterDateChange,
   scheduleStressRecalculation
 } from '../../../../server/utils/calculate-workout-stress'
 import { userRepository } from '../../../../server/utils/repositories/userRepository'
@@ -643,6 +644,27 @@ describe('calculate-workout-stress', () => {
       await calculateWorkoutStress('x', 'user-1')
 
       expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it('are requested again when the job cannot be dispatched', async () => {
+      vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('offline'))
+
+      await scheduleStressRecalculation('user-1', new Date('2026-03-02'))
+
+      expect(dispatchTask).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['later', '2026-03-01T12:00:00Z', '2026-03-10T12:00:00Z', '2026-03-01T12:00:00Z'],
+      ['earlier', '2026-03-10T12:00:00Z', '2026-03-01T12:00:00Z', '2026-03-01T12:00:00Z'],
+      ['within its day', '2026-03-01T12:00:00Z', '2026-03-01T13:00:00Z', null]
+    ])('start at the earlier day of a workout moved %s', async (_name, previous, date, from) => {
+      await scheduleLoadsAfterDateChange('user-1', new Date(previous), new Date(date))
+
+      expect(dispatchTask).toHaveBeenCalledTimes(from ? 1 : 0)
+      if (from) {
+        expect([...redis][0]).toContain(new Date(from).toISOString())
+      }
     })
 
     it('do not fail the import when the recalculation cannot be scheduled', async () => {

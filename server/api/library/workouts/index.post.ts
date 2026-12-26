@@ -19,7 +19,11 @@ import {
   adaptStructuredWorkout,
   isCanonicalStructuredWorkout
 } from '../../../../shared/structured-workout-contract'
-import { hasTemplateSteps, prepareTemplateSteps } from '../../../utils/template-structure'
+import {
+  hasTemplateSteps,
+  prepareTemplateSteps,
+  withoutLeftoverExercises
+} from '../../../utils/template-structure'
 
 const workoutTemplateSchema = z.object({
   title: z.string().min(1),
@@ -55,6 +59,8 @@ export default defineEventHandler(async (event) => {
     context,
     parseLibraryScope(data.ownerScope, 'coach')
   )
+
+  data.structuredWorkout = withoutLeftoverExercises(data.structuredWorkout, data.type)
 
   if (
     Array.isArray(data.structuredWorkout?.exercises) ||
