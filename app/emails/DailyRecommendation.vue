@@ -18,6 +18,7 @@
   withDefaults(
     defineProps<{
       lang?: string
+      showShortWorkout?: boolean
       copy?: Record<string, string>
       name?: string
       date: string
@@ -29,6 +30,7 @@
       utmQuery?: string
     }>(),
     {
+      showShortWorkout: undefined,
       siteUrl: 'https://coachwatts.com',
       logoUrl: 'https://coachwatts.com/icon.png'
     }
@@ -181,6 +183,7 @@
           </EContainer>
 
           <EContainer
+            v-if="showShortWorkout ?? recommendation === 'PROCEED'"
             style="
               background-color: #fafafa;
               border-radius: 12px;

@@ -175,3 +175,16 @@ it.each([
     expect(resolveEmailSubject('DailyRecommendation', lang)).not.toBe("Today's Training")
   }
 })
+
+it.each(['REST', 'ACTIVE_RECOVERY', 'REDUCE INTENSITY', 'MODIFY', 'OPTIONAL SESSION', 'PROCEED'])(
+  'only suggests a shorter workout for a go-ahead (%s)',
+  async (recommendation) => {
+    const props = dailyEmailProps('en', { recommendation })
+    const { html, text } = await render('DailyRecommendation.vue', {
+      ...props,
+      reasoning: 'Advice'
+    })
+    for (const body of [html, text])
+      expect(body.includes('20–30')).toBe(recommendation === 'PROCEED')
+  }
+)
