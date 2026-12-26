@@ -74,19 +74,23 @@ const SAVE_CONFLICT = {
   error: 'The nutrition log kept changing while saving. Nothing was saved. Try again.'
 }
 
+/** Without the mark, the chat would confirm a refused change as done. */
+const refused = (message: string) => ({ success: false, message })
+
 /**
  * Changes a day's log in one version-checked write. When the day changed since it was read, it is
- * read again and `change` runs on the new state. `change` returns a message to write nothing.
+ * read again and `change` runs on the new state. `change` returns a message to write nothing, which
+ * the chat then treats as a refused change.
  */
 async function changeNutritionDay(
   userId: string,
   date: Date,
   change: (day: any) => { data: Record<string, any> } | { message: string }
-): Promise<{ saved: any } | { rejected: { message: string } | typeof SAVE_CONFLICT }> {
+): Promise<{ saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT }> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
     const result = change(day)
-    if (!('data' in result)) return { rejected: result }
+    if (!('data' in result)) return { rejected: refused(result.message) }
 
     if (day) {
       const saved = await nutritionRepository.updateWithVersionCheck(
@@ -531,10 +535,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
       if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
-        return {
-          message:
-            'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
-        }
+        return refused(
+          'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
+        )
       }
 
       const dateUtc = parsedDate.date
@@ -608,7 +611,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         }
       })
       if ('rejected' in write) return write.rejected
-      if (separatedMessage) return { message: separatedMessage }
+      if (separatedMessage) return refused(separatedMessage)
 
       const nutrition = write.saved
       // A sports drink can stand for a planned meal
@@ -633,7 +636,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       item_name: z
         .string()
         .optional()
-        .describe('Name of the item to remove. Matching is case-insensitive.'),
+        .describe(
+          'Name of the item to remove. Matching is case-insensitive. When several items have the name, nothing is removed and their IDs are returned.'
+        ),
       item_id: z
         .string()
         .optional()
@@ -674,12 +679,34 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {
-          // Remove specific item (filter out matches)
           const targetName = item_name.toLowerCase()
-          updatedItems = currentItems.filter(
-            (item: any) => itemLabel(item).toLowerCase() !== targetName
-          )
-          if (updatedItems.length === currentItems.length) {
+          const isMatch = (item: any) => itemLabel(item).toLowerCase() === targetName
+          updatedItems = currentItems.filter((item: any) => !isMatch(item))
+          const matchCount = currentItems.length - updatedItems.length
+          if (matchCount > 1) {
+            // Each one needs its own ID, so that the athlete can choose.
+            const withIds = currentItems.map((item: any) =>
+              isMatch(item) && !item.id ? { ...item, id: crypto.randomUUID() } : item
+            )
+            const separated =
+              separateDuplicateIds({ ...day, [meal_type]: withIds })[meal_type] || withIds
+            const describe = (item: any) => {
+              const loggedAt = parseDateTimeInTimezone(item.logged_at, timezone)
+              const details = [
+                item.quantity || (item.amount ? `${item.amount} ${item.unit || ''}`.trim() : ''),
+                `${Math.round(Number(item.calories) || 0)} kcal`,
+                loggedAt ? `at ${formatUserTime(loggedAt, timezone)}` : ''
+              ].filter(Boolean)
+              return `${itemLabel(item)}, ${details.join(', ')} (${item.id})`
+            }
+            const refusal = `${matchCount} items in ${meal_type} are named "${item_name}". Nothing was deleted. Ask which one, and pass its item_id: ${separated.filter(isMatch).map(describe).join('; ')}.`
+            if (separated.every((item, index) => item === currentItems[index])) {
+              return { message: refusal }
+            }
+            separatedMessage = refusal
+            return { data: { [meal_type]: separated } }
+          }
+          if (matchCount === 0) {
             return {
               message: `Could not find item "${item_name}" in ${meal_type}. Found: ${currentItems.map((i) => itemLabel(i)).join(', ')}`
             }
@@ -695,7 +722,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
-      if (separatedMessage) return { message: separatedMessage }
+      if (separatedMessage) return refused(separatedMessage)
 
       const updatedNutrition = write.saved
       await nutritionPlanService.reconcileAfterChange(userId, dateUtc, timezone)
@@ -806,28 +833,35 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           return { data: changes }
         }
 
+        const missing = updates.filter(
+          (update) => !currentItems.some((i) => i.id === update.item_id)
+        )
+        if (missing.length > 0) {
+          return {
+            message: `No item in ${meal_type} has the ID ${missing.map(({ item_id }) => `"${item_id}"`).join(' or ')}. Nothing was updated. The items there now: ${currentItems.map((i) => `${i.name || i.product_name} (${i.id})`).join(', ') || 'none'}.`
+          }
+        }
+
         for (const { item_id, logged_at, replaced, ...fields } of updates) {
           const index = updatedItems.findIndex((i) => i.id === item_id)
-          if (index === -1) continue
 
           const edit: Record<string, any> = Object.fromEntries(
             Object.entries(fields).filter(([, value]) => value !== undefined)
           )
           if (!edit.name) delete edit.name
-          // Only a supplied time changes: a full timestamp as given, HH:mm on the meal's date
-          if (logged_at) edit.logged_at = toInstant(logged_at, dateUtc, timezone)
+          if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
           updatedItems[index] = applyItemEdit(updatedItems[index], edit, { replaced })
           updatedCount++
         }
 
-        if (updatedCount === 0) return { message: 'No matching items found to update.' }
+        if (updatedCount === 0) return { message: 'No updates were given.' }
 
         const meals = { [meal_type]: updatedItems }
         return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
       if ('rejected' in write) return write.rejected
-      if (separatedMessage) return { message: separatedMessage }
+      if (separatedMessage) return refused(separatedMessage)
 
       const updatedNutrition = write.saved
       await nutritionPlanService.reconcileAfterChange(userId, dateUtc, timezone)

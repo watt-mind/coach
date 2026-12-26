@@ -7,6 +7,7 @@ import {
 } from '../training-stress'
 import { getUserLocalDate } from '../date'
 import { rangeDays } from './local-days'
+import { bucketOf } from './chart-buckets'
 
 export const LOAD_FIELDS = ['ctl', 'atl', 'tsb'] as const
 type LoadField = (typeof LOAD_FIELDS)[number]
@@ -16,12 +17,6 @@ const MAX_DAYS = 3650
 interface LoadMetric {
   field: string
   aggregation: 'sum' | 'avg' | 'max' | 'min' | 'count'
-}
-
-function bucketOf(day: Date, grouping: 'daily' | 'weekly' | 'monthly') {
-  if (grouping === 'daily') return day
-  if (grouping === 'monthly') return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1))
-  return addDays(day, -((day.getUTCDay() + 6) % 7))
 }
 
 /**

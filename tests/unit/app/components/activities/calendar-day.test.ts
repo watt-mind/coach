@@ -147,8 +147,19 @@ describe('a week in the calendar', () => {
       props: { weekNumber: 3, isCurrent: false, isPast, summary: { ...empty, ...summary } as any }
     })
 
+  it('compares completed time and load with the original weekly target', async () => {
+    const card = await mountWeek({
+      duration: 2700,
+      tss: 40,
+      plannedDuration: 3600,
+      plannedTss: 60,
+      targetDuration: 7200,
+      targetTss: 120
+    })
+    expect(card.text()).toMatch(/0.8\s*\/ 2 h.*40 \/ 120 TSS/s)
+  })
   it('leads with the plan while nothing is done, and with zero once the week is over', async () => {
-    const plan = { plannedDuration: 18000, plannedTss: 300 }
+    const plan = { plannedDuration: 18000, plannedTss: 300, targetDuration: 18000, targetTss: 300 }
 
     expect((await mountWeek(plan)).text()).toMatch(/5 h.*300 TSS/s)
     expect((await mountWeek(plan, true)).text()).toMatch(/0\s*\/ 5 h.*0 \/ 300 TSS/s)

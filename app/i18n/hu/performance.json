@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "Nem sikerült betölteni a magyarázatot. Próbáld újra.",
   "ftp_evolution_title": "FTP alakulása",
   "ftp_no_data": "Nincs elérhető fejlődési adat",
+  "ftp_not_set": "Nincs megadva FTP. A diagram az edzéseidből számolt becsléseket mutatja.",
   "ftp_current": "Jelenlegi",
   "ftp_dataset_configured": "Beállított FTP (W)",
   "ftp_dataset_estimated": "Becsült FTP (W)",

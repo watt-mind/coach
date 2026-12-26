@@ -139,7 +139,9 @@
   const emit = defineEmits<{
     'select-athlete': [athleteId: string | null]
     scheduleTemplate: [payload: { athleteId: string; template: any; date: Date }]
-    movePlannedWorkout: [payload: { athleteId: string; workoutId: string; date: Date }]
+    movePlannedWorkout: [
+      payload: { athleteId: string; workoutId: string; date: Date; sourceDate?: string }
+    ]
     duplicatePlannedWorkout: [
       payload: {
         sourceAthleteId: string
@@ -267,7 +269,8 @@
         emit('movePlannedWorkout', {
           athleteId: props.athlete.id,
           workoutId: parsed.workoutId,
-          date
+          date,
+          sourceDate: parsed.date
         })
         return
       }

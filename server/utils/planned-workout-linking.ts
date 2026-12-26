@@ -1,8 +1,9 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
+import { createError } from 'h3'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { formatUserDate, getUserTimezone } from './date'
+import { formatDateUTC, formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
@@ -355,6 +356,23 @@ export async function linkWorkoutToPairedPlannedWorkout(
   })
 
   if (linkedId) await publishLinkEvents(userId, linkedId, plannedWorkoutId)
+}
+
+/** Throws unless the activity took place on the day of the plan, in the athlete's timezone. */
+export function assertSameDayAsPlan(
+  workout: { date: Date },
+  plannedWorkout: { date: Date },
+  timezone: string
+) {
+  if (
+    formatUserDate(workout.date, timezone, 'yyyy-MM-dd') !==
+    formatDateUTC(plannedWorkout.date, 'yyyy-MM-dd')
+  ) {
+    throw createError({
+      statusCode: 400,
+      message: 'Workout and planned workout must be on the same day to link.'
+    })
+  }
 }
 
 /**

@@ -1,9 +1,12 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
-import { linkWorkoutToPlannedWorkout } from '../../../utils/planned-workout-linking'
+import {
+  assertSameDayAsPlan,
+  linkWorkoutToPlannedWorkout
+} from '../../../utils/planned-workout-linking'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
-import { formatDateUTC, formatUserDate, getUserTimezone } from '../../../utils/date'
+import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
@@ -96,15 +99,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const timezone = await getUserTimezone(userId)
-  const workoutDateKey = formatUserDate(workout.date, timezone, 'yyyy-MM-dd')
-  const plannedDateKey = formatDateUTC(plannedWorkout.date, 'yyyy-MM-dd')
-
-  if (workoutDateKey !== plannedDateKey) {
-    throw createError({
-      statusCode: 400,
-      message: 'Workout and planned workout must be on the same day to link.'
-    })
-  }
+  assertSameDayAsPlan(workout, plannedWorkout, timezone)
 
   try {
     await runSerializable(async (tx) => {
@@ -117,15 +112,7 @@ export default defineEventHandler(async (event) => {
       if (!currentWorkout || !currentPlan) {
         throw createError({ statusCode: 404, message: 'Workout or planned workout not found' })
       }
-      if (
-        formatUserDate(currentWorkout.date, timezone, 'yyyy-MM-dd') !==
-        formatDateUTC(currentPlan.date, 'yyyy-MM-dd')
-      ) {
-        throw createError({
-          statusCode: 400,
-          message: 'Workout and planned workout must be on the same day to link.'
-        })
-      }
+      assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
     })
 

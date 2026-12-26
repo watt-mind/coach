@@ -224,5 +224,6 @@
   "metric_pace_10k": "10 km-es tempó (perc/km)",
   "metric_vo2max": "VO2 max",
   "metric_workouts": "Edzések",
-  "card_running": "Folyamatban"
+  "card_running": "Folyamatban",
+  "wizard_save_failed": "Nem sikerült menteni a célt"
 }

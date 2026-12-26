@@ -141,6 +141,7 @@
                   :weight="userStore.currentWeightKg || 75"
                   :loading="loadingNutrition"
                   @refresh="handleNutritionRefresh"
+                  @stale-feed="fetchTodayNutrition"
                 />
                 <DashboardNextUpCard
                   :class="{ 'lg:col-span-3': !nutritionEnabled }"
@@ -318,7 +319,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+  import { useDebounceFn, useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -337,14 +338,20 @@
   const config = useRuntimeConfig()
   const route = useRoute()
   const { formatLocalizedDate } = useLocalizedDate()
-  const todayLabel = computed(() =>
-    formatLocalizedDate(getUserLocalDate(), {
+  /** The day whose data is on screen. */
+  let loadedDay = ''
+  const { day: localDay, currentDay } = useLocalDay(() => {
+    if (hasLoadedDashboardWidgets.value && currentDay() !== loadedDay) void handleNewDay()
+  })
+  const todayLabel = computed(() => {
+    void localDay.value
+    return formatLocalizedDate(getUserLocalDate(), {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
       timeZone: 'UTC'
     })
-  )
+  })
   const buildVersionDisplay = computed(
     () =>
       (config.public.buildVersion as string) ||
@@ -406,6 +413,17 @@
     integrationStore.syncingData = false
     await integrationStore.fetchStatus()
     await refreshOnboardingStatus()
+    await refreshDashboard()
+  }
+
+  const todayVersion = useTodayVersion()
+
+  async function refreshCards() {
+    todayVersion.value++
+    await performanceScoresCard.value?.refresh()
+  }
+
+  async function refreshDashboard() {
     await Promise.all([
       // Sync delivers fresh profile data server-side; bypass the populated
       // cache so the athlete card reflects post-sync values (CW-852).
@@ -419,7 +437,56 @@
       checkinStore.fetchToday(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
-    await performanceScoresCard.value?.refresh()
+    await refreshCards()
+  }
+
+  async function handleNewDay() {
+    loadedDay = currentDay()
+    // Nothing of yesterday may pass for today's, also when a request fails
+    recommendationStore.todayRecommendation = null
+    recommendationStore.todayWorkouts = []
+    recommendationStore.workoutsLoaded = false
+    checkinStore.currentCheckin = null
+    todayNutrition.value = null
+    nutritionActiveFeed.value = null
+    await refreshDashboard()
+    // A computer that wakes up may have no network yet: the next check tries again
+    if (recommendationStore.workoutsFailed) loadedDay = ''
+  }
+
+  /** What new activities and workouts change. An import sends many events, so it waits for them. */
+  const refreshActivityData = useDebounceFn(async () => {
+    if (!hasLoadedDashboardWidgets.value) return
+    await refreshSetupProgress()
+    await Promise.all([
+      userStore.fetchProfile(true),
+      recommendationStore.fetchTodayWorkout(),
+      activityStore.fetchRecentActivity(),
+      fetchUpcomingWorkouts(),
+      fetchDashboardPmc(),
+      nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
+    ])
+    await refreshCards()
+  }, 2000)
+
+  useActivityRealtime(refreshActivityData)
+  // Sources without a sync handler of their own, and a workout made here
+  for (const task of [
+    'ingest-fit-file',
+    'ingest-hevy',
+    'ingest-rouvy',
+    'ingest-liftosaur',
+    'ingest-garmin',
+    'ingest-wahoo',
+    'ingest-polar',
+    'ingest-oura',
+    'ingest-whoop',
+    'ingest-fitbit',
+    'ingest-withings',
+    'ingest-ultrahuman',
+    'generate-ad-hoc-workout'
+  ]) {
+    onTaskCompleted(task, refreshActivityData)
   }
 
   async function handleIngestAllComplete(run: {
@@ -520,7 +587,7 @@
   }
 
   async function fetchDashboardPmc() {
-    loadingDashboardPmc.value = true
+    loadingDashboardPmc.value = !dashboardPmcData.value
     try {
       dashboardPmcData.value = await ($fetch as any)('/api/performance/pmc', {
         query: { days: 8, displayMode: trainingLoadDisplayMode.value }
@@ -539,6 +606,7 @@
     }
 
     hasLoadedDashboardWidgets.value = true
+    loadedDay = currentDay()
     await Promise.all([
       recommendationStore.fetchTodayRecommendation(),
       recommendationStore.fetchTodayWorkout(),
@@ -701,6 +769,9 @@
   const showWellnessModal = ref(false)
   const hasWellnessModalOpened = useOpenedOnce(showWellnessModal)
   const wellnessModalDate = ref<Date | null>(null)
+  watch(showWellnessModal, (open) => {
+    if (!open) void refreshActivityData()
+  })
 
   // Score detail modal state
   const showScoreModal = ref(false)

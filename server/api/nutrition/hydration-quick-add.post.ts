@@ -66,6 +66,8 @@ export default defineEventHandler(async (event) => {
     id: crypto.randomUUID(),
     name: 'Water',
     water_ml: body.volumeMl,
+    amount: body.volumeMl,
+    unit: 'ml',
     calories: 0,
     protein: 0,
     carbs: 0,

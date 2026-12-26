@@ -467,6 +467,7 @@
 <script setup lang="ts">
   import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { addDays, dayKey, getPeriodWindow, weekStartMonday } from '~/utils/period-window'
+  import { sportFamily } from '#shared/sport-family'
   import { getStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
@@ -663,6 +664,7 @@
   const filterAnalysis = ref<string | undefined>(undefined)
   const filterSource = ref<string | undefined>(undefined)
   const selectedWorkoutTags = ref<string[]>([])
+  const ALL_TIME = 3650
   const selectedPeriod = ref<string | number>(30)
 
   // Filter options
@@ -715,20 +717,25 @@
   // Fetch all workouts
   let latestFetch = 0
 
+  let loadedTags: string | undefined
+
   async function fetchWorkouts() {
     const fetchId = ++latestFetch
     loading.value = true
+    const tags = selectedWorkoutTags.value.join(',') || undefined
     try {
       // Page through the whole history so All Time totals are complete
-      const tags = selectedWorkoutTags.value.join(',') || undefined
       const workouts = await fetchAllPages<any>((offset, limit) =>
         $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags } })
       )
       // A tag change while paging starts a newer fetch; drop this stale result
       if (fetchId !== latestFetch) return
       allWorkouts.value = workouts
+      loadedTags = tags
     } catch (error) {
       if (fetchId !== latestFetch) return
+      // Rows and totals of another tag choice would pass for those of this one
+      if (tags !== loadedTags) allWorkouts.value = []
       console.error('Error fetching workouts:', error)
       toast.add({
         title: t.value('detail_error'),
@@ -746,9 +753,19 @@
     return formatUserDate(workout.date, timezone.value, 'yyyy-MM-dd')
   }
 
-  const summaryPeriodWindow = computed(() =>
-    getPeriodWindow(getUserLocalDate(), selectedPeriod.value)
-  )
+  const summaryPeriodWindow = computed(() => {
+    const today = getUserLocalDate()
+    if (selectedPeriod.value !== ALL_TIME) return getPeriodWindow(today, selectedPeriod.value)
+
+    // All time reaches back to the first activity, however old
+    const first = allWorkouts.value.reduce((oldest, workout) => {
+      const key = workoutDayKey(workout)
+      return key < oldest ? key : oldest
+    }, dayKey(today))
+    const firstDay = new Date(`${first}T00:00:00Z`)
+    const days = Math.round((today.getTime() - firstDay.getTime()) / 86_400_000) + 1
+    return getPeriodWindow(today, days)
+  })
 
   function workoutsBetween(start: Date, end: Date) {
     const from = dayKey(start)
@@ -953,7 +970,12 @@
     let workouts = [...allWorkouts.value]
 
     if (filterType.value) {
-      workouts = workouts.filter((w) => w.type === filterType.value)
+      // A sport includes its variants, such as virtual rides; `Other` is all the rest
+      workouts = workouts.filter((w) => {
+        const family = sportFamily(w.type)
+        const sport = family === 'Run' || family === 'Ride' || family === 'Swim' ? family : 'Other'
+        return sport === filterType.value
+      })
     }
 
     if (filterAnalysis.value) {
@@ -1781,7 +1803,7 @@
     { label: t.value('index_30_days'), value: 30 },
     { label: t.value('index_90_days'), value: 90 },
     { label: t.value('index_year_to_date'), value: 'YTD' },
-    { label: t.value('index_all_time'), value: 3650 }
+    { label: t.value('index_all_time'), value: ALL_TIME }
   ])
 
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()

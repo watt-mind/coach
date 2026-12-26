@@ -1,0 +1,15 @@
+{
+  "SubscriptionStarted": "¡Te damos la bienvenida a Coach Watts {value}!",
+  "CoachInvite": "{value} te ha invitado a Coach Watts",
+  "TeamInvite": "Únete a {value} en Coach Watts",
+  "WorkoutReceived": "Entrenamiento registrado – {value}",
+  "WorkoutAnalysisReady": "Tu análisis de {value} está listo",
+  "ThresholdUpdateDetected": "Nuevo umbral detectado – {value}",
+  "DailyRecommendation": "Entrenamiento de hoy – {value}",
+  "decision_proceed": "Seguir según lo planificado",
+  "decision_modify": "Modificar entrenamiento",
+  "decision_reduce": "Reducir la intensidad",
+  "decision_rest": "Día de descanso",
+  "decision_optional": "Sesión opcional",
+  "threshold_pace": "Ritmo de umbral"
+}

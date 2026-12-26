@@ -253,13 +253,23 @@ export const recommendationTools = (userId: string, timezone: string) => ({
   }),
 
   get_recommendation_details: tool({
-    description: 'Get full details of a specific AI recommendation.',
+    description:
+      'Get full details of a specific AI recommendation, a daily workout recommendation or a profile recommendation.',
     inputSchema: z.object({
       recommendation_id: z.string()
     }),
     execute: async ({ recommendation_id }) => {
       const rec = await recommendationRepository.findById(recommendation_id, userId)
-      return rec || { error: 'Recommendation not found' }
+      if (rec) return rec
+
+      const activityRec = await activityRecommendationRepository.findById(recommendation_id, userId)
+      if (!activityRec) return { error: 'Recommendation not found' }
+      return {
+        ...formatActivityRecommendation(activityRec),
+        date: formatDateUTC(activityRec.date),
+        status: activityRec.status,
+        accepted: activityRec.userAccepted ?? false
+      }
     }
   }),
 
@@ -303,7 +313,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
         .enum(['activity', 'profile'])
         .optional()
         .describe(
-          'Recommendation source. Defaults to activity when accepting a daily workout suggestion.'
+          'Defaults to activity, a daily workout suggestion. Pass profile for one from list_pending_recommendations.'
         ),
       generated_at: z
         .string()
@@ -316,6 +326,14 @@ export const recommendationTools = (userId: string, timezone: string) => ({
     execute: async ({ recommendation_id, source = 'activity', generated_at }) => {
       if (source === 'profile') {
         return completeProfileRecommendation(userId, recommendation_id, generated_at)
+      }
+      // An approval can be given days later, and would then change a day that is over.
+      const rec = await activityRecommendationRepository.findById(recommendation_id, userId)
+      if (rec && rec.date < getUserLocalDate(timezone)) {
+        return {
+          success: false,
+          error: `This recommendation was for ${formatDateUTC(rec.date)}, which is over. Nothing was changed.`
+        }
       }
       return acceptActivityRecommendation(userId, recommendation_id)
     }

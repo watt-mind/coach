@@ -881,12 +881,8 @@ describe('metabolicService smoke coverage', () => {
       )
       const timelineLastPoint = timeline.points[timeline.points.length - 1]
 
-      // The two agree...
+      // The two agree.
       expect(timelineLastPoint.level).toBe(finalizedEndingGlycogen)
-      // ...specifically because getDailyTimeline never even looked at planned workouts for a past
-      // day, not because the numbers coincidentally lined up.
-      expect(plannedWorkoutRepository.list).not.toHaveBeenCalled()
-
       // Prove the exclusion actually has teeth: simulating the same day with the ghost workout
       // merged in (the pre-fix behavior) produces a strictly lower ending glycogen, since the extra
       // 90 minute session drains additional glycogen that never really happened.

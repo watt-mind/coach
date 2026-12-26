@@ -770,9 +770,11 @@ export async function getCurrentFitnessSummary(
   const today = getUserLocalDate(timezone)
 
   const { exactProviderLoads: exact, rows } = options
+  // Entries of later days, such as wellness filled in ahead, say nothing about today.
+  const beforeDay = addDays(today, 1)
   let source =
-    (await findLatestLoads(userId, prisma, timezone, { exact, rows })) ??
-    (await findTrainingStart(userId, prisma, timezone, addDays(today, 1)))
+    (await findLatestLoads(userId, prisma, timezone, { beforeDay, exact, rows })) ??
+    (await findTrainingStart(userId, prisma, timezone, beforeDay))
   if (!source) {
     return {
       ctl: 0,
@@ -801,8 +803,7 @@ export async function getCurrentFitnessSummary(
   }
 
   // From the stored day itself, so that its loads are corrected as in the chart.
-  const lastDay = source.day > today ? source.day : today
-  const days = await calculatePMCForDateRange(source.day, lastDay, userId, 0, 0, prisma, {
+  const days = await calculatePMCForDateRange(source.day, today, userId, 0, 0, prisma, {
     timezone,
     recalculateDay,
     firstDayLoads: source.loads,

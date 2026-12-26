@@ -16,6 +16,9 @@ import {
   pickChangedFields,
   separateDuplicateIds
 } from '../../../utils/nutrition/items'
+import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
+import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
+import { buildZonedDateTimeFromUtcDate, getUserTimezone } from '../../../utils/date'
 
 const ABSORPTION_TYPES = ['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD'] as const
 const LEGACY_ABSORPTION_TYPE_MAP: Record<string, (typeof ABSORPTION_TYPES)[number]> = {
@@ -197,6 +200,19 @@ export default defineEventHandler(async (event) => {
         message: 'A food item with this ID already exists on this day.'
       })
     }
+    // A past day has no "now": the entry gets the time of its meal
+    let loggedAt = item.logged_at
+    if (!loggedAt) {
+      const timezone = await getUserTimezone(userId)
+      const settings = await getUserNutritionSettings(userId)
+      const time = pickUnstatedMealTime({
+        mealType,
+        mealPattern: settings.mealPattern,
+        dateStr: nutrition.date.toISOString().slice(0, 10),
+        timezone
+      })
+      loggedAt = buildZonedDateTimeFromUtcDate(nutrition.date, time, timezone).toISOString()
+    }
     updatedItems.push(
       normalizeFluidFields({
         calories: 0,
@@ -204,6 +220,7 @@ export default defineEventHandler(async (event) => {
         carbs: 0,
         fat: 0,
         ...item,
+        logged_at: loggedAt,
         id: item.id || crypto.randomUUID(),
         source: 'manual'
       })

@@ -4,6 +4,7 @@ import { deleteChatFiles, filesOfMessages } from '../../../utils/chat-files'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { checkQuota } from '../../../utils/quotas/engine'
+import { findKeptChanges, keepChanges } from '../../../utils/chat/kept-changes'
 import { dropStaleSummary } from '../../../utils/chat/stale-summary'
 import { ACTIVE_CHAT_TURN_STATUSES } from '../../../utils/chat/turns'
 import { chatTurnService } from '../../../utils/services/chatTurnService'
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const metadata = (message.metadata as Record<string, any> | null) || {}
-    const nextMetadata: Record<string, any> = {
+    let nextMetadata: Record<string, any> = {
       ...metadata,
       editedAt: new Date().toISOString(),
       editCount: Number(metadata.editCount || 0) + 1
@@ -149,21 +150,17 @@ export default defineEventHandler(async (event) => {
       })
       const staleSummaryMetadata = await dropStaleSummary(tx, room?.metadata, message)
 
-      await tx.chatTurn.deleteMany({
-        where: {
-          roomId: message.roomId,
-          createdAt: {
-            gt: message.createdAt
-          }
-        }
-      })
-
       const downstream = {
         roomId: message.roomId,
         createdAt: {
           gt: message.createdAt
         }
       }
+      // What the discarded answers saved stays saved, so the new answer has to know about it.
+      nextMetadata = keepChanges(nextMetadata, await findKeptChanges(tx, downstream))
+
+      await tx.chatTurn.deleteMany({ where: downstream })
+
       const removed = await tx.chatMessage.findMany({
         where: downstream,
         select: { files: true }

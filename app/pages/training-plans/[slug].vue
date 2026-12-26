@@ -10,9 +10,9 @@
   import { getPublicSportBySegment } from '#shared/public-plans'
 
   const route = useRoute()
-  const slug = route.params.slug as string
+  const slug = computed(() => route.params.slug as string)
 
-  const isSport = computed(() => !!getPublicSportBySegment(slug))
+  const isSport = computed(() => !!getPublicSportBySegment(slug.value))
 
   definePageMeta({
     layout: 'public'

@@ -117,6 +117,7 @@ export const SERVER_MESSAGES = {
   acting_not_available: 'This is not available while acting as an athlete',
   athlete_slug_taken: 'That athlete slug is already in use.',
   coach_slug_taken: 'That coach slug is already in use.',
+  plan_public_access: 'Choose free or restricted access for a public plan.',
   plan_slug_taken: 'That plan slug is already in use.',
   plan_preview_only: 'This plan is only a preview. Ask its author to share the full plan with you.',
   team_plan_needs_team: 'Team plans require a team ID.',
@@ -186,6 +187,8 @@ export const SERVER_MESSAGES = {
   step_out_of_range:
     'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
+  workout_rescheduled:
+    'This workout was rescheduled in the meantime. Check its new time and try again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',
   no_gps: 'No GPS coordinates found for this workout',
@@ -223,6 +226,9 @@ export const SERVER_MESSAGES = {
   share_workout_invalid: 'Workout not found or link is invalid',
   share_chat_invalid: 'Chat not found or link is invalid',
   share_resource_gone: 'Shared resource no longer exists',
+  chart_needs_heart_rate: 'Set a max heart rate or threshold heart rate to see heart rate zones.',
+  chart_needs_ftp: 'Set an FTP to see power zones.',
+  chart_needs_threshold_pace: 'Set a threshold pace to see pace zones.',
   name_required: 'Enter your name.',
   weight_out_of_range: 'Weight must be between 20 and 350 kg (45 and 771 lb).',
   height_out_of_range: 'Height must be between 90 and 250 cm (3 ft and 8 ft 2 in).',

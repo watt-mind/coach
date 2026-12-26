@@ -220,6 +220,8 @@
   "detail_toast_deleted": "Тренировка удалена",
   "detail_toast_deleted_desc": "Запланированная тренировка удалена.",
   "toast_removal_pending_desc": "Удалено из Coach Watts. Скоро будет удалено и из Intervals.icu.",
+  "toast_schedule_pending_desc": "Сохранено в Coach Watts. Изменение будет автоматически отправлено в Intervals.icu.",
+  "toast_schedule_conflict_desc": "Сохранено в Coach Watts. Разрешите конфликт синхронизации, чтобы отправить изменение в Intervals.icu.",
   "detail_toast_delete_failed": "Ошибка удаления",
   "detail_toast_delete_failed_desc": "Не удалось удалить тренировку",
   "detail_toast_published": "Опубликовано",

@@ -370,3 +370,39 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
     }
   })
 })
+
+describe('records moved by a merge', () => {
+  const record = (type: string, workoutId = 'w1') => ({ type, workoutId, value: 320 })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    db.workout = { elevationGain: null }
+    db.records = [record('POWER_5S'), record('ELEVATION_GAIN'), record('POWER_1M', 'other')]
+  })
+
+  it('works out again what the visible workout cannot show', async () => {
+    vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValueOnce(null as any)
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValueOnce(true)
+
+    await pbDetectionService.rebuildUnsupported('user-1', 'w1')
+
+    expect(rebuild).toHaveBeenCalledWith('user-1', ['POWER_5S', 'ELEVATION_GAIN'])
+    expect(db.records.map((r) => r.type)).toEqual(['POWER_1M'])
+    rebuild.mockRestore()
+  })
+
+  it('keeps the records that its own data can hold', async () => {
+    db.workout = { elevationGain: 500 }
+    vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValueOnce({
+      time,
+      watts: time.map(() => 200)
+    } as any)
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs')
+
+    await pbDetectionService.rebuildUnsupported('user-1', 'w1')
+
+    expect(rebuild).not.toHaveBeenCalled()
+    expect(db.records).toHaveLength(3)
+    rebuild.mockRestore()
+  })
+})

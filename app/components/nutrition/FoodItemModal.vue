@@ -2,10 +2,6 @@
   <UModal
     v-model:open="isOpen"
     :title="isEditing ? t('food_edit_title') : t('food_add_title')"
-    :ui="{
-      content: 'z-[9999]',
-      overlay: 'z-[9998]'
-    }"
     :description="isEditing ? t('food_modal_desc') : t('food_add_desc')"
   >
     <template #body>
@@ -47,7 +43,7 @@
             <UInput v-model="state.amount" type="number" step="0.1" class="w-full" />
           </UFormField>
           <UFormField :label="t('field_unit')" name="unit">
-            <UInput v-model="state.unit" :placeholder="t('unit_placeholder')" class="w-full" />
+            <UInput v-model="unitText" :placeholder="t('unit_placeholder')" class="w-full" />
           </UFormField>
         </div>
 
@@ -173,6 +169,14 @@
   }
 
   const isEditing = computed(() => props.mode === 'edit')
+
+  // The unit `serving` is stored in English and shown in the athlete's language
+  const unitText = computed({
+    get: () => (state.value.unit === 'serving' ? t.value('unit_serving') : state.value.unit),
+    set: (unit: string) => {
+      state.value.unit = unit === t.value('unit_serving') ? 'serving' : unit
+    }
+  })
   const toast = useToast()
 
   const mealTypes = computed(() => [
@@ -193,10 +197,10 @@
     z.object({
       name: z.string().min(1, t.value('name_required')),
       mealType: z.string(),
-      calories: z.coerce.number().min(0),
-      carbs: z.coerce.number().min(0),
-      protein: z.coerce.number().min(0),
-      fat: z.coerce.number().min(0),
+      calories: z.coerce.number().min(0, t.value('value_not_negative')),
+      carbs: z.coerce.number().min(0, t.value('value_not_negative')),
+      protein: z.coerce.number().min(0, t.value('value_not_negative')),
+      fat: z.coerce.number().min(0, t.value('value_not_negative')),
       amount: z
         .any()
         .optional()
@@ -228,11 +232,21 @@
 
   watch(() => [state.value.amount, state.value.unit], fillInNutrients)
 
+  watch(
+    () => state.value.mealType,
+    (mealType) => {
+      if (isEditing.value || !slotTime.value || mealType === props.initialData?.mealType) return
+      if (state.value.logged_at === slotTime.value) state.value.logged_at = ''
+    }
+  )
+
   const currentItemId = ref<string | null>(null)
   // The item as it was opened, so that the server can tell what was changed here
   const openedItem = ref<any>(null)
   const openedTime = ref<string | null>(null)
   const openedAmount = ref<unknown>(null)
+  // The time that came with the slot. It does not fit another meal.
+  const slotTime = ref('')
   const replaced = ref(false)
 
   watch(isOpen, (newValue) => {
@@ -245,6 +259,10 @@
           ...props.initialData,
           // Food logged in the chat has its portion in the quantity text only
           ...portionOf(props.initialData),
+          // Water logged before it had a portion holds its volume only
+          ...(props.initialData.entryType === 'HYDRATION' && !props.initialData.amount
+            ? { amount: props.initialData.water_ml, unit: 'ml' }
+            : {}),
           // `meal` is where the item is stored; `mealType` can be left over from before a move
           mealType: props.initialData.meal || props.initialData.mealType || 'breakfast',
           calories: Number(props.initialData.calories ?? 0) || 0,
@@ -263,6 +281,12 @@
         currentItemId.value = null
         openedItem.value = null
         openedTime.value = null
+        const isToday = formatDate(new Date(), 'yyyy-MM-dd') === props.date
+        const slotStart = props.initialData?.slotStart
+        slotTime.value =
+          !isToday && slotStart && formatDate(slotStart, 'yyyy-MM-dd') === props.date
+            ? formatDate(slotStart, 'HH:mm')
+            : ''
         state.value = {
           name: '',
           mealType: props.initialData?.mealType || 'breakfast',
@@ -272,7 +296,8 @@
           fat: 0,
           amount: 1,
           unit: 'serving',
-          logged_at: getUserLocalTime(),
+          // On another day it is the time of the slot, or else the server takes that of the meal
+          logged_at: isToday ? getUserLocalTime() : slotTime.value,
           absorptionType: 'BALANCED'
         }
       }

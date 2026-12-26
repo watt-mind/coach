@@ -282,8 +282,8 @@
             :today="isToday(workout.date)"
             :local="isLocalWorkout(workout)"
             :busy="publishingId === workout.id || generatingStructureForWorkoutId === workout.id"
-            :first="index === 0"
-            :last="index === visibleWorkouts.length - 1"
+            :first="!findStepTarget(Number(index), -1)"
+            :last="!findStepTarget(Number(index), 1)"
             :class="draggingId === workout.id && 'opacity-50'"
             draggable="true"
             @dragstart="onDragStart($event, workout)"
@@ -988,6 +988,7 @@
     // Optimistic Swap Dates
     const sourceDate = sourceWorkout.date
     const targetDate = targetWorkout.date
+    if (new Date(sourceDate).getTime() === new Date(targetDate).getTime()) return
 
     // Swap in UI (mutating reactive objects)
     sourceWorkout.date = targetDate
@@ -1018,9 +1019,18 @@
     await moveWorkout(sourceId, targetWorkout)
   }
 
+  /** The nearest workout on another day: a move swaps days, which two of one day have in common. */
+  function findStepTarget(index: number, step: -1 | 1) {
+    const day = new Date(visibleWorkouts.value[index]?.date).getTime()
+    for (let i = index + step; visibleWorkouts.value[i]; i += step) {
+      if (new Date(visibleWorkouts.value[i].date).getTime() !== day) return visibleWorkouts.value[i]
+    }
+    return undefined
+  }
+
   async function moveByStep(index: number, step: -1 | 1) {
     const source = visibleWorkouts.value[index]
-    const target = visibleWorkouts.value[index + step]
+    const target = findStepTarget(index, step)
     if (source && target) await moveWorkout(source.id, target)
   }
 

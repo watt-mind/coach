@@ -68,6 +68,10 @@
             </p>
           </div>
 
+          <p v-if="checkinChangedSinceAdvice" class="text-sm text-muted">
+            {{ t('training_recommendation_checkin_changed') }}
+          </p>
+
           <div class="flex flex-wrap items-center gap-2">
             <UButton v-if="canAccept" size="lg" :loading="accepting" @click="handleAccept">
               {{ t('training_recommendation_accept_button') }}
@@ -262,7 +266,10 @@
           </button>
         </div>
 
-        <div v-if="checkinStore.isCompleted" class="border-t border-default pt-4">
+        <div
+          v-if="checkinStore.isCompleted || checkinStore.isPartlyAnswered"
+          class="border-t border-default pt-4"
+        >
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-sm font-semibold text-highlighted">
               {{ t('training_recommendation_checkin_title') }}
@@ -282,6 +289,9 @@
             </li>
           </ul>
           <p v-if="checkinNote" class="mt-1 break-words text-sm text-muted">{{ checkinNote }}</p>
+          <p v-if="checkinStore.isPartlyAnswered" class="mt-1 text-sm text-muted">
+            {{ t('training_recommendation_checkin_partial') }}
+          </p>
         </div>
 
         <div v-if="nextStep && !isBusy" class="space-y-3 border-t border-default pt-4">
@@ -298,7 +308,13 @@
               :variant="canAccept ? 'outline' : 'solid'"
               @click="$emit('open-checkin')"
             >
-              {{ t('training_recommendation_daily_checkin_button') }}
+              {{
+                t(
+                  checkinStore.isPartlyAnswered
+                    ? 'training_recommendation_checkin_finish'
+                    : 'training_recommendation_daily_checkin_button'
+                )
+              }}
             </UButton>
             <template v-else>
               <UButton
@@ -421,7 +437,10 @@
     // 2. Check if ANY integration is connected (Authorized Application)
     if ((integrationStore.integrationStatus?.integrations?.length || 0) > 0) return true
 
-    // 3. Check if user has ANY data (Workouts, Nutrition, or Wellness)
+    // 3. A plan made by hand needs no connection
+    if (recommendationStore.todayWorkouts.length > 0) return true
+
+    // 4. Check if user has ANY data (Workouts, Nutrition, or Wellness)
     if (
       userStore.dataSyncStatus?.workouts ||
       userStore.dataSyncStatus?.nutrition ||
@@ -489,6 +508,15 @@
 
   const recommendation = computed(() => recommendationStore.todayRecommendation)
 
+  const checkinChangedSinceAdvice = computed(() => {
+    const checkin = checkinStore.currentCheckin
+    if (!checkinStore.isCompleted && !checkinStore.isPartlyAnswered) return false
+    return (
+      recommendation.value?.status === 'COMPLETED' &&
+      Date.parse(checkin.updatedAt) > Date.parse(recommendation.value.createdAt)
+    )
+  })
+
   const isBusy = computed(
     () =>
       recommendationStore.loading ||
@@ -498,7 +526,12 @@
       waitingForProfile.value
   )
 
-  const today = computed(() => todayAnswer(recommendationStore.todayWorkouts, recommendation.value))
+  const today = computed(() =>
+    todayAnswer(recommendationStore.todayWorkouts, recommendation.value, {
+      workoutsKnown: !recommendationStore.workoutsFailed
+    })
+  )
+  watch(useTodayVersion(), () => void refreshRecoveryContext())
   const allDone = computed(() => today.value.allDone)
 
   /** What the card opens with. Without an answer yet, the workout itself is the headline. */
@@ -558,7 +591,10 @@
   const nextStep = computed(() => {
     if (allDone.value) return null
     // The advice, also one that failed, has its own button.
-    if (recommendation.value && checkinStore.isCompleted) return null
+    if (today.value.adviceApplies && checkinStore.isCompleted) return null
+    if (checkinStore.isPartlyAnswered) {
+      return { title: t.value('training_recommendation_checkin_partial_title'), hint: '' }
+    }
     if (checkinStore.isCompleted) {
       return {
         title: t.value('training_recommendation_ready_title'),
@@ -648,7 +684,7 @@
 
   const canAccept = computed(
     () =>
-      today.value.adviceApplies &&
+      today.value.canChangeSession &&
       Boolean(recommendation.value?.analysisJson?.suggested_modifications) &&
       !recommendation.value.userAccepted
   )
@@ -808,7 +844,8 @@
   }
 
   async function handleAnalyzeClick() {
-    if (recommendationStore.todayRecommendation) {
+    // Advice that no longer applies is replaced, not refined
+    if (today.value.adviceApplies) {
       await handleLockedAction({
         operation: 'activity_recommendation',
         featureTitle: t.value('training_recommendation_feature_title'),
@@ -837,8 +874,7 @@
     if (isSyncingForAnalysis.value) return t.value('training_recommendation_syncing')
     if (userStore.generating) return t.value('training_recommendation_updating_profile')
     if (recommendationStore.generating) return t.value('training_recommendation_thinking')
-    if (recommendationStore.todayRecommendation)
-      return t.value('training_recommendation_refine_button')
+    if (today.value.adviceApplies) return t.value('training_recommendation_refine_button')
     return t.value('training_recommendation_get_advice')
   }
 

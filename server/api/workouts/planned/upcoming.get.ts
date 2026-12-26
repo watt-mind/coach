@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
     limit: 10,
     where: {
       completed: false,
+      completionStatus: { not: 'SKIPPED' },
       ...NOT_NOTE_WHERE
     },
     select: {

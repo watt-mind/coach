@@ -90,7 +90,13 @@ export function validatePublicationState(input: {
   const visibility = normalizePlanVisibility(input.visibility)
   const accessState = normalizePlanAccessState(input.accessState)
 
-  if (visibility === 'PRIVATE') return
+  if (visibility !== 'PUBLIC') return
+  if (accessState === 'PRIVATE') {
+    throw createError({
+      statusCode: 400,
+      message: 'Choose free or restricted access for a public plan.'
+    })
+  }
 
   if (!input.slug) {
     throw createError({

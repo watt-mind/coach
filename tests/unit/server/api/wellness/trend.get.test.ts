@@ -267,4 +267,17 @@ describe('GET /api/wellness/trend', () => {
     })
     expect(wellnessRepository.getForUser).not.toHaveBeenCalled()
   })
+
+  it('returns the VO2max of each day', async () => {
+    const handler = await getHandler()
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { date: new Date('2026-03-11T00:00:00Z'), vo2max: 52.5 }
+    ] as any)
+
+    const result = await handler({
+      query: { startDate: '2026-03-04', endDate: '2026-03-11' }
+    } as any)
+
+    expect(result[0]).toMatchObject({ date: '2026-03-11', vo2max: 52.5 })
+  })
 })

@@ -53,6 +53,32 @@ describe('chatContextService', () => {
     vi.clearAllMocks()
   })
 
+  it('leaves out skipped workouts and names an ended weekly plan as such (CW-1411)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockImplementation((async ({ where }: any) =>
+      where.weekEndDate?.gte
+        ? null
+        : {
+            status: 'ACTIVE',
+            weekStartDate: new Date('2026-01-05'),
+            weekEndDate: new Date('2026-01-11')
+          }) as any)
+
+    const { context } = await buildAthleteContext(userId)
+
+    expect(context).toContain('No active training plan')
+    expect(context).toContain('The last weekly plan has ended: 2026-01-05 - 2026-01-11')
+    for (const find of [prisma.plannedWorkout.findMany, prisma.plannedWorkout.findFirst]) {
+      expect(vi.mocked(find as any).mock.lastCall![0].where.completionStatus).toEqual({
+        not: 'SKIPPED'
+      })
+    }
+  })
+
   it('should use nickname in system instruction if present', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       name: 'John Doe',

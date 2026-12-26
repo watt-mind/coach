@@ -14,6 +14,14 @@ vi.mock('@tolgee/vue', () => {
   }
 })
 
+const today = vi.hoisted(() => ({ date: '2026-03-31' }))
+vi.mock('../../../app/composables/useFormat', () => ({
+  useFormat: () => ({
+    getUserLocalDate: () => new Date(`${today.date}T00:00:00Z`),
+    formatDateUTC: (date: Date) => date.toISOString().slice(0, 10)
+  })
+}))
+
 const fetchMock = vi.fn()
 
 describe('DashboardHydrationQuickCard', () => {
@@ -22,6 +30,7 @@ describe('DashboardHydrationQuickCard', () => {
   })
 
   afterEach(() => {
+    today.date = '2026-03-31'
     fetchMock.mockReset()
     vi.unstubAllGlobals()
   })
@@ -108,6 +117,31 @@ describe('DashboardHydrationQuickCard', () => {
     })
     expect(wrapper.text()).toContain('3.1 L')
     expect(wrapper.emitted('refresh')).toHaveLength(1)
+  })
+
+  it('adds to the new day when the page stayed open past midnight', async () => {
+    fetchMock.mockResolvedValue({ success: true, totalWaterMl: 250 })
+    const wrapper = mount(DashboardHydrationQuickCard, {
+      props: { settings: {}, date: '2026-03-31', nutrition: { waterMl: 2565 } },
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot /></div>' },
+          USkeleton: true,
+          UBadge: true,
+          UIcon: true,
+          UButton: { template: '<button @click="$emit(\'click\')"><slot /></button>' }
+        }
+      }
+    })
+
+    today.date = '2026-04-01'
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('+250 ml'))!
+      .trigger('click')
+    await flushPromises()
+
+    expect(fetchMock.mock.calls[0]![1].body.date).toBe('2026-04-01')
   })
 
   it('restores the previous value when quick-add fails', async () => {

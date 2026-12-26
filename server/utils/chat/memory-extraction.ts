@@ -5,7 +5,11 @@ import { z } from 'zod/v3'
 import { calculateLlmCost } from '../ai-config'
 import { prisma } from '../db'
 import { LLM_TEXT_LIMIT_HEADROOM, shortenText } from '../llm-text-limits'
-import { buildMemoryCandidate, type MemoryCandidate } from '../services/userMemoryService'
+import {
+  buildMemoryCandidate,
+  isSameMemory,
+  type MemoryCandidate
+} from '../services/userMemoryService'
 
 const MEMORY_EXTRACTION_MODEL_ID = 'gemini-flash-lite-latest'
 
@@ -142,7 +146,7 @@ ${formatConversation(normalizedMessages)}`
       )
       .filter(
         (candidate, index, array) =>
-          index === array.findIndex((entry) => entry.normalizedKey === candidate.normalizedKey)
+          index === array.findIndex((entry) => isSameMemory(entry, candidate))
       )
 
     const promptTokens = usage.inputTokens || 0

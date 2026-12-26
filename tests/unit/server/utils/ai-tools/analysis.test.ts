@@ -270,6 +270,27 @@ describe('analysisTools', () => {
       })
     })
 
+    it('counts a completed workout without a load as 0, and estimates a planned one (CW-1411)', async () => {
+      vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { date: new Date('2026-03-01T00:00:00Z'), tss: null, durationSec: 3600, type: 'Walk' }
+      ] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { date: new Date('2099-03-03T00:00:00Z'), tss: null, durationSec: 3600, type: 'Ride' }
+      ] as any)
+      vi.mocked(calculateProjectedPMC).mockReturnValue([])
+
+      await tools.forecast_training_load.execute(
+        { start_date: '2026-03-01', end_date: '2099-03-03' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(vi.mocked(calculateProjectedPMC).mock.lastCall![4]).toEqual([
+        { date: new Date('2026-03-01T00:00:00Z'), tss: 0 },
+        { date: new Date('2099-03-03T00:00:00Z'), tss: 50 }
+      ])
+    })
+
     it('should include completed workouts before future planned projection windows', async () => {
       vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
