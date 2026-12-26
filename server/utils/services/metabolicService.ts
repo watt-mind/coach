@@ -120,6 +120,7 @@ export const MAX_WAVE_RANGE_SPAN_DAYS = 92
 /** Lean workout select for metabolic simulation and fueling plan generation (excludes rawJson/aiAnalysisJson). */
 const METABOLIC_WORKOUT_SELECT = {
   id: true,
+  externalId: true,
   date: true,
   title: true,
   type: true,
@@ -141,6 +142,7 @@ const METABOLIC_WORKOUT_SELECT = {
 
 const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   id: true,
+  externalId: true,
   date: true,
   title: true,
   type: true,

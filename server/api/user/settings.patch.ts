@@ -33,29 +33,26 @@ export default defineEventHandler(async (event) => {
 
   const validBody = validateResult.data
 
-  // Fetch current user to merge JSON settings
-  const currentUser = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { dashboardSettings: true }
-  })
-
-  const currentSettings = (currentUser?.dashboardSettings as any) || {}
-  const updateData: any = {}
-
-  if (validBody.dashboardSettings) {
-    updateData.dashboardSettings = mergeDashboardSettings(
-      currentSettings,
-      validBody.dashboardSettings
-    )
-  }
-
+  // Locked, because pages send only what changed: a parallel request would undo this one.
   const save = () =>
-    prisma.user.update({
-      where: { id: userId },
-      data: updateData,
-      select: {
-        dashboardSettings: true
-      }
+    prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
+      const currentUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { dashboardSettings: true }
+      })
+      return tx.user.update({
+        where: { id: userId },
+        data: validBody.dashboardSettings
+          ? {
+              dashboardSettings: mergeDashboardSettings(
+                currentUser?.dashboardSettings as any,
+                validBody.dashboardSettings
+              )
+            }
+          : {},
+        select: { dashboardSettings: true }
+      })
     })
   // The preferred weight source is stored here, so this can change the weight in use.
   const updatedUser =

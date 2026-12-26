@@ -178,6 +178,7 @@ export async function getCalendarDataForUser(
       orderBy: { date: 'asc' },
       select: {
         id: true,
+        externalId: true,
         title: true,
         date: true,
         type: true,
@@ -658,6 +659,7 @@ export async function getCalendarDataForUser(
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     activitiesByDate.get(dateKey)!.push({
       id: w.id,
+      externalId: w.externalId,
       title: w.title,
       date: w.date.toISOString(),
       type: w.type || 'Activity',

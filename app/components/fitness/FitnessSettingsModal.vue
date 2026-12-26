@@ -138,8 +138,15 @@
     }
     if (Object.keys(update).length === 0) return
 
-    await userStore.updateDashboardSettings(update)
+    const previous = saved
+    // Before the request, so that a change made back while it runs is saved too
     saved = current
+    try {
+      await userStore.updateDashboardSettings(update)
+    } catch (error) {
+      saved = previous
+      throw error
+    }
   }, 500)
 
   watch(

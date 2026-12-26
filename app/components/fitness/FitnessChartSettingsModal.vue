@@ -356,16 +356,23 @@
   const saveSettings = useDebounceFn(async () => {
     const current = JSON.stringify(settings.value)
     if (current === savedSettings) return
-
-    await userStore.updateDashboardSettings({
-      fitnessCharts: {
-        [props.metricKey]: {
-          ...userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey],
-          ...settings.value
-        }
-      }
-    })
+    const previous = savedSettings
+    // Before the request, so that a change made back while it runs is saved too
     savedSettings = current
+
+    try {
+      await userStore.updateDashboardSettings({
+        fitnessCharts: {
+          [props.metricKey]: {
+            ...userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey],
+            ...settings.value
+          }
+        }
+      })
+    } catch (error) {
+      savedSettings = previous
+      throw error
+    }
   }, 500)
 
   watch(

@@ -1,4 +1,4 @@
-import { getUserLocalDate } from '../date'
+import { DEFAULT_TIMEZONE, getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
@@ -193,7 +193,12 @@ export const profileUpdateService = {
     )
 
     // Stored meal windows are instants, placed in the zone the athlete had then
-    if (fields.timezone !== undefined && fields.timezone !== currentUser?.timezone) {
+    const timezoneChanged =
+      fields.timezone !== undefined &&
+      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
+    // A changed weight or FTP had updateMetrics recalculate the same days, in the new zone
+    const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
+    if (timezoneChanged && !isRecalculated) {
       await athleteMetricsService.updateFuelingPlans(userId, true)
     }
   },

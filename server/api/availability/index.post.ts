@@ -62,7 +62,8 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['availability:write'])
   const userId = user.id
-  const days = parseAvailability(await readBody(event))
+  const body = await readBody(event)
+  const days = parseAvailability(body, await availabilityRepository.getFullSchedule(userId))
 
   const created = await availabilityRepository.updateSchedule(userId, days)
 

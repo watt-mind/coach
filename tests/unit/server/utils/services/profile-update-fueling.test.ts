@@ -12,6 +12,9 @@ vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique 
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { update }
 }))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getDefault: vi.fn(async () => null) }
+}))
 vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
   athleteMetricsService: {
     updateMetrics: vi.fn(),
@@ -29,6 +32,19 @@ describe('profile updates that move fueling plans', () => {
   it('rebuilds the days ahead after a change of time zone', async () => {
     await profileUpdateService.updateProfile('user-1', { timezone: 'America/Los_Angeles' })
     expect(updateFuelingPlans).toHaveBeenCalledWith('user-1', true)
+  })
+
+  it('rebuilds them once when the weight or the FTP changed too', async () => {
+    const timezone = 'America/Los_Angeles'
+    await profileUpdateService.updateProfile('user-1', { timezone, ftp: 250 })
+    // updateMetrics does it for the new FTP
+    expect(updateFuelingPlans).not.toHaveBeenCalled()
+  })
+
+  it('leaves them alone when the zone in use stays UTC', async () => {
+    findUnique.mockResolvedValue({ timezone: null, weightSourceMode: 'AUTO' })
+    await profileUpdateService.updateProfile('user-1', { timezone: 'UTC' })
+    expect(updateFuelingPlans).not.toHaveBeenCalled()
   })
 
   it('leaves them alone for the same time zone and weight source', async () => {
