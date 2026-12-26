@@ -614,6 +614,7 @@
   const zoneLabel = useZoneLabel()
   const { enumLabel } = useEnumLabel()
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   const route = useRoute()
   const userStore = useUserStore()
@@ -792,8 +793,11 @@
       // Save preference including ORDER
       if (newValues.length > 0) {
         const saved = userStore.user?.dashboardSettings?.mapSelectedStreams
-        if (JSON.stringify(saved) !== JSON.stringify(newValues)) {
-          userStore.updateDashboardSettings({ mapSelectedStreams: newValues })
+        // What this workout has no recording of stays chosen for the others.
+        const absent = Array.isArray(saved) ? saved.filter((key) => !hasStream(key)) : []
+        const selection = [...newValues, ...absent.filter((key) => !newValues.includes(key))]
+        if (JSON.stringify(saved) !== JSON.stringify(selection)) {
+          userStore.updateDashboardSettings({ mapSelectedStreams: selection })
         }
       }
     },
@@ -914,6 +918,12 @@
     }
     const { unit } = localizeStream(key, null, metadata.unit, userStore.profile?.distanceUnits)
     return { ...metadata, unit }
+  }
+
+  /** Whether the workout has a recording under this name: a missing sensor leaves an empty one. */
+  function hasStream(key: string) {
+    const values = workout.value?.streams?.[key]
+    return Array.isArray(values) && values.some((value) => value != null)
   }
 
   const availableStreamOptions = computed(() => {
@@ -1041,15 +1051,16 @@
         try {
           const savedSelection = userStore.user?.dashboardSettings?.mapSelectedStreams
           if (Array.isArray(savedSelection) && savedSelection.length > 0) {
-            selectedStreamObjects.value = savedSelection.map((key) => ({
+            selectedStreamObjects.value = savedSelection.filter(hasStream).map((key) => ({
               label: getStreamMetadata(key).label,
               value: key
             }))
-          } else if (selectedStreamObjects.value.length === 0) {
+          }
+          if (selectedStreamObjects.value.length === 0) {
             const initial: string[] = []
-            if (newStreams.heartrate) initial.push('heartrate')
-            if (newStreams.altitude) initial.push('altitude')
-            if (newStreams.watts) initial.push('watts')
+            if (hasStream('heartrate')) initial.push('heartrate')
+            if (hasStream('altitude')) initial.push('altitude')
+            if (hasStream('watts')) initial.push('watts')
 
             selectedStreamObjects.value = availableStreamOptions.value.filter((option) =>
               initial.includes(option.value)
@@ -1450,7 +1461,8 @@
       weekday: 'long',
       month: 'long',
       day: 'numeric',
-      year: 'numeric'
+      year: 'numeric',
+      timeZone: timezone.value
     })
   }
 

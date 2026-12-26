@@ -46,6 +46,23 @@ it.each([Nutrition, Wellness, Planned])(
     expect(calls.error).toMatchObject({ statusCode: 404 })
   }
 )
+it.each([
+  ['Gym', { exercises: [{ name: 'Squat' }] }, 'strength-view'],
+  ['Run', { steps: [{ duration: 600 }] }, 'workout-run-chart'],
+  ['Ride', { steps: [{ duration: 600 }] }, 'workout-chart']
+])('shows the structure of a shared %s in its own view', async (type, structure, view) => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue({
+      resourceType: 'PLANNED_WORKOUT',
+      data: { title: 'Shared', type, durationSec: 45, structuredWorkout: structure }
+    })
+  )
+  const html = (await mountSuspended(Planned, { shallow: true })).html()
+  const views = ['strength-view', 'workout-run-chart', 'workout-chart']
+  expect(views.filter((name) => html.includes(`<${name}-stub`))).toEqual([view])
+  expect(html).toContain('45s')
+})
 it('loads the signed-in workout through the request fetcher and watches its id', async () => {
   calls.request.mockResolvedValue({ id: 'ride', title: 'Morning' })
   await mountSuspended(WorkoutShare, { shallow: true })

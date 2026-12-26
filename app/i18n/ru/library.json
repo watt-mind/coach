@@ -313,6 +313,7 @@
   "workout_title_fallback": "Шаблон тренировки",
   "workout_toast_generation_started": "Генерация запущена",
   "workout_toast_generation_failed": "Ошибка генерации",
+  "workout_toast_edits_kept": "Тренировка за это время была изменена, поэтому результат ИИ не использован.",
   "workout_toast_generate_failed_desc": "Не удалось создать структуру тренировки",
   "workout_toast_building": "ИИ создаёт структуру тренировки.",
   "workout_toast_trigger_failed": "Не удалось запустить генерацию",

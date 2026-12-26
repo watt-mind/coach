@@ -313,6 +313,7 @@
   "workout_title_fallback": "ワークアウトテンプレート",
   "workout_toast_generation_started": "生成を開始しました",
   "workout_toast_generation_failed": "生成に失敗しました",
+  "workout_toast_edits_kept": "その間にワークアウトが編集されたため、AI の結果は使用されませんでした。",
   "workout_toast_generate_failed_desc": "ワークアウト構成を生成できませんでした",
   "workout_toast_building": "AI がワークアウト構成を作成中です。",
   "workout_toast_trigger_failed": "生成を開始できませんでした",

@@ -38,7 +38,7 @@ import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
 import { isIntegrationAuthError } from '../server/utils/integration-errors'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
-import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 
 function isWithingsScopeDeniedError(error: unknown): boolean {
@@ -63,7 +63,7 @@ export const ingestWithingsTask = task({
   id: 'ingest-withings',
   queue: withingsIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: withFuelingRefresh('IngestWithings', async (payload: Payload): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestWithings', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate, deferralCount = 0 } = payload
 
     logger.log('[Withings Ingest] Starting ingestion', {

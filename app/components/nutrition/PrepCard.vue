@@ -167,7 +167,13 @@
           <div class="flex items-start justify-between gap-3 py-3">
             <div class="min-w-0">
               <p class="text-sm font-semibold text-default">{{ t('selected_rule') }}</p>
-              <p class="text-xs text-muted">{{ t('selected_rule_desc') }}</p>
+              <p class="text-xs text-muted">
+                {{
+                  dayRule?.basis === 'volume'
+                    ? t('selected_rule_volume_desc')
+                    : t('selected_rule_desc')
+                }}
+              </p>
             </div>
             <p class="whitespace-pre-line text-right text-sm font-semibold text-highlighted">
               {{ selectedRule }}
@@ -299,8 +305,17 @@
       `S1<${formatNumber(resolvedSettings.value.fuelState1Trigger, 2)}\nS2<${formatNumber(resolvedSettings.value.fuelState2Trigger, 2)}\nS3>${formatNumber(resolvedSettings.value.fuelState2Trigger, 2)}`
   )
 
+  // The state belongs to the whole day, so what decided it comes with the plan of the day.
+  const dayRule = computed(() => props.fuelingPlan?.dailyTotals?.fuelStateRule)
+
   const selectedRule = computed(() => {
-    const intensity = resolvedIntensity.value
+    if (dayRule.value?.basis === 'volume') {
+      return t.value('rule_volume', {
+        hours: formatNumber(dayRule.value.value, 1),
+        state: props.fuelState
+      })
+    }
+    const intensity = dayRule.value?.value ?? resolvedIntensity.value
     const s1 = resolvedSettings.value.fuelState1Trigger
     const s2 = resolvedSettings.value.fuelState2Trigger
     if (intensity > s2)

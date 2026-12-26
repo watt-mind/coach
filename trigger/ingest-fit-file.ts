@@ -22,6 +22,7 @@ import {
 import { omitUnstatedSessionTotals } from '../server/utils/fit-session-totals'
 import { normalizeWahooSport } from '../server/utils/activity-mapping'
 import { restoreWahooIdentity } from '../server/utils/wahoo-identity'
+import { saveWahooSummary } from '../server/utils/wahoo-summary'
 import {
   beginFitFileReplacement,
   finishFitFileReplacement,
@@ -31,7 +32,10 @@ import { linkWorkoutToMatchingPlannedWorkout } from '../server/utils/planned-wor
 import { findWorkoutOfRepeatedFitFile } from '../server/utils/repeated-fit-file'
 import { waitForSharedLock } from '../server/utils/shared-lock'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
-import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
+import {
+  deduplicateAfterSync,
+  triggerWorkoutDeduplicationIfEnabled
+} from '../server/utils/trigger-workout-deduplication'
 import { createUserNotification } from '../server/utils/notifications'
 import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import {
@@ -74,7 +78,7 @@ const IMPORT_LOCK_WAIT_MS = 120_000
  * succeed, so this resolves instead of throwing: a throw would be retried and reported.
  */
 async function rejectFitFile(
-  { userId, source }: { userId: string; source?: string },
+  { userId, source, rawJson }: { userId: string; source?: string; rawJson?: any },
   fitFile: { id: string; filename: string },
   reason: string
 ) {
@@ -82,8 +86,15 @@ async function rejectFitFile(
 
   const message = `"${fitFile.filename}" could not be imported because it contains no readable activity data.`
 
-  // Wahoo sends the same file again on every sync, so only uploads notify.
-  if (source !== 'wahoo') {
+  // Wahoo sends the same file again on every sync, so only uploads notify. Its workout still has
+  // the summary that came with the file.
+  if (source === 'wahoo') {
+    if (rawJson) {
+      const { record } = await saveWahooSummary(userId, rawJson)
+      await deduplicateAfterSync(userId)
+      return { success: true, workoutId: record.id, filename: fitFile.filename }
+    }
+  } else {
     try {
       await createUserNotification(userId, {
         title: 'Workout file not imported',

@@ -153,8 +153,8 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
     expect((await percentages(['w1', 'w2'])).hr).toEqual([37.5, 62.5])
   })
 
-  it('skips raw series queries entirely when both hrZoneTimes and powerZoneTimes are cached', async () => {
-    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValueOnce([
+  it('uses the stored zone times of a workout without readings', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
       {
         workoutId: 'w1',
         hrZoneTimes: [30, 10, 0, 0, 0],
@@ -163,11 +163,32 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
     ])
 
     expect(await percentages(['w1'])).toEqual({ hr: [75, 25], power: [25, 75] })
-    expect((prisma as any).workoutStreamV2.findMany).toHaveBeenCalledTimes(1)
-    expect((prisma as any).workoutStreamV2.findMany).toHaveBeenCalledWith({
-      where: { workoutId: { in: ['w1'] } },
-      select: { workoutId: true, hrZoneTimes: true, powerZoneTimes: true }
-    })
+  })
+
+  it('counts the readings against the current zones, not the stored zone times', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', ...samples, hrZoneTimes: [40, 0, 0, 0, 0], powerZoneTimes: null }
+    ])
+
+    expect((await percentages(['w1'])).hr).toEqual([75, 25])
+  })
+
+  it('uses the zones of the thresholds when the athlete has saved none', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      hrZones: [],
+      powerZones: [],
+      ftp: 150
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ hrZones: [], lthr: 170 } as any)
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', time: [0, 1], heartrate: [130, 130], watts: [150, 150] }
+    ])
+
+    const result = await calculateZoneDistribution(['w1'], 'user-1')
+
+    const zoneOf = (zones: any[] = []) => zones.find((zone) => zone.percentage === 100)?.name
+    expect(zoneOf(result.power?.zones)).toBe('Z4 Threshold')
+    expect(zoneOf(result.hr?.zones)).toBe('Z1 Recovery')
   })
 
   it('never selects lat, lng, or velocity when falling back to raw series', async () => {

@@ -4,6 +4,7 @@ import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { findThresholdTarget } from './threshold-target'
+import { usesGeneralFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { movePaceZones, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
@@ -440,6 +441,24 @@ export const athleteMetricsService = {
       throw new ThresholdConflictError(
         'The sport profile of this recommendation no longer exists, so nothing was changed.'
       )
+    }
+
+    // Detections made such recommendations until CW-1406, and they can still be waiting.
+    if (
+      metric === 'FTP' &&
+      !isOwnThreshold &&
+      recommendation.status !== 'COMPLETED' &&
+      typeof history?.workoutId === 'string'
+    ) {
+      const workout = await client.workout.findUnique({
+        where: { id: history.workoutId },
+        select: { type: true }
+      })
+      if (workout && !usesGeneralFtp(workout.type)) {
+        throw new ThresholdConflictError(
+          "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation."
+        )
+      }
     }
 
     // The value the detection compared with, in the unit of the recommendation.

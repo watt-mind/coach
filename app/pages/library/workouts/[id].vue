@@ -249,6 +249,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   import WorkoutTemplateEditor from '~/components/workouts/WorkoutTemplateEditor.vue'
   import WorkoutTemplatePreview from '~/components/workouts/WorkoutTemplatePreview.vue'
@@ -500,10 +501,16 @@
       : t.value('workout_generating_running')
   })
 
+  /** The template was edited while the AI worked, so its result was not saved. */
+  function showDiscardedToast() {
+    toast.add({ title: t.value('workout_toast_edits_kept'), color: 'warning' })
+  }
+
   onTaskCompleted('generate-structured-workout', async (run) => {
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       generating.value = false
+      if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_ready'),
         description: t.value('workout_toast_ready_desc'),
@@ -516,6 +523,7 @@
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       adjusting.value = false
+      if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_updated'),
         description: t.value('workout_toast_adjusted_desc'),
@@ -524,27 +532,37 @@
     }
   })
 
-  onTaskFailed('generate-structured-workout', async (run) => {
-    if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
-      return
-    generating.value = false
-    toast.add({
-      title: t.value('workout_toast_generation_failed'),
-      description: run.error?.message || t.value('workout_toast_generate_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'generate-structured-workout',
+    async (run) => {
+      if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
+        return
+      generating.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('workout_toast_generation_failed'),
+        description: run.error?.message || t.value('workout_toast_generate_failed_desc'),
+        color: 'error'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('adjust-structured-workout', async (run) => {
-    if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
-      return
-    adjusting.value = false
-    toast.add({
-      title: t.value('workout_toast_adjust_failed'),
-      description: run.error?.message || t.value('workout_toast_adjust_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'adjust-structured-workout',
+    async (run) => {
+      if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
+        return
+      adjusting.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('workout_toast_adjust_failed'),
+        description: run.error?.message || t.value('workout_toast_adjust_failed_desc'),
+        color: 'error'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   function openViewModal() {
     showViewModal.value = true

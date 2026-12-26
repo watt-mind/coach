@@ -51,6 +51,7 @@
   "setup_progress_insight_ready_desc": "Revisa tu análisis personalizado para terminar la configuración.",
   "setup_progress_view_insight": "Ver análisis",
   "setup_progress_retry_sync": "Reintentar sincronización",
+  "setup_progress_partial_failed": "La importación de {providers} ha fallado. Tus demás datos están listos.",
   "setup_progress_connect_apps": "Conectar aplicaciones",
   "setup_progress_data_summary": "Encontrados hasta ahora: {workouts, plural, one {# entrenamiento} other {# entrenamientos}} y {wellness, plural, one {# registro de bienestar} other {# registros de bienestar}}.",
   "setup_progress_dismiss": "Ocultar el progreso de configuración",

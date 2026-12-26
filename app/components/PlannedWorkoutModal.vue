@@ -213,7 +213,7 @@
               {{ t('detail_regenerate') }}
             </UButton>
           </div>
-          <div v-if="isStrengthWorkout && strengthBlocks.length" class="space-y-4">
+          <div v-if="workoutView === 'strength' && strengthBlocks.length" class="space-y-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div class="rounded-xl border border-default bg-muted p-3">
                 <div class="text-xs font-medium text-muted">
@@ -306,7 +306,7 @@
             </div>
           </div>
           <WorkoutRunChart
-            v-else-if="isRunWorkout"
+            v-else-if="workoutView === 'run'"
             :workout="plannedWorkout"
             :preference="preference"
             :sport-settings="effectiveSportSettings"
@@ -333,6 +333,15 @@
             <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 mr-1.5" />
             {{ t('modal_completed') }}
           </UBadge>
+          <UButton
+            v-if="showCompletionActions && !plannedWorkout.completedWorkouts?.length"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            :label="t('modal_undo_done')"
+            :loading="loading"
+            @click="undoCompletion()"
+          />
         </div>
 
         <!-- Mark Complete Section -->
@@ -343,6 +352,7 @@
           class="flex flex-col gap-3 pt-4"
         >
           <UButton
+            v-if="!isOnFutureDay"
             color="primary"
             block
             class="py-2.5"
@@ -828,6 +838,8 @@
     type StrengthBlockType,
     type StrengthSetRow
   } from '~/utils/strengthWorkout'
+  import { formatCompactDuration } from '~/utils/duration'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
   import { createLatestRequest } from '~/utils/latest-request'
   import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -844,7 +856,7 @@
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat()
+  const { formatDate, formatDateUTC, getUserDateFromLocal, getUserLocalDate } = useFormat()
   const toast = useToast()
 
   const props = withDefaults(
@@ -964,24 +976,9 @@
   const showDeleteConfirm = ref(false)
   const showMarkCompleteConfirm = ref(false)
 
-  const isRunWorkout = computed(() => props.plannedWorkout?.type?.toLowerCase().includes('run'))
-  const isRideWorkout = computed(
-    () =>
-      props.plannedWorkout?.type?.toLowerCase().includes('ride') ||
-      props.plannedWorkout?.type?.toLowerCase().includes('cycle')
+  const workoutView = computed(() =>
+    plannedWorkoutView(props.plannedWorkout?.type, props.plannedWorkout?.structuredWorkout)
   )
-  const isStrengthWorkout = computed(() => {
-    const type = String(props.plannedWorkout?.type || '').toLowerCase()
-    const structure = props.plannedWorkout?.structuredWorkout || {}
-
-    return (
-      type.includes('gym') ||
-      type.includes('weighttraining') ||
-      type.includes('strength') ||
-      (Array.isArray(structure?.blocks) && structure.blocks.length > 0) ||
-      (Array.isArray(structure?.exercises) && structure.exercises.length > 0)
-    )
-  })
   const strengthBlocks = computed<StrengthBlock[]>(() =>
     normalizeStrengthBlocks(props.plannedWorkout?.structuredWorkout || {})
   )
@@ -1132,6 +1129,33 @@
       toast.add({
         title: t.value('modal_error'),
         description: serverError(error) || t.value('modal_complete_failed'),
+        color: 'error'
+      })
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const isOnFutureDay = computed(
+    () =>
+      Boolean(props.plannedWorkout?.date) &&
+      new Date(props.plannedWorkout.date) > getUserLocalDate()
+  )
+
+  /** Takes back "Mark as done" of a workout without an activity. */
+  async function undoCompletion() {
+    if (!props.plannedWorkout) return
+
+    loading.value = true
+    const id = props.plannedWorkout.id
+    try {
+      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/reopen`, { method: 'POST' })
+      emit('completed', id)
+      closeModalFor(id)
+    } catch (error: any) {
+      toast.add({
+        title: t.value('modal_error'),
+        description: serverError(error) || t.value('modal_undo_done_failed'),
         color: 'error'
       })
     } finally {
@@ -1351,6 +1375,7 @@
   }
 
   function formatDuration(seconds: number): string {
+    if (seconds < 60) return formatCompactDuration(seconds)
     const h = Math.floor(seconds / 3600)
     const m = Math.floor((seconds % 3600) / 60)
 

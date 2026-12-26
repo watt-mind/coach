@@ -61,7 +61,7 @@
             <td
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
             >
-              {{ formatDuration(interval.duration) }}
+              {{ formatDuration(interval.moving_duration ?? interval.duration) }}
             </td>
             <td
               class="px-3 sm:px-6 py-3 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"

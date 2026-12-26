@@ -552,5 +552,12 @@
   "modal_note_delete": "メモを削除",
   "modal_note_delete_desc": "メモはカレンダーから完全に削除されます。",
   "modal_note_deleted": "メモを削除しました",
-  "modal_note_delete_failed": "メモを削除できませんでした"
+  "modal_note_delete_failed": "メモを削除できませんでした",
+  "detail_skipped": "スキップ",
+  "detail_conflict_changed": "開いた後にワークアウトが変更されました。現在の内容を確認して、もう一度選択してください。",
+  "detail_job_replaced": "その間にワークアウトが変更されました",
+  "detail_job_replaced_desc": "結果はワークアウトの古い内容に基づいていたため、保存されませんでした。",
+  "detail_garmin_no_exercises": "エクササイズのリストで構成されたワークアウトは Garmin に送信できません。",
+  "modal_undo_done": "未完了に戻す",
+  "modal_undo_done_failed": "ワークアウトを未完了に戻せませんでした"
 }

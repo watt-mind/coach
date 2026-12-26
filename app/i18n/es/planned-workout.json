@@ -552,5 +552,12 @@
   "modal_note_delete": "Eliminar nota",
   "modal_note_delete_desc": "La nota se eliminará del calendario de forma permanente.",
   "modal_note_deleted": "Nota eliminada",
-  "modal_note_delete_failed": "No se pudo eliminar la nota"
+  "modal_note_delete_failed": "No se pudo eliminar la nota",
+  "detail_skipped": "Omitido",
+  "detail_conflict_changed": "El entrenamiento cambió desde que lo abriste. Revisa la versión actual y vuelve a elegir.",
+  "detail_job_replaced": "El entrenamiento cambió mientras tanto",
+  "detail_job_replaced_desc": "El resultado no se guardó porque se basaba en una versión anterior del entrenamiento.",
+  "detail_garmin_no_exercises": "Los entrenamientos con una lista de ejercicios no se pueden enviar a Garmin.",
+  "modal_undo_done": "Marcar como no hecho",
+  "modal_undo_done_failed": "No se pudo marcar el entrenamiento como no hecho"
 }

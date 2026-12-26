@@ -450,6 +450,7 @@
   "trigger_monitor_header": "Background tasks",
   "trigger_monitor_load_more": "Load previous runs",
   "trigger_monitor_running": "{count} running",
+  "trigger_monitor_stop_failed": "The task could not be stopped. It may have already started or finished.",
   "trigger_monitor_stop_task": "Stop task",
   "trigger_monitor_unknown_error": "Unknown error",
   "next_up_header": "Next up",

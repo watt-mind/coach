@@ -552,5 +552,12 @@
   "modal_note_delete": "Delete note",
   "modal_note_delete_desc": "The note is permanently removed from the calendar.",
   "modal_note_deleted": "Note deleted",
-  "modal_note_delete_failed": "Could not delete the note"
+  "modal_note_delete_failed": "Could not delete the note",
+  "detail_skipped": "Skipped",
+  "detail_conflict_changed": "The workout has changed since you opened it. Check the current version and choose again.",
+  "detail_job_replaced": "Workout changed in the meantime",
+  "detail_job_replaced_desc": "The result was not saved because it was based on an older version of the workout.",
+  "detail_garmin_no_exercises": "Workouts with a list of exercises cannot be sent to Garmin.",
+  "modal_undo_done": "Mark as not done",
+  "modal_undo_done_failed": "Failed to mark the workout as not done"
 }

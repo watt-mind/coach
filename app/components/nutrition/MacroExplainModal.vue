@@ -10,6 +10,17 @@
   >
     <template #body>
       <div class="space-y-4">
+        <p
+          v-if="weightAssumed"
+          class="rounded-lg bg-muted p-3 text-sm text-default"
+          data-testid="assumed-weight"
+        >
+          {{ t('assumed_weight_note', { weight: formatNumber(weight, 1) }) }}
+          <NuxtLink to="/profile/settings?tab=basic" class="font-semibold text-primary underline">
+            {{ t('assumed_weight_link') }}
+          </NuxtLink>
+        </p>
+
         <div>
           <p class="text-3xl font-semibold tabular-nums text-highlighted">
             {{ formatNumber(actual) }} <span class="text-base text-muted">{{ unit }}</span>
@@ -83,6 +94,13 @@
   const emit = defineEmits<{
     'update:modelValue': [value: boolean]
   }>()
+
+  const userStore = useUserStore()
+  // Without a known weight the targets are calculated for a standard one.
+  const weightAssumed = computed(() => Boolean(userStore.profile) && !userStore.currentWeightKg)
+  const weightDescription = computed(() =>
+    t.value(weightAssumed.value ? 'item_weight_assumed_desc' : 'item_weight_desc')
+  )
 
   const isOpen = computed({
     get: () => props.modelValue,
@@ -203,7 +221,7 @@
       })
       items.push({
         label: t.value('item_weight'),
-        description: t.value('item_weight_desc'),
+        description: weightDescription.value,
         value: `${formatNumber(w, 1)} kg`
       })
       if (totalAllocation > 0) {
@@ -263,7 +281,7 @@
       })
       items.push({
         label: t.value('item_weight'),
-        description: t.value('item_weight_desc'),
+        description: weightDescription.value,
         value: `${formatNumber(w, 1)} kg`
       })
       if (totalAllocation > 0) {

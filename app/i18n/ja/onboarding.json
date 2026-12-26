@@ -51,6 +51,7 @@
   "setup_progress_insight_ready_desc": "パーソナライズされたコーチングインサイトを確認して、設定を完了してください。",
   "setup_progress_view_insight": "インサイトを見る",
   "setup_progress_retry_sync": "同期を再試行",
+  "setup_progress_partial_failed": "{providers} からのインポートに失敗しました。その他のデータは利用できます。",
   "setup_progress_connect_apps": "アプリを接続",
   "setup_progress_data_summary": "現在までに{workouts}件のワークアウトと{wellness}件のウェルネス記録が見つかりました。",
   "setup_progress_dismiss": "設定の進捗を閉じる",

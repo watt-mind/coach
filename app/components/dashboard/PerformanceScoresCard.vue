@@ -62,7 +62,11 @@
               </span>
               <span class="flex shrink-0 items-center gap-2">
                 <TrendIndicator
-                  v-if="settings.showTrends && getHistory(key as string).length > 1"
+                  v-if="
+                    settings.showTrends &&
+                    getCurrentValue(key as string) != null &&
+                    getHistory(key as string).length > 1
+                  "
                   :current="getCurrentValue(key as string) ?? 0"
                   :previous="getHistory(key as string)"
                   :type="key === 'atl' ? 'lower-is-better' : 'higher-is-better'"

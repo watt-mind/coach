@@ -18,6 +18,8 @@ export interface Interval {
   start_time: number
   end_time: number
   duration: number
+  /** `duration` without the pauses in the recording, when it has any. The averages cover this time. */
+  moving_duration?: number
   avg_power?: number
   avg_heartrate?: number
   avg_pace?: number
@@ -836,6 +838,12 @@ const LONG_RECOVERY_MAX_SEC = 300
 const LONG_RECOVERY_MIN_GAP = 0.25
 /** Heart rate and pace differ less between effort and recovery than power does. */
 const LONG_RECOVERY_MIN_GAP_HR_PACE = 0.2
+/** The easy part of a repeat can be this long, and up to this fraction of threshold. */
+const REPEAT_RECOVERY_MAX_SEC = 600
+const REPEAT_RECOVERY_MAX_FACTOR = { power: 0.65, heartRate: 0.75, pace: 0.75, rpe: 0.4 }
+/** Only power this low makes it recovery when it is longer than the effort, up to this ratio. */
+const REPEAT_RECOVERY_LONGER_MAX_FACTOR = 0.6
+const REPEAT_RECOVERY_LONGER_MAX_RATIO = 1.5
 /** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
 const EASY_STEP_ZONE_1_FACTOR = 0.55
 /** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
@@ -882,7 +890,8 @@ export type PlannedStepContextEvidence = PlannedStepTypeEvidence & {
  * a recovery label against their neighbours: plans often type the easy part of a
  * repeat `Active`. Such a step is recovery when its target is clearly below a
  * work-intensity step (`PLANNED_WORK_INTENSITY_FACTOR` or more) on both sides, or
- * directly next to one at the start or end of the efforts.
+ * directly next to one at the start or end of the efforts. A longer one is recovery when
+ * it is the easy part of a repeated pattern and not much longer than the effort (CW-1363).
  *
  * A session with a main set of repeated efforts (CW-1298) has more that is not one of
  * its intervals: easy steps and ramps of any length before and after the efforts, and a
@@ -938,24 +947,56 @@ export function resolvePlannedStepTypes(
     return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
   }
 
+  const longRecoveryMinGap = (index: number) => {
+    const { metric } = steps[index]!
+    return metric === 'heartRate' || metric === 'pace'
+      ? LONG_RECOVERY_MIN_GAP_HR_PACE
+      : LONG_RECOVERY_MIN_GAP
+  }
   const isLongRecovery = (index: number, level: number) => {
-    const { durationSeconds, metric, ramp } = steps[index]!
-    const minGap =
-      metric === 'heartRate' || metric === 'pace'
-        ? LONG_RECOVERY_MIN_GAP_HR_PACE
-        : LONG_RECOVERY_MIN_GAP
+    const { durationSeconds, ramp } = steps[index]!
     return (
       isWork(index) &&
       !ramp &&
       Number(durationSeconds) <= LONG_RECOVERY_MAX_SEC &&
-      isEasyNextTo(index, level, minGap)
+      isEasyNextTo(index, level, longRecoveryMinGap(index))
     )
   }
+
+  // The easy part of a repeat, such as 6 minutes after each of three 12-minute efforts: far
+  // easier than the effort before it, about as long at most, and in a pattern that repeats
+  // (CW-1363)
+  const isEasyPartOfRepeat = (index: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    const seconds = Number(durationSeconds) || 0
+    const factor = factors[index]
+    if (!isWork(index) || ramp || typeof factor !== 'number' || seconds <= 0) return false
+    // An effort can have several steps, such as 8 minutes and then 4 harder ones
+    let effortSeconds = 0
+    for (let step = index - 1; hardLevels[step]! > 0; step--) {
+      effortSeconds += Number(steps[step]!.durationSeconds) || 0
+    }
+    const isVeryEasy = metric === 'power' && factor <= REPEAT_RECOVERY_LONGER_MAX_FACTOR + 1e-9
+    return (
+      seconds <= REPEAT_RECOVERY_MAX_SEC &&
+      seconds <= effortSeconds * (isVeryEasy ? REPEAT_RECOVERY_LONGER_MAX_RATIO : 1) &&
+      factor <= REPEAT_RECOVERY_MAX_FACTOR[metric ?? 'power'] + 1e-9 &&
+      isEasyNextTo(index, hardLevels[index - 1]!, longRecoveryMinGap(index))
+    )
+  }
+  const easyParts = steps.flatMap((_, index) => (isEasyPartOfRepeat(index) ? [index] : []))
+  const isRepeatRecovery = (index: number) =>
+    easyParts.includes(index) &&
+    ((hardLevels[index + 1]! > 0 && areSameEffort(steps, factors, index - 1, index + 1)) ||
+      easyParts.some((other) => other !== index && areSameEffort(steps, factors, index, other)))
+  const repeatRecoveries = steps.map((_, index) => isRepeatRecovery(index))
 
   const isBetween = steps.map((_, index) => {
     const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
     return (
-      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) || isLongRecovery(index, level)
+      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) ||
+      isLongRecovery(index, level) ||
+      repeatRecoveries[index]!
     )
   })
   isBetween.forEach((between, index) => {
@@ -2432,6 +2473,7 @@ function detectIntervalsFromPlannedSteps(
       // A pause is not part of the effort that the plan asked for. A recovery can have been spent
       // in one
       if (recorded !== times) {
+        delete interval.moving_duration
         const onRecord = recorded[end]! - recorded[start]!
         // The samples of a step as long as planned are one spacing less apart than its length
         // Up to the next sample, as the pause can come right after the step
@@ -2979,6 +3021,19 @@ function resolveZoneNumber(value: number, zones: Zone[]): number | undefined {
  * not reach out to the next block's timestamp: adjacent segments are disjoint,
  * so the second between them is claimed by exactly one of them.
  */
+/** How long the recording was paused between two samples. */
+function getPausedSeconds(times: number[], startIdx: number, endIdx: number): number {
+  const gaps: number[] = []
+  for (let i = startIdx + 1; i <= endIdx; i++) {
+    const gap = times[i]! - times[i - 1]!
+    if (gap > MIN_PAUSE_GAP_SEC) gaps.push(gap)
+  }
+  if (gaps.length === 0) return 0
+  const pauseGap = estimatePauseGapSeconds(times)
+  const cadence = sampleCadenceSeconds(times)
+  return gaps.reduce((sum, gap) => (gap > pauseGap ? sum + gap - cadence : sum), 0)
+}
+
 function createIntervalObj(
   times: number[],
   values: number[],
@@ -3040,6 +3095,7 @@ function createIntervalObj(
 
   const startTimeValue = times[startIdx] || 0
   const endTimeValue = times[endIdx] || 0
+  const pausedSeconds = getPausedSeconds(times, startIdx, endIdx)
 
   return {
     start_index: startIdx,
@@ -3047,6 +3103,9 @@ function createIntervalObj(
     start_time: startTimeValue,
     end_time: endTimeValue,
     duration: endTimeValue - startTimeValue,
+    ...(pausedSeconds > 0
+      ? { moving_duration: endTimeValue - startTimeValue - pausedSeconds }
+      : {}),
     ...(metricType === 'power' ? { avg_power: avg, max_power: max } : {}),
     ...(metricType === 'heartrate' && isMeasured ? { avg_heartrate: avg, max_heartrate: max } : {}),
     ...(metricType === 'pace' ? { avg_pace: avg } : {}),

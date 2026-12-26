@@ -528,6 +528,7 @@
   "trigger_monitor_header": "Tâches d'arrière-plan",
   "trigger_monitor_load_more": "Charger les exécutions précédentes",
   "trigger_monitor_running": "{count} en cours",
+  "trigger_monitor_stop_failed": "La tâche n’a pas pu être arrêtée. Elle a peut-être déjà commencé ou est terminée.",
   "trigger_monitor_stop_task": "Arrêter la tâche",
   "trigger_monitor_unknown_error": "Erreur inconnue",
   "next_up_header": "À venir",

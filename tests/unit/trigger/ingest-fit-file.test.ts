@@ -69,12 +69,16 @@ vi.mock('../../../server/utils/fit', async (importOriginal) => ({
   parseFitFile: vi.fn()
 }))
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
-  triggerWorkoutDeduplicationIfEnabled: vi.fn()
+  triggerWorkoutDeduplicationIfEnabled: vi.fn(),
+  deduplicateAfterSync: vi.fn()
 }))
 vi.mock('../../../server/utils/planned-workout-linking', () => ({
   linkWorkoutToMatchingPlannedWorkout: vi.fn()
 }))
-vi.mock('../../../server/utils/wahoo-identity', () => ({ restoreWahooIdentity: vi.fn() }))
+vi.mock('../../../server/utils/wahoo-identity', () => ({
+  restoreWahooIdentity: vi.fn(),
+  buildWahooSummaryUpdate: vi.fn(async (_userId, summary) => summary)
+}))
 vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
@@ -473,6 +477,18 @@ describe('unreadable FIT files', () => {
       expect.objectContaining({ message: result.message })
     )
     expect(db.workouts).toEqual([])
+  })
+
+  it('stores the summary of a Wahoo workout instead', async () => {
+    vi.mocked(parseFitFile).mockResolvedValue(fit([], []))
+    const rawJson = { id: 123, workout_type_id: 0, starts: at(0).toISOString(), minutes: 60 }
+
+    await expect(run({ source: 'wahoo', externalId: '123', rawJson })).resolves.toMatchObject({
+      success: true
+    })
+
+    expect(db.workouts).toMatchObject([{ source: 'wahoo', externalId: '123', durationSec: 3600 }])
+    expect(createUserNotification).not.toHaveBeenCalled()
   })
 
   it('treats a parser failure the same way', async () => {

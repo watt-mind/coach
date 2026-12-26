@@ -313,6 +313,7 @@
   "workout_title_fallback": "Plantilla de entrenamiento",
   "workout_toast_generation_started": "Generación iniciada",
   "workout_toast_generation_failed": "Error al generar",
+  "workout_toast_edits_kept": "Editaste el entrenamiento mientras tanto, así que no se usó el resultado de la IA.",
   "workout_toast_generate_failed_desc": "No se pudo generar la estructura del entrenamiento",
   "workout_toast_building": "La IA está creando la estructura.",
   "workout_toast_trigger_failed": "No se pudo iniciar la generación",

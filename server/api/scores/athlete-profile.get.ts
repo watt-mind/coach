@@ -2,6 +2,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
+import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
   openAPI: {
@@ -127,6 +128,8 @@ export default defineEventHandler(async (event) => {
       message: 'User not found'
     })
   }
+
+  if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(user.id)).value
 
   let personalBestsPending = false
   if (!user.personalBestsBackfilledAt) {

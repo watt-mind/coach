@@ -313,6 +313,7 @@
   "workout_title_fallback": "Modello di allenamento",
   "workout_toast_generation_started": "Generazione avviata",
   "workout_toast_generation_failed": "Generazione non riuscita",
+  "workout_toast_edits_kept": "Nel frattempo hai modificato l'allenamento, quindi il risultato dell'IA non è stato usato.",
   "workout_toast_generate_failed_desc": "Impossibile generare la struttura dell'allenamento",
   "workout_toast_building": "L'IA sta creando la struttura.",
   "workout_toast_trigger_failed": "Impossibile avviare la generazione",

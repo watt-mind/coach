@@ -2,10 +2,16 @@ import { it, expect, vi } from 'vitest'
 import { generateWeeklyReportTask } from '../../../trigger/generate-weekly-report'
 import { analyzeLast3WorkoutsTask } from '../../../trigger/analyze-last-3-workouts'
 
-const { workouts, wellness, generate } = vi.hoisted(() => ({
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
+const { workouts, wellness, generate, findReport } = vi.hoisted(() => ({
   workouts: vi.fn(),
   wellness: vi.fn(async () => []),
-  generate: vi.fn()
+  generate: vi.fn(),
+  findReport: vi.fn()
 }))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
@@ -15,7 +21,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
-    report: { update: vi.fn() },
+    report: { update: vi.fn(), findUnique: findReport },
     user: { findUnique: async () => ({}) },
     goal: { findMany: async () => [] }
   }
@@ -61,6 +67,24 @@ it('queries weekly wellness by date and workouts by instant', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+it('covers the week of the request when the run starts after midnight', async () => {
+  findReport.mockResolvedValueOnce({ dateRangeEnd: new Date('2026-03-15T23:59:00Z') })
+  workouts.mockClear().mockResolvedValueOnce([])
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(new Date('2026-03-16T12:00:00Z'))
+    await (generateWeeklyReportTask as any).run(payload)
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(workouts).toHaveBeenCalledWith(
+    'u',
+    expect.objectContaining({
+      startDate: new Date('2026-03-09T04:00:00Z'),
+      endDate: new Date('2026-03-16T03:59:59.999Z')
+    })
+  )
 })
 it('attributes the three-workout analysis to its report', async () => {
   workouts.mockResolvedValueOnce([{ type: 'Ride', durationSec: 3600, date: new Date() }])

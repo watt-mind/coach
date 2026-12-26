@@ -130,6 +130,7 @@
 
     values.forEach((value: number) => {
       if (value === null || value === undefined) return
+      if (zoneType.value === 'hr' && value <= 0) return // A sensor gap
 
       // Find which zone this value belongs to
       for (let i = 0; i < zones.length; i++) {

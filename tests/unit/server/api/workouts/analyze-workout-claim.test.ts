@@ -38,6 +38,7 @@ describe('POST /api/workouts/:id/analyze (CW-1122)', () => {
     mocks.getById.mockResolvedValue({ aiAnalysisStatus: 'COMPLETED', updatedAt: new Date() })
     await handler({} as H3Event)
     expect(mocks.dispatch.mock.calls[0]![2]).not.toHaveProperty('id')
+    expect(mocks.dispatch.mock.calls[0]![2].tags).toEqual(['user:athlete', 'workout:workout-1'])
   })
 
   it('does not queue a second job for a fresh request', async () => {

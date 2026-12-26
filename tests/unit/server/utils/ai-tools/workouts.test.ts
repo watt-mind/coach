@@ -3,6 +3,7 @@ import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
 import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { getQuotaStatus } from '../../../../../server/utils/quotas/engine'
@@ -373,6 +374,44 @@ describe('workoutTools', () => {
 
       expect(result.intervals).toEqual([])
       expect(result.intervalsSource).toBe('none')
+    })
+  })
+
+  describe('get_workout_details numbers', () => {
+    it('counts zones against the current boundaries and pace over the moving time', async () => {
+      const record = {
+        id: 'w1',
+        userId: 'user-123',
+        date: new Date('2026-12-01T10:00:00Z'),
+        type: 'Ride',
+        durationSec: 3000,
+        distanceMeters: 10000
+      }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(record as any)
+      vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+        ...record,
+        streams: {
+          time: [0, 1, 2],
+          watts: [180, 180, 180],
+          avgPacePerKm: 6,
+          powerZoneTimes: [0, 3, 0]
+        }
+      } as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+        powerZones: [
+          { name: 'Z1', min: 0, max: 100 },
+          { name: 'Z2', min: 101, max: 170 },
+          { name: 'Z3', min: 171, max: 250 }
+        ]
+      } as any)
+
+      const result: any = await tools.get_workout_details.execute!(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.streams.powerZoneTimes).toEqual([0, 0, 3])
+      expect(result.streams.avgPacePerKm).toBe(5)
     })
   })
 

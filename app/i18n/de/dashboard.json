@@ -528,6 +528,7 @@
   "trigger_monitor_header": "Hintergrundaufgaben",
   "trigger_monitor_load_more": "Vorherige Durchläufe laden",
   "trigger_monitor_running": "{count} aktiv",
+  "trigger_monitor_stop_failed": "Die Aufgabe konnte nicht gestoppt werden. Vielleicht läuft sie schon oder ist bereits fertig.",
   "trigger_monitor_stop_task": "Aufgabe stoppen",
   "trigger_monitor_unknown_error": "Unbekannter Fehler",
   "next_up_header": "Als Nächstes",

@@ -516,6 +516,7 @@
   "trigger_monitor_header": "Háttérfeladatok",
   "trigger_monitor_load_more": "Korábbi futások betöltése",
   "trigger_monitor_running": "{count} fut",
+  "trigger_monitor_stop_failed": "A feladatot nem sikerült leállítani. Lehet, hogy már elindult vagy befejeződött.",
   "trigger_monitor_stop_task": "Feladat leállítása",
   "trigger_monitor_unknown_error": "Ismeretlen hiba",
   "upcoming_workouts_empty": "Nincsenek beütemezett közelgő edzések.",

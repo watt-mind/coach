@@ -516,6 +516,7 @@
   "trigger_monitor_header": "后台任务",
   "trigger_monitor_load_more": "加载之前的运行",
   "trigger_monitor_running": "{count} 个运行中",
+  "trigger_monitor_stop_failed": "无法停止任务。它可能已经开始或已完成。",
   "trigger_monitor_stop_task": "停止任务",
   "trigger_monitor_unknown_error": "未知错误",
   "upcoming_workouts_empty": "近期没有安排任何训练。",

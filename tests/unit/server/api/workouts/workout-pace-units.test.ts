@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => undefined)
 vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context?.params?.[key])
@@ -45,7 +50,7 @@ describe('GET /api/workouts/[id] lap pace units', () => {
     ['Miles', '8:03/mi'],
     ['Kilometers', '5:00/km']
   ])('gives stored lap paces in the unit of a %s athlete', async (distanceUnits, pace) => {
-    requireAuth.mockResolvedValue({ id: 'user-1', distanceUnits })
+    requireAuth.mockResolvedValue({ id: 'user-1', distanceUnits, dashboardSettings: null })
 
     const mod = await import('../../../../../server/api/workouts/[id].get')
     const result = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
