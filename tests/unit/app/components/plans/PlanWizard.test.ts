@@ -42,7 +42,7 @@ describe('PlanWizard defaults for a new athlete', () => {
     expect(globalThis.$fetch).toHaveBeenCalledWith(
       '/api/plans/initialize',
       expect.objectContaining({
-        body: expect.objectContaining({ endDate: '2026-04-13T23:59:59.000Z' })
+        body: expect.objectContaining({ endDate: '2026-04-13T00:00:00.000Z' })
       })
     )
   })

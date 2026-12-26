@@ -1589,8 +1589,7 @@
     if (!isEventBased.value) {
       const d = new Date(startDate.value)
       d.setUTCDate(d.getUTCDate() + durationWeeks.value * 7)
-      // Adjust to end of that day
-      finalEndDate = d.toISOString().split('T')[0] + 'T23:59:59.000Z'
+      finalEndDate = d.toISOString()
     } else if (finalEndDate) {
       // Event days are stored as UTC days, so the browser's time zone must not shift them.
       finalEndDate = finalEndDate.split('T')[0] + 'T00:00:00.000Z'
