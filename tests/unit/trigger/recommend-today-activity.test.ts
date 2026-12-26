@@ -16,7 +16,10 @@ const {
   sendExpoPushToUser: vi.fn()
 }))
 
-vi.mock('../../../server/utils/notifications', () => ({ createUserNotification }))
+vi.mock('../../../server/utils/notifications', () => ({
+  createUserNotification,
+  notificationEventId: (user: string, key: string) => user + key
+}))
 vi.mock('../../../server/utils/expo-push', () => ({ sendExpoPushToUser }))
 
 vi.mock('../../../trigger/init', () => ({}))
@@ -335,6 +338,35 @@ describe('recommendTodayActivityTask', () => {
       expect(activityRecommendationCreate).toHaveBeenCalledOnce()
     }
 
+    it('uses the same event for overlapping completions', async () => {
+      const ids = new Set<string>()
+      const create = async (_user: string, _data: unknown, key: string) => {
+        if (key && ids.has(key)) throw Object.assign(new Error('duplicate'), { code: 'P2002' })
+        ids.add(key)
+        return { id: 'n' }
+      }
+      createUserNotification.mockImplementationOnce(create).mockImplementationOnce(create)
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(null)
+      generateStructuredAnalysis.mockResolvedValue({
+        recommendation: 'rest',
+        confidence: 0.9,
+        reasoning: 'Rest'
+      })
+      activityRecommendationCreate
+        .mockResolvedValueOnce({ id: 'a' })
+        .mockResolvedValueOnce({ id: 'b' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      const start = () =>
+        (recommendTodayActivityTask as any).run({
+          userId: 'user-1',
+          source: 'AUTOMATIC',
+          date: new Date('2026-03-10')
+        })
+      await Promise.all([start(), start()])
+      expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+    })
     it('does not tell the athlete again on the same day', async () => {
       await run({ earlier: true, notified: true })
       expect(createUserNotification).not.toHaveBeenCalled()

@@ -52,7 +52,7 @@ import {
   emailNewRecommendation,
   getDecisionLabel
 } from '../server/utils/daily-recommendation-email'
-import { createUserNotification } from '../server/utils/notifications'
+import { createUserNotification, notificationEventId } from '../server/utils/notifications'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import {
@@ -199,28 +199,20 @@ const unplannedRecommendationSchema = {
 
 const READY_TITLE = "Today's recommendation is ready"
 
-/** Whether the athlete was already told about advice for this day. `today` is a stored day. */
-async function wasNotifiedToday(
-  userId: string,
-  today: Date,
-  timezone: string,
-  recommendationId: string
-) {
-  // A run that ended after midnight notified on this day about the advice of the day before.
+function recommendationEvent(today: Date) {
+  return 'recommendation-ready:' + today.toISOString().slice(0, 10)
+}
+
+async function wasNotifiedToday(userId: string, today: Date, recommendationId: string) {
   const earlier = await prisma.activityRecommendation.findFirst({
     where: { userId, date: today, status: 'COMPLETED', id: { not: recommendationId } },
     select: { id: true }
   })
   if (!earlier) return false
-  const notification = await prisma.userNotification.findFirst({
-    where: {
-      userId,
-      title: READY_TITLE,
-      createdAt: { gte: getStartOfLocalDateUTC(timezone, formatDateUTC(today)) }
-    },
+  return !!(await prisma.userNotification.findFirst({
+    where: { userId, id: notificationEventId(userId, recommendationEvent(today)) },
     select: { id: true }
-  })
-  return !!notification
+  }))
 }
 
 export async function runRecommendTodayActivity(
@@ -1219,13 +1211,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       const pushTitle = READY_TITLE
       const pushBody = `Coach Watts suggests: ${decisionLabel}`
       try {
-        if (!(await wasNotifiedToday(userId, today, userTimezone, recommendation.id))) {
-          const notification = await createUserNotification(userId, {
-            title: pushTitle,
-            message: pushBody,
-            icon: 'i-lucide-zap',
-            link: '/today'
-          })
+        if (!(await wasNotifiedToday(userId, today, recommendation.id))) {
+          const notification = await createUserNotification(
+            userId,
+            {
+              title: pushTitle,
+              message: pushBody,
+              icon: 'i-lucide-zap',
+              link: '/today'
+            },
+            recommendationEvent(today)
+          )
           await sendExpoPushToUser(userId, {
             title: pushTitle,
             body: pushBody,
@@ -1236,10 +1232,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           })
         }
       } catch (pushError) {
-        logger.warn('Failed to notify mobile about recommendation', {
-          recommendationId: recommendation.id,
-          error: pushError
-        })
+        if ((pushError as { code?: string })?.code !== 'P2002')
+          logger.warn('Failed to notify mobile about recommendation', {
+            recommendationId: recommendation.id,
+            error: pushError
+          })
       }
     }
 

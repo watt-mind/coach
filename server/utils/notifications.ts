@@ -1,6 +1,11 @@
+import { v5 as uuidv5 } from 'uuid'
 import type { Prisma, UserNotification } from '@prisma/client'
 import { prisma } from './db'
 import { sendToUser } from './ws-state'
+
+export function notificationEventId(userId: string, event: string) {
+  return uuidv5(JSON.stringify([userId, event]), uuidv5.URL)
+}
 
 export interface NotificationData {
   title: string
@@ -13,10 +18,12 @@ export interface NotificationData {
 export async function insertUserNotification(
   userId: string,
   data: NotificationData,
-  client: Prisma.TransactionClient = prisma
+  client: Prisma.TransactionClient = prisma,
+  event?: string
 ) {
   return client.userNotification.create({
     data: {
+      ...(event ? { id: notificationEventId(userId, event) } : {}),
       userId,
       title: data.title,
       message: data.message,
@@ -46,12 +53,17 @@ export async function pushUserNotification(notification: UserNotification) {
 /**
  * Creates a notification in the database and sends it via WebSocket if the user is connected.
  */
-export async function createUserNotification(userId: string, data: NotificationData) {
+export async function createUserNotification(
+  userId: string,
+  data: NotificationData,
+  event?: string
+) {
   try {
-    const notification = await insertUserNotification(userId, data)
+    const notification = await insertUserNotification(userId, data, prisma, event)
     await pushUserNotification(notification)
     return notification
   } catch (error) {
+    if (event && (error as { code?: string })?.code === 'P2002') throw error
     console.error(`Failed to create notification for user ${userId}:`, error)
     throw error
   }
