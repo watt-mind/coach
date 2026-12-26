@@ -32,7 +32,12 @@ vi.mock('../../../server/utils/db', () => ({
     },
     workout: { findUnique: async () => ({ id: 'w-1' }), upsert: mocks.workoutUpsert },
     workoutExercise: { deleteMany: vi.fn() },
-    $transaction: vi.fn()
+    $transaction: vi.fn(async (run: any) =>
+      run({
+        workout: { upsert: mocks.workoutUpsert },
+        workoutExercise: { deleteMany: vi.fn() }
+      })
+    )
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
@@ -42,7 +47,8 @@ vi.mock('../../../server/utils/normalize-tss', () => ({
   normalizeTSS: async () => ({ tss: null })
 }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({
-  calculateWorkoutStress: vi.fn()
+  calculateWorkoutStress: vi.fn(),
+  scheduleLoadsAfterDateChange: vi.fn()
 }))
 vi.mock('../../../server/utils/whoop', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/whoop')>()),

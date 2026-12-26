@@ -33,9 +33,15 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
 
 /**
  * The comparison with the plan no longer fits the activity. An analysis that is still running cannot
- * save its result without the record. Call it after the activity is saved.
+ * save its result without the record. Call it after the activity is saved, or with the transaction
+ * that saves it, so that a failure between the two cannot leave the comparison.
  */
-export async function discardPlanAdherence(workoutId: string) {
+export async function discardPlanAdherence(workoutId: string, tx?: Prisma.TransactionClient) {
+  // In a transaction a failure has to abort it
+  if (tx) {
+    await tx.planAdherence.deleteMany({ where: { workoutId } })
+    return
+  }
   try {
     await prisma.planAdherence.deleteMany({ where: { workoutId } })
   } catch (error) {
@@ -127,8 +133,8 @@ export async function discardAdherenceIfReplanned(
 }
 
 /** The recorded exercises and sets in their order, to see whether an import changed them. */
-export async function readRecordedSets(workoutId: string) {
-  const exercises = await prisma.workoutExercise.findMany({
+export async function readRecordedSets(workoutId: string, tx?: Prisma.TransactionClient) {
+  const exercises = await (tx ?? prisma).workoutExercise.findMany({
     where: { workoutId },
     orderBy: { order: 'asc' },
     select: {
@@ -163,11 +169,12 @@ export async function readRecordedSets(workoutId: string) {
 /** Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read. */
 export async function discardAdherenceIfSetsChanged(
   before: Awaited<ReturnType<typeof readRecordedSets>> | null,
-  workout: Pick<Workout, 'id' | 'plannedWorkoutId'>
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId'>,
+  tx?: Prisma.TransactionClient
 ) {
   if (!before || !workout.plannedWorkoutId) return
-  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id))) return
-  await discardPlanAdherence(workout.id)
+  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx))) return
+  await discardPlanAdherence(workout.id, tx)
 }
 
 /**
@@ -176,8 +183,9 @@ export async function discardAdherenceIfSetsChanged(
  */
 export async function discardAdherenceIfRemeasured(
   before: MeasuredWorkout | null | undefined,
-  after: MeasuredWorkout & Pick<Workout, 'id' | 'plannedWorkoutId'>
+  after: MeasuredWorkout & Pick<Workout, 'id' | 'plannedWorkoutId'>,
+  tx?: Prisma.TransactionClient
 ) {
   if (!before || !after.plannedWorkoutId || !isMeasuredDifferently(before, after)) return
-  await discardPlanAdherence(after.id)
+  await discardPlanAdherence(after.id, tx)
 }

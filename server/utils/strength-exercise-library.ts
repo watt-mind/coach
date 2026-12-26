@@ -957,8 +957,13 @@ export function formatStrengthWorkoutText(structuredWorkout: any): string {
   let followsHeading = false
   for (const block of blocks) {
     const exercises = (block?.steps || []).map(formatExerciseText)
-    // A block without exercises, such as a timed warm-up, is only its heading.
-    const standaloneSec = exercises.length ? 0 : normalizePositiveInt(block?.durationSec) || 0
+    // A timed warm-up, say, can have no exercises, or exercises without amounts. Then only the
+    // heading says how long it takes.
+    const lacksAmounts = (block?.steps || []).some((step: any) =>
+      readExerciseSets(step).some((set) => !set.amount)
+    )
+    const standaloneSec =
+      !exercises.length || lacksAmounts ? normalizePositiveInt(block?.durationSec) || 0 : 0
     const hasHeading = Boolean(
       GROUP_TITLES[block?.type] || toOneLine(block?.notes) || standaloneSec
     )

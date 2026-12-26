@@ -1293,7 +1293,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
     id: 'workout-1',
     structuredWorkout: structure as any
   }
-  const save = async (workout: object, before: object = {}) => {
+  const save = async (workout: object, before: object = {}, sendsNullLoads?: boolean) => {
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       id: 'plan-1',
       userId: 'coach-1',
@@ -1306,6 +1306,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
       params: { id: 'plan-1' },
       body: {
         name: 'Renamed',
+        sendsNullLoads,
         blocks: [
           {
             ...baseBlockPayload,
@@ -1494,6 +1495,15 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
 
     expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 0 })).toMatchObject({ tss: 0 })
     expect(markMoved).not.toHaveBeenCalled()
+  })
+
+  it('stores a zero entered over the load of a session with steps', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 40 } } as any)
+
+    expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 40 }, true)).toMatchObject({
+      tss: 0,
+      structuredWorkout: expect.objectContaining({ isLoadHandSet: true })
+    })
   })
 
   it('takes a plan without a description (CW-1460)', async () => {

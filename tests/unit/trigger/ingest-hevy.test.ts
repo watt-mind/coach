@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   workoutExerciseCreate: vi.fn(),
   workoutExerciseDeleteMany: vi.fn(),
   exerciseUpdate: vi.fn(),
+  discardSets: vi.fn(),
+  scheduleLoads: vi.fn(),
   writeSyncStatus: vi.fn(async () => true)
 }))
 
@@ -44,7 +46,10 @@ vi.mock('../../../server/utils/db', () => ({
       deleteMany: mocks.workoutExerciseDeleteMany,
       create: mocks.workoutExerciseCreate
     },
-    $transaction: vi.fn(async (ops: any[]) => Promise.all(ops))
+    $transaction: vi.fn(async (run: any) => {
+      const { prisma } = await import('../../../server/utils/db')
+      return run(prisma)
+    })
   }
 }))
 vi.mock('../../../server/utils/integration-sync-status', () => ({
@@ -53,8 +58,11 @@ vi.mock('../../../server/utils/integration-sync-status', () => ({
 }))
 vi.mock('../../../server/utils/outdated-adherence', () => ({
   discardAdherenceIfRemeasured: vi.fn(),
-  discardAdherenceIfSetsChanged: vi.fn(),
+  discardAdherenceIfSetsChanged: mocks.discardSets,
   readRecordedSets: vi.fn()
+}))
+vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  scheduleLoadsAfterDateChange: mocks.scheduleLoads
 }))
 vi.mock('../../../server/utils/hevy', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/hevy')>()),
@@ -172,6 +180,24 @@ describe('ingest-hevy', () => {
     await (ingestHevyTask as any).run({ userId: 'user-1' })
     const [set] = mocks.workoutExerciseCreate.mock.calls[0]![0].data.sets.create
     expect(set).toMatchObject({ weight: 0, reps: 0 })
+  })
+
+  it('discards the comparison and saves the sets in one transaction', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const before = new Date('2026-07-01T10:00:00.000Z')
+    mocks.workoutFindUnique.mockResolvedValue({ id: 'w', date: before, plannedWorkoutId: 'p' })
+    const tx = {
+      workout: { upsert: vi.fn(async () => ({ id: 'w', date: new Date('2026-07-10') })) },
+      workoutExercise: { deleteMany: vi.fn(), create: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementationOnce((run: any) => run(tx))
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({ page_count: 1, workouts: [makeWorkout(1)] })
+
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+
+    expect(tx.workoutExercise.create).toHaveBeenCalled()
+    expect(mocks.discardSets.mock.calls[0]![2]).toBe(tx)
+    expect(mocks.scheduleLoads).toHaveBeenCalledWith('user-1', before, new Date('2026-07-10'))
   })
 
   it('looks up the template again for an exercise that was stored without it', async () => {

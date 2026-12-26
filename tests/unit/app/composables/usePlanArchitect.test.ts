@@ -570,6 +570,30 @@ describe('usePlanArchitect saving new items', () => {
     ])
   })
 
+  it('sends a session with steps and no load of its own as null, and an entered zero as 0', async () => {
+    const steps = { steps: [{ durationSeconds: 600 }] }
+    architect.addWorkoutFromTemplate('week-1', 0, { title: 'Unset', structuredWorkout: steps })
+    architect.addWorkoutFromTemplate('week-1', 1, {
+      title: 'Legacy',
+      tss: 0,
+      structuredWorkout: steps
+    })
+    architect.addWorkoutFromTemplate('week-1', 2, {
+      title: 'Entered',
+      tss: 0,
+      structuredWorkout: { ...steps, isLoadHandSet: true }
+    })
+    await save()
+
+    const [body] = server.architectBodies
+    expect(body.sendsNullLoads).toBe(true)
+    expect(body.blocks[0].weeks[0].workouts.map((workout: any) => workout.tss)).toEqual([
+      null,
+      null,
+      0
+    ])
+  })
+
   it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
     const plan = architect.draftPlan.value
     plan.isTemplate = false
