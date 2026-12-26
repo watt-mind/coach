@@ -22,6 +22,7 @@ import { adaptStructuredWorkout } from '../../../../shared/structured-workout-co
 
 // The editor sends the whole template back, and these columns can be empty.
 const workoutTemplateUpdateSchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
   title: z.string().min(1).optional(),
   description: z.string().nullish(),
   type: z.string().optional(),
@@ -171,31 +172,43 @@ export default defineEventHandler(async (event) => {
     data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)
   }
 
-  const template = await (prisma as any).workoutTemplate.update({
-    where: { id: existing.id },
-    data: {
-      title: data.title,
-      description: data.description,
-      type: data.type,
-      sport: data.sport,
-      folderId: data.folderId,
-      category: data.category,
-      structuredWorkout: data.structuredWorkout,
-      tags: data.tags,
-      durationSec: data.durationSec,
-      tss: data.tss,
-      workIntensity: data.workIntensity
-    },
-    include: {
-      folder: {
-        select: {
-          id: true,
-          name: true,
-          parentId: true
+  const template = await (prisma as any).workoutTemplate
+    .update({
+      where: {
+        id: existing.id,
+        ...(data.expectedUpdatedAt ? { updatedAt: new Date(data.expectedUpdatedAt) } : {})
+      },
+      data: {
+        title: data.title,
+        description: data.description,
+        type: data.type,
+        sport: data.sport,
+        folderId: data.folderId,
+        category: data.category,
+        structuredWorkout: data.structuredWorkout,
+        tags: data.tags,
+        durationSec: data.durationSec,
+        tss: data.tss,
+        workIntensity: data.workIntensity
+      },
+      include: {
+        folder: {
+          select: {
+            id: true,
+            name: true,
+            parentId: true
+          }
         }
       }
-    }
-  })
+    })
+    .catch((error: unknown) => {
+      if (data.expectedUpdatedAt && (error as { code?: string })?.code === 'P2025')
+        throw createError({
+          statusCode: 409,
+          message: 'This workout was changed after you opened it. Reload it before you save.'
+        })
+      throw error
+    })
 
   return annotateLibraryOwner(context, template)
 })

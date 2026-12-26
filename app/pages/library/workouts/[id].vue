@@ -412,6 +412,7 @@
         },
         body: {
           structuredWorkout,
+          expectedUpdatedAt: template.value?.updatedAt,
           ...(isStrength && Number(payload?.durationSec) > 0
             ? { durationSec: Number(payload.durationSec) }
             : {}),
