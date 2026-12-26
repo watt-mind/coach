@@ -4,7 +4,15 @@ import { prisma } from '../../../../../server/utils/db'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 const queryState = vi.hoisted(() => ({
-  query: { months: '12' } as Record<string, string>
+  query: { months: '12' } as Record<string, string>,
+  profiles: [] as any[]
+}))
+
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => queryState.profiles[0]),
+    getDefault: vi.fn(async () => queryState.profiles.find((profile) => profile.isDefault) ?? null)
+  }
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -33,6 +41,7 @@ describe('FTP stream storage compatibility', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     queryState.query = { months: '12' }
+    queryState.profiles = []
     vi.stubGlobal('defineRouteMeta', vi.fn())
   })
 
@@ -93,7 +102,15 @@ describe('FTP stream storage compatibility', () => {
     date.setMonth(date.getMonth() - 2)
     const workouts = [
       { id: 'ride', type: 'Ride', date, durationSec: 7200, ftp: 250, averageWatts: 180 },
-      { id: 'run', type: 'Run', date, durationSec: 7200, ftp: 390, averageWatts: 350 }
+      {
+        id: 'run',
+        type: 'Run',
+        source: 'intervals',
+        date,
+        durationSec: 7200,
+        ftp: 390,
+        averageWatts: 350
+      }
     ]
     vi.mocked(workoutRepository.getForUser).mockResolvedValue(workouts as any)
     vi.mocked(prisma.$queryRaw).mockResolvedValue([])
@@ -255,5 +272,28 @@ describe('FTP stream storage compatibility', () => {
       'user',
       expect.objectContaining({ where: { type: 'Ride' } })
     )
+  })
+
+  it('charts a run against the running threshold, not the cycling FTP (CW-1423)', async () => {
+    queryState.query = { months: '12', sport: 'Run' }
+    queryState.profiles = [{ ftp: 300, types: ['Run'], source: 'intervals' }]
+    const date = new Date()
+    date.setMonth(date.getMonth() - 2)
+    // The cycling FTP, stored by an earlier calculation
+    const run = { id: 'run', type: 'Run', date, durationSec: 3600, ftp: 280, averageWatts: 250 }
+
+    const result = await estimate([run])
+
+    expect(result.data.map((point: any) => point.ftp)).toEqual([300])
+    expect(result.summary.currentFTP).toBe(300)
+    expect(result.freshness.state).toBe('unknown')
+  })
+
+  it('falls back to the average where the power stream is shorter (CW-1423)', async () => {
+    const ride = { id: 'ride', date: new Date(), durationSec: 3600, averageWatts: 220 }
+
+    const result = await estimate([ride], [{ workoutId: 'ride', watts: Array(600).fill(230) }])
+
+    expect(result.estimatedData[0].estimatedFtp).toBe(220)
   })
 })

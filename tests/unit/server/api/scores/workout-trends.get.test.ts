@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const getForUser = vi.hoisted(() => vi.fn())
+const query = vi.hoisted(() => ({ days: '3' }))
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -8,7 +9,7 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.mock('h3', async (importOriginal) => ({
   ...(await importOriginal<typeof import('h3')>()),
   defineEventHandler: (fn: any) => fn,
-  getQuery: () => ({ days: '3' })
+  getQuery: () => query
 }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { email: 'athlete@example.com' } }))
@@ -65,5 +66,23 @@ describe('GET /api/scores/workout-trends', () => {
       'user-1',
       expect.objectContaining({ startDate: new Date('2026-06-08T07:00:00.000Z') })
     )
+  })
+
+  it('reaches back to the first workout for all time (CW-1423)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))
+    query.days = 'all'
+    getForUser.mockReset()
+    const old = { id: 'w1', date: new Date('2014-06-10T18:00:00Z'), overallScore: 4 }
+    getForUser.mockResolvedValue([old])
+    const handler = (await import('../../../../../server/api/scores/workout-trends.get'))
+      .default as any
+
+    const result = await handler({})
+    vi.useRealTimers()
+    query.days = '3'
+
+    expect(getForUser.mock.calls[1]![1].startDate).toEqual(new Date('2014-06-10T07:00:00.000Z'))
+    expect(result.summary.total).toBe(1)
   })
 })

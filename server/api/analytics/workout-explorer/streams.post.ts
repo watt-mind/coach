@@ -10,6 +10,7 @@ import {
 import { lttb } from '../../../utils/analytics/lttb'
 import { calculateVirtualStream, type VirtualField } from '../../../utils/analytics/virtual-streams'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
@@ -199,6 +200,8 @@ export default defineEventHandler(async (event) => {
         title: true,
         date: true,
         type: true,
+        source: true,
+        ftp: true,
         user: { select: { name: true, timezone: true } }
       }
     }
@@ -234,7 +237,12 @@ export default defineEventHandler(async (event) => {
     grade: toNumberArray(workout.streams.grade)
   }
 
-  const ftp = sportSettings?.ftp || null
+  // Power of another sport is not measured against the cycling FTP
+  const ftp = !needsSportSettings
+    ? null
+    : usesGeneralFtp(workoutRecord.type)
+      ? sportSettings?.ftp || null
+      : await findWorkoutFtp(workoutRecord.userId, workoutRecord)
   const lthr = sportSettings?.lthr || null
   const wPrime = sportSettings?.wPrime || 20000
 

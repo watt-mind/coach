@@ -24,7 +24,7 @@ vi.mock('../../../../../../server/utils/repositories/workoutStreamRepository', (
   }))
 }))
 vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 
 describe('POST /api/analytics/workout-explorer/streams settings owner', () => {

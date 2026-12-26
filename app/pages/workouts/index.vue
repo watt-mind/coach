@@ -701,7 +701,7 @@
       ),
       useFetch('/api/scores/workout-trends', {
         query: computed(() => ({
-          days: selectedPeriod.value,
+          days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
           tags: selectedWorkoutTags.value.join(',') || undefined
         }))
       })

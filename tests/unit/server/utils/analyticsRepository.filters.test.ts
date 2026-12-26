@@ -58,7 +58,9 @@ describe('analytics query filters', () => {
     ])
 
     expect(where()).toContain(
-      '"isDuplicate" = false AND ("tss")::double precision > ?::double precision' +
+      '"isDuplicate" = false AND (COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END,' +
+        ' CASE WHEN "hrLoad" > 0 THEN "hrLoad" END, CASE WHEN "trimp" > 0 THEN "trimp" END))' +
+        '::double precision > ?::double precision' +
         ' AND ("averageHr")::double precision < ?::double precision' +
         ' AND ("durationSec")::double precision = ?::double precision' +
         ' AND ("calories")::double precision IN (?::double precision,?::double precision)' +
@@ -111,5 +113,13 @@ describe('analytics query filters', () => {
         filters: [{ field: 'tss', operator: 'gt', value: 1 }]
       } as unknown as AnalyticsQueryOptions)
     ).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('compares the load that is displayed, keeping an explicit zero (CW-1423)', () => {
+    const tss = (workout: any) => analyticsRepository.readWorkoutMetricValue(workout, 'tss')
+
+    expect(tss({ tss: null, trainingLoad: 80 })).toBe(80)
+    expect(tss({ tss: 0, trainingLoad: 80 })).toBe(0)
+    expect(tss({ tss: null })).toBeNull()
   })
 })
