@@ -1065,6 +1065,29 @@ describe('generateWeeklyPlan task', () => {
         ])
       })
 
+      it('replaces the sessions of another run that are published already', async () => {
+        const rows: any[] = []
+        onCalendar(rows)
+        vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue({
+          id: 'other-plan',
+          planJson: { generatedWorkouts: { published: '2026-03-16', moved: '2026-03-17' } }
+        } as any)
+        vi.mocked(prisma.weeklyTrainingPlan.update).mockResolvedValue({ id: 'other-plan' } as any)
+        await run(() => {
+          rows.push(
+            session('published', '2026-03-16', { externalId: '9001' }),
+            session('moved', '2026-03-18', { externalId: '9002' })
+          )
+        }).catch(() => {}) // `run` reads a created plan; this one is updated.
+
+        const { where } = vi.mocked(prisma.plannedWorkout.deleteMany).mock.calls[0]![0] as any
+        expect(where.id.notIn).toContain('moved')
+        expect(where.id.notIn).not.toContain('published')
+        const { data } = vi.mocked(prisma.weeklyTrainingPlan.update).mock.calls[0]![0] as any
+        const created = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0]!.data as any[]
+        expect(data.planJson.generatedWorkouts).toEqual({ [created[0].id]: '2026-03-16' })
+      })
+
       it('saves a kept workout under the day it was moved to', async () => {
         const kept = session('kept', '2026-03-17')
         onCalendar([kept])

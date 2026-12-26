@@ -6,6 +6,7 @@ import {
   getStressScore,
   WORKOUT_LOAD_SELECT
 } from '../shared/training-load'
+import { randomUUID } from 'node:crypto'
 import './init'
 import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -1288,6 +1289,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     const fields = sessionFields(d)
 
     return {
+      id: randomUUID(),
       userId,
       date: workoutDate,
       startTime: pickStartTime(
@@ -1452,11 +1454,23 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const current = weekWorkouts.filter((w) => formatDateUTC(w.date) >= firstPlannedDay)
       const settledDays = daysOf(current.filter(isSettled))
       const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
-      // This run only replaces what it has seen, and what another run made for the same day.
+      // Read again: the plan may have been deleted, or created by another run, in the meantime.
+      const existingPlan = await tx.weeklyTrainingPlan.findFirst({
+        where: planOfThisWeek,
+        orderBy: { weekStartDate: 'desc' },
+        select: { id: true, planJson: true }
+      })
+      // This run only replaces what it has seen, and what another run made for the same day. The
+      // external ID names that day until the session is published and gets the one of its event.
+      const { generatedWorkouts } = (existingPlan?.planJson ?? {}) as {
+        generatedWorkouts?: Record<string, string>
+      }
+      const isGeneratedFor = (w: ExistingWorkout, day: string) =>
+        generatedWorkouts?.[w.id] === day || w.externalId?.startsWith(`ai_gen_${userId}_${day}_`)
       const isAddedMeanwhile = (w: ExistingWorkout) =>
         w.managedBy !== 'USER' &&
         !existingPlannedWorkouts.some(({ id }) => id === w.id) &&
-        !w.externalId?.startsWith(`ai_gen_${userId}_${formatDateUTC(w.date)}_`)
+        !isGeneratedFor(w, formatDateUTC(w.date))
       scope.id.notIn.push(
         ...current.filter((w) => isOnSettledDay(w) || isAddedMeanwhile(w)).map((w) => w.id)
       )
@@ -1482,12 +1496,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       // What is added from here on stays as well.
       const replaceable = { ...scope, AND: [{ id: { in: current.map((w) => w.id) } }] }
 
-      // Read again: the plan may have been deleted, or created by another run, in the meantime.
-      const existingPlan = await tx.weeklyTrainingPlan.findFirst({
-        where: planOfThisWeek,
-        orderBy: { weekStartDate: 'desc' },
-        select: { id: true }
-      })
+      planData.planJson = {
+        ...(planData.planJson as any),
+        generatedWorkouts: Object.fromEntries(newWorkouts.map((w) => [w.id, formatDateUTC(w.date)]))
+      }
       const savedPlan = existingPlan
         ? await tx.weeklyTrainingPlan.update({
             where: { id: existingPlan.id },
