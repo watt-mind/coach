@@ -366,7 +366,8 @@ export async function upsertProviderSubscription(
     const isRefundHeld =
       input.provider === 'STRIPE' &&
       existing?.rawStatus === STRIPE_REFUNDED_STATUS &&
-      !paymentSettled
+      !paymentSettled &&
+      input.status !== 'EXPIRED'
     const payload: ProviderSubscriptionInput = {
       ...input,
       externalId,
