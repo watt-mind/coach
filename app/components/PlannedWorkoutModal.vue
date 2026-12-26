@@ -600,6 +600,9 @@
               step="0.1"
               placeholder="10.5"
             />
+            <p v-if="isManualDistanceInvalid" class="text-xs text-error">
+              {{ t('modal_error_negative') }}
+            </p>
           </div>
 
           <div class="space-y-2">
@@ -612,6 +615,9 @@
               type="number"
               placeholder="85"
             />
+            <p v-if="isManualTssInvalid" class="text-xs text-error">
+              {{ t('modal_error_negative') }}
+            </p>
           </div>
 
           <div class="space-y-2">
@@ -626,6 +632,9 @@
               max="10"
               placeholder="7"
             />
+            <p v-if="isManualRpeInvalid" class="text-xs text-error">
+              {{ t('modal_error_rpe') }}
+            </p>
           </div>
 
           <div class="space-y-2">
@@ -1087,11 +1096,23 @@
     Math.round(Number(String(manualWorkout.value.durationMinutes).replace(',', '.')) * 60)
   )
 
+  // Empty fields count as 0 here.
+  const isManualDistanceInvalid = computed(() => !(Number(manualWorkout.value.distanceKm) >= 0))
+  const isManualTssInvalid = computed(() => !(Number(manualWorkout.value.tss) >= 0))
+  const isManualRpeInvalid = computed(() => {
+    if (String(manualWorkout.value.rpe ?? '') === '') return false
+    const rpe = Number(manualWorkout.value.rpe)
+    return !Number.isInteger(rpe) || rpe < 1 || rpe > 10
+  })
+
   const isManualWorkoutValid = computed(() => {
     return (
       manualWorkout.value.title.trim() !== '' &&
       Number.isFinite(manualDurationSec.value) &&
-      manualDurationSec.value > 0
+      manualDurationSec.value > 0 &&
+      !isManualDistanceInvalid.value &&
+      !isManualTssInvalid.value &&
+      !isManualRpeInvalid.value
     )
   })
 

@@ -232,12 +232,24 @@ export const workoutRepository = {
   },
 
   /**
-   * Create a new workout
+   * Create a new workout. `completePlanned` also marks its planned workout as done, so that
+   * neither is saved without the other.
    */
-  async create(data: Prisma.WorkoutUncheckedCreateInput) {
-    const created = await prisma.workout.create({
-      data
-    })
+  async create(
+    data: Prisma.WorkoutUncheckedCreateInput,
+    { completePlanned = false }: { completePlanned?: boolean } = {}
+  ) {
+    const plannedWorkoutId = completePlanned ? data.plannedWorkoutId : null
+    const created = plannedWorkoutId
+      ? await prisma.$transaction(async (tx) => {
+          const workout = await tx.workout.create({ data })
+          await tx.plannedWorkout.update({
+            where: { id: plannedWorkoutId, userId: data.userId },
+            data: { completed: true, completionStatus: 'COMPLETED' }
+          })
+          return workout
+        })
+      : await prisma.workout.create({ data })
 
     try {
       await queueWorkoutInsightEmail({

@@ -544,6 +544,7 @@
   "editor_error_title_required": "Укажите название",
   "editor_error_type_required": "Укажите тип активности",
   "editor_error_date_required": "Укажите дату",
+  "editor_error_negative": "Введите 0 или больше",
   "editor_estimate": "Оценить",
   "editor_estimate_basis": "По длительности ({type}).",
   "editor_intervals_tags": "Теги Intervals",

@@ -361,19 +361,20 @@
     return meters ? Number(convertDistance(meters, units.value).toFixed(2)) : null
   }
 
-  const schema = computed(() =>
-    z.object({
+  const schema = computed(() => {
+    const amount = z.number().nonnegative(t.value('editor_error_negative'))
+    return z.object({
       title: z.string().min(1, t.value('editor_error_title_required')),
       type: z.string().min(1, t.value('editor_error_type_required')),
       date: z.string().min(1, t.value('editor_error_date_required')),
       startTime: z.string().optional(),
       description: z.string().optional().nullable(),
-      distanceKm: z.number().nullable().optional(),
-      trainingLoad: z.number().nullable().optional(),
-      calories: z.number().int().nullable().optional(),
+      distanceKm: amount.nullable().optional(),
+      trainingLoad: amount.nullable().optional(),
+      calories: amount.int().nullable().optional(),
       elevationGain: z.number().int().nullable().optional()
     })
-  )
+  })
 
   type Schema = z.output<typeof schema.value>
 
@@ -474,10 +475,11 @@
       elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
   })
 
+  // Also on each opening: the dialog stays mounted, and cancelled entries must not come back.
   watch(
-    () => props.workout,
-    (newWorkout) => {
-      if (newWorkout) {
+    [() => props.workout, isOpen],
+    ([newWorkout, open], [oldWorkout]) => {
+      if (newWorkout && (open || newWorkout !== oldWorkout)) {
         state.title = newWorkout.title || ''
         state.type = newWorkout.type || 'Ride'
         state.description = newWorkout.description || ''

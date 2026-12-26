@@ -519,6 +519,8 @@
   "modal_delete_desc": "Bevestig of je deze geplande training definitief uit je schema wilt verwijderen.",
   "modal_delete_failed": "Kon geplande training niet verwijderen",
   "modal_error": "Fout",
+  "modal_error_negative": "Voer 0 of meer in",
+  "modal_error_rpe": "Voer een geheel getal van 1 tot 10 in",
   "modal_intensity_tss": "Intensiteit (TSS)",
   "modal_link_activity": "Koppelen aan activiteit",
   "modal_loading_workouts": "Trainingen laden...",

@@ -544,6 +544,7 @@
   "editor_error_title_required": "标题为必填项",
   "editor_error_type_required": "活动类型为必填项",
   "editor_error_date_required": "日期为必填项",
+  "editor_error_negative": "请输入 0 或更大的数值",
   "editor_estimate": "估算",
   "editor_estimate_basis": "根据 {type} 的时长估算。",
   "editor_intervals_tags": "Intervals 标签",

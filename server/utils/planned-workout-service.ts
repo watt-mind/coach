@@ -63,7 +63,7 @@ export function normalizePlannedWorkoutDate(value: string | Date) {
 /** One day, the same limit as for adjusting a workout and in the chat tools. */
 const MAX_PLANNED_DURATION_SEC = 1440 * 60
 
-/** Checks the duration in the body of a request that creates or updates a planned workout. */
+/** Checks the duration, and the load, in the body of a request that creates or updates a planned workout. */
 export function assertPlannedDuration(body: any) {
   const isValid = (value: unknown, max: number) =>
     value == null || (typeof value === 'number' && value >= 0 && value <= max)
@@ -74,6 +74,12 @@ export function assertPlannedDuration(body: any) {
     throw createError({
       statusCode: 400,
       message: 'The duration of a planned workout must be between 0 and 24 hours.'
+    })
+  }
+  if (body?.tss != null && !(Number(body.tss) >= 0)) {
+    throw createError({
+      statusCode: 400,
+      message: 'The load of a planned workout must not be negative.'
     })
   }
 }
