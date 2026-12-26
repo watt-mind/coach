@@ -391,7 +391,13 @@ describe('planned workout linking', () => {
     await linkWorkoutToPairedPlannedWorkout('user-1', 'workout-1', 'planned-1')
 
     expect(tx.workout.updateMany).toHaveBeenCalledWith({
-      where: { id: 'workout-1', userId: 'user-1', autoLinkDisabledAt: null, isDuplicate: false },
+      where: {
+        id: 'workout-1',
+        userId: 'user-1',
+        autoLinkDisabledAt: null,
+        isDuplicate: false,
+        NOT: { manuallyEditedFields: { has: 'plannedWorkoutId' } }
+      },
       data: { plannedWorkoutId: 'planned-1' }
     })
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledTimes(count)
@@ -462,10 +468,24 @@ describe('planned workout linking', () => {
 
     await linkWorkoutToPlannedWorkout(
       tx as any,
-      { id: 'workout-1', userId: 'user-1', duplicateOf: null, plannedWorkoutId: null },
+      {
+        id: 'workout-1',
+        userId: 'user-1',
+        duplicateOf: null,
+        plannedWorkoutId: null,
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      },
       'planned-1'
     )
 
+    expect(tx.workout.update).toHaveBeenCalledWith({
+      where: { id: 'workout-1' },
+      data: {
+        plannedWorkoutId: 'planned-1',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      }
+    })
     expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: 'planned-1' },
       data: { completed: true, completionStatus: 'COMPLETED' }

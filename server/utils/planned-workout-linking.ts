@@ -340,6 +340,7 @@ export async function linkWorkoutToPairedPlannedWorkout(
         userId,
         autoLinkDisabledAt: null,
         isDuplicate: false,
+        NOT: { manuallyEditedFields: { has: 'plannedWorkoutId' } },
         ...(current?.isDuplicate ? { plannedWorkoutId: null } : {})
       },
       data: { plannedWorkoutId }
@@ -364,12 +365,21 @@ export async function linkWorkoutToPairedPlannedWorkout(
  */
 export async function linkWorkoutToPlannedWorkout(
   tx: Prisma.TransactionClient,
-  workout: Pick<Workout, 'id' | 'userId' | 'duplicateOf' | 'plannedWorkoutId'>,
+  workout: Pick<
+    Workout,
+    'id' | 'userId' | 'duplicateOf' | 'plannedWorkoutId' | 'manuallyEditedFields'
+  >,
   plannedWorkoutId: string
 ) {
   const updatedWorkout = await tx.workout.update({
     where: { id: workout.id },
-    data: { plannedWorkoutId, autoLinkDisabledAt: null }
+    data: {
+      plannedWorkoutId,
+      autoLinkDisabledAt: null,
+      manuallyEditedFields: [
+        ...new Set([...(workout.manuallyEditedFields ?? []), 'plannedWorkoutId'])
+      ]
+    }
   })
   await allowAutoLinkForCopies(tx, workout.userId, workout)
   await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
