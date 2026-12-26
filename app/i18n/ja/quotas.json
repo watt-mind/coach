@@ -85,5 +85,7 @@
   "bullet_nutrition_analysis_1": "補給タイミングのフィードバック",
   "bullet_nutrition_analysis_2": "目標遵守の推移",
   "bullet_wellness_analysis_1": "回復傾向の説明",
-  "bullet_wellness_analysis_2": "ウェルネス値の異常をお知らせ"
+  "bullet_wellness_analysis_2": "ウェルネス値の異常をお知らせ",
+  "paywall_unavailable_title": "利用上限を確認できませんでした",
+  "paywall_unavailable_desc": "しばらくしてからもう一度お試しください。"
 }

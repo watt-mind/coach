@@ -44,6 +44,12 @@ export default defineEventHandler(async (event) => {
   const { priceId, chargeNowConfirmed, prorationDate, currentPriceId } =
     changePlanSchema.parse(body)
   const config = useRuntimeConfig()
+  if (config?.public?.subscriptionsEnabled === false) {
+    throw createError({
+      statusCode: 503,
+      message: 'Subscriptions are temporarily unavailable'
+    })
+  }
   const targetPrice = assertPublishedStripePrice(priceId, config.public)
 
   // Get user with Stripe subscription ID

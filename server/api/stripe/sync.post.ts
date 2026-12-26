@@ -32,6 +32,12 @@ export default defineEventHandler(async (event) => {
   if (!session?.user?.id) {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
+  if (session.user.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Billing is not available while acting as an athlete'
+    })
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
