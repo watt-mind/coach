@@ -22,6 +22,8 @@ export const REST_OAUTH_SCOPES = [
   'goal:write',
   'performance:read',
   'recommendation:read',
+  'issue:read',
+  'issue:write',
   'offline_access'
 ] as const
 
