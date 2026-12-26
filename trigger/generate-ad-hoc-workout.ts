@@ -169,7 +169,7 @@ export async function runGenerateAdHocWorkout(
   const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
   // Build Context
-  const ftp = user?.ftp || sportSettings?.ftp
+  const ftp = sportSettings?.ftp || user?.ftp
   const ftpContext = ftp
     ? `FTP ${ftp}W`
     : 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'

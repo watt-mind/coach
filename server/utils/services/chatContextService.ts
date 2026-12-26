@@ -293,6 +293,7 @@ export async function buildAthleteContext(
       select: {
         id: true,
         date: true,
+        startTime: true,
         title: true,
         description: true,
         type: true,
@@ -725,7 +726,7 @@ export async function buildAthleteContext(
               : '○'
       athleteContext += `- ${syncIcon} **${formatDateUTC(workout.date)}**: ${workout.title || workout.type || 'Workout'}\n`
       if (workout.description) athleteContext += `  - ${workout.description}\n`
-      const details: string[] = []
+      const details: string[] = [`Start: ${workout.startTime || 'no time set'}`]
       if (workout.type) details.push(`Type: ${workout.type}`)
       if (workout.durationSec) details.push(`Duration: ${Math.round(workout.durationSec / 60)} min`)
       if (workout.tss) details.push(`TSS: ${Math.round(workout.tss)}`)

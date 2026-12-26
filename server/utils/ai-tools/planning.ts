@@ -113,10 +113,34 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
   return workout ? buildStructureChangedResult(workout) : { error: 'Planned workout not found' }
 }
 
-/** Refuses a move that was prepared for another day than the one the workout is on now. */
-function getMovedMeanwhileError(workout: { date: Date }, observedDate: Date) {
-  if (workout.date.getTime() === observedDate.getTime()) return null
-  return `This workout is on ${formatDateUTC(workout.date)} now, not on ${formatDateUTC(observedDate)}. Nothing was changed. Tell the user, and ask before you move it from there.`
+/** A time as HH:mm, or null when the text names none. */
+const readClock = (time: string | null | undefined) => {
+  const [, hours, minutes] = time?.trim().match(/^(\d{1,2}):(\d{2})/) || []
+  return hours && minutes ? `${hours.padStart(2, '0')}:${minutes}` : null
+}
+
+/** Refuses a move that was prepared for another date or start time than the workout has now. */
+function getMovedMeanwhileResult(
+  workout: { date: Date; startTime: string | null },
+  args: { current_date?: string; current_time_of_day?: string }
+) {
+  const refuse = (now: string, seen: string) => ({
+    success: false,
+    error: `This workout is ${now} now, not ${seen}. Nothing was changed. Tell the user, and ask before you move it from there.`
+  })
+  if (args.current_date) {
+    const observed = parsePlanningDateInput('current_date', args.current_date, args)
+    if ('error' in observed) return observed.error
+    if (workout.date.getTime() !== observed.date.getTime()) {
+      return refuse(`on ${formatDateUTC(workout.date)}`, `on ${formatDateUTC(observed.date)}`)
+    }
+  }
+  if (args.current_time_of_day !== undefined) {
+    const [now, seen] = [readClock(workout.startTime), readClock(args.current_time_of_day)]
+    const describeTime = (time: string | null) => (time ? `at ${time}` : 'without a start time')
+    if (now !== seen) return refuse(describeTime(now), describeTime(seen))
+  }
+  return null
 }
 
 /**
@@ -471,7 +495,7 @@ async function prepareStructure(
   const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
   const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
   const refs = {
-    ftp: Number(workout.user?.ftp || sportSettings?.ftp || 0),
+    ftp: Number(sportSettings?.ftp || workout.user?.ftp || 0),
     lthr: Number(sportSettings?.lthr || workout.user?.lthr || 0),
     maxHr: Number(sportSettings?.maxHr || workout.user?.maxHr || 0),
     thresholdPace: Number(sportSettings?.thresholdPace || 0),
@@ -746,6 +770,23 @@ const requiredInChat = <T extends z.ZodTypeAny>(
   mcpContext: McpToolRuntimeContext | undefined,
   schema: T
 ) => (mcpContext ? schema.optional() : schema) as z.ZodOptional<T>
+
+/** Lets the chat model reschedule only with the schedule it read, for the same clients as above. */
+const requiresSeenSchedule = <T extends z.ZodTypeAny>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  schema: T
+) =>
+  (mcpContext
+    ? schema
+    : schema.refine(
+        (input) =>
+          (!input.date && input.time_of_day === undefined) ||
+          (input.current_date && input.current_time_of_day !== undefined),
+        {
+          message:
+            'A new date or time_of_day needs current_date and current_time_of_day: the date and start time the workout has now, as you read them'
+        }
+      )) as unknown as T
 
 export const planningTools = (
   userId: string,
@@ -1590,29 +1631,40 @@ export const planningTools = (
   update_planned_workout: tool({
     description:
       'Update an existing planned workout (rename, reschedule, etc). If updating the date from a relative phrase, first call `resolve_temporal_reference` and use its `resolved_date`.',
-    inputSchema: z.object({
-      workout_id: z.string(),
-      date: z.string().optional(),
-      current_date: z
-        .string()
-        .optional()
-        .describe('Always pass it with a new date: the date (YYYY-MM-DD) the workout is on now'),
-      time_of_day: z.string().optional().describe('Time in HH:mm format'),
-      title: z.string().optional(),
-      description: z.string().optional(),
-      type: z.string().optional(),
-      duration_minutes: z.number().int().positive().max(1440).optional(),
-      tss: z.number().min(0).optional(),
-      generate_structure: z
-        .boolean()
-        .optional()
-        .describe(
-          'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
-        ),
-      targeting_override: targetingOverrideSchema.describe(
-        'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
-      )
-    }),
+    inputSchema: requiresSeenSchedule(
+      mcpContext,
+      z.object({
+        workout_id: z.string(),
+        date: z.string().optional(),
+        current_date: z
+          .string()
+          .optional()
+          .describe(
+            'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
+          ),
+        current_time_of_day: z
+          .string()
+          .optional()
+          .describe(
+            'Always pass it with a new date or time_of_day: the start time (HH:mm) the workout has now, as you read it, or "" when it has none'
+          ),
+        time_of_day: z.string().optional().describe('Time in HH:mm format'),
+        title: z.string().optional(),
+        description: z.string().optional(),
+        type: z.string().optional(),
+        duration_minutes: z.number().int().positive().max(1440).optional(),
+        tss: z.number().min(0).optional(),
+        generate_structure: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
+          ),
+        targeting_override: targetingOverrideSchema.describe(
+          'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
+        )
+      })
+    ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
       const canGenerateStructure =
@@ -1644,16 +1696,15 @@ export const planningTools = (
         const parsedDate = parsePlanningDateInput('date', args.date, args)
         if ('error' in parsedDate) return parsedDate.error
         changes.date = parsedDate.date
-        if (args.current_date) {
-          const observed = parsePlanningDateInput('current_date', args.current_date, args)
-          if ('error' in observed) return observed.error
-          const movedError = getMovedMeanwhileError(existing, observed.date)
-          if (movedError) return { success: false, error: movedError }
-        }
+      }
+      const changesSchedule = Boolean(args.date) || args.time_of_day !== undefined
+      if (changesSchedule) {
+        const refused = getMovedMeanwhileResult(existing, args)
+        if (refused) return refused
       }
 
       const options = { publishLocal: false, restartGeneration: !shouldRegenerateStructure }
-      const saved = args.date
+      const saved = changesSchedule
         ? await moveUnlessMovedMeanwhile(userId, existing, changes, options)
         : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
       if ('refused' in saved) return saved.refused
@@ -1714,10 +1765,9 @@ export const planningTools = (
         .string()
         .optional()
         .describe('Optional title text used to disambiguate lookup'),
-      current_time_of_day: z
-        .string()
-        .optional()
-        .describe('Optional current time HH:mm used to disambiguate lookup'),
+      current_time_of_day: requiredInChat(mcpContext, z.string()).describe(
+        'The start time (HH:mm) the workout has now, as you read it, or "" when it has none. Stops the move when the time was changed in the meantime, and narrows the lookup when workout_id is unknown.'
+      ),
       new_date: z.string().describe('Target date YYYY-MM-DD'),
       new_time_of_day: z.string().optional().describe('Target time HH:mm (optional)')
     }),
@@ -1754,7 +1804,10 @@ export const planningTools = (
           ) {
             return false
           }
-          if (args.current_time_of_day && candidate.startTime !== args.current_time_of_day) {
+          if (
+            args.current_time_of_day &&
+            readClock(candidate.startTime) !== readClock(args.current_time_of_day)
+          ) {
             return false
           }
           return true
@@ -1787,12 +1840,8 @@ export const planningTools = (
         select: { id: true, date: true, startTime: true, title: true }
       })
       if (!existing) return { success: false, error: 'Planned workout not found' }
-      if (args.current_date) {
-        const observed = parsePlanningDateInput('current_date', args.current_date, args)
-        if ('error' in observed) return observed.error
-        const movedError = getMovedMeanwhileError(existing, observed.date)
-        if (movedError) return { success: false, error: movedError }
-      }
+      const refused = getMovedMeanwhileResult(existing, args)
+      if (refused) return refused
 
       const saved = await moveUnlessMovedMeanwhile(
         userId,
