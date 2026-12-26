@@ -38,6 +38,9 @@ describe('useRecoveryReading', () => {
     const reading = await read(baseline(2))
     expect(reading.isFromToday.value).toBe(false)
     expect(reading.latest.value.date).toBe(day(2))
+    // It is shown, but says nothing about today
+    expect(reading.usual.value).not.toBeNull()
+    expect(reading.status.value).toBeNull()
   })
 
   it('gives no status on too few readings, and none without data', async () => {

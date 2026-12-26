@@ -38,3 +38,29 @@ it('classifies the latest reading against the same window as the recovery tile',
   const reading = useRecoveryReading(() => ({ wellness: history, baselineDays: 30, deviations: 1 }))
   expect((chart.vm as any).hrvRanges.at(-1)).toEqual(reading.usual.value)
 })
+
+it('keeps the days without readings, and what was logged in them (CW-1455)', async () => {
+  const at = (day: number, values: object) => ({
+    date: new Date(Date.UTC(2026, 0, day)).toISOString(),
+    ...values
+  })
+  const data = [
+    at(1, { hrv: 60, restingHr: 50 }),
+    at(2, { hrv: 61, restingHr: 50 }),
+    at(7, { hrv: 40 }),
+    at(12, { hrv: 62, restingHr: 51 })
+  ]
+  const chart = await mountSuspended(Chart, {
+    shallow: true,
+    props: { wellnessData: data, loading: false } as any
+  })
+  const { chartDateKeys, hrvData, rhrData } = chart.vm as any
+  expect(chartDateKeys).toHaveLength(12)
+  const hrv = hrvData.datasets[1]
+  expect(hrv.data).toEqual([60, 61, ...Array(4).fill(null), 40, ...Array(4).fill(null), 62])
+  expect(rhrData.datasets[0].data[6]).toBeNull()
+  // A reading that no line reaches has its own point; a long break is not drawn over
+  expect(hrv.pointBackgroundColor[6]).not.toBe('transparent')
+  expect(hrv.segment.borderColor({ p0DataIndex: 1, p1DataIndex: 6 })).toBe('transparent')
+  expect(hrv.segment.borderColor({ p0DataIndex: 0, p1DataIndex: 1 })).toBeUndefined()
+})

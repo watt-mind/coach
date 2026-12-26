@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getWeekSummary } from '../../../../app/composables/useWeekSummary'
+import { getWeekSummary, isWeekAhead } from '../../../../app/composables/useWeekSummary'
 
 describe('getWeekSummary', () => {
   it('counts the same load as the fitness chart for workouts without TSS', () => {
@@ -161,5 +161,18 @@ describe('getWeekSummary', () => {
     const activities = [planned('planned'), planned('missed'), planned('skipped')] as any
 
     expect(getWeekSummary([{ activities }]).plannedTss).toBe(100)
+  })
+})
+
+describe('isWeekAhead (CW-1455)', () => {
+  const activities = [
+    { source: 'planned', type: 'Run', plannedDuration: 3600, plannedTss: 60 }
+  ] as any[]
+
+  it('does not take a missed past week for one still to come', () => {
+    const summary = getWeekSummary([{ activities }])
+    expect(summary).toMatchObject({ hasCompleted: false, duration: 0, tss: 0, targetTss: 60 })
+    expect(isWeekAhead(summary, false)).toBe(true)
+    expect(isWeekAhead(summary, true)).toBe(false)
   })
 })

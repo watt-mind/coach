@@ -1381,6 +1381,7 @@
   "result_longer": "比计划长",
   "result_easier": "比计划轻松",
   "result_harder": "比计划更累",
+  "result_other_sport": "与计划不同的运动",
   "result_planned": "计划 {value}",
   "result_target": "目标 {value}",
   "result_intervals": "{count, plural, other {# 组间歇}}",
