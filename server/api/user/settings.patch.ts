@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const userId = session.user.id
   const body = await readBody(event)
   const validateResult = updateSettingsSchema.safeParse(body)
 
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
   // Fetch current user to merge JSON settings
   const currentUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
+    where: { id: userId },
     select: { dashboardSettings: true }
   })
 
@@ -50,7 +51,7 @@ export default defineEventHandler(async (event) => {
 
   const save = () =>
     prisma.user.update({
-      where: { id: session.user.id },
+      where: { id: userId },
       data: updateData,
       select: {
         dashboardSettings: true
@@ -59,7 +60,7 @@ export default defineEventHandler(async (event) => {
   // The preferred weight source is stored here, so this can change the weight in use.
   const updatedUser =
     validBody.dashboardSettings && 'bodyMetrics' in validBody.dashboardSettings
-      ? await athleteMetricsService.withFuelingFollowingWeight(session.user.id, save)
+      ? await athleteMetricsService.withFuelingFollowingWeight(userId, save)
       : await save()
 
   return {
