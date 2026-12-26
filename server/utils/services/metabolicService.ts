@@ -1,10 +1,6 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
-import {
-  dailyBaseWindowKey,
-  isMealOfFormerSlotKey,
-  mealMatchesWindowSession
-} from '../../../shared/window-keys'
+import { dailyBaseWindowKey, mealBelongsToWindow } from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -50,6 +46,8 @@ import {
   unrecordedSessions
 } from '../nutrition-domain/workout-selection'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
+import { eatingDateKey } from '../nutrition/eating-day'
+import { creditedWindow } from '../nutrition/logged-window'
 import { CARB_LOADING_DAYS, carbsToLoadAhead, loadCarbs } from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
 import type { DayCarryOver } from '../nutrition-domain/types'
@@ -345,20 +343,7 @@ export const metabolicService = {
   },
 
   matchPlanMealToWindow(planMeal: any, window: any, timezone: string, dayWindows: any[] = []) {
-    if (!planMeal || !window) return false
-    if (!mealMatchesWindowSession(planMeal, window, dayWindows)) return false
-
-    const windowKey = this.getWindowKey(window, timezone)
-    if (planMeal.windowType === windowKey) return true
-    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
-
-    // Backwards compatibility: rows written before stable keys used the bare window type, which
-    // could only ever address the first window of that type on the day.
-    if (planMeal.windowType === window.type && windowKey === `${window.type}#1`) return true
-
-    if (window.type === 'DAILY_BASE' && planMeal.windowType === 'DAILY_BASE') return true
-
-    return false
+    return mealBelongsToWindow(planMeal, window, dayWindows, this.getWindowKey(window, timezone))
   },
 
   /**
@@ -1010,16 +995,6 @@ export const metabolicService = {
       return Math.max(0, Math.min(1, absorbed / carbs))
     }
 
-    // Windows can overlap or touch, but each logged item is credited to only one of them.
-    const CREDIT_PRIORITY = ['INTRA_WORKOUT', 'PRE_WORKOUT', 'POST_WORKOUT', 'TRANSITION']
-    const creditRank = (type: string) => {
-      const rank = CREDIT_PRIORITY.indexOf(type)
-      return rank === -1 ? CREDIT_PRIORITY.length : rank
-    }
-    const windowsByCreditOrder = [...windows].sort(
-      (a, b) => creditRank(a.type) - creditRank(b.type) || a.start.getTime() - b.start.getTime()
-    )
-
     const loggedItems = meals.flatMap((meal) => {
       const mealItems =
         dayNutrition && Array.isArray((dayNutrition as any)[meal])
@@ -1029,8 +1004,7 @@ export const metabolicService = {
         const timeVal = item.logged_at || item.date
         // Yazio stores the athlete's local time without an offset
         const at = parseDateTimeInTimezone(timeVal, timezone, date)
-        const creditedWindow = at && windowsByCreditOrder.find((w) => at >= w.start && at < w.end)
-        return { ...item, at, creditedWindow }
+        return { ...item, at, creditedWindow: at && creditedWindow(windows, at) }
       })
     })
 
@@ -2271,11 +2245,12 @@ export const metabolicService = {
     return remediationService.getActiveFuelingOverride(userId, now)
   },
 
-  /** New windows replace the stored ones, so the saved meals are marked on them again. */
+  /** New windows replace the stored ones, so the weekly plan follows and its meals are marked. */
   async keepSavedMeals(userId: string, dateKey: string, plan: { windows: any[] }) {
     try {
       const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateKey)
       if (mealPlan) {
+        await nutritionPlanService.followDayPlan(userId, mealPlan, dateKey, plan)
         plan.windows = nutritionPlanService.markSavedMeals(plan.windows, mealPlan.meals || [])
       }
     } catch (err) {
@@ -2767,7 +2742,13 @@ export const metabolicService = {
 
     // Pass 2: Flatten, then apply hydration debt
     const allWindowsSorted = days
-      .flatMap((d) => d.windows.map((w: any) => ({ ...w, dateKey: d.dateKey })))
+      .flatMap((d) =>
+        d.windows.map((w: any) => ({
+          ...w,
+          dateKey: d.dateKey,
+          eatingDateKey: eatingDateKey(w.type, w.startTime, d.dateKey, timezone)
+        }))
+      )
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
 
     if (hydrationDebt > 0) {

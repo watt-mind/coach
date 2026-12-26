@@ -4,6 +4,7 @@ import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { CARB_LOADING_DAYS } from '../nutrition-domain/carb-loading'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { metabolicService } from '../services/metabolicService'
+import { nutritionPlanService } from '../services/nutritionPlanService'
 import { isNutritionTrackingEnabled } from './feature'
 
 /** How many days from today on have their plans rebuilt when the athlete's settings change. */
@@ -71,6 +72,13 @@ export async function refreshStoredFuelingPlans(
         console.error(`[${action}] Failed to refresh the fueling plan:`, err)
       }
     }
+
+    // The weekly meal plan also covers days without stored targets
+    const storedDays = new Set(rows.map((row) => formatDateUTC(row.date)))
+    await nutritionPlanService.refreshPlannedDays(
+      userId,
+      sorted.filter((day) => !storedDays.has(day))
+    )
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }

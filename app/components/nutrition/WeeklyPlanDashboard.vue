@@ -469,13 +469,13 @@
                     <div class="mt-1 flex flex-wrap gap-1">
                       <UBadge
                         v-for="ingredient in win.meal.ingredients"
-                        :key="`${ingredient.item}-${ingredient.quantity}-${ingredient.unit}`"
+                        :key="`${ingredient.item || ingredient.name}-${ingredient.quantity}-${ingredient.unit}`"
                         size="xs"
                         color="neutral"
                         variant="subtle"
                       >
                         {{ mealIngredientQuantity(win.meal, ingredient) }}{{ ingredient.unit }}
-                        {{ ingredient.item }}
+                        {{ ingredient.item || ingredient.name }}
                       </UBadge>
                     </div>
                   </div>
@@ -584,11 +584,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { addDays, format, parseISO } from 'date-fns'
-  import {
-    isMealOfFormerSlotKey,
-    mealMatchesWindowSession,
-    resolveWindowKey
-  } from '#shared/window-keys'
+  import { mealOfWindow, resolveWindowKey } from '#shared/window-keys'
   import { mealIngredientQuantity } from '#shared/meal-share'
 
   const { serverError } = useServerMessage()
@@ -627,6 +623,8 @@
     meal?: any | null
     planMealId?: string | null
     planMealStatus?: string | null
+    /** The day the window is planned with, when it is eaten on the day before or after. */
+    planDate?: string
     status: WindowStatus
   }
 
@@ -667,23 +665,6 @@
   const activeDayDate = ref('')
   const selectedWindowKey = ref('')
   const expandedMealKeys = ref<string[]>([])
-
-  // Key derivation is shared with the server (shared/window-keys); a drifted local copy here
-  // once produced different keys for punctuated slot names and unlinked locked meals.
-  function matchesMealToWindow(meal: any, window: any, dayWindows: any[]) {
-    if (!meal || !window || !mealMatchesWindowSession(meal, window, dayWindows)) return false
-
-    const key = resolveWindowKey(window)
-    if (meal.windowType === key) return true
-    if (isMealOfFormerSlotKey(meal, window, dayWindows)) return true
-
-    // Meals locked before windows had stable keys stored the bare type; those belong to the first
-    // window of that type on the day, not to every one of them.
-    if (meal.windowType === window.type && key === `${window.type}#1`) return true
-    if (window.type === 'DAILY_BASE' && meal.windowType === 'DAILY_BASE') return true
-
-    return false
-  }
 
   function toDateKey(value: unknown) {
     if (!value) return ''
@@ -820,7 +801,13 @@
       const dateKey = format(current, 'yyyy-MM-dd')
       const daySummary = plan.value?.summaryJson?.days?.find((d: any) => d.date === dateKey)
       const dayMeals =
-        plan.value?.meals?.filter((meal: any) => toDateKey(meal.date) === dateKey) || []
+        plan.value?.meals?.filter(
+          (meal: any) => (meal.eatingDate || toDateKey(meal.date)) === dateKey
+        ) || []
+      const planDateOf = (meal: any) => {
+        const planDate = toDateKey(meal.date)
+        return planDate === dateKey ? undefined : planDate
+      }
 
       const fallbackWindows: FuelWindow[] = dayMeals.map((meal: any) => {
         const mealJson = meal.mealJson || {}
@@ -843,16 +830,21 @@
           meal: mealJson || null,
           planMealId: meal.id,
           planMealStatus: meal.status || null,
+          planDate: planDateOf(meal),
           status: toWindowStatus(meal)
         }
       })
 
       const summaryWindowsRaw = daySummary?.fuelingPlan?.windows
+      // Keys are unique within the day a window is planned with, not within the day it is eaten on.
+      const planDayOf = (planDate?: string) => ({
+        meals: dayMeals.filter((meal: any) => planDateOf(meal) === planDate),
+        windows: summaryWindowsRaw.filter((window: any) => window.planDate === planDate)
+      })
       const summaryWindows: FuelWindow[] = Array.isArray(summaryWindowsRaw)
         ? summaryWindowsRaw.map((window: any) => {
-            const matchingMeal = dayMeals.find((meal: any) =>
-              matchesMealToWindow(meal, window, summaryWindowsRaw)
-            )
+            const { meals, windows } = planDayOf(window.planDate)
+            const matchingMeal: any = mealOfWindow(meals, window, windows)
             const mealJson = matchingMeal?.mealJson || {}
             const totals = mealJson.totals || {}
             return {
@@ -868,6 +860,7 @@
               meal: mealJson || null,
               planMealId: matchingMeal?.id || null,
               planMealStatus: matchingMeal?.status || null,
+              planDate: window.planDate,
               status: toWindowStatus(matchingMeal)
             }
           })
@@ -880,10 +873,7 @@
       const unmatchedLockedMeals =
         summaryWindows.length > 0
           ? dayMeals.filter(
-              (meal: any) =>
-                !summaryWindowsRaw.some((window: any) =>
-                  matchesMealToWindow(meal, window, summaryWindowsRaw)
-                )
+              (meal: any) => !summaryWindows.some((window) => window.planMealId === meal.id)
             )
           : []
 
@@ -907,6 +897,7 @@
           meal: mealJson || null,
           planMealId: meal.id,
           planMealStatus: meal.status || null,
+          planDate: planDateOf(meal),
           status: toWindowStatus(meal)
         }
       })
@@ -939,8 +930,7 @@
       )
 
       const isUnplanned = (window: FuelWindow) =>
-        (window.status === 'target' || window.status === 'skipped') &&
-        Number(window.targetCarbs || 0) > 0
+        window.status === 'target' && Number(window.targetCarbs || 0) > 0
 
       // "Critical" stays limited to workout windows - those are the ones with a timing constraint.
       const criticalMissingCount = windows.filter(
@@ -1165,8 +1155,9 @@
 
   function emitSuggestWindow(date: string, window: FuelWindow) {
     emit('suggest-window', {
-      date,
-      dateKey: date,
+      date: window.planDate || date,
+      dateKey: window.planDate || date,
+      planMealId: window.planMealId || null,
       targetCarbs: window.targetCarbs,
       targetProtein: window.targetProtein,
       targetKcal: window.targetKcal,
@@ -1186,12 +1177,14 @@
     try {
       await $fetch<any, string & {}>(`/api/nutrition/plan/meals/${window.planMealId}`, {
         method: 'PATCH',
-        body: { action }
+        body: { action, mealTitle: window.mealTitle || undefined }
       })
       await fetchPlan()
       drawerOpen.value = false
     } catch (error: any) {
       console.error('Failed to update planned meal status:', error)
+      // Another tab changed the meal: show what is there now.
+      if ((error?.statusCode ?? error?.status) === 409) void fetchPlan()
       toast.add({
         title: t.value('meal_update_failed'),
         description: serverError(error) || t.value('please_try_again'),

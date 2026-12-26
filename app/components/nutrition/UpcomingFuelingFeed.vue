@@ -328,7 +328,8 @@
     >()
 
     for (const window of props.windows) {
-      const dateKey = window.dateKey || formatDate(window.startTime, 'yyyy-MM-dd')
+      const dateKey =
+        window.eatingDateKey || window.dateKey || formatDate(window.startTime, 'yyyy-MM-dd')
       const existing = groups.get(dateKey)
 
       if (!existing) {
@@ -395,7 +396,12 @@
   function buildWindowAssignments(day: any, selectedWindow: any) {
     const selectedKey = startTimeKey(selectedWindow.startTime)
     const overlappingWindows = day.windows.filter(
-      (window: any) => startTimeKey(window.startTime) === selectedKey
+      (window: any) =>
+        window === selectedWindow ||
+        // A meal chosen for another window at this time stays.
+        (startTimeKey(window.startTime) === selectedKey &&
+          !window.isLocked &&
+          window.dateKey === selectedWindow.dateKey)
     )
     const windowsToAssign = overlappingWindows.length > 1 ? overlappingWindows : [selectedWindow]
     return windowsToAssign.map((window: any) => ({
@@ -433,7 +439,7 @@
 
     emit('suggest', {
       ...window,
-      dateKey: day.dateKey,
+      dateKey: window.dateKey || day.dateKey,
       targetCarbs: mergedTargets.carbs || Number(window.targetCarbs || 0),
       targetProtein: mergedTargets.protein || Number(window.targetProtein || 0),
       targetKcal: mergedTargets.kcal || Number(window.targetKcal || 0),

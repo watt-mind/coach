@@ -1199,7 +1199,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       "Lock a specific meal option into the user's nutrition plan for a metabolic window.",
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
-      window_type: z.string().describe('The window type (e.g. PRE_WORKOUT)'),
+      window_type: z
+        .string()
+        .describe(
+          'The window type (e.g. PRE_WORKOUT). For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
+        ),
       meal: z.any().describe('The meal object to lock (from get_meal_recommendations)')
     }),
     execute: async ({ date, window_type, meal }) => {

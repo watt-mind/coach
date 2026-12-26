@@ -198,6 +198,8 @@
     windowType?: string
     windowKey?: string
     slotName?: string
+    /** The saved meal to replace. It keeps its window, also one that the day no longer has. */
+    planMealId?: string | null
     windowAssignments?: Array<{
       windowType: string
       slotName?: string
@@ -813,20 +815,23 @@
         selectedTitle: selectedOption.value?.title,
         selectedTotals: selectedOption.value?.totals
       })
-      // Phase 3 will implement actual plan locking
-      // For now, we can log it or just emit success
-      // Let's assume we want to "Lock" this into the nutrition plan for the day
-      const response = await $fetch<any, string & {}>('/api/nutrition/plan/meal', {
-        method: 'POST',
-        body: {
-          date: props.date,
-          windowType: props.windowType,
-          windowKey: props.windowKey,
-          slotName: props.slotName,
-          windowAssignments: props.windowAssignments,
-          meal: selectedOption.value
-        }
-      })
+      const response =
+        props.planMealId && !isMergedAssignment.value
+          ? await $fetch<any, string & {}>(`/api/nutrition/plan/meals/${props.planMealId}`, {
+              method: 'PATCH',
+              body: { action: 'replace', meal: selectedOption.value }
+            })
+          : await $fetch<any, string & {}>('/api/nutrition/plan/meal', {
+              method: 'POST',
+              body: {
+                date: props.date,
+                windowType: props.windowType,
+                windowKey: props.windowKey,
+                slotName: props.slotName,
+                windowAssignments: props.windowAssignments,
+                meal: selectedOption.value
+              }
+            })
       console.log('[MealRecommendationModal] confirmSelection:success', response)
 
       isOpen.value = false

@@ -17,7 +17,7 @@ vi.stubGlobal('getQuery', () => query)
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/coaching', () => ({ getEffectiveUserId: vi.fn() }))
 vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
-  nutritionPlanService: { getGroceryList: vi.fn() }
+  nutritionPlanService: { getGroceryList: vi.fn(), getGroceryListForHours: vi.fn() }
 }))
 
 async function get(params: Record<string, string>) {
@@ -78,5 +78,19 @@ describe('GET /api/nutrition/grocery', () => {
 
     const [, , end] = vi.mocked(nutritionPlanService.getGroceryList).mock.calls[0] as any
     expect(end.toISOString()).toBe('2026-07-21T23:59:59.999Z')
+  })
+
+  it('passes on a number of hours, counted from now', async () => {
+    const start = new Date('2026-07-20T21:00:00.000Z')
+    const end = new Date('2026-07-21T21:00:00.000Z')
+    vi.mocked(nutritionPlanService.getGroceryListForHours).mockResolvedValue({
+      start,
+      end,
+      items: []
+    } as any)
+
+    expect(await get({ hours: '24' })).toMatchObject({ end: end.toISOString(), items: [] })
+    expect(nutritionPlanService.getGroceryListForHours).toHaveBeenCalledWith('user-1', 24)
+    await expect(get({ hours: '0' })).rejects.toMatchObject({ statusCode: 400 })
   })
 })

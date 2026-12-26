@@ -19,6 +19,10 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { calculateFuelingPlanForDate: vi.fn() }
 }))
+const { refreshPlannedDays } = vi.hoisted(() => ({ refreshPlannedDays: vi.fn() }))
+vi.mock('../../../../../server/utils/services/nutritionPlanService', () => ({
+  nutritionPlanService: { refreshPlannedDays }
+}))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn(async () => true)
 }))
@@ -59,6 +63,10 @@ describe('refreshStoredFuelingPlans', () => {
     expect(
       vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls.map((call) => call[1])
     ).toEqual([day('2026-07-21'), day('2026-07-23'), day('2026-07-24')])
+    // Days without a row can still be in the weekly plan
+    const [, plannedDays] = refreshPlannedDays.mock.calls[0]!
+    expect(plannedDays).toContain('2026-07-25')
+    expect(plannedDays).not.toContain('2026-07-22')
   })
 })
 

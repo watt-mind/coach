@@ -323,3 +323,27 @@ describe('MealRecommendationModal stale and failed requests', () => {
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
   })
 })
+
+describe('MealRecommendationModal saving', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['replaces the saved meal', 'meal-1', '/api/nutrition/plan/meals/meal-1', 'PATCH'],
+    ['adds a meal to an empty window', null, '/api/nutrition/plan/meal', 'POST']
+  ])('%s', async (_label, planMealId, url, method) => {
+    const fetch = vi.fn(async (..._args: any[]) => ({}))
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal({ planMealId })
+    const vm = wrapper.vm as any
+    vm.selectedOption = { title: 'Bagel' }
+    await vm.confirmSelection()
+
+    expect(fetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({
+        method,
+        body: expect.objectContaining({ meal: { title: 'Bagel' } })
+      })
+    )
+  })
+})

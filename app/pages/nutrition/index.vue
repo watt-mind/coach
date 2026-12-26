@@ -350,6 +350,7 @@
           :window-type="recommendationContext.windowType"
           :window-key="recommendationContext.windowKey"
           :slot-name="recommendationContext.slotName"
+          :plan-meal-id="recommendationContext.planMealId"
           :window-assignments="recommendationContext.windowAssignments"
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
@@ -547,6 +548,7 @@
     windowType: '',
     windowKey: '',
     slotName: '',
+    planMealId: null as string | null,
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
     dayPlannedCarbs: 0,
@@ -780,6 +782,7 @@
           context.basedOnWindowType ||
           context.type,
         slotName: context.slotName || context.label || '',
+        planMealId: context.planMealId || null,
         windowAssignments: Array.isArray(context.windowAssignments)
           ? context.windowAssignments
           : [],
@@ -818,6 +821,7 @@
       windowType: window.type,
       windowKey: window.windowKey || window.type,
       slotName: window.slotName || window.label || '',
+      planMealId: window.planMealId || null,
       windowAssignments: Array.isArray(window.windowAssignments) ? window.windowAssignments : [],
       dayTargetCarbs: window.dayTargetCarbs || 0,
       dayPlannedCarbs: window.dayPlannedCarbs || 0,
