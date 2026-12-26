@@ -254,6 +254,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
   const isStrengthPlan = isStrengthStructure(plan.structuredWorkout)
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {
     ftp,
+    thresholdPace: sportSettings?.thresholdPace,
     workoutType: plan.type || workout.type
   })
   // Without the general FTP, which `findWorkoutFtp` refused where none is set
