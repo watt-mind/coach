@@ -86,6 +86,8 @@ const SAMPLE_TOLERANCES: Record<string, number> = {
 /** For each sample of the file the stored one of the same second, or null when one is missing. */
 function matchSamples(times: number[], storedTimes: unknown): number[] | null {
   if (!Array.isArray(storedTimes)) return null
+  // Also for a clock that was set back during the recording
+  if (times.every((time, i) => storedTimes[i] === Math.trunc(time))) return times.map((_, i) => i)
   const matches: number[] = []
   let index = 0
   for (const time of times) {

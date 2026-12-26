@@ -21,11 +21,11 @@ const workout = {
   tags: []
 }
 
-async function open() {
+async function open(values = {}) {
   const fetchMock = vi.fn().mockResolvedValue([])
   vi.stubGlobal('$fetch', fetchMock)
   const wrapper = await mountSuspended(WorkoutsEditModal, {
-    props: { open: true, workout },
+    props: { open: true, workout: { ...workout, ...values } },
     global: {
       stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
     }
@@ -55,6 +55,29 @@ describe('WorkoutsEditModal', () => {
 
     await vi.waitFor(() => expect(sent()).toBeDefined())
     expect(sent()).toMatchObject({ distanceMeters: 10000 })
+  })
+
+  it('saves a new title of a workout imported with negative values', async () => {
+    const odd = { durationSec: -90, distanceMeters: -3, tss: -4, calories: -5 }
+    const { wrapper, save, sent } = await open(odd)
+
+    await wrapper.find('input').setValue('Renamed')
+    await save()
+
+    await vi.waitFor(() => expect(sent()).toBeDefined())
+    expect(sent()).toMatchObject({ title: 'Renamed', distanceMeters: -3, calories: -5 })
+    expect(sent()).not.toHaveProperty('durationSec')
+    expect(sent()).not.toHaveProperty('tss')
+  })
+
+  it('saves an emptied distance', async () => {
+    const { wrapper, save, sent } = await open()
+
+    await wrapper.find(distance).setValue('')
+    await save()
+
+    await vi.waitFor(() => expect(sent()).toBeDefined())
+    expect(sent().distanceMeters).toBeNull()
   })
 
   it('does not send a negative distance', async () => {

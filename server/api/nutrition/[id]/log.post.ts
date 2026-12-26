@@ -50,7 +50,9 @@ const MAX_QUERY_LENGTH = 2000
 
 const LogSchema = z.object({
   query: z.string(),
-  mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional()
+  mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional(),
+  /** The athlete picked `mealType`. Without this it is only the default for a meal not recognized. */
+  mealChosen: z.boolean().optional()
 })
 
 const FoodItemSchema = z.object({
@@ -114,7 +116,7 @@ export default defineEventHandler(async (event) => {
       message: `Food entry is too long. Please keep it under ${MAX_QUERY_LENGTH} characters.`
     })
   }
-  const { query, mealType } = LogSchema.parse(body)
+  const { query, mealType, mealChosen } = LogSchema.parse(body)
 
   let nutrition: any
   let dateStr: string | undefined = /^\d{4}-\d{2}-\d{2}$/.test(id!) ? id! : undefined
@@ -198,7 +200,7 @@ export default defineEventHandler(async (event) => {
 
   parsedItems.forEach(({ mealStated, ...item }: any) => {
     // The athlete's choice of meal wins over the model's guess; a meal named in the text over both
-    if (mealType && !(mealStated && item.mealType)) item.mealType = mealType
+    if (mealChosen && mealType && !(mealStated && item.mealType)) item.mealType = mealType
 
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at

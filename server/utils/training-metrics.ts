@@ -273,7 +273,7 @@ export async function calculateZoneDistribution(
     totals: number[],
     zones: Zone[],
     time: unknown,
-    readings: number[] | null | undefined,
+    readings: (number | null)[] | null | undefined,
     cached: unknown,
     isReading?: (value: number) => boolean
   ) => {
@@ -307,7 +307,13 @@ export async function calculateZoneDistribution(
     }
 
     if (
-      addZoneTimes(powerZoneTimes, powerZones, stream?.time, stream?.watts, cached?.powerZoneTimes)
+      addZoneTimes(
+        powerZoneTimes,
+        powerZones,
+        stream?.time,
+        stream && measuredPower(stream),
+        cached?.powerZoneTimes
+      )
     ) {
       hasPowerData = true
     }

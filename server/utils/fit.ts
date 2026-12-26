@@ -104,11 +104,35 @@ export function parseFitFile(buffer: Buffer): Promise<FitData> {
         // A second copy of every record, which we never read. It would keep the
         // memory in use after the caller has released the collections above.
         delete data.messages
+        dropRecordsBeforeClock(data)
         adoptDeveloperPower(data)
-        resolve(data)
+        resolve(withSessionStarts(data))
       }
     })
   })
+}
+
+/**
+ * The first records can come from before the clock of the device was set. The parser counts from
+ * them, so the clock of the records starts again at the first one with a real time.
+ */
+function dropRecordsBeforeClock(fitData: FitData) {
+  const records = fitData.records ?? []
+  const first = records.findIndex((record) => fitTime(record.timestamp) !== null)
+  if (first <= 0) return
+  fitData.records = restartClock(
+    records.slice(first).filter((record) => fitTime(record.timestamp) !== null)
+  )
+}
+
+/** The running times of the records, counted from the first one. */
+function restartClock(records: any[]): any[] {
+  const { elapsed_time: firstElapsed = 0, timer_time: firstTimer = 0 } = records[0] ?? {}
+  return records.map((record) => ({
+    ...record,
+    ...(record.elapsed_time != null && { elapsed_time: record.elapsed_time - firstElapsed }),
+    ...(record.timer_time != null && { timer_time: record.timer_time - firstTimer })
+  }))
 }
 
 const POWER_FIELD_NUMBER = 7
@@ -807,7 +831,6 @@ function rebaseRecords(
   previousTotal = 0,
   totalDistance?: number
 ) {
-  const firstElapsed = records[0]?.elapsed_time ?? 0
   const distances = records.map((record) => record.distance).filter((value) => value != null)
   const lastDistance = distances.at(-1) ?? 0
   // The last sample can come before the end of the previous session, so its total counts, as far as
@@ -820,9 +843,7 @@ function rebaseRecords(
       : Math.abs(lastDistance - offset - totalDistance) < Math.abs(lastDistance - totalDistance))
   const distanceOffset = countsOn ? offset : 0
 
-  return records.map((record) => ({
-    ...record,
-    ...(record.elapsed_time != null && { elapsed_time: record.elapsed_time - firstElapsed }),
-    ...(record.distance != null && { distance: record.distance - distanceOffset })
-  }))
+  return restartClock(records).map((record) =>
+    record.distance == null ? record : { ...record, distance: record.distance - distanceOffset }
+  )
 }

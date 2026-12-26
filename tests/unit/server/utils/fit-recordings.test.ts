@@ -110,6 +110,29 @@ describe('a session that lacks values', () => {
   })
 })
 
+describe('records from before the clock was set', () => {
+  it('do not count towards the time of the recording', async () => {
+    const writer = new FitWriter()
+    const time = writer.time(at(0))
+    writer.writeMessage('file_id', { type: 'activity', time_created: time }, null, true)
+    for (const timestamp of [100, 101, time, time + 60]) {
+      writer.writeMessage('record', { timestamp, heart_rate: 120 })
+    }
+    writer.writeMessage('session', { sport: 'cycling' }, null, true)
+    const view = writer.finish()
+    const { records, sessions } = await parseFitFile(
+      Buffer.from(view.buffer, view.byteOffset, view.byteLength)
+    )
+    expect(extractFitStreams(records).time).toEqual([0, 60])
+    // For the importers that don't split the file
+    expect(sessions[0].start_time).toEqual(at(0))
+    expect(reconstructSessionFromRecords(records)).toMatchObject({
+      start_time: at(0),
+      total_timer_time: 60
+    })
+  })
+})
+
 describe('averages over time', () => {
   it('count each reading for the time that it holds', () => {
     expect(averageOverTime([300, 0], [0, 5])).toBe(250)
@@ -143,6 +166,14 @@ describe('the active clock', () => {
       { time: 300, paceSeconds: 300, endTime: 300 },
       { time: 300, paceSeconds: 300, endTime: 1200 }
     ])
+  })
+
+  it('stands still during each pause, also for a clock that was set back', () => {
+    const pauses = [
+      { from: -5, to: 10 },
+      { from: 20, to: 30 }
+    ]
+    expect(toActiveTimes([0, 10, 15, 25, 40, 12, 22], pauses)).toEqual([0, 0, 5, 10, 20, 2, 10])
   })
 
   it('still cuts the streams where a lap ended', () => {
@@ -189,6 +220,19 @@ describe('sessions of a multisport file', () => {
     const records = [0, 300, 600, 900, 1000, 1700].map((second) => record(second))
     const parts = splitFitSessions(file({ sessions, records }))
     expect(parts.map(({ fitData }) => fitData.records.length)).toEqual([4, 2])
+  })
+
+  it('have a duration of their own when they state none', () => {
+    const records = [0, 1000, 5000, 5600].map((second) => record(second, { timer_time: second }))
+    const sessions = [
+      { start_time: at(0), sport: 'cycling' },
+      { start_time: at(5000), sport: 'running' }
+    ]
+    const [, run] = splitFitSessions(file({ sessions, records }))
+    expect(
+      completeFitSession(run!.session, run!.fitData, extractFitStreams(run!.fitData.records), null)
+        .total_timer_time
+    ).toBe(600)
   })
 
   it.each([
@@ -249,7 +293,8 @@ describe('channels', () => {
 })
 
 describe('running power in a developer field', () => {
-  const run = (units: string, nativeField: number, nativePower?: number) => {
+  type PowerField = [units: string, nativeField: number, nativePower?: number]
+  const run = (...[units, nativeField, nativePower]: PowerField) => {
     const writer = new FitWriter()
     const time = writer.time(at(0))
     writer.writeMessage('file_id', { type: 'activity', time_created: time }, null, true)
@@ -288,10 +333,10 @@ describe('running power in a developer field', () => {
     expect(extractFitStreams(records).watts).toEqual([250, 251, 252])
   })
 
-  it.each([
-    ['native power', ['Watts', 7, 300] as const, [300, 300, 300]],
-    ['another native field', ['Watts', 100] as const, []],
-    ['another unit', ['W/kg', 7] as const, []]
+  it.each<[string, PowerField, number[]]>([
+    ['native power', ['Watts', 7, 300], [300, 300, 300]],
+    ['another native field', ['Watts', 100], []],
+    ['another unit', ['W/kg', 7], []]
   ])('is left alone with %s', async (_name, args, watts) => {
     const { records } = await run(...args)
     expect(extractFitStreams(records).watts).toEqual(watts)

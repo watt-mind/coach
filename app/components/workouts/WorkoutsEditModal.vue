@@ -136,7 +136,7 @@
 
             <UFormField :label="t('editor_distance')" name="distanceKm">
               <UInput
-                v-model.number="state.distanceKm"
+                v-model.number.nullable="state.distanceKm"
                 type="number"
                 step="0.01"
                 placeholder="0.00"
@@ -151,7 +151,7 @@
 
             <UFormField :label="t('editor_elevation')" name="elevationGain">
               <UInput
-                v-model.number="state.elevationGain"
+                v-model.number.nullable="state.elevationGain"
                 type="number"
                 placeholder="0"
                 size="lg"
@@ -180,7 +180,7 @@
               :description="t('editor_training_load_help')"
             >
               <UInput
-                v-model.number="state.trainingLoad"
+                v-model.number.nullable="state.trainingLoad"
                 type="number"
                 step="1"
                 placeholder="0"
@@ -211,7 +211,7 @@
               :description="t('editor_calories_help')"
             >
               <UInput
-                v-model.number="state.calories"
+                v-model.number.nullable="state.calories"
                 type="number"
                 placeholder="0"
                 size="lg"
@@ -362,16 +362,27 @@
   }
 
   const schema = computed(() => {
-    const amount = z.number().nonnegative(t.value('editor_error_negative'))
+    // A negative value of an old import must not block other edits.
+    const amount = (loaded: () => unknown) =>
+      z.number().refine((value) => value >= 0 || value === loaded(), {
+        message: t.value('editor_error_negative')
+      })
     return z.object({
       title: z.string().min(1, t.value('editor_error_title_required')),
       type: z.string().min(1, t.value('editor_error_type_required')),
       date: z.string().min(1, t.value('editor_error_date_required')),
       startTime: z.string().optional(),
       description: z.string().optional().nullable(),
-      distanceKm: amount.nullable().optional(),
-      trainingLoad: amount.nullable().optional(),
-      calories: amount.int().nullable().optional(),
+      distanceKm: amount(() => storedDistanceInput(props.workout?.distanceMeters))
+        .nullable()
+        .optional(),
+      trainingLoad: amount(() => loadedLoad)
+        .nullable()
+        .optional(),
+      calories: amount(() => props.workout?.calories)
+        .int()
+        .nullable()
+        .optional(),
       elevationGain: z.number().int().nullable().optional()
     })
   })
@@ -465,6 +476,7 @@
   // What the form was filled with: an untouched field must not rewrite the recorded value.
   let loadedStart = ''
   let loadedLoad: unknown = null
+  let loadedSeconds = 0
 
   // Initialize state from props
   // The profile can arrive after the workout: show its values in the unit of the label.
@@ -508,6 +520,8 @@
           durationSeconds.value = 0
         }
 
+        loadedSeconds = enteredSeconds()
+
         localTags.value = [...splitWorkoutTags(newWorkout.tags).local]
         customMetrics.value = newWorkout.customMetrics ? { ...newWorkout.customMetrics } : {}
 
@@ -525,6 +539,14 @@
     } catch (e) {
       console.error('Failed to fetch custom fields:', e)
     }
+  }
+
+  function enteredSeconds() {
+    return (
+      Number(durationHours.value) * 3600 +
+      Number(durationMinutes.value) * 60 +
+      Number(durationSeconds.value)
+    )
   }
 
   function estimateTSS() {
@@ -580,17 +602,15 @@
 
     const normalizedType = state.type
 
-    const totalSeconds =
-      Number(durationHours.value) * 3600 +
-      Number(durationMinutes.value) * 60 +
-      Number(durationSeconds.value)
+    const totalSeconds = enteredSeconds()
     // An untouched field keeps the recorded value instead of its rounded display.
     const storedMeters = props.workout.distanceMeters
-    const distanceMeters = !state.distanceKm
-      ? null
-      : storedMeters && state.distanceKm === storedDistanceInput(storedMeters)
+    const distanceMeters =
+      storedMeters && state.distanceKm === storedDistanceInput(storedMeters)
         ? storedMeters
-        : Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
+        : !state.distanceKm
+          ? null
+          : Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
 
     // Reconstruct UTC date from local date and time strings
     // getUserDateFromLocal expects (dateStr: YYYY-MM-DD, timeStr: HH:mm:ss)
@@ -618,7 +638,7 @@
           ...(startChanged ? { date: utcDate.toISOString() } : {}),
           description: state.description,
           setLocalTags: normalizedLocalTags.value,
-          durationSec: totalSeconds,
+          ...(totalSeconds === loadedSeconds ? {} : { durationSec: totalSeconds }),
           distanceMeters: distanceMeters,
           ...(state.trainingLoad === loadedLoad
             ? {}

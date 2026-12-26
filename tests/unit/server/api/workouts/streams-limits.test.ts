@@ -76,6 +76,12 @@ describe('POST /api/workouts/streams limits', () => {
     expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { fields: ['cadence', 'lapSplits'] })
   })
 
+  it('reads where the power meter was off for the times in power zones', async () => {
+    await call({ workoutIds: ['w-0'], keys: ['powerZoneTimes'] })
+
+    expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { fields: ['extrasMeta'] })
+  })
+
   describe('times in zones', () => {
     const split = (limit: number) => [
       { name: 'Z1', min: 0, max: limit },

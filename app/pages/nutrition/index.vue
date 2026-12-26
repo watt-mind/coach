@@ -533,7 +533,10 @@
 
   function logWithAi(window: any) {
     syncToday()
-    aiHelperContext.value = { mealType: mealTypeForWindow(window) }
+    aiHelperContext.value = {
+      mealType: mealTypeForWindow(window),
+      mealChosen: Boolean(window?.meals?.length)
+    }
     showAiHelper.value = true
   }
 

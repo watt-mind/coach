@@ -13,7 +13,8 @@ import {
   reconstructSessionFromRecords,
   extractFitExtrasMeta,
   splitFitSessions,
-  completeFitSession
+  completeFitSession,
+  type FitData
 } from '../server/utils/fit'
 import { findPauses, toActiveTimes, withSessionStarts } from '../server/utils/fit-clock'
 import {

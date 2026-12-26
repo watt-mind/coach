@@ -7,18 +7,21 @@ import {
   mergeWorkoutTags,
   normalizeTagList
 } from '../../utils/workout-tags'
+import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { editWorkout } from '../../utils/services/workoutEditService'
+
+const NOT_NEGATIVE = ['durationSec', 'distanceMeters', 'trainingLoad', 'tss', 'calories'] as const
 
 const patchSchema = z.object({
   title: z.string().optional(),
   type: z.string().optional(),
   date: z.string().optional(),
   description: z.string().optional().nullable(),
-  durationSec: z.number().nonnegative().optional(),
-  distanceMeters: z.number().nonnegative().optional().nullable(),
-  trainingLoad: z.number().nonnegative().optional().nullable(),
-  tss: z.number().nonnegative().optional().nullable(),
-  calories: z.number().int().nonnegative().optional().nullable(),
+  durationSec: z.number().optional(),
+  distanceMeters: z.number().optional().nullable(),
+  trainingLoad: z.number().optional().nullable(),
+  tss: z.number().optional().nullable(),
+  calories: z.number().int().optional().nullable(),
   elevationGain: z.number().int().optional().nullable(),
   addTags: z.array(z.string()).optional(),
   removeTags: z.array(z.string()).optional(),
@@ -117,8 +120,14 @@ export default defineEventHandler(async (event) => {
     customMetrics
   } = body
 
-  if (date !== undefined && Number.isNaN(new Date(date).getTime())) {
-    throw createError({ statusCode: 400, message: 'Invalid date' })
+  const invalidDate = () => createError({ statusCode: 400, message: 'Invalid date' })
+  if (date !== undefined && Number.isNaN(new Date(date).getTime())) throw invalidDate()
+
+  // Without an offset it is the clock time of the athlete
+  let newDate = date === undefined ? undefined : new Date(date)
+  if (date && !/(?:[zZ]|T.*[+-]\d{2}:?\d{2})$/.test(date)) {
+    newDate = parseWorkoutInstant(date, await getUserTimezone(userId))
+    if (Number.isNaN(newDate.getTime())) throw invalidDate()
   }
 
   // Ensure workout belongs to user
@@ -128,6 +137,16 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 404,
       message: 'Workout not found or access denied'
+    })
+  }
+
+  // An old import can hold a negative value. Clients send it back with an edit of something else.
+  const isNegative = (field: (typeof NOT_NEGATIVE)[number]) =>
+    (body[field] ?? 0) < 0 && body[field] !== workout[field]
+  if (NOT_NEGATIVE.some(isNegative)) {
+    throw createError({
+      statusCode: 400,
+      message: 'Duration, distance, load and calories must not be negative'
     })
   }
 
@@ -170,7 +189,7 @@ export default defineEventHandler(async (event) => {
       {
         title,
         type,
-        date: date === undefined ? undefined : new Date(date),
+        date: newDate,
         description,
         durationSec,
         distanceMeters,
