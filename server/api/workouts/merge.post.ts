@@ -9,6 +9,7 @@ import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { findCorrectedLoad } from '../../utils/services/deduplicationService'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import { thresholdDetectionService } from '../../utils/services/thresholdDetectionService'
 
 defineRouteMeta({
   openAPI: {
@@ -178,6 +179,10 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
     await queueUnsupportedRecords(primaryWorkout.userId, primaryWorkoutId)
+    await thresholdDetectionService.replaceHiddenRecommendations(
+      primaryWorkout.userId,
+      primaryWorkoutId
+    )
 
     // Recalculate stress scores for the user after the earliest workout date in the merge
     const earliestDate =

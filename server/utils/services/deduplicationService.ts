@@ -22,6 +22,7 @@ import {
   isRepeatedUpload
 } from '../repeated-uploads'
 import { pbDetectionService } from './pbDetectionService'
+import { thresholdDetectionService } from './thresholdDetectionService'
 
 export interface DuplicateGroup {
   workouts: Array<any> // Full workout objects
@@ -2027,6 +2028,7 @@ export const deduplicationService = {
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
     await pbDetectionService.rebuildUnsupported(bestWorkout.userId, recordHolderId)
+    await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 
     if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
     else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })

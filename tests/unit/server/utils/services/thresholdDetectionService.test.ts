@@ -20,7 +20,7 @@ vi.mock('../../../../../server/utils/db', () => {
     $transaction: (run: any) => run(prisma),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
-    workout: { findFirst: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn() },
     metricHistory: {
       create: vi.fn(),
       createMany: vi.fn(),
@@ -1638,6 +1638,56 @@ describe('thresholdDetectionService', () => {
         )
       ).resolves.toBe(isRecommended)
       expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(isRecommended ? 1 : 0)
+    })
+  })
+
+  describe('recommendations of merged copies', () => {
+    const profile = { id: 'ride', name: 'Ride', isDefault: true, types: ['Ride'], ftp: 200 }
+    const time = Array.from({ length: 1500 }, (_, i) => i)
+
+    it.each([
+      ['replaces it with the effort of the visible copy', 300, 'copy', 1],
+      ['leaves it alone when the visible copy shows no improvement', 150, 'copy', 0],
+      ['ignores recommendations of other workouts', 300, 'other', 0]
+    ])('%s', async (_case, watts, workoutId, updates) => {
+      vi.mocked(prisma.recommendation.findMany).mockResolvedValue([
+        {
+          id: 'open',
+          metric: 'FTP',
+          history: { newValue: 400, oldValue: 200, workoutId, sportProfileId: 'ride' }
+        }
+      ] as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue(
+        workoutId === 'copy' ? ([{ id: 'copy' }] as any) : []
+      )
+      // The hidden source is not found among visible workouts
+      vi.mocked(prisma.workout.findFirst).mockImplementation((async ({ where }: any) =>
+        where.id === 'visible' || !('isDuplicate' in where)
+          ? {
+              id: 'visible',
+              userId: 'user-1',
+              type: 'Ride',
+              date: new Date('2026-03-01'),
+              durationSec: 3600,
+              user: {},
+              streams: { time, watts: time.map(() => watts) }
+            }
+          : null) as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(profile as any)
+      vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([profile] as any)
+
+      await thresholdDetectionService.replaceHiddenRecommendations('user-1', 'visible')
+
+      expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(updates)
+      if (updates) {
+        expect(vi.mocked(prisma.recommendation.updateMany).mock.calls[0]![0]).toMatchObject({
+          where: { id: 'open' },
+          data: { history: { workoutId: 'visible', newValue: 285 } }
+        })
+      }
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+      expect(createUserNotification).not.toHaveBeenCalled()
     })
   })
 

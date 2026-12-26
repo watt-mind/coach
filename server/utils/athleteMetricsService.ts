@@ -466,11 +466,16 @@ export const athleteMetricsService = {
     if (recommendation.status !== 'COMPLETED' && typeof history?.workoutId === 'string') {
       const workout = await client.workout.findUnique({
         where: { id: history.workoutId },
-        select: { type: true }
+        select: { type: true, isDuplicate: true }
       })
       if (!workout) {
         throw new ThresholdConflictError(
           'The activity behind this recommendation was deleted, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+      if (workout.isDuplicate) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation was merged into another one, so nothing was changed. You can dismiss this recommendation.'
         )
       }
       // Detections made such recommendations until CW-1406, and they can still be waiting.
