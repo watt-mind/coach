@@ -234,7 +234,10 @@
     const stacked = visualType === 'stackedBar'
     const isHorizontal = visualType === 'horizontalBar'
     const isScatter = visualType === 'scatter'
-    const isCombo = visualType === 'combo'
+    // Without a line on it, the second axis would run from 0 to 1
+    const hasSecondAxis =
+      visualType === 'combo' &&
+      Boolean(props.data?.datasets?.some((dataset: any) => dataset.yAxisID === 'y1'))
     const settings = props.config.settings || {}
     const { triggerScrub, triggerZoom } = useAnalyticsBus()
 
@@ -425,7 +428,7 @@
                 },
                 border: { display: false }
               },
-              ...(isCombo
+              ...(hasSecondAxis
                 ? {
                     y1: {
                       position: 'left' as const,

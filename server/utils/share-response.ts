@@ -1,3 +1,4 @@
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { resolveShareTokenAccessMode } from './public-plans'
 
 function pickFields<T extends Record<string, unknown>>(
@@ -97,6 +98,7 @@ export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
     const value = workout[relation] as Record<string, unknown> | null
     shared[relation] = value ? pickFields(value, fields) : null
   }
+  if (isAnalysisOutdated(workout)) shared.analysisOutdated = true
   return shared
 }
 

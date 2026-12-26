@@ -145,6 +145,9 @@
               <UIcon name="i-ph-sparkle-bold" class="size-5 text-primary" />
               {{ t('workout_ai_analysis') }}
             </h2>
+            <p v-if="workout.analysisOutdated" class="mt-2 text-sm text-warning">
+              {{ t('workout_analysis_outdated') }}
+            </p>
             <p class="mt-3 max-w-3xl whitespace-pre-wrap text-lg leading-relaxed text-highlighted">
               {{ workout.aiAnalysisJson.executive_summary }}
             </p>

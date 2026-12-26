@@ -88,3 +88,25 @@ it('reads the value of a horizontal bar from its length', async () => {
   expect(label({ dataset: { label: 'Hours' }, parsed: { x: 12.5, y: 0 } })).toBe('Hours: 12.5 h')
   expect(chart.options.interaction.axis).toBe('y')
 })
+
+it('has a second axis only for data that uses it (CW-1325)', async () => {
+  const data = (yAxisID: string) => ({
+    labels: ['Mon'],
+    datasets: [{ label: 'HRV', data: [50], yAxisID }]
+  })
+  const wrapper = mount(ChartRenderer, {
+    props: {
+      data: null,
+      config: {},
+      axisUnits: { x: '', y: 'ms', y1: 'bpm' },
+      visualType: 'combo'
+    }
+  })
+  await wrapper.setProps({ data: data('y') })
+  await flushPromises()
+  expect(chart.options.scales).not.toHaveProperty('y1')
+
+  await wrapper.setProps({ data: data('y1') })
+  await flushPromises()
+  expect(chart.options.scales).toHaveProperty('y1')
+})

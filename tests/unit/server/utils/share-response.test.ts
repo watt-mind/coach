@@ -90,7 +90,12 @@ describe('sanitizeSharedWorkout', () => {
     const workout = Object.fromEntries(
       pageFields.map((field) => [field, relations.includes(field) ? {} : `value of ${field}`])
     )
-    expect(sanitizeSharedWorkout(workout)).toEqual(workout)
+    // Not stored, but worked out from the status, which stays private
+    const analysisOutdated = true
+    expect(sanitizeSharedWorkout({ ...workout, aiAnalysisStatus: 'OUTDATED' })).toEqual({
+      ...workout,
+      analysisOutdated
+    })
   })
 
   it('drops private and unknown fields on every level', () => {
@@ -176,6 +181,20 @@ describe('sanitizeSharedPlannedWorkout allowlist (CW-821)', () => {
       title: 'Tempo Run',
       trainingWeek: context,
       previewMode: true
+    })
+  })
+})
+
+describe('sanitizeSharedWorkout and analyses of older data (CW-1301)', () => {
+  it.each([
+    ['OUTDATED', true],
+    ['COMPLETED', undefined]
+  ])('%s', (aiAnalysisStatus, analysisOutdated) => {
+    const shared = sanitizeSharedWorkout({ id: 'w', aiAnalysisJson: {}, aiAnalysisStatus })
+    expect(shared).toEqual({
+      id: 'w',
+      aiAnalysisJson: {},
+      ...(analysisOutdated && { analysisOutdated })
     })
   })
 })
