@@ -1499,24 +1499,30 @@ export const IntervalsService = {
           updateData.elevationGain = streamElevationGain
         }
 
+        // Also when an earlier attempt saved the new power but failed to store the streams
         const isPowerReplaced =
           storedPowerSummary !== null &&
-          updateData.normalizedPower !== undefined &&
-          updateData.normalizedPower !== storedPowerSummary.normalizedPower
+          streamPowerSummary !== null &&
+          (updateData.normalizedPower ?? workout.normalizedPower) ===
+            streamPowerSummary.normalizedPower &&
+          streamPowerSummary.normalizedPower !== storedPowerSummary.normalizedPower
+        const powerBefore = (field: 'averageWatts' | 'normalizedPower') =>
+          isPowerReplaced && workout[field] === streamPowerSummary[field]
+            ? storedPowerSummary[field]
+            : workout[field] || (storedPowerSummary?.[field] ?? null)
         if (isPowerReplaced) {
           const record = await prisma.workout.findUnique({ where: { id: workoutId } })
           isLoadOutdated = record !== null && (await isDerivedTSS(record))
           if (isLoadOutdated) updateData.intensity = null
         }
 
-        if (Object.keys(updateData).length > 0) {
+        if (isPowerReplaced || Object.keys(updateData).length > 0) {
           measured = {
             // A sync can empty the summary each time, so the stored stream tells what is news.
             before: {
               ...workout,
-              averageWatts: workout.averageWatts || (storedPowerSummary?.averageWatts ?? null),
-              normalizedPower:
-                workout.normalizedPower || (storedPowerSummary?.normalizedPower ?? null)
+              averageWatts: powerBefore('averageWatts'),
+              normalizedPower: powerBefore('normalizedPower')
             },
             after: await prisma.workout.update({ where: { id: workoutId }, data: updateData })
           }

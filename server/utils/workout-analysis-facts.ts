@@ -7,6 +7,7 @@ import {
 } from './performance-metrics'
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
+import { hasFtpOfItsSport } from '../../shared/workout-support-matrix'
 import {
   formatCadenceWithUnit,
   getLapCadenceScale,
@@ -1469,8 +1470,9 @@ type AthleteThresholds = { ftp?: number | null; lthr?: number | null; maxHr?: nu
 
 /**
  * The athlete's reference values for a workout, the same for the page and for every analysis: the
- * workout's own FTP, then the settings of the sport, then the profile. The highest heart rate of the
- * workout itself is no reference, it would drift from session to session.
+ * workout's own FTP, then the settings of the sport, then the profile. An FTP of cycling that is
+ * stored with another sport comes after the settings. The highest heart rate of the workout itself is
+ * no reference, it would drift from session to session.
  */
 export function resolveIntervalRefs(
   workout: any,
@@ -1478,7 +1480,13 @@ export function resolveIntervalRefs(
   athlete: AthleteThresholds | null | undefined = workout?.user
 ): AnalysisRefs {
   return {
-    ftp: Number(workout?.ftp || sportSettings?.ftp || athlete?.ftp || 0),
+    ftp: Number(
+      (hasFtpOfItsSport(workout ?? {}) && workout?.ftp) ||
+        sportSettings?.ftp ||
+        workout?.ftp ||
+        athlete?.ftp ||
+        0
+    ),
     lthr: Number(sportSettings?.lthr ?? athlete?.lthr ?? 0),
     maxHr: Number(sportSettings?.maxHr ?? athlete?.maxHr ?? 0),
     // In m/s

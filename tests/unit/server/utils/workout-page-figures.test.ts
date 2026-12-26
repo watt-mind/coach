@@ -6,7 +6,8 @@ import {
 import { buildWorkoutAnalysisData } from '../../../../server/utils/services/workout-analysis-prompt'
 import {
   buildWorkoutAnalysisFactsV2,
-  formatActualIntervalsForPrompt
+  formatActualIntervalsForPrompt,
+  resolveIntervalRefs
 } from '../../../../server/utils/workout-analysis-facts'
 import { analyzeWorkoutIntervals } from '../../../../server/utils/workout-interval-analysis'
 
@@ -100,6 +101,14 @@ it('finds the same intervals for the page and the analysis after the FTP has cha
   const data = buildWorkoutAnalysisData(workout, { sportSettings })
   expect(data.intervals.map(({ type }: any) => type)).toEqual(page)
   expect(page).toEqual(['WORK'])
+})
+
+it('measures a run by the FTP for running, not by one of cycling that is stored with it', () => {
+  const settings = { ftp: 350 }
+  const ftpOf = (workout: object) => resolveIntervalRefs({ ftp: 250, ...workout }, settings).ftp
+  expect(ftpOf({ type: 'Run', source: 'garmin' })).toBe(350)
+  expect(ftpOf({ type: 'Run', source: 'intervals' })).toBe(250)
+  expect(ftpOf({ type: 'Ride', source: 'garmin' })).toBe(250)
 })
 
 describe('cadence of a run with a walk (CW-1463)', () => {

@@ -170,6 +170,21 @@ describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)',
     expect(await callShareStreams()).not.toHaveProperty('extrasMeta')
   })
 
+  it('judges by the thresholds of the profile too, as the page of the owner does', async () => {
+    const thresholds = { ftp: 250, lthr: 171, maxHr: 191 }
+    workoutFindUnique.mockImplementationOnce(async ({ include }: any) => ({
+      ...makeSharedWorkout(),
+      user: Object.fromEntries(
+        Object.entries(thresholds).filter(([field]) => include.user.select[field])
+      )
+    }))
+
+    const result = await callShareStreams()
+
+    expect(buildWorkoutAnalysisFactsV2.mock.lastCall![0].userProfile).toEqual(thresholds)
+    expect(JSON.stringify(result)).not.toMatch(/lthr|maxHr/)
+  })
+
   describe('the verdict', () => {
     it('withholds the split-strategy verdict for a shared intervalled session', async () => {
       buildWorkoutAnalysisFactsV2.mockReturnValue(factsWithSteadiness('intervalled'))

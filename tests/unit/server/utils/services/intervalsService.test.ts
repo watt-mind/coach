@@ -1016,6 +1016,15 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       expect(recalculateDerivedTSS).toHaveBeenCalledWith(workoutId, userId)
     })
 
+    it('goes on when an earlier attempt saved the power but not the streams', async () => {
+      vi.mocked(isDerivedTSS).mockResolvedValueOnce(true)
+      vi.mocked(recalculateDerivedTSS).mockClear()
+      await replaceRecording({ averageWatts: 250, maxWatts: 250, normalizedPower: 250 })
+      expect(recalculateDerivedTSS).toHaveBeenCalledWith(workoutId, userId)
+      expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+    })
+
     it('sees the change also when a sync emptied the summary', async () => {
       await replaceRecording({ averageWatts: null, maxWatts: null, normalizedPower: null })
       expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
