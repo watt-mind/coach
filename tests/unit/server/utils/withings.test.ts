@@ -546,3 +546,19 @@ describe('withings token refresh propagation and pagination', () => {
     expect(String(fetchMock.mock.calls[5]![0])).toContain('offset=10')
   })
 })
+
+it('retains a body composition group without weight', async () => {
+  const { normalizeWithingsMeasureGroup } = await import('../../../../server/utils/withings')
+  expect(
+    normalizeWithingsMeasureGroup(
+      {
+        date: 1700000000,
+        measures: [
+          { type: 76, value: 542, unit: -1 },
+          { type: 88, value: 32, unit: -1 }
+        ]
+      } as any,
+      'u'
+    )?.rawJson.withings
+  ).toMatchObject({ muscleMass: 54.2, boneMass: 3.2 })
+})

@@ -85,6 +85,9 @@ export type GenerateDailyCheckinPayload = {
   userId: string
   date?: Date | string
   checkinId?: string
+  expectedQuestions?: Prisma.JsonValue
+  /** Compatibility with regeneration jobs queued before question snapshots. */
+  expectedUpdatedAt?: string
   source?: DailyCheckinSource
   force?: boolean
 }
@@ -241,9 +244,17 @@ export async function runGenerateDailyCheckin(
       ) {
         return SUPERSEDED_RUN_RESULT
       }
+      const expected =
+        payload.expectedQuestions ??
+        (payload.expectedUpdatedAt ? new Date(payload.expectedUpdatedAt) : null)
       const claimed = isRetryAttempt(context)
         ? await dailyCheckinRepository.findById(checkinId)
-        : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+        : expected
+          ? await dailyCheckinRepository.claimRegeneration(checkinId, expected)
+          : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
+      if ((isRetryAttempt(context) || expected) && claimed?.status !== 'PROCESSING') {
+        return SUPERSEDED_RUN_RESULT
+      }
       previousQuestions = claimed?.questions ?? []
     } else {
       const newCheckin = await dailyCheckinRepository.create({
@@ -261,9 +272,14 @@ export async function runGenerateDailyCheckin(
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           if (checkinId) {
-            await dailyCheckinRepository.update(checkinId, {
-              status: 'FAILED'
-            })
+            await dailyCheckinRepository.updateIfStatus(
+              checkinId,
+              ANALYSIS_RESULT_STATUSES,
+              {
+                status: 'FAILED'
+              },
+              previousQuestions
+            )
           }
           return { success: false, reason: 'QUOTA_EXCEEDED' }
         }

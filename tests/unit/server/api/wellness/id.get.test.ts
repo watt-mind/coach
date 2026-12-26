@@ -37,6 +37,18 @@ describe('GET /api/wellness/:date', () => {
     h.integration.mockResolvedValue(null)
   })
 
+  it('keeps normalized Polar sleep when WHOOP also reports stages', async () => {
+    h.findFirst.mockResolvedValue({
+      id: 'day',
+      date: new Date('2026-03-08'),
+      sleepSecs: 27000,
+      history: [{ source: 'polar', changes: 'created' }],
+      rawJson: { sleep: { score: { stage_summary: { total_light_sleep_time_milli: 18000000 } } } }
+    })
+    const day = await handler({})
+    expect(day.sleepSecs).toBe(27000)
+    expect(day.rawJson.sleep).toBeUndefined()
+  })
   it('returns the sleep of a daily metric', async () => {
     h.findFirst.mockResolvedValue(null)
     h.dailyMetric.mockResolvedValue({ hoursSlept: 6.2 })

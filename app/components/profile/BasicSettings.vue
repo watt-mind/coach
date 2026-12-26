@@ -102,7 +102,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="space-y-4">
           <div class="grid grid-cols-[minmax(0,1fr)_10rem] gap-4">
-            <UFormField :label="t('basic_body_metrics_weight')" name="weight">
+            <UFormField :label="t('basic_body_metrics_weight')" name="weight" :error="weightError">
               <UInput
                 id="profile-weight-input"
                 v-model.number="localProfile.weight"
@@ -134,7 +134,7 @@
         </div>
 
         <div class="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-4">
-          <UFormField :label="t('basic_body_metrics_height')" name="height">
+          <UFormField :label="t('basic_body_metrics_height')" name="height" :error="heightError">
             <div v-if="localProfile.heightUnits === 'ft/in'" class="flex gap-2">
               <UInput
                 id="profile-height-ft-input"
@@ -571,6 +571,7 @@
 <script setup lang="ts">
   import { toRaw } from 'vue'
   import { countries } from '~/utils/countries'
+  import { validProfileHeight, validProfileWeight } from '../../../shared/profile-measurements'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
   import { useTranslate } from '@tolgee/vue'
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
@@ -788,7 +789,11 @@
   initializeHeightInputs()
 
   function syncHeightFromFtIn() {
-    localProfile.value.height = ftInToCm(heightFt.value || 0, heightIn.value || 0)
+    const empty = (v: unknown) => v == null || v === ''
+    localProfile.value.height =
+      empty(heightFt.value) && empty(heightIn.value)
+        ? null
+        : ftInToCm(heightFt.value || 0, heightIn.value || 0)
   }
 
   function handleHeightUnitChange(newUnits: string) {
@@ -1043,7 +1048,23 @@
     { immediate: true }
   )
 
+  const weightError = computed(() => {
+    const value = sanitizeOptionalNumber(localProfile.value.weight)
+    const pounds = localProfile.value.weightUnits === 'Pounds'
+    if (value == null || value === baseline.weight || validProfileWeight(value, pounds)) return
+    return unref(t)('basic_body_metrics_weight_error', {
+      max: pounds ? 1543 : 700,
+      unit: pounds ? 'lb' : 'kg'
+    })
+  })
+  const heightError = computed(() => {
+    const value = sanitizeOptionalNumber(localProfile.value.height)
+    if (value == null || value === baseline.height || validProfileHeight(value)) return
+    return unref(t)('basic_body_metrics_height_error')
+  })
+
   function saveProfile() {
+    if (weightError.value || heightError.value) return
     const current = pickBasicProfilePayload(localProfile.value)
     const changes = Object.fromEntries(
       Object.entries(current).filter(([key, value]) => value !== baseline[key])

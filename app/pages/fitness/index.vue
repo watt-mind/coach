@@ -83,6 +83,7 @@
 
           <FitnessHrvRhrDualChart
             v-if="loading || (periodWellness.length > 0 && hrvSettings.visible !== false)"
+            :history="allWellness"
             :wellness-data="periodWellness"
             :wellness-events="wellnessEvents"
             :loading="loading"
@@ -460,7 +461,9 @@
 
     const avgRecent = recent.reduce((sum, w) => sum + w.hrv, 0) / recent.length
     // Use first 7 days as baseline if available, else first point
-    const baselineDays = recent.slice(0, 7)
+    const baselineDays = recent
+      .toSorted((a, b) => +new Date(a.date) - +new Date(b.date))
+      .slice(0, 7)
     const avgBaseline = baselineDays.reduce((sum, w) => sum + w.hrv, 0) / baselineDays.length
 
     if (avgBaseline === 0) return 0
@@ -502,31 +505,36 @@
           ? parseInt(selectedPeriod.value)
           : selectedPeriod.value
       startDate = new Date(endDate)
-      startDate.setUTCDate(endDate.getUTCDate() - (days || 30))
+      startDate.setUTCDate(endDate.getUTCDate() - (days || 30) + 1)
     }
 
     return { startDate, endDate }
   }
 
   // Fetch wellness for the selected period (API accepts startDate/endDate)
+  let latestRequest = 0
   async function fetchWellness() {
+    const request = ++latestRequest
     loading.value = true
     // The signed-in cookie is not forwarded here on the server, so load in the browser.
     if (import.meta.server) return
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
       // The usual range needs its whole window, also when a shorter period is shown.
-      const baselineStart = new Date(endDate)
-      baselineStart.setUTCDate(endDate.getUTCDate() - (hrvSettings.value.baselineDays || 30))
+      const baselineStart = new Date(startDate)
+      baselineStart.setUTCDate(startDate.getUTCDate() - (hrvSettings.value.baselineDays || 30) + 1)
+      const earliest = new Date(endDate)
+      earliest.setUTCDate(endDate.getUTCDate() - 3660)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
-          startDate: (startDate < baselineStart ? startDate : baselineStart).toISOString(),
+          startDate: (baselineStart < earliest ? earliest : baselineStart).toISOString(),
           endDate: endDate.toISOString()
         }
       })
 
-      allWellness.value = wellness
+      if (request === latestRequest) allWellness.value = wellness
     } catch (error) {
+      if (request !== latestRequest) return
       console.error('Error fetching wellness:', error)
       toast.add({
         title: t.value('status_error_title'),
@@ -534,7 +542,7 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
