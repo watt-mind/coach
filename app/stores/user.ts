@@ -96,52 +96,58 @@ export const useUserStore = defineStore('user', () => {
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
-  function restoreFailedKeys(
-    current: Record<string, any>,
-    previous: Record<string, any>,
-    optimistic: Record<string, any>,
-    patch: Record<string, any>
-  ) {
-    for (const key of Object.keys(patch)) {
-      if (current[key] !== optimistic[key]) continue
-      if (Object.hasOwn(previous, key)) current[key] = previous[key]
-      else Reflect.deleteProperty(current, key)
-    }
+  interface PreferenceSave {
+    latest: number
+    confirmedAt: number
+    confirmed: unknown
+    pending: number
+    latestFailed: boolean
   }
+  let preferenceRequest = 0
+  const preferenceSaves = new WeakMap<User, Map<string, PreferenceSave>>()
 
-  // Update dashboard settings
   async function updateDashboardSettings(settings: any) {
-    if (!user.value) return
-
     const owner = user.value
+    if (!owner) return
     const previous = owner.dashboardSettings || {}
-    const serializableSettings = cloneSerializable(settings)
+    const patch = cloneSerializable(settings)
+    const request = ++preferenceRequest
+    const saves = preferenceSaves.get(owner) ?? new Map<string, PreferenceSave>()
+    preferenceSaves.set(owner, saves)
 
-    // Optimistic update
-    owner.dashboardSettings = mergeDashboardSettings(previous, serializableSettings)
-    const optimistic = owner.dashboardSettings
+    // Track the same units that mergeDashboardSettings replaces independently.
+    const changes = Object.keys(patch)
+      .flatMap((key) =>
+        key === 'fitnessCharts' && patch.fitnessCharts
+          ? Object.keys(patch.fitnessCharts).map((chart) => ({ key: chart, chart: true }))
+          : [{ key, chart: false }]
+      )
+      .map(({ key, chart }) => {
+        const id = (chart ? 'chart:' : 'setting:') + key
+        const value = (chart ? patch.fitnessCharts : patch)[key]
+        const saved = saves.get(id) ?? {
+          latest: 0,
+          confirmedAt: 0,
+          confirmed: (chart ? previous.fitnessCharts : previous)?.[key],
+          pending: 0,
+          latestFailed: false
+        }
+        saved.latest = request
+        saved.latestFailed = false
+        saved.pending++
+        saves.set(id, saved)
+        return { id, key, chart, value, saved }
+      })
+
+    owner.dashboardSettings = mergeDashboardSettings(previous, patch)
+    let succeeded = false
     try {
       await ($fetch as any)('/api/user/settings', {
         method: 'PATCH',
-        body: { dashboardSettings: serializableSettings }
+        body: { dashboardSettings: patch }
       })
+      succeeded = true
     } catch (error) {
-      const current = owner.dashboardSettings
-      if (current && owner === user.value) {
-        if (
-          serializableSettings.fitnessCharts &&
-          current.fitnessCharts &&
-          current.fitnessCharts !== optimistic.fitnessCharts
-        ) {
-          restoreFailedKeys(
-            current.fitnessCharts,
-            previous.fitnessCharts || {},
-            optimistic.fitnessCharts,
-            serializableSettings.fitnessCharts
-          )
-        }
-        restoreFailedKeys(current, previous, optimistic, serializableSettings)
-      }
       console.error('Failed to update settings:', error)
       toast.add({
         title: t('store_save_failed'),
@@ -149,6 +155,21 @@ export const useUserStore = defineStore('user', () => {
         color: 'error'
       })
       throw error
+    } finally {
+      for (const { id, key, chart, value, saved } of changes) {
+        if (succeeded && request > saved.confirmedAt) {
+          saved.confirmed = value
+          saved.confirmedAt = request
+        }
+        if (request === saved.latest) saved.latestFailed = !succeeded
+        if (--saved.pending === 0) saves.delete(id)
+        if (!saved.latestFailed || owner !== user.value) continue
+        // Only a late confirmation can change the rollback of a newer failure.
+        if (request !== saved.latest && request !== saved.confirmedAt) continue
+        const current = chart ? owner.dashboardSettings.fitnessCharts : owner.dashboardSettings
+        if (saved.confirmed === undefined) Reflect.deleteProperty(current, key)
+        else current[key] = saved.confirmed
+      }
     }
   }
 
