@@ -401,7 +401,7 @@
             <WellnessMetricRow
               v-if="wellness.abdomen"
               :label="t('detail_abdomen')"
-              :value="`${wellness.abdomen} cm`"
+              :value="`${formatNumber(bodyValue(wellness.abdomen, lengthUnit), 1, { trimZeros: true })} ${lengthUnit.label}`"
             />
             <WellnessMetricRow
               v-if="wellness.vo2max"
@@ -607,6 +607,8 @@
 
     return null
   })
+
+  const lengthUnit = computed(() => bodyLengthUnit(userStore.profile?.heightUnits))
 
   const sleepHours = computed(() => wellness.value && withSleepHours(wellness.value).sleepHours)
 

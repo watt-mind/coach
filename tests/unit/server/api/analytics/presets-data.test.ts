@@ -7,9 +7,11 @@ const mocks = vi.hoisted(() => ({
   workouts: vi.fn(),
   users: vi.fn(),
   wellness: vi.fn(),
+  nutrition: vi.fn(),
   readinessHistory: vi.fn(),
   runSettings: vi.fn(),
   settings: vi.fn(),
+  fitness: new Map<string, number>(),
   streams: new Map<string, Record<string, number[]>>()
 }))
 vi.mock('h3', async (original) => ({
@@ -28,12 +30,14 @@ vi.mock('../../../../../server/utils/db', () => ({
     workout: { findMany: mocks.workouts },
     user: { findMany: mocks.users },
     wellness: { findMany: mocks.wellness },
+    nutrition: { findMany: mocks.nutrition },
     $queryRaw: mocks.readinessHistory
   }
 }))
 vi.mock('../../../../../server/utils/training-stress', async (original) => ({
   ...(await original<typeof import('../../../../../server/utils/training-stress')>()),
-  correctWellnessLoads: async (_userId: string, wellness: unknown[]) => wellness
+  correctWellnessLoads: async (userId: string, wellness: any[]) =>
+    wellness.map((day) => ({ ...day, ctl: mocks.fitness.get(userId) ?? day.ctl }))
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
@@ -74,6 +78,7 @@ describe('analytics presets data', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.streams.clear()
+    mocks.fitness.clear()
     mocks.scope.mockResolvedValue(['a'])
     mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC' }])
     mocks.workouts.mockResolvedValue([])
@@ -390,4 +395,63 @@ describe('prior block vs current block (CW-1431)', () => {
     expect(chart.labels).toEqual(['2026-01-05'])
     expect(chart.datasets.map((set: any) => set.data)).toEqual([[50], [100]])
   })
+})
+
+describe('daily charts of several athletes (CW-1301)', () => {
+  const date = new Date('2026-11-08T00:00:00Z')
+  const valuesOf = async (mode: string) =>
+    (await run('correlation', { mode })).datasets.map(({ data }: any) =>
+      data.filter((value: number | null) => value !== null)
+    )
+
+  beforeEach(() => {
+    mocks.scope.mockResolvedValue(['a', 'b'])
+    mocks.users.mockResolvedValue([
+      { id: 'a', timezone: 'UTC' },
+      { id: 'b', timezone: 'UTC' }
+    ])
+  })
+
+  it('averages the values of a day and skips missing ones', async () => {
+    mocks.wellness.mockResolvedValue([
+      { date, systolic: 120, diastolic: 80, hrv: 50.25, restingHr: 50 },
+      { date, systolic: 130, diastolic: null, hrv: null, restingHr: 61 }
+    ])
+    expect(await valuesOf('blood-pressure-trend')).toEqual([[125], [80]])
+    expect(await valuesOf('hrv-rhr-dual-axis')).toEqual([[50.25], [55.5]])
+  })
+
+  it('averages how far each athlete is from the goals', async () => {
+    mocks.nutrition.mockResolvedValue([
+      { date, carbs: 300, carbsGoal: 200, protein: 90, proteinGoal: 100, fat: 50, fatGoal: 50 },
+      { date, carbs: 100, carbsGoal: 200, protein: 120, proteinGoal: 100, fat: 60, fatGoal: 50 }
+    ])
+    expect(await valuesOf('macro-accuracy-delta')).toEqual([[0], [5], [5]])
+  })
+})
+
+it('compares the fitness of a team as each athlete sees it (CW-1301)', async () => {
+  mocks.scope.mockResolvedValue(['a', 'b', 'c'])
+  mocks.users.mockResolvedValue([
+    { id: 'a', name: 'Alex', timezone: 'UTC' },
+    { id: 'b', name: 'Bo', timezone: 'UTC' },
+    { id: 'c', name: 'Cleo', timezone: 'UTC' }
+  ])
+  const date = new Date('2026-11-08T00:00:00Z')
+  mocks.wellness.mockResolvedValue([
+    { userId: 'a', date, ctl: 900, atl: 70 },
+    { userId: 'b', date, ctl: 40, atl: 50 }
+  ])
+  mocks.fitness.set('a', 60)
+
+  const { datasets } = await run('team-comparison', { mode: 'ctl' })
+
+  // Cleo has no values that week, which is not a fitness of 0
+  expect(datasets.map(({ label, data }: any) => [label, data])).toEqual([
+    ['Alex', [60]],
+    ['Bo', [40]],
+    ['Cleo', [null]],
+    ['Squad Average', [50]]
+  ])
+  mocks.fitness.clear()
 })

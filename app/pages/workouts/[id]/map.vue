@@ -8,7 +8,7 @@
           <UiBackButton :to="`/workouts/${workoutId}`" :label="t('intervals_back')" icon-only />
         </template>
         <template #right>
-          <div v-if="workout" class="flex items-center gap-2 sm:gap-4">
+          <div v-if="workout && hasRecordedRoute" class="flex items-center gap-2 sm:gap-4">
             <UButton
               icon="i-ph-file-arrow-down-bold"
               color="neutral"
@@ -63,12 +63,12 @@
           <div :class="mapCardClass">
             <UiWorkoutMap
               ref="workoutMap"
-              :coordinates="workout.streams?.latlng || summaryPolylineCoordinates"
-              :streams="workout.streams"
+              :coordinates="hasRecordedRoute ? workout.streams.latlng : summaryPolylineCoordinates"
+              :streams="hasRecordedRoute ? workout.streams : undefined"
               :loading="loading"
-              :workout-id="workout.id"
-              :highlight-index="hoverIndex"
-              :highlight-range="activeHighlightRange"
+              :workout-id="hasRecordedRoute ? workout.id : undefined"
+              :highlight-index="hasRecordedRoute ? hoverIndex : null"
+              :highlight-range="hasRecordedRoute ? activeHighlightRange : null"
               :highlight-ranges="zoneHoverRangesForDisplay"
               :interactive="true"
               class="!h-full !rounded-none !border-0"
@@ -321,7 +321,7 @@
                 <tbody class="divide-y divide-default">
                   <tr v-for="zone in hrZones" :key="zone.index" class="transition-colors">
                     <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
-                      {{ zone.name }}
+                      {{ zoneLabel(zone.name) }}
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatZoneRange(zone) }}
@@ -457,7 +457,7 @@
               ]"
             >
               <div
-                v-if="selectedStreamObjects.length === 0"
+                v-if="selectedStreamObjects.length === 0 && zoomedStreams?.time?.length"
                 class="flex flex-col items-center justify-center h-full text-muted space-y-2 py-12"
               >
                 <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 opacity-20" />
@@ -467,7 +467,7 @@
               </div>
 
               <div
-                v-else-if="layoutMode === 'default' && !zoomedStreams?.time?.length"
+                v-else-if="!zoomedStreams?.time?.length"
                 class="flex flex-col items-center justify-center min-h-[280px] flex-1 text-muted space-y-2 py-12"
               >
                 <UIcon name="i-ph-chart-bar-bold" class="w-12 h-12 opacity-20" />
@@ -477,10 +477,7 @@
               </div>
 
               <!-- Default Layout: Single Unified Chart -->
-              <div
-                v-else-if="layoutMode === 'default' && zoomedStreams?.time?.length"
-                class="min-h-[280px] flex-1 sm:min-h-0"
-              >
+              <div v-else-if="layoutMode === 'default'" class="min-h-[280px] flex-1 sm:min-h-0">
                 <client-only>
                   <StreamChart
                     :datasets="unifiedChartDatasets"
@@ -593,7 +590,7 @@
   import {
     formatDistance as formatDist,
     formatElevation as formatElev,
-    formatPace as formatPaceShared,
+    formatActivityPace,
     formatVelocity,
     isRideWorkoutType
   } from '~/utils/metrics'
@@ -603,6 +600,7 @@
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
+  import { toStreamReadings } from '#shared/stream-readings'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
   definePageMeta({
@@ -612,6 +610,7 @@
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
+  const zoneLabel = useZoneLabel()
   const { enumLabel } = useEnumLabel()
   const { formatLocalizedDate } = useLocalizedDate()
   const { timezone } = useFormat()
@@ -666,6 +665,8 @@
       }
     })
   )
+  /** The points of the summary line match no sample of the streams, those of the recording do. */
+  const hasRecordedRoute = computed(() => hasStream('latlng'))
   const summaryPolylineCoordinates = computed<[number, number][]>(() => {
     const polyline = workout.value?.summaryPolyline
     if (!polyline) return []
@@ -677,32 +678,6 @@
       return []
     }
   })
-
-  function calculateDisplayedHrZoneTimes(streams: Record<string, any>, zones: any[]) {
-    if (!Array.isArray(streams?.heartrate) || !Array.isArray(streams?.time) || !zones.length)
-      return []
-
-    const hrZoneTimes = new Array(zones.length).fill(0)
-    const heartrate = streams.heartrate as number[]
-    const time = streams.time as number[]
-
-    for (let i = 0; i < heartrate.length; i++) {
-      const hr = heartrate[i]
-      if (!isValidHeartRateSample(hr)) continue
-
-      const zoneIndex = getZoneIndex(hr, zones)
-      if (zoneIndex < 0) continue
-
-      const currentTime = typeof time[i] === 'number' ? time[i] : null
-      const nextTime =
-        i < time.length - 1 && typeof time[i + 1] === 'number' ? time[i + 1] : currentTime
-      const duration = Math.max(1, (nextTime ?? currentTime ?? 0) - (currentTime ?? 0))
-
-      hrZoneTimes[zoneIndex] += duration
-    }
-
-    return hrZoneTimes
-  }
 
   const zoomedStreams = computed(() => {
     if (!workout.value?.streams) return null
@@ -793,8 +768,11 @@
       // Save preference including ORDER
       if (newValues.length > 0) {
         const saved = userStore.user?.dashboardSettings?.mapSelectedStreams
-        if (JSON.stringify(saved) !== JSON.stringify(newValues)) {
-          userStore.updateDashboardSettings({ mapSelectedStreams: newValues })
+        // What this workout has no recording of stays chosen for the others.
+        const absent = Array.isArray(saved) ? saved.filter((key) => !hasStream(key)) : []
+        const selection = [...newValues, ...absent.filter((key) => !newValues.includes(key))]
+        if (JSON.stringify(saved) !== JSON.stringify(selection)) {
+          userStore.updateDashboardSettings({ mapSelectedStreams: selection })
         }
       }
     },
@@ -917,6 +895,12 @@
     return { ...metadata, unit }
   }
 
+  /** Whether the workout has a recording under this name: a missing sensor leaves an empty one. */
+  function hasStream(key: string) {
+    const values = workout.value?.streams?.[key]
+    return Array.isArray(values) && values.some((value) => value != null)
+  }
+
   const availableStreamOptions = computed(() => {
     if (!workout.value?.streams) return []
     const metadata = getStreamMetadataMap()
@@ -979,12 +963,28 @@
     ])) as any
 
   watch(
-    [workoutData, streamsData],
-    ([newWorkout, newStreams]) => {
+    [workoutData, streamsData, workoutError, streamsError],
+    ([newWorkout, recordedStreams, newWorkoutError, newStreamsError]) => {
+      const failed = newWorkoutError || newStreamsError
+      const hasOnlySummary =
+        !newWorkoutError && newStreamsError?.statusCode === 404 && newWorkout?.summaryPolyline
+      if (failed && !hasOnlySummary) {
+        // Without streams the workout decides, once it is there
+        if (!newWorkoutError && newStreamsError.statusCode === 404 && !newWorkout) return
+        error.value = errorText(failed) || t.value('map_load_failed')
+        loading.value = false
+        return
+      }
+      const newStreams = hasOnlySummary ? {} : recordedStreams
       if (newWorkout && newStreams) {
+        error.value = null
         workout.value = {
           ...newWorkout,
-          streams: markRaw(newStreams)
+          streams: markRaw(
+            newStreams.heartrate
+              ? { ...newStreams, heartrate: toStreamReadings(newStreams.heartrate, 'heartrate') }
+              : newStreams
+          )
         }
 
         if (newStreams.lapSplits) {
@@ -1005,25 +1005,9 @@
 
         // Calculate HR Zones data if heartrate stream exists
         if (newStreams.heartrate && Array.isArray(newStreams.heartrate)) {
-          if (newStreams.hrZoneTimes && newStreams.hrZones) {
-            const displayedHrZoneTimes = calculateDisplayedHrZoneTimes(
-              newStreams,
-              newStreams.hrZones
-            )
-            console.log('[Map] Zone time comparison:', {
-              apiHrZoneTimes: newStreams.hrZoneTimes,
-              displayedHrZoneTimes,
-              apiTotal: newStreams.hrZoneTimes.reduce(
-                (sum: number, value: number) => sum + value,
-                0
-              ),
-              displayedTotal: displayedHrZoneTimes.reduce(
-                (sum: number, value: number) => sum + value,
-                0
-              )
-            })
-
-            hrZones.value = displayedHrZoneTimes
+          if (Array.isArray(newStreams.hrZoneTimes) && newStreams.hrZones) {
+            // Counted by the server from the whole recording, without its pauses
+            hrZones.value = newStreams.hrZoneTimes
               .map((time: number, idx: number) => {
                 if (time === null || idx >= newStreams.hrZones.length) return null
                 return {
@@ -1042,15 +1026,16 @@
         try {
           const savedSelection = userStore.user?.dashboardSettings?.mapSelectedStreams
           if (Array.isArray(savedSelection) && savedSelection.length > 0) {
-            selectedStreamObjects.value = savedSelection.map((key) => ({
+            selectedStreamObjects.value = savedSelection.filter(hasStream).map((key) => ({
               label: getStreamMetadata(key).label,
               value: key
             }))
-          } else if (selectedStreamObjects.value.length === 0) {
+          }
+          if (selectedStreamObjects.value.length === 0) {
             const initial: string[] = []
-            if (newStreams.heartrate) initial.push('heartrate')
-            if (newStreams.altitude) initial.push('altitude')
-            if (newStreams.watts) initial.push('watts')
+            if (hasStream('heartrate')) initial.push('heartrate')
+            if (hasStream('altitude')) initial.push('altitude')
+            if (hasStream('watts')) initial.push('watts')
 
             selectedStreamObjects.value = availableStreamOptions.value.filter((option) =>
               initial.includes(option.value)
@@ -1068,13 +1053,6 @@
     },
     { immediate: true }
   )
-
-  watch([workoutError, streamsError], ([wErr, sErr]) => {
-    if (wErr || sErr) {
-      error.value = wErr?.message || sErr?.message || t.value('map_load_failed')
-      loading.value = false
-    }
-  })
 
   function onChartHover(index: number) {
     if (zoomRange.value) {
@@ -1129,24 +1107,26 @@
     }
   }
 
+  let latestSegmentRequest = 0
+
   async function loadSelectedSegmentSummary(startTime: number, endTime: number) {
+    const request = ++latestSegmentRequest
+    selectedSegmentSummary.value = null
     selectedSegmentLoading.value = true
     selectedSegmentError.value = null
 
     try {
-      selectedSegmentSummary.value = await ($fetch as any)(
-        `/api/workouts/${workoutId.value}/segment-summary`,
-        {
-          method: 'POST',
-          body: { startTime, endTime }
-        }
-      )
+      const summary = await ($fetch as any)(`/api/workouts/${workoutId.value}/segment-summary`, {
+        method: 'POST',
+        body: { startTime, endTime }
+      })
+      if (request === latestSegmentRequest) selectedSegmentSummary.value = summary
     } catch (e: any) {
       console.error('Failed to calculate segment metrics:', e)
-      selectedSegmentSummary.value = null
+      if (request !== latestSegmentRequest) return
       selectedSegmentError.value = errorText(e) || t.value('map_segment_unavailable')
     } finally {
-      selectedSegmentLoading.value = false
+      if (request === latestSegmentRequest) selectedSegmentLoading.value = false
     }
   }
 
@@ -1182,6 +1162,8 @@
   }
 
   function clearSelectedSegment() {
+    latestSegmentRequest++
+    selectedSegmentLoading.value = false
     selectedSegmentRange.value = null
     selectedSegmentSource.value = null
     selectedSegmentSummary.value = null
@@ -1473,7 +1455,11 @@
   function formatPace(metersPerSecond: number) {
     if (!metersPerSecond || metersPerSecond <= 0) return '-'
     const paceSeconds = 1000 / metersPerSecond
-    return formatPaceShared(paceSeconds, userStore.profile?.distanceUnits || 'Kilometers')
+    return formatActivityPace(
+      paceSeconds,
+      userStore.profile?.distanceUnits || 'Kilometers',
+      workout.value?.type
+    )
   }
 
   const isRide = computed(() => isRideWorkoutType(workout.value?.type))

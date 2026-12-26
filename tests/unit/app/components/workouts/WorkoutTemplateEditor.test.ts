@@ -8,7 +8,7 @@ mockNuxtImport('useWorkoutTemplateFolders', () => () => ({
   flat: ref([]),
   ensureFoldersLoaded: vi.fn()
 }))
-const mountEditor = () =>
+const mountEditor = (template = {}) =>
   mountSuspended(Editor, {
     shallow: true,
     props: {
@@ -18,7 +18,8 @@ const mountEditor = () =>
         type: 'Gym',
         folderId: null,
         updatedAt: new Date(0).toISOString(),
-        structuredWorkout: { blocks: [{}], steps: [] }
+        structuredWorkout: { blocks: [{}], steps: [] },
+        ...template
       }
     },
     global: { stubs: { UButton: { template: '<button><slot/></button>' } } }
@@ -26,6 +27,13 @@ const mountEditor = () =>
 it('does not offer interval steps on a gym template', async () => {
   expect((await mountEditor()).text()).not.toContain('template_add_step')
 })
+it.each(['WeightTraining', 'Strength Training'])(
+  'does not offer them on an empty %s template either',
+  async (type) => {
+    const editor = await mountEditor({ type, structuredWorkout: null })
+    expect(editor.text()).not.toContain('template_add_step')
+  }
+)
 it('sends only the changed title with the original version', async () => {
   const fetch = vi.fn()
   vi.stubGlobal('$fetch', fetch)

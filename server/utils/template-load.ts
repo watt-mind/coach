@@ -125,11 +125,14 @@ function isCalculated(
   load: number,
   intensity: number | null | undefined,
   structure: unknown,
-  targetings: Targeting[]
+  targetings: Targeting[],
+  sessionDurationSec?: number | null
 ) {
   if ((structure as any)?.isLoadHandSet) return false
+  // The load of a strength session used to be that of its sets, whatever its length.
   const metrics = targetings.flatMap((targeting) =>
     [
+      computeStructuredWorkoutMetrics(structure, { ...targeting, sessionDurationSec }),
       computeStructuredWorkoutMetrics(structure, targeting),
       computeFormerMetrics(structure, targeting) ?? []
     ].flat()
@@ -150,10 +153,12 @@ export async function isHandSetLoad(
   intensity: number | null | undefined,
   structure: unknown,
   workoutType: string,
-  userIds: string[]
+  userIds: string[],
+  sessionDurationSec?: number | null
 ) {
   if (!load || load <= 0) return false
-  return !isCalculated(load, intensity, structure, await targetingsFor(userIds, workoutType))
+  const targetings = await targetingsFor(userIds, workoutType)
+  return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
 
 type LoadedSession = {
@@ -181,7 +186,8 @@ function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
     Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
   )
     return null
-  return tss > 0 && !isCalculated(tss, workIntensity, structure, targetings) ? tss : null
+  const isHandSet = tss > 0 && !isCalculated(tss, workIntensity, structure, targetings, durationSec)
+  return isHandSet ? tss : null
 }
 
 /**
@@ -245,10 +251,11 @@ export async function recalculateTemplateLoad(
   existing: {
     tss?: number | null
     workIntensity?: number | null
+    durationSec?: number | null
     type: string
     structuredWorkout?: unknown
   },
-  next: { type: string; structuredWorkout: unknown },
+  next: { type: string; structuredWorkout: unknown; durationSec?: number | null },
   userIds: string[]
 ) {
   // The first of each is the owner's, whose thresholds the new load is calculated with.
@@ -256,15 +263,27 @@ export async function recalculateTemplateLoad(
     targetingsFor(userIds, existing.type),
     targetingsFor(userIds, next.type)
   ])
-  const metrics = computeStructuredWorkoutMetrics(next.structuredWorkout, after[0]!)
-  const { tss, workIntensity, structuredWorkout } = existing
-  const isHandSet = Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before)
+  const { tss, workIntensity, structuredWorkout, durationSec } = existing
+  const ratePrevious = (targeting: Targeting) =>
+    computeStructuredWorkoutMetrics(structuredWorkout, {
+      ...targeting,
+      sessionDurationSec: durationSec
+    })
+  const rateNext = (targeting: Targeting) =>
+    computeStructuredWorkoutMetrics(next.structuredWorkout, {
+      ...targeting,
+      sessionDurationSec: next.durationSec
+    })
+  const metrics = rateNext(after[0]!)
+  const isHandSet =
+    Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before, durationSec)
   const unchanged = before.every((targeting, index) => {
-    const old = computeStructuredWorkoutMetrics(structuredWorkout, targeting)
-    const now = computeStructuredWorkoutMetrics(next.structuredWorkout, after[index]!)
+    const old = ratePrevious(targeting)
+    const now = rateNext(after[index]!)
     return old.tss === now.tss && old.workIntensity === now.workIntensity
   })
-  if (unchanged) return { isHandSet, load: null }
+  // A template can be without a load that its steps come to.
+  if (unchanged && (tss || !metrics.tss)) return { isHandSet, load: null }
   // The intensity follows the steps, also next to a load entered by hand.
   const load = { tss: isHandSet ? tss! : metrics.tss || null, workIntensity: metrics.workIntensity }
   return { isHandSet, load }

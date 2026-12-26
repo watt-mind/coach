@@ -142,17 +142,20 @@
   import {
     convertDistance,
     convertElevation,
+    convertPaceSeconds,
     convertVelocity,
-    formatPace,
+    formatActivityPace,
     formatTemperature,
     getDistanceUnitLabel,
     getElevationUnitLabel,
+    getPaceUnitLabel,
     getVelocityUnitLabel,
     isRideWorkoutType,
     metricDefinitions,
     type MetricDefinition
   } from '~/utils/metrics'
   import { metricTooltipKeys, metricTooltips } from '~/utils/tooltips'
+  import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from '../charts/streams/BaseStreamChart.vue'
   const { t } = useTranslate('workout')
   const { activityTypeLabel } = useEnumLabel()
@@ -291,7 +294,9 @@
       return Array.from({ length: len }, (_, index) => {
         const power = Number(watts[index])
         const hr = Number(heartrate[index])
-        if (!Number.isFinite(power) || !Number.isFinite(hr) || hr <= 0) return 0
+        // A gap, not a ratio of 0, where the heart rate sensor sent nothing
+        if (!Number.isFinite(hr) || hr <= 0) return null
+        if (!Number.isFinite(power)) return 0
         return Number((power / hr).toFixed(3))
       })
     }
@@ -299,6 +304,9 @@
     if (!streamKey.value) return []
     if (streamKey.value === 'cadence') {
       return toCanonicalCadenceStream(props.streams.cadence || [], props.activityType)
+    }
+    if (streamKey.value === 'heartrate') {
+      return toStreamReadings(props.streams.heartrate, 'heartrate')
     }
     return props.streams[streamKey.value] || []
   })
@@ -359,9 +367,10 @@
         }
       case 'average pace':
         return {
-          unit: `min/${getDistanceUnitLabel(units)}`,
-          convert: (secondsPerKm) => secondsPerKm / 60 / convertDistance(1000, units),
-          format: (secondsPerKm) => formatPace(secondsPerKm, units)
+          unit: `min${getPaceUnitLabel(units, props.activityType)}`,
+          convert: (secondsPerKm) =>
+            convertPaceSeconds(secondsPerKm, units, props.activityType) / 60,
+          format: (secondsPerKm) => formatActivityPace(secondsPerKm, units, props.activityType)
         }
       case 'avg temp':
       case 'avg temperature': {

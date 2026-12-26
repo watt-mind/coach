@@ -85,6 +85,8 @@ export default defineEventHandler(async (event) => {
         select: {
           name: true,
           image: true,
+          distanceUnits: true,
+          temperatureUnits: true,
           deactivatedAt: true
         }
       },

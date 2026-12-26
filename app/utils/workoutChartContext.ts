@@ -8,6 +8,18 @@ export function getStructuredWorkoutPayload(workout: any) {
   return workout
 }
 
+type ZoneSet = { threshold?: unknown; zones?: unknown }
+
+/** The first threshold that has zones, with these zones; else the first zones there are. */
+function pickZoneSet(sets: (ZoneSet | false)[]): { threshold: number; zones: any[] } {
+  const known = sets.flatMap((set) =>
+    set && Array.isArray(set.zones) && set.zones.length
+      ? [{ threshold: Number(set.threshold) || 0, zones: set.zones as any[] }]
+      : []
+  )
+  return known.find((set) => set.threshold > 0) || known[0] || { threshold: 0, zones: [] }
+}
+
 export function resolveWorkoutChartSportSettings(workout: any, sportSettings?: any) {
   const rootWorkout = workout?.structuredWorkout ? workout : workout?._workoutContext || workout
   const structure = getStructuredWorkoutPayload(rootWorkout)
@@ -23,45 +35,55 @@ export function resolveWorkoutChartSportSettings(workout: any, sportSettings?: a
     ...(snapshot || {})
   }
 
+  const isDone =
+    rootWorkout?.completed === true ||
+    rootWorkout?.completionStatus === 'COMPLETED' ||
+    rootWorkout?.status === 'completed_plan'
+  const generated = (key: string) => Number(snapshot?.thresholds?.[key] || snapshot?.[key] || 0)
+
+  // Zones hold watts and bpm, so they only fit the threshold they were captured with. A workout
+  // whose thresholds were captured by its generation keeps both, as its export does. Others follow
+  // the current settings until they are done.
+  const power = pickZoneSet([
+    { threshold: generated('ftp'), zones: snapshot?.zones?.power || snapshot?.powerZones },
+    isDone && {
+      threshold: zoneSnapshot?.power?.thresholdWatts,
+      zones: zoneSnapshot?.power?.ranges
+    },
+    { threshold: sportSettings?.ftp, zones: sportSettings?.powerZones },
+    { threshold: 0, zones: zoneSnapshot?.power?.ranges }
+  ])
+  const heartRate = pickZoneSet([
+    { threshold: generated('lthr'), zones: snapshot?.zones?.heartRate || snapshot?.hrZones },
+    isDone && {
+      threshold: zoneSnapshot?.heartRate?.thresholdBpm,
+      zones: zoneSnapshot?.heartRate?.ranges
+    },
+    { threshold: sportSettings?.lthr, zones: sportSettings?.hrZones },
+    { threshold: 0, zones: zoneSnapshot?.heartRate?.ranges }
+  ])
+
   return {
     ...merged,
-    ftp: Number(snapshot?.thresholds?.ftp || snapshot?.ftp || sportSettings?.ftp || 0),
-    lthr: Number(snapshot?.thresholds?.lthr || snapshot?.lthr || sportSettings?.lthr || 0),
-    maxHr: Number(snapshot?.thresholds?.maxHr || snapshot?.maxHr || sportSettings?.maxHr || 0),
+    ftp: power.threshold || Number(sportSettings?.ftp || 0),
+    lthr: heartRate.threshold || Number(sportSettings?.lthr || 0),
+    maxHr: generated('maxHr') || Number(sportSettings?.maxHr || 0),
+    // Pace targets are stored as speeds, which refer to the threshold and zones stored with them.
     thresholdPace: Number(
       zoneSnapshot?.pace?.thresholdMps ||
-        snapshot?.thresholds?.thresholdPace ||
-        snapshot?.thresholdPace ||
+        generated('thresholdPace') ||
         sportSettings?.thresholdPace ||
         0
     ),
-    hrZones: Array.isArray(zoneSnapshot?.heartRate?.ranges)
-      ? zoneSnapshot.heartRate.ranges
-      : Array.isArray(snapshot?.zones?.heartRate)
-        ? snapshot.zones.heartRate
-        : Array.isArray(snapshot?.hrZones)
-          ? snapshot.hrZones
-          : Array.isArray(sportSettings?.hrZones)
-            ? sportSettings.hrZones
-            : [],
-    powerZones: Array.isArray(zoneSnapshot?.power?.ranges)
-      ? zoneSnapshot.power.ranges
-      : Array.isArray(snapshot?.zones?.power)
-        ? snapshot.zones.power
-        : Array.isArray(snapshot?.powerZones)
-          ? snapshot.powerZones
-          : Array.isArray(sportSettings?.powerZones)
-            ? sportSettings.powerZones
-            : [],
-    paceZones: Array.isArray(zoneSnapshot?.pace?.ranges)
-      ? zoneSnapshot.pace.ranges
-      : Array.isArray(snapshot?.zones?.pace)
-        ? snapshot.zones.pace
-        : Array.isArray(snapshot?.paceZones)
-          ? snapshot.paceZones
-          : Array.isArray(sportSettings?.paceZones)
-            ? sportSettings.paceZones
-            : [],
+    hrZones: heartRate.zones,
+    powerZones: power.zones,
+    paceZones:
+      [
+        zoneSnapshot?.pace?.ranges,
+        snapshot?.zones?.pace,
+        snapshot?.paceZones,
+        sportSettings?.paceZones
+      ].find((zones) => Array.isArray(zones)) || [],
     targetPolicy:
       snapshot?.targetPolicy || sportSettings?.targetPolicy || merged.targetPolicy || undefined,
     loadPreference:

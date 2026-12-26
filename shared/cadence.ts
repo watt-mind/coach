@@ -2,6 +2,7 @@
 
 export function getWorkoutFamily(workoutType: string | null | undefined) {
   const lower = String(workoutType || '').toLowerCase()
+  if (/motor|horse/.test(lower)) return 'other'
   if (
     ['ride', 'virtualride', 'ebike', 'bike', 'cycling', 'cycle', 'gravel', 'mtb'].some((token) =>
       lower.includes(token)
@@ -29,6 +30,7 @@ export function getWorkoutFamily(workoutType: string | null | undefined) {
  * The canonical cadence convention for every AI prompt in this codebase:
  *
  * - running-family workouts are expressed in **steps per minute (`spm`)**;
+ * - swims are expressed in strokes per minute, which is abbreviated `spm` too;
  * - everything else (cycling and friends) is expressed in **revolutions per
  *   minute (`rpm`)** and is never scaled.
  *
@@ -98,7 +100,7 @@ const CANONICAL_RUN_CADENCE_THRESHOLD = 120
  */
 const GARMIN_RUN_CADENCE_THRESHOLD = 100
 
-/** `spm` (steps or strokes per minute) for runs and swims, `rpm` for everything else. */
+/** `spm` for steps of a run and strokes of a swim, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
   const isSwim = /swim/i.test(workoutType || '')
   return isSwim || isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'

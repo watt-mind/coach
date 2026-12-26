@@ -8,6 +8,7 @@
   import {
     WORKOUT_COMPARISON_CATEGORIES,
     WORKOUT_COMPARISON_PRESETS,
+    defaultWorkoutComparisonPreset,
     findWorkoutComparisonPresetById,
     type WorkoutComparisonCategory,
     type WorkoutComparisonPreset
@@ -16,6 +17,7 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
+  const { t: tActivities } = useTranslate('activities')
   const { t: tWorkout } = useTranslate('workout')
   const railTabs = computed(() => [
     { label: t.value('selected'), value: 'selected' },
@@ -143,6 +145,14 @@
       WORKOUT_COMPARISON_PRESETS[0]!
   )
 
+  /** A chart that the link names or that was picked stays, whatever the workouts recorded. */
+  let isPresetSettled = Boolean(findWorkoutComparisonPresetById(route.query.preset as string))
+
+  function choosePreset(preset: WorkoutComparisonPreset) {
+    isPresetSettled = true
+    applyPreset(preset)
+  }
+
   function applyPreset(preset: WorkoutComparisonPreset) {
     selectedPreset.value = preset
 
@@ -245,14 +255,15 @@
     limit: 80
   }))
 
-  const { data: browserData, pending: loadingBrowser } = await useFetch(
-    '/api/analytics/workout-comparison/browse',
-    {
-      method: 'POST',
-      body: workoutBrowserBody,
-      watch: [workoutBrowserBody]
-    }
-  )
+  const {
+    data: browserData,
+    pending: loadingBrowser,
+    error: browserError
+  } = await useFetch('/api/analytics/workout-comparison/browse', {
+    method: 'POST',
+    body: workoutBrowserBody,
+    watch: [workoutBrowserBody]
+  })
 
   const {
     data: selectedWorkoutsData,
@@ -269,6 +280,17 @@
 
   const selectedWorkoutDetails = computed(() =>
     Array.isArray(selectedWorkoutsData.value) ? (selectedWorkoutsData.value as any[]) : []
+  )
+
+  // The first comparison opens with a chart that its workouts have data for.
+  watch(
+    selectedWorkoutDetails,
+    (workouts) => {
+      if (isPresetSettled || workouts.length < 2) return
+      isPresetSettled = true
+      applyPreset(defaultWorkoutComparisonPreset(selectedPreset.value.mode, workouts))
+    },
+    { immediate: true }
   )
 
   // While a new selection loads, the data still belongs to the previous one. Once it has loaded,
@@ -475,6 +497,13 @@
     if (value === null || value === undefined) return '—'
     const rounded = formatNumber(value)
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
+  }
+
+  /** The one load of a workout: TRIMP keeps its own unit. */
+  function stressScoreText(workout: Parameters<typeof getStressScore>[0]) {
+    return getStressScoreUnit(workout) === 'TRIMP'
+      ? formatStressScore(workout)
+      : formatLoad(getStressScore(workout))
   }
 
   function formatAlignmentLabel(value: string) {
@@ -831,10 +860,7 @@
                         <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                        <span v-if="workout.tss != null">{{ formatLoad(workout.tss, 'TSS') }}</span>
-                        <span v-if="workout.trainingLoad != null">{{
-                          formatLoad(workout.trainingLoad)
-                        }}</span>
+                        <span v-if="getStressScore(workout)">{{ stressScoreText(workout) }}</span>
                       </div>
                     </div>
                     <UButton
@@ -969,6 +995,14 @@
                   <USkeleton v-for="i in 4" :key="i" class="h-20 rounded-xl" />
                 </div>
 
+                <UAlert
+                  v-else-if="browserError"
+                  color="error"
+                  variant="soft"
+                  icon="i-ph-warning-circle-bold"
+                  :title="tActivities('errors_load_failed')"
+                />
+
                 <div
                   v-else-if="browserWorkouts.length === 0"
                   class="rounded-xl border border-dashed border-default bg-default p-4 text-sm text-muted"
@@ -1014,11 +1048,7 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span v-if="getStressScore(workout)">{{
-                            getStressScoreUnit(workout) === 'TRIMP'
-                              ? formatStressScore(workout)
-                              : t('load_value', { value: formatNumber(getStressScore(workout)) })
-                          }}</span>
+                          <span v-if="getStressScore(workout)">{{ stressScoreText(workout) }}</span>
                         </div>
                       </div>
                       <UBadge
@@ -1103,7 +1133,7 @@
                       @click="
                         () => {
                           leftRailTab = 'library'
-                          applyPreset(preset)
+                          choosePreset(preset)
                         }
                       "
                     >

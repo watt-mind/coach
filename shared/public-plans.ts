@@ -162,6 +162,64 @@ export function buildPublicCoachPath(slug?: string | null) {
   return slug ? `/coach/${slug}` : undefined
 }
 
+export const PLAN_PUBLICATION_FIELDS = [
+  'accessState',
+  'slug',
+  'primarySport',
+  'skillLevel',
+  'publicDescription',
+  'sampleWeekIds'
+] as const
+export type PlanPublicationField = (typeof PLAN_PUBLICATION_FIELDS)[number]
+
+interface PlanPublication {
+  visibility?: string | null
+  accessState?: string | null
+  slug?: string | null
+  publicDescription?: string | null
+  primarySport?: string | null
+  skillLevel?: string | null
+  sampleWeekIds?: string[] | null
+}
+
+/** Everything a plan still needs before it can be public, in the order of the form. */
+export function missingPublicationFields(plan: PlanPublication): PlanPublicationField[] {
+  if (normalizePlanVisibility(plan.visibility) !== 'PUBLIC') return []
+  const accessState = normalizePlanAccessState(plan.accessState)
+  const isFilled: Record<PlanPublicationField, boolean> = {
+    accessState: accessState !== 'PRIVATE',
+    slug: !!plan.slug,
+    primarySport: !!plan.primarySport?.trim(),
+    skillLevel: !!plan.skillLevel?.trim(),
+    publicDescription: !!plan.publicDescription?.trim(),
+    sampleWeekIds: accessState !== 'RESTRICTED' || !!plan.sampleWeekIds?.length
+  }
+  return PLAN_PUBLICATION_FIELDS.filter((field) => !isFilled[field])
+}
+
+/**
+ * Plans from before the rule can be public with private access, which nobody can open. Their texts
+ * stay editable while neither of the two changes.
+ */
+export function isUnchangedLegacyPublication(plan: PlanPublication, saved: PlanPublication) {
+  return (
+    plan.visibility === 'PUBLIC' &&
+    plan.accessState === 'PRIVATE' &&
+    saved.visibility === 'PUBLIC' &&
+    saved.accessState === 'PRIVATE'
+  )
+}
+
+/** An address was typed, but nothing in it can be used. */
+export function isUnusablePlanSlug(slug?: string | null) {
+  return !!slug?.trim() && !slugifyPublicName(slug)
+}
+
+/** Whether visitors can open the public page of the plan, at least its sample weeks. */
+export function isPlanListed(plan: { visibility?: string | null; accessState?: string | null }) {
+  return isPlanFullyPublic(plan) || isPlanRestrictedPublic(plan)
+}
+
 export function isPlanFullyPublic(plan: {
   visibility?: string | null
   accessState?: string | null

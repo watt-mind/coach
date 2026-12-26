@@ -16,6 +16,12 @@ describe('calculateVirtualStream', () => {
     }
   )
 
+  it('gives no ratio while the heart rate sensor sent nothing', () => {
+    const streams = { time, watts: [100, 100, 100], heartrate: [100, 0, 125] }
+
+    expect(calculateVirtualStream('power_hr_ratio', streams)).toEqual([1, null, 0.8])
+  })
+
   it('gives no VAM without altitude', () => {
     expect(calculateVirtualStream('vam', { time, altitude: [] })).toEqual([])
   })

@@ -256,7 +256,8 @@ describe('records with missing fields', () => {
       grade: [],
       moving: [],
       leftRightBalance: [],
-      targetPower: []
+      targetPower: [],
+      temp: []
     })
 
     const noTime = extractFitStreams([

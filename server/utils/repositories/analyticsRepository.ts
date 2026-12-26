@@ -3,6 +3,7 @@ import { prisma } from '../db'
 import { teamRepository } from './teamRepository'
 import { LOAD_FIELDS, queryLoadSeries } from '../analytics/pmc-series'
 import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-days'
+import { formatUserDate } from '../date'
 import { rangeBuckets } from '../analytics/chart-buckets'
 import { getEffectiveTss } from '../../../shared/training-load'
 
@@ -174,6 +175,8 @@ const comparisonMetricLabels: Record<string, string> = {
   endingGlycogenPercentage: 'Ending Glycogen (%)',
   endingFluidDeficit: 'Ending Fluid Deficit'
 }
+
+const SENSOR_AVERAGES = new Set(['averageWatts', 'normalizedPower', 'averageHr'])
 
 function toDateKey(value: Date | string) {
   return new Date(value).toISOString().split('T')[0] || ''
@@ -597,7 +600,8 @@ export const analyticsRepository = {
           user: {
             select: {
               name: true,
-              email: true
+              email: true,
+              timezone: true
             }
           }
         }
@@ -617,7 +621,11 @@ export const analyticsRepository = {
   },
 
   sortComparisonWorkouts(
-    workouts: Array<ComparisonWorkout & { user?: { name: string | null; email: string | null } }>,
+    workouts: Array<
+      ComparisonWorkout & {
+        user?: { name: string | null; email: string | null; timezone?: string | null }
+      }
+    >,
     sortMode: NonNullable<AnalyticsQueryOptions['xAxis']>['sort'],
     options: AnalyticsQueryOptions
   ) {
@@ -669,17 +677,22 @@ export const analyticsRepository = {
 
     const value = normalizeNumber((workout as any)[field])
     // Stored in joules, shown in kJ.
-    return field === 'workAboveFtp' && value !== null ? value / 1000 : value
+    if (field === 'workAboveFtp' && value !== null) return value / 1000
+    // Without a power meter or a heart rate strap there is no measurement, not a zero.
+    return value === 0 && SENSOR_AVERAGES.has(field) ? null : value
   },
 
   getComparisonWorkoutLabel(
-    workout: ComparisonWorkout & { user?: { name: string | null; email: string | null } }
+    workout: ComparisonWorkout & {
+      user?: { name: string | null; email: string | null; timezone?: string | null }
+    }
   ) {
     const athleteLabel = workout.user?.name || workout.user?.email || 'Athlete'
-    const dateLabel = new Date(workout.date).toLocaleDateString('en-CA', {
-      month: 'short',
-      day: 'numeric'
-    })
+    const dateLabel = formatUserDate(
+      new Date(workout.date),
+      usableTimezone(workout.user?.timezone),
+      'MMM d'
+    )
     return `${dateLabel} · ${workout.title} · ${athleteLabel}`
   },
 

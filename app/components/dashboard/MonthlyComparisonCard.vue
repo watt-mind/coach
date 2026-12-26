@@ -107,7 +107,9 @@
         </div>
         <div>
           <dt class="text-xs text-muted">{{ t('monthly_comparison_delta') }}</dt>
+          <dd v-if="percentDiff === null" class="text-base font-semibold text-muted">–</dd>
           <dd
+            v-else
             class="flex items-center gap-1 text-base font-semibold tabular-nums"
             :class="percentDiff >= 0 ? 'text-success' : 'text-warning'"
           >
@@ -333,12 +335,13 @@
   })
 
   const percentDiff = computed(() => {
-    if (lastMonthProgress.value === 0) return currentTotal.value > 0 ? 100 : 0
+    // Nothing to compare with: no percentage says how much more this is.
+    if (lastMonthProgress.value === 0) return null
     return ((currentTotal.value - lastMonthProgress.value) / lastMonthProgress.value) * 100
   })
 
   const diffIcon = computed(() => {
-    return percentDiff.value >= 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'
+    return (percentDiff.value ?? 0) >= 0 ? 'i-ph-trend-up-bold' : 'i-ph-trend-down-bold'
   })
 
   const unitLabel = computed(() => {

@@ -89,12 +89,14 @@
   } from '#shared/planned-step-distance'
   import { expandWallRests } from '#shared/planned-wall-rests'
   import { swimStepCues } from '#shared/swim-step-cues'
+  import { enteredTargetText } from '~/utils/step-pace'
   import { formatCompactDuration } from '~/utils/duration'
   import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
 
   const { t } = useTranslate('planned-workout')
+  const { units: distanceUnits } = useDistanceUnits()
   const props = defineProps<{
     workout: any
     userFtp?: number
@@ -133,10 +135,14 @@
     const refs = { thresholdPace: Number(props.sportSettings?.thresholdPace || 0) }
     const speed = inferStepSpeedMps(step, refs, ['pace'])
     if (speed && speed > 0) return `${formatSplit(speed)}/100m`
-    // Without a threshold pace, the percentage is all there is to say.
     const cssPercent = Number(step.cssPercent)
-    if (!(cssPercent > 0)) return null
-    return `${Math.round(cssPercent > 3 ? cssPercent : cssPercent * 100)}% CSS`
+    if (cssPercent > 0) return `${Math.round(cssPercent > 3 ? cssPercent : cssPercent * 100)}% CSS`
+    // Without a threshold pace: the target as it was entered
+    return enteredTargetText(step, {
+      workoutType: props.workout.type,
+      distanceUnits: distanceUnits.value,
+      paceLabel: t.value('steps_metric_upper_pace')
+    })
   }
 
   /** Each step once, under the number of times it is done; a group is followed by its steps. */

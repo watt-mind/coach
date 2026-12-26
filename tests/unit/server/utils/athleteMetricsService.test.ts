@@ -12,6 +12,7 @@ import {
 } from '../../../../server/utils/athleteMetricsService'
 import { bodyMetricResolver } from '../../../../server/utils/services/bodyMetricResolver'
 import { calculateProfileHrZones } from '../../../../server/utils/zones'
+import { buildPowerZonesFromFtp } from '../../../../shared/sport-zones'
 
 const {
   findUniqueUserMock,
@@ -623,6 +624,23 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     } as any)
 
     expect(await writtenZoneKeys({ ftp: 260, lthr: 170 })).toEqual([])
+  })
+
+  it('clears the power zones with the FTP and brings them back in their model', async () => {
+    const stored: any = {
+      id: 'default-profile',
+      ftp: 250,
+      powerZones: buildPowerZonesFromFtp(250),
+      hrZones: [{ name: 'Custom', min: 0, max: 200 }]
+    }
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(stored)
+    updateSportSettingsMock.mockImplementation(async ({ data }: any) => Object.assign(stored, data))
+
+    await athleteMetricsService.updateMetrics('user-1', { ftp: null })
+    expect(stored).toMatchObject({ ftp: null, powerZones: [] })
+
+    await athleteMetricsService.updateMetrics('user-1', { ftp: 300 })
+    expect(stored.powerZones).toEqual(buildPowerZonesFromFtp(300))
   })
 
   it('fills the empty zones of a new Default profile', async () => {

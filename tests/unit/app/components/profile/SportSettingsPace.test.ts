@@ -84,6 +84,29 @@ describe('threshold pace input', () => {
     expect(vm.parsePaceZoneText('4.5', vm.editForm)).toBeNull()
     expect(toast).toHaveBeenCalledWith({ title: 'sports_pace_zone_error', color: 'error' })
   })
+
+  it('starts with pace per mile for an athlete who uses miles', async () => {
+    const wrapper = await mountSuspended(SportSettings, {
+      shallow: true,
+      props: { settings: [run], profile: { distanceUnits: 'Miles' } }
+    })
+    const vm = wrapper.vm as any
+    vm.startEdit(0, run)
+    expect(vm.editThresholdPaceInput).toBe('6:42')
+  })
+})
+
+it('names the load order and the target formats instead of their codes', async () => {
+  const { vm } = await edit()
+  expect(vm.formatLoadPreference('HR_PACE_POWER')).toBe(
+    'sports_metric_heart_rate, sports_metric_pace, sports_metric_power'
+  )
+  expect(vm.loadPreferenceItems.map((item: any) => item.value)).toContain('HR_PACE_POWER')
+  expect(vm.hrFormatItems[0]).toEqual({ value: 'percentLthr', label: '% LTHR' })
+  expect(vm.targetMetricItems[0]).toEqual({
+    value: 'heartRate',
+    label: 'sports_metric_heart_rate'
+  })
 })
 
 it.each([true, false])(
@@ -130,4 +153,38 @@ describe('zones while a threshold is edited', () => {
     vm.saveEdit(0)
     expect(saved(wrapper)[0][zones]).toEqual(custom)
   })
+})
+
+it('names a threshold heart rate above the maximum before it is sent', async () => {
+  const { wrapper, vm } = await edit([{ ...run, lthr: 170, maxHr: 190 }])
+  vm.editForm.lthr = 195
+  vm.saveEdit(0)
+  expect(saved(wrapper)).toBeUndefined()
+  expect(vm.editErrors).toEqual({ lthr: 'lthr_above_max_hr' })
+  expect(vm.editForm.lthr).toBe(195)
+
+  vm.editForm.maxHr = 200
+  vm.saveEdit(0)
+  expect(saved(wrapper)[0]).toMatchObject({ lthr: 195, maxHr: 200 })
+})
+
+it('leaves zones that the server brings back to the server', async () => {
+  const cleared = { powerZones: { ftp: 250, powerZones: [{ name: 'Mine', min: 0, max: 200 }] } }
+  const { wrapper, vm } = await edit([{ ...run, zoneConfiguration: { clearedZones: cleared } }])
+  vm.editForm.ftp = 260
+  vm.handleThresholdChange('power', 'edit')
+  expect(vm.editForm.powerZones).toEqual([])
+  vm.editForm.lthr = 170
+  vm.handleThresholdChange('hr', 'edit')
+  expect(vm.editForm.hrZones.length).toBeGreaterThan(0)
+
+  // The button builds new ones, which then follow the threshold
+  vm.recalculateZones('power', 'edit')
+  const built = JSON.stringify(vm.editForm.powerZones)
+  vm.editForm.ftp = 280
+  vm.handleThresholdChange('power', 'edit')
+  expect(vm.editForm.powerZones.length).toBeGreaterThan(0)
+  expect(JSON.stringify(vm.editForm.powerZones)).not.toBe(built)
+  vm.saveEdit(0)
+  expect(saved(wrapper)[0].powerZones.length).toBeGreaterThan(0)
 })

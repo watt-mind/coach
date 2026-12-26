@@ -71,7 +71,11 @@ function metricsContext(options: CanonicalWriteOptions) {
 }
 
 function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assumeSpeed = false) {
-  return computeStructuredWorkoutMetrics(structure, { ...metricsContext(options), assumeSpeed })
+  return computeStructuredWorkoutMetrics(structure, {
+    ...metricsContext(options),
+    sessionDurationSec: options.preservePlannedDuration,
+    assumeSpeed
+  })
 }
 
 /** Builds the Prisma update payload for a canonical structure write. */

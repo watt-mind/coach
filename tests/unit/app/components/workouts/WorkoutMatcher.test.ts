@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { expect, it, vi } from 'vitest'
 import WorkoutMatcher from '../../../../../app/components/workouts/WorkoutMatcher.vue'
 
@@ -15,6 +15,10 @@ vi.mock('../../../../../app/composables/useLocalizedDate', () => ({
   useLocalizedDate: () => ({ formatLocalizedDate: () => 'Jun 10' })
 }))
 
+vi.mock('../../../../../app/composables/useServerMessage', () => ({
+  useServerMessage: () => ({ serverError: () => '' })
+}))
+
 vi.mock('@nuxt/ui/runtime/composables/useToast.js', () => ({
   useToast: () => ({ add: vi.fn() })
 }))
@@ -25,12 +29,18 @@ const { press } = await import('../../../../../app/plugins/press')
 it('links a workout with keyboard-focusable choices (CW-1224)', async () => {
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('computed', computed)
+  vi.stubGlobal('watch', watch)
   const fetch = vi.fn().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetch)
   const wrapper = mount(WorkoutMatcher, {
     props: {
-      completedWorkouts: [{ id: 'done', title: 'Ride', date: '2026-06-10' }],
-      plannedWorkouts: [{ id: 'plan', title: 'Endurance', date: '2026-06-10' }]
+      completedWorkouts: [
+        { id: 'done', title: 'Ride', date: '2026-06-10T17:00:00Z', source: 'completed' }
+      ],
+      plannedWorkouts: [
+        { id: 'plan', title: 'Endurance', date: '2026-06-10', source: 'planned' },
+        { id: 'other', title: 'Another day', date: '2026-06-09', source: 'planned' }
+      ]
     },
     global: {
       directives: { press },
@@ -48,6 +58,8 @@ it('links a workout with keyboard-focusable choices (CW-1224)', async () => {
     await choice.trigger('keydown', { key: 'Enter' })
     expect(choice.attributes('aria-pressed')).toBe('true')
   }
+  // Only plans of the day of the workout can be linked.
+  expect(wrapper.text()).not.toContain('Another day')
   await link!.trigger('click')
   await flushPromises()
 

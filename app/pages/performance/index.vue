@@ -323,25 +323,25 @@
     return merged
   })
 
-  const defaultSectionSettings = {
+  const defaultSectionSettings = computed(() => ({
     highlights: { visible: true },
     athleteProfile: { visible: true },
     records: { visible: true },
     pmc: { visible: true },
-    powerCurve: { visible: true },
+    powerCurve: { visible: userStore.usesPower },
     efficiency: { visible: true },
-    ftp: { visible: true },
+    ftp: { visible: userStore.usesPower },
     distribution: { visible: true },
     workoutScores: { visible: true },
     nutritionScores: { visible: true }
-  }
+  }))
 
   const sectionSettings = computed(() => {
     const userSections = userStore.user?.dashboardSettings?.performanceSections || {}
     const merged: any = {}
-    for (const key in defaultSectionSettings) {
+    for (const key in defaultSectionSettings.value) {
       merged[key] = {
-        ...defaultSectionSettings[key as keyof typeof defaultSectionSettings],
+        ...defaultSectionSettings.value[key as keyof typeof defaultSectionSettings.value],
         ...(userSections[key] || {})
       }
     }

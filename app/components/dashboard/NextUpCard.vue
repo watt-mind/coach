@@ -74,6 +74,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const props = defineProps<{
+    today: string
     workouts: any[]
     events?: any[] | null
     loading: boolean
@@ -86,13 +87,12 @@
   const { formatDateUTC } = useFormat()
   const { trackWidgetClick } = useAnalytics()
 
-  const { today } = useLocalDay()
   const dayOf = (date: string) => new Date(date).toISOString().slice(0, 10)
 
   // Today's own workout is already the headline of the page.
   const next = computed(() =>
     props.workouts
-      .filter((w) => dayOf(w.date) > today.value && w.type !== 'Rest' && !isPlannedNote(w))
+      .filter((w) => dayOf(w.date) > props.today && w.type !== 'Rest' && !isPlannedNote(w))
       .slice(0, 3)
   )
 
@@ -116,13 +116,13 @@
     if (!Array.isArray(list)) return null
     return (
       list
-        .filter((e: any) => eventLastDay(e) >= today.value)
+        .filter((e: any) => eventLastDay(e) >= props.today)
         .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
     )
   })
   const eventCountdown = computed(() => {
-    if (isMultiDayEventRunning(event.value, today.value)) return tEvents.value('table_running')
-    const days = calendarDaysBetween(today.value, event.value.date)
+    if (isMultiDayEventRunning(event.value, props.today)) return tEvents.value('table_running')
+    const days = calendarDaysBetween(props.today, event.value.date)
     return days === 0
       ? t.value('athlete_profile_date_today_title')
       : t.value('athlete_profile_days_until', { count: days })

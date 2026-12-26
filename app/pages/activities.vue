@@ -287,6 +287,7 @@
                     :date="day.date"
                     :activities="day.activities"
                     :is-other-month="day.isOtherMonth"
+                    :is-today="isTodayDate(day.date)"
                     :settings="calendarSettings"
                     @day-click="openDay"
                     @activity-click="openActivity"
@@ -822,6 +823,7 @@
     @merge-activity="onMergeActivity"
     @save-to-library="saveActivityToLibrary"
     @open-library="openLibraryFromDay"
+    @log-activity="openLogActivity"
   />
 
   <!-- Modals -->
@@ -841,6 +843,13 @@
     :workout="selectedWorkout"
     @deleted="handleWorkoutDeleted"
     @updated="() => refresh()"
+  />
+
+  <LogActivityModal
+    v-model:open="showLogActivityModal"
+    :date="logActivityDay"
+    :default-type="latestWorkoutType(activities.filter((a) => a.source === 'completed'))"
+    @created="() => refresh()"
   />
 
   <DeduplicateModal v-model:open="showDeduplicateModal" @updated="() => refresh()" />
@@ -1029,8 +1038,8 @@
         </UButton>
         <UButton
           color="primary"
-          :loading="isAddingFromPicker"
-          :disabled="!calendarPickerTemplate || !calendarPickerDate || isAddingFromPicker"
+          :loading="isSchedulingTemplate"
+          :disabled="!calendarPickerTemplate || !calendarPickerDate"
           @click="
             () => {
               void confirmTemplateCalendarPicker()
@@ -1056,6 +1065,8 @@
   import type { CalendarActivity } from '~/types/calendar'
   import { getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
+  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
+  import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import DeduplicateModal from '~/components/activities/DeduplicateModal.vue'
@@ -1091,6 +1102,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { t: tWorkout } = useTranslate('workout')
   const { t: tPlanned } = useTranslate('planned-workout')
   const { milestoneTitle } = useMilestoneText()
   const { distanceUnit } = useDistanceUnits()
@@ -1104,8 +1116,6 @@
   const integrationStore = useIntegrationStore()
   const comparisonStore = useWorkoutComparisonStore()
   const userStore = useUserStore()
-  const route = useRoute()
-  const router = useRouter()
   const toast = useToast()
   const nutritionEnabled = computed(
     () =>
@@ -1118,8 +1128,9 @@
   )
 
   const showCalendarSettingsModal = ref(false)
-  const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
-  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates()
+  const { formatDateUTC } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
+  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates(timezone)
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -1221,6 +1232,12 @@
     const items = []
 
     items.push({
+      label: tWorkout.value('log_title'),
+      icon: 'i-ph-plus-bold',
+      onSelect: () => openLogActivity()
+    })
+
+    items.push({
       label: isTReady ? t.value('header_menu_deduplicate') : 'Deduplicate',
       icon: 'i-ph-copy-bold',
       onSelect: () => {
@@ -1283,18 +1300,7 @@
     return [items]
   })
 
-  function parseCalendarDate(dateParam: unknown) {
-    if (typeof dateParam !== 'string') return null
-
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateParam)
-    if (!match) return null
-
-    const [, year, month, day] = match
-    const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
-    return formatDateUTC(parsed, 'yyyy-MM-dd') === dateParam ? parsed : null
-  }
-
-  const currentDate = ref(parseCalendarDate(route.query.date) || getUserLocalDate())
+  const currentDate = useCalendarDate(localDay)
   const viewMode = ref<'calendar' | 'list'>('calendar')
   const mobileDraggingActivity = ref<{ id: string; source: string; date: string | Date } | null>(
     null
@@ -1636,7 +1642,7 @@
     formatLocalizedDate(currentDate.value, { month: 'short', year: 'numeric', timeZone: 'UTC' })
   )
 
-  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
+  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, localDay.value))
   const lastAutoScrolledMonthKey = ref<string | null>(null)
 
   // Navigation
@@ -1649,7 +1655,7 @@
   }
 
   function goToToday() {
-    currentDate.value = getUserLocalDate()
+    currentDate.value = localDay.value
   }
 
   async function scrollMobileTodayIntoView() {
@@ -1678,36 +1684,9 @@
     lastAutoScrolledMonthKey.value = monthKey
   }
 
-  watch(
-    () => route.query.date,
-    (dateParam) => {
-      const parsed = parseCalendarDate(dateParam)
-      if (!parsed) return
-
-      if (formatDateUTC(parsed, 'yyyy-MM-dd') === formatDateUTC(currentDate.value, 'yyyy-MM-dd')) {
-        return
-      }
-
-      currentDate.value = parsed
-    }
-  )
-
-  watch(
-    currentDate,
-    (date) => {
-      lastAutoScrolledMonthKey.value = null
-      const dateKey = formatDateUTC(date, 'yyyy-MM-dd')
-      if (route.query.date === dateKey) return
-
-      router.replace({
-        query: {
-          ...route.query,
-          date: dateKey
-        }
-      })
-    },
-    { immediate: true }
-  )
+  watch(currentDate, () => {
+    lastAutoScrolledMonthKey.value = null
+  })
 
   watch(
     [status, orderedCalendarWeeksWithSummary, isCurrentMonth],
@@ -1718,7 +1697,7 @@
   )
 
   function isTodayDate(date: Date) {
-    return formatDateUTC(date, 'yyyy-MM-dd') === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    return date.getTime() === localDay.value.getTime()
   }
 
   // Helpers
@@ -1727,10 +1706,10 @@
   }
 
   function isPastDate(date: Date) {
-    return formatDateUTC(date, 'yyyy-MM-dd') < formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    return date.getTime() < localDay.value.getTime()
   }
 
-  const calendarText = useCalendarActivity()
+  const calendarText = useCalendarActivity(timezone)
 
   function mobileFacts(activity: CalendarActivity) {
     return [
@@ -1744,7 +1723,7 @@
   }
 
   function isCurrentWeek(date: Date) {
-    return isSameCalendarWeek(date, getUserLocalDate())
+    return isSameCalendarWeek(date, localDay.value)
   }
 
   function getFormStatusText(tsb: number | null): string {
@@ -2007,7 +1986,23 @@
     if (day) openedDayKey.value = getDateKey(day.date)
   }
 
+  const showLogActivityModal = ref(false)
+  const logActivityDay = ref<string | null>(null)
+
+  /** Without a day the dialog starts with today. */
+  function openLogActivity(date?: Date) {
+    logActivityDay.value = date ? getDateKey(date) : null
+    showLogActivityModal.value = true
+  }
+
+  /** The day that the library was opened from: its templates are for that day first. */
+  const libraryDay = ref<Date | null>(null)
+  watch([isWorkoutDrawerVisible, currentDate], ([visible], [_wasVisible, previousDate]) => {
+    if (!visible || currentDate.value !== previousDate) libraryDay.value = null
+  })
+
   function openLibraryFromDay() {
+    libraryDay.value = openedDay.value?.date ?? null
     showDayPanel.value = false
     isWorkoutDrawerVisible.value = true
     isWorkoutDrawerOpen.value = true
@@ -2055,7 +2050,7 @@
   }
 
   async function confirmLink() {
-    if (!linkPlanned.value || !linkCompleted.value) return
+    if (!linkPlanned.value || !linkCompleted.value || isLinking.value) return
 
     isLinking.value = true
     try {
@@ -2093,7 +2088,7 @@
   }
 
   async function confirmMerge() {
-    if (!mergeSource.value || !mergeTarget.value) return
+    if (!mergeSource.value || !mergeTarget.value || isMerging.value) return
 
     isMerging.value = true
     try {
@@ -2131,14 +2126,18 @@
     }
   }
 
+  const reschedulingIds = new Set<string>()
+
   async function onRescheduleActivity({
     activity,
     date
   }: {
-    activity: { id: string; source: string; date?: string | Date }
+    activity: { id: string; source: string; status?: string; date?: string | Date }
     date: Date
   }) {
     const toast = useToast()
+    if (reschedulingIds.has(activity.id)) return
+    reschedulingIds.add(activity.id)
 
     try {
       const response = await $fetch<any, string & {}>(`/api/planned-workouts/${activity.id}`, {
@@ -2153,11 +2152,20 @@
       // Refresh data
       await refresh()
 
+      // A calendar note is stored as a planned workout, but is not called one
+      const isNote = activity.status === 'note'
       toast.add({
-        title: t.value('page_toast_rescheduled_title'),
+        title: t.value(
+          isNote ? 'page_toast_note_rescheduled_title' : 'page_toast_rescheduled_title'
+        ),
         description: pendingKey
           ? tPlanned.value(pendingKey)
-          : t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
+          : t.value(
+              isNote
+                ? 'page_toast_note_rescheduled_description'
+                : 'page_toast_rescheduled_description',
+              { date: formatDayMonth(date) }
+            ),
         color: pendingKey ? 'warning' : 'success'
       })
     } catch (error: any) {
@@ -2169,6 +2177,8 @@
       })
       // It is on another day by now
       if (error?.statusCode === 409) await safeRefresh()
+    } finally {
+      reschedulingIds.delete(activity.id)
     }
   }
 
@@ -2240,14 +2250,16 @@
     } as CalendarActivity)
   }
 
-  // A double click must not add the workout twice
-  const schedulingTemplates = new Set<string>()
+  /** The templates being scheduled, with their days: a double click must not add one twice. */
+  const schedulingTemplates = ref(new Set<string>())
+  const isSchedulingTemplate = computed(() => schedulingTemplates.value.size > 0)
 
+  /** Tells whether the workout is on its day now. */
   async function onScheduleTemplate({ template, date }: { template: any; date: Date }) {
     const toast = useToast()
-    const key = `${template.id} ${formatDateUTC(date, 'yyyy-MM-dd')}`
-    if (schedulingTemplates.has(key)) return
-    schedulingTemplates.add(key)
+    const key = `${template.id}:${getDateKey(date)}`
+    if (schedulingTemplates.value.has(key)) return false
+    schedulingTemplates.value.add(key)
 
     try {
       await $fetch<any, string & {}>('/api/planned-workouts', {
@@ -2288,6 +2300,7 @@
         }),
         color: 'success'
       })
+      return true
     } catch (error: any) {
       console.error('Schedule template failed:', error)
       toast.add({
@@ -2295,8 +2308,9 @@
         description: serverError(error) || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
+      return false
     } finally {
-      schedulingTemplates.delete(key)
+      schedulingTemplates.value.delete(key)
     }
   }
 
@@ -2316,7 +2330,8 @@
   }
 
   function getQuickScheduleStartDate() {
-    const today = getUserLocalDate()
+    if (libraryDay.value) return libraryDay.value
+    const today = localDay.value
     return currentDate.value > today ? currentDate.value : today
   }
 
@@ -2326,30 +2341,23 @@
     showTemplateCalendarPicker.value = true
   }
 
-  const isAddingFromPicker = ref(false)
-
   async function confirmTemplateCalendarPicker() {
-    if (!calendarPickerTemplate.value || !calendarPickerDate.value || isAddingFromPicker.value) {
+    if (!calendarPickerTemplate.value || !calendarPickerDate.value) {
       return
     }
 
     const selectedDate = (calendarPickerDate.value as any).toDate(getLocalTimeZone())
 
-    const template = calendarPickerTemplate.value
-    isAddingFromPicker.value = true
-    try {
-      await onScheduleTemplate({
-        template,
-        date: new Date(
-          Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
-        )
-      })
-    } finally {
-      isAddingFromPicker.value = false
-    }
-
     // The picker may have been opened for another workout meanwhile
-    if (calendarPickerTemplate.value !== template) return
+    const template = calendarPickerTemplate.value
+    const isScheduled = await onScheduleTemplate({
+      template,
+      date: new Date(
+        Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
+      )
+    })
+
+    if (!isScheduled || calendarPickerTemplate.value !== template) return
     showTemplateCalendarPicker.value = false
     calendarPickerTemplate.value = null
   }
@@ -2722,8 +2730,12 @@
 
   const unlinkedPlannedWorkouts = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
+    const today = getDateKey(localDay.value)
     return list.filter(
-      (a) => a.source === 'planned' && (a.status === 'missed' || a.status === 'skipped')
+      (a) =>
+        a.source === 'planned' &&
+        !['completed_plan', 'note'].includes(a.status) &&
+        getCalendarActivityDateKey(a, timezone.value) <= today
     )
   })
 </script>

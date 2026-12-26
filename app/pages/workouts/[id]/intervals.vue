@@ -95,6 +95,7 @@
             <template #active>
               <IntervalTable
                 :show-speed="isRideWorkoutType(data.workoutType)"
+                :activity-type="data.workoutType"
                 :intervals="data.intervals"
                 :title="t('intervals_active_title')"
                 @interval-hover="onIntervalHover"
@@ -106,6 +107,7 @@
             <template #engine>
               <IntervalTable
                 :show-speed="isRideWorkoutType(data.workoutType)"
+                :activity-type="data.workoutType"
                 :intervals="data.audit?.detected || []"
                 :title="t('intervals_engine_title')"
                 @interval-hover="onIntervalHover"
@@ -117,6 +119,7 @@
             <template #synced>
               <IntervalTable
                 :show-speed="isRideWorkoutType(data.workoutType)"
+                :activity-type="data.workoutType"
                 :intervals="data.audit?.synced || []"
                 :title="t('intervals_raw_title')"
                 @interval-hover="onIntervalHover"
@@ -130,6 +133,7 @@
                 <IntervalTable
                   v-if="data.audit?.planned?.length > 0"
                   :show-speed="isRideWorkoutType(data.workoutType)"
+                  :activity-type="data.workoutType"
                   :intervals="data.audit.planned"
                   :title="t('intervals_planned_title')"
                   @interval-hover="onIntervalHover"

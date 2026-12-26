@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Widget konnte nicht angeheftet werden",
   "toast_preset_readonly": "Systemvorlagen können nicht bearbeitet werden",
   "browse_edit_source": "Quelle bearbeiten",
+  "browse_delete": "Diagramm löschen",
+  "browse_delete_description": "„{name}“ wird aus deinen Diagrammen entfernt und kann nicht wiederhergestellt werden. Kopien, die du an ein Dashboard angeheftet hast, bleiben dort.",
+  "browse_toast_deleted": "Diagramm gelöscht",
+  "browse_toast_delete_failed": "Das Diagramm konnte nicht gelöscht werden",
   "pin_to_dashboard": "An Dashboard anheften",
   "viewing": "Ansicht:",
   "source": "Quelle:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Workout-Zusammenfassung",
   "preset_source_zones": "Workout-Zonen",
   "preset_source_intervals": "Workout-Intervalle",
-  "comparison_choose_workouts": "Workouts auswählen"
+  "comparison_choose_workouts": "Workouts auswählen",
+  "builder_toast_field_required": "Wähle für jede Metrik ein Feld aus."
 }

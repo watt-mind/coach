@@ -16,7 +16,7 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
 })
 
 const { signIn, navigateToMock } = vi.hoisted(() => ({ signIn: vi.fn(), navigateToMock: vi.fn() }))
-mockNuxtImport('useAuth', () => () => ({ signIn }))
+mockNuxtImport('useAuth', () => () => ({ signIn, data: { value: null } }))
 mockNuxtImport('navigateTo', () => navigateToMock)
 mockNuxtImport('useAnalytics', () => () => ({ trackIntegrationConnectStart: vi.fn() }))
 

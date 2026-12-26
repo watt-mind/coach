@@ -5,7 +5,7 @@ import { sportSettingsRepository } from '../../utils/repositories/sportSettingsR
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
-import { analyzePacingStrategy, withLapPaceUnits } from '../../utils/pacing'
+import { analyzePacingStrategy, lapSplitsForAthlete } from '../../utils/pacing'
 import {
   buildWorkoutAnalysisFacts,
   buildWorkoutAnalysisFactsV2
@@ -221,7 +221,7 @@ export default defineEventHandler(async (event) => {
   const streams = storedStreams && {
     ...storedStreams,
     ...refreshRecordingZones(event, user.id, workout, storedStreams, sportSettings).updates,
-    lapSplits: withLapPaceUnits(storedStreams.lapSplits, userProfile.distanceUnits)
+    lapSplits: lapSplitsForAthlete(storedStreams, userProfile.distanceUnits, workout.type)
   }
   if (streams) {
     workout.streams = streams

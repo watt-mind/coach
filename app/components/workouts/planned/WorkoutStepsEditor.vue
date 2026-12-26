@@ -186,7 +186,12 @@
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
   import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
-  import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
+  import {
+    getStepMetric,
+    getTargetForMetric,
+    getUnconvertibleUnit,
+    isWidenedValue
+  } from '~/utils/step-target-units'
   import {
     cleanDraftSteps,
     createDraftStep,
@@ -444,9 +449,14 @@
     const target = getTargetForMetric(step, metric)
     const toPct = (value: unknown) => resolveIntensityPct({ ...target, value }, metric)
     if (target?.range) {
+      const { start, end } = target.range
+      if (isWidenedValue(target, step?.type)) {
+        const middle = toPct((Number(start) + Number(end)) / 2)
+        return { _intensityStartPct: middle, _intensityEndPct: middle, _isRamp: false }
+      }
       return {
-        _intensityStartPct: toPct(target.range.start),
-        _intensityEndPct: toPct(target.range.end),
+        _intensityStartPct: toPct(start),
+        _intensityEndPct: toPct(end),
         _isRamp: isRampRange(step, target)
       }
     }
@@ -464,9 +474,9 @@
       // An unresolved target has no value to read, only what the athlete typed.
       if (
         s._intensityStartPct === undefined ||
-        !getTargetForMetric(s, activeMetric.value)?.unresolved
+        !getTargetForMetric(s, getStepMetric(s, activeMetric.value))?.unresolved
       )
-        Object.assign(s, readIntensity(s, activeMetric.value))
+        Object.assign(s, readIntensity(s, getStepMetric(s, activeMetric.value)))
 
       if (s.steps) s.steps = initializeSteps(s.steps)
       return s
@@ -522,20 +532,21 @@
   function migrateStepsToMetric(
     steps: any[],
     metric: 'power' | 'hr' | 'pace',
-    from: 'power' | 'hr' | 'pace'
+    previous: 'power' | 'hr' | 'pace'
   ): any[] {
     return steps.map((s) => {
       const news = JSON.parse(JSON.stringify(s))
+      const from = getStepMetric(s, previous)
 
       // Without a threshold, an absolute target says nothing about the new metric.
       if (getUnconvertibleUnit(getTargetForMetric(s, from), from, props)) {
         Object.assign(news, readIntensity(s, metric))
-        if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
+        if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, previous)
         return news
       }
       // A set has no target of its own, only its steps have.
       if (news.steps?.length) {
-        news.steps = migrateStepsToMetric(news.steps, metric, from)
+        news.steps = migrateStepsToMetric(news.steps, metric, previous)
         return news
       }
       if (news._intensityStartPct === undefined) Object.assign(news, readIntensity(s, from))
@@ -590,7 +601,7 @@
         news.primaryTarget = 'pace'
       }
 
-      if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
+      if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, previous)
       return news
     })
   }

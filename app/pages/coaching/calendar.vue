@@ -158,7 +158,7 @@
                 data-mouse-shortcut
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
-                  (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
+                  isCompared(rel.athleteId)
                     ? 'bg-primary/10'
                     : 'hover:bg-muted'
                 "
@@ -190,11 +190,11 @@
                   </UButton>
                   <UButton
                     size="xs"
-                    :color="secondaryAthleteId === rel.athleteId ? 'primary' : 'neutral'"
-                    :variant="secondaryAthleteId === rel.athleteId ? 'solid' : 'soft'"
-                    :aria-pressed="secondaryAthleteId === rel.athleteId"
-                    :disabled="!isSplitView && secondaryAthleteId !== rel.athleteId"
-                    @click.stop="setSecondaryAthlete(rel.athleteId)"
+                    :color="isCompared(rel.athleteId) ? 'primary' : 'neutral'"
+                    :variant="isCompared(rel.athleteId) ? 'solid' : 'soft'"
+                    :aria-pressed="isCompared(rel.athleteId)"
+                    :disabled="primaryAthleteId === rel.athleteId"
+                    @click.stop="toggleCompare(rel.athleteId)"
                   >
                     {{ t('calendar_compare') }}
                   </UButton>
@@ -561,7 +561,7 @@
               <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.ctl ?? '–' }} / {{ selectedWorkout.atl ?? '–' }}
+                  {{ roundedLoad(selectedWorkout.ctl) }} / {{ roundedLoad(selectedWorkout.atl) }}
                 </div>
               </div>
             </div>
@@ -645,13 +645,8 @@
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
                   class="w-full rounded-lg p-3 text-left transition-colors"
-                  :aria-pressed="[primaryAthleteId, secondaryAthleteId].includes(rel.athleteId)"
-                  :class="
-                    (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
-                    (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                      ? 'bg-primary/10'
-                      : 'hover:bg-muted'
-                  "
+                  :aria-pressed="primaryAthleteId === rel.athleteId"
+                  :class="primaryAthleteId === rel.athleteId ? 'bg-primary/10' : 'hover:bg-muted'"
                   @click="
                     () => {
                       void setPrimaryAthlete(rel.athleteId)
@@ -782,6 +777,7 @@
     setSecondaryAthlete,
     toggleSplitView,
     swapAthletes,
+    setPanelDate,
     movePanel,
     goToToday
   } = useCoachCalendar()
@@ -1008,6 +1004,11 @@
         athletes.value.some((rel) => rel.athleteId === requestedAthleteId)
       ) {
         setPrimaryAthlete(requestedAthleteId)
+        // From the athlete's page, which lists the next sessions
+        const { workout } = route.query
+        if (typeof workout === 'string') {
+          void onActivityClick(requestedAthleteId, { source: 'planned', id: workout })
+        }
       }
       if (!primaryAthleteId.value && athletes.value[0]?.athleteId) {
         setPrimaryAthlete(athletes.value[0].athleteId)
@@ -1042,6 +1043,20 @@
         : t.value('calendar_toast_compare_removed'),
       color: 'success'
     })
+  }
+
+  // An athlete can be chosen for the second panel before it is open.
+  function isCompared(athleteId: string) {
+    return isSplitView.value && secondaryAthleteId.value === athleteId
+  }
+
+  function toggleCompare(athleteId: string) {
+    if (isCompared(athleteId)) {
+      toggleSplitView()
+      return
+    }
+    if (!isSplitView.value) toggleSplitView()
+    setSecondaryAthlete(athleteId)
   }
 
   function enableCompareLane() {
@@ -1231,12 +1246,14 @@
     athleteId,
     workoutId,
     date,
-    sourceDate
+    sourceDate,
+    isNote
   }: {
     athleteId: string
     workoutId: string
     date: Date
     sourceDate?: string
+    isNote?: boolean
   }) {
     try {
       await $fetch<any, string & {}>(
@@ -1250,7 +1267,10 @@
         }
       )
       await refreshAffectedPanel(athleteId)
-      toast.add({ title: t.value('calendar_toast_moved'), color: 'success' })
+      toast.add({
+        title: t.value(isNote ? 'calendar_toast_note_moved' : 'calendar_toast_moved'),
+        color: 'success'
+      })
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_move_failed'),
@@ -1426,6 +1446,8 @@
     return targets
   })
 
+  const roundedLoad = (value?: number | null) => (value == null ? '–' : formatNumber(value))
+
   function formatDuration(seconds: number) {
     if (!seconds) return '–'
     const hours = Math.floor(seconds / 3600)
@@ -1469,7 +1491,9 @@
   })
 
   onMounted(() => {
-    goToToday()
+    const requestedDate = new Date(`${route.query.date}T00:00:00Z`)
+    if (Number.isNaN(requestedDate.getTime())) goToToday()
+    else setPanelDate('primary', requestedDate)
     void fetchAthletes()
     if (!isDesktopCalendar.value) {
       railCollapsed.value = true

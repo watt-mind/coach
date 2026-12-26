@@ -82,6 +82,16 @@
                     "
                   />
                 </UTooltip>
+                <UTooltip :text="t('edit_group_title')">
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    icon="i-ph-pencil-simple-bold"
+                    size="xs"
+                    :aria-label="t('edit_group_title')"
+                    @click="renameGroup(group)"
+                  />
+                </UTooltip>
                 <UTooltip :text="t('group_delete', 'Delete Group')">
                   <UButton
                     color="error"
@@ -115,6 +125,17 @@
         </div>
       </template>
     </UModal>
+
+    <CoachingEditNameModal
+      v-if="renamedGroup"
+      v-model:open="isRenameModalOpen"
+      :endpoint="`/api/coaching/groups/${renamedGroup.id}`"
+      :current="renamedGroup"
+      :title="t('edit_group_title')"
+      :description="t('edit_group_desc')"
+      :name-label="t('group_name_label')"
+      @saved="emit('refresh')"
+    />
 
     <!-- Create Group Modal -->
     <UModal
@@ -271,6 +292,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import CoachingEditNameModal from './EditNameModal.vue'
 
   const { t } = useTranslate('coaching')
 
@@ -300,13 +322,27 @@
   const addingMember = ref(false)
   const loadingMembers = ref(false)
 
-  const newGroup = ref({
+  const isRenameModalOpen = ref(false)
+  const renamedGroup = ref<any>(null)
+  function renameGroup(group: any) {
+    renamedGroup.value = group
+    isRenameModalOpen.value = true
+  }
+
+  const emptyGroup = () => ({
     name: '',
     description: '',
     teamId: props.defaultTeamId ?? 'private'
   })
+  const newGroup = ref(emptyGroup())
 
   const triedToCreate = ref(false)
+  // What was typed before Cancel does not come back.
+  watch(isCreateModalOpen, (open) => {
+    if (!open) return
+    newGroup.value = emptyGroup()
+    triedToCreate.value = false
+  })
   const groupNameError = computed(() =>
     triedToCreate.value && newGroup.value.name.trim().length < 2
       ? t.value('name_too_short')
@@ -373,7 +409,7 @@
       })
       toast.add({ title: t.value('group_toast_created', 'Group created!'), color: 'success' })
       isCreateModalOpen.value = false
-      newGroup.value = { name: '', description: '', teamId: props.defaultTeamId ?? 'private' }
+      newGroup.value = emptyGroup()
       triedToCreate.value = false
       emit('refresh')
     } catch (e) {

@@ -49,6 +49,12 @@ export const WORKOUT_ICONS: Record<string, string> = {
   IceSkate: 'i-material-symbols-ice-skating-rounded',
   InlineSkate: 'i-material-symbols-roller-skating-rounded',
   Skateboarding: 'i-material-symbols-skateboarding-rounded',
+  Sailing: 'i-material-symbols-sailing-rounded',
+  Kitesurf: 'i-material-symbols-kitesurfing-rounded',
+  Cricket: 'i-material-symbols-sports-cricket-rounded',
+  Rugby: 'i-material-symbols-sports-rugby-rounded',
+  Hockey: 'i-material-symbols-sports-hockey-rounded',
+  Multisport: 'i-material-symbols-exercise-rounded',
   Commute: 'i-material-symbols-commute',
   Gardening: 'i-material-symbols-potted-plant-rounded',
   Sauna: 'i-material-symbols-sauna-rounded',
@@ -66,7 +72,16 @@ export type WorkoutTone = 'ride' | 'run' | 'water' | 'strength' | 'outdoor' | 'm
 const WORKOUT_TONES: Record<Exclude<WorkoutTone, 'neutral'>, string[]> = {
   ride: ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'],
   run: ['Run', 'VirtualRun', 'TrailRun', 'HIIT'],
-  water: ['Swim', 'Rowing', 'StandUpPaddling', 'Kayaking', 'Surfing', 'IceBath'],
+  water: [
+    'Swim',
+    'Rowing',
+    'StandUpPaddling',
+    'Kayaking',
+    'Surfing',
+    'Sailing',
+    'Kitesurf',
+    'IceBath'
+  ],
   strength: [
     'Gym',
     'WeightTraining',
@@ -105,6 +120,8 @@ const TONE_BY_TYPE: Record<string, WorkoutTone> = Object.fromEntries(
 /** Words in a type we don't know by name, such as a plan's sport or a provider's own label. */
 const TYPE_KEYWORDS: [RegExp, string][] = [
   [/note|holiday/, 'Note'],
+  // No cycling, whatever the rest of the name says
+  [/motor|horse|water ?ski/, ''],
   [/swim/, 'Swim'],
   [/trail/, 'TrailRun'],
   [/run|marathon/, 'Run'],

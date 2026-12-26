@@ -156,7 +156,7 @@
                 />
               </template>
               <template v-else-if="metric.key === 'age'">
-                {{ userStore.profile.age || 'N/A' }}
+                {{ userStore.profile.age || '–' }}
                 <span class="text-xs font-normal text-muted">{{
                   t('athlete_profile_years_short')
                 }}</span>
@@ -298,28 +298,28 @@
                     >{{ userStore.rideFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'runFtp'">
                   <template v-if="userStore.runFtp"
                     >{{ userStore.runFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'swimFtp'">
                   <template v-if="userStore.swimFtp"
                     >{{ userStore.swimFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'skiFtp'">
                   <template v-if="userStore.skiFtp"
                     >{{ userStore.skiFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'weight'">
                   <template v-if="userStore.displayWeight">
@@ -360,11 +360,11 @@
                   {{
                     userStore.currentWPrime
                       ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ'
-                      : 'N/A'
+                      : '–'
                   }}
                 </template>
                 <template v-else-if="metric.key === 'thresholdPace'">
-                  {{ userStore.currentThresholdPace || 'N/A' }}
+                  {{ userStore.currentThresholdPace || '–' }}
                 </template>
               </div>
               <TrendIndicator
@@ -465,64 +465,64 @@
                       · {{ formatWellnessDate(userStore.profile.recentSleepDate) }}
                     </span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'hrv'">
                   <template v-if="userStore.profile.recentHRV">
                     {{ Math.round(userStore.profile.recentHRV) }}
                     <span class="text-xs font-normal text-muted">ms</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'rhr'">
                   <template v-if="userStore.profile.restingHr">
                     {{ userStore.profile.restingHr }}
                     <span class="text-xs font-normal text-muted">bpm</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'bodyFat'">
                   <template v-if="userStore.profile.recentBodyFat != null">
                     {{ formatNumber(userStore.profile.recentBodyFat, 1) }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'recovery'">
                   <template v-if="userStore.profile.recentRecoveryScore">
                     {{ userStore.profile.recentRecoveryScore }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'readiness'">
                   {{
                     userStore.profile.recentReadiness != null
                       ? formatReadiness(userStore.profile.recentReadiness, readinessOrigin)
-                      : 'N/A'
+                      : '–'
                   }}
                 </template>
                 <template v-else-if="metric.key === 'fatigue'">
-                  {{ userStore.profile.recentFatigue || 'N/A' }}
+                  {{ userStore.profile.recentFatigue || '–' }}
                 </template>
                 <template v-else-if="metric.key === 'stress'">
-                  {{ normalizeStressScore(userStore.profile.recentStress) || 'N/A' }}
+                  {{ normalizeStressScore(userStore.profile.recentStress) || '–' }}
                 </template>
                 <template v-else-if="metric.key === 'mood'">
-                  {{ userStore.profile.recentMood || 'N/A' }}
+                  {{ userStore.profile.recentMood || '–' }}
                 </template>
                 <template v-else-if="metric.key === 'spO2'">
                   <template v-if="userStore.profile.recentSpO2">
                     {{ userStore.profile.recentSpO2 }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'bloodPressure'">
                   {{
                     userStore.profile.recentSystolic
                       ? userStore.profile.recentSystolic + '/' + userStore.profile.recentDiastolic
-                      : 'N/A'
+                      : '–'
                   }}
                 </template>
                 <template v-else-if="metric.key === 'respiration'">
@@ -530,17 +530,17 @@
                     {{ userStore.profile.recentRespiration }}
                     <span class="text-xs font-normal text-muted">brpm</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
                     {{ formatNumber(userStore.profile.recentSkinTemp, 2) }}
                     <span class="text-xs font-normal text-muted">°C</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'vo2max'">
-                  {{ userStore.profile.recentVo2max || 'N/A' }}
+                  {{ userStore.profile.recentVo2max || '–' }}
                 </template>
               </div>
               <TrendIndicator
@@ -657,7 +657,7 @@
       <div v-if="showHydrationSection" :class="profileModuleStaticClass">
         <DashboardHydrationQuickCard
           :nutrition="todayNutrition"
-          :date="todayNutritionDate"
+          :date="dayKey"
           :loading="loadingNutrition"
           embedded
           embedded-plain
@@ -749,7 +749,7 @@
   const profileCountry = computed(() =>
     countries.find((c) => c.code === userStore.profile?.country)
   )
-  const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { checkProfileStale, checkWellnessStale } = useDataStatus()
 
@@ -804,6 +804,7 @@
 
   const props = defineProps<{
     todayNutrition?: any
+    today?: string
     events?: any[] | null
     pmcData?: any
     pmcLoading?: boolean
@@ -814,7 +815,7 @@
   const showSettingsModal = ref(false)
   const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
 
-  const defaultSettings = {
+  const defaultSettings = computed(() => ({
     profileInfo: {
       metrics: [
         { key: 'maxHr', label: 'Max HR', visible: false },
@@ -833,13 +834,13 @@
     },
     corePerformance: {
       metrics: [
-        { key: 'ftp', label: 'Default FTP', visible: true },
+        { key: 'ftp', label: 'Default FTP', visible: userStore.usesPower },
         { key: 'rideFtp', label: 'Ride FTP', visible: false },
         { key: 'runFtp', label: 'Run FTP', visible: false },
         { key: 'swimFtp', label: 'Swim FTP', visible: false },
         { key: 'skiFtp', label: 'Ski FTP', visible: false },
         { key: 'weight', label: 'Weight', visible: true },
-        { key: 'wKg', label: 'Default W/kg', visible: true },
+        { key: 'wKg', label: 'Default W/kg', visible: userStore.usesPower },
         { key: 'wPrime', label: "W' (W-Prime)", visible: false },
         { key: 'thresholdPace', label: 'Threshold Pace', visible: false }
       ]
@@ -868,22 +869,22 @@
     upcomingEvents: {
       enabled: false
     }
-  }
+  }))
 
   const settings = computed(() => {
     const userSettings = userStore.user?.dashboardSettings?.athleteProfile
     if (userSettings) {
-      return { ...defaultSettings, ...userSettings }
+      return { ...defaultSettings.value, ...userSettings }
     }
-    return defaultSettings
+    return defaultSettings.value
   })
 
   type MetricSectionKey = 'profileInfo' | 'trainingLoad' | 'corePerformance' | 'wellness'
 
   const getVisibleMetrics = (sectionKey: MetricSectionKey) => {
-    return (settings.value[sectionKey]?.metrics || defaultSettings[sectionKey].metrics).filter(
-      (m: any) => m.visible
-    )
+    return (
+      settings.value[sectionKey]?.metrics || defaultSettings.value[sectionKey].metrics
+    ).filter((m: any) => m.visible)
   }
 
   const showUpcomingEventsSection = computed(() => {
@@ -1009,11 +1010,13 @@
   const localUpcomingEvents = ref<any[]>([])
   const hasProvidedEvents = computed(() => props.events !== undefined)
   const { today: localToday } = useLocalDay()
+  const dayKey = computed(() => props.today ?? localToday.value)
+  const athleteDay = computed(() => new Date(dayKey.value))
   const filterUpcomingEvents = (events: any[]) =>
     events
       .filter(
         (event: any) =>
-          !Number.isNaN(new Date(event?.date).getTime()) && eventLastDay(event) >= localToday.value
+          !Number.isNaN(new Date(event?.date).getTime()) && eventLastDay(event) >= dayKey.value
       )
       .slice(0, 3)
   const upcomingEvents = computed(() => {
@@ -1031,7 +1034,6 @@
       userStore.profile?.nutritionTrackingEnabled !== false &&
       userStore.user?.nutritionTrackingEnabled !== false
   )
-  const todayNutritionDate = computed(() => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'))
 
   const wKgHistory = computed(() => {
     if (!ftpHistory.value.length || !weightHistory.value.length) return []
@@ -1086,7 +1088,7 @@
     const shouldFetchEvents = needsUpcomingEvents.value && !hasProvidedEvents.value
     localPmcLoading.value = shouldFetchPmc
     try {
-      const today = getUserLocalDate()
+      const today = athleteDay.value
       // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
       const start = new Date(today.getTime() - 7 * 86_400_000)
 
@@ -1152,9 +1154,7 @@
 
     loadingNutrition.value = true
     try {
-      localTodayNutrition.value = await ($fetch as any)(
-        `/api/nutrition/${todayNutritionDate.value}`
-      )
+      localTodayNutrition.value = await ($fetch as any)(`/api/nutrition/${dayKey.value}`)
     } catch (error: any) {
       if (error?.statusCode !== 404) {
         console.error('Failed to load athlete profile hydration data:', error)
@@ -1248,6 +1248,7 @@
   const historyFetchKey = computed(() =>
     isOnboarded.value
       ? [
+          dayKey.value,
           trainingLoadDisplayMode.value,
           integrationStore.intervalsConnected,
           integrationStore.whoopConnected,
@@ -1285,7 +1286,7 @@
 
   function formatWellnessDate(dateStr: string): string {
     const date = new Date(dateStr)
-    const today = getUserLocalDate()
+    const today = athleteDay.value
     const yesterday = new Date(today.getTime() - 86_400_000)
 
     const dStr = formatDateUTC(date, 'yyyy-MM-dd')
@@ -1303,17 +1304,14 @@
   }
 
   function isToday(dateStr: string): boolean {
-    return (
-      formatDateUTC(new Date(dateStr), 'yyyy-MM-dd') ===
-      formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    )
+    return formatDateUTC(new Date(dateStr), 'yyyy-MM-dd') === dayKey.value
   }
 
   function formatDaysUntilEvent(event: any): string {
     if (Number.isNaN(new Date(event.date).getTime())) return ''
-    if (isMultiDayEventRunning(event, localToday.value)) return tEvents.value('table_running')
+    if (isMultiDayEventRunning(event, dayKey.value)) return tEvents.value('table_running')
 
-    const days = calendarDaysBetween(localToday.value, event.date)
+    const days = calendarDaysBetween(dayKey.value, event.date)
     if (days <= 0) return t.value('athlete_profile_date_today_title')
     return t.value('athlete_profile_days_until', { count: days })
   }

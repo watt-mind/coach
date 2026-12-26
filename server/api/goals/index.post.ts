@@ -3,6 +3,7 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
+import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
@@ -34,6 +35,11 @@ defineRouteMeta({
               targetDate: { type: 'string', format: 'date-time' },
               eventDate: { type: 'string', format: 'date-time' },
               eventType: { type: 'string' },
+              raceTypeChosen: {
+                type: 'boolean',
+                description:
+                  'The athlete picked eventType. Without it, the linked event keeps its sport.'
+              },
               metric: { type: 'string' },
               targetValue: { type: 'number' },
               startValue: { type: 'number' },
@@ -82,11 +88,15 @@ const goalSchema = z.object({
   // Chosen by the client, so that a repeated request finds the goal it has already created.
   id: z.string().uuid().optional().catch(undefined),
   type: z.enum(['BODY_COMPOSITION', 'EVENT', 'PERFORMANCE', 'CONSISTENCY']),
-  title: z.string().trim().min(1),
+  title: z.string().trim(),
   description: z.string().optional(),
-  targetDate: z.string().optional(), // ISO string
+  targetDate: z
+    .string()
+    .refine((value) => !value || !Number.isNaN(new Date(value).getTime()), 'Invalid date')
+    .optional(), // ISO string
   eventDate: z.string().optional(), // Added for other goals
   eventType: z.string().optional(), // Added for other goals
+  raceTypeChosen: z.boolean().optional(),
   metric: z.string().optional(),
   targetValue: z.number().optional(),
   startValue: z.number().optional(),
@@ -131,6 +141,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const data = result.data
+
+  const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
+  let finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
+  assertPossibleGoal({ ...data, targetDate: finalTargetDate?.toISOString().slice(0, 10) }, timezone)
 
   // Consistency Check: Event driven goals must have at least one event
   const hasEventIds = (data.eventIds && data.eventIds.length > 0) || !!data.eventId
@@ -249,9 +263,6 @@ export default defineEventHandler(async (event) => {
     }
 
     // Determine targetDate if not set (use latest event date)
-    const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
-    let finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
-
     if (!finalTargetDate && eventsToConnect.length > 0) {
       // We need to fetch the dates of the events to determine the latest one
       // Optimization: If we just created one, we know the date.
@@ -328,6 +339,7 @@ export default defineEventHandler(async (event) => {
       await applyGoalRaceType({
         userId: user.id,
         raceType: data.eventType,
+        isChosen: data.raceTypeChosen,
         linkedEventIds: [...new Set(eventsToConnect.map((e) => e.id))],
         eventId: data.eventId
       })

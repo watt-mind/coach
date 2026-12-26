@@ -91,8 +91,12 @@ describe('POST /api/chat/messages without any allowance left', () => {
   it.each([
     ['a new message', { id: 'user-1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }],
     ['a rejected action, which gets a new answer', answer(false)]
-  ])('refuses %s', async (_name, message) => {
-    await expect(send(message)).rejects.toMatchObject({ statusCode: 429 })
+  ])('refuses %s, with the time the limit resets', async (_name, message) => {
+    const data = { limit: 5, used: 5, resetsAt: '2026-12-27T00:00:00.000Z' }
+    checkQuota.mockRejectedValue(
+      Object.assign(new Error('Quota exceeded'), { statusCode: 429, data })
+    )
+    await expect(send(message)).rejects.toMatchObject({ statusCode: 429, data })
     expect(saveUserMessage).not.toHaveBeenCalled()
   })
 })

@@ -17,7 +17,7 @@
           min="0"
           step="1"
           class="w-full"
-          :placeholder="t('editor_auto')"
+          :placeholder="`${t('editor_auto')} (${calculatedTss})`"
         />
       </UFormField>
       <p class="py-1.5 text-sm text-muted">
@@ -879,6 +879,7 @@
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
+  import { strengthSessionTss } from '#shared/strength-load'
   import {
     DEFAULT_LOAD_MODE,
     DEFAULT_PRESCRIPTION_MODE,
@@ -1047,14 +1048,22 @@
   const summary = computed(() => summarizeStrengthBlocks(localBlocks.value))
   const manualDurationMinutes = ref<number>(0)
   const manualTssInput = ref<string>('')
+  const calculatedTss = computed(() =>
+    strengthSessionTss(Number(manualDurationMinutes.value || 0) * 60)
+  )
 
   const draftText = () =>
     JSON.stringify([localBlocks.value, manualDurationMinutes.value, manualTssInput.value])
   let initialDraft = ''
   let initialTssInput = ''
 
-  const toTssInput = (tss?: number | null) =>
-    tss != null && Number.isFinite(Number(tss)) ? String(Math.round(Number(tss))) : ''
+  // Only a load somebody chose fills the field: a calculated one there would stay as it is.
+  const toTssInput = (value?: number | null) => {
+    const tss = Math.round(Number(value ?? NaN))
+    const isChosen =
+      Number.isFinite(tss) && tss !== strengthSessionTss(manualDurationMinutes.value * 60)
+    return isChosen ? String(tss) : ''
+  }
   const isTssEdited = () => String(manualTssInput.value ?? '').trim() !== initialTssInput
 
   function resetFromProps() {

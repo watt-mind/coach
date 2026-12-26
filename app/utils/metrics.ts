@@ -1,4 +1,5 @@
 import { formatNumber } from './number-format'
+import { isSwimActivity, SWIM_PACE_METERS, swimPaceText } from '#shared/swim-pace'
 import { MPS_TO_KPH } from '#shared/units'
 
 export const KG_TO_LBS = 2.20462262185
@@ -65,11 +66,13 @@ export function ftInToCm(ft: number, inches: number): number {
   return Math.round(totalInches * 2.54)
 }
 
-/** A duration per kilometre, such as a pace difference, per the athlete's distance unit. */
+/** A duration per kilometre, such as a pace difference, per the distance its sport is read in. */
 export function convertPaceSeconds(
   secondsPerKm: number,
-  distanceUnits: string | null | undefined
+  distanceUnits: string | null | undefined,
+  activityType?: string | null
 ): number {
+  if (isSwimActivity(activityType)) return (secondsPerKm * SWIM_PACE_METERS) / 1000
   return usesImperialDistance(distanceUnits) ? secondsPerKm * KM_TO_MILE_PACE_FACTOR : secondsPerKm
 }
 
@@ -238,4 +241,22 @@ export function formatPace(
       : Math.round(remainingSeconds).toString().padStart(2, '0')
 
   return `${minutes}:${secondsLabel}${unitLabel}`
+}
+
+/** The pace of an activity as its sport is read: a swim per 100 m, all others as `formatPace`. */
+export function formatActivityPace(
+  secondsPerKm: number | null | undefined,
+  distanceUnits: string | null | undefined,
+  activityType: string | null | undefined
+): string {
+  if (isSwimActivity(activityType)) return swimPaceText(secondsPerKm) ?? 'N/A'
+  return formatPace(secondsPerKm, distanceUnits)
+}
+
+/** The unit that `formatActivityPace` writes. */
+export function getPaceUnitLabel(
+  distanceUnits: string | null | undefined,
+  activityType?: string | null
+): string {
+  return isSwimActivity(activityType) ? '/100m' : `/${getDistanceUnitLabel(distanceUnits)}`
 }

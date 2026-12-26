@@ -27,6 +27,21 @@ describe('getLapMetricValues', () => {
     expect(getLapMetricValues(streams, 'avgHr')).toEqual([120, 150, 160])
   })
 
+  it('leaves the short rest after the last lap out of it', () => {
+    // Two kilometres and 50 m, which are no lap of their own
+    const seconds = Array.from({ length: 206 }, (_, index) => index)
+    const laps = calculateLapSplits(
+      seconds,
+      seconds.map((second) => second * 10)
+    )
+    const watts = seconds.map((second) => (second <= 200 ? 200 : 900))
+
+    expect(laps).toHaveLength(2)
+    expect(getLapMetricValues({ lapSplits: laps, time: seconds, watts }, 'avgPower')).toEqual([
+      200, 200
+    ])
+  })
+
   it('prefers an average stored with the lap', () => {
     const splits = [
       { lap: 1, time: 100, avgPower: 210 },

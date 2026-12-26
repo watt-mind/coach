@@ -1,4 +1,4 @@
-import { convertElevation, usesImperialDistance } from '~/utils/metrics'
+import { convertElevation, LBS_TO_KG, usesImperialDistance } from '~/utils/metrics'
 
 /**
  * Conversions between stored values (always metric) and what a miles user reads or types.
@@ -60,6 +60,30 @@ export function elevationInputToMeters(
     return storedMeters
   }
   return Math.round(value / convertElevation(1, units))
+}
+
+/** How a body measurement is shown and typed: the unit and how many stored units one of it is. */
+export interface BodyUnit {
+  label: string
+  factor: number
+}
+
+export function bodyWeightUnit(weightUnits: string | null | undefined): BodyUnit {
+  return weightUnits === 'Pounds' ? { label: 'lbs', factor: LBS_TO_KG } : { label: 'kg', factor: 1 }
+}
+
+export function bodyLengthUnit(heightUnits: string | null | undefined): BodyUnit {
+  return heightUnits === 'ft/in' ? { label: 'in', factor: 2.54 } : { label: 'cm', factor: 1 }
+}
+
+/** A stored measurement (kilograms or centimetres) in the unit that the athlete reads. */
+export function bodyValue(stored: number, unit: BodyUnit): number {
+  return unit.factor === 1 ? stored : round(stored / unit.factor, 1)
+}
+
+/** What to store for a measurement typed in that unit. */
+export function bodyValueToStored(value: number, unit: BodyUnit): number {
+  return unit.factor === 1 ? value : round(value * unit.factor, 2)
 }
 
 /**

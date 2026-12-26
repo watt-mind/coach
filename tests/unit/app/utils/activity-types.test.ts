@@ -29,6 +29,10 @@ describe('getCanonicalActivityType (CW-1194)', () => {
       expect([type, 'WeightTraining']).toContain(getCanonicalActivityType(type))
   })
 
+  it.each(['Motorcycling', 'Horseback Riding'])('does not read %s as a ride', (type) => {
+    expect(getWorkoutTone(type)).not.toBe('ride')
+  })
+
   it('leaves unknown types as they are', () => {
     expect(getCanonicalActivityType('Kite Buggy')).toBe('Kite Buggy')
   })

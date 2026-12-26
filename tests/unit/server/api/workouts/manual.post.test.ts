@@ -195,6 +195,20 @@ describe('POST /api/workouts/manual', () => {
     expect(workoutRepositoryMock.create.mock.calls[0]![0]).toMatchObject({ rpe: stored, tss: 0 })
   })
 
+  it('saves notes as notes, not as the description', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(body.date) })
+
+    await handler({ context: {}, body: { ...body, notes: 'Felt good' } } as any)
+
+    expect(workoutRepositoryMock.create.mock.calls[0]![0]).toMatchObject({
+      description: null,
+      notes: 'Felt good',
+      notesUpdatedAt: expect.any(Date)
+    })
+  })
+
   it.each([
     ['a calendar day at local noon', '2026-12-23', '2026-12-23T17:00:00.000Z'],
     ['a date-time unchanged', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:00.000Z'],
@@ -232,5 +246,20 @@ describe('POST /api/workouts/manual', () => {
     await handler({ context: {}, body: { ...body, tss } } as any)
 
     expect(workoutRepositoryMock.create.mock.calls[0]![0].tss).toBe(stored)
+  })
+
+  it.each([
+    ['a negative duration', { durationSec: -60 }],
+    ['a negative distance', { distanceMeters: -4 }],
+    ['an impossible speed', { type: 'Run', durationSec: 60, distanceMeters: 10000 }],
+    ['an unreadable date', { date: 'yesterday' }],
+    ['a day to come', { date: '2999-01-01' }]
+  ])('refuses %s', async (_name, extra) => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({ context: {}, body: { ...body, plannedWorkoutId: undefined, ...extra } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
   })
 })

@@ -6,7 +6,14 @@
     :ui="{ content: 'sm:max-w-2xl', footer: 'flex-wrap' }"
   >
     <template #body>
-      <UForm :id="formId" :schema="schema" :state="state" class="space-y-8" @submit="onSubmit">
+      <UForm
+        :id="formId"
+        :schema="schema"
+        :validate="validateValues"
+        :state="state"
+        class="space-y-8"
+        @submit="onSubmit"
+      >
         <!-- Section: Basic Info -->
         <section class="space-y-4">
           <div class="flex items-center gap-2 mb-4 border-b border-default pb-2">
@@ -333,6 +340,13 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
+  import {
+    isPossibleSpeed,
+    isWithinWorkoutLimit,
+    WORKOUT_LIMITS,
+    type LimitedWorkoutField
+  } from '#shared/workout-limits'
+  import { useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
   import { convertDistance } from '~/utils/metrics'
   import {
     distanceInputToKm,
@@ -356,38 +370,84 @@
   const toast = useToast()
   const { formatUserDate, timezone, getUserDateFromLocal } = useFormat()
   const { units, distanceUnit, elevationUnit } = useDistanceUnits()
+  const workoutTypeOptions = useWorkoutTypeOptions()
 
   function storedDistanceInput(meters: number | null | undefined) {
     return meters ? Number(convertDistance(meters, units.value).toFixed(2)) : null
   }
 
+  // An emptied number input holds an empty text.
+  const optionalNumber = z.preprocess(
+    (value) => (value === '' ? null : value),
+    z.number().nullable().optional()
+  )
+
   const schema = computed(() => {
-    // A negative value of an old import must not block other edits.
-    const amount = (loaded: () => unknown) =>
-      z.number().refine((value) => value >= 0 || value === loaded(), {
-        message: t.value('editor_error_negative')
-      })
     return z.object({
       title: z.string().min(1, t.value('editor_error_title_required')),
       type: z.string().min(1, t.value('editor_error_type_required')),
       date: z.string().min(1, t.value('editor_error_date_required')),
       startTime: z.string().optional(),
       description: z.string().optional().nullable(),
-      distanceKm: amount(() => storedDistanceInput(props.workout?.distanceMeters))
-        .nullable()
-        .optional(),
-      trainingLoad: amount(() => loadedLoad)
-        .nullable()
-        .optional(),
-      calories: amount(() => props.workout?.calories)
-        .int()
-        .nullable()
-        .optional(),
-      elevationGain: z.number().int().nullable().optional()
+      distanceKm: optionalNumber,
+      trainingLoad: optionalNumber,
+      calories: optionalNumber,
+      elevationGain: optionalNumber
     })
   })
 
-  type Schema = z.output<typeof schema.value>
+  /** Impossible values, except the ones the workout had already: those must not block other edits. */
+  function validateValues() {
+    const errors: { name: string; message: string }[] = []
+    const parts = [durationHours.value, durationMinutes.value, durationSeconds.value].map(Number)
+    if (
+      enteredSeconds() !== loadedSeconds &&
+      (parts.some((part) => part < 0) || !isWithinWorkoutLimit('durationSec', enteredSeconds()))
+    ) {
+      errors.push({ name: 'duration', message: t.value('editor_error_duration') })
+    }
+
+    const check = (
+      name: 'distanceKm' | 'trainingLoad' | 'calories' | 'elevationGain',
+      stored: number | null | undefined,
+      field: LimitedWorkoutField,
+      shown: (value: number) => number = (value) => value
+    ) => {
+      const value: unknown = state[name]
+      if (value === null || value === undefined || value === '' || value === stored) return
+      const { min, max } = WORKOUT_LIMITS[field]
+      if (Number(value) >= shown(min) && Number(value) <= shown(max)) return
+      errors.push({
+        name,
+        message: t.value('editor_error_number_range', {
+          min: formatNumber(shown(min)),
+          max: formatNumber(shown(max))
+        })
+      })
+    }
+    const { workout } = props
+    check('distanceKm', storedDistanceInput(workout?.distanceMeters), 'distanceMeters', (meters) =>
+      Math.floor(convertDistance(meters, units.value))
+    )
+    const isDistanceKept = state.distanceKm === storedDistanceInput(workout?.distanceMeters)
+    const meters = (distanceInputToKm(state.distanceKm, units.value) ?? 0) * 1000
+    if (
+      !errors.length &&
+      !(isDistanceKept && enteredSeconds() === (workout?.durationSec || 0)) &&
+      !isPossibleSpeed(state.type, meters, enteredSeconds())
+    ) {
+      errors.push({ name: 'distanceKm', message: t.value('editor_error_speed') })
+    }
+    check('trainingLoad', loadedLoad as number | null, 'tss')
+    check('calories', workout?.calories, 'calories')
+    check(
+      'elevationGain',
+      elevationInputValue(workout?.elevationGain || null, units.value),
+      'elevationGain',
+      (meters) => elevationInputValue(meters, units.value) ?? 0
+    )
+    return errors
+  }
 
   interface State {
     title: string
@@ -423,32 +483,7 @@
   const activityOptions = computed(() => [
     // Only offered for a workout that an older import stored as `Ski`.
     ...(props.workout?.type === 'Ski' ? [{ label: t.value('editor_type_ski'), value: 'Ski' }] : []),
-    { label: t.value('editor_type_ride'), value: 'Ride' },
-    { label: t.value('editor_type_virtual_ride'), value: 'VirtualRide' },
-    { label: t.value('editor_type_mtb'), value: 'MountainBikeRide' },
-    { label: t.value('editor_type_gravel'), value: 'GravelRide' },
-    { label: t.value('editor_type_ebike'), value: 'EBikeRide' },
-    { label: t.value('editor_type_run'), value: 'Run' },
-    { label: t.value('editor_type_virtual_run'), value: 'VirtualRun' },
-    { label: t.value('editor_type_trail_run'), value: 'TrailRun' },
-    { label: t.value('editor_type_walk'), value: 'Walk' },
-    { label: t.value('editor_type_hike'), value: 'Hike' },
-    { label: t.value('editor_type_swim'), value: 'Swim' },
-    { label: t.value('editor_type_nordic_ski'), value: 'NordicSki' },
-    { label: t.value('editor_type_alpine_ski'), value: 'AlpineSki' },
-    { label: t.value('editor_type_backcountry_ski'), value: 'BackcountrySki' },
-    { label: t.value('editor_type_roller_ski'), value: 'RollerSki' },
-    { label: t.value('editor_type_virtual_ski'), value: 'VirtualSki' },
-    { label: t.value('editor_type_snowboard'), value: 'Snowboard' },
-    { label: t.value('editor_type_hyrox'), value: 'Hyrox' },
-    { label: t.value('editor_type_strength'), value: 'WeightTraining' },
-    { label: t.value('editor_type_yoga'), value: 'Yoga' },
-    { label: t.value('editor_type_pilates'), value: 'Pilates' },
-    { label: t.value('editor_type_rowing'), value: 'Rowing' },
-    { label: t.value('editor_type_stair'), value: 'StairStepper' },
-    { label: t.value('editor_type_elliptical'), value: 'Elliptical' },
-    { label: t.value('editor_type_generic'), value: 'Workout' },
-    { label: t.value('editor_type_other'), value: 'Other' }
+    ...workoutTypeOptions.value
   ])
 
   const splitWorkoutTags = (tags: unknown) => {
@@ -628,6 +663,12 @@
     const startChanged = `${state.date} ${state.startTime}` !== loadedStart
     const enteredLoad = String(state.trainingLoad ?? '') ? Number(state.trainingLoad) : null
 
+    const enteredElevation = elevationInputToMeters(
+      state.elevationGain,
+      units.value,
+      props.workout.elevationGain
+    )
+
     saving.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${props.workout.id}`, {
@@ -643,12 +684,8 @@
           ...(state.trainingLoad === loadedLoad
             ? {}
             : { trainingLoad: enteredLoad, tss: enteredLoad }), // Sync both for compatibility
-          calories: state.calories,
-          elevationGain: elevationInputToMeters(
-            state.elevationGain,
-            units.value,
-            props.workout.elevationGain
-          ),
+          calories: String(state.calories ?? '') ? Math.round(Number(state.calories)) : null,
+          elevationGain: enteredElevation === null ? null : Math.round(enteredElevation),
           customMetrics: customMetrics.value
         }
       })

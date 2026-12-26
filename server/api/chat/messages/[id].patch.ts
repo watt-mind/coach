@@ -102,7 +102,8 @@ export default defineEventHandler(async (event) => {
       if (error.statusCode === 429) {
         throw createError({
           statusCode: 429,
-          message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.'
+          message: error.message || 'Chat quota exceeded. Please wait or upgrade your plan.',
+          data: error.data
         })
       }
       throw error

@@ -114,3 +114,38 @@ describe('planned workout modal (CW-1410)', () => {
     expect(vm.availableWorkouts).toEqual([{ id: 'ride' }])
   })
 })
+
+describe('note dialogs', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('saves the title and text of a note and speaks of a note', async () => {
+    addToast.mockClear()
+    const fetch = vi.fn().mockResolvedValue({ syncStatus: 'local' })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountSuspended(PlannedWorkoutModal, {
+      shallow: true,
+      props: {
+        modelValue: true,
+        endpointBase: '/api/coaching/athletes/a1/planned-workouts',
+        plannedWorkout: { ...planned('n1', '2026-12-28'), type: 'Note', description: 'Old' }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.openNoteModal()
+    expect(vm.noteForm).toEqual({ title: 'Run', description: 'Old' })
+    vm.noteForm.title = '  '
+    await vm.saveNote()
+    expect(fetch.mock.calls.filter(([, options]) => options?.method)).toEqual([])
+
+    Object.assign(vm.noteForm, { title: ' Travel ', description: '' })
+    await vm.saveNote()
+    expect(fetch).toHaveBeenCalledWith('/api/coaching/athletes/a1/planned-workouts/n1', {
+      method: 'PATCH',
+      body: { title: 'Travel', description: '' }
+    })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'modal_note_saved' }))
+    expect(wrapper.emitted('completed')).toEqual([['n1']])
+    expect(wrapper.html()).toContain('modal_note_delete_desc')
+    expect(wrapper.html()).not.toContain('modal_delete_desc')
+  })
+})

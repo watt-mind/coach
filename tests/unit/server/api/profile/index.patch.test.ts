@@ -37,7 +37,7 @@ vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
   bodyMeasurementService: { recordProfileMetrics }
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]) }
+  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]), getDefault: vi.fn() }
 }))
 
 async function patch(body: Record<string, unknown>) {
@@ -104,6 +104,12 @@ describe('PATCH /api/profile checks what was entered', () => {
     [{ weight: 6.1 }, 'Weight'],
     [{ weight: 1400, weightUnits: 'Pounds' }, 'Weight'],
     [{ height: 18 }, 'Height'],
+    [{ height: -180 }, 'Height'],
+    [{ dob: '2999-01-01' }, 'date of birth'],
+    [{ dob: 'soon' }, 'date of birth'],
+    [{ ftp: -200 }, 'FTP'],
+    [{ restingHr: 5 }, 'Resting heart rate'],
+    [{ weight: 71, sportSettings: [{ types: ['Ride'], maxHr: 999 }] }, 'Maximum heart rate'],
     [{ name: '' }, 'name'],
     [{ name: '   ' }, 'name'],
     [{ name: null }, 'name']

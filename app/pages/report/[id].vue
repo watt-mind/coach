@@ -667,7 +667,7 @@
             class="max-w-none"
             :ui="mobileListCardUi"
           >
-            <MDC :value="report.markdown" :components="{}" />
+            <MDC :value="report.markdown" :cache-key="`report-${report.id}`" :components="{}" />
           </UCard>
 
           <!-- Nutrition Analyzed -->
@@ -1003,6 +1003,7 @@
       LAST_7_NUTRITION: tr('type_last_7_nutrition', 'Weekly Nutrition Analysis'),
       RACE_PREP: tr('type_race_prep', 'Race Preparation Report'),
       DAILY_SUGGESTION: tr('type_daily_suggestion', 'Daily Coaching Brief'),
+      ATHLETE_PROFILE: tr('type_athlete_profile', 'Athlete profile'),
       CUSTOM: tr('type_custom', 'Custom Report')
     }
     return titles[report.value.type] || tr('default_title', 'Report')

@@ -111,6 +111,44 @@ describe('WellnessModal logs', () => {
   })
 })
 
+describe('WellnessModal scores in the middle (CW-1301)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('saves a 5 that the athlete clicked on an empty score only', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: null, stress: 5 })
+    const saveButton = () =>
+      wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('wellness_modal_save_logs'))!
+    const sliders = wrapper.findAll('[role="slider"]')
+    expect(sliders).toHaveLength(4)
+    expect(saveButton().attributes('disabled')).toBeDefined()
+
+    await sliders[1]!.trigger('pointerup')
+    expect(saveButton().attributes('disabled')).toBeDefined()
+
+    await sliders[0]!.trigger('pointerup')
+    await saveButton().trigger('click')
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/wellness/wellness-1',
+        expect.objectContaining({ body: { mood: 5 } })
+      )
+    )
+  })
+
+  it('saves a 5 that the athlete came back to with the keyboard', async () => {
+    const { wrapper } = await openWith({ id: 'wellness-1', mood: null })
+    const slider = wrapper.findAll('[role="slider"]')[0]!
+    await slider.trigger('keydown', { key: 'ArrowRight' })
+    expect((wrapper.vm as any).changedValues).toEqual({ mood: 6 })
+    await slider.trigger('keydown', { key: 'ArrowLeft' })
+    expect((wrapper.vm as any).changedValues).toEqual({ mood: 5 })
+  })
+})
+
 describe('WellnessModal reload after an analysis (CW-1343)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

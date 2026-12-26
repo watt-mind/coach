@@ -20,7 +20,13 @@ const global = { renderStubDefaultSlot: true }
 describe('lists on Today while an import reloads them', () => {
   it('keeps the next workouts on screen', async () => {
     const workout = { id: 'ride', type: 'Ride', title: 'Long ride', date: '2999-01-01T00:00:00Z' }
-    const props = { workouts: [workout], events: [], loading: true, error: null }
+    const props = {
+      today: '2026-12-26',
+      workouts: [workout],
+      events: [],
+      loading: true,
+      error: null
+    }
     const wrapper = await mountSuspended(NextUpCard, { shallow: true, global, props })
     expect(wrapper.text()).toContain('Long ride')
 

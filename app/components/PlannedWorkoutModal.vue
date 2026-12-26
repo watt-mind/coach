@@ -52,7 +52,7 @@
                 <div class="flex items-center gap-2">
                   <UiSportIcon :type="plannedWorkout.type" size="sm" />
                   <span class="text-sm font-semibold text-highlighted">{{
-                    plannedWorkout.type || t('modal_activity')
+                    activityTypeLabel(plannedWorkout.type) || t('modal_activity')
                   }}</span>
                 </div>
               </div>
@@ -564,91 +564,7 @@
             </UButton>
           </div>
 
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_field_title') }} <span class="text-error">*</span>
-            </label>
-            <UInput
-              v-model="manualWorkout.title"
-              aria-required="true"
-              :aria-label="t('modal_field_title')"
-              :placeholder="t('modal_title_placeholder')"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('detail_duration_minutes') }} <span class="text-error">*</span>
-            </label>
-            <UInput
-              v-model="manualWorkout.durationMinutes"
-              aria-required="true"
-              :aria-label="t('detail_duration_minutes')"
-              type="number"
-              step="any"
-              placeholder="60"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_distance_unit', { unit: distanceUnit }) }}
-            </label>
-            <UInput
-              v-model="manualWorkout.distanceKm"
-              :aria-label="t('modal_distance_unit', { unit: distanceUnit })"
-              type="number"
-              step="0.1"
-              placeholder="10.5"
-            />
-            <p v-if="isManualDistanceInvalid" class="text-xs text-error">
-              {{ t('modal_error_negative') }}
-            </p>
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_tss_load') }}
-            </label>
-            <UInput
-              v-model="manualWorkout.tss"
-              :aria-label="t('modal_tss_load')"
-              type="number"
-              placeholder="85"
-            />
-            <p v-if="isManualTssInvalid" class="text-xs text-error">
-              {{ t('modal_error_negative') }}
-            </p>
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_rpe') }}
-            </label>
-            <UInput
-              v-model="manualWorkout.rpe"
-              :aria-label="t('modal_rpe')"
-              type="number"
-              min="1"
-              max="10"
-              placeholder="7"
-            />
-            <p v-if="isManualRpeInvalid" class="text-xs text-error">
-              {{ t('modal_error_rpe') }}
-            </p>
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_notes') }}
-            </label>
-            <UTextarea
-              v-model="manualWorkout.description"
-              :aria-label="t('modal_notes')"
-              :placeholder="t('modal_notes_placeholder')"
-              :rows="3"
-            />
-          </div>
+          <ManualWorkoutFields v-model="manualWorkout" :errors="manualWorkoutErrors" />
 
           <div class="flex gap-2 pt-2">
             <UButton
@@ -710,6 +626,9 @@
             "
           >
             {{ t('detail_close') }}
+          </UButton>
+          <UButton v-if="isNote" color="primary" :disabled="loading" @click="openNoteModal">
+            {{ t('modal_note_edit') }}
           </UButton>
           <UButton
             v-if="showSaveToLibrary && plannedWorkout"
@@ -777,8 +696,8 @@
   <!-- Delete Confirmation Modal -->
   <UModal
     v-model:open="showDeleteConfirm"
-    :title="t('detail_delete_title')"
-    :description="t('modal_delete_desc')"
+    :title="isNote ? t('modal_note_delete') : t('detail_delete_title')"
+    :description="isNote ? t('modal_note_delete_desc') : t('modal_delete_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -812,8 +731,8 @@
   <UModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
-    :title="t('detail_set_schedule')"
-    :description="t('modal_schedule_desc')"
+    :title="isNote ? t('modal_note_move') : t('detail_set_schedule')"
+    :description="isNote ? t('modal_note_move_desc') : t('modal_schedule_desc')"
   >
     <template #body>
       <div class="flex flex-col gap-5">
@@ -829,7 +748,7 @@
           />
         </div>
 
-        <div class="w-full">
+        <div v-if="!isNote" class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_start_time')
           }}</label>
@@ -860,9 +779,42 @@
                 void submitTime()
               }
             "
-            >{{ t('detail_update_schedule') }}</UButton
+            >{{ isNote ? t('modal_note_move') : t('detail_update_schedule') }}</UButton
           >
         </div>
+      </div>
+    </template>
+  </UModal>
+
+  <!-- Edit Note Modal -->
+  <UModal
+    v-model:open="showNoteModal"
+    :title="t('modal_note_edit')"
+    :description="t('modal_note_edit_desc')"
+  >
+    <template #body>
+      <div class="flex flex-col gap-5">
+        <UFormField :label="t('modal_field_title')" required>
+          <UInput v-model="noteForm.title" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('modal_note_text')">
+          <UTextarea v-model="noteForm.description" :rows="6" autoresize class="w-full" />
+        </UFormField>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="savingNote"
+          @click="showNoteModal = false"
+        >
+          {{ t('detail_cancel') }}
+        </UButton>
+        <UButton :disabled="!noteForm.title.trim()" :loading="savingNote" @click="saveNote">
+          {{ t('modal_note_save') }}
+        </UButton>
       </div>
     </template>
   </UModal>
@@ -873,9 +825,11 @@
   import { isPlannedNote } from '~~/shared/planned-note'
   import { useTranslate } from '@tolgee/vue'
 
+  import ManualWorkoutFields from '~/components/workouts/ManualWorkoutFields.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { useManualWorkout } from '~/composables/useManualWorkout'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
-  import { distanceInputToKm } from '~/utils/display-units'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import {
     normalizeStrengthBlocks,
@@ -966,6 +920,9 @@
     date: '',
     startTime: ''
   })
+  const showNoteModal = ref(false)
+  const savingNote = ref(false)
+  const noteForm = reactive({ title: '', description: '' })
   /** The schedule that the form was opened with. */
   const seenSchedule = { date: '', startTime: '' }
 
@@ -1084,39 +1041,15 @@
   }
 
   const manualEntryId = ref(crypto.randomUUID())
-  const manualWorkout = ref({
-    title: '',
-    durationMinutes: '',
-    distanceKm: '',
-    tss: '',
-    rpe: '',
-    description: ''
-  })
+  const { activityTypeLabel } = useEnumLabel()
 
-  // Minutes may have decimals: 30.5 minutes are 1830 seconds.
-  const manualDurationSec = computed(() =>
-    Math.round(Number(String(manualWorkout.value.durationMinutes).replace(',', '.')) * 60)
-  )
-
-  // Empty fields count as 0 here.
-  const isManualDistanceInvalid = computed(() => !(Number(manualWorkout.value.distanceKm) >= 0))
-  const isManualTssInvalid = computed(() => !(Number(manualWorkout.value.tss) >= 0))
-  const isManualRpeInvalid = computed(() => {
-    if (String(manualWorkout.value.rpe ?? '') === '') return false
-    const rpe = Number(manualWorkout.value.rpe)
-    return !Number.isInteger(rpe) || rpe < 1 || rpe > 10
-  })
-
-  const isManualWorkoutValid = computed(() => {
-    return (
-      manualWorkout.value.title.trim() !== '' &&
-      Number.isFinite(manualDurationSec.value) &&
-      manualDurationSec.value > 0 &&
-      !isManualDistanceInvalid.value &&
-      !isManualTssInvalid.value &&
-      !isManualRpeInvalid.value
-    )
-  })
+  const {
+    draft: manualWorkout,
+    values: manualWorkoutValues,
+    errors: manualWorkoutErrors,
+    isValid: isManualWorkoutValid,
+    reset: resetManualValues
+  } = useManualWorkout(() => props.plannedWorkout?.type)
 
   // Watch for workout selector opening
   watch(showWorkoutSelector, async (show) => {
@@ -1133,6 +1066,7 @@
     showDeleteConfirm.value = false
     showMarkCompleteConfirm.value = false
     showTimeModal.value = false
+    showNoteModal.value = false
     resetManualWorkout()
   }
 
@@ -1151,14 +1085,7 @@
 
   function resetManualWorkout() {
     manualEntryId.value = crypto.randomUUID()
-    manualWorkout.value = {
-      title: '',
-      durationMinutes: '',
-      distanceKm: '',
-      tss: '',
-      rpe: '',
-      description: ''
-    }
+    resetManualValues()
   }
 
   function cancelManualEntry() {
@@ -1280,11 +1207,6 @@
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      const durationSec = manualDurationSec.value
-      const distanceMeters = manualWorkout.value.distanceKm
-        ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
-        : null
-
       // Planned dates are calendar days. With a planned start time, send that moment; without one,
       // send the day so the server applies the user's timezone.
       const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
@@ -1296,14 +1218,9 @@
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
         body: {
-          title: manualWorkout.value.title,
+          ...manualWorkoutValues.value,
           type: props.plannedWorkout.type || 'Activity',
           date,
-          durationSec,
-          distanceMeters,
-          tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
-          rpe: manualWorkout.value.rpe ? parseInt(manualWorkout.value.rpe) : null,
-          description: manualWorkout.value.description || null,
           plannedWorkoutId: id,
           // The same when it is sent again, so that a lost answer does not save it twice.
           entryId: manualEntryId.value
@@ -1341,7 +1258,7 @@
 
       if (response?.syncStatus === 'pending') {
         toast.add({
-          title: t.value('detail_toast_deleted'),
+          title: t.value(isNote.value ? 'modal_note_deleted' : 'detail_toast_deleted'),
           description: t.value('toast_removal_pending_desc'),
           color: 'warning'
         })
@@ -1352,7 +1269,9 @@
       console.error('Error deleting planned workout:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: serverError(error) || t.value('modal_delete_failed'),
+        description:
+          serverError(error) ||
+          t.value(isNote.value ? 'modal_note_delete_failed' : 'modal_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -1363,6 +1282,41 @@
 
   function closeModal() {
     isOpen.value = false
+  }
+
+  function openNoteModal() {
+    noteForm.title = props.plannedWorkout?.title || ''
+    noteForm.description = props.plannedWorkout?.description || ''
+    showNoteModal.value = true
+  }
+
+  async function saveNote() {
+    const title = noteForm.title.trim()
+    if (!props.plannedWorkout?.id || !title) return
+    savingNote.value = true
+    const id = props.plannedWorkout.id
+    try {
+      const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+        method: 'PATCH',
+        body: { title, description: noteForm.description.trim() }
+      })
+      const pendingKey = pendingSyncTextKey(response)
+      toast.add({
+        title: t.value('modal_note_saved'),
+        description: pendingKey ? t.value(pendingKey) : undefined,
+        color: pendingKey ? 'warning' : 'success'
+      })
+      if (props.plannedWorkout?.id === id) showNoteModal.value = false
+      emit('completed', id) // Refresh parent data
+    } catch (error: any) {
+      toast.add({
+        title: t.value('modal_note_save_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
+    } finally {
+      savingNote.value = false
+    }
   }
 
   function openTimeModal() {
@@ -1378,6 +1332,7 @@
     if (!props.plannedWorkout?.id) return
     updatingTime.value = true
     const id = props.plannedWorkout.id
+    const note = isNote.value
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
@@ -1395,8 +1350,11 @@
       // However, PlannedWorkoutModal uses the prop directly.
       // Many other actions here call emit('completed', id) to trigger a parent refresh.
       toast.add({
-        title: t.value('detail_toast_schedule_updated'),
-        description: t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
+        title: t.value(note ? 'modal_note_moved' : 'detail_toast_schedule_updated'),
+        description:
+          note && !pendingKey
+            ? undefined
+            : t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
         color: pendingKey ? 'warning' : 'success'
       })
       if (props.plannedWorkout?.id === id) showTimeModal.value = false
@@ -1404,7 +1362,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: serverError(error) || t.value('detail_toast_schedule_failed'),
+        description:
+          serverError(error) ||
+          t.value(note ? 'modal_note_move_failed' : 'detail_toast_schedule_failed'),
         color: 'error'
       })
       // The view is out of date, so another try from it would fail as well.

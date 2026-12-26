@@ -660,6 +660,7 @@
       <template #header="{ collapsed }">
         <div role="banner" class="contents">
           <NuxtLink
+            prefetch-on="interaction"
             to="/dashboard"
             class="flex min-w-0 items-center"
             :class="collapsed ? 'justify-center' : 'px-2.5'"

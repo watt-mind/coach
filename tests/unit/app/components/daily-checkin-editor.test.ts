@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { computed, nextTick } from 'vue'
-import { afterEach, expect, it, vi } from 'vitest'
+import { computed, nextTick, ref } from 'vue'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import DailyCheckinModal from '../../../../app/components/dashboard/DailyCheckinModal.vue'
 import en from '../../../../app/i18n/en/dashboard.json'
 
@@ -15,9 +15,14 @@ vi.mock('@tolgee/vue', () => ({
 }))
 mockNuxtImport('useFormat', () => () => ({
   formatDateUTC: (date: string | Date) => new Date(date).toISOString().slice(0, 10),
-  getUserLocalDate: () => new Date('2026-03-29')
+  timezone: ref('UTC')
 }))
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-03-29T12:00:00Z'))
+})
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

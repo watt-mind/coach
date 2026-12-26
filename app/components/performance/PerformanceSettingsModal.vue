@@ -55,23 +55,23 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
 
-  const defaultSettings = {
+  const defaultSettings = computed(() => ({
     highlights: { visible: true },
     athleteProfile: { visible: true },
     records: { visible: true },
     pmc: { visible: true },
-    powerCurve: { visible: true },
+    powerCurve: { visible: userStore.usesPower },
     efficiency: { visible: true },
-    ftp: { visible: true },
+    ftp: { visible: userStore.usesPower },
     distribution: { visible: true },
     workoutScores: { visible: true },
     nutritionScores: { visible: true }
-  }
+  }))
 
   const settings = ref(
-    Object.keys(defaultSettings).reduce((acc, key) => {
+    Object.keys(defaultSettings.value).reduce((acc, key) => {
       acc[key] = {
-        ...defaultSettings[key as keyof typeof defaultSettings],
+        ...defaultSettings.value[key as keyof typeof defaultSettings.value],
         ...(userStore.user?.dashboardSettings?.performanceSections?.[key] || {})
       }
       return acc
@@ -82,9 +82,9 @@
     () => isOpen.value,
     (open) => {
       if (open) {
-        settings.value = Object.keys(defaultSettings).reduce((acc, key) => {
+        settings.value = Object.keys(defaultSettings.value).reduce((acc, key) => {
           acc[key] = {
-            ...defaultSettings[key as keyof typeof defaultSettings],
+            ...defaultSettings.value[key as keyof typeof defaultSettings.value],
             ...(userStore.user?.dashboardSettings?.performanceSections?.[key] || {})
           }
           return acc
@@ -121,6 +121,6 @@
   ])
 
   function resetDefaults() {
-    settings.value = JSON.parse(JSON.stringify(defaultSettings))
+    settings.value = JSON.parse(JSON.stringify(defaultSettings.value))
   }
 </script>

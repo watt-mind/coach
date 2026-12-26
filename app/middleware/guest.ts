@@ -1,9 +1,10 @@
+import { refreshNavigationSession } from '~/utils/navigation-session'
 import { appSignInCallback } from '#shared/safe-callback-url'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const { status, data, getSession, signOut } = useAuth()
 
-  await getSession().catch(() => null)
+  await refreshNavigationSession(to, getSession)
 
   if (status.value === 'loading') {
     return

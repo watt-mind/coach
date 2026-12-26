@@ -20,7 +20,7 @@ import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
 import { correctWorkoutLoads } from './training-stress'
 import { describeGoalRaces, goalRaces } from './event-schedule'
 import { formatPromptDistance } from './ai-prompt-format'
-import { withLapPaceUnits } from './pacing'
+import { lapSplitsForAthlete } from './pacing'
 import { getReadinessScale } from './readiness-scale'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
 
@@ -138,9 +138,10 @@ export async function fetchReportContext(
                   ...workout,
                   streams: {
                     ...workout.streams,
-                    lapSplits: withLapPaceUnits(
-                      workout.streams.lapSplits,
-                      context.user?.distanceUnits
+                    lapSplits: lapSplitsForAthlete(
+                      workout.streams,
+                      context.user?.distanceUnits,
+                      workout.type
                     )
                   }
                 }
