@@ -111,7 +111,9 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
   const at: number[] = []
   const meters: number[] = []
   let reference = 0
-  let hasJumped = false
+  // Meters that the last jump put the position off, and when it started
+  let jump = 0
+  let jumpedAt = 0
   for (let i = 0; i < distances.length; i++) {
     const time = Number(times[i] ?? NaN)
     const distance = Number(distances[i] ?? NaN)
@@ -133,9 +135,17 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
       }
     }
     const isJump = gain / (time - at.at(-1)!) > MAX_RUN_SPEED
-    hasJumped ||= isJump
-    // After a single wrong value the distance goes back to where it was
-    if (hasJumped || distance > reference) reference = distance
+    // After a wrong value the distance goes back to where it was. A smaller step back is noise.
+    const drop = reference - distance
+    const isRecovery = jump > 0 && drop >= jump / 2
+    if (isJump) {
+      jump = gain
+      jumpedAt = at.at(-1)!
+    } else if (isRecovery) {
+      const left = jump - drop
+      jump = left > MAX_RUN_SPEED * (time - jumpedAt) ? left : 0
+    }
+    if (isRecovery || distance > reference) reference = distance
     at.push(time)
     meters.push(isJump ? total : total + gain)
   }
@@ -201,9 +211,10 @@ async function remeasureRecord(
   workoutId: string
 ): Promise<number | null> {
   const { type, value } = candidate
-  if (!record?.workoutId || record.value === value || !RUN_DISTANCE_TYPE.test(type)) return null
+  if (!record?.workoutId || !RUN_DISTANCE_TYPE.test(type)) return null
   const isImprovement = isBetter(candidate, record.value)
-  if (record.workoutId === workoutId ? !isImprovement : isImprovement) return null
+  if (record.workoutId === workoutId && !isImprovement) return null
+  // The earlier way could also count up to one sample too much, so an improvement is checked too
   if (!isImprovement && !isCloseRun(type, record.value, value)) return null
 
   const streams = await workoutStreamRepository.findByWorkoutId(record.workoutId)
