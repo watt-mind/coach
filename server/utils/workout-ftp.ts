@@ -9,6 +9,17 @@ export function usesGeneralFtp(type: string | null | undefined): boolean {
   return sport === null || sport === 'ride'
 }
 
+/** Whether the FTP of a profile is one of another sport: not the general one, nor shared with rides. */
+export function hasOwnFtp(
+  profile: { isDefault?: boolean; types?: string[] } | null | undefined
+): boolean {
+  return Boolean(
+    profile &&
+    !profile.isDefault &&
+    !profile.types?.some((type) => namedWorkoutSport(type) === 'ride')
+  )
+}
+
 /**
  * The threshold power to measure a workout against. Power of other sports is not comparable with
  * that of cycling: an easy run can hold a power above the cycling FTP. So these need a threshold
@@ -26,7 +37,7 @@ export async function findWorkoutFtp(
   if (workout.source === 'intervals' && workout.ftp) return workout.ftp
 
   const profile = await sportSettingsRepository.getForActivityType(userId, workout.type!)
-  if (!profile?.ftp || profile.isDefault) return null
+  if (!profile?.ftp || !hasOwnFtp(profile)) return null
   if (profile.source === 'intervals') return profile.ftp
   // Profiles made here started with the general FTP of that day, which has often grown since.
   const general = await sportSettingsRepository.getDefault(userId)
