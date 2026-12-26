@@ -1,3 +1,5 @@
+import { pagesById } from '../pages'
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
@@ -11,69 +13,42 @@ cleanOrphanedFitCommand
   .action(async (options) => {
     const isProd = options.prod
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (isProd) {
-      if (!connectionString) {
-        console.error(chalk.red('DATABASE_URL_PROD is not defined.'))
-        process.exit(1)
-      }
-      process.env.DATABASE_URL = connectionString
-      console.log(chalk.yellow('Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-
-    // Import prisma AFTER setting environment variable
-    const { prisma } = await import('../../server/utils/db')
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       console.log(chalk.gray('Searching for orphaned FitFiles...'))
 
-      const orphaned = await prisma.fitFile.findMany({
-        where: {
-          workoutId: null
-        },
-        include: {
-          user: {
-            select: { email: true }
-          }
+      const pages = pagesById(({ after, take, orderBy }) =>
+        prisma.fitFile.findMany({
+          where: { workoutId: null, id: after ? { gt: after } : undefined },
+          select: { id: true, filename: true, user: { select: { email: true } } },
+          take,
+          orderBy
+        })
+      )
+      let found = 0
+      let deleted = 0
+      for await (const orphaned of pages) {
+        found += orphaned.length
+        for (const file of orphaned) {
+          console.log(
+            `- ${chalk.cyan(file.filename)} (User: ${file.user.email}, ID: ${chalk.gray(file.id)})`
+          )
         }
-      })
-
-      if (orphaned.length === 0) {
-        console.log(chalk.green('No orphaned FitFiles found.'))
-        return
-      }
-
-      console.log(chalk.yellow(`Found ${orphaned.length} orphaned FitFile records.`))
-
-      for (const file of orphaned) {
-        console.log(
-          `- ${chalk.cyan(file.filename)} (User: ${file.user.email}, ID: ${chalk.gray(file.id)})`
-        )
-      }
-
-      if (options.dryRun) {
-        console.log(chalk.blue('\nDRY RUN: No records were deleted.'))
-        return
-      }
-
-      console.log(chalk.gray('\nDeleting orphaned records...'))
-
-      const result = await prisma.fitFile.deleteMany({
-        where: {
-          workoutId: null
+        if (!options.dryRun) {
+          const result = await prisma.fitFile.deleteMany({
+            where: { id: { in: orphaned.map((file) => file.id) }, workoutId: null }
+          })
+          deleted += result.count
         }
-      })
-
+      }
       console.log(
-        chalk.green(`\n✅ Successfully deleted ${result.count} orphaned FitFile records.`)
+        `Found ${found} orphaned FitFile records. ${options.dryRun ? 'Dry run.' : 'Deleted ' + deleted + '.'}`
       )
     } catch (err: any) {
       console.error(chalk.red('Error:'), err.message)
     } finally {
-      await prisma.$disconnect()
+      await close()
     }
   })
 

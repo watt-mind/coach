@@ -1,4 +1,5 @@
-import { Command } from 'commander'
+import { randomUUID } from 'node:crypto'
+import { Command, Option } from 'commander'
 import { execFileSync } from 'child_process'
 import chalk from 'chalk'
 import * as fs from 'fs'
@@ -11,7 +12,11 @@ backupCommand
   .description('Backup the PostgreSQL database')
   .option('-c, --container <name>', 'Docker container name', 'watts-postgres')
   .option('-o, --output <dir>', 'Backup output directory', './backups')
-  .option('-f, --format <format>', 'Backup format: plain|custom|directory|tar', 'custom')
+  .addOption(
+    new Option('-f, --format <format>', 'Backup format')
+      .choices(['plain', 'custom', 'directory', 'tar'])
+      .default('custom')
+  )
   .action((options) => {
     console.log(chalk.green('=== PostgreSQL Database Backup ==='))
 
@@ -49,12 +54,14 @@ backupCommand
     fs.mkdirSync(backupDir, { recursive: true })
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const backupFile = path.join(
-      backupDir,
-      `${dbName}_${timestamp}.${options.format === 'custom' ? 'dump' : 'sql'}`
-    )
-
-    const formatFlag = options.format === 'plain' ? '-Fp' : '-Fc'
+    const formats = {
+      plain: ['-Fp', 'sql'],
+      custom: ['-Fc', 'dump'],
+      directory: ['-Fd', 'dir'],
+      tar: ['-Ft', 'tar']
+    } as const
+    const [formatFlag, extension] = formats[options.format as keyof typeof formats]
+    const backupFile = path.join(backupDir, `${dbName}_${timestamp}.${extension}`)
 
     console.log(`Container:    ${options.container}`)
     console.log(`Database:     ${dbName}`)
@@ -65,34 +72,53 @@ backupCommand
 
     console.log(chalk.yellow('Starting backup...'))
 
+    const args = [
+      'exec',
+      '-e',
+      'PGPASSWORD',
+      options.container,
+      'pg_dump',
+      '-U',
+      dbUser!,
+      '-h',
+      'localhost',
+      formatFlag
+    ]
+    const env = { ...process.env, PGPASSWORD: dbPassword }
+    let created = false
     try {
-      const dumpOutput = execFileSync(
-        'docker',
-        [
-          'exec',
-          '-e',
-          `PGPASSWORD=${dbPassword}`,
-          options.container,
-          'pg_dump',
-          '-U',
-          dbUser,
-          '-h',
-          'localhost',
-          formatFlag,
-          dbName
-        ],
-        { maxBuffer: 1024 * 1024 * 500 }
-      )
-      fs.writeFileSync(backupFile, dumpOutput)
-
-      const stats = fs.statSync(backupFile)
+      if (options.format === 'directory') {
+        // pg_dump -Fd needs a filesystem path inside the container.
+        const temporary = `/tmp/coach-backup-${randomUUID()}`
+        fs.mkdirSync(backupFile, { mode: 0o700 })
+        created = true
+        try {
+          execFileSync('docker', [...args, '-f', temporary, dbName!], { env })
+          execFileSync('docker', ['cp', `${options.container}:${temporary}/.`, backupFile])
+        } finally {
+          try {
+            execFileSync('docker', ['exec', options.container, 'rm', '-rf', '--', temporary])
+          } catch {
+            console.error(chalk.red(`Could not remove container directory ${temporary}`))
+            process.exitCode = 1
+          }
+        }
+      } else {
+        const fd = fs.openSync(backupFile, 'wx', 0o600)
+        created = true
+        try {
+          execFileSync('docker', [...args, dbName!], { env, stdio: ['ignore', fd, 'inherit'] })
+        } finally {
+          fs.closeSync(fd)
+        }
+        console.log(`Size: ${(fs.statSync(backupFile).size / 1024 / 1024).toFixed(2)} MB`)
+      }
       console.log(chalk.green('✓ Backup completed successfully'))
       console.log(`File: ${backupFile}`)
-      console.log(`Size: ${(stats.size / 1024 / 1024).toFixed(2)} MB`)
-    } catch (error) {
+    } catch {
       console.error(chalk.red('✗ Backup failed'))
-      fs.unlinkSync(backupFile)
-      process.exit(1)
+      if (created) fs.rmSync(backupFile, { recursive: options.format === 'directory', force: true })
+      process.exitCode = 1
     }
   })
 

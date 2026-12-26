@@ -3,7 +3,7 @@ import chalk from 'chalk'
 import { PrismaClient, Prisma } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { normalizeIntervalsPlannedWorkout } from '../../server/utils/intervals'
+import { isIntervalsEventId, normalizeIntervalsPlannedWorkout } from '../../server/utils/intervals'
 
 const backfillPlannedWorkoutsCommand = new Command('planned-workouts')
 
@@ -46,7 +46,7 @@ backfillPlannedWorkoutsCommand
       const workouts = await prisma.plannedWorkout.findMany({
         where: {
           OR: [{ durationSec: null }, { workIntensity: { gt: 2 } }],
-          rawJson: { not: Prisma.JsonNull }
+          rawJson: { path: ['start_date_local'], not: Prisma.AnyNull }
         },
         take: limit
       })
@@ -65,7 +65,11 @@ backfillPlannedWorkoutsCommand
 
         // We need to construct a mock "IntervalsPlannedWorkout" object from rawJson + db fields to pass to normalize
         // rawJson usually IS the IntervalsPlannedWorkout object
-        if (!raw) {
+        if (
+          !isIntervalsEventId(workout.externalId) ||
+          String(raw?.id) !== workout.externalId ||
+          !raw.start_date_local
+        ) {
           skippedCount++
           continue
         }

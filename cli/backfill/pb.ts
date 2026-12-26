@@ -1,8 +1,7 @@
+import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { Prisma, PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
+import { openCliDatabase } from '../database'
 import { pbDetectionService } from '../../server/utils/services/pbDetectionService'
 
 const backfillPBCommand = new Command('personal-bests')
@@ -16,6 +15,7 @@ backfillPBCommand
   .option('--days <number>', 'Look back this many days (omit for all-time)')
   .option('--batch-size <number>', 'Database fetch batch size', '500')
   .option('--concurrency <number>', 'Parallel processing limit', '5')
+  .option('--apply', 'Save detected personal bests')
   .action(async (options) => {
     const isProd = Boolean(options.prod)
     const limit = Number.parseInt(options.limit, 10)
@@ -25,27 +25,13 @@ backfillPBCommand
     const userEmail = options.user ? String(options.user).trim().toLowerCase() : null
     const userId = options.userId ? String(options.userId).trim() : null
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-    if (!connectionString) {
-      console.error(chalk.red('Database connection string not found.'))
-      process.exit(1)
-    }
-
-    console.log(
-      chalk.yellow(isProd ? '⚠️  Using PRODUCTION database.' : 'Using DEVELOPMENT database.')
-    )
-
-    // The services use the shared client, so point it at the chosen database.
-    process.env.DATABASE_URL = connectionString
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
-    globalThis.prismaGlobalV2 = prisma
-
+    const { prisma, close } = openCliDatabase(isProd)
+    if (!options.apply)
+      console.log('Dry run: counting candidate efforts only. Use --apply to save records.')
     try {
       const filters: any = {
         isDuplicate: false,
-        streams: { isNot: null }
+        OR: [{ streamsV2: { isNot: null } }, { streams: { isNot: null } }]
       }
 
       if (days != null) {
@@ -81,21 +67,20 @@ backfillPBCommand
         // Fetch batch of IDs and basic info
         const workouts = await prisma.workout.findMany({
           where: filters,
-          orderBy: { date: 'asc' },
+          orderBy: [{ date: 'asc' }, { id: 'asc' }],
           skip: skip,
-          take: take,
-          include: {
-            streams: true // Pre-fetch streams for speed
-          }
+          take
         })
 
         if (workouts.length === 0) break
 
         // Process batch with simple concurrency pool
         const batchResults = await processPool(
-          workouts,
+          await attachStreamsToWorkouts(workouts, { series: ['time', 'distance', 'watts'] }),
           async (workout) => {
             try {
+              if (!workout.streams) return 0
+              if (!options.apply) return pbDetectionService.collectCandidates(workout).length
               const results = await pbDetectionService.detectPBs(workout, prisma)
               return results?.length || 0
             } catch (err) {
@@ -125,12 +110,11 @@ backfillPBCommand
       console.log('\n\n' + chalk.bold.green('Backfill Complete!'))
       console.log(`Total Time:         ${totalTime}s`)
       console.log(`Workouts Processed: ${processedCount}`)
-      console.log(`New PBs Detected:   ${pbDetectedCount}`)
+      console.log(`${options.apply ? 'New PBs detected' : 'Candidate efforts'}: ${pbDetectedCount}`)
     } catch (error: any) {
       console.error(chalk.red('\nFatal Error:'), error)
     } finally {
-      await prisma.$disconnect()
-      await pool.end()
+      await close()
     }
   })
 

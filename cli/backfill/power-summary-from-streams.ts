@@ -122,11 +122,15 @@ backfillPowerSummaryFromStreamsCommand
       const typeFilter = type.toLowerCase() === 'all' ? undefined : type
 
       const params: Array<string | Date | number> = []
+      const joins = `LEFT JOIN "WorkoutStreamV2" ws2 ON ws2."workoutId" = w.id
+                     LEFT JOIN "WorkoutStream" ws ON ws."workoutId" = w.id`
+      const points = `CASE WHEN cardinality(ws2.watts) > 0 THEN cardinality(ws2.watts)
+                      WHEN jsonb_typeof(ws.watts) = 'array' THEN jsonb_array_length(ws.watts) ELSE 0 END`
       const conditions: string[] = [
-        `(w."averageWatts" IS NULL OR w."averageWatts" = 0 OR w."maxWatts" IS NULL OR w."maxWatts" = 0 OR w."normalizedPower" IS NULL OR w."normalizedPower" = 0)`,
-        `ws.watts IS NOT NULL`,
-        `jsonb_typeof(ws.watts) = 'array'`,
-        `(CASE WHEN jsonb_typeof(ws.watts) = 'array' THEN jsonb_array_length(ws.watts) ELSE 0 END) > 0`
+        `((COALESCE(w."averageWatts",0) = 0 AND ('averageWatts' = ANY(w."manuallyEditedFields")) IS NOT TRUE)
+          OR (COALESCE(w."maxWatts",0) = 0 AND ('maxWatts' = ANY(w."manuallyEditedFields")) IS NOT TRUE)
+          OR (COALESCE(w."normalizedPower",0) = 0 AND ('normalizedPower' = ANY(w."manuallyEditedFields")) IS NOT TRUE))`,
+        `${points} > 0`
       ]
 
       const addParam = (value: string | Date | number) => {
@@ -152,7 +156,7 @@ backfillPowerSummaryFromStreamsCommand
       const countRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(
         `SELECT COUNT(*)::int AS count
          FROM "Workout" w
-         JOIN "WorkoutStream" ws ON ws."workoutId" = w.id
+         ${joins}
          WHERE ${whereClause}`,
         ...params
       )
@@ -180,11 +184,11 @@ backfillPowerSummaryFromStreamsCommand
             w."averageWatts",
             w."maxWatts",
             w."normalizedPower",
-            (CASE WHEN jsonb_typeof(ws.watts) = 'array' THEN jsonb_array_length(ws.watts) ELSE 0 END)::int AS points
+            ${points} AS points
          FROM "Workout" w
-         JOIN "WorkoutStream" ws ON ws."workoutId" = w.id
+         ${joins}
          WHERE ${whereClause}
-         ORDER BY w.date DESC
+         ORDER BY w.date DESC, w.id
          LIMIT 5`,
         ...params
       )
@@ -216,54 +220,57 @@ backfillPowerSummaryFromStreamsCommand
       const idParams: Array<string | Date | number> = [...params]
       const limitPlaceholder = `$${idParams.length + 1}`
       idParams.push(limit)
-      const workoutIds = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-        `SELECT w.id
+      const workouts = await prisma.$queryRawUnsafe<
+        Array<{
+          id: string
+          averageWatts: number | null
+          maxWatts: number | null
+          normalizedPower: number | null
+          watts: unknown
+          manuallyEditedFields: string[]
+        }>
+      >(
+        `SELECT w.id, w."averageWatts", w."maxWatts", w."normalizedPower", w."manuallyEditedFields",
+           CASE WHEN cardinality(ws2.watts) > 0 THEN to_jsonb(ws2.watts) ELSE ws.watts END AS watts
          FROM "Workout" w
-         JOIN "WorkoutStream" ws ON ws."workoutId" = w.id
+         ${joins}
          WHERE ${whereClause}
-         ORDER BY w.date DESC
+         ORDER BY w.date DESC, w.id
          LIMIT ${limitPlaceholder}`,
         ...idParams
       )
 
-      if (workoutIds.length === 0) {
+      if (workouts.length === 0) {
         console.log(chalk.green('No workouts to update within the selected limit.'))
         return
       }
-
-      const workouts = await prisma.workout.findMany({
-        where: { id: { in: workoutIds.map((row) => row.id) } },
-        select: {
-          id: true,
-          title: true,
-          date: true,
-          averageWatts: true,
-          maxWatts: true,
-          normalizedPower: true,
-          streams: {
-            select: {
-              watts: true
-            }
-          }
-        }
-      })
 
       let updated = 0
       let skippedNoStreamSummary = 0
       let skippedNoMissingFields = 0
 
       for (const workout of workouts) {
-        const summary = summarizePowerFromWatts(workout.streams?.watts)
+        const summary = summarizePowerFromWatts(workout.watts)
         if (!summary) {
           skippedNoStreamSummary++
           continue
         }
 
         const data: { averageWatts?: number; maxWatts?: number; normalizedPower?: number } = {}
-        if (!workout.averageWatts || workout.averageWatts <= 0)
+        if (
+          !workout.manuallyEditedFields?.includes('averageWatts') &&
+          (!workout.averageWatts || workout.averageWatts <= 0)
+        )
           data.averageWatts = summary.averageWatts
-        if (!workout.maxWatts || workout.maxWatts <= 0) data.maxWatts = summary.maxWatts
-        if (!workout.normalizedPower || workout.normalizedPower <= 0) {
+        if (
+          !workout.manuallyEditedFields?.includes('maxWatts') &&
+          (!workout.maxWatts || workout.maxWatts <= 0)
+        )
+          data.maxWatts = summary.maxWatts
+        if (
+          !workout.manuallyEditedFields?.includes('normalizedPower') &&
+          (!workout.normalizedPower || workout.normalizedPower <= 0)
+        ) {
           data.normalizedPower = summary.normalizedPower
         }
 
@@ -280,7 +287,7 @@ backfillPowerSummaryFromStreamsCommand
       }
 
       console.log(chalk.bold('\nSummary:'))
-      console.log(`Selected for processing: ${workoutIds.length}`)
+      console.log(`Selected for processing: ${workouts.length}`)
       console.log(`Updated: ${chalk.green(updated)}`)
       console.log(`Skipped (no usable stream summary): ${skippedNoStreamSummary}`)
       console.log(`Skipped (no missing fields): ${skippedNoMissingFields}`)

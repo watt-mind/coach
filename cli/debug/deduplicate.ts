@@ -1,3 +1,4 @@
+import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
@@ -55,14 +56,14 @@ deduplicateCommand
         includeDuplicates: true,
         orderBy: { date: 'desc' },
         include: {
-          streams: { select: { id: true } },
           exercises: { select: { id: true } }
         }
       })
 
       console.log(`Loaded ${workouts.length} workouts`)
 
-      const groups = await groupByRecording(prisma, workouts, (all) =>
+      const withStreams = await attachStreamsToWorkouts(workouts, { fields: [] })
+      const groups = await groupByRecording(prisma, withStreams, (all) =>
         deduplicationService.findDuplicateGroups(all)
       )
       console.log(`Found ${groups.length} duplicate groups`)
