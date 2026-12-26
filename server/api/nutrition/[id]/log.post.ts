@@ -87,6 +87,12 @@ const FoodItemSchema = z.object({
         .enum(['breakfast', 'lunch', 'dinner', 'snacks'])
         .optional()
         .describe('The meal category'),
+      mealStated: z
+        .boolean()
+        .optional()
+        .describe(
+          "True only when the user's own words name the meal of this item, in any language. A time of day alone does not."
+        ),
       logged_at: z
         .string()
         .optional()
@@ -152,6 +158,7 @@ export default defineEventHandler(async (event) => {
        Use the 'quantity' field for descriptions without a clear number, like "a handful".
     4. If the user mentions a specific time (e.g. "at 9:30", "around 10am"), extract it into 'logged_at' in HH:mm format (24h).
     5. If the user doesn't specify a meal type (breakfast, lunch, dinner, snacks), try to infer it from the query context (e.g. "morning" implies breakfast) or the time mentioned.
+       Set 'mealStated' to true only when the query names the meal of the item.
     6. Assign an 'absorptionType': 
        - 'RAPID' for pure sugar/liquids (gels, juice, honey, sports drink).
        - 'FAST' for simple carbs (white bread, ripe fruit, banana, candy).
@@ -189,7 +196,10 @@ export default defineEventHandler(async (event) => {
 
   const untimedDrinks = new Set<any>()
 
-  parsedItems.forEach((item: any) => {
+  parsedItems.forEach(({ mealStated, ...item }: any) => {
+    // The athlete's choice of meal wins over the model's guess; a meal named in the text over both
+    if (mealType && !(mealStated && item.mealType)) item.mealType = mealType
+
     let targetDateStr = dateStr
     let normalizedLoggedAt = item.logged_at
 

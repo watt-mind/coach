@@ -1,117 +1,14 @@
-import { MEAL_LINKED_WATER_ML } from './hydration'
+import { findVolumes, volumeOfUnit } from '../../../shared/food-portion'
+import { MEAL_LINKED_WATER_ML, namesDrink, wordPattern } from './hydration'
 
 type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
 
 const MEAL_KEYS: MealKey[] = ['breakfast', 'lunch', 'dinner', 'snacks']
-const OUNCE_TO_ML = 29.5735
 
 function toNumber(value: unknown): number {
   const n = Number(value)
   return Number.isFinite(n) ? n : 0
 }
-
-/** Matches any of the words (or their plurals) as whole words. */
-function wordPattern(words: string[]): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})s?(?![\\p{L}\\p{N}])`, 'u')
-}
-
-const BEVERAGE_WORDS = wordPattern([
-  'water',
-  'coffee',
-  'espresso',
-  'americano',
-  'cappuccino',
-  'latte',
-  'mocha',
-  'macchiato',
-  'frappuccino',
-  'frappe',
-  'cold brew',
-  'tea',
-  'chai',
-  'matcha',
-  'rooibos',
-  'kombucha',
-  'kefir',
-  'milk',
-  'milkshake',
-  'shake',
-  'smoothie',
-  'juice',
-  'oj',
-  'lemonade',
-  'horchata',
-  'soda',
-  'cola',
-  'coke',
-  'pepsi',
-  'sprite',
-  'fanta',
-  'ale',
-  'tonic',
-  'seltzer',
-  'drink',
-  'beverage',
-  'electrolyte',
-  'isotonic',
-  'gatorade',
-  'powerade',
-  'liquid iv',
-  'nuun',
-  'red bull',
-  'cocoa',
-  'hot chocolate',
-  'broth',
-  'soup',
-  'beer',
-  'lager',
-  'ipa',
-  'stout',
-  'wine',
-  'prosecco',
-  'champagne',
-  'cider',
-  'cocktail',
-  'margarita',
-  'vodka',
-  'whisky',
-  'whiskey',
-  'gin',
-  'rum'
-])
-
-// Foods whose name mentions a drink without being one
-const SOLID_FOOD_WORDS = wordPattern([
-  'bar',
-  'cake',
-  'cookie',
-  'candy',
-  'cheese',
-  'chestnut',
-  'bean',
-  'powder',
-  'milk chocolate',
-  'steak',
-  'sauce',
-  'vinegar',
-  'braised',
-  'marinated',
-  'rubbed',
-  'battered',
-  'in water',
-  'in broth',
-  'ice cream',
-  'bread',
-  'dumpling',
-  'cracker',
-  'pudding',
-  'mochi',
-  'nib',
-  'rib',
-  'brat',
-  'chew',
-  'tablet'
-])
 
 /**
  * A plain "oz" is a weight unless the item is a drink. The names are English only: athletes using
@@ -119,73 +16,20 @@ const SOLID_FOOD_WORDS = wordPattern([
  */
 function isBeverage(item: Record<string, any>): boolean {
   if (item.entryType === 'HYDRATION') return true
-  // What a drink is made with does not make it solid: "tea with milk powder"
-  const name = String(item.name || '')
-    .toLowerCase()
-    .split(/ with /)[0]!
-  if (SOLID_FOOD_WORDS.test(name)) return false
-  return BEVERAGE_WORDS.test(name)
+  return namesDrink(String(item.name || ''))
 }
 
 function parseFluidMlFromQuantity(quantity: string, beverage: boolean): number {
-  const normalized = quantity.toLowerCase()
-  const match = normalized.match(
-    /\b(\d+(?:\.\d+)?)\s*(ml|l|oz|fl\s?oz|liter|liters|litre|litres|milliliter|milliliters|millilitre|millilitres|ounce|ounces)\b/
-  )
-  if (!match) return 0
-
-  const value = toNumber(match[1])
-  const unit = match[2]
-  if (!value || !unit) return 0
-
-  if (
-    unit === 'ml' ||
-    unit === 'milliliter' ||
-    unit === 'milliliters' ||
-    unit === 'millilitre' ||
-    unit === 'millilitres'
-  )
-    return value
-  if (
-    unit === 'l' ||
-    unit === 'liter' ||
-    unit === 'liters' ||
-    unit === 'litre' ||
-    unit === 'litres'
-  )
-    return value * 1000
-  if (!beverage && !unit.startsWith('fl')) return 0
-  return value * OUNCE_TO_ML
+  const [volume] = findVolumes(quantity)
+  return !volume || (volume.onlyForDrinks && !beverage) ? 0 : volume.ml
 }
 
 function parseFluidMlFromAmountAndUnit(item: Record<string, any>): number {
   const amount = toNumber(item.amount)
-  const unit = String(item.unit || '')
-    .toLowerCase()
-    .trim()
+  const volume = volumeOfUnit(String(item.unit || ''))
 
-  if (!amount || !unit) return 0
-  if (
-    unit === 'ml' ||
-    unit === 'milliliter' ||
-    unit === 'milliliters' ||
-    unit === 'millilitre' ||
-    unit === 'millilitres'
-  )
-    return amount
-  if (
-    unit === 'l' ||
-    unit === 'liter' ||
-    unit === 'liters' ||
-    unit === 'litre' ||
-    unit === 'litres'
-  )
-    return amount * 1000
-  if (unit === 'fl oz' || unit === 'floz') return amount * OUNCE_TO_ML
-  if (unit === 'oz' || unit === 'ounce' || unit === 'ounces')
-    return isBeverage(item) ? amount * OUNCE_TO_ML : 0
-
-  return 0
+  if (!amount || !volume) return 0
+  return volume.onlyForDrinks && !isBeverage(item) ? 0 : amount * volume.ml
 }
 
 function inferFluidMl(item: Record<string, any>): number {

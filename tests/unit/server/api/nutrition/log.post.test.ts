@@ -753,4 +753,25 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0].waterMl).toBeGreaterThan(0)
     expect(result.hydration[0].fluidMl).toBe(ml)
   })
+
+  it.each([
+    ['the chosen meal wins over a guessed one', false, 'dinner'],
+    ['a meal named in the text wins over the chosen one', true, 'breakfast']
+  ])('%s', async (_, mealStated, meal) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [
+        { name: 'Oatmeal', calories: 300, mealType: 'breakfast', mealStated, logged_at: '08:00' }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    await (
+      await getHandler()
+    )({ params: { id: '2026-07-21' }, body: { query: 'oatmeal', mealType: 'dinner' } } as any)
+
+    const data = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
+    expect(data[meal]).toHaveLength(1)
+    expect(data[meal][0]).not.toHaveProperty('mealStated')
+  })
 })

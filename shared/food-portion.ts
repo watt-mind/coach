@@ -3,12 +3,99 @@ export interface Portion {
   unit: string
 }
 
+const VULGAR_FRACTIONS: Record<string, number> = {
+  '½': 1 / 2,
+  '⅓': 1 / 3,
+  '⅔': 2 / 3,
+  '¼': 1 / 4,
+  '¾': 3 / 4,
+  '⅕': 1 / 5,
+  '⅛': 1 / 8
+}
+const VULGAR = Object.keys(VULGAR_FRACTIONS).join('')
+
+/** A number as people write it: "0,5", "1.000", "1/2", "½" or "1 1/2". For use in a pattern. */
+export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*[ \u00a0]?[${VULGAR}]|\d+(?:[.,\u00a0\u202f]\d+)*|[.,]\d+)`
+
+/** Not in the middle of a word or of another number. */
+export const AMOUNT_START = String.raw`(?<![\p{L}\p{N}/⁄])(?<!\p{N}[.,])`
+
+// In these units "1,000" and "1.000" can only mean a thousand
+const SMALL_UNITS = /^(ml|milliliters?|millilitres?|g|gr|grams?|mg|kcal)$/i
+
+export function parseAmount(text: string, unit = ''): number | null {
+  const value = text.trim()
+
+  const fraction = /^(?:(\d+)\s+)?(\d+)\s*[/⁄]\s*(\d+)$/.exec(value)
+  if (fraction) {
+    const [, whole = '0', numerator, denominator] = fraction
+    return Number(denominator) ? Number(whole) + Number(numerator) / Number(denominator) : null
+  }
+  const vulgar = new RegExp(`^(\\d*)\\s*([${VULGAR}])$`).exec(value)
+  if (vulgar) return Number(vulgar[1]) + VULGAR_FRACTIONS[vulgar[2]!]!
+
+  const digits = value.replace(/[\u00a0\u202f]/g, '')
+  if (!/^(\d+([.,]\d+)*|[.,]\d+)$/.test(digits)) return null
+  const separators = digits.match(/[.,]/g) ?? []
+  const last = separators.at(-1)
+  if (!last) return Number(digits)
+
+  // Of two kinds the last one is the decimal mark: "1.000,5"
+  if (separators.some((separator) => separator !== last)) {
+    const [whole, decimals, ...rest] = digits.split(last)
+    return rest.length ? null : Number(`${whole!.replace(/[.,]/g, '')}.${decimals}`)
+  }
+
+  const grouped = /^[1-9]\d{0,2}([.,]\d{3})+$/.test(digits)
+  if (separators.length > 1 || (grouped && SMALL_UNITS.test(unit.trim()))) {
+    return grouped ? Number(digits.replace(/[.,]/g, '')) : null
+  }
+  return Number(digits.replace(',', '.'))
+}
+
+const OUNCE_TO_ML = 29.5735
+
+export interface Volume {
+  ml: number
+  /** A plain "oz" is also a weight, and food is measured in cl and dl too. */
+  onlyForDrinks: boolean
+}
+
+const VOLUME_UNITS = String.raw`fl\.?\s?oz|ml|milliliters?|millilitres?|cl|dl|l|liters?|litres?|oz|ounces?`
+const VOLUME_PATTERN = new RegExp(
+  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])`,
+  'giu'
+)
+
+/** How many ml one of this unit is; null for a unit that is no volume. */
+export function volumeOfUnit(unit: string): Volume | null {
+  const name = unit.toLowerCase().replace(/[.\s]/g, '')
+  if (/^(ml|millilit(er|re)s?)$/.test(name)) return { ml: 1, onlyForDrinks: false }
+  if (/^(l|lit(er|re)s?)$/.test(name)) return { ml: 1000, onlyForDrinks: false }
+  if (name === 'floz') return { ml: OUNCE_TO_ML, onlyForDrinks: false }
+  if (/^(oz|ounces?)$/.test(name)) return { ml: OUNCE_TO_ML, onlyForDrinks: true }
+  if (name === 'cl') return { ml: 10, onlyForDrinks: true }
+  if (name === 'dl') return { ml: 100, onlyForDrinks: true }
+  return null
+}
+
+/** The volumes a text states, such as "0,5 l" or "2x500ml". */
+export function findVolumes(text: string): Volume[] {
+  return Array.from(text.matchAll(VOLUME_PATTERN)).flatMap(([, count, amount, unit]) => {
+    const volume = volumeOfUnit(unit!)!
+    const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? 1) * volume.ml
+    return ml > 0 ? [{ ...volume, ml }] : []
+  })
+}
+
 /** The number and unit of a quantity such as "150g" or "2 cups"; null for any other text. */
 export function parseQuantity(quantity: unknown): Portion | null {
   const match = String(quantity ?? '')
     .trim()
-    .match(/^(\d+(?:\.\d+)?)\s*(\p{L}[\p{L} ]*)$/u)
-  return match ? { amount: Number(match[1]), unit: match[2]! } : null
+    .match(new RegExp(String.raw`^(${AMOUNT_PATTERN})\s*(\p{L}[\p{L} ]*)$`, 'u'))
+  if (!match) return null
+  const amount = parseAmount(match[1]!, match[2])
+  return amount === null ? null : { amount, unit: match[2]! }
 }
 
 /** Food logged in the chat has its portion in the quantity text only. */
