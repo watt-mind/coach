@@ -39,7 +39,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findFirst
     },
     event: { findUnique: vi.fn(async () => null) },
-    $transaction: (run: any) => run({})
+    $transaction: (run: any) => run({ $queryRaw: async () => [] })
   }
 }))
 
