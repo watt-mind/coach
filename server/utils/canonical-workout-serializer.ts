@@ -15,7 +15,7 @@ import { splitPaceTarget } from '../../shared/planned-step-distance'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 import { WorkoutConverter } from './workout-converter'
-import { buildGarminTrainingPayload } from './garmin-push'
+import { buildGarminTrainingPayload, type GarminTargetThresholds } from './garmin-push'
 import { formatStrengthWorkoutText } from './strength-exercise-library'
 import {
   resolveWorkoutExportContext,
@@ -125,7 +125,7 @@ export type CanonicalExportOptions = {
 
 function buildConverterWorkout(
   canonical: CanonicalStructuredWorkout,
-  options: CanonicalExportOptions,
+  options: Omit<CanonicalExportOptions, 'destination'>,
   exportContext: ReturnType<typeof resolveWorkoutExportContext>
 ): ConverterWorkout {
   const type = options.type || options.workout?.type || undefined
@@ -150,10 +150,8 @@ function buildConverterWorkout(
   }
 }
 
-/** Single export adapter for Intervals, Garmin, Rouvy, and device download formats. */
-export function serializeCanonicalForProvider(
-  options: CanonicalExportOptions
-): string | Uint8Array | Record<string, unknown> {
+/** The workout in canonical units, every rest a step of its own, and the settings of its export. */
+function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destination'>) {
   const stored = canonicalizeForProvider(options.structure, {
     zoneProfileSnapshot: options.zoneProfileSnapshot
   })
@@ -174,6 +172,70 @@ export function serializeCanonicalForProvider(
         ) || undefined
     })
   }
+  return { canonical, exportContext }
+}
+
+/** The workout for a converter, with the thresholds and zones that its targets refer to. */
+function prepareExport(
+  { canonical, exportContext }: ReturnType<typeof canonicalizeForExport>,
+  options: Omit<CanonicalExportOptions, 'destination'>
+) {
+  const generationSettingsSnapshot =
+    exportContext.generationSettingsSnapshot ||
+    ({
+      thresholds: {
+        ftp: exportContext.ftp,
+        lthr: exportContext.sportSettings?.lthr ?? null,
+        thresholdPace:
+          exportContext.sportSettings?.thresholdPace ??
+          canonical.zoneProfileSnapshot.pace?.thresholdMps ??
+          null
+      },
+      zones: {
+        pace: canonical.zoneProfileSnapshot.pace?.ranges || [],
+        heartRate: canonical.zoneProfileSnapshot.heartRate?.ranges || [],
+        power: canonical.zoneProfileSnapshot.power?.ranges || []
+      },
+      targetPolicy: exportContext.sportSettings?.targetPolicy ?? null,
+      loadPreference: exportContext.sportSettings?.loadPreference ?? null
+    } as Record<string, unknown>)
+  const workout = buildConverterWorkout(canonical, options, {
+    ...exportContext,
+    generationSettingsSnapshot
+  })
+  const thresholds: GarminTargetThresholds = {
+    ftp: exportContext.ftp ?? undefined,
+    lthr: Number(exportContext.sportSettings?.lthr) || undefined,
+    maxHr: Number(exportContext.sportSettings?.maxHr) || undefined,
+    hrZones:
+      (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
+        ? (generationSettingsSnapshot as any).zones.heartRate
+        : exportContext.sportSettings?.hrZones || undefined,
+    powerZones:
+      (generationSettingsSnapshot as any)?.zones?.power?.length > 0
+        ? (generationSettingsSnapshot as any).zones.power
+        : exportContext.sportSettings?.powerZones || undefined,
+    paceZones:
+      (generationSettingsSnapshot as any)?.zones?.pace?.length > 0
+        ? (generationSettingsSnapshot as any).zones.pace
+        : exportContext.sportSettings?.paceZones || undefined
+  }
+
+  return { workout, thresholds }
+}
+
+/** Steps with the thresholds and zones that turn their targets into watts, bpm and m/s. */
+export function resolveStepsForDevice(options: Omit<CanonicalExportOptions, 'destination'>) {
+  const { workout, thresholds } = prepareExport(canonicalizeForExport(options), options)
+  return { steps: (workout.steps || []) as any[], thresholds }
+}
+
+/** Single export adapter for Intervals, Garmin, Rouvy, and device download formats. */
+export function serializeCanonicalForProvider(
+  options: CanonicalExportOptions
+): string | Uint8Array | Record<string, unknown> {
+  const prepared = canonicalizeForExport(options)
+  const { canonical } = prepared
 
   const destinationIssues = validateCanonicalForDestination(
     canonical,
@@ -199,29 +261,7 @@ export function serializeCanonicalForProvider(
     throw noStepsError()
   }
 
-  const generationSettingsSnapshot =
-    exportContext.generationSettingsSnapshot ||
-    ({
-      thresholds: {
-        ftp: exportContext.ftp,
-        lthr: exportContext.sportSettings?.lthr ?? null,
-        thresholdPace:
-          exportContext.sportSettings?.thresholdPace ??
-          canonical.zoneProfileSnapshot.pace?.thresholdMps ??
-          null
-      },
-      zones: {
-        pace: canonical.zoneProfileSnapshot.pace?.ranges || [],
-        heartRate: canonical.zoneProfileSnapshot.heartRate?.ranges || [],
-        power: canonical.zoneProfileSnapshot.power?.ranges || []
-      },
-      targetPolicy: exportContext.sportSettings?.targetPolicy ?? null,
-      loadPreference: exportContext.sportSettings?.loadPreference ?? null
-    } as Record<string, unknown>)
-  const workout = buildConverterWorkout(canonical, options, {
-    ...exportContext,
-    generationSettingsSnapshot
-  })
+  const { workout, thresholds } = prepareExport(prepared, options)
 
   switch (options.destination) {
     case 'intervals':
@@ -248,23 +288,7 @@ export function serializeCanonicalForProvider(
           distanceMeters: options.distanceMeters,
           steps: workout.steps
         },
-        {
-          ftp: exportContext.ftp ?? undefined,
-          lthr: Number(exportContext.sportSettings?.lthr) || undefined,
-          maxHr: Number(exportContext.sportSettings?.maxHr) || undefined,
-          hrZones:
-            (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
-              ? (generationSettingsSnapshot as any).zones.heartRate
-              : exportContext.sportSettings?.hrZones || undefined,
-          powerZones:
-            (generationSettingsSnapshot as any)?.zones?.power?.length > 0
-              ? (generationSettingsSnapshot as any).zones.power
-              : exportContext.sportSettings?.powerZones || undefined,
-          paceZones:
-            (generationSettingsSnapshot as any)?.zones?.pace?.length > 0
-              ? (generationSettingsSnapshot as any).zones.pace
-              : exportContext.sportSettings?.paceZones || undefined
-        },
+        thresholds,
         { sourceId: options.sourceId }
       )
     case 'rouvy':

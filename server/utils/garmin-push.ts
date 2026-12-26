@@ -26,7 +26,7 @@ type GarminTargetFields = {
   secondaryTargetValueType?: string
 }
 
-type GarminMetricCandidate = {
+export type GarminMetricCandidate = {
   kind: 'POWER' | 'HEART_RATE' | 'PACE' | 'CADENCE'
   targetValue?: number
   targetValueLow?: number
@@ -272,16 +272,26 @@ function supportsSecondaryTarget(sport: string): boolean {
   return sport === 'CYCLING'
 }
 
+/** The step's targets in watts, bpm, m/s or rpm. The one the athlete should follow comes first. */
+export function rankedStepTargets(
+  step: any,
+  sport: string,
+  thresholds: GarminTargetThresholds = {}
+): GarminMetricCandidate[] {
+  const chosen = primaryTargetKind(step)
+  const priority = metricPriorityForSport(sport)
+  if (chosen) priority.unshift(chosen)
+  return collectMetricCandidates(step, thresholds).sort(
+    (a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind)
+  )
+}
+
 function getTargets(
   step: any,
   sport: string,
   thresholds: GarminTargetThresholds = {}
 ): GarminTargetFields {
-  const candidates = collectMetricCandidates(step, thresholds)
-  const chosen = primaryTargetKind(step)
-  const priority = metricPriorityForSport(sport)
-  if (chosen) priority.unshift(chosen)
-  const ranked = [...candidates].sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind))
+  const ranked = rankedStepTargets(step, sport, thresholds)
 
   const primary = ranked[0]
   if (!primary) return { targetType: 'OPEN' }
@@ -720,7 +730,7 @@ export async function createGarminCourse(integration: Integration, payload: any)
  * V2 single-segment sports: RUNNING, CYCLING, LAP_SWIMMING, STRENGTH_TRAINING,
  * CARDIO_TRAINING, GENERIC, YOGA, PILATES.
  */
-function mapSportToGarmin(type: string): string {
+export function mapSportToGarmin(type: string): string {
   const normalized = String(type || '').trim()
   const map: Record<string, string> = {
     Run: 'RUNNING',
