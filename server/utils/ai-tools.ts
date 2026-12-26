@@ -74,8 +74,7 @@ export const getToolsWithContext = (
     ...integrationTools(userId)
   }
 
-  // MCP has its own list of tools, which includes some that the chat leaves out.
-  const filteredTools = mcpContext ? tools : filterChatToolsForChat(tools)
+  const filteredTools = filterChatToolsForChat(tools)
 
   return executionContext
     ? wrapChatToolsForExecution(filteredTools, executionContext)
