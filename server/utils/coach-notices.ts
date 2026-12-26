@@ -12,12 +12,20 @@ import type { UiLocale } from '../../shared/ui-locale'
 import { UI_LOCALES } from '../../shared/ui-locale'
 import type { ProactiveAlert } from './proactive-alerts'
 
-type NoticeKind = 'weekly' | 'proposal' | ProactiveAlert['kind']
+type NoticeKind = 'weekly' | 'proposal' | 'analysis' | 'analysisUntitled' | ProactiveAlert['kind']
 type NoticeText = { title: string; message: string }
 
 /** Notifications are stored as text, so they are written in the language of the athlete's app. */
 const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
   en: {
+    analysis: {
+      title: 'Your workout analysis is ready',
+      message: '"{title}" has a new analysis.'
+    },
+    analysisUntitled: {
+      title: 'Your workout analysis is ready',
+      message: 'One of your activities has a new analysis.'
+    },
     proposal: {
       title: 'A suggestion for your plan',
       message:
@@ -49,6 +57,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   de: {
+    analysis: {
+      title: 'Deine Trainingsanalyse ist da',
+      message: 'Zu „{title}“ gibt es eine neue Analyse.'
+    },
+    analysisUntitled: {
+      title: 'Deine Trainingsanalyse ist da',
+      message: 'Zu einer deiner Aktivitäten gibt es eine neue Analyse.'
+    },
     proposal: {
       title: 'Ein Vorschlag für deinen Plan',
       message:
@@ -81,6 +97,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   es: {
+    analysis: {
+      title: 'El análisis de tu entrenamiento está listo',
+      message: '«{title}» tiene un nuevo análisis.'
+    },
+    analysisUntitled: {
+      title: 'El análisis de tu entrenamiento está listo',
+      message: 'Una de tus actividades tiene un nuevo análisis.'
+    },
     proposal: {
       title: 'Una sugerencia para tu plan',
       message:
@@ -113,6 +137,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   fr: {
+    analysis: {
+      title: 'L’analyse de votre séance est prête',
+      message: '« {title} » a une nouvelle analyse.'
+    },
+    analysisUntitled: {
+      title: 'L’analyse de votre séance est prête',
+      message: 'L’une de vos activités a une nouvelle analyse.'
+    },
     proposal: {
       title: 'Une suggestion pour votre plan',
       message:
@@ -145,6 +177,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   hu: {
+    analysis: {
+      title: 'Elkészült az edzésed elemzése',
+      message: 'Új elemzés készült ehhez: „{title}”.'
+    },
+    analysisUntitled: {
+      title: 'Elkészült az edzésed elemzése',
+      message: 'Új elemzés készült az egyik edzésedhez.'
+    },
     proposal: {
       title: 'Javaslat a tervedhez',
       message:
@@ -177,6 +217,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   it: {
+    analysis: {
+      title: 'L’analisi del tuo allenamento è pronta',
+      message: '«{title}» ha una nuova analisi.'
+    },
+    analysisUntitled: {
+      title: 'L’analisi del tuo allenamento è pronta',
+      message: 'Una delle tue attività ha una nuova analisi.'
+    },
     proposal: {
       title: 'Un suggerimento per il tuo piano',
       message:
@@ -209,6 +257,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   ja: {
+    analysis: {
+      title: 'ワークアウトの分析が完了しました',
+      message: '「{title}」の新しい分析があります。'
+    },
+    analysisUntitled: {
+      title: 'ワークアウトの分析が完了しました',
+      message: 'アクティビティの新しい分析があります。'
+    },
     proposal: {
       title: 'プランへの提案があります',
       message:
@@ -240,6 +296,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   nl: {
+    analysis: {
+      title: 'Je trainingsanalyse is klaar',
+      message: '‘{title}’ heeft een nieuwe analyse.'
+    },
+    analysisUntitled: {
+      title: 'Je trainingsanalyse is klaar',
+      message: 'Een van je activiteiten heeft een nieuwe analyse.'
+    },
     proposal: {
       title: 'Een voorstel voor je plan',
       message:
@@ -272,6 +336,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   ru: {
+    analysis: {
+      title: 'Анализ тренировки готов',
+      message: 'Готов новый анализ: «{title}».'
+    },
+    analysisUntitled: {
+      title: 'Анализ тренировки готов',
+      message: 'Готов новый анализ одной из активностей.'
+    },
     proposal: {
       title: 'Предложение по вашему плану',
       message:
@@ -304,6 +376,14 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   zh: {
+    analysis: {
+      title: '你的训练分析已生成',
+      message: '“{title}”有新的分析。'
+    },
+    analysisUntitled: {
+      title: '你的训练分析已生成',
+      message: '你的一项活动有新的分析。'
+    },
     proposal: {
       title: '对你计划的建议',
       message: '教练建议对你的计划做一个小调整。请在“今天”页面查看，一键决定。'
@@ -337,13 +417,16 @@ const toLocale = (language?: string | null): UiLocale =>
 /** The text of a notification that the coach sends without being asked. */
 export function coachNotice(
   language: string | null | undefined,
-  notice: { kind: 'weekly' | 'proposal' } | ProactiveAlert
+  notice:
+    | { kind: 'weekly' | 'proposal' | 'analysisUntitled' }
+    | { kind: 'analysis'; title: string }
+    | ProactiveAlert
 ): NoticeText {
   const locale = toLocale(language)
   const { title, message } = NOTICES[locale][notice.kind]
   const fill = (text: string) =>
     text.replace(/\{(\w+)\}/g, (_match, name) =>
-      ((notice as Record<string, unknown>)[name] as number).toLocaleString(locale)
+      ((notice as Record<string, unknown>)[name] as number | string).toLocaleString(locale)
     )
   return { title: fill(title), message: fill(message) }
 }

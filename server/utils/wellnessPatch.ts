@@ -7,9 +7,12 @@ import { impossibleWellnessError } from './body-range-errors'
 import { requireAuth } from './auth-guard'
 import { athleteMetricsService } from './athleteMetricsService'
 import { prisma } from './db'
-import { bodyMeasurementService } from './services/bodyMeasurementService'
+import {
+  applyMeasurementCorrections,
+  bodyMeasurementService
+} from './services/bodyMeasurementService'
 import { isUniqueConflict } from './unique-conflict'
-import { WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
+import { getWellnessEventInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
 import { normalizeWellnessFields } from './wellnessNormalization'
 
 export const wellnessPatchSchema = z.object({
@@ -171,11 +174,17 @@ export async function handleWellnessPatch(
     incomingData.readiness === wellness.readiness &&
     readinessOutOf(wellness.readiness, wellness) === 10
 
+  // The form shows these two as corrected in Measurements, so an edit starts from there.
+  const [shown] =
+    body.weight !== undefined || body.bodyFat !== undefined
+      ? await applyMeasurementCorrections(user.id, [wellness])
+      : [wellness]
+
   const updateData: Record<string, any> = {}
   const changes: Record<string, { old: any; new: any }> = {}
 
   for (const [key, nextValue] of Object.entries(incomingData)) {
-    const currentValue = (wellness as any)[key]
+    const currentValue = shown[key]
 
     const isSame =
       key === 'date'
@@ -229,11 +238,11 @@ export async function handleWellnessPatch(
   }
 
   // Stored advice no longer describes the record once one of its inputs changes.
-  const analysisReset = changedFields.some((field) =>
-    WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)
-  )
-    ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
-    : {}
+  const analysisReset =
+    changedFields.some((field) => WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)) ||
+    getWellnessEventInputs(wellness) !== getWellnessEventInputs({ ...wellness, ...updateData })
+      ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
+      : {}
 
   const save = () =>
     prisma.$transaction(async (tx) => {

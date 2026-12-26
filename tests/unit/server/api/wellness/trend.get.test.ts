@@ -25,6 +25,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     dailyMetric: {
       findMany: vi.fn()
     },
+    bodyMeasurementEntry: { findMany: vi.fn(async () => []) },
     integration: {
       findUnique: vi.fn()
     },

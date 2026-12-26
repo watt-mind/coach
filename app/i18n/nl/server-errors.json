@@ -203,6 +203,7 @@
   "body_fat_out_of_range": "Het vetpercentage moet tussen 0 en 80% liggen.",
   "wellness_values_impossible": "Sommige waarden kunnen niet kloppen. Controleer gewicht, slaap, hartslag en bloeddruk.",
   "report_no_data": "Er valt in deze periode niets te analyseren. Kies een langere periode of andere gegevens.",
+  "wellness_no_data": "Er valt op deze dag niets te analyseren. Vul HRV, rusthartslag, slaap of paraatheid in.",
   "support_rate_limited": "Er zijn kortgeleden te veel supportberichten verzonden. Probeer het later opnieuw.",
   "event_start_time_invalid": "Voer de starttijd in als UU:MM, bijvoorbeeld 07:30.",
   "food_kcal_limit": "Eén voedingsmiddel kan niet meer dan 20.000 kcal bevatten.",

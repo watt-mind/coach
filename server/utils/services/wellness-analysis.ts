@@ -23,6 +23,8 @@ import {
   normalizeStressScore,
   getCanonicalWellnessStress,
   getWellnessAnalysisInputs,
+  getWellnessEventInputs,
+  hasWellnessAnalysisData,
   WELLNESS_ANALYSIS_INPUT_FIELDS
 } from '../wellness'
 import {
@@ -114,13 +116,16 @@ async function saveAnalysisOutcome(
 
   if (!isCurrent) {
     // A user edit already reset the status, so PROCESSING would then belong to a newer run.
+    const eventsChanged = getWellnessEventInputs(current) !== getWellnessEventInputs(snapshot)
     const resetByEdit = ((current.history as any[]) || [])
       .slice(((snapshot.history as any[]) || []).length)
       .some(
         (entry) =>
           entry.source === 'manual_edit' &&
-          entry.changedFields?.some((field: string) =>
-            WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)
+          entry.changedFields?.some(
+            (field: string) =>
+              WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field) ||
+              (eventsChanged && ['tags', 'comments'].includes(field))
           )
       )
     if (resetByEdit || current.aiAnalysisStatus !== 'PROCESSING') return false
@@ -189,15 +194,8 @@ export async function analyzeWellness(
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
-    // 2. Check for data presence (HRV, RHR, Sleep, or Readiness)
-    const hasData =
-      wellness.hrv !== null ||
-      wellness.restingHr !== null ||
-      sleepHours !== null ||
-      wellness.recoveryScore !== null ||
-      wellness.readiness !== null
-
-    if (!hasData) {
+    // 2. Check for data presence
+    if (!hasWellnessAnalysisData(wellness)) {
       console.log(
         `[WellnessAnalysis] Skipping analysis for empty record on ${wellness.date.toISOString()}`
       )

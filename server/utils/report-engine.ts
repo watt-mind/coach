@@ -24,10 +24,15 @@ import { getReadinessScale } from './readiness-scale'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
 
 /**
- * Fetches data for a report based on the template input configuration.
+ * Fetches data for a report based on the template input configuration. Its periods end on the day
+ * of `requestedAt`, however late the job runs.
  * Returns a context object that can be used to render prompts.
  */
-export async function fetchReportContext(userId: string, inputConfig: any) {
+export async function fetchReportContext(
+  userId: string,
+  inputConfig: any,
+  requestedAt: Date = new Date()
+) {
   const timezone = await getUserTimezone(userId)
   const context: any = {
     timezone,
@@ -63,12 +68,12 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
     context.persona = context.user.aiPersona || 'Supportive'
   }
 
-  context.current_date = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')
-  context.current_day_of_week = formatUserDate(new Date(), timezone, 'EEEE')
+  context.current_date = formatUserDate(requestedAt, timezone, 'yyyy-MM-dd')
+  context.current_day_of_week = formatUserDate(requestedAt, timezone, 'EEEE')
 
   // What the report covers, as far as the sources say: fixed ranges and the records found
   const covered: Date[] = []
-  const today = getUserLocalDate(timezone)
+  const today = getUserLocalDate(timezone, requestedAt)
 
   // Iterate through sources and fetch data
   if (inputConfig.sources && Array.isArray(inputConfig.sources)) {
@@ -79,15 +84,15 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
       // Determine date range if specified
       let startDate: Date | undefined
       let startDay: Date | undefined
-      const endDate: Date = getEndOfDayUTC(timezone, new Date())
+      const endDate: Date = getEndOfDayUTC(timezone, requestedAt)
 
       if (source.range) {
         if (source.range.type === 'days') {
           // Today is one of the days.
-          startDate = getStartOfDaysAgoUTC(timezone, source.range.value - 1)
+          startDate = getStartOfDaysAgoUTC(timezone, source.range.value - 1, requestedAt)
           // Wellness and nutrition are stored per calendar day, not by timestamp
           startDay = getUserLocalDate(timezone, startDate)
-          covered.push(startDate, new Date())
+          covered.push(startDate, requestedAt)
         }
       }
 

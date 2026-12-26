@@ -245,14 +245,19 @@ export const analyzeLast7NutritionTask = task({
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
-      // Calculate date range (last 7 days)
-      const startDate = getStartOfDaysAgoUTC(timezone, 6)
+      // The days up to the request, also when the job starts after midnight
+      const report = await prisma.report.findUnique({
+        where: { id: reportId },
+        select: { dateRangeEnd: true }
+      })
+      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const startDate = getStartOfDaysAgoUTC(timezone, 6, requestedAt)
 
       // Fetch nutrition data
       // Planning rows of future days and days without intake must not take up the limit
       const nutritionDays = await nutritionRepository.getForUser(userId, {
         startDate: getUserLocalDate(timezone, startDate),
-        endDate: getUserLocalDate(timezone),
+        endDate: getUserLocalDate(timezone, requestedAt),
         where: { calories: { gt: 0 } },
         limit: 7,
         orderBy: { date: 'desc' }

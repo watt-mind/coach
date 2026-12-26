@@ -24,7 +24,7 @@ export const ATHLETE_EDITED_WHERE = {
   }))
 }
 
-function isAthleteEntry(entry: any): boolean {
+export function isAthleteEntry(entry: any): boolean {
   return Boolean(entry?.athleteEntry) || isAthleteWrite(entry?.source)
 }
 

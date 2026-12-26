@@ -85,6 +85,23 @@ describe('fetchReportContext ranges', () => {
     })
   })
 
+  it('covers the days up to the request, also when the job starts after midnight', async () => {
+    vi.setSystemTime(new Date('2026-05-11T00:01:00Z'))
+    const requestedAt = new Date('2026-05-10T23:59:00Z')
+
+    const context = await fetchReportContext(
+      'u1',
+      { sources: [{ entity: 'workout', range: { type: 'days', value: 7 } }] },
+      requestedAt
+    )
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+      startDate: new Date('2026-05-04T00:00:00Z'),
+      endDate: new Date('2026-05-10T23:59:59.999Z')
+    })
+    expect(context.dateRange).toEqual({ start: new Date('2026-05-04T00:00:00Z'), end: requestedAt })
+  })
+
   it('counts today as one of the last 7 days', async () => {
     const context = await fetchReportContext('u1', {
       sources: [{ entity: 'workout', range: { type: 'days', value: 7 } }]

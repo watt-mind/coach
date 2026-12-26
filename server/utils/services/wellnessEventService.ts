@@ -226,6 +226,7 @@ export async function getWellnessEventOverlaysForUser(
     endDate: Date
   }
 ) {
+  const firstDay = startOfUtcDay(options.startDate)
   const [wellnessEntries, calendarNotes] = await Promise.all([
     wellnessRepository.getForUser(userId, {
       startDate: options.startDate,
@@ -244,7 +245,11 @@ export async function getWellnessEventOverlaysForUser(
         AND: [
           { startDate: { lte: options.endDate } },
           {
-            OR: [{ endDate: null }, { endDate: { gte: options.startDate } }]
+            // A note without an end lasts one day.
+            OR: [
+              { endDate: null, startDate: { gte: firstDay } },
+              { endDate: { gte: options.startDate } }
+            ]
           }
         ]
       },
@@ -267,7 +272,7 @@ export async function getWellnessEventOverlaysForUser(
     // The stored end of an Intervals.icu note can be the day after its last one.
     calendarNotes: calendarNotes.filter((note) => {
       const lastDay = getCalendarNoteDisplayEndDate(note)
-      return !lastDay || lastDay >= options.startDate
+      return lastDay ? lastDay >= options.startDate : note.startDate >= firstDay
     })
   })
 }

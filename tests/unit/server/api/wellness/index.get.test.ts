@@ -19,6 +19,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    bodyMeasurementEntry: { findMany: vi.fn() },
     llmUsage: {
       findMany: vi.fn()
     }
@@ -44,6 +45,27 @@ describe('GET /api/wellness', () => {
       { id: 'w-1', date: new Date('2026-07-01T00:00:00.000Z') }
     ] as any)
     vi.mocked(prisma.llmUsage.findMany).mockResolvedValue([] as any)
+  })
+
+  it('shows a weight as the athlete corrected it in Measurements', async () => {
+    const date = new Date('2026-07-01T00:00:00.000Z')
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date, weight: 82 }
+    ] as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany)
+      .mockResolvedValueOnce([
+        {
+          sourceRefId: 'w-1',
+          metricKey: 'weight',
+          value: 72,
+          recordedAt: date,
+          customMetrics: { userEdited: true, previousValues: [82] }
+        }
+      ] as any)
+      .mockResolvedValueOnce([])
+    const handler = await getHandler()
+
+    expect(await handler({ query: {} } as any)).toMatchObject([{ weight: 72 }])
   })
 
   it('defaults to the last 90 days when startDate/endDate are omitted', async () => {

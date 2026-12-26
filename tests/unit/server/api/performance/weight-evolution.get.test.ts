@@ -61,6 +61,28 @@ describe('GET /api/performance/weight-evolution', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', weight: 85 } as any)
   })
 
+  it("groups timed measurements by the athlete's day and wellness entries by theirs", async () => {
+    vi.mocked(requireAuth).mockResolvedValue({
+      id: 'user-1',
+      weight: 85,
+      timezone: 'Asia/Tokyo'
+    } as any)
+    const at = (recordedAt: string) => ({ recordedAt: new Date(recordedAt) })
+
+    const data = await run([
+      entry('', 69, { ...fromWellness('w-1'), ...at('2026-03-09T00:00:00Z') }),
+      // 07:00 on March 8 and 20:00 on March 7 in Tokyo
+      entry('', 70, at('2026-03-07T22:00:00Z')),
+      entry('', 71, at('2026-03-07T11:00:00Z'))
+    ])
+
+    expect(data).toEqual([
+      ['2026-03-07', 71],
+      ['2026-03-08', 70],
+      ['2026-03-09', 69]
+    ])
+  })
+
   it('moves a point to its corrected date', async () => {
     const data = await run(
       [entry('2026-03-02', 80, fromWellness('w-1'))],

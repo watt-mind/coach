@@ -2,6 +2,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 const MAX_RANGE_DAYS = 3650
@@ -96,7 +97,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
 
-  const [wellness, dailyMetrics] = await Promise.all([
+  const [storedWellness, dailyMetrics] = await Promise.all([
     wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
@@ -140,6 +141,8 @@ export default defineEventHandler(async (event) => {
       }
     })
   ])
+
+  const wellness = await applyMeasurementCorrections(userId, storedWellness)
 
   // Merge data by date, preferring wellness over dailyMetrics
   const dataByDate = new Map()

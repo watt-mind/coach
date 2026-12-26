@@ -371,12 +371,35 @@ export const WELLNESS_ANALYSIS_INPUT_FIELDS = [
   'weight'
 ]
 
+/** Tags are the wellness events the analysis reads; the comment is their description. */
+export function getWellnessEventInputs(wellness: {
+  tags?: string | null
+  comments?: string | null
+}): string {
+  const tags = wellness.tags?.trim() || null
+  return JSON.stringify([tags, tags ? wellness.comments?.trim() || null : null])
+}
+
+/** Whether a record holds a measurement that an analysis can be written about. */
+export function hasWellnessAnalysisData(wellness: any): boolean {
+  return [
+    'hrv',
+    'hrvSdnn',
+    'restingHr',
+    'sleepHours',
+    'sleepSecs',
+    'recoveryScore',
+    'readiness'
+  ].some((field) => wellness[field] != null)
+}
+
 // Comparable snapshot of everything on a record that the analysis reads.
 export function getWellnessAnalysisInputs(wellness: any): string {
   const raw = wellness.rawJson as any
 
   return JSON.stringify([
     ...WELLNESS_ANALYSIS_INPUT_FIELDS.map((field) => wellness[field]),
+    getWellnessEventInputs(wellness),
     // The same number reads as out of 10 or out of 100, depending on who wrote it.
     wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),

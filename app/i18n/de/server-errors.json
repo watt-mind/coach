@@ -203,6 +203,7 @@
   "body_fat_out_of_range": "Der Körperfettanteil muss zwischen 0 und 80 % liegen.",
   "wellness_values_impossible": "Einige Werte können nicht stimmen. Prüfe Gewicht, Schlaf, Herzfrequenz und Blutdruck.",
   "report_no_data": "In diesem Zeitraum gibt es nichts auszuwerten. Wähle einen längeren Zeitraum oder andere Daten.",
+  "wellness_no_data": "An diesem Tag gibt es nichts auszuwerten. Trage HRV, Ruhepuls, Schlaf oder Bereitschaft ein.",
   "support_rate_limited": "In letzter Zeit wurden zu viele Supportnachrichten gesendet. Bitte versuche es später erneut.",
   "event_start_time_invalid": "Gib die Startzeit als HH:MM ein, zum Beispiel 07:30.",
   "food_kcal_limit": "Ein Lebensmittel kann nicht mehr als 20.000 kcal haben.",

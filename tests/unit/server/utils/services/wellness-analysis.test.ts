@@ -493,6 +493,24 @@ describe('analyzeWellness publication of superseded runs', () => {
     expect(await checkin()).toHaveBeenCalled()
   })
 
+  it('leaves the newer run alone when a tag was added during the model call', async () => {
+    prismaWellnessFindUnique.mockResolvedValue({
+      ...snapshot,
+      tags: 'Sick',
+      history: [{ source: 'manual_edit', changedFields: ['tags'] }]
+    })
+
+    expect(await run()).toMatchObject({ success: false, reason: 'INPUTS_CHANGED' })
+    expect(prismaWellnessUpdate).not.toHaveBeenCalled()
+  })
+
+  it('analyzes a day that only has an SDNN reading', async () => {
+    const day = { ...snapshot, sleepHours: null, hrvSdnn: 55 }
+    prismaWellnessFindUnique.mockReset().mockResolvedValue(day)
+
+    expect(await run()).toMatchObject({ success: true, analysis: { status: 'READY' } })
+  })
+
   it('leaves a record edited during the model call alone', async () => {
     prismaWellnessFindUnique.mockResolvedValue(userEdit)
 

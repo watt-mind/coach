@@ -2,7 +2,12 @@ import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
-import { getUserTimezone, getUserLocalDate } from '../../utils/date'
+import {
+  formatUserDate,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  getUserTimezone
+} from '../../utils/date'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import { bodyMetricResolver, normalizeSourceKey } from '../../utils/services/bodyMetricResolver'
 
@@ -75,6 +80,15 @@ export default defineEventHandler(async (event) => {
     startDate.setUTCMonth(startDate.getUTCMonth() - months)
   }
 
+  // Wellness entries hold a calendar day at UTC midnight; the others were measured at a time.
+  const entryDay = (entry: { recordedAt: Date; sourceRefType: string | null }) =>
+    entry.sourceRefType === 'wellness'
+      ? toDayKey(entry.recordedAt)
+      : formatUserDate(entry.recordedAt, timezone, 'yyyy-MM-dd')
+  const firstRecordedAt = new Date(
+    Math.min(startDate.getTime(), getStartOfLocalDateUTC(timezone, toDayKey(startDate)).getTime())
+  )
+
   // recordedAt is a timestamp: allow all of the local day, and anything recorded up to now.
   const latestRecordedAt = Math.max(endDate.getTime() + 24 * 60 * 60 * 1000 - 1, Date.now())
 
@@ -88,7 +102,7 @@ export default defineEventHandler(async (event) => {
     }),
     bodyMeasurementRepository.listForUser(user.id, {
       metricKey: 'weight',
-      startDate,
+      startDate: firstRecordedAt,
       endDate: new Date(latestRecordedAt),
       includeDeleted: true,
       orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }]
@@ -120,13 +134,14 @@ export default defineEventHandler(async (event) => {
   const isPreferred = (source: string) =>
     normalizeSourceKey(source) === effectiveWeight.preferredSource
 
-  // One entry per UTC day: the newest from the preferred source, otherwise the newest.
+  // One entry per day of the athlete: the newest from the preferred source, otherwise the newest.
   const entryByDay = new Map<string, (typeof entries)[number]>()
   for (const entry of entries) {
     if (entry.isDeleted || entry.isDuplicate || entry.value <= 0) continue
-    if (entry.recordedAt < startDate || entry.recordedAt.getTime() > latestRecordedAt) continue
+    if (entry.recordedAt.getTime() > latestRecordedAt) continue
 
-    const day = toDayKey(entry.recordedAt)
+    const day = entryDay(entry)
+    if (day < toDayKey(startDate)) continue
     const chosen = entryByDay.get(day)
     if (!chosen || (!isPreferred(chosen.source) && isPreferred(entry.source))) {
       entryByDay.set(day, entry)
