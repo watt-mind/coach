@@ -209,7 +209,8 @@ export default defineEventHandler(async (event) => {
       success: true,
       workout: updatedWorkout
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error updating workout:', error)
     throw createError({
       statusCode: 500,

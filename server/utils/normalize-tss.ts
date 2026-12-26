@@ -303,7 +303,8 @@ export async function recalculateDerivedTSS(
       previous !== null &&
       previous.tss !== workout.tss &&
       previous.durationSec === workout.durationSec &&
-      previous.type === workout.type
+      previous.type === workout.type &&
+      previous.date.getTime() === workout.date.getTime()
     if (workout.tss === null || isSettled) {
       return {
         tss: workout.tss,
@@ -326,6 +327,12 @@ export async function recalculateDerivedTSS(
     previous = workout
   }
   throw new Error(`Workout ${workoutId} kept changing while its load was calculated`)
+}
+
+/** Whether a load, and with it an FTP and intensity, can be worked out from the recorded power. */
+export async function hasPowerLoad(record: Workout): Promise<boolean> {
+  const workout = await attachStreamToWorkout(record)
+  return Boolean(await calculatePowerLoad(record.userId, workout, withParsedPower(workout.streams)))
 }
 
 /** Works out the FTP and intensity that a workout with power lacks, and leaves its load alone. */
