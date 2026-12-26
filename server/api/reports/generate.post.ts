@@ -109,6 +109,22 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (resolvedTemplateId) {
+    const template = await prisma.reportTemplate.findFirst({
+      where: {
+        id: resolvedTemplateId,
+        OR: [{ isSystem: true }, { userId }]
+      },
+      select: { id: true }
+    })
+    if (!template) {
+      throw createError({
+        statusCode: 404,
+        message: 'Report template not found'
+      })
+    }
+  }
+
   // A custom report without a template logs its usage under its own operation.
   const isCustomReport = !resolvedTemplateId && reportType === 'CUSTOM'
   await assertQuotaAllowed(

@@ -1,15 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const create = vi.hoisted(() => {
+const { create, findFirstTemplate } = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('readBody', async (event: any) => event.body)
-  return vi.fn(async (_args: any) => ({ id: 'report-1' }))
+  vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+  return {
+    create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
+    findFirstTemplate: vi.fn(async (_args: any) => ({ id: 'tpl-ok' }))
+  }
 })
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
-vi.mock('../../../../server/utils/db', () => ({ prisma: { report: { create } } }))
+vi.mock('../../../../server/utils/db', () => ({
+  prisma: {
+    report: { create },
+    reportTemplate: { findFirst: findFirstTemplate }
+  }
+}))
 vi.mock('../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../server/utils/date')>()),
   getUserTimezone: async () => 'UTC'
@@ -49,5 +58,24 @@ describe('custom report of the last N days', () => {
     await handler({ body: { type } } as any)
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date(start))
+  })
+
+  it('rejects templates that are neither system templates nor owned by the caller', async () => {
+    create.mockClear()
+    findFirstTemplate.mockResolvedValueOnce(null)
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+    await expect(
+      handler({ body: { type: 'TEMPLATE', templateId: 'other-user-template' } } as any)
+    ).rejects.toMatchObject({ statusCode: 404 })
+
+    expect(findFirstTemplate).toHaveBeenCalledWith({
+      where: {
+        id: 'other-user-template',
+        OR: [{ isSystem: true }, { userId: 'user-1' }]
+      },
+      select: { id: true }
+    })
+    expect(create).not.toHaveBeenCalled()
   })
 })
