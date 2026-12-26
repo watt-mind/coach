@@ -123,6 +123,42 @@ describe('planned workout linking', () => {
     }
   )
 
+  const evening = {
+    id: 'evening',
+    date: new Date('2026-04-17T00:00:00Z'),
+    type: 'Ride',
+    startTime: '18:00',
+    durationSec: 3600,
+    completed: true,
+    completionStatus: 'COMPLETED'
+  }
+  const rideAt = (hour: number, durationSec: number) => ({
+    ...workout,
+    autoLinkDisabledAt: null,
+    date: new Date(Date.UTC(2026, 3, 17, hour - 2)),
+    type: 'Ride',
+    durationSec
+  })
+
+  it.each([
+    [8, 900, false],
+    [8, 3600, false],
+    [18, 900, false],
+    [8, 900, true]
+  ] as const)(
+    'leaves an unrelated ride at %i for %i seconds unlinked (another plan: %s)',
+    async (hour, duration, another) => {
+      const plans = another
+        ? [evening, { ...evening, id: 'open', completed: false, startTime: '11:00' }]
+        : [evening]
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(plans as any)
+      expect(await findMatchingPlannedWorkoutForWorkout(rideAt(hour, duration))).toBeNull()
+      expect(await findMatchingPlannedWorkoutForWorkout(rideAt(19, 3200))).toMatchObject({
+        id: 'evening'
+      })
+    }
+  )
+
   it('leaves plans with visible recordings out of the match even if their status is pending', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
       where.completedWorkouts?.none?.isDuplicate === false

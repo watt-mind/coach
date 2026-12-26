@@ -194,16 +194,26 @@ export async function findMatchingPlannedWorkoutForWorkout(
   const matches = candidates.filter((plan) =>
     workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
   )
-  if (matches.length < 2) return matches[0] ?? null
-
-  // Compare both differences in seconds. An unscheduled plan can still match by duration.
-  const ranked = matches.map((plan) => {
-    const start = parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
-    const startDiff = start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : 0
-    const durationDiff = Math.abs((plan.durationSec ?? 0) - workout.durationSec)
-    return { plan, diff: startDiff + durationDiff }
-  })
-  return ranked.sort((a, b) => a.diff - b.diff)[0]!.plan
+  // A short commute must not claim either a hand-completed session or its alternative.
+  const checkFit = matches.some((plan) => plan.completed)
+  const ranked = matches
+    .map((plan) => {
+      const start = plan.startTime
+        ? parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
+        : null
+      const startDiff = start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : 0
+      const durationDiff = Math.abs((plan.durationSec ?? 0) - workout.durationSec)
+      return { plan, startDiff, durationDiff }
+    })
+    .filter(
+      ({ plan, startDiff, durationDiff }) =>
+        !checkFit ||
+        (plan.durationSec && durationDiff <= plan.durationSec * 0.3 && startDiff <= 3 * 3600)
+    )
+  return (
+    ranked.sort((a, b) => a.startDiff + a.durationDiff - b.startDiff - b.durationDiff)[0]?.plan ??
+    null
+  )
 }
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {
