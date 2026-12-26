@@ -16,7 +16,7 @@ vi.mock('@tolgee/vue', () => ({
 }))
 
 const fetchReports = vi.hoisted(() => vi.fn())
-const statuses = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
+const statuses = ['QUEUED', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
 
 mockNuxtImport('useReportStore', () => () => ({
   status: 'success',
@@ -52,12 +52,13 @@ describe('reports page status badge', () => {
     const badges = wrapper.findAll('tbody span.rounded')
     expect(badges.map((badge) => badge.text())).toEqual([
       hu.lifecycle_pending,
+      hu.lifecycle_pending,
       hu.lifecycle_processing,
       hu.lifecycle_completed,
       hu.lifecycle_failed,
       'On hold'
     ])
-    expect(badges[2]!.classes()).toContain('text-success')
+    expect(badges[3]!.classes()).toContain('text-success')
     const more = wrapper
       .findAllComponents({ name: 'UButton' })
       .find((button) => button.text() === hu.list_load_more)

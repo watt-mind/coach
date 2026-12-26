@@ -18,3 +18,7 @@ export const formatNumber = (
     signDisplay: 'negative'
   }).format(number)
 }
+
+/** Hours of training, with decimals while they are few: 20 minutes are not 0 hours. */
+export const formatVolumeHours = (hours: number): string =>
+  formatNumber(hours, hours < 1 ? 2 : hours < 10 ? 1 : 0, { trimZeros: true })

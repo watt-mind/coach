@@ -92,6 +92,7 @@
     const value = metricValue(key)
     if (value === null) return '-'
     if (key === 'avgScore') return formatNumber(value, Number.isInteger(value) ? 0 : 1)
+    if (key === 'totalHours') return formatVolumeHours(value)
     return formatNumber(value)
   }
 

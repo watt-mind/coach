@@ -11,7 +11,8 @@
         <span class="min-w-0 flex-1 text-sm text-default">{{ row.title }}</span>
         <span class="text-xs font-medium" :class="tone(row.score)">{{ word(row.score) }}</span>
         <span class="w-14 text-right text-base font-semibold tabular-nums text-highlighted">
-          {{ display(row.score) }}<span class="text-sm font-normal text-muted">/10</span>
+          {{ display(row.score)
+          }}<span v-if="row.score" class="text-sm font-normal text-muted">/10</span>
         </span>
         <UIcon
           name="i-ph-caret-right-bold"
@@ -35,7 +36,7 @@
   const { t } = useTranslate('performance')
 
   function display(score?: number | null) {
-    if (score == null) return '–'
+    if (!score) return '–'
     return formatNumber(score, Number.isInteger(score) ? 0 : 1)
   }
 
