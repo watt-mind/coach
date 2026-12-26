@@ -300,6 +300,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe(
           'The meal category (breakfast, lunch, dinner, snacks, or any custom slot name defined by the user)'
         ),
+      meal_stated: z
+        .boolean()
+        .optional()
+        .describe(
+          'True only when the user named the meal themselves ("for lunch"), not when you inferred it from the time or the food. The food then counts for that meal, also when it was eaten around a workout.'
+        ),
       items: z.array(
         z.object({
           name: z.string().describe('Name of the food item'),
@@ -327,7 +333,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       )
     }),
-    execute: async ({ date, meal_type, items }) => {
+    execute: async ({ date, meal_type, meal_stated, items }) => {
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, items })
       if ('error' in parsedDate) return parsedDate.error
 
@@ -377,7 +383,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           ...item,
           name: `${customSlotPrefix}${item.name}`,
           absorptionType: item.absorption_type || 'BALANCED',
-          logged_at: normalizedLoggedAt
+          logged_at: normalizedLoggedAt,
+          ...(meal_stated && { mealChosen: true })
         })
       })
 
@@ -526,15 +533,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       try {
         // The total of a day is no progress within a session
         if (mode === 'ADD') {
-          const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, dateUtc, {
-            persist: false
-          })
-          intraStatus = getIntraWorkoutFluidStatus(
-            (dayPlan.plan as any)?.windows,
-            nutrition,
+          intraStatus = await getIntraWorkoutFluidStatus(
+            userId,
+            { date: dateUtc, nutrition },
             loggedAtDate,
-            timezone,
-            dateUtc
+            timezone
           )
         }
       } catch (e) {

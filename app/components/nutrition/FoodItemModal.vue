@@ -7,7 +7,12 @@
     <template #body>
       <UForm :id="formId" :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
         <UFormField :label="t('field_meal_type')" name="mealType">
-          <USelect v-model="state.mealType" :items="mealTypes" class="w-full" />
+          <USelect
+            v-model="state.mealType"
+            :items="mealTypes"
+            class="w-full"
+            @update:model-value="mealChosen = true"
+          />
         </UFormField>
 
         <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -248,6 +253,8 @@
   // The time that came with the slot. It does not fit another meal.
   const slotTime = ref('')
   const replaced = ref(false)
+  // Whether the meal was picked, here or by the slot, and not only suggested
+  const mealChosen = ref(false)
   // A new food as it was first sent without an answer: it may have been saved
   let unanswered: any = null
   // The day the dialog was opened for. The page behind it moves on at midnight.
@@ -261,6 +268,7 @@
       session++
       loading.value = false
       replaced.value = false
+      mealChosen.value = props.initialData?.mealChosen ?? false
       unanswered = null
       openedDay = { nutritionId: props.nutritionId, date: props.date }
       const { formatDate, getUserLocalTime } = useFormat()
@@ -329,6 +337,7 @@
     const itemId = currentItemId.value
     const opened = openedItem.value
     const wasReplaced = replaced.value
+    const wasMealChosen = mealChosen.value
     let lost = unanswered
     try {
       const { getUserDateFromLocal } = useFormat()
@@ -356,6 +365,7 @@
           body: {
             action,
             mealType,
+            ...(action === 'add' && wasMealChosen ? { mealChosen: true } : {}),
             item: {
               ...payload,
               ...(typeof itemId === 'string' && itemId.length > 0 ? { id: itemId } : {}),
