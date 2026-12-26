@@ -20,6 +20,8 @@ import { availabilityRepository } from './repositories/availabilityRepository'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const UNDO_MS = DAY_MS
+/** Longer than it takes to make every change, with a slow Intervals.icu. */
+const ACCEPT_LIMIT_MS = 15 * 60 * 1000
 /** After an answer the same kind of proposal waits this long. */
 const COOLDOWN_DAYS = 7
 /** After accepted days off, since the athlete may still be ill when they are over. */
@@ -260,8 +262,16 @@ async function canAccept(userId: string, timezone: string, { kind, changes }: Pl
   return kind !== 'MISSED' || stillHasRoom(userId, timezone, planChanges)
 }
 
-const canUndo = ({ status, answeredAt }: PlanProposal) =>
-  status === 'ACCEPTED' && Boolean(answeredAt && answeredAt.getTime() > Date.now() - UNDO_MS)
+/**
+ * An accepted proposal has no `answeredAt` while its changes are still being made: an undo at the
+ * same time would leave the plan half changed. After a while the server must have stopped midway,
+ * and undoing is the way out.
+ */
+function canUndo({ status, answeredAt, updatedAt }: PlanProposal) {
+  if (status !== 'ACCEPTED') return false
+  if (!answeredAt && updatedAt.getTime() > Date.now() - ACCEPT_LIMIT_MS) return false
+  return (answeredAt ?? updatedAt).getTime() > Date.now() - UNDO_MS
+}
 
 /** What Today shows: the open proposal, or the accepted one while it can be undone. */
 export async function getCurrentPlanProposal(userId: string, timezone: string) {
@@ -456,13 +466,13 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     where,
     select: { id: true, managedBy: true, distanceMeters: true, structuredWorkout: true }
   })
-  const save = (sessions: ShortenedSession[]) =>
+  const save = (sessions: ShortenedSession[], answeredAt: Date | null = null) =>
     prisma.planProposal.update({
       where: { id: proposal.id },
-      data: { before: sessions as unknown as Prisma.InputJsonValue }
+      data: { before: sessions as unknown as Prisma.InputJsonValue, answeredAt }
     })
 
-  await claim(proposal, 'ACCEPTED')
+  await claim(proposal, 'ACCEPTED', null)
   try {
     await save(before)
     await runChanges(
@@ -479,7 +489,8 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
     select: { id: true, tss: true, structureHash: true }
   })
   await save(
-    before.map((session) => ({ ...session, after: after.find((w) => w.id === session.id) }))
+    before.map((session) => ({ ...session, after: after.find((w) => w.id === session.id) })),
+    new Date()
   )
 }
 

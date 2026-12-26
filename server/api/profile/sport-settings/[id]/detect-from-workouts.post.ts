@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
+import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
 import { recordedActivityTypes } from '../../../../../shared/ski-types'
 
 const LOOKBACK_DAYS_DEFAULT = 56
@@ -159,6 +160,8 @@ export default defineEventHandler(async (event) => {
   fromDate.setUTCDate(fromDate.getUTCDate() - lookbackDays)
 
   const workoutTypeFilter = Array.isArray(sportSetting.types) && sportSetting.types.length > 0
+  // The FTP of a profile for all activities, or for rides and others, is the one for cycling
+  const isOwnFtp = workoutTypeFilter && hasOwnFtp(sportSetting)
   const workoutRecords = await prisma.workout.findMany({
     where: {
       userId: user.id,
@@ -200,7 +203,7 @@ export default defineEventHandler(async (event) => {
     if (!workout.streams) continue
 
     const powerSeries = alignSeries(workout.streams.time, workout.streams.watts)
-    if (powerSeries.time.length > 0) {
+    if (powerSeries.time.length > 0 && (isOwnFtp || usesGeneralFtp(workout.type))) {
       powerStreamCount++
       const peak20mPower = findPeakAverage(
         powerSeries.time,
