@@ -287,7 +287,14 @@ const SETTLED_FIELDS = {
   completedWorkouts: {
     where: { isDuplicate: false },
     orderBy: { date: 'asc' },
-    select: { id: true, title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      distanceMeters: true,
+      ...WORKOUT_LOAD_SELECT
+    }
   }
 } satisfies Prisma.PlannedWorkoutSelect
 
@@ -617,7 +624,18 @@ export async function runGenerateWeeklyPlan(payload: {
     const seconds =
       done.reduce((sum, workout) => sum + (workout.durationSec || 0), 0) || w.durationSec
     const isMeasured = done.some((workout) => getEffectiveTss(workout) !== null)
-    const tss = isMeasured ? done.reduce((sum, workout) => sum + getStressScore(workout), 0) : w.tss
+    const measuredTss = done.reduce((sum, workout) => sum + getStressScore(workout), 0)
+    // What was done without a measured load has an unknown load, and not the planned one.
+    const tss = done.length === 0 ? w.tss : isMeasured ? measuredTss : null
+    // It still takes its part of the week's budget, by its duration.
+    const unmeasuredSeconds = isMeasured
+      ? done
+          .filter((workout) => getEffectiveTss(workout) === null)
+          .reduce((sum, workout) => sum + (workout.durationSec || 0), 0)
+      : seconds || 0
+    const budgetTss =
+      done.length === 0 ? (w.tss ?? 0) : measuredTss + (unmeasuredSeconds / 3600) * TSS_PER_HOUR
+    const doneMeters = done.reduce((sum, workout) => sum + (workout.distanceMeters || 0), 0)
     // The athlete can have done another sport than the planned one.
     const isSubstituted =
       done.length > 0 &&
@@ -626,6 +644,9 @@ export async function runGenerateWeeklyPlan(payload: {
       done,
       seconds,
       tss,
+      budgetTss,
+      distanceMeters: done.length === 0 ? w.distanceMeters : doneMeters || null,
+      description: isSubstituted ? '' : (w.description ?? ''),
       type: isSubstituted ? done[0]!.type : w.type,
       title: isSubstituted ? done.map((workout) => workout.title).join(' + ') : w.title,
       replaced: isSubstituted
@@ -635,7 +656,7 @@ export async function runGenerateWeeklyPlan(payload: {
   }
   const describeAnchor = (w: ExistingWorkout) => {
     const { done, seconds, type, title, replaced } = lockedLoad(w)
-    const load = done.map(formatStressScore).filter(Boolean)
+    const load = done.map((workout) => formatStressScore(workout) ?? 'load not measured')
     const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
     return `- ${formatDateUTC(w.date)}: ${title} (${type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})${replaced}`
   }
@@ -646,6 +667,10 @@ export async function runGenerateWeeklyPlan(payload: {
     (w) => w.date >= alignedWeekStart && w.date <= alignedWeekEndUTC
   )
   const earlierWorkouts = otherWorkouts.filter((w) => !extraThisWeek.includes(w))
+  const hasUnmeasuredLoad = [
+    ...anchoredWorkouts.flatMap((w) => w.completedWorkouts ?? []),
+    ...extraThisWeek
+  ].some((workout) => getEffectiveTss(workout) === null)
   const describeWorkout = (w: (typeof recentWorkouts)[number]) =>
     `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
 
@@ -802,7 +827,14 @@ CONTEXT FROM MASTER PLAN:
   // The plan week decides when there is one: a second range from recent load would contradict it.
   let tssTargetText = 'no recent load on record, so start conservatively'
   if (weekTssTarget) tssTargetText = `about ${weekTssTarget}, as set by the master plan`
-  else if (targetMaxTSS > 0) tssTargetText = `${targetMinTSS} - ${targetMaxTSS}`
+  else if (targetMaxTSS > 0) {
+    tssTargetText = `${targetMinTSS} - ${targetMaxTSS}`
+    // An athlete with TRIMP alone must get a target too.
+    const weeklyTrimp = Math.round(trainingContext.loadTrend.weeklyTrimpAvg ?? 0)
+    if (weeklyTrimp > 0) {
+      tssTargetText += ` (a rough guide from the recent weekly load of ${Math.round(currentWeeklyTSS)}, of which ${weeklyTrimp} is TRIMP from heart rate and not measured TSS)`
+    }
+  }
 
   // Build athlete profile context
   let athleteContext: string
@@ -1005,7 +1037,7 @@ INSTRUCTIONS:
    - Set timeOfDay only when the athlete's instructions ask for a time of day.
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
-   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
+   - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${hasUnmeasuredLoad ? ' The load of some sessions done this week was not measured: allow for it by their duration, and state no TSS for them.' : ''}${hasPastDays ? ' The days before the first day for new workouts count with what was done. Do not move the load they missed to the remaining days.' : ''}
    - Do not state a total TSS or total duration in weekSummary.
 6. **INTENSITY DISTRIBUTION**:
    - Keep the week polarized or pyramidal unless user constraints dictate otherwise.
@@ -1105,25 +1137,28 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     workouts
       .filter((w) => !isNotDone(w))
       .map((w) => {
-        const { seconds, tss, type, title } = lockedLoad(w)
+        const { seconds, tss, type, title, description, distanceMeters } = lockedLoad(w)
         return {
           date: formatDateUTC(w.date),
           dayOfWeek: w.date.getUTCDay(),
           workoutType: type === 'WeightTraining' ? 'Gym' : type,
           title,
-          description: w.description ?? '',
+          description,
           durationMinutes: Math.round((seconds || 0) / 60),
-          distanceMeters: w.distanceMeters,
+          distanceMeters,
           targetTSS: tss ?? undefined,
           reasoningText: ''
         }
       })
   const lockedDays = toLockedDays(anchoredWorkouts)
-  const loadOfLocked = (days: typeof lockedDays) => {
-    const sessions = days.filter((d) => d.workoutType !== 'Rest')
+  const loadOfLocked = (workouts: ExistingWorkout[]) => {
+    const sessions = workouts
+      .filter((w) => !isNotDone(w))
+      .map(lockedLoad)
+      .filter((session) => session.type !== 'Rest')
     return {
-      lockedMinutes: sessions.reduce((sum, d) => sum + d.durationMinutes, 0),
-      lockedTss: Math.round(sessions.reduce((sum, d) => sum + (d.targetTSS ?? 0), 0))
+      lockedMinutes: sessions.reduce((sum, s) => sum + Math.round((s.seconds || 0) / 60), 0),
+      lockedTss: Math.round(sessions.reduce((sum, s) => sum + s.budgetTss, 0))
     }
   }
   const freeDaysOfWeek = plannedDays
@@ -1152,7 +1187,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       volumeTargetMinutes: minutes,
       tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR)),
       allowedDaysOfWeek: freeDaysOfWeek,
-      ...loadOfLocked(lockedDays),
+      ...loadOfLocked(anchoredWorkouts),
       allowsRest
     }
   ]
@@ -1270,7 +1305,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   }
 
   // The total the model states can differ from its own days.
-  if ((plan as any).days.some((d: any) => typeof d.targetTSS === 'number')) {
+  if (
+    newDays.length === 0 ||
+    (plan as any).days.some((d: any) => typeof d.targetTSS === 'number')
+  ) {
     ;(plan as any).totalTSS = (plan as any).days.reduce(
       (sum: number, d: any) => sum + (d.targetTSS || 0),
       0
@@ -1574,16 +1612,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       let newWorkouts = allowedWorkouts.filter(
         (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
       )
-      const currentLockedDays = toLockedDays(
-        weekWorkouts.filter(
-          (w) =>
-            formatDateUTC(w.date) < firstPlannedDay ||
-            (isKept(w) && (!races.includes(w) || anchoredWorkouts.some(({ id }) => id === w.id)))
-        )
+      const currentLocked = weekWorkouts.filter(
+        (w) =>
+          formatDateUTC(w.date) < firstPlannedDay ||
+          (isKept(w) && (!races.includes(w) || anchoredWorkouts.some(({ id }) => id === w.id)))
       )
+      const currentLockedDays = toLockedDays(currentLocked)
       const isLockedChanged = JSON.stringify(currentLockedDays) !== JSON.stringify(lockedDays)
       if (isLockedChanged) {
-        const locked = loadOfLocked(currentLockedDays)
+        const locked = loadOfLocked(currentLocked)
         newWorkouts = fitWorkouts(
           newWorkouts,
           currentTargets.map((target) => ({ ...target, ...locked }))

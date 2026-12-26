@@ -1045,6 +1045,29 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
 
     it.each([
+      ['no date at all', {}, {}, 'Target date'],
+      ['a deadline', {}, { targetDate: new Date('2026-12-01') }, null]
+    ])('names no race for a goal without one and with %s', async (_name, goal, plan, absent) => {
+      const prompt = await promptFor({
+        targetDate: null,
+        goal: { title: 'Get fit', type: 'CONSISTENCY', events: [], ...goal },
+        ...plan
+      })
+      expect(prompt).toContain('This goal has no race')
+      expect(prompt).not.toContain('Primary Event Date')
+      expect(prompt).not.toContain('event demands')
+      if (absent) expect(prompt).not.toContain(absent)
+      else expect(prompt).toContain('Target date of the goal (no race): ')
+    })
+
+    it('keeps the date of a race that is stored without an event', async () => {
+      const goal = { title: 'Marathon', type: 'EVENT', events: [] }
+      const prompt = await promptFor({ targetDate: new Date('2026-12-01'), goal })
+      expect(prompt).toContain('Primary Event Date: ')
+      expect(prompt).not.toContain('has no race')
+    })
+
+    it.each([
       [2, '1:1'],
       [3, '2:1'],
       [4, '3:1'],

@@ -337,6 +337,17 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     expect(saved()).toMatchObject({ nutritionComplianceScore: 6 })
   })
 
+  it('does not read the zeros of days with calories alone as macros', async () => {
+    const zeros = { protein: 0, carbs: 0, fat: 0 }
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce(
+      [8, 7, 6].map((day) => ({ ...loggedDay(day), ...zeros })) as any
+    )
+
+    await run()
+
+    expect(mocks.generate.mock.calls[0]![0]).toMatch(/2026-03-08: 2100\/2500 kcal, protein N\/A/)
+  })
+
   it('averages only measured recovery scores', async () => {
     vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
       { recoveryScore: 90 },

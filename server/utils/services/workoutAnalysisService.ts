@@ -286,12 +286,7 @@ export async function runWorkoutAnalysis(
       workout.plannedWorkout,
       analysisFactsV2,
       {
-        symptoms: recentJourneyEvents.map((event) => ({
-          timestamp: event.timestamp,
-          category: event.category,
-          severity: event.severity,
-          description: event.description
-        }))
+        symptoms: recentJourneyEvents
       }
     )
 

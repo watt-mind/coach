@@ -499,10 +499,15 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const rhythmLabel = describeRecoveryRhythm(block.plan.recoveryRhythm)
 
   const events = goal?.events ?? []
-  const eventsList =
-    events.length > 0
-      ? events.map((e) => `- ${describeRace(e)}`).join('\n')
-      : `- Primary Event Date: ${formatStoredDay(goal?.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
+  // A goal for an event can have its date only as the end of the plan. Of other goals that is a deadline.
+  const raceDate =
+    goal?.eventDate ??
+    (goal?.type === 'EVENT' ? (goal.targetDate ?? block.plan.targetDate) : undefined)
+  const deadline = goal?.targetDate ?? block.plan.targetDate
+  const hasRace = events.length > 0 || Boolean(raceDate)
+  let eventsList = `- None. This goal has no race, so do not mention one, and plan no taper or peak for one.${deadline ? `\n- Target date of the goal (no race): ${formatStoredDay(deadline, timezone)}` : ''}`
+  if (events.length > 0) eventsList = events.map((e) => `- ${describeRace(e)}`).join('\n')
+  else if (raceDate) eventsList = `- Primary Event Date: ${formatStoredDay(raceDate, timezone)}`
 
   const goalTarget =
     goal &&
@@ -670,7 +675,7 @@ ${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS t
 - Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to ${recoveryTypes.length ? `a light ${recoveryTypes.join('/')} or ` : ''}Rest.${textSessionRule(sports)}
 - Start each week on a Monday.
 - Provide a summary for each week explaining the focus and volume.
-- Explicitly connect each week focus to ${goal ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
+- Explicitly connect each week focus to ${hasRace ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
 - Manage hard session spacing to avoid clustering high neuromuscular and metabolic stress on consecutive days.
 - **Weekly Focus Details:**
   - focus_key: MUST be selected from the "ALLOWED FOCUS KEYS" list below.

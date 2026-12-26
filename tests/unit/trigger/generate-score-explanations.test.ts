@@ -120,7 +120,7 @@ describe('generate-score-explanations (CW-850)', () => {
     })
     const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
     expect(prompt.match(/kcal \(P:/g)).toHaveLength(1)
-    expect(prompt).toContain('N/A kcal (P:20% C:80% F:0%)')
+    expect(prompt).toContain('N/A kcal (P:20% C:80% F:N/A) Water: N/A')
   })
 
   it('reads no workout of a later day, as the trend chart does', async () => {
@@ -276,6 +276,20 @@ describe('generate-score-explanations (CW-850)', () => {
       .mock.calls.map((call) => call[0])
       .find((text) => text.includes('kcal'))!
     expect(prompt).toContain('Quality: 8.0/10')
+  })
+
+  it('does not read the zeros of a day with calories alone as macros', async () => {
+    const zeros = { protein: 0, carbs: 0, fat: 0, waterMl: 0 }
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      { date: new Date('2026-12-20'), calories: 2000, overallScore: 8, ...zeros }
+    ] as any)
+
+    await run()
+
+    const prompts = vi.mocked(generateStructuredAnalysis).mock.calls.map((call) => call[0])
+    expect(prompts.find((text) => text.includes('kcal'))).toContain(
+      '2000kcal (P:N/A C:N/A F:N/A) Water: N/A'
+    )
   })
 
   it('averages each score over the workouts that have it', async () => {

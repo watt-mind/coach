@@ -1,4 +1,4 @@
-import { getTssLoad, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { describeTss, summarizeTss, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -336,7 +336,6 @@ export const suggestGoalsTask = task({
       )
 
       // Build context from data
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getTssLoad(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
@@ -394,7 +393,7 @@ ${profileInsights}
 
 RECENT TRAINING (Last 30 days):
 - Total workouts: ${recentWorkouts.length}
-- Total TSS: ${totalTSS.toFixed(0)}
+- Total TSS: ${describeTss(summarizeTss(recentWorkouts))}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
 - By sport:
 ${describeBySport(recentWorkouts) || '  - none'}

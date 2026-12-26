@@ -348,6 +348,33 @@ describe('Training Metrics Utils', () => {
       }
     })
 
+    it('averages the TSS over the workouts that have one', async () => {
+      const run = { date: new Date('2023-01-05'), durationSec: 3600, type: 'Run' }
+      const textFor = async (workouts: object[]) => {
+        vi.mocked(prisma.workout.findMany).mockResolvedValue(workouts as any)
+        const [start, end] = [new Date('2023-01-01'), new Date('2023-01-08')]
+        const context = await generateTrainingContext('user1', start, end)
+        return { context, text: formatTrainingContextForPrompt(context) }
+      }
+
+      const mixed = await textFor([{ ...run, tss: 80 }, run])
+      expect(mixed.context.summary.avgTSS).toBe(80)
+      expect(mixed.context.activityBreakdown[0]!.avgTSS).toBe(80)
+      expect(mixed.text).toContain('Total TSS: 80 (1 workout has no load on record)')
+      expect(mixed.text).toContain('Average TSS per workout with a known load: 80')
+
+      const { text } = await textFor([run])
+      expect(text).toContain('Total TSS: unknown')
+      expect(text).toContain('Average TSS per workout: N/A')
+      expect(text).toContain('Weekly TSS Average: unknown')
+
+      const { context } = await textFor([
+        { ...run, tss: 80 },
+        { ...run, trimp: 100 }
+      ])
+      expect(context.loadTrend).toMatchObject({ weeklyTSSAvg: 180, weeklyTrimpAvg: 100 })
+    })
+
     it('should detect increasing trend', async () => {
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
         { id: 'w1', date: new Date('2023-01-07'), ctl: 56, atl: 50, durationSec: 100 },

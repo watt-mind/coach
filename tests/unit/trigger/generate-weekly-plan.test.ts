@@ -806,6 +806,22 @@ describe('generateWeeklyPlan task', () => {
       expect(none).toContain('Average recovery score: N/A (no data)')
     })
 
+    it('names TRIMP in the load that the weekly target builds on', async () => {
+      const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+      const { generateTrainingContext } = await import('../../../server/utils/training-metrics')
+      const promptFor = async (loadTrend: object) => {
+        vi.mocked(generateStructuredAnalysis).mockClear()
+        vi.mocked(generateTrainingContext).mockResolvedValueOnce({ loadTrend } as any)
+        await runGenerateWeeklyPlan({ userId: 'user-1', daysToPlan: 7 })
+        return vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+      }
+
+      expect(await promptFor({ weeklyTSSAvg: 70, weeklyTrimpAvg: 70 })).toMatch(
+        /Weekly TSS target: 7[34] - 77 \(.*load of 70, of which 70 is TRIMP .*not measured TSS\)/
+      )
+      expect(await promptFor({ weeklyTSSAvg: 70, weeklyTrimpAvg: 0 })).not.toContain('TRIMP')
+    })
+
     it('looks back 14 and 30 days with today included (CW-1413)', async () => {
       vi.setSystemTime(new Date('2026-03-16T12:00:00Z'))
       const { workoutRepository } =
@@ -2020,6 +2036,31 @@ describe('generateWeeklyPlan task', () => {
         )
       })
 
+      it('saves what was done and not the load, distance and text that were planned', async () => {
+        const run = { title: 'Easy run', type: 'Run', durationSec: 1800, distanceMeters: 5000 }
+        const tuesday = session('tuesday', '2026-03-17', {
+          type: 'Ride',
+          tss: 60,
+          distanceMeters: 40000,
+          description: 'Ride 40 km',
+          completedWorkouts: [run]
+        })
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([tuesday] as any)
+
+        const { prompt } = await generate([tuesday])
+
+        expect(prompt).toContain('Easy run (Run, 30min, load not measured), done instead of')
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.lastCall![0].data as any
+        const done = saved.planJson.days.find((d: any) => d.date === '2026-03-17')
+        expect(done).toMatchObject({ title: 'Easy run', distanceMeters: 5000, description: '' })
+        expect(done.targetTSS).toBeUndefined()
+        expect(saved.totalTSS).toBe(
+          saved.planJson.days
+            .filter((d: any) => d.date !== '2026-03-17')
+            .reduce((sum: number, d: any) => sum + d.targetTSS, 0)
+        )
+      })
+
       it('lists what was done this week once', async () => {
         const { workoutRepository } =
           await import('../../../server/utils/repositories/workoutRepository')
@@ -2072,7 +2113,8 @@ describe('generateWeeklyPlan task', () => {
         ])
 
         expect(prompt).toContain('tuesday (Run, 50min, 0 TSS) - KEEP THIS.')
-        expect(prompt).toContain('monday (Run, 50min, 80 TSS) - KEEP THIS.')
+        expect(prompt).toContain('monday (Run, 50min, load not measured) - KEEP THIS.')
+        expect(prompt).toContain('allow for it by their duration')
         expect(prompt).toContain('Walk (0 TSS, 50min)')
       })
 

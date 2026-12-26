@@ -118,5 +118,6 @@ it.each(['review-goals', 'suggest-goals'])(
 
     const prompt = (generate.mock.calls[0] as any)[0] as string
     expect(prompt).toContain('Average Recovery Score: 90% (1 day with a score)')
+    expect(prompt).toContain('Total TSS: unknown (2 workouts have no load on record)')
   }
 )

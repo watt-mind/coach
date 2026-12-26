@@ -1,8 +1,11 @@
 import {
+  describeTss,
+  getEffectiveTss,
   getStressScore,
   getStressScoreUnit,
   getTssLoad,
-  isOutOfTraining
+  isOutOfTraining,
+  summarizeTss
 } from '../../shared/training-load'
 import { measuredPower } from '../../shared/power-gaps'
 import {
@@ -83,6 +86,8 @@ interface ActivityBreakdown {
   totalTSS: number
   totalTrimp?: number
   avgTSS: number
+  measuredTss?: number
+  unmeasured?: number
 }
 
 interface TrainingContext {
@@ -94,7 +99,11 @@ interface TrainingContext {
     totalTSS: number
     /** The load of workouts with TRIMP alone, which is in no value called TSS. */
     totalTrimp?: number
+    /** Over the workouts with a TSS. */
     avgTSS: number
+    /** How many workouts have a TSS, and how many no load at all. */
+    measuredTss?: number
+    unmeasured?: number
   }
   loadTrend: {
     currentCTL: number | null
@@ -103,6 +112,8 @@ interface TrainingContext {
     trend: 'increasing' | 'stable' | 'decreasing' | 'unknown'
     /** Every load, TRIMP included: the volume that the next plan builds on. */
     weeklyTSSAvg: number
+    /** The part of it that is TRIMP. */
+    weeklyTrimpAvg?: number
   }
   activityBreakdown: ActivityBreakdown[]
   hrZoneDistribution?: ZoneDistribution
@@ -379,7 +390,9 @@ function computeActivityBreakdownFromWorkouts(
         totalDistance: 0,
         totalTSS: 0,
         totalTrimp: 0,
-        avgTSS: 0
+        avgTSS: 0,
+        measuredTss: 0,
+        unmeasured: 0
       })
     }
 
@@ -389,11 +402,13 @@ function computeActivityBreakdownFromWorkouts(
     current.totalDistance += workout.distanceMeters || 0
     current.totalTSS += tss
     current.totalTrimp = (current.totalTrimp ?? 0) + getStressScore(workout) - tss
+    if (getEffectiveTss(workout) === null) current.unmeasured!++
+    else if (getStressScoreUnit(workout) === 'TSS') current.measuredTss!++
   }
 
   // Calculate averages
   for (const b of Array.from(breakdown.values())) {
-    b.avgTSS = b.count > 0 ? b.totalTSS / b.count : 0
+    b.avgTSS = b.measuredTss ? b.totalTSS / b.measuredTss : 0
   }
 
   return Array.from(breakdown.values()).sort((a, b) => b.totalTSS - a.totalTSS)
@@ -577,18 +592,19 @@ export async function generateTrainingContext(
   ])
 
   const trimpWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TRIMP')
+  const tss = summarizeTss(workouts)
 
   // Calculate summary stats
   const summary = {
     totalWorkouts: workouts.length,
     totalDuration: workouts.reduce((sum, w) => sum + w.durationSec, 0),
     totalDistance: workouts.reduce((sum, w) => sum + (w.distanceMeters || 0), 0),
-    totalTSS: workouts.reduce((sum, w) => sum + getTssLoad(w), 0),
+    totalTSS: tss.total,
     totalTrimp: trimpWorkouts.reduce((sum, w) => sum + getStressScore(w), 0),
-    avgTSS: 0
+    avgTSS: tss.measured > 0 ? tss.total / tss.measured : 0,
+    measuredTss: tss.measured,
+    unmeasured: tss.unmeasured
   }
-  const tssWorkoutCount = workouts.length - trimpWorkouts.length
-  summary.avgTSS = tssWorkoutCount > 0 ? summary.totalTSS / tssWorkoutCount : 0
 
   // The same values as the dashboard summary; without any stored loads they are unknown, not zero.
   const currentCTL = fitness.day ? fitness.ctl : null
@@ -635,7 +651,8 @@ export async function generateTrainingContext(
       currentATL,
       currentTSB,
       trend,
-      weeklyTSSAvg
+      weeklyTSSAvg,
+      weeklyTrimpAvg: (summary.totalTrimp / daysDiff) * 7
     },
     activityBreakdown,
     hrZoneDistribution,
@@ -660,12 +677,17 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
   if (context.summary.totalDistance > 0) {
     lines.push(`- Total Distance: ${(context.summary.totalDistance / 1000).toFixed(0)} km`)
   }
-  lines.push(`- Total TSS: ${Math.round(context.summary.totalTSS)}`)
-  const { totalTrimp } = context.summary
+  const { totalTSS, totalTrimp, totalWorkouts } = context.summary
+  const { measuredTss = totalWorkouts, unmeasured = 0 } = context.summary
+  lines.push(`- Total TSS: ${describeTss({ total: totalTSS, measured: measuredTss, unmeasured })}`)
   if (totalTrimp) {
     lines.push(`- Load known only as TRIMP, not in the TSS: ${Math.round(totalTrimp)}`)
   }
-  lines.push(`- Average TSS per workout: ${Math.round(context.summary.avgTSS)}`)
+  lines.push(
+    measuredTss > 0
+      ? `- Average TSS per workout${unmeasured ? ' with a known load' : ''}: ${Math.round(context.summary.avgTSS)}`
+      : '- Average TSS per workout: N/A'
+  )
   lines.push('')
 
   // Load Management
@@ -696,9 +718,12 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
       `- Training Stress Balance (TSB/Form): ${tsb > 0 ? '+' : ''}${tsb.toFixed(0)} (${formStatus})`
     )
   }
-  lines.push(
-    `- Weekly ${totalTrimp ? 'Load (TSS and TRIMP)' : 'TSS'} Average: ${Math.round(context.loadTrend.weeklyTSSAvg)}`
-  )
+  // Without any measured load the average is unknown, not zero.
+  const hasLoad = measuredTss > 0 || Boolean(totalTrimp) || unmeasured === 0
+  const weeklyLoad = hasLoad
+    ? `${Math.round(context.loadTrend.weeklyTSSAvg)}${unmeasured ? ' (without the workouts that have no load on record)' : ''}`
+    : 'unknown'
+  lines.push(`- Weekly ${totalTrimp ? 'Load (TSS and TRIMP)' : 'TSS'} Average: ${weeklyLoad}`)
   lines.push(`- Fitness Trend: ${context.loadTrend.trend}`)
   lines.push('')
 
@@ -709,8 +734,16 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
       const hours = (activity.totalDuration / 3600).toFixed(1)
       const distance =
         activity.totalDistance > 0 ? `, ${(activity.totalDistance / 1000).toFixed(0)}km` : ''
+      const tss = describeTss(
+        {
+          total: activity.totalTSS,
+          measured: activity.measuredTss ?? activity.count,
+          unmeasured: activity.unmeasured ?? 0
+        },
+        ' TSS'
+      )
       lines.push(
-        `- **${activity.type}**: ${activity.count} workouts, ${hours}h${distance}, ${Math.round(activity.totalTSS)} TSS${activity.totalTrimp ? `, ${Math.round(activity.totalTrimp)} TRIMP` : ''}`
+        `- **${activity.type}**: ${activity.count} workouts, ${hours}h${distance}, ${tss}${activity.totalTrimp ? `, ${Math.round(activity.totalTrimp)} TRIMP` : ''}`
       )
     }
     lines.push('')
