@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "Échec de la copie",
   "calendar_toast_copy_failed_desc": "Impossible de copier la séance vers cet athlète.",
   "calendar_toast_moved": "Séance déplacée",
+  "calendar_toast_note_moved": "Note déplacée",
   "calendar_toast_move_failed": "Échec du déplacement",
   "calendar_toast_move_failed_desc": "Impossible de déplacer la séance.",
   "calendar_day_compare": "Ajouter à la comparaison",

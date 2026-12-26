@@ -112,6 +112,8 @@
   "page_toast_merge_failed_description": "Impossibile unire gli allenamenti.",
   "page_toast_rescheduled_title": "Allenamento riprogrammato",
   "page_toast_rescheduled_description": "Allenamento spostato al {date}.",
+  "page_toast_note_rescheduled_title": "Nota riprogrammata",
+  "page_toast_note_rescheduled_description": "Nota spostata al {date}.",
   "page_toast_reschedule_failed_title": "Riprogrammazione non riuscita",
   "page_toast_reschedule_failed_description": "Impossibile spostare l'allenamento.",
   "page_toast_saved_title": "Salvato nella libreria",

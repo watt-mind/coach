@@ -112,6 +112,8 @@
   "page_toast_merge_failed_description": "ワークアウトを統合できませんでした。",
   "page_toast_rescheduled_title": "ワークアウトの予定を変更しました",
   "page_toast_rescheduled_description": "ワークアウトを{date}に移動しました。",
+  "page_toast_note_rescheduled_title": "メモの日程を変更しました",
+  "page_toast_note_rescheduled_description": "メモを{date}に移動しました。",
   "page_toast_reschedule_failed_title": "予定の変更に失敗しました",
   "page_toast_reschedule_failed_description": "ワークアウトを移動できませんでした。",
   "page_toast_saved_title": "ライブラリに保存しました",

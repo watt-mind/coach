@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "Kopieren fehlgeschlagen",
   "calendar_toast_copy_failed_desc": "Workout konnte nicht zu diesem Athleten kopiert werden.",
   "calendar_toast_moved": "Workout verschoben",
+  "calendar_toast_note_moved": "Notiz verschoben",
   "calendar_toast_move_failed": "Verschieben fehlgeschlagen",
   "calendar_toast_move_failed_desc": "Workout konnte nicht verschoben werden.",
   "calendar_day_compare": "Zum Vergleich hinzufügen",

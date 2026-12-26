@@ -2170,7 +2170,7 @@
     activity,
     date
   }: {
-    activity: { id: string; source: string; date?: string | Date }
+    activity: { id: string; source: string; status?: string; date?: string | Date }
     date: Date
   }) {
     const toast = useToast()
@@ -2190,11 +2190,20 @@
       // Refresh data
       await refresh()
 
+      // A calendar note is stored as a planned workout, but is not called one
+      const isNote = activity.status === 'note'
       toast.add({
-        title: t.value('page_toast_rescheduled_title'),
+        title: t.value(
+          isNote ? 'page_toast_note_rescheduled_title' : 'page_toast_rescheduled_title'
+        ),
         description: pendingKey
           ? tPlanned.value(pendingKey)
-          : t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
+          : t.value(
+              isNote
+                ? 'page_toast_note_rescheduled_description'
+                : 'page_toast_rescheduled_description',
+              { date: formatDayMonth(date) }
+            ),
         color: pendingKey ? 'warning' : 'success'
       })
     } catch (error: any) {
