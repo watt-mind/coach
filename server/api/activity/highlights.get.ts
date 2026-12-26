@@ -80,7 +80,12 @@ export default defineEventHandler(async (event) => {
 
   const timezone = await getUserTimezone(userId)
 
-  if (query.days === 'YTD') {
+  const allTime = query.days === '3650' || query.days === 'ALL'
+
+  if (allTime) {
+    startDate = new Date(0)
+    days = 0
+  } else if (query.days === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
     // Calculate approximate days for the period object
     const diffTime = Math.abs(now.getTime() - startDate.getTime())
@@ -99,7 +104,7 @@ export default defineEventHandler(async (event) => {
   // the 28-day history check.
   const [unionWorkouts, historyCount] = await Promise.all([
     workoutRepository.getForUser(userId, {
-      startDate: unionStartDate,
+      startDate: allTime ? undefined : unionStartDate,
       endDate: now,
       tags,
       includeDuplicates: false,
@@ -145,6 +150,11 @@ export default defineEventHandler(async (event) => {
     if (workoutDate >= chronicStartDate) {
       chronicStressSum += stress
     }
+  }
+
+  if (allTime && unionWorkouts.length > 0) {
+    const first = Math.min(...unionWorkouts.map((w) => new Date(w.date).getTime()))
+    days = Math.ceil((now.getTime() - first) / (1000 * 60 * 60 * 24))
   }
 
   const acuteLoad = acuteStressSum / 7

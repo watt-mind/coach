@@ -353,3 +353,27 @@ describe('analytics presets data', () => {
     expect(chart.datasets[0].data[0]).toBe(expected)
   })
 })
+
+describe('prior block vs current block (CW-1431)', () => {
+  it('keeps the whole prior block where it touches one calendar week more', async () => {
+    vi.clearAllMocks()
+    mocks.scope.mockResolvedValue(['a'])
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC' }])
+    // Sunday the 4th and Monday the 5th of January, before Tuesday and Wednesday of one week
+    mocks.workouts
+      .mockResolvedValueOnce([workout('now', { date: new Date('2026-01-06T12:00:00Z'), tss: 50 })])
+      .mockResolvedValueOnce([
+        workout('sun', { date: new Date('2026-01-04T12:00:00Z'), tss: 10 }),
+        workout('mon', { date: new Date('2026-01-05T12:00:00Z'), tss: 90 })
+      ])
+
+    const chart = await run(
+      'compliance',
+      { mode: 'prior-block-vs-current-block' },
+      { startDate: '2026-01-06T00:00:00.000Z', endDate: '2026-01-07T23:59:59.999Z' }
+    )
+
+    expect(chart.labels).toEqual(['2026-01-05'])
+    expect(chart.datasets.map((set: any) => set.data)).toEqual([[50], [100]])
+  })
+})

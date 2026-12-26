@@ -325,3 +325,25 @@ describe('GET /api/workouts/power-curve', () => {
     expect(where).toEqual({ type: 'Ride' })
   })
 })
+
+describe('GET /api/workouts/power-curve all time (CW-1431)', () => {
+  it('counts rides older than ten years in the period curve', async () => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { id: 'old', date: daysAgo(4000) },
+      { id: 'new', date: daysAgo(3) }
+    ] as any)
+    vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValue(
+      new Map([
+        ['old', steadyRide(400)],
+        ['new', steadyRide(250)]
+      ]) as any
+    )
+    const handler = await getHandler()
+
+    const result = (await handler({ path: '/?days=3650' } as any)) as any
+
+    expect(result.current.find((point: any) => point.duration === 300).watts).toBe(400)
+  })
+})

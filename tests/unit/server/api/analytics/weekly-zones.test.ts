@@ -345,3 +345,58 @@ it('begins All Time at the first matching local week, retaining gaps', async () 
   mocks.workouts.mockResolvedValue([])
   expect((await handler(event)).weeks).toEqual([])
 })
+
+describe('weekly zones sport profile and all time (CW-1431)', () => {
+  const run = (heartrate: number) =>
+    mocks.findSeries.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            { time: [...Array(3601).keys()], heartrate: Array(3601).fill(heartrate) }
+          ])
+        )
+    )
+
+  it('uses the Run profile for a trail run, as the activity itself does', async () => {
+    const hr = (split: number) => [
+      { name: 'Z1', min: 0, max: split },
+      { name: 'Z2', min: split + 1, max: 250 }
+    ]
+    mocks.settings.mockResolvedValue([
+      { isDefault: true, hrZones: hr(140) },
+      { types: ['Run'], hrZones: hr(150) }
+    ])
+    mocks.query = { sport: 'TrailRun' }
+    mocks.workouts.mockResolvedValue([{ id: 'trail', date: new Date(), type: 'TrailRun' }])
+    run(145)
+
+    const response = await handler(event)
+
+    const hours = response.weeks.at(-1)!.hrZones
+    expect(hours[0]).toBeCloseTo(1)
+    expect(hours[1]).toBe(0)
+  })
+
+  it('does not fill years of empty weeks after a badly dated workout', async () => {
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue([
+      { id: 'bad', date: new Date('1970-01-01T00:00:00Z') },
+      { id: 'first', date: new Date('2026-10-05T10:00:00Z') },
+      { id: 'last', date: new Date('2026-10-26T10:00:00Z') }
+    ])
+    run(120)
+
+    const response = await handler(event)
+
+    expect(response.weeks.map((w: any) => w.weekStart)).toEqual([
+      '1969-12-29',
+      '2026-10-05',
+      '2026-10-12',
+      '2026-10-19',
+      '2026-10-26',
+      '2026-11-02',
+      '2026-11-09'
+    ])
+  })
+})
