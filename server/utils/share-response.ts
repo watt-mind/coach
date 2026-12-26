@@ -85,13 +85,13 @@ const SHARED_WORKOUT_RELATION_FIELDS = {
   user: ['name', 'image'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
-  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],
-  streams: ['time', 'heartrate', 'watts', 'hrZoneTimes', 'powerZoneTimes']
+  planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt']
 } as const
 
 /** Allowlisted WORKOUT payload for public share links. */
 export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
   const shared = pickFields(workout, SHARED_WORKOUT_FIELDS)
+  shared.hasStreams = Boolean(workout.streams)
   for (const [relation, fields] of Object.entries(SHARED_WORKOUT_RELATION_FIELDS)) {
     if (!(relation in workout)) continue
     const value = workout[relation] as Record<string, unknown> | null

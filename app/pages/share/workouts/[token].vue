@@ -216,7 +216,7 @@
           <UiFold v-if="shouldShowPowerCurve(workout)" :title="t('workout_power_curve')" open>
             <PowerCurveChart :workout-id="workout.id" :public-token="token" />
           </UiFold>
-          <template v-if="workout.streams">
+          <template v-if="workout.hasStreams">
             <UiFold :title="t('workout_timeline')" open="desktop">
               <WorkoutTimeline
                 :workout-id="workout.id"
@@ -225,7 +225,7 @@
                 class="border-0! p-0!"
               />
             </UiFold>
-            <UiFold v-if="workout.streams.time?.length" :title="t('workout_intervals')">
+            <UiFold :title="t('workout_intervals')">
               <IntervalsAnalysis
                 :workout-id="workout.id"
                 :public-token="token"
@@ -451,7 +451,7 @@
   function shouldShowPowerCurve(w: any) {
     if (!w) return false
     // Show power curve if workout has stream data and power metrics
-    return w.streams && (w.averageWatts || w.maxWatts)
+    return w.hasStreams && (w.averageWatts || w.maxWatts)
   }
 
   function hasEfficiencyMetrics(w: any) {
@@ -483,9 +483,7 @@
     return form >= -30 ? 'text-warning' : 'text-error'
   }
 
-  const hasSpeed = computed(() =>
-    Boolean(workout.value?.averageSpeed || workout.value?.streams?.velocity)
-  )
+  const hasSpeed = computed(() => Boolean(workout.value?.averageSpeed))
 
   const scoreRows = computed(() => {
     const w = workout.value

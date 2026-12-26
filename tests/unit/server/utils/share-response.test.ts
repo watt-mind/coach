@@ -83,14 +83,23 @@ describe('sanitizeSharedWorkout', () => {
       [...page.matchAll(/\b(?:workout(?:\.value)?|w)\??\.(?!value\b)(\w+)/g)].map((m) => m[1]!)
     )
   ]
-  const relations = ['user', 'oauthApp', 'plannedWorkout', 'planAdherence', 'streams']
+  const relations = ['user', 'oauthApp', 'plannedWorkout', 'planAdherence']
 
   it('keeps every field the shared workout page reads', () => {
-    expect(pageFields).toEqual(expect.arrayContaining(['title', 'lrBalance', 'trainer', 'streams']))
+    expect(pageFields).toEqual(
+      expect.arrayContaining(['title', 'lrBalance', 'trainer', 'hasStreams'])
+    )
     const workout = Object.fromEntries(
       pageFields.map((field) => [field, relations.includes(field) ? {} : `value of ${field}`])
     )
-    expect(sanitizeSharedWorkout(workout)).toEqual(workout)
+    expect(sanitizeSharedWorkout({ ...workout, streams: { time: [1] } })).toEqual({
+      ...workout,
+      hasStreams: true
+    })
+    expect(sanitizeSharedWorkout({ ...workout, streams: null })).toEqual({
+      ...workout,
+      hasStreams: false
+    })
   })
 
   it('drops private and unknown fields on every level', () => {
@@ -114,7 +123,7 @@ describe('sanitizeSharedWorkout', () => {
       oauthApp: { name: 'App', sourceName: 'Watch' },
       plannedWorkout: null,
       planAdherence: { overallScore: 90 },
-      streams: { time: [0], watts: [100], heartrate: [120], hrZoneTimes: [1] }
+      hasStreams: true
     })
   })
 })
