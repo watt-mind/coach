@@ -130,6 +130,13 @@ describe('planned workouts for the watch', () => {
     ])
   })
 
+  it('keeps a target that starts at zero, such as zone 1', () => {
+    const { blocks } = planned('Ride', [
+      step('Active', { power: { range: { start: 0, end: 0.55 }, units: '%' }, cadence: 90 })
+    ])
+    expect(blocks[0]!.steps[0]!.targets[0]).toEqual({ metric: 'power', low: 1, high: 110 })
+  })
+
   it('names the effort only when the watch has nothing else to follow', () => {
     const name = (extra: object) =>
       planned('Run', [step('Active', { name: 'Tempo', rpe: 7, ...extra })]).blocks[0]!.steps[0]!

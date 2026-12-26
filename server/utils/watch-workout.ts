@@ -82,6 +82,14 @@ const TOLERANCE: Record<WatchTarget['metric'], (value: number) => number> = {
   cadence: () => 5
 }
 
+/** Low end of a range that starts at zero, as zone 1 does. The watch needs one above zero. */
+const LOWEST: Record<WatchTarget['metric'], number> = {
+  power: 1,
+  heartRate: 1,
+  speed: 0.1,
+  cadence: 1
+}
+
 function watchActivity(type: string | null | undefined): WatchActivity {
   const lower = String(type || '').toLowerCase()
   if (lower.includes('walk')) return 'walking'
@@ -108,11 +116,11 @@ function toWatchTarget(candidate: GarminMetricCandidate): WatchTarget | null {
   const metric = METRICS[candidate.kind]
   const start = Number(candidate.targetValueLow ?? candidate.targetValue)
   const end = Number(candidate.targetValueHigh ?? candidate.targetValue)
-  if (!(start > 0) || !(end > 0)) return null
+  if (!(Math.min(start, end) >= 0) || !(Math.max(start, end) > 0)) return null
 
   const digits = metric === 'speed' ? 1000 : 1
   const round = (value: number) => Math.round(value * digits) / digits
-  let low = round(Math.min(start, end))
+  let low = round(Math.min(start, end)) || LOWEST[metric]
   let high = round(Math.max(start, end))
   if (low === high) {
     const margin = TOLERANCE[metric](low)

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { NOT_COMPLETED } from '../../../../../../server/utils/plan-logic'
 import { plannedWorkoutRepository } from '../../../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
@@ -33,7 +34,9 @@ it('lists the workouts that are still to do, without rest days', async () => {
   expect(workouts.map((workout: any) => workout.id)).toEqual(['run'])
   const [userId, options] = vi.mocked(plannedWorkoutRepository.list).mock.calls[0]!
   expect(userId).toBe('user-1')
-  expect(options!.where).toEqual({ completed: false, completionStatus: { not: 'SKIPPED' } })
+  expect(options!.where).toEqual({
+    AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }]
+  })
 })
 
 it.each([

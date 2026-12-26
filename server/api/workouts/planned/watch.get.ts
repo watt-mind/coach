@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
+import { NOT_COMPLETED } from '../../../utils/plan-logic'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import {
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event) => {
     plannedWorkoutRepository.list(userId, {
       startDate,
       endDate,
-      where: { completed: false, completionStatus: { not: 'SKIPPED' } },
+      where: { AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }] },
       select: {
         id: true,
         date: true,
