@@ -52,6 +52,18 @@ describe('PATCH /api/goals/:id event IDOR', () => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue(ownedGoal as any)
   })
 
+  it('rejects removing the last event from an event goal', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      type: 'EVENT',
+      events: [{ id: 'race' }]
+    } as any)
+    await expect(
+      (await getHandler())({ context: { params: { id: 'goal-1' } }, body: { eventIds: [] } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+  })
+
   it('rejects foreign eventIds and never updates the goal', async () => {
     const handler = await getHandler()
     vi.mocked(prisma.event.findMany).mockResolvedValue([])

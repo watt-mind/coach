@@ -22,6 +22,9 @@ vi.mock('@tolgee/vue', async () => {
 })
 
 const fetchMock = vi.fn()
+const toast = vi.fn()
+vi.mock('@nuxt/ui/runtime/composables/useToast.js', () => ({ useToast: () => ({ add: toast }) }))
+const profile = { distanceUnits: 'Kilometers', weightUnits: 'Kilograms' }
 
 vi.mock('../../../../../app/composables/useFormat', () => ({
   formatStoredDay: (date: string) => date.slice(0, 10),
@@ -29,13 +32,13 @@ vi.mock('../../../../../app/composables/useFormat', () => ({
     timezone: { value: 'UTC' },
     formatDate: (date: string) => date,
     formatDateUTC: (date: string) => date.slice(0, 10),
-    getUserDateFromLocal: (date: string) => new Date(`${date}T00:00:00.000Z`),
+    getUserDateFromLocal: (date: string) => new Date(`${date}T00:00:00+09:00`),
     getUserLocalDate: () => new Date('2026-08-10T00:00:00.000Z')
   })
 }))
 
 vi.mock('../../../../../app/stores/user', () => ({
-  useUserStore: () => ({ profile: { distanceUnits: 'Kilometers' } })
+  useUserStore: () => ({ profile })
 }))
 
 function mountWizard(goalDistance: number) {
@@ -75,6 +78,8 @@ describe('EventGoalWizard', () => {
       }
     ])
     vi.stubGlobal('$fetch', fetchMock)
+    toast.mockClear()
+    profile.weightUnits = 'Kilograms'
   })
 
   afterEach(() => {
@@ -134,7 +139,7 @@ describe('EventGoalWizard', () => {
           stubs: {
             UButton: { template: '<button><slot /></button>' },
             UIcon: true,
-            UFormField: { template: '<div><slot /></div>' },
+            UFormField: { template: '<div><slot name="label" /><slot /></div>' },
             UInput: true,
             UInputNumber: true,
             USelect: true,
@@ -188,7 +193,7 @@ describe('EventGoalWizard', () => {
     const stubs = {
       UButton: { template: '<button><slot /></button>' },
       UIcon: true,
-      UFormField: { template: '<div><slot /></div>' },
+      UFormField: { template: '<div><slot name="label" /><slot /></div>' },
       UInput: true,
       UInputNumber: true,
       USelect: true,
@@ -213,6 +218,59 @@ describe('EventGoalWizard', () => {
       await flushPromises()
       return wrapper
     }
+
+    it('shows pounds and saves kilograms without rounding untouched values', async () => {
+      profile.weightUnits = 'Pounds'
+      const wrapper = await editGoal({ type: 'BODY_COMPOSITION', startValue: 75, targetValue: 70 })
+      expect.soft(wrapper.text()).toContain('Start weight (lb)')
+      const inputs = wrapper.findAllComponents({ name: 'UInputNumber' })
+      expect(inputs[0]!.props('modelValue')).toBe(165.3)
+      inputs[1]!.vm.$emit('update:modelValue', 165)
+      await (wrapper.vm as any).saveGoal()
+      expect(sentBody('PATCH').startValue).toBe(75)
+      expect(sentBody('PATCH').targetValue).toBeCloseTo(74.8427, 3)
+    })
+
+    it('preserves saved wording when changing events', async () => {
+      const vm = (await editGoal({ events: [event], title: 'Personal', description: 'Mine' }))
+        .vm as any
+      vm.toggleUserEvent(event)
+      vm.toggleUserEvent(event)
+      expect(vm.form).toMatchObject({ title: 'Personal', description: 'Mine' })
+    })
+
+    it('cannot go back to configuration or save an empty event selection', async () => {
+      const wrapper = await editGoal({ events: [event] })
+      const vm = wrapper.vm as any
+      vm.step = 2
+      vm.toggleUserEvent(event)
+      await wrapper.vm.$nextTick()
+      await wrapper.find('button').trigger('click')
+      expect(vm.step).toBe(2)
+      await vm.saveGoal()
+      expect(sentBody('PATCH')).toBeUndefined()
+    })
+
+    it('reports a failed save and leaves the wizard open', async () => {
+      const wrapper = await editGoal({ events: [event] })
+      fetchMock.mockRejectedValueOnce(new Error('offline'))
+      await (wrapper.vm as any).saveGoal()
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+      expect(wrapper.emitted('close')).toBeUndefined()
+    })
+
+    it('sends both calendar days as UTC midnight', async () => {
+      fetchMock.mockResolvedValue([event])
+      const vm = mount(EventGoalWizard, { global: { stubs } }).vm as any
+      vm.selectType('EVENT')
+      await flushPromises()
+      vm.toggleUserEvent(event)
+      await vm.saveGoal()
+      expect(sentBody('POST')).toMatchObject({
+        targetDate: '2026-10-15T00:00:00.000Z',
+        eventDate: '2026-10-15T00:00:00.000Z'
+      })
+    })
 
     it('sends the newly picked race type when editing', async () => {
       const wrapper = await editGoal({ events: [event] })
@@ -425,6 +483,17 @@ describe('EventGoalWizard', () => {
 
       vm.toggleUserEvent(aRace)
       expect(vm.form.targetDate).toBe('2026-09-20')
+    })
+
+    it('updates generated wording independently of typed wording', async () => {
+      const vm = await create()
+      vm.toggleUserEvent(bRace)
+      vm.form.title = 'Mine'
+      vm.toggleUserEvent(aRace)
+      expect(vm.form.title).toBe('Mine')
+      vm.form.description = 'Custom'
+      vm.toggleUserEvent(aRace)
+      expect(vm.form.description).toBe('Custom')
     })
 
     it('keeps a typed deadline when the selection changes', async () => {

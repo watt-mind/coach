@@ -224,5 +224,6 @@
   "metric_pace_10k": "Allure 10 km (min/km)",
   "metric_vo2max": "VO2 Max",
   "metric_workouts": "Séances",
-  "card_running": "En cours"
+  "card_running": "En cours",
+  "wizard_save_failed": "Impossible d’enregistrer l’objectif"
 }

@@ -224,5 +224,6 @@
   "metric_pace_10k": "10-km-Pace (min/km)",
   "metric_vo2max": "VO2max",
   "metric_workouts": "Workouts",
-  "card_running": "Läuft"
+  "card_running": "Läuft",
+  "wizard_save_failed": "Ziel konnte nicht gespeichert werden"
 }

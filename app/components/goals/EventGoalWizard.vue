@@ -49,9 +49,10 @@
             icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
+            :disabled="isEditMode && !form.eventIds.length"
             @click="
               () => {
-                isEditMode ? (step = 3) : (step = 1)
+                if (!isEditMode || form.eventIds.length) step = isEditMode ? 3 : 1
               }
             "
           />
@@ -298,12 +299,12 @@
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-scales-bold" class="w-4 h-4 text-muted" />
-                    {{ t('wizard_start_weight_kg') }}
+                    {{ `${t('wizard_start_weight')} (${weightUnit})` }}
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="form.startValue"
-                  :aria-label="t('wizard_start_weight_kg')"
+                  v-model="startWeight"
+                  :aria-label="`${t('wizard_start_weight')} (${weightUnit})`"
                   size="xl"
                   placeholder="90.0"
                   :step="0.1"
@@ -314,12 +315,12 @@
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-trend-down-bold" class="w-4 h-4 text-muted" />
-                    {{ t('wizard_target_weight_kg') }}
+                    {{ `${t('wizard_target_weight')} (${weightUnit})` }}
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="form.targetValue"
-                  :aria-label="t('wizard_target_weight_kg')"
+                  v-model="targetWeight"
+                  :aria-label="`${t('wizard_target_weight')} (${weightUnit})`"
                   size="xl"
                   placeholder="85.0"
                   :step="0.1"
@@ -389,7 +390,7 @@
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="form.targetValue"
+                  v-model="targetWeight"
                   :aria-label="t('wizard_target_value')"
                   size="xl"
                   placeholder="275"
@@ -556,6 +557,10 @@
   import { getGoalLiveMetric } from '../../../shared/goal-current-value'
   import { sportForRaceType } from '../../../shared/race-types'
 
+  import { LBS_TO_KG } from '~/utils/metrics'
+
+  const toast = useToast()
+  const user = useUserStore()
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
     goal?: any
@@ -572,7 +577,7 @@
   }>()
 
   const emit = defineEmits(['close', 'created', 'updated'])
-  const { getUserLocalDate, getUserDateFromLocal, timezone } = useFormat()
+  const { getUserLocalDate, timezone } = useFormat()
 
   const { t } = useTranslate('goals')
   const { t: tEvents } = useTranslate('events')
@@ -636,13 +641,35 @@
   })
 
   const blankForm = { ...form }
+  const inPounds = computed(
+    () =>
+      user.profile?.weightUnits === 'Pounds' &&
+      getGoalLiveMetric({ type: selectedType.value, metric: form.metric }) === 'weight'
+  )
+  const weightUnit = computed(() => (inPounds.value ? 'lb' : 'kg'))
+  function displayValue(value: number | undefined) {
+    return value != null && inPounds.value ? Number((value / LBS_TO_KG).toFixed(1)) : value
+  }
+  function storedValue(value: number | undefined) {
+    return value != null && inPounds.value ? value * LBS_TO_KG : value
+  }
+  function weightField(field: 'startValue' | 'targetValue') {
+    return computed({
+      get: () => displayValue(form[field]),
+      set: (value) => {
+        form[field] = storedValue(value)
+      }
+    })
+  }
+  const startWeight = weightField('startValue')
+  const targetWeight = weightField('targetValue')
 
   // A new goal's current value is its starting value; a saved goal keeps the two apart.
   const performanceValue = computed({
-    get: () => (isEditMode.value ? form.currentValue : form.startValue) ?? undefined,
+    get: () => displayValue((isEditMode.value ? form.currentValue : form.startValue) ?? undefined),
     set: (value) => {
-      if (isEditMode.value) form.currentValue = value ?? null
-      else form.startValue = value
+      if (isEditMode.value) form.currentValue = storedValue(value) ?? null
+      else form.startValue = storedValue(value)
     }
   })
 
@@ -660,7 +687,7 @@
         }
       : {
           value,
-          text: `${formatNumber(value, 1, { trimZeros: true })} kg`,
+          text: `${formatNumber(displayValue(value)!, 1, { trimZeros: true })} ${weightUnit.value}`,
           hintKey: 'wizard_current_from_weight',
           settingsPath: '/profile/settings?tab=basic'
         }
@@ -841,6 +868,15 @@
     return selectedEvents.value.map(eventLastDay).sort().at(-1)
   }
 
+  let generatedTitle = ''
+  let generatedDescription = ''
+  function updateWording(title: string, description: string) {
+    if (isEditMode.value || props.prefill) return
+    if (form.title === generatedTitle) form.title = generatedTitle = title
+    if (form.description === generatedDescription)
+      form.description = generatedDescription = description
+  }
+
   function toggleUserEvent(event: any) {
     // A deadline that was typed in stays; one taken from the events follows the selection.
     const followsEvents = !form.targetDate || form.targetDate === latestEventDay()
@@ -858,17 +894,14 @@
       const primaryEvent = userEvents.value.find((e) => e.id === lastId)
 
       if (primaryEvent) {
-        // A suggestion brings its own wording
-        if (props.prefill) {
-          form.title = props.prefill.title
-        } else if (form.eventIds.length > 1) {
-          form.title = t.value('wizard_title_and_others', { title: primaryEvent.title })
-        } else {
-          form.title = primaryEvent.title
-        }
+        updateWording(
+          form.eventIds.length > 1
+            ? t.value('wizard_title_and_others', { title: primaryEvent.title })
+            : primaryEvent.title,
+          primaryEvent.description || ''
+        )
 
         form.eventDate = new Date(primaryEvent.date).toISOString().split('T')[0]
-        form.description = props.prefill?.description || primaryEvent.description || ''
         form.eventId = primaryEvent.id // Keep for compat
 
         form.distance = primaryEvent.distance ?? undefined
@@ -881,7 +914,8 @@
     } else {
       // Reset if empty
       form.eventId = undefined
-      form.title = props.prefill?.title || ''
+      updateWording('', '')
+      form.eventDate = undefined
     }
   }
 
@@ -891,6 +925,7 @@
       const { title, description, priority } = form
       // An event goal's wording comes from its event
       const keep = selectedType.value === 'EVENT' ? { priority } : { title, description, priority }
+      generatedTitle = generatedDescription = ''
       Object.assign(form, blankForm, { eventIds: [] }, keep)
       raceTypeChosen.value = false
     }
@@ -916,6 +951,10 @@
   }
 
   async function saveGoal() {
+    if (isEditMode.value && selectedType.value === 'EVENT' && !form.eventIds.length) {
+      step.value = 2
+      return
+    }
     saving.value = true
 
     // Construct AI Context
@@ -950,7 +989,7 @@
           : form.metric || undefined,
       phase: form.phase || undefined,
       targetDate: form.targetDate
-        ? getUserDateFromLocal(form.targetDate, '23:59:59').toISOString()
+        ? `${form.targetDate}T00:00:00.000Z`
         : // null clears a saved deadline; a missing one is left out
           props.goal?.targetDate
           ? null
@@ -972,7 +1011,7 @@
       // only thing that also changes the linked EVENT.
       if (!isEditMode.value) {
         if (form.eventDate) {
-          payload.eventDate = getUserDateFromLocal(form.eventDate, '00:00:00').toISOString()
+          payload.eventDate = `${form.eventDate}T00:00:00.000Z`
         }
         payload.distance = form.distance
         payload.elevation = form.elevation
@@ -985,7 +1024,6 @@
             externalId: form.externalId,
             source: form.source,
             title: form.title,
-            // Events are stored as a calendar day, unlike the goal's own dates
             date: `${form.eventDate || form.targetDate}T00:00:00.000Z`,
             type: sportForRaceType(form.eventType),
             subType: form.eventType || undefined,
@@ -1010,8 +1048,8 @@
         emit('created')
       }
       emit('close')
-    } catch (error) {
-      console.error('Failed to save goal', error)
+    } catch {
+      toast.add({ title: t.value('wizard_save_failed'), color: 'error' })
     } finally {
       saving.value = false
     }
