@@ -919,7 +919,7 @@ export const thresholdDetectionService = {
       const peak5m = powerPeaks.find((p) => p.duration === 300)?.value
 
       if (!dryRun) {
-        const peakLogs = []
+        const peakLogs: Prisma.MetricHistoryCreateManyInput[] = []
         if (peak5s)
           peakLogs.push({
             userId: workout.userId,
