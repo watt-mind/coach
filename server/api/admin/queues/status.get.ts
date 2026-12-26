@@ -1,5 +1,5 @@
 import { requireAdmin } from '../../../utils/auth-guard'
-import { webhookQueue, pingQueue, streamsQueue } from '../../../utils/queue'
+import { monitoredQueues } from '../../../utils/queue'
 
 defineRouteMeta({
   openAPI: {
@@ -30,12 +30,11 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const webhookStats = await getQueueStats(webhookQueue, 'Webhook Queue')
-    const streamStats = await getQueueStats(streamsQueue, 'Streams Queue')
-    const pingStats = await getQueueStats(pingQueue, 'Ping Queue')
-
+    const queues = await Promise.all(
+      monitoredQueues.map(({ queue, name }) => getQueueStats(queue, name))
+    )
     return {
-      queues: [webhookStats, streamStats, pingStats],
+      queues,
       timestamp: new Date().toISOString()
     }
   } catch (error: any) {
