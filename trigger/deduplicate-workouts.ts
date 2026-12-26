@@ -4,6 +4,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
+import { attachRecordingSizes } from '../server/utils/repeated-uploads'
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
 import { userDeduplicationQueue } from './queues'
 import {
@@ -97,7 +98,10 @@ export const deduplicateWorkoutsTask = task({
       // baseline findManyByWorkoutIds always fetches to determine "usable"
       // streams. This is the CW-224 fix: this task can process a user's
       // entire workout history (hundreds of IDs) in one call.
-      const workouts = await attachStreamsToWorkouts(workoutRecords, { fields: [] })
+      const workouts = await attachRecordingSizes(
+        prisma,
+        await attachStreamsToWorkouts(workoutRecords, { fields: [] })
+      )
 
       logger.log(`Found ${workouts.length} workouts to analyze`, {
         userId: actualUserId,

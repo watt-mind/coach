@@ -8,6 +8,7 @@ import { readUndoFile, UndoFile } from '../../cli/backfill/hidden-duplicates-und
 import { findRepeatedUploads, hideRepeatedUploads } from '../../cli/backfill/repeated-uploads'
 import { prisma } from '../../server/utils/db'
 import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
+import { attachRecordingSizes } from '../../server/utils/repeated-uploads'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
   deduplicationService
@@ -51,10 +52,10 @@ const snapshot = () =>
     orderBy: { id: 'asc' }
   })
 const visible = async () => (await snapshot()).filter((w) => !w.isDuplicate).map((w) => w.id)
+const addSamples = (workoutId: string, data: object) =>
+  prisma.workoutStreamV2.create({ data: { workoutId, ...data } })
 const addStream = (workoutId: string, lat: number[] = []) =>
-  prisma.workoutStreamV2.create({
-    data: { workoutId, time: [0, 1], heartrate: [100, 101], lat, lng: lat }
-  })
+  addSamples(workoutId, { time: [0, 1], heartrate: [100, 101], lat, lng: lat })
 /** What the deduplication after the next sync would change. */
 const findLaterGroups = async () => {
   const workouts = await prisma.workout.findMany({
@@ -63,7 +64,7 @@ const findLaterGroups = async () => {
     orderBy: { id: 'desc' }
   })
   return deduplicationService.findDuplicateGroups(
-    await attachStreamsToWorkouts(workouts, { fields: [] })
+    await attachRecordingSizes(prisma, await attachStreamsToWorkouts(workouts, { fields: [] }))
   )
 }
 const newUndoFile = () => new UndoFile(join(folder, `${++run}.jsonl`), false)
@@ -137,11 +138,53 @@ describe('repeated uploads (CW-1367)', () => {
     expect(await findLaterGroups()).toEqual([])
   })
 
+  it('keeps the full recording and not one with a single sample', async () => {
+    await upload('a', { averageHr: 110 })
+    await upload('b')
+    await upload('c', { averageHr: 110, manuallyEditedFields: ['title'] })
+    await addSamples('a', { time: [0], heartrate: [110] })
+    await addSamples('b', { time: [0, 1, 2], heartrate: [109, 110, 111] })
+    await addSamples('c', { time: [0], heartrate: [110] })
+    const { groups } = await findRepeatedUploads(db, userId)
+    expect(groups.map((g) => [g.bestWorkoutId, g.toDelete])).toEqual([['c', ['a']]])
+
+    await prisma.workout.update({ where: { id: 'c' }, data: { manuallyEditedFields: [] } })
+    expect((await hide()).result.hidden).toBe(2)
+    expect(await visible()).toEqual(['b'])
+    expect(await findLaterGroups()).toEqual([])
+  })
+
+  it('does not take filled gaps for heart rate', async () => {
+    await upload('a', { averageHr: 110 })
+    await upload('b')
+    await addSamples('a', { time: [0, 1, 2], heartrate: [109, 110, 111] })
+    await addSamples('b', { time: [0, 1, 2], heartrate: [0, 0, 90], lat: [47, 48], lng: [19, 19] })
+    expect((await findRepeatedUploads(db, userId)).groups).toEqual([])
+    // The deduplication shows one of them, and not the one without the heart rate
+    expect((await findLaterGroups()).map((g) => g.bestWorkoutId)).toEqual(['a'])
+  })
+
+  it('shows the variant with the GPS track after a later deduplication', async () => {
+    for (const id of ['a', 'b']) {
+      await upload(id, { averageHr: 110, calories: 100, elevationGain: 30, averageSpeed: 1 })
+      await addStream(id)
+    }
+    for (const id of ['c', 'd']) await upload(id, { averageHr: 110, calories: 150 })
+    await addStream('c')
+    await addStream('d', [47.5, 47.6])
+    expect((await hide()).result.hidden).toBe(2)
+    const [group, ...others] = await findLaterGroups()
+    expect(group!.bestWorkoutId).toBe('d')
+    expect(others).toEqual([])
+    await deduplicationService.mergeDuplicateGroup(group!)
+    expect(await visible()).toEqual(['d'])
+  })
+
   it('keeps a copy with heart rate beside one with only a GPS track', async () => {
     await upload('a', { averageHr: 110 })
     await upload('b')
     await addStream('a')
-    await addStream('b', [47.5, 47.6])
+    await addSamples('b', { time: [0, 1], lat: [47.5, 47.6], lng: [19, 19] })
     expect((await findRepeatedUploads(db, userId)).groups).toEqual([])
   })
 

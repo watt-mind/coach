@@ -148,3 +148,18 @@ it('uses DEDUPLICATE_WORKOUT_SELECT without large blobs and hydrates Garmin pare
   expect(passedWorkouts[0].rawJson).toEqual({ parentSummaryId: 'garmin-parent-1' })
   expect(passedWorkouts[1].rawJson).toBeUndefined()
 })
+
+it('tells the deduplication how much repeated uploads recorded (CW-1373)', async () => {
+  const upload = { source: 'fit_file', date: new Date('2026-01-01T10:00:00Z'), durationSec: 60 }
+  const rows = ['a', 'b'].map((id) => ({ ...upload, id }))
+  mocks.getForUser.mockResolvedValueOnce([...rows, { ...upload, id: 'other', durationSec: 61 }])
+  const size = { heartRate: 60, power: 0, track: 60, time: 60 }
+  mocks.queryRaw.mockResolvedValueOnce([{ workoutId: 'b', ...size }])
+  mocks.groups.mockReturnValue([])
+  await run({ dryRun: true })
+  expect(mocks.groups.mock.calls[0]![0].map((w: any) => w.recording)).toEqual([
+    undefined,
+    size,
+    undefined
+  ])
+})
