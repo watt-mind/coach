@@ -471,7 +471,7 @@ export const ingestAllTask = task({
               await dispatchTask(
                 'analyze-nutrition',
                 { nutritionId: record.id, source: 'AUTOMATIC' },
-                { tags: [`user:${userId}`] }
+                { tags: [`user:${userId}`, `nutrition:${record.id}`] }
               )
               // Log the action
               await auditLogRepository.log({
