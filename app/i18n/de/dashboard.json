@@ -177,6 +177,7 @@
   "daily_checkin_share_placeholder": "Z. B. Ich bin heute müde, ich glaube, ich habe die Grippe usw.",
   "daily_checkin_show": "Anzeigen",
   "daily_checkin_save": "Antworten speichern",
+  "daily_checkin_questions_changed": "Die Fragen haben sich geändert. Prüfe sie, bevor du erneut speicherst.",
   "daily_checkin_save_failed_toast": "Check-in konnte nicht gespeichert werden",
   "header_chat": "Chat",
   "header_new_chat": "Neuer Chat",

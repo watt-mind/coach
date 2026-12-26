@@ -191,3 +191,31 @@ it('accepts repeated questions after the job confirms completion', async () => {
   expect(vm.isPending).toBe(false)
   expect(vm.localQuestions).toEqual(today.questions)
 })
+
+it('refreshes questions after a conflict without sending old answers or losing the note', async () => {
+  const { vm, fetchMock, sentBody } = await openWith({
+    id: 'c1',
+    status: 'COMPLETED',
+    questions: [{ id: 'q1', text: 'Rested?' }]
+  })
+  vm.userNotes = 'Keep this draft'
+  vm.answers.q1 = 'YES'
+  const questions = [{ id: 'q1', text: 'Sore?' }]
+  fetchMock.mockRejectedValueOnce({ statusCode: 409, data: { data: { questions } } })
+  expect(await sentBody()).toMatchObject({ questionTexts: { q1: 'Rested?' } })
+  expect(vm.localQuestions).toEqual(questions)
+  expect(vm.answers).toEqual({})
+  expect(vm.userNotes).toBe('Keep this draft')
+  await vm.submit()
+  expect(
+    fetchMock.mock.calls.filter(([url]: [string]) => url.includes('answer')).at(-1)[1].body
+  ).toMatchObject({ questionTexts: { q1: 'Sore?' }, answers: {}, userNotes: 'Keep this draft' })
+})
+it('discards an unsaved answer when a refresh reuses an id for different text', async () => {
+  const old = { id: 'c1', status: 'COMPLETED', questions: [{ id: 'q1', text: 'Rested?' }] }
+  const { vm, fetchMock } = await openWith(old)
+  vm.answers.q1 = 'YES'
+  fetchMock.mockResolvedValueOnce({ ...old, questions: [{ id: 'q1', text: 'Sore?' }] })
+  await vm.fetchToday(true)
+  expect(vm.answers).toEqual({})
+})

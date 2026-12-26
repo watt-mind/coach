@@ -573,9 +573,17 @@
     })
   })
 
-  // Question ids repeat between check-ins, so answers never carry over to another entry
+  function questionTexts(questions: { id: string; text: string }[]) {
+    return Object.fromEntries(questions.map((q) => [q.id, q.text]))
+  }
+
+  // Regeneration can reuse an id for a different question in the same check-in.
   function showCheckin(entry: any) {
-    if (entry.id !== checkin.value?.id) {
+    const next = questionTexts(entry.questions ?? [])
+    if (
+      entry.id !== checkin.value?.id ||
+      checkin.value?.questions?.some((q: any) => next[q.id] !== q.text)
+    ) {
       answers.value = {}
       localQuestions.value = []
     }
@@ -700,6 +708,7 @@
 
   async function submit() {
     if (!checkin.value) return
+    const checkinId = checkin.value.id
     try {
       submitting.value = true
       // Only send answers for remaining questions
@@ -729,7 +738,12 @@
       } else {
         await ($fetch as any)('/api/checkin/answer', {
           method: 'POST',
-          body: { checkinId: checkin.value.id, answers: filteredAnswers, ...notes }
+          body: {
+            checkinId,
+            answers: filteredAnswers,
+            questionTexts: questionTexts(localQuestions.value),
+            ...notes
+          }
         })
       }
       await useCheckinStore().fetchToday()
@@ -738,6 +752,15 @@
       emit('update:open', false)
       // Maybe toast success?
     } catch (e: any) {
+      const current = e.data?.data
+      if ((e.statusCode ?? e.status) === 409 && Array.isArray(current?.questions)) {
+        if (checkin.value?.id !== checkinId) return
+        const draft = userNotes.value
+        loadCheckinIntoEditor({ ...checkin.value, ...current })
+        userNotes.value = draft
+        toast.add({ title: t.value('daily_checkin_questions_changed'), color: 'warning' })
+        return
+      }
       toast.add({
         title: tr('daily_checkin_save_failed_toast', 'Unable to save check-in'),
         description: serverError(e) || tCommon.value('please_try_again'),

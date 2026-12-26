@@ -12,6 +12,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing checkinId or answers' })
   }
 
+  // Older clients omit the text. Their first read still protects retries from reused ids.
+  let expectedTexts: Record<string, string> | undefined = body.questionTexts
   for (let attempt = 1; ; attempt++) {
     const checkin = await dailyCheckinRepository.findById(checkinId)
 
@@ -24,7 +26,17 @@ export default defineEventHandler(async (event) => {
     }
 
     // Update the JSON questions with answers
-    const questions = checkin.questions as any[]
+    const questions = checkin.questions as { id: string; text: string; answer?: string | null }[]
+    const expected: Record<string, string> =
+      expectedTexts ?? Object.fromEntries(questions.map((q) => [q.id, q.text] as const))
+    expectedTexts = expected
+    if (
+      questions.length !== Object.keys(expected).length ||
+      questions.some((q) => !Object.hasOwn(expected, q.id) || expected[q.id] !== q.text)
+    ) {
+      throw createError({ statusCode: 409, data: { questions, status: checkin.status } })
+    }
+
     const updatedQuestions = questions.map((q) => {
       if (answers[q.id] && answers[q.id] !== q.answer) {
         return { ...q, answer: answers[q.id] }

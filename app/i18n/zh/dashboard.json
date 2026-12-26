@@ -177,6 +177,7 @@
   "daily_checkin_share_placeholder": "例如：今天很累、我可能得了流感等。",
   "daily_checkin_show": "显示",
   "daily_checkin_save": "保存回答",
+  "daily_checkin_questions_changed": "问题已更改。请核对后重新保存。",
   "daily_checkin_save_failed_toast": "无法保存签到",
   "header_chat": "聊天",
   "header_new_chat": "新聊天",

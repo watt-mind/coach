@@ -177,6 +177,7 @@
   "daily_checkin_share_placeholder": "例：今日は疲れている、風邪をひいたかもしれない、など。",
   "daily_checkin_show": "表示",
   "daily_checkin_save": "回答を保存",
+  "daily_checkin_questions_changed": "質問が変更されました。内容を確認してからもう一度保存してください。",
   "daily_checkin_save_failed_toast": "チェックインを保存できませんでした",
   "header_chat": "チャット",
   "header_new_chat": "新しいチャット",

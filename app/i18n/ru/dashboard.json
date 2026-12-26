@@ -177,6 +177,7 @@
   "daily_checkin_share_placeholder": "Например: сегодня чувствую усталость, кажется, у меня грипп и т. п.",
   "daily_checkin_show": "Показать",
   "daily_checkin_save": "Сохранить ответы",
+  "daily_checkin_questions_changed": "Вопросы изменились. Проверьте их перед повторным сохранением.",
   "daily_checkin_save_failed_toast": "Не удалось сохранить чек-ин",
   "header_chat": "Чат",
   "header_new_chat": "Новый чат",

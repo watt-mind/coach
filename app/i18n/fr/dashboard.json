@@ -177,6 +177,7 @@
   "daily_checkin_share_placeholder": "Ex. : je me sens fatigué aujourd'hui, je crois avoir la grippe, etc.",
   "daily_checkin_show": "Afficher",
   "daily_checkin_save": "Enregistrer les réponses",
+  "daily_checkin_questions_changed": "Les questions ont changé. Vérifiez-les avant de réessayer d’enregistrer.",
   "daily_checkin_save_failed_toast": "Impossible d'enregistrer le check-in",
   "header_chat": "Discussion",
   "header_new_chat": "Nouvelle discussion",
