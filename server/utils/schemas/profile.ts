@@ -1,3 +1,4 @@
+import { validProfileHeight, validProfileWeight } from '../../../shared/profile-measurements'
 import { z } from 'zod/v3'
 
 function emptyStringToNull(value: unknown) {
@@ -22,7 +23,7 @@ function isSupportedTimezone(timeZone: string) {
   }
 }
 
-export const profileUpdateSchema = z.object({
+const profileFields = z.object({
   // Basic Settings
   name: z.preprocess(emptyStringToNull, z.string().min(2).nullable().optional()),
   nickname: z.string().max(50).nullable().optional(),
@@ -31,7 +32,10 @@ export const profileUpdateSchema = z.object({
   weight: z.preprocess(finiteNumberOrNull, z.number().nullable().optional()),
   weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
   weightSourceMode: z.enum(['AUTO', 'PROFILE_LOCK']).optional(),
-  height: z.preprocess(finiteNumberOrNull, z.number().nullable().optional()),
+  height: z.preprocess(
+    finiteNumberOrNull,
+    z.number().refine(validProfileHeight).nullable().optional()
+  ),
   heightUnits: z.enum(['cm', 'ft/in']).optional(),
   distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
   temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional(),
@@ -185,3 +189,9 @@ export const profileUpdateSchema = z.object({
     })
     .optional()
 })
+
+export const profileUpdateSchema = profileFields.refine(
+  ({ weight, weightUnits }) =>
+    weight == null || validProfileWeight(weight, weightUnits === 'Pounds'),
+  { path: ['weight'] }
+)
