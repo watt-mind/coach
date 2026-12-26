@@ -87,7 +87,8 @@ export function buildBulkDeleteEventWhere(
   if (source === 'intervals') {
     where.source = 'intervals'
   } else if (source === 'coach-wattz') {
-    where.source = { not: 'intervals' }
+    // Races added by hand have no source, which `not` alone doesn't match in SQL.
+    where.OR = [{ source: null }, { source: { not: 'intervals' } }]
   }
   const title = buildTitleFilter(keyword)
   if (title) {
