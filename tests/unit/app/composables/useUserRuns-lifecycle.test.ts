@@ -197,6 +197,31 @@ describe('useUserRuns socket ownership', () => {
     expect(activeCalls()).toBeLessThanOrEqual(5)
   })
 
+  it.each([
+    ['its result', { status: 'COMPLETED', output: { ok: 1 } }, 'COMPLETED'],
+    ['a removed run', null, 'CANCELED']
+  ])('learns how a run ended that the list no longer names: %s', async (_case, answer, status) => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url === '/api/websocket-token') return { token: 'token' }
+      if (url === '/api/runs/active') return []
+      if (!answer) throw Object.assign(new Error('gone'), { statusCode: 404 })
+      return { ...answer, finishedAt: new Date(Date.now() - 20 * 60_000).toISOString() }
+    })
+    const state = scope.run(() => api.useUserRuns())! as any
+    await flush()
+    await FakeSocket.peers[0]!.open()
+    receive(FakeSocket.peers[0]!, {
+      type: 'run_update',
+      runId: 'redis:1',
+      taskIdentifier: 'ingest-all',
+      status: 'EXECUTING'
+    })
+    await state.refresh()
+    expect(state.runs.value).toEqual([
+      expect.objectContaining({ id: 'redis:1', taskIdentifier: 'ingest-all', status })
+    ])
+  })
+
   it('keeps asking when the server never accepts the socket', async () => {
     fetch.mockImplementation(async (url: string) => {
       if (url === '/api/websocket-token') throw new Error('unavailable')

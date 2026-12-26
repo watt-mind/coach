@@ -268,6 +268,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisProcessing } from '#shared/analysis-status'
+  import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
+  import type { TriggerRun } from '~/utils/user-runs-client'
   import { mealTypeForWindow } from '~/utils/nutrition-timeline'
   import { addDays, format } from 'date-fns'
   import NutritionDetailSettingsModal from '~/components/nutrition/NutritionDetailSettingsModal.vue'
@@ -517,9 +519,11 @@
     analyzingNutrition.value = true
     trackNutritionAnalyze('single')
     try {
-      await $fetch<any, string & {}>(`/api/nutrition/${nutritionApiId.value}/analyze`, {
-        method: 'POST'
-      })
+      const result = await $fetch<any, string & {}>(
+        `/api/nutrition/${nutritionApiId.value}/analyze`,
+        { method: 'POST' }
+      )
+      if (result?.jobId) startedRunIds.add(result.jobId)
       toast.add({
         title: t.value('detail_analyze_started_title'),
         description: t.value('detail_analyze_started_desc'),
@@ -595,9 +599,23 @@
 
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
-  onTaskCompleted('analyze-nutrition', async () => {
+  const startedRunIds = new Set<string>()
+  const isRunOfThisDay = (run: TriggerRun) =>
+    startedRunIds.has(run.id) || Boolean(run.tags?.includes(`nutrition:${nutrition.value?.id}`))
+
+  onTaskCompleted('analyze-nutrition', async (run) => {
+    if (!isRunOfThisDay(run)) return
     await load()
     analyzingNutrition.value = false
+    const outcome = generationOutcome(run.output)
+    if (outcome === 'failed') {
+      toast.add({
+        title: t.value('detail_analyze_failed_title'),
+        color: 'warning',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    }
+    if (outcome !== 'success') return
     toast.add({
       title: t.value('detail_analyze_complete_title'),
       description: t.value('detail_analyze_complete_desc'),
@@ -606,16 +624,22 @@
     })
   })
 
-  onTaskFailed('analyze-nutrition', async (run) => {
-    analyzingNutrition.value = false
-    await load()
-    toast.add({
-      title: t.value('detail_analyze_failed_title'),
-      description: run.error?.message || t.value('detail_analyze_error_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-nutrition',
+    async (run) => {
+      if (!isRunOfThisDay(run)) return
+      analyzingNutrition.value = false
+      await load()
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('detail_analyze_failed_title'),
+        description: run.error?.message || t.value('detail_analyze_error_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   onMounted(async () => {
     trackNutritionView('detail')

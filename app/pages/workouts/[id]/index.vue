@@ -870,6 +870,8 @@
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisInProgress } from '#shared/analysis-status'
+  import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
+  import type { TriggerRun } from '~/utils/user-runs-client'
   import type { ChartMetric } from '#shared/workout-render-model'
   import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
   import AnalysisFacts from '~/components/workouts/detail/AnalysisFacts.vue'
@@ -1946,6 +1948,7 @@
 
       // Update status
       workout.value.aiAnalysisStatus = result.status
+      if (result.jobId) startedRunIds.add(result.jobId)
       refreshRuns()
 
       // Show processing message
@@ -1984,9 +1987,11 @@
 
     analyzingAdherence.value = true
     try {
-      await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}/analyze-adherence`, {
-        method: 'POST'
-      })
+      const result = await $fetch<any, string & {}>(
+        `/api/workouts/${workout.value.id}/analyze-adherence`,
+        { method: 'POST' }
+      )
+      if (result?.taskId) startedRunIds.add(result.taskId)
       refreshRuns()
 
       toast.add({
@@ -2077,13 +2082,30 @@
     }
   }
 
+  const startedRunIds = new Set<string>()
+  const isRunOfThisWorkout = (run: TriggerRun) =>
+    startedRunIds.has(run.id) || Boolean(run.tags?.includes(`workout:${workout.value?.id}`))
+
+  /** The run ended without a new result, for example because the quota is used up. */
+  function showNoResult(run: TriggerRun) {
+    if (generationOutcome(run.output) !== 'failed') return
+    toast.add({
+      title: t.value('analyzing_failed_title'),
+      description:
+        run.output?.reason === 'QUOTA_EXCEEDED' ? t.value('analyze_all_quota_reached') : undefined,
+      color: 'warning',
+      icon: 'i-ph-warning-circle-bold'
+    })
+  }
+
   // Listen for completion
-  onTaskCompleted('analyze-workout', async () => {
-    if (!isPageActive.value) return
+  onTaskCompleted('analyze-workout', async (run) => {
+    if (!isPageActive.value || !isRunOfThisWorkout(run)) return
     try {
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingWorkout.value = false
+      if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('analyzing_ready_title'),
         description: t.value('detail_analysis_generated'),
@@ -2098,12 +2120,13 @@
     }
   })
 
-  onTaskCompleted('analyze-plan-adherence', async () => {
-    if (!isPageActive.value) return
+  onTaskCompleted('analyze-plan-adherence', async (run) => {
+    if (!isPageActive.value || !isRunOfThisWorkout(run)) return
     try {
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingAdherence.value = false
+      if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('detail_adherence_complete'),
         color: 'success',
@@ -2117,28 +2140,39 @@
     }
   })
 
-  onTaskFailed('analyze-workout', async (run) => {
-    if (!isPageActive.value) return
-    analyzingWorkout.value = false
-    await fetchWorkout()
-    toast.add({
-      title: t.value('analyzing_failed_title'),
-      description: run.error?.message || t.value('detail_ai_analysis_failed'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-workout',
+    async (run) => {
+      if (!isPageActive.value || !isRunOfThisWorkout(run)) return
+      analyzingWorkout.value = false
+      await fetchWorkout()
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('analyzing_failed_title'),
+        description: run.error?.message || t.value('detail_ai_analysis_failed'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('analyze-plan-adherence', async (run) => {
-    if (!isPageActive.value) return
-    analyzingAdherence.value = false
-    toast.add({
-      title: t.value('detail_adherence_failed'),
-      description: run.error?.message || t.value('detail_plan_adherence_failed'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'analyze-plan-adherence',
+    async (run) => {
+      if (!isPageActive.value || !isRunOfThisWorkout(run)) return
+      analyzingAdherence.value = false
+      await fetchWorkout()
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('detail_adherence_failed'),
+        description: run.error?.message || t.value('detail_plan_adherence_failed'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   function openDuplicateUnlinkConfirm(workoutId: string, workoutTitle?: string | null) {
     duplicateUnlinkTargetId.value = workoutId

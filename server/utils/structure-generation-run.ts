@@ -195,6 +195,14 @@ export async function isStructureGenerationRunCurrent(runId: string): Promise<bo
   return run.generationRevision === run.plannedWorkout.generationRevision
 }
 
+/** Ends the run that the cancelled background job was to work on. */
+export async function failCanceledStructureGenerationRun(triggerRunId: string, userId: string) {
+  await prisma.workoutStructureGenerationRun.updateMany({
+    where: { triggerRunId, userId, status: { in: ACTIVE_STATUSES } },
+    data: { status: 'FAILED', completedAt: new Date(), error: 'Canceled by the user' }
+  })
+}
+
 export async function attachTriggerRunId(runId: string, triggerRunId: string) {
   await prisma.workoutStructureGenerationRun.update({
     where: { id: runId },
