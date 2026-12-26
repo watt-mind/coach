@@ -665,16 +665,30 @@ export function changeStrengthLoad(
 ) {
   const from = target.loadMode
   if (from === mode) return
-  const compatible =
+  const changesBasis =
     from.startsWith('weight_') &&
     mode.startsWith('weight_') &&
-    from.includes('per_side') === mode.includes('per_side')
+    from.includes('per_side') !== mode.includes('per_side')
   for (const row of target.setRows) {
-    const amount = Number(row.loadValue?.trim().replace(',', '.'))
-    row.loadValue =
-      compatible && row.loadValue?.trim() && Number.isFinite(amount)
-        ? String(Math.round(amount * (mode.endsWith('_lb') ? KG_TO_LBS : LBS_TO_KG) * 2) / 2)
-        : ''
+    const text = row.loadValue ?? ''
+    if (mode === 'none' || changesBasis || /%|\b(?:rpe|percent)/i.test(text)) {
+      row.loadValue = ''
+      continue
+    }
+    if (!mode.startsWith('weight_') || !/\d/.test(text)) continue
+    const unit = mode.endsWith('_lb') ? 'lb' : 'kg'
+    const source =
+      text
+        .match(/(?:kg|lb)s?\b/i)?.[0]
+        ?.toLowerCase()
+        .slice(0, 2) ?? (from.startsWith('weight_') ? from.slice(-2) : undefined)
+    if (!source || source === unit) continue
+    const factor = unit === 'lb' ? KG_TO_LBS : LBS_TO_KG
+    row.loadValue = text
+      .replace(/\d+(?:[.,]\d+)?/g, (amount) =>
+        String(Math.round(Number(amount.replace(',', '.')) * factor * 2) / 2)
+      )
+      .replace(/(?:kg|lb)s?\b/gi, unit)
   }
   target.loadMode = mode
 }

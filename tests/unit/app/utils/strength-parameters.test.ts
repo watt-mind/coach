@@ -22,3 +22,21 @@ it('offers only rest once a load is selected', () => {
   expect(options.filter((v) => canOfferStrengthParameter(['load:generic'], v))).toEqual(['rest'])
   expect(options.filter((v) => canOfferStrengthParameter(['load:generic', 'rest'], v))).toEqual([])
 })
+
+it.each([
+  ['weight_kg', '60 kg', 'weight_lb', '132.5 lb'],
+  ['weight_kg', '60-70', 'weight_lb', '132.5-154.5'],
+  ['generic', '60', 'weight_lb', '60'],
+  ['generic', '60 kg', 'weight_lb', '132.5 lb'],
+  ['weight_lb', 'Band', 'weight_kg', 'Band'],
+  ['generic', '80%', 'weight_kg', ''],
+  ['generic', 'RPE 8', 'weight_lb', ''],
+  ['weight_kg', '60', 'none', '']
+] as const)(
+  'switches %s %s to %s without losing usable text',
+  (loadMode, loadValue, mode, expected) => {
+    const target = { loadMode, setRows: [{ index: 1, id: '1', loadValue }] }
+    changeStrengthLoad(target, mode)
+    expect(target.setRows[0]!.loadValue).toBe(expected)
+  }
+)
