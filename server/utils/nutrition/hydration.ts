@@ -168,6 +168,7 @@ const SOLID_FOOD_WORDS = wordPattern([
   'bar',
   'cake',
   'cookie',
+  'biscuit',
   'candy',
   'cheese',
   'chestnut',
@@ -290,13 +291,24 @@ export function extractFluidIntakeMl(text: string): number {
   if (!text || typeof text !== 'string') return 0
   const lower = text.toLowerCase()
   const segments = lower.split(DRINK_SEPARATOR_PATTERN).filter(Boolean)
-  if (!segments.some(namesDrink) && !CONTAINER_WORDS.test(lower)) return 0
+  if (
+    !segments.flatMap((segment) => segment.split(' with ')).some(namesDrink) &&
+    !CONTAINER_WORDS.test(lower)
+  )
+    return 0
 
   // "1 cup" and "8 oz" are also how food is measured
   const onlyDrinks = segments.every((segment) => namesDrink(segment) || isBareAmount(segment))
 
   let totalMl = 0
-  for (const segment of segments) {
+  for (const entry of segments) {
+    // Food can come with a drink: "steak with a glass of wine"
+    const [food, ...sides] = entry.split(' with ')
+    const isFoodFirst =
+      !namesDrink(food!) &&
+      !isBareAmount(food!) &&
+      findVolumes(food!).every((volume) => volume.onlyForDrinks)
+    const segment = isFoodFirst && sides.length ? sides.join(' with ') : entry
     const isDrink = namesDrink(segment) || (onlyDrinks && isBareAmount(segment))
     const volumes = findVolumes(segment)
 

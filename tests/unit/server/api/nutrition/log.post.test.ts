@@ -755,9 +755,11 @@ describe('POST /api/nutrition/:id/log', () => {
   })
 
   it.each([
-    ['the chosen meal wins over a guessed one', false, 'dinner'],
-    ['a meal named in the text wins over the chosen one', true, 'breakfast']
-  ])('%s', async (_, mealStated, meal) => {
+    ['the chosen meal wins over a guessed one', true, false, 'dinner'],
+    ['a meal named in the text wins over the chosen one', true, true, 'breakfast'],
+    ['a guessed meal wins over a default one', false, false, 'breakfast'],
+    ['a guessed meal wins for clients that do not say who chose', undefined, false, 'breakfast']
+  ])('%s', async (_, mealChosen, mealStated, meal) => {
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({
       items: [
         { name: 'Oatmeal', calories: 300, mealType: 'breakfast', mealStated, logged_at: '08:00' }
@@ -768,7 +770,10 @@ describe('POST /api/nutrition/:id/log', () => {
 
     await (
       await getHandler()
-    )({ params: { id: '2026-07-21' }, body: { query: 'oatmeal', mealType: 'dinner' } } as any)
+    )({
+      params: { id: '2026-07-21' },
+      body: { query: 'oatmeal', mealType: 'dinner', mealChosen }
+    } as any)
 
     const data = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
     expect(data[meal]).toHaveLength(1)
