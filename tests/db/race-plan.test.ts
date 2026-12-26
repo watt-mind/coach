@@ -1,0 +1,131 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import { buildRacePlan } from '../../server/utils/race-plan'
+import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
+
+const userId = 'race-plan-user'
+const user = { id: userId, timezone: 'UTC', distanceUnits: 'Kilometers' }
+const now = new Date('2026-12-20T12:00:00Z')
+
+function addRun(
+  id: string,
+  daysAgo: number,
+  distanceMeters: number,
+  durationSec: number,
+  more = {}
+) {
+  return prisma.workout.create({
+    data: {
+      id,
+      userId,
+      type: 'Run',
+      title: id,
+      date: new Date(now.getTime() - daysAgo * 86400000),
+      durationSec,
+      distanceMeters,
+      source: 'manual',
+      externalId: id,
+      ...more
+    }
+  })
+}
+
+const addEvent = (more = {}) =>
+  prisma.event.create({
+    data: {
+      userId,
+      title: 'City race',
+      date: new Date('2027-01-10T00:00:00Z'),
+      type: 'Run',
+      subType: 'Running (10k)',
+      ...more
+    }
+  })
+
+beforeEach(async () => {
+  await prisma.user.deleteMany({ where: { id: userId } })
+  await prisma.user.create({ data: { id: userId, email: 'race-plan@example.test', weight: 70 } })
+})
+afterAll(() => prisma.user.deleteMany({ where: { id: userId } }))
+
+describe('buildRacePlan', () => {
+  it('finds the fast stretch inside of an easy run', async () => {
+    await addRun('tempo', 5, 9000, 3000)
+    // 2 km easy, 5 km at 4:00 per km, 2 km easy
+    const time: number[] = []
+    const distance: number[] = []
+    let meters = 0
+    for (let second = 0; second <= 3000; second += 1) {
+      time.push(second)
+      distance.push(meters)
+      meters += second >= 900 && second < 2100 ? 5000 / 1200 : 4000 / 1800
+    }
+    await workoutStreamRepository.upsert('tempo', { time, distance } as any)
+
+    const plan = await buildRacePlan(user, await addEvent(), now)
+
+    expect(plan?.prediction?.basis).toMatchObject({ distanceM: 5000, workout: { id: 'tempo' } })
+    expect(plan!.prediction!.basis.durationSec).toBeCloseTo(1200, -1)
+    expect(plan!.target).toEqual({ seconds: plan!.prediction!.middleSec, source: 'prediction' })
+    expect(plan!.sections.at(-1)!.endSec).toBe(plan!.target!.seconds)
+  })
+
+  it('leaves out rides, duplicates, old runs and runs of others', async () => {
+    await addRun('ride', 5, 20000, 2400, { type: 'Ride' })
+    await addRun('copy', 5, 10000, 2400, { isDuplicate: true })
+    await addRun('old', 120, 10000, 2400)
+
+    const plan = await buildRacePlan(user, await addEvent(), now)
+    expect(plan).toMatchObject({ prediction: null, noPrediction: 'no_runs', target: null })
+    expect(plan!.fueling).toBeNull()
+  })
+
+  it('paces for the expected duration only when the runs support it', async () => {
+    await addRun('race', 5, 10000, 3000)
+
+    const likely = await buildRacePlan(user, await addEvent({ expectedDuration: 0.82 }), now)
+    expect(likely).toMatchObject({
+      target: { seconds: 2952, source: 'event' },
+      unlikelyDuration: null
+    })
+
+    const tooFast = await buildRacePlan(user, await addEvent({ expectedDuration: 0.6 }), now)
+    expect(tooFast).toMatchObject({
+      target: { seconds: 3000, source: 'prediction' },
+      unlikelyDuration: { seconds: 2160, isFaster: true }
+    })
+  })
+
+  it('fuels a ride of a known duration by the settings of the athlete', async () => {
+    await prisma.userNutritionSettings.create({
+      data: { userId, currentCarbMax: 80, sweatRate: 0.6, sodiumTarget: 1000 }
+    })
+    const ride = await addEvent({ type: 'Ride', subType: 'Gran Fondo', expectedDuration: 5 })
+
+    const plan = await buildRacePlan(user, ride, now)
+    expect(plan).toMatchObject({
+      prediction: null,
+      noPrediction: null,
+      fueling: { carbsPerHour: 80, fluidPerHourMl: { low: 300, high: 600 } }
+    })
+
+    const withoutNutrition = { ...user, nutritionTrackingEnabled: false }
+    expect(await buildRacePlan(withoutNutrition, ride, now)).toMatchObject({
+      fueling: null,
+      hasNutrition: false
+    })
+  })
+
+  it('makes no plan for races that are over, take several days, or are no endurance race', async () => {
+    const past = await addEvent({ date: new Date('2026-12-19T00:00:00Z') })
+    const stages = await addEvent({ endDate: new Date('2027-01-12T00:00:00Z') })
+    const swim = await addEvent({ type: 'Swim', subType: 'Open Water' })
+    for (const event of [past, stages, swim]) {
+      expect(await buildRacePlan(user, event, now)).toBeNull()
+    }
+    // Race day itself still has its plan, by the calendar of the athlete
+    const today = await addEvent({ date: new Date('2026-12-19T00:00:00Z') })
+    const west = { ...user, timezone: 'Pacific/Honolulu' }
+    expect(await buildRacePlan(west, today, new Date('2026-12-20T05:00:00Z'))).not.toBeNull()
+  })
+})
