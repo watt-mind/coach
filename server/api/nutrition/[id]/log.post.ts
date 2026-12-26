@@ -350,8 +350,9 @@ export default defineEventHandler(async (event) => {
   const saveDays = async (tx?: Prisma.TransactionClient) => {
     const inTransaction: [Prisma.TransactionClient?] = tx ? [tx] : []
     const saved: Array<{ targetDateStr: string; grouped: any; targetNutrition: any }> = []
-    // Process each date group
-    for (const [targetDateStr, grouped] of Object.entries(itemsByDate)) {
+    // Process each date group. In a fixed order, or two entries can wait for each other's days.
+    for (const targetDateStr of Object.keys(itemsByDate).sort()) {
+      const grouped = itemsByDate[targetDateStr]!
       const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
       const items = grouped.items
       markDrinksWithMeals(items, untimedDrinks, mealType)

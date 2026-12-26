@@ -17,7 +17,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    wellness: { findFirst: vi.fn() },
+    wellness: { findFirst: vi.fn(), findMany: vi.fn() },
     bodyMeasurementEntry: { findMany: vi.fn() },
     dailyMetric: { findFirst: vi.fn() },
     report: { count: vi.fn() },
@@ -271,6 +271,8 @@ describe('GET /api/profile/dashboard', () => {
       if (!select?.id) return null
       return days.find((day) => !where.date.lt || day.date < where.date.lt) ?? null
     }) as any)
+    vi.mocked(prisma.wellness.findMany).mockImplementation((async ({ where }: any) =>
+      days.filter((day) => day.date < where.date.lt)) as any)
     vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.bodyMeasurementEntry.findMany)
       .mockResolvedValueOnce([
@@ -288,5 +290,37 @@ describe('GET /api/profile/dashboard', () => {
     const result: any = await (await getHandler())({} as any)
 
     expect(result.profile.recentBodyFat).toBe(20)
+  })
+
+  it('does not read the days before one by one when many body fat readings were deleted', async () => {
+    const days = Array.from({ length: 41 }, (_, i) => ({
+      id: `day-${i}`,
+      date: new Date(Date.UTC(2026, 6, 21 - i)),
+      bodyFat: 20 + i / 10
+    }))
+    vi.mocked(prisma.wellness.findFirst).mockImplementation((async ({ where, select }: any) =>
+      select?.id
+        ? (days.find((day) => !where.date.lt || day.date < where.date.lt) ?? null)
+        : null) as any)
+    vi.mocked(prisma.wellness.findMany).mockImplementation((async ({ where }: any) =>
+      days.filter((day) => day.date < where.date.lt)) as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockReset()
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockImplementation((async ({ where }: any) =>
+      where.OR
+        ? days.slice(0, 40).map((day) => ({
+            id: `m-${day.id}`,
+            sourceRefId: day.id,
+            metricKey: 'body_fat_pct',
+            value: day.bodyFat,
+            isDeleted: true,
+            recordedAt: day.date
+          }))
+        : []) as any)
+
+    const result: any = await (await getHandler())({} as any)
+
+    expect(result.profile.recentBodyFat).toBe(24)
+    expect(vi.mocked(prisma.bodyMeasurementEntry.findMany).mock.calls.length).toBeLessThan(10)
   })
 })

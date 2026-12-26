@@ -6,7 +6,7 @@ import {
 } from './segment-summary'
 import { computePowerCurveWindows } from '../power-curve'
 
-const streams = vi.hoisted(() => ({ current: {} as Record<string, number[]> }))
+const streams = vi.hoisted(() => ({ current: {} as Record<string, any> }))
 vi.mock('../db', () => ({
   prisma: { workout: { findUnique: async () => ({ type: 'Ride' }) } }
 }))
@@ -228,6 +228,22 @@ describe('calculateSegmentSummary by time (not by sample)', () => {
       expect(high.timeSeconds).toBeCloseTo(3)
     }
   )
+
+  it('counts no zone time while the power meter was off, like the whole workout', async () => {
+    streams.current = {
+      time: [0, 1, 2, 3, 4],
+      watts: [300, 300, 0, 0, 300],
+      extrasMeta: { powerReadings: { gaps: [[2, 3]] } }
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 4,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([0, 2])
+  })
 
   it('computes normalized power from seconds, not samples', async () => {
     const time = Array.from({ length: 24 }, (_, i) => i * 5)

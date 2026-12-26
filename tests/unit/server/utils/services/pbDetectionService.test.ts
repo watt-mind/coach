@@ -386,6 +386,18 @@ describe('recorded distances that do not follow the runner', () => {
     expect(best(distance, 'RUN_5K')).toBe(1250)
   })
 
+  it('reads on after a small jump within a larger one', () => {
+    const distance = time.map(
+      (t) => t * 4 + (t >= 100 && t < 110 ? 90_000 : 0) + (t === 105 ? 20 : 0)
+    )
+    expect(best(distance, 'RUN_5K')).toBe(1250)
+  })
+
+  it('goes back after small jumps, during which the runner ran on', () => {
+    const jumping = (off: number) => time.map((t) => t * 4 + (t % 60 === 30 ? off : 0))
+    expect(best(jumping(9), 'RUN_5K')).toBe(best(jumping(60), 'RUN_5K'))
+  })
+
   it('reads on after a single wrong value', () => {
     const distance = time.map((t) => (t === 100 ? 90_000 : t * 4))
     expect(best(distance, 'RUN_5K')).toBe(1250)

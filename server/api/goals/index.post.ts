@@ -313,13 +313,15 @@ export default defineEventHandler(async (event) => {
       aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
       phase: data.phase ?? null
     }
-    const updateCreatedGoal = (id: string) =>
+    const updateCreatedGoal = (id: string, createdAt?: Date) =>
       prisma.$transaction(async (tx) => {
         await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
         return tx.goal.update({
           where: { id, userId: user.id },
           data: {
             ...goalData,
+            // Still as created: a third try can bring another change of the form
+            updatedAt: createdAt,
             // Without events in the request, keep those linked to the goal since
             events: eventsToConnect.length > 0 ? { set: eventsToConnect } : undefined
           }
@@ -328,7 +330,7 @@ export default defineEventHandler(async (event) => {
 
     let goal: { id: string; title: string }
     if (data.id && createdGoal) {
-      goal = await updateCreatedGoal(data.id)
+      goal = await updateCreatedGoal(data.id, createdGoal.createdAt)
     } else {
       try {
         goal = await prisma.$transaction(async (tx) => {
@@ -345,8 +347,8 @@ export default defineEventHandler(async (event) => {
       } catch (error: any) {
         // The same request arrived twice at once.
         if (!data.id || error?.code !== 'P2002') throw error
-        await findCreatedGoal(data.id)
-        goal = await updateCreatedGoal(data.id)
+        const existing = await findCreatedGoal(data.id)
+        goal = await updateCreatedGoal(data.id, existing?.createdAt)
       }
     }
 

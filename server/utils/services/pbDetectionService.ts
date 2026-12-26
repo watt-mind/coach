@@ -111,9 +111,8 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
   const at: number[] = []
   const meters: number[] = []
   let reference = 0
-  // Meters that the last jump put the position off, and when it started
-  let jump = 0
-  let jumpedAt = 0
+  // Meters that jumps put the position off, and when they started: a smaller one within a larger one
+  const jumps: { off: number; since: number }[] = []
   for (let i = 0; i < distances.length; i++) {
     const time = Number(times[i] ?? NaN)
     const distance = Number(distances[i] ?? NaN)
@@ -134,16 +133,26 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
         meters.pop()
       }
     }
-    const isJump = gain / (time - at.at(-1)!) > MAX_RUN_SPEED
+    const elapsed = time - at.at(-1)!
+    const isJump = gain / elapsed > MAX_RUN_SPEED
     // After a wrong value the distance goes back to where it was. A smaller step back is noise.
-    const drop = reference - distance
-    const isRecovery = jump > 0 && drop >= jump / 2
+    let drop = reference - distance
+    let isRecovery = false
     if (isJump) {
-      jump = gain
-      jumpedAt = at.at(-1)!
-    } else if (isRecovery) {
-      const left = jump - drop
-      jump = left > MAX_RUN_SPEED * (time - jumpedAt) ? left : 0
+      // The athlete ran on during the jump
+      const off = gain - MAX_START_SPEED * elapsed
+      while (jumps.length > 0 && jumps.at(-1)!.off <= off) jumps.pop()
+      jumps.push({ off, since: at.at(-1)! })
+    }
+    while (jumps.length > 0 && drop >= jumps.at(-1)!.off / 2) {
+      const { off, since } = jumps.pop()!
+      isRecovery = true
+      const left = off - drop
+      if (left > MAX_RUN_SPEED * (time - since)) {
+        jumps.push({ off: left, since })
+        break
+      }
+      drop -= off
     }
     if (isRecovery || distance > reference) reference = distance
     at.push(time)

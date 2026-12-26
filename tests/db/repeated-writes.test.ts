@@ -19,8 +19,11 @@ vi.mock('../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../server/utils/quotas/http', () => ({ assertQuotaAllowed: async () => {} }))
 vi.mock('../../server/utils/gemini', () => ({
-  generateStructuredAnalysis: async () => ({
-    items: ['2026-05-01', '2026-05-02'].map((day) => ({
+  generateStructuredAnalysis: async (prompt: string) => ({
+    items: (prompt.includes('backwards')
+      ? ['2026-05-02', '2026-05-01']
+      : ['2026-05-01', '2026-05-02']
+    ).map((day) => ({
       name: 'Rice',
       calories: 100,
       protein: 2,
@@ -85,6 +88,36 @@ it('saves all days of an AI food entry or none', async () => {
   expect(await lunches()).toEqual([1, 1])
 })
 
+it('lets two entries over the same days in another order not lock each other out', async () => {
+  for (const number of [1, 2]) {
+    await prisma.nutrition.create({ data: { userId, date: day(number), lunch: [] } })
+  }
+  // Each entry has read its first day and written it before the other one goes on
+  const write = nutritionRepository.updateWithVersionCheck.bind(nutritionRepository)
+  let started = 0
+  let bothStarted = () => {}
+  const both = new Promise<void>((resolve) => (bothStarted = resolve))
+  const spy = vi
+    .spyOn(nutritionRepository, 'updateWithVersionCheck')
+    .mockImplementation(async (...args) => {
+      if (++started === 2) bothStarted()
+      if (started <= 2) await both
+      return write(...args)
+    })
+
+  const results = await Promise.allSettled(
+    ['rice', 'rice backwards'].map((query) =>
+      log({ params: { id: '2026-05-01' }, body: { query } })
+    )
+  )
+  spy.mockRestore()
+
+  expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+  expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
+    reason: { statusCode: 409 }
+  })
+})
+
 it('keeps the changes of a goal when its creation is sent again', async () => {
   const id = '3f1c7f0e-6a63-4b0e-9d0c-2f8a5b1f7c11'
   const body = { id, type: 'CONSISTENCY', title: 'Routine', currentValue: 1 }
@@ -95,6 +128,11 @@ it('keeps the changes of a goal when its creation is sent again', async () => {
   await send({ title: 'Changed in the form' })
   expect(await prisma.goal.findUnique({ where: { id } })).toMatchObject({
     title: 'Changed in the form'
+  })
+
+  await send({ title: 'Changed once more' })
+  expect(await prisma.goal.findUnique({ where: { id } })).toMatchObject({
+    title: 'Changed once more'
   })
 
   await prisma.goal.deleteMany({ where: { id } })
