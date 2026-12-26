@@ -291,16 +291,16 @@
   ] = await Promise.all([
     useFetch('/api/recommendations/categories'),
     useFetch('/api/recommendations', {
-      query: { isPinned: true, status: 'ACTIVE' },
+      query: { view: 'summary', isPinned: true, status: 'ACTIVE' },
       key: 'pinned-recs'
     }),
     useFetch('/api/recommendations', {
-      query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
+      query: { view: 'summary', status: 'ACTIVE', isPinned: false, category: selectedCategory },
       key: 'active-recs',
       watch: [selectedCategory]
     }),
     useFetch('/api/recommendations', {
-      query: { status: 'CLOSED', category: selectedCategory },
+      query: { view: 'summary', status: 'CLOSED', category: selectedCategory },
       lazy: true,
       key: 'history-recs',
       watch: [selectedCategory]
