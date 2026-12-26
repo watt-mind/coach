@@ -204,6 +204,57 @@ export function createStartTimePicker(options: {
   }
 }
 
+const ROUND_MINUTES = 5
+
+/**
+ * When a session can start on a day without other training, from `earliest` (in minutes) on: at its
+ * own time where that fits, else in a slot for its sport that is long enough or at a time of day
+ * the athlete is free. Null keeps a session without a time as it is, undefined means that the day
+ * has no room for it.
+ */
+export function findStartTime(
+  /** Empty when the athlete never said when they can train. */
+  availability: (DayAvailability & {
+    morning?: boolean
+    afternoon?: boolean
+    evening?: boolean
+  })[],
+  date: Date,
+  session: { type: string | null; durationSec: number | null; startTime: string | null },
+  earliest = 0
+): string | null | undefined {
+  const day = availability.find(({ dayOfWeek }) => dayOfWeek === date.getUTCDay())
+  const minutes = Math.max(1, Math.ceil((session.durationSec ?? 0) / 60))
+  const from = Math.ceil(earliest / ROUND_MINUTES) * ROUND_MINUTES
+  const slots = slotIntervals(day?.slots)
+
+  const starts = slots.length
+    ? slots
+        .filter((slot) => allowsType(slot, session.type))
+        .map(({ start, end }) => ({ start, usual: start, last: end - minutes }))
+    : (['morning', 'afternoon', 'evening'] as const)
+        .filter((time) => availability.length === 0 || day?.[time])
+        .map((time) => TIMES_OF_DAY[time]!)
+        // A session may run past the time of day it starts in.
+        .map(({ start, usual, end }) => ({
+          start,
+          usual,
+          last: Math.min(end - 1, DAY_MINUTES - minutes)
+        }))
+  const possible = starts
+    .map((time) => ({ ...time, start: Math.max(time.start, from) }))
+    .filter(({ start, last }) => start <= last)
+  if (possible.length === 0) return undefined
+
+  const own = toMinutes(session.startTime)
+  if (own === null && slots.length === 0) return null
+  if (own !== null && possible.some(({ start, last }) => own >= start && own <= last)) {
+    return session.startTime
+  }
+  const usual = possible.find(({ start, usual, last }) => usual >= start && usual <= last)?.usual
+  return toTime(usual ?? possible[0]!.start)
+}
+
 /** The start time of a single new workout, around those already on its day. */
 export async function pickStartTimeForDay(options: {
   userId: string

@@ -9,3 +9,8 @@ export function journeyEventKind(event: { category: string; eventType?: string |
   }
   return event.category
 }
+
+/** Whether the athlete logged an illness, as chat and the recovery log store it. */
+export function isIllnessEvent(event: { category: string; eventType?: string | null }): boolean {
+  return journeyEventKind(event) === 'ILLNESS'
+}

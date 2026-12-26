@@ -1157,14 +1157,16 @@ async function trainingWeekAfterMove(
 
 /**
  * Moves a workout to another day, or swaps it with the chosen workout of that day. With
- * `sourceDateInput`, the day the athlete saw it on, a workout that has moved since is refused.
+ * `sourceDateInput`, the day the athlete saw it on, a workout that has moved since is refused. A
+ * `startTime` replaces the workout's own.
  */
 export async function movePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
   targetDateInput: string,
   targetWorkoutId?: string,
-  sourceDateInput?: string
+  sourceDateInput?: string,
+  startTime?: string | null
 ) {
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
   // Only the workout the athlete chose swaps places; without one, this is a plain move.
@@ -1212,17 +1214,18 @@ export async function movePlannedWorkoutForUser(
     const sourceDate = sourceWorkout.date
     const dateChanged = sourceDate.getTime() !== targetDate.getTime()
     if (dateChanged) workouts.forEach(assertMovable)
-    const move = async (workout: typeof sourceWorkout, date: Date) =>
+    const move = async (workout: typeof sourceWorkout, date: Date, time?: string | null) =>
       tx.plannedWorkout.update({
         where: { id: workout.id },
         data: {
           date,
+          ...(time !== undefined && { startTime: time }),
           ...(dateChanged && reopenIfSkipped(workout)),
           ...(dateChanged && (await trainingWeekAfterMove(tx, workout, date)))
         }
       })
     if (swappedWorkout) await move(swappedWorkout, sourceDate)
-    await move(sourceWorkout, targetDate)
+    await move(sourceWorkout, targetDate, startTime)
 
     return {
       sourceDate,

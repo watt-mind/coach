@@ -102,7 +102,8 @@ export const summaryTools = (
                   startTime: true,
                   durationSec: true,
                   tss: true,
-                  completed: true
+                  completed: true,
+                  completionStatus: true
                 }
               })
             : Promise.resolve([]),
@@ -170,7 +171,8 @@ export const summaryTools = (
                 start_time: workout.startTime,
                 duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : null,
                 tss: workout.tss,
-                completed: workout.completed
+                completed: workout.completed,
+                completion_status: workout.completionStatus
               }))
             }
           : {}),
