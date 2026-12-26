@@ -101,6 +101,33 @@ NUXT_PUBLIC_SITE_URL="http://localhost:3099"
 
 And ensure your OAuth providers also have localhost callback URLs configured for development.
 
+## Releases to a Compose host
+
+`develop` deploys over SSH to a Docker Compose host on a private network (job `release-vm` in `.github/workflows/deploy.yml`). `master` still uses Dokploy and the blue-green releases below, until the repository variable `AZURE_VM_PROD_DEPLOY_ENABLED` is `true`.
+
+The job connects and runs `scripts/deploy/vm/deploy.sh` on the host. That pulls the image of the commit, restarts the app and the worker, and waits until the database and Redis answer and both report the new commit. If they don't, it starts the previous image again.
+
+Unlike a blue-green release, this **replaces the running containers**, so the site is unavailable while the new app starts and runs its migrations.
+
+The workflow actions `release`, `rollback` and `status` work here; `prepare` and `finish` are only for Dokploy. A rollback does not undo migrations.
+
+### Setting it up
+
+1. On the host, install the script outside of any checkout: `install -m 755 deploy.sh /opt/apps/bin/deploy-coach-watts`. Install it again after you change it. The stack is in `/opt/apps/coach-watts-dev` or `/opt/apps/coach-watts-prod`, with the services `app` and `worker`, the image tag `${IMAGE_TAG}`, and the app port published on the host.
+2. Create one SSH key for each environment. In `authorized_keys`, limit it to the script and to the private network:
+
+   ```
+   command="/opt/apps/bin/deploy-coach-watts dev",restrict,from="100.64.0.0/10" ssh-ed25519 AAAA...
+   ```
+
+3. In the Tailscale admin console, create the tag `tag:ci`, allow it to reach port 2222 of the host and nothing else, and create an OAuth client that may add devices with that tag (scope `auth_keys`).
+4. Add these secrets to the GitHub environment (`staging` or `production`): `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `VM_DEPLOY_SSH_KEY`, `VM_DEPLOY_HOST` (the address on the private network) and `VM_DEPLOY_KNOWN_HOSTS` (the line for `[address]:2222`).
+5. Optionally set the environment variable `VM_SITE_URL` to run the [smoke test](#smoke-test) after each release. The runner must be able to open that address.
+
+### Moving production
+
+Set up the stack and the `production` secrets, check them with the script's `status`, then set `AZURE_VM_PROD_DEPLOY_ENABLED` to `true`. The next push to `master` deploys to the host. Delete the variable to go back to Dokploy.
+
 ## Blue-green releases
 
 The stack has two copies of the web app, `blue` and `green`. One serves visitors. A release starts the new version as the other copy, checks it, and then moves visitors and the worker to it. It is on for a GitHub environment (`staging` for `develop`, `production` for `master`) once that environment has the variable `RELEASE_CONFIG` and the stack is converted. Without the variable, a push deploys through the Dokploy webhook as before, with a gap while the container is replaced.
@@ -154,7 +181,7 @@ Without a new version, the job takes the next patch number, and without that fil
 
 ### Rolling back
 
-Run the workflow **Build and Deploy to Dokploy** on the branch with the action `rollback`. It starts the previous version again, checks it and switches, without a new build. This takes a minute or two, plus the time to download the image if the server no longer has it. The action `status` shows what runs.
+Run the workflow **Build and Deploy** on the branch with the action `rollback`. It starts the previous version again, checks it and switches, without a new build. This takes a minute or two, plus the time to download the image if the server no longer has it. The action `status` shows what runs.
 
 A rollback waits for a release that is already running, and newer pushes cannot cancel it. It does not wait for a push that is still in CI or building, and it does not stop later ones: **the next release puts the newest code back**. Cancel a run that is still building, and revert the faulty change before you merge anything else.
 
@@ -162,7 +189,7 @@ A rollback does not undo migrations.
 
 ### Rebuilding without the cache
 
-Image builds reuse layers from the shared `:buildcache` image. If a build fails in a step that the commit did not touch, and running it again fails the same way, a cached layer may be bad. Run the workflow **Build and Deploy to Dokploy** on the branch with the action `release` and **no_cache** ticked. It rebuilds every layer, replaces the cache, and then releases the newest commit of that branch as usual. Leave it off otherwise, because the build takes longer. Other actions build nothing and ignore it. Re-running a build of the same commit after changing the Sentry token also needs **no_cache**, because the secret isn't part of the cache key.
+Image builds reuse layers from the shared `:buildcache` image. If a build fails in a step that the commit did not touch, and running it again fails the same way, a cached layer may be bad. Run the workflow **Build and Deploy** on the branch with the action `release` and **no_cache** ticked. It rebuilds every layer, replaces the cache, and then releases the newest commit of that branch as usual. Leave it off otherwise, because the build takes longer. Other actions build nothing and ignore it. Re-running a build of the same commit after changing the Sentry token also needs **no_cache**, because the secret isn't part of the cache key.
 
 ### The user in the container
 
