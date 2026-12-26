@@ -19,6 +19,7 @@ import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { formatPromptWeight, formatPromptHeight, formatPromptDistance } from '../ai-prompt-format'
 import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
+import { bodyMetricResolver } from './bodyMetricResolver'
 import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
 import { filterGoalsForContext } from '../goal-context'
@@ -327,6 +328,7 @@ export async function runGenerateDailyCheckin(
           ftp: true,
           weight: true,
           weightUnits: true,
+          weightSourceMode: true,
           height: true,
           heightUnits: true,
           timezone: true,
@@ -484,7 +486,12 @@ ${formatAthleteIdentity(aiSettings)}
 
     if (user?.dob) prompt += `- Age: ${calculateAge(user.dob)}\n`
     if (user?.sex) prompt += `- Sex: ${user.sex}\n`
-    if (user?.weight) prompt += `- Weight: ${formatPromptWeight(user.weight, user.weightUnits)}\n`
+    const { value: weight } = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+      weight: user?.weight,
+      weightSourceMode: user?.weightSourceMode,
+      weightUnits: user?.weightUnits
+    })
+    if (weight) prompt += `- Weight: ${formatPromptWeight(weight, user?.weightUnits)}\n`
     if (user?.height) prompt += `- Height: ${formatPromptHeight(user.height, user.heightUnits)}\n`
     if (user?.ftp) prompt += `- FTP: ${user.ftp} W\n`
 
@@ -608,6 +615,9 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
         counted: source !== 'auto'
       }
     )
+
+    // A check-in without questions can't be answered. Failed, it can be asked for again.
+    if (!analysis.questions?.length) throw new Error('The check-in came back without questions')
 
     const saved = await dailyCheckinRepository.updateIfStatus(
       checkinId,
