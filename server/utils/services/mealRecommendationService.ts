@@ -188,10 +188,17 @@ function getFixedPortion(ingredients: any[]) {
 }
 
 /** Drops options that break the limits the model was given. */
-function missesTarget(option: any, targetCarbs: number, dayRemaining = Infinity): boolean {
+function missesTarget(
+  option: any,
+  targetCarbs: number,
+  dayRemaining = Infinity,
+  maxCarbs = Infinity
+): boolean {
   const carbs = Number(option?.totals?.carbs || 0)
   if (!Number.isFinite(carbs) || carbs < 0) return true
-  if (targetCarbs > 0 && (carbs === 0 || carbs > dayRemaining)) return true
+  // The tolerance around the target never stretches these two limits
+  if (carbs > dayRemaining || carbs > maxCarbs) return true
+  if (targetCarbs > 0 && carbs === 0) return true
   const tolerance = Math.max(targetCarbs * CARB_TOLERANCE, MIN_CARB_TOLERANCE_G)
   return Math.abs(carbs - targetCarbs) > tolerance
 }
@@ -625,8 +632,9 @@ export const mealRecommendationService = {
       Math.floor(carbCap * portions)
     )
 
-    const targetProtein = normalizeTarget(targetOverrides?.protein)
-    const targetKcal = normalizeTarget(targetOverrides?.kcal)
+    const targetProtein =
+      normalizeTarget(targetOverrides?.protein) ?? normalizeTarget(window?.targetProtein)
+    const targetKcal = normalizeTarget(targetOverrides?.kcal) ?? normalizeTarget(window?.targetKcal)
     const targetFat = normalizeTarget(targetOverrides?.fat) ?? normalizeTarget(window?.targetFat)
     const resolvedWindowType = window?.type || windowType || 'General'
 
@@ -695,7 +703,10 @@ Return the options in a structured JSON format.`
       options
         .map((option) => normalizeOptionShape(option))
         .filter((option) => !violatesConstraints(option, constraints))
-        .filter((option) => !missesTarget(option, targetCarbs, dayRemaining))
+        .filter(
+          (option) =>
+            !missesTarget(option, targetCarbs, dayRemaining, Math.floor(carbCap) * portions)
+        )
         .map((option) => ({
           ...withSafeSubstitutions(option, constraints),
           ...portionFields(portions, Number(option.totals.carbs))

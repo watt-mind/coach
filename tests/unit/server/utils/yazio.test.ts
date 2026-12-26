@@ -432,6 +432,29 @@ describe('mergeYazioNutritionWithExisting water total', () => {
   })
 })
 
+describe('Yazio recipe portions', () => {
+  it('splits the meal by fractional portions and counts them in servings', () => {
+    const portion = (id: string, portionCount: number) => ({
+      id,
+      date: '2026-03-12T12:00:00.000Z',
+      daytime: 'lunch' as const,
+      type: 'recipe_portion',
+      portion_count: portionCount
+    })
+    const result = normalizeYazioData(
+      { meals: { lunch: { nutrients: { 'energy.energy': 600 } } } },
+      { products: [], simple_products: [], recipe_portions: [portion('a', 0.5), portion('b', 1)] },
+      'user-1',
+      '2026-03-12'
+    )
+
+    expect(result.lunch).toEqual([
+      expect.objectContaining({ calories: 200, amount: 0.5, unit: 'serving', portion_count: 0.5 }),
+      expect.objectContaining({ calories: 400, amount: 1, unit: 'serving', portion_count: 1 })
+    ])
+  })
+})
+
 describe('corrections made in Yazio and here (CW-1391)', () => {
   const item = (hour: string, extra: Record<string, unknown> = {}) => ({
     id: 'y1',

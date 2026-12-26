@@ -1311,8 +1311,8 @@
     const priorityOrder = { high: 0, medium: 1, low: 2 }
     recommendations.sort((a, b) => {
       return (
-        (priorityOrder[a.priority as keyof typeof priorityOrder] || 99) -
-        (priorityOrder[b.priority as keyof typeof priorityOrder] || 99)
+        (priorityOrder[a.priority as keyof typeof priorityOrder] ?? 99) -
+        (priorityOrder[b.priority as keyof typeof priorityOrder] ?? 99)
       )
     })
 

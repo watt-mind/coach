@@ -656,4 +656,55 @@ describe('mealRecommendationService', () => {
       })
     })
   })
+
+  describe('limits and targets of a suggestion', () => {
+    const ask = (window: object, remaining: number, carbs: number, target: number) => {
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        options: [
+          {
+            title: 'Rice bowl',
+            items: [{ item: 'Rice', quantity: 100, unit: 'g', isScalable: true }],
+            totals: { carbs, protein: 30, fat: 10, kcal: 600 }
+          }
+        ]
+      } as any)
+      return mealRecommendationService.generateLlmRecommendation(
+        userId,
+        date,
+        {
+          targetContext: { windowProgress: [window], dailyCarbStatus: { remaining } },
+          constraints: {
+            dietaryProfile: [],
+            foodAllergies: [],
+            foodIntolerances: [],
+            lifestyleExclusions: []
+          },
+          athlete: { weightKg: 45 }
+        },
+        'MEAL',
+        'POST_WORKOUT',
+        { carbs: target }
+      ) as Promise<any>
+    }
+    const window = { type: 'POST_WORKOUT', targetProtein: 30, targetFat: 20, targetKcal: 600 }
+
+    it('keeps the most for one sitting inside the tolerance', async () => {
+      expect((await ask(window, 200, 108, 90)).status).toBe('error')
+      expect((await ask(window, 200, 90, 90)).status).toBe('ready')
+    })
+
+    it('suggests no carbohydrate when the day has none left', async () => {
+      expect((await ask(window, 0, 5, 0)).status).toBe('error')
+      expect((await ask(window, 0, 0, 0)).status).toBe('ready')
+    })
+
+    it('asks for the protein, fat and energy of the window', async () => {
+      await ask(window, 200, 60, 60)
+
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+      expect(prompt).toContain('Target Protein for this window: 30g')
+      expect(prompt).toContain('Target Fat for this window: 20g')
+      expect(prompt).toContain('Target Calories for this window: 600 kcal')
+    })
+  })
 })
