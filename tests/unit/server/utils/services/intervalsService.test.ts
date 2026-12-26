@@ -679,11 +679,11 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
     vi.mocked(prisma.workout.findMany).mockResolvedValue([])
     vi.mocked(recalculateStressAfterDate).mockClear()
     const remove = (isDuplicate: boolean) => {
-      vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({
-        id: 'w1',
-        date,
-        isDuplicate
-      } as any)
+      const stored = { id: 'w1', date, isDuplicate } as any
+      // Read again once the transaction has the lock
+      vi.mocked(prisma.workout.findFirst)
+        .mockResolvedValueOnce(stored)
+        .mockResolvedValueOnce(stored)
       vi.mocked(prisma.workout.delete).mockResolvedValueOnce({ id: 'w1' } as any)
       return IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
     }

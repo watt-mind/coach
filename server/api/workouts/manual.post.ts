@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Workout } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
@@ -7,7 +8,9 @@ import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
 import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-workout-linking'
+import { hasEditedTss } from '../../utils/workout-edits'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
+import { editWorkout } from '../../utils/services/workoutEditService'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -41,6 +44,11 @@ defineRouteMeta({
                 type: 'string',
                 description:
                   'Chosen by the client for one entry. Sending the entry again with the same id returns the saved workout.'
+              },
+              isCorrection: {
+                type: 'boolean',
+                description:
+                  'The entry was sent before with other values. A workout saved with the same id gets the new ones.'
               }
             }
           }
@@ -94,7 +102,8 @@ export default defineEventHandler(async (event) => {
         })
       : null
   const existing = await replay()
-  if (existing) return { success: true, workout: existing }
+  const isCorrection = body.isCorrection === true
+  if (existing && !isCorrection) return { success: true, workout: existing }
   // Validate required fields
   if (!body.title || !body.date || !body.durationSec) {
     throw createError({
@@ -155,6 +164,32 @@ export default defineEventHandler(async (event) => {
     checkPlan(plannedWorkout)
   }
 
+  const correct = (saved: Workout) => {
+    const storedRpe = rpe && Math.trunc(rpe)
+    const notes = body.notes || null
+    return editWorkout(
+      userId,
+      saved,
+      {
+        title: body.title,
+        type: body.type || 'Activity',
+        date,
+        description: body.description,
+        durationSec,
+        distanceMeters,
+        // Without an entered load, one that we estimated stays.
+        ...((tss !== null || hasEditedTss(saved)) && { tss })
+      },
+      {
+        ...(storedRpe !== saved.rpe && {
+          rpe: storedRpe,
+          sessionRpe: getSessionRpe(storedRpe, durationSec)
+        }),
+        ...(notes !== saved.notes && { notes, notesUpdatedAt: new Date() })
+      }
+    )
+  }
+
   try {
     // Create a manual workout entry
     const data = {
@@ -174,7 +209,14 @@ export default defineEventHandler(async (event) => {
       sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
     }
-    const workout = await workoutRepository.create(data, { completePlanned: true, checkPlan })
+    const create = () => workoutRepository.create(data, { completePlanned: true, checkPlan })
+    const workout = existing
+      ? await correct(existing)
+      : await create().catch(async (error: any) => {
+          const winner = error?.code === 'P2002' && isCorrection ? await replay() : null
+          if (!winner) throw error
+          return correct(winner)
+        })
 
     // Calculate CTL/ATL for the new workout
     try {

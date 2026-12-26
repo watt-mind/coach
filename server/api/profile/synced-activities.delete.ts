@@ -3,6 +3,7 @@ import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
+import { lockUser } from '../../utils/user-lock'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { Prisma } from '@prisma/client'
@@ -99,6 +100,7 @@ export default defineEventHandler(async (event) => {
   // This will cascade delete: exercises, sets, streams, report-workout links, plan-adherence, etc.
   const { workoutsDelete, firstDate } = await prisma.$transaction(
     async (tx) => {
+      await lockUser(tx, userId)
       const imported = { userId, ...IMPORTED }
       const linked = await tx.workout.findMany({
         where: { ...imported, plannedWorkoutId: { not: null } },

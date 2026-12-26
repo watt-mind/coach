@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
+import { lockUser } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 
@@ -50,34 +51,35 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workout = await prisma.workout.findFirst({
-    where: {
-      id: workoutId,
-      userId
-    },
-    select: {
-      id: true,
-      isDuplicate: true,
-      duplicateOf: true,
-      separatedFromIds: true,
-      plannedWorkoutId: true,
-      date: true
-    }
-  })
-
-  if (!workout) {
-    throw createError({
-      statusCode: 404,
-      message: 'Workout not found'
-    })
-  }
-
-  if (!workout.isDuplicate && !workout.duplicateOf) {
-    return { success: true }
-  }
-
   try {
-    await prisma.$transaction(async (tx) => {
+    const workout = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workout = await tx.workout.findFirst({
+        where: {
+          id: workoutId,
+          userId
+        },
+        select: {
+          id: true,
+          isDuplicate: true,
+          duplicateOf: true,
+          separatedFromIds: true,
+          plannedWorkoutId: true,
+          date: true
+        }
+      })
+
+      if (!workout) {
+        throw createError({
+          statusCode: 404,
+          message: 'Workout not found'
+        })
+      }
+
+      if (!workout.isDuplicate && !workout.duplicateOf) {
+        return null
+      }
+
       // Remember the copies it was merged with, so that deduplication keeps them apart
       const copies = workout.duplicateOf
         ? await tx.workout.findMany({
@@ -100,7 +102,9 @@ export default defineEventHandler(async (event) => {
         }
       })
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
+      return workout
     })
+    if (!workout) return { success: true }
 
     await refreshCompletedDays(userId, [workout.date], 'WorkoutUnlinkDuplicate')
 
@@ -131,7 +135,8 @@ export default defineEventHandler(async (event) => {
     })
 
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error unlinking duplicate workout:', error)
     throw createError({
       statusCode: 500,

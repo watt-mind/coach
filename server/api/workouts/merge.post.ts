@@ -3,6 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { publishActivityEvent } from '../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
+import { lockUser } from '../../utils/user-lock'
 import { transferredPlanEdits } from '../../utils/workout-edits'
 import { discardResultsOfOldLoad } from '../../utils/workout-analysis-result'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
@@ -72,27 +73,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Verify ownership of both workouts
-  const workouts = await prisma.workout.findMany({
-    where: {
-      id: { in: [primaryWorkoutId, secondaryWorkoutId] },
-      userId: (session.user as any).id
-    }
-  })
-
-  if (workouts.length !== 2) {
-    throw createError({
-      statusCode: 404,
-      message: 'One or both workouts not found or access denied'
-    })
-  }
-
-  const primaryWorkout = workouts.find((w) => w.id === primaryWorkoutId)
-  const secondaryWorkout = workouts.find((w) => w.id === secondaryWorkoutId)
-
-  if (!primaryWorkout || !secondaryWorkout) {
-    throw createError({ statusCode: 500, message: 'Error retrieving workouts' })
-  }
+  const userId: string = (session.user as any).id
 
   // Logic:
   // 1. Mark secondary as duplicate of primary
@@ -100,12 +81,22 @@ export default defineEventHandler(async (event) => {
   // 3. Ensure primary is not marked as duplicate
 
   try {
-    const { mergedDates, correctedLoad } = await prisma.$transaction(async (tx) => {
+    const merged = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workouts = await tx.workout.findMany({
+        where: { id: { in: [primaryWorkoutId, secondaryWorkoutId] }, userId }
+      })
+      const primaryWorkout = workouts.find((w) => w.id === primaryWorkoutId)
+      const secondaryWorkout = workouts.find((w) => w.id === secondaryWorkoutId)
+      if (workouts.length !== 2 || !primaryWorkout || !secondaryWorkout) {
+        throw createError({
+          statusCode: 404,
+          message: 'One or both workouts not found or access denied'
+        })
+      }
+
       // Read before the links change below, so that no side of an earlier merge is lost
-      const copies = await findDuplicateGroup(tx, primaryWorkout.userId, [
-        primaryWorkoutId,
-        secondaryWorkoutId
-      ])
+      const copies = await findDuplicateGroup(tx, userId, [primaryWorkoutId, secondaryWorkoutId])
 
       // If primary needs a planned workout link, take the one of a visible workout first: the plan
       // of a hidden copy may be open again
@@ -170,28 +161,31 @@ export default defineEventHandler(async (event) => {
 
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
       // is now hidden.
-      await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
-      return { mergedDates: copies.map((w) => w.date), correctedLoad }
+      await hideBehind(tx, userId, primaryWorkoutId, [...copyIds])
+      return {
+        primaryWorkout,
+        secondaryWorkout,
+        mergedDates: copies.map((w) => w.date),
+        correctedLoad
+      }
     })
+    const { primaryWorkout, secondaryWorkout, mergedDates, correctedLoad } = merged
 
     await discardResultsOfOldLoad(primaryWorkout, correctedLoad)
-    await refreshCompletedDays(primaryWorkout.userId, mergedDates, 'WorkoutMerge')
+    await refreshCompletedDays(userId, mergedDates, 'WorkoutMerge')
 
     await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
-    await queueUnsupportedRecords(primaryWorkout.userId, primaryWorkoutId)
-    await thresholdDetectionService.replaceHiddenRecommendations(
-      primaryWorkout.userId,
-      primaryWorkoutId
-    )
+    await queueUnsupportedRecords(userId, primaryWorkoutId)
+    await thresholdDetectionService.replaceHiddenRecommendations(userId, primaryWorkoutId)
 
     // Recalculate stress scores for the user after the earliest workout date in the merge
     const earliestDate =
       primaryWorkout.date < secondaryWorkout.date ? primaryWorkout.date : secondaryWorkout.date
-    await recalculateStressAfterDate((session.user as any).id, earliestDate)
+    await recalculateStressAfterDate(userId, earliestDate)
 
-    await publishActivityEvent(primaryWorkout.userId, {
+    await publishActivityEvent(userId, {
       scope: 'calendar',
       entityType: 'workout',
       entityId: primaryWorkoutId,
@@ -199,7 +193,8 @@ export default defineEventHandler(async (event) => {
     })
 
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error merging workouts:', error)
     throw createError({
       statusCode: 500,

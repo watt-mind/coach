@@ -31,6 +31,9 @@ export function useManualWorkout(type: () => string | null | undefined) {
   const { t } = useTranslate('workout')
   const { units } = useDistanceUnits()
   const draft = ref(emptyDraft())
+  let entryId = crypto.randomUUID()
+  let sent = ''
+  let isCorrection = false
 
   const values = computed(() => {
     const minutes = toNumber(draft.value.durationMinutes)
@@ -79,9 +82,23 @@ export function useManualWorkout(type: () => string | null | undefined) {
       !Object.keys(errors.value).length
   )
 
-  function reset() {
-    draft.value = emptyDraft()
+  /**
+   * The body with an id that stays the same until the form is reset, so that a lost answer does not
+   * save the entry twice. Values that changed since it was sent then replace the saved ones.
+   */
+  function withEntryId<T extends object>(body: T) {
+    const content = JSON.stringify(body)
+    if (sent && sent !== content) isCorrection = true
+    sent = content
+    return { ...body, entryId, ...(isCorrection && { isCorrection }) }
   }
 
-  return { draft, values, errors, isValid, reset }
+  function reset() {
+    draft.value = emptyDraft()
+    entryId = crypto.randomUUID()
+    sent = ''
+    isCorrection = false
+  }
+
+  return { draft, values, errors, isValid, withEntryId, reset }
 }

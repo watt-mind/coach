@@ -80,6 +80,20 @@ describe('logging an activity by hand', () => {
     expect(next).not.toBe(first)
   })
 
+  it('says so when the entry changed since it was sent', async () => {
+    failures = 3
+    const { type, submit } = await open('2026-01-14')
+    await type('input[aria-required]', 'Yoga')
+    for (const minutes of ['30', '45', '45']) {
+      await type('input[placeholder="60"]', minutes)
+      await submit()
+      await flushPromises()
+    }
+
+    expect(new Set(sent.map(({ entryId }) => entryId)).size).toBe(1)
+    expect(sent.map(({ isCorrection }) => isCorrection)).toEqual([undefined, true, true])
+  })
+
   it('starts with the sport of the latest workout, if it is on offer', async () => {
     for (const [latest, expected] of [
       ['Run', 'Run'],
