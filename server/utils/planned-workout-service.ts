@@ -88,8 +88,12 @@ async function saveIntervalsSyncResult(
   return await plannedWorkoutRepository
     .update(workoutId, userId, {
       ...data,
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
+      ...(!syncResult.isOutdated && {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? (syncResult.publishedAt ?? new Date()) : undefined
+      }),
+      // An earlier publication may have marked the workout as clean after this edit was saved.
+      ...(!syncResult.synced && { modifiedLocally: true }),
       syncError: syncResult.error || null,
       ...(syncResult.synced &&
         syncResult.result?.id && {
@@ -339,15 +343,13 @@ export async function markMovedPlannedWorkouts(
     select: { id: true, externalId: true }
   })
   const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
-  if (publishedIds.length === 0 || !(await isPlannedWorkoutSyncEnabled(userId, tx))) {
-    return []
-  }
+  if (publishedIds.length === 0) return []
 
   await tx.plannedWorkout.updateMany({
     where: { id: { in: publishedIds } },
     data: { syncStatus: 'PENDING', modifiedLocally: true }
   })
-  return publishedIds
+  return (await isPlannedWorkoutSyncEnabled(userId, tx)) ? publishedIds : []
 }
 
 /**
@@ -551,7 +553,9 @@ export async function updatePlannedWorkoutForUser(
   const syncSettings = await getPlannedWorkoutSyncSettings(userId)
   const importPlannedWorkouts =
     syncSettings.importPlannedWorkouts &&
-    (options.publishLocal !== false || (!isLocal && Boolean(syncSettings.integration)))
+    (isLocal
+      ? options.publishLocal !== false && Boolean(syncSettings.integration)
+      : options.publishLocal !== false || Boolean(syncSettings.integration))
   const structureSettings =
     body.structuredWorkout !== undefined
       ? await sportSettingsRepository.getForActivityType(
@@ -632,7 +636,8 @@ export async function updatePlannedWorkoutForUser(
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
     ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
-    ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
+    // Also without synchronization: Intervals.icu does not have this version of its event.
+    ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
   try {

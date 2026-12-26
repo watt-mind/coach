@@ -1,9 +1,10 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { enforceInviteRedemptionRateLimit } from '../../../utils/invite-redemption-rate-limit'
 import { teamRepository } from '../../../utils/repositories/teamRepository'
 
 const acceptInviteSchema = z.object({
-  code: z.string().min(8).max(10)
+  code: z.string().trim().min(6).max(16)
 })
 
 defineRouteMeta({
@@ -41,6 +42,7 @@ export default defineEventHandler(async (event) => {
       message: 'Invitations cannot be accepted while acting as an athlete'
     })
   }
+  enforceInviteRedemptionRateLimit(event, user.id)
   const body = await readBody(event)
   const result = acceptInviteSchema.safeParse(body)
 
@@ -49,7 +51,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await teamRepository.acceptInvite(user.id, result.data.code)
+    return await teamRepository.acceptInvite(user.id, result.data.code.toUpperCase())
   } catch (error: any) {
     throw createError({ statusCode: 400, message: error.message })
   }

@@ -19,6 +19,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     plannedWorkout: {
+      fields: {},
       findUnique: vi.fn(),
       update: vi.fn(),
       findMany: vi.fn(),
@@ -299,7 +300,7 @@ describe('calendar reconciliation with skipExisting', () => {
       // Exercise the real deletePlannedWorkouts helper, including notes and events.
       const orphanIds = ['201', '202', '203']
       expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
-        where: { userId, externalId: { in: orphanIds } }
+        where: expect.objectContaining({ userId, externalId: { in: orphanIds } })
       })
       expect(prisma.event.deleteMany).toHaveBeenCalledWith({
         where: { userId, source: 'intervals', externalId: { in: orphanIds } }

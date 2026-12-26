@@ -9,8 +9,10 @@ import {
   checkStravaAuthorization,
   fetchStravaActivities,
   fetchStravaActivityDetails,
-  normalizeStravaActivity
+  normalizeStravaActivity,
+  normalizeStravaSportType
 } from '../strava'
+import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -19,6 +21,40 @@ import {
   linkWorkoutToMatchingPlannedWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
+
+const STRAVA_SUMMARY_FIELDS = [
+  'name',
+  'sport_type',
+  'type',
+  'start_date',
+  'moving_time',
+  'elapsed_time',
+  'distance',
+  'total_elevation_gain',
+  'commute',
+  'private',
+  'gear_id'
+] as const
+
+/**
+ * Compares with what Strava sent last time, not with our columns: those also hold the athlete's
+ * corrections and values taken over from copies.
+ */
+function hasStravaSummaryChanged(existing: { rawJson?: unknown }, activity: any): boolean {
+  const previous = existing.rawJson as Record<string, unknown> | null | undefined
+  if (!previous || typeof previous !== 'object') return false
+
+  const comparable = (value: unknown) => {
+    if (typeof value === 'number') return Math.round(value)
+    return value || null
+  }
+  return STRAVA_SUMMARY_FIELDS.some(
+    (field) =>
+      field in previous &&
+      field in activity &&
+      (comparable(previous[field]) || null) !== (comparable(activity[field]) || null)
+  )
+}
 
 function buildStravaStreamRepairTrigger(userId: string, workoutId: string, activityId: number) {
   return dispatchTask(
@@ -144,12 +180,7 @@ export async function runIngestStrava(payload: {
         String(activity.id)
       )
 
-      const stravaUpdatedAt = new Date(activity.updated_at || activity.start_date)
-      if (
-        existingStrava &&
-        existingStrava.updatedAt &&
-        existingStrava.updatedAt >= stravaUpdatedAt
-      ) {
+      if (existingStrava && !hasStravaSummaryChanged(existingStrava, activity)) {
         workoutsSkipped++
         continue
       }

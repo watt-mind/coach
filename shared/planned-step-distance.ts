@@ -12,6 +12,40 @@ export function secondsFromDistance(distanceMeters: number, speedMps?: number | 
   return Math.round(speedMps && speedMps > 0 ? distanceMeters / speedMps : distanceMeters * 0.36)
 }
 
+const QUARTER_MILE_METERS = 402.336
+
+/** Whether someone would plan this distance: a multiple of 50 m or of a quarter mile. */
+function isPlannedDistance(meters: number): boolean {
+  const quarterMiles = Math.round(meters / QUARTER_MILE_METERS)
+  return (
+    meters % 50 === 0 ||
+    (quarterMiles > 0 && Math.abs(meters - quarterMiles * QUARTER_MILE_METERS) <= 2)
+  )
+}
+
+/**
+ * How long a step lasts on a device. A distance wins over a duration, unless it is clearly an
+ * estimate: runs were generated with one on their timed steps too, such as 1873 m for 10 minutes.
+ * In a pool any length can be planned.
+ */
+export function prescribedStepLength(
+  step: any,
+  workoutType?: string | null
+): {
+  type: 'distance' | 'time' | 'open'
+  value: number
+} {
+  const distance = Number(step?.distance) || 0
+  const seconds = Number(step?.durationSec || step?.durationSeconds || step?.duration) || 0
+  const isEstimate =
+    seconds > 0 &&
+    seconds % 30 === 0 &&
+    !isPlannedDistance(distance) &&
+    normalizeWorkoutSport(workoutType) !== 'swim'
+  if (distance > 0 && !isEstimate) return { type: 'distance', value: distance }
+  return { type: seconds > 0 ? 'time' : 'open', value: Math.max(0, seconds) }
+}
+
 export function getTargetMidpoint(target: any): number | null {
   if (!target || typeof target !== 'object') return null
   if (

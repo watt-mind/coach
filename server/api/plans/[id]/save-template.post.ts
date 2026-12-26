@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
@@ -11,7 +12,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = (session.user as any).id
-  const planId = event.context.params?.id
+  const planId = getRouterParam(event, 'id')
   const body = await readBody(event)
   const { name, description } = body
 
@@ -66,8 +67,8 @@ export default defineEventHandler(async (event) => {
         name,
         description,
         isTemplate: true,
-        visibility: plan.visibility || 'PRIVATE',
-        accessState: plan.accessState || 'PRIVATE',
+        visibility: 'PRIVATE',
+        accessState: 'PRIVATE',
         slug: null,
         primarySport: plan.primarySport,
         sportSubtype: plan.sportSubtype,
@@ -142,7 +143,7 @@ export default defineEventHandler(async (event) => {
                 workIntensity: workout.workIntensity
               }
           const workoutDate = new Date(workout.date)
-          const jsDay = workoutDate.getDay()
+          const jsDay = workoutDate.getUTCDay()
           const dayIndex = jsDay === 0 ? 6 : jsDay - 1
 
           await tx.plannedWorkout.create({

@@ -223,9 +223,10 @@ export async function getCalendarDataForUser(
         structuredWorkout: true
       }
     }),
+    // Notes are stored on calendar days or with a time, so both kinds of bounds count.
     calendarNoteRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
+      startDate: goalWindow.gte,
+      endDate: goalWindow.lte,
       orderBy: { startDate: 'asc' },
       select: {
         id: true,
@@ -692,7 +693,7 @@ export async function getCalendarDataForUser(
   const activities: any[] = []
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
-    activities.push(...dateActivities)
+    activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
     const planned = dateActivities.filter((a) => a.source === 'planned' && a.status !== 'skipped')
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {

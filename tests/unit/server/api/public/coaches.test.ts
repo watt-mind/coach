@@ -211,4 +211,39 @@ describe('public coach endpoint', () => {
       expect(body).toContain(sentinels[type])
     }
   })
+
+  it('omits startPage and joinPage configuration from the main coach profile payload', async () => {
+    const page = buildDefaultCoachPublicProfile()
+    findFirst.mockResolvedValue({
+      id: 'user-1',
+      name: 'Coach Jane',
+      visibility: 'Public',
+      coachProfileEnabled: true,
+      coachProfileSlug: 'coach-jane',
+      coachPublicPage: {
+        ...page,
+        settings: { ...page.settings, enabled: true, slug: 'coach-jane' },
+        startPage: {
+          ...page.startPage,
+          enabled: false,
+          introBody: 'disabled-start-sentinel'
+        },
+        joinPage: {
+          ...page.joinPage,
+          enabled: false,
+          headline: 'disabled-join-sentinel'
+        }
+      },
+      trainingPlans: []
+    })
+
+    const mod = await import('../../../../../server/api/public/coaches/[slug].get')
+    const result = await mod.default({ context: { params: { slug: 'coach-jane' } } } as any)
+    const serialized = JSON.stringify(result)
+
+    expect(serialized).not.toContain('disabled-start-sentinel')
+    expect(serialized).not.toContain('disabled-join-sentinel')
+    expect(result.profile).not.toHaveProperty('startPage')
+    expect(result.profile).not.toHaveProperty('joinPage')
+  })
 })

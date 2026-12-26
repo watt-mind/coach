@@ -556,6 +556,8 @@
   "error_page_failed_title": "このページを読み込めませんでした",
   "error_page_failed_text": "しばらくしてからもう一度お試しください。繰り返し起きる場合はご連絡ください。",
   "error_page_reload": "ページを再読み込み",
+  "page_part_failed_title": "ページの一部を読み込めませんでした",
+  "page_part_failed_description": "Coach Watts が更新された可能性があります。作業中の内容を保存してから、ページを再読み込みしてください。",
   "error_page_home": "トップページへ",
   "share_link_failed": "共有リンクを作成できませんでした。もう一度お試しください。",
   "quick_capture_error_desc": "コーチに接続できませんでした。もう一度お試しください。",

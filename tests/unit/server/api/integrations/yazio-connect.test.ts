@@ -23,7 +23,8 @@ const prisma = vi.hoisted(() => ({
       return { count: 1 }
     }),
     upsert: mocks.upsert
-  }
+  },
+  nutrition: { findUnique: vi.fn(async () => null) }
 }))
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)

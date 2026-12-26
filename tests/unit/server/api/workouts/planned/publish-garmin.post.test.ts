@@ -10,6 +10,7 @@ import {
 } from '../../../../../../server/utils/garmin-push'
 
 import { plannedWorkoutPublishRepository } from '../../../../../../server/utils/repositories/plannedWorkoutPublishRepository'
+import { waitForSharedLock } from '../../../../../../server/utils/shared-lock'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', vi.fn())
@@ -43,6 +44,10 @@ vi.mock('../../../../../../server/utils/repositories/plannedWorkoutPublishReposi
 
 vi.mock('../../../../../../server/utils/canonical-workout-serializer', () => ({
   serializeCanonicalForGarmin: vi.fn(() => ({}))
+}))
+
+vi.mock('../../../../../../server/utils/shared-lock', () => ({
+  waitForSharedLock: vi.fn(async () => vi.fn(async () => {}))
 }))
 
 vi.mock('../../../../../../server/utils/planned-workout-publish-guards', () => ({
@@ -169,4 +174,26 @@ it('retries a failed Garmin schedule with the workout it has already created', a
   expect(createGarminWorkout).toHaveBeenCalledTimes(1)
   expect(updateGarminWorkout).toHaveBeenCalledWith(expect.anything(), '41', expect.anything())
   expect(target).toMatchObject({ externalId: '41', scheduleId: 'schedule-1', status: 'SYNCED' })
+})
+
+it('acquires and releases a shared publish lock for Garmin training and surfaces 409 when busy', async () => {
+  vi.clearAllMocks()
+  storedScope('WORKOUT_IMPORT')
+  vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
+  vi.mocked(createGarminWorkout).mockResolvedValue({ workoutId: 99 } as any)
+  vi.mocked(createGarminWorkoutSchedule).mockResolvedValue({} as any)
+  const release = vi.fn(async () => {})
+  vi.mocked(waitForSharedLock).mockResolvedValueOnce(release)
+
+  await expect(publish('training')).resolves.toMatchObject({ success: true })
+  expect(waitForSharedLock).toHaveBeenCalledWith(
+    'garmin_training-publish:pw-1',
+    expect.objectContaining({ waitMs: 20_000 })
+  )
+  expect(release).toHaveBeenCalledTimes(1)
+
+  vi.mocked(waitForSharedLock).mockImplementationOnce(async (_key, opts) => {
+    throw opts.busyError()
+  })
+  await expect(publish('training')).rejects.toMatchObject({ statusCode: 409 })
 })

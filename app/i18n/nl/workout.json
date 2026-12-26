@@ -1183,6 +1183,7 @@
   "upload_queue_title": "Wachtrij voor uploaden",
   "upload_ready_label": "Klaar voor verwerking",
   "upload_reset": "Resetten",
+  "upload_result_summary": "Geaccepteerde bestanden: {processed}. Al aanwezig: {duplicates}. Mislukt: {failed}.",
   "upload_select_files": "Bestanden kiezen",
   "upload_session_count": "{count, plural, one {# sessie} other {# sessies}}",
   "upload_submit": "Uploaden",

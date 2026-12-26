@@ -19,6 +19,7 @@ import {
   formatPromptTemperature,
   formatPromptPace
 } from '../ai-prompt-format'
+import { weightToKg } from '../strength-intensity'
 import {
   buildAnalysisRequestMetricRules,
   buildMetricPriorityPromptBlock,
@@ -515,7 +516,8 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       notes: we.notes,
       sets: we.sets.map((s: any) => ({
         type: s.type,
-        weight: s.weight,
+        weight:
+          s.weight != null ? (weightToKg(s.weight, s.weightUnit || 'kg') ?? s.weight) : s.weight,
         reps: s.reps,
         rpe: s.rpe,
         distance: s.distanceMeters,

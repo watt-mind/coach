@@ -382,9 +382,19 @@
     maxAge: 60 * 30
   })
 
-  const { data, pending, refresh } = await useFetch(publicEndpoint, {
+  const {
+    data,
+    pending,
+    error: publicError,
+    refresh
+  } = await useFetch(publicEndpoint, {
     key: () => `coach-start-${slug.value}`
   })
+
+  if (import.meta.server && !(data.value as any)?.start) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, publicError.value?.statusCode ?? 404)
+  }
 
   const startExperience = computed(() => {
     const value = (data.value as any)?.start || null

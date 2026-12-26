@@ -697,9 +697,9 @@
               class="flex flex-col items-center justify-center w-10 h-10 rounded-lg bg-default border border-default text-toned shrink-0"
             >
               <span class="text-xs font-semibold leading-none">{{
-                formatLocalizedDate(event.date, { month: 'short', timeZone: timezone })
+                formatLocalizedDate(event.date, { month: 'short', timeZone: 'UTC' })
               }}</span>
-              <span class="text-sm font-semibold">{{ formatDate(event.date, 'd') }}</span>
+              <span class="text-sm font-semibold">{{ formatDateUTC(event.date, 'd') }}</span>
             </div>
 
             <div class="min-w-0 flex-1">

@@ -122,4 +122,50 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
     await expect(upload('true')).resolves.not.toHaveProperty('refreshed')
     expect(vi.mocked(dispatchTask).mock.calls[0]![1]).not.toHaveProperty('refresh')
   })
+
+  it('enforces file count and size limits while supporting bulk uploads', async () => {
+    const mod = await import('../../../../../server/api/workouts/upload-fit.post')
+    const handler = mod.default
+
+    // Bulk upload of 25 files succeeds
+    parts.mockResolvedValueOnce(
+      Array.from({ length: 25 }, (_, i) => ({
+        name: 'file',
+        filename: `ride-${i}.fit`,
+        data: Buffer.from(`fit-${i}`)
+      }))
+    )
+    await expect(handler({ context: {} } as any)).resolves.toMatchObject({
+      success: true,
+      results: { total: 25, processed: 25 }
+    })
+
+    // Rejects Content-Length above total limit before reading body
+    await expect(
+      handler({
+        context: {},
+        node: { req: { headers: { 'content-length': String(mod.MAX_FIT_UPLOAD_TOTAL_BYTES + 1) } } }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 413 })
+
+    // Rejects more than MAX_FIT_FILES_PER_REQUEST files
+    parts.mockResolvedValueOnce(
+      Array.from({ length: mod.MAX_FIT_FILES_PER_REQUEST + 1 }, (_, i) => ({
+        name: 'file',
+        filename: `ride-${i}.fit`,
+        data: Buffer.from('x')
+      }))
+    )
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 400 })
+
+    // Rejects a single file exceeding MAX_FIT_FILE_BYTES
+    parts.mockResolvedValueOnce([
+      {
+        name: 'file',
+        filename: 'huge.fit',
+        data: Buffer.alloc(mod.MAX_FIT_FILE_BYTES + 1)
+      }
+    ])
+    await expect(handler({ context: {} } as any)).rejects.toMatchObject({ statusCode: 413 })
+  })
 })

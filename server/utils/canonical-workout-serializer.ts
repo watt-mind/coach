@@ -165,7 +165,8 @@ export function serializeCanonicalForProvider(
       }
       return WorkoutConverter.toIntervalsICU({
         ...workout,
-        type: options.type || undefined
+        type: options.type || undefined,
+        keepPrimaryTarget: canonical.source === 'MANUAL_EDIT'
       })
     case 'garmin':
       return buildGarminTrainingPayload(
@@ -185,7 +186,15 @@ export function serializeCanonicalForProvider(
           hrZones:
             (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
               ? (generationSettingsSnapshot as any).zones.heartRate
-              : exportContext.sportSettings?.hrZones || undefined
+              : exportContext.sportSettings?.hrZones || undefined,
+          powerZones:
+            (generationSettingsSnapshot as any)?.zones?.power?.length > 0
+              ? (generationSettingsSnapshot as any).zones.power
+              : exportContext.sportSettings?.powerZones || undefined,
+          paceZones:
+            (generationSettingsSnapshot as any)?.zones?.pace?.length > 0
+              ? (generationSettingsSnapshot as any).zones.pace
+              : exportContext.sportSettings?.paceZones || undefined
         },
         { sourceId: options.sourceId }
       )

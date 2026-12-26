@@ -42,6 +42,10 @@ vi.mock('../../../../../../server/utils/canonical-planned-workout-write', () => 
   writeCanonicalPlannedWorkoutStructure: vi.fn()
 }))
 
+vi.mock('../../../../../../server/utils/planned-workout-manual-structure-edit', () => ({
+  requeuePendingPublication: vi.fn()
+}))
+
 const getHandler = async () =>
   (await import('../../../../../../server/api/workouts/planned/[id]/conflict.post')).default
 
@@ -106,7 +110,8 @@ describe('planned workout conflict resolution', () => {
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
       id: 'pw-1',
       userId: 'user-1',
-      syncConflict: true
+      syncConflict: true,
+      pendingRemoteStructuredWorkout: { steps: [{ duration: 600 }] }
     } as any)
     vi.mocked(enqueuePlannedWorkoutStructureGeneration).mockResolvedValue({
       status: 'queued'
@@ -117,7 +122,10 @@ describe('planned workout conflict resolution', () => {
       body: { resolution: 'regenerate' }
     } as any)
 
-    expect(enqueuePlannedWorkoutStructureGeneration).toHaveBeenCalled()
+    expect(enqueuePlannedWorkoutStructureGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({ resolvedConflictHash: expect.any(String) })
+    )
+    expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
     expect(response).toMatchObject({ success: true, resolution: 'regenerate' })
   })
 

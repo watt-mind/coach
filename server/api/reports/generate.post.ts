@@ -268,6 +268,7 @@ export default defineEventHandler(async (event) => {
       message: 'Report generation started'
     }
   } catch (error) {
+    console.error('Failed to trigger report generation:', error)
     // Update report status to failed
     await prisma.report.update({
       where: { id: report.id },
@@ -276,7 +277,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: `Failed to trigger report generation: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to trigger report generation'
     })
   }
 })

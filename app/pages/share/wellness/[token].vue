@@ -203,7 +203,7 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { enumLabel } = useEnumLabel()
 
-  const { formatWeight, timezone } = useFormat()
+  const { formatWeight } = useFormat()
 
   // Public share page - accessible to everyone
   definePageMeta({
@@ -211,15 +211,22 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const {
     data: shareData,
     pending: loading,
     error: fetchError
-  } = (await useAsyncData<any>(`share-resource-wellness-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-wellness-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!shareData.value?.data || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
+  }
 
   const wellness = computed(() => shareData.value?.data)
   const user = computed(() => shareData.value?.user)
@@ -240,7 +247,7 @@
       month: 'long',
       day: 'numeric',
       year: 'numeric',
-      timeZone: timezone.value
+      timeZone: 'UTC'
     })
   }
 

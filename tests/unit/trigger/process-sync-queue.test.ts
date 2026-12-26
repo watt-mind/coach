@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { syncQueueFindMany, syncQueueUpdateMany, syncQueueUpdate, processSyncQueueItem } =
-  vi.hoisted(() => ({
-    syncQueueFindMany: vi.fn(),
-    syncQueueUpdateMany: vi.fn(),
-    syncQueueUpdate: vi.fn(),
-    processSyncQueueItem: vi.fn()
-  }))
+const {
+  syncQueueFindMany,
+  syncQueueUpdateMany,
+  syncQueueUpdate,
+  processSyncQueueItem,
+  plannedWorkoutFindMany
+} = vi.hoisted(() => ({
+  syncQueueFindMany: vi.fn(),
+  syncQueueUpdateMany: vi.fn(),
+  syncQueueUpdate: vi.fn(),
+  processSyncQueueItem: vi.fn(),
+  plannedWorkoutFindMany: vi.fn(async () => [] as { id: string }[])
+}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
@@ -14,7 +20,8 @@ vi.mock('../../../server/utils/db', () => ({
       findMany: syncQueueFindMany,
       updateMany: syncQueueUpdateMany,
       update: syncQueueUpdate
-    }
+    },
+    plannedWorkout: { findMany: plannedWorkoutFindMany }
   }
 }))
 
@@ -99,9 +106,23 @@ describe('processSyncQueueTask', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('leaves the publications of a workout with an open conflict in the queue', async () => {
+    syncQueueFindMany.mockResolvedValueOnce([{ entityId: 'open' }, { entityId: 'fine' }])
+    syncQueueFindMany.mockResolvedValueOnce([])
+    plannedWorkoutFindMany.mockResolvedValueOnce([{ id: 'open' }])
+    const { processSyncQueueTask } = await import('../../../trigger/process-sync-queue')
+    await (processSyncQueueTask as any).run({})
+    expect(syncQueueFindMany.mock.calls[1]![0].where.NOT).toEqual({
+      entityType: 'planned_workout',
+      operation: { not: 'DELETE' },
+      entityId: { in: ['open'] }
+    })
+  })
+
   // A tiny stateful DB double applies the query and CAS rather than always returning a winner.
   function queueDb(row: any) {
     syncQueueFindMany.mockImplementation(async ({ where }) => {
+      if (!where.OR) return []
       const cutoff = where.OR[1].OR[1].lastAttempt.lt
       const eligible =
         row.status === 'PENDING'

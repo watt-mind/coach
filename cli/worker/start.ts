@@ -846,7 +846,7 @@ export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
 
       await dispatchTask(
         'ingest-fitbit',
-        { userId, startDate: date, endDate: date },
+        { userId, startDate: date, endDate: date, forceRefresh: true },
         {
           // A retry of this job does not repeat the syncs that were started already.
           idempotencyKey: `fitbit-webhook:${logId ?? job.id}:${userId}:${date}`,

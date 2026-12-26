@@ -13,13 +13,17 @@
   })
 
   const route = useRoute()
-  const id = route.params.id as string
+  const id = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const supportActionLoading = ref<'deactivate' | 'reactivate' | 'delete' | null>(null)
 
-  const { data: report, refresh: refreshReport } = await useFetch(`/api/admin/issues/${id}`)
+  const { data: report, refresh: refreshReport } = await useFetch(
+    () => `/api/admin/issues/${id.value}`,
+    { key: () => `admin-issue-${id.value}` }
+  )
   const { data: comments, refresh: refreshComments } = await useFetch(
-    `/api/admin/issues/${id}/comments`
+    () => `/api/admin/issues/${id.value}/comments`,
+    { key: () => `admin-issue-comments-${id.value}` }
   )
   const showEditModal = ref(false)
   const deletingIssue = ref(false)
@@ -47,7 +51,7 @@
 
   async function updateStatus(newStatus: string) {
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: { status: newStatus }
       })
@@ -60,7 +64,7 @@
 
   async function updatePriority(newPriority: string) {
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: { priority: newPriority }
       })
@@ -84,7 +88,7 @@
   async function saveMetadata() {
     try {
       const currentMetadata = (report.value?.metadata as any) || {}
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: {
           metadata: {
@@ -121,7 +125,7 @@
     if (!newComment.value.trim()) return
     sendingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments`, {
         method: 'POST',
         body: { content: newComment.value, type: newCommentType.value }
       })
@@ -153,10 +157,13 @@
     if (!editingCommentId.value || !editingCommentContent.value.trim()) return
     savingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments/${editingCommentId.value}`, {
-        method: 'PATCH',
-        body: { content: editingCommentContent.value }
-      })
+      await $fetch<any, string & {}>(
+        `/api/admin/issues/${id.value}/comments/${editingCommentId.value}`,
+        {
+          method: 'PATCH',
+          body: { content: editingCommentContent.value }
+        }
+      )
       toast.add({ title: 'Comment updated', color: 'success' })
       closeEditCommentModal()
       await refreshComments()
@@ -174,7 +181,7 @@
   async function deleteComment(commentId: string) {
     deletingCommentId.value = commentId
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments/${commentId}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments/${commentId}`, {
         method: 'DELETE'
       })
       toast.add({ title: 'Comment deleted', color: 'success' })
@@ -191,7 +198,7 @@
     acknowledgingCommentId.value = commentId
     try {
       const updatedComment = await ($fetch as any)(
-        `/api/admin/issues/${id}/comments/${commentId}/acknowledge`,
+        `/api/admin/issues/${id.value}/comments/${commentId}/acknowledge`,
         {
           method: 'POST'
         }
@@ -216,7 +223,7 @@
     reactingIssueId.value = true
     isIssueReactionPopoverOpen.value = false
     try {
-      await ($fetch as any)(`/api/admin/issues/${id}/reaction`, {
+      await ($fetch as any)(`/api/admin/issues/${id.value}/reaction`, {
         method: 'POST',
         body: { emoji }
       } as any)
@@ -234,7 +241,7 @@
     reactingCommentId.value = commentId
     openReactionCommentId.value = null
     try {
-      await ($fetch as any)(`/api/admin/issues/${id}/comments/${commentId}/reaction`, {
+      await ($fetch as any)(`/api/admin/issues/${id.value}/comments/${commentId}/reaction`, {
         method: 'POST',
         body: { emoji }
       } as any)
@@ -261,7 +268,7 @@
   async function deleteIssue() {
     deletingIssue.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, { method: 'DELETE' })
       toast.add({ title: 'Issue deleted', color: 'success' })
       await navigateTo('/admin/issues')
     } catch {
@@ -273,7 +280,7 @@
   }
 
   async function addSupportActionNote(content: string) {
-    await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments`, {
+    await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments`, {
       method: 'POST',
       body: { content, type: 'NOTE' }
     })
@@ -304,7 +311,7 @@
         await addSupportActionNote('Admin reactivated the account from the ticket workspace.')
       }
 
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: { status: 'RESOLVED' }
       })

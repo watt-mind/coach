@@ -968,7 +968,7 @@
                       </div>
                       <div
                         v-for="(link, index) in profile.settings.socialLinks"
-                        :key="index"
+                        :key="socialLinkKey(link)"
                         class="grid gap-3 @md:grid-cols-[180px_minmax(0,1fr)_auto]"
                       >
                         <UInput
@@ -1693,6 +1693,19 @@
 
   function removeAchievement(id: string) {
     profile.value.achievements = profile.value.achievements.filter((item: any) => item.id !== id)
+  }
+
+  const socialLinkKeys = new WeakMap<object, string>()
+  let nextSocialLinkKey = 0
+
+  function socialLinkKey(link: object) {
+    const raw = toRaw(link)
+    let key = socialLinkKeys.get(raw)
+    if (!key) {
+      key = `social-link-${++nextSocialLinkKey}`
+      socialLinkKeys.set(raw, key)
+    }
+    return key
   }
 
   function addSocialLink() {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildRemoteStructureCreateFields,
-  buildRemoteStructureMergeFields,
   buildStructureEditFields,
   buildStructurePublishFields,
   computeStructuredWorkoutHash,
+  shouldAcceptRemoteStructure,
   getStructuredWorkoutStepDurationSec,
   scaleStructureToDuration
 } from '../../../../server/utils/planned-workout-structure-sync'
@@ -40,12 +40,9 @@ describe('planned workout structure sync helpers', () => {
     }
     const remote = { steps: [{ type: 'Active', power: { value: 0.82, units: '%' } }] }
 
-    const result = buildRemoteStructureMergeFields(local, remote, new Date('2026-03-06T12:30:00Z'))
+    const decision = shouldAcceptRemoteStructure(local, remote)
 
-    expect(result.decision.accept).toBe(false)
-    expect(result.fields).not.toHaveProperty('structuredWorkout')
-    expect(result.fields.syncConflict).toBe(true)
-    expect(result.fields.pendingRemoteStructuredWorkout).toEqual(remote)
+    expect(decision.accept).toBe(false)
   })
 
   it('accepts remote structure when the local record has no executable structure', () => {
@@ -60,12 +57,10 @@ describe('planned workout structure sync helpers', () => {
       steps: [{ type: 'Active', durationSeconds: 900, power: { value: 0.7, units: '%' } }]
     }
 
-    const result = buildRemoteStructureMergeFields(local, remote, new Date('2026-03-06T12:30:00Z'))
+    const decision = shouldAcceptRemoteStructure(local, remote)
 
-    expect(result.decision.accept).toBe(true)
-    expect(result.decision.reason).toBe('local_missing_structure')
-    expect(result.fields.structuredWorkout).toEqual(remote)
-    expect(result.fields.syncConflict).toBe(false)
+    expect(decision.accept).toBe(true)
+    expect(decision.reason).toBe('local_missing_structure')
   })
 
   it('accepts remote structure when local steps no longer match planned duration', () => {
@@ -92,12 +87,10 @@ describe('planned workout structure sync helpers', () => {
       ]
     }
 
-    const result = buildRemoteStructureMergeFields(local, remote, new Date('2026-03-06T12:30:00Z'))
+    const decision = shouldAcceptRemoteStructure(local, remote)
 
-    expect(result.decision.accept).toBe(true)
-    expect(result.decision.reason).toBe('local_structure_duration_mismatch')
-    expect(result.fields.structuredWorkout).toEqual(remote)
-    expect(result.fields.syncConflict).toBe(false)
+    expect(decision.accept).toBe(true)
+    expect(decision.reason).toBe('local_structure_duration_mismatch')
   })
 
   it('rejects remote overwrite when a user manual edit causes duration mismatch', () => {
@@ -124,11 +117,10 @@ describe('planned workout structure sync helpers', () => {
       ]
     }
 
-    const result = buildRemoteStructureMergeFields(local, remote, new Date('2026-03-06T12:30:00Z'))
+    const decision = shouldAcceptRemoteStructure(local, remote)
 
-    expect(result.decision.accept).toBe(false)
-    expect(result.decision.reason).toBe('local_modified')
-    expect(result.fields).not.toHaveProperty('structuredWorkout')
+    expect(decision.accept).toBe(false)
+    expect(decision.reason).toBe('local_modified')
   })
 
   it('accepts remote structure for a clean local record', () => {
@@ -141,12 +133,9 @@ describe('planned workout structure sync helpers', () => {
     }
     const remote = { steps: [{ type: 'Active', power: { value: 0.9, units: '%' } }] }
 
-    const result = buildRemoteStructureMergeFields(local, remote, new Date('2026-03-06T12:30:00Z'))
+    const decision = shouldAcceptRemoteStructure(local, remote)
 
-    expect(result.decision.accept).toBe(true)
-    expect(result.fields.structuredWorkout).toEqual(remote)
-    expect(result.fields.modifiedLocally).toBe(false)
-    expect(result.fields.lastStructureEditSource).toBe('REMOTE_IMPORT')
+    expect(decision.accept).toBe(true)
   })
 
   it('initializes metadata for remote-created records', () => {

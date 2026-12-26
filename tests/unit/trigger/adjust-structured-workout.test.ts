@@ -283,7 +283,11 @@ describe('adjusting a published planned workout (CW-1272)', () => {
       })
 
       expect(mocks.updatePlanned).toHaveBeenCalledWith({
-        where: { id: 'planned-1', structureRevision: 1 },
+        where: {
+          id: 'planned-1',
+          structureRevision: 1,
+          ...(syncResult.synced && { syncConflict: false })
+        },
         data: expect.objectContaining(data)
       })
     }

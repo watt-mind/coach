@@ -55,7 +55,7 @@
                   formatLocalizedDate(day.date, {
                     month: 'short',
                     day: 'numeric',
-                    timeZone: timezone
+                    timeZone: 'UTC'
                   })
                 }}
               </div>
@@ -161,7 +161,6 @@
     weekDays: any[]
   }>()
 
-  const { timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
   const expandedAthleteId = ref<string | null>(null)

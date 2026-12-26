@@ -556,6 +556,8 @@
   "error_page_failed_title": "Deze pagina kon niet worden geladen",
   "error_page_failed_text": "Probeer het zo opnieuw. Gebeurt het nog een keer, schrijf ons dan.",
   "error_page_reload": "Pagina opnieuw laden",
+  "page_part_failed_title": "Een deel van de pagina kon niet worden geladen",
+  "page_part_failed_description": "Coach Watts is misschien bijgewerkt. Sla op waar je mee bezig bent en laad de pagina opnieuw.",
   "error_page_home": "Naar de startpagina",
   "share_link_failed": "De deellink kon niet worden gemaakt. Probeer het opnieuw.",
   "quick_capture_error_desc": "Kan geen verbinding maken met de coach. Probeer het opnieuw.",

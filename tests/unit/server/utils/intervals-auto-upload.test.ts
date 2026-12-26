@@ -7,7 +7,11 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     integration: { findFirst: vi.fn() },
     user: { findUnique: vi.fn() },
-    plannedWorkout: { findUnique: vi.fn(), update: vi.fn() },
+    plannedWorkout: {
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 1 }))
+    },
     syncQueue: { create: vi.fn() }
   }
 }))

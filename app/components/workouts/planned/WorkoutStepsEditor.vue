@@ -211,7 +211,7 @@
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
 
   const activeMetric = ref<'power' | 'hr' | 'pace'>(
-    props.preference || detectBestMetric(props.steps)
+    chosenMetric(props.steps) || props.preference || detectBestMetric(props.steps)
   )
   const targetPolicyChangeNotice = ref('')
   const showMetricConfirm = ref(false)
@@ -311,6 +311,23 @@
         to: t.value(`steps_metric_upper_${newMetric}`)
       })
     }
+  }
+
+  /** The metric that every step naming a primary target has its target in. */
+  function chosenMetric(steps: any[]): 'power' | 'hr' | 'pace' | null {
+    const found = new Set<'power' | 'hr' | 'pace'>()
+    const visit = (nodes: any[]) => {
+      for (const step of nodes) {
+        const metric = ({ power: 'power', heartRate: 'hr', pace: 'pace' } as const)[
+          step.primaryTarget as 'power' | 'heartRate' | 'pace'
+        ]
+        // The steps of a repeat say what it is made of, not the repeat itself.
+        if (step.steps?.length) visit(step.steps)
+        else if (metric && getTargetForMetric(step, metric)) found.add(metric)
+      }
+    }
+    visit(steps)
+    return found.size === 1 ? [...found][0]! : null
   }
 
   function detectBestMetric(steps: any[]): 'power' | 'hr' | 'pace' {
