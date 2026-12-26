@@ -26,7 +26,11 @@ import { hasEditedTss, isEstimatedTSS } from './workout-edits'
 import { calculatePowerLoad } from './power-load'
 import { isImplausibleLoad, refusedEffortFields } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
-import { readLoadChanges, recordLoadChange } from './training-load-changes'
+import {
+  loadRecalculationRequest,
+  readLoadChanges,
+  recordLoadChange
+} from './training-load-changes'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
 const verboseWorkoutStressLogs = process.env.CW_VERBOSE_WORKOUT_STRESS_LOGS === '1'
@@ -417,11 +421,10 @@ const RECENT_CHANGE_MS = 24 * 60 * 60 * 1000
 export async function scheduleStressRecalculation(userId: string, from: Date): Promise<void> {
   try {
     await recordLoadChange(userId, from)
-    await dispatchTask(
-      'recalculate-training-load',
-      { userId },
-      { debounce: { key: userId, delaySec: LATER_LOADS_DELAY_SEC } }
-    )
+    const { payload, key } = loadRecalculationRequest(userId, from)
+    await dispatchTask('recalculate-training-load', payload, {
+      debounce: { key, delaySec: LATER_LOADS_DELAY_SEC }
+    })
   } catch (error) {
     console.error('Failed to schedule the training load recalculation:', error)
   }
@@ -452,10 +455,13 @@ async function scheduleLaterLoads(userId: string, date: Date): Promise<void> {
 }
 
 /**
- * Recalculate CTL/ATL from the earliest day that a request recorded or that has a recently changed
- * workout. The recorded days stay until it worked.
+ * Recalculate CTL/ATL from the earliest day that the job names, that a request recorded or that has a
+ * recently changed workout. The recorded days stay until it worked.
  */
-export async function recalculateStressAfterRecentChanges(userId: string): Promise<number> {
+export async function recalculateStressAfterRecentChanges(
+  userId: string,
+  requested?: Date
+): Promise<number> {
   const { earliest: recorded, settle } = await readLoadChanges(userId)
   const changed = await prisma.workout.findFirst({
     where: {
@@ -466,7 +472,7 @@ export async function recalculateStressAfterRecentChanges(userId: string): Promi
     orderBy: [{ date: 'asc' }, { id: 'asc' }],
     select: { date: true }
   })
-  const days = [recorded, changed?.date].filter((day) => day != null)
+  const days = [requested, recorded, changed?.date].filter((day) => day != null)
   if (days.length === 0) return 0
 
   const from = new Date(Math.min(...days.map((day) => day.getTime())))
