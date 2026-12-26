@@ -869,6 +869,7 @@
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisInProgress } from '#shared/analysis-status'
+  import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import type { TriggerRun } from '~/utils/user-runs-client'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -1435,7 +1436,7 @@
         value: formatNumber(workout.value.atl, 1),
         numericValue: workout.value.atl
       })
-    if (workout.value.ftp)
+    if (workout.value.ftp && hasFtpOfItsSport(workout.value))
       metrics.push({
         key: 'ftp',
         label: t.value('detail_ftp_at_time'),

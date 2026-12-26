@@ -3,6 +3,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { computePowerCurveWindows } from '../../../utils/power-curve'
+import { findShownFtp } from '../../../utils/workout-ftp'
 
 defineRouteMeta({
   openAPI: {
@@ -122,7 +123,7 @@ export default defineEventHandler(async (event) => {
       peak5min,
       peak20min,
       estimatedFTP,
-      currentFTP: workout.ftp || user.ftp || null
+      currentFTP: await findShownFtp(user.id, workoutRecord, workout.ftp || user.ftp)
     }
   }
 })

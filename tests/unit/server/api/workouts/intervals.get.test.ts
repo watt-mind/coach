@@ -31,7 +31,7 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
 }))
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 
 const getHandler = async () =>
@@ -562,5 +562,42 @@ describe('GET /api/workouts/[id]/intervals shared detection candidate (CW-434)',
     expect(result.intervals).toHaveLength(PLAN.length)
     // ...and the 240 W "recovery" is segmented as work, on the chart as well as in the facts.
     expect(result.intervals[2].type).toBe('WORK')
+  })
+})
+
+describe('GET /api/workouts/[id]/intervals threshold of runs (CW-1406)', () => {
+  const read = async (workout: object, profile: object) => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { email: 'a@b.c' } } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'user-1', ftp: FTP } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({ ftp: FTP } as any)
+    const time = Array.from({ length: 1200 }, (_, second) => second)
+    const record = { id: 'workout-1', userId: 'user-1', date: new Date(), ftp: null, ...workout }
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(record as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValue({
+      ...record,
+      // Above the cycling threshold all the time, and an easy run all the same
+      streams: { time, watts: time.map(() => 320), cadence: time.map(() => 85) }
+    } as any)
+    return (await getHandler())(event() as any)
+  }
+  const general = { ftp: FTP, isDefault: true, types: [] }
+
+  it('leaves out what needs a threshold when a run has none of its own', async () => {
+    const { advanced } = await read({ type: 'Run' }, general)
+    expect(advanced).toMatchObject({ ftpUsed: null, wPrime: null, quadrants: null, surges: [] })
+  })
+
+  it('uses the threshold of a running profile', async () => {
+    const own = { ftp: 380, isDefault: false, types: ['Run'], source: 'intervals' }
+    const { advanced } = await read({ type: 'Run' }, own)
+    expect(advanced!.ftpUsed).toBe(380)
+    expect(advanced!.wPrime).not.toBeNull()
+  })
+
+  it('keeps the general threshold for rides', async () => {
+    const { advanced } = await read({ type: 'Ride' }, general)
+    expect(advanced!.ftpUsed).toBe(FTP)
   })
 })
