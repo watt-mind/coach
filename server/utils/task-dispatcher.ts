@@ -1,6 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { acquireExclusiveLock } from './exclusive-lock'
-import type { TaskExecutionContext } from './task-registry'
 import { createHash, randomUUID } from 'node:crypto'
 import { runs, tasks } from '@trigger.dev/sdk/v3'
 import type { Job, JobsOptions } from 'bullmq'
@@ -208,18 +207,17 @@ function getTaskDefinition(taskIdentifier: string): TaskDefinition | undefined {
 const inlineSlots = new Set<string>()
 
 // A child runs in its parent's worker slot. Only the provider permit is shared with queued jobs.
-export async function executeLocalTask(
+export async function withTaskSlot<T>(
   driver: TaskQueueDriver,
   taskId: string,
-  ...args: [payload: unknown, context?: TaskExecutionContext]
+  work: () => Promise<T>,
+  { signal, onFull }: { signal?: AbortSignal; onFull?: () => Promise<never> } = {}
 ) {
-  const context = args[1]
   const queue = getTaskDefinition(taskId)?.queue
-  if (queue?.name !== 'withings-ingestion' || !queue.concurrencyLimit)
-    return executeRegisteredTask(taskId, ...args)
+  if (queue?.name !== 'withings-ingestion' || !queue.concurrencyLimit) return work()
 
   for (;;) {
-    context?.signal?.throwIfAborted()
+    signal?.throwIfAborted()
     for (let i = 0; i < queue.concurrencyLimit; i++) {
       const key = queue.name + ':' + i
       let release
@@ -232,12 +230,13 @@ export async function executeLocalTask(
         release = () => inlineSlots.delete(key)
       }
       try {
-        return await executeRegisteredTask(taskId, ...args)
+        return await work()
       } finally {
         await release()
       }
     }
-    await wait(250, undefined, { signal: context?.signal })
+    if (onFull) return onFull()
+    await wait(250, undefined, { signal })
   }
 }
 
@@ -499,7 +498,9 @@ export async function dispatchTask(
   })
 
   try {
-    const output = await executeLocalTask(driver, taskIdentifier, payload)
+    const output = await withTaskSlot(driver, taskIdentifier, () =>
+      executeRegisteredTask(taskIdentifier, payload)
+    )
     inlineRuns.set(id, {
       id,
       taskIdentifier,
@@ -568,12 +569,18 @@ export async function dispatchTaskAndWait<T = unknown>(
           definition?.maxDuration ?? 0,
           (signal) => {
             attemptSignal = signal
-            return executeLocalTask(driver, taskIdentifier, payload, {
-              runId: formatTaskRunId(driver, randomUUID()),
-              signal,
-              attemptNumber,
-              maxAttempts
-            })
+            return withTaskSlot(
+              driver,
+              taskIdentifier,
+              () =>
+                executeRegisteredTask(taskIdentifier, payload, {
+                  runId: formatTaskRunId(driver, randomUUID()),
+                  signal,
+                  attemptNumber,
+                  maxAttempts
+                }),
+              { signal }
+            )
           },
           parentExecution?.signal
         )

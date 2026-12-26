@@ -29,7 +29,7 @@ import {
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import { webhookQueue, pingQueue, streamsQueue, mainTaskQueue } from '../../server/utils/queue'
-import { getRegisteredTaskIds } from '../../server/utils/task-registry'
+import { executeRegisteredTask, getRegisteredTaskIds } from '../../server/utils/task-registry'
 import {
   ensureTaskHandlersRegistered,
   getLoadedTaskDefinitions,
@@ -40,7 +40,7 @@ import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import {
   dispatchTask,
-  executeLocalTask,
+  withTaskSlot,
   formatTaskRunId,
   getRedisBackoff,
   getTaskDriver,
@@ -1232,12 +1232,18 @@ export async function processMainTaskJob(
       )
       await publishRunning()
       return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
-        executeLocalTask('redis', taskId, payload, {
-          runId,
-          signal,
-          attemptNumber: job.attemptsMade + 1,
-          maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-        })
+        withTaskSlot(
+          'redis',
+          taskId,
+          () =>
+            executeRegisteredTask(taskId, payload, {
+              runId,
+              signal,
+              attemptNumber: job.attemptsMade + 1,
+              maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
+            }),
+          { signal, onFull: deferJob }
+        )
       )
     }
     const isLongImport =

@@ -6,9 +6,12 @@ import {
   FULL_USER_QUEUE_DELAY_MS,
   processMainTaskJob
 } from '../../../cli/worker/start'
-import { registerTaskHandler } from '../../../server/utils/task-registry'
+import {
+  registerCanonicalTaskHandler,
+  registerTaskHandler
+} from '../../../server/utils/task-registry'
 
-const { add } = vi.hoisted(() => ({ add: vi.fn() }))
+const { add, set } = vi.hoisted(() => ({ add: vi.fn(), set: vi.fn().mockResolvedValue('OK') }))
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', vi.fn())
 vi.stubGlobal('readBody', async (event: any) => event.body)
@@ -24,7 +27,7 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
   updateWebhookStatus: vi.fn()
 }))
 vi.mock('../../../server/utils/queue', () => ({
-  getRedisConnection: () => ({ status: 'connecting', set: async () => 'OK', eval: async () => 1 }),
+  getRedisConnection: () => ({ status: 'connecting', set, eval: async () => 1 }),
   mainTaskQueue: { add },
   webhookQueue: {},
   pingQueue: {},
@@ -56,7 +59,7 @@ describe('Withings ingestion concurrency', () => {
 
     let active = 0
     let peak = 0
-    registerTaskHandler('ingest-withings', async () => {
+    registerCanonicalTaskHandler('ingest-withings', async () => {
       peak = Math.max(peak, ++active)
       await new Promise((resolve) => setTimeout(resolve, 5))
       active--
@@ -73,6 +76,31 @@ describe('Withings ingestion concurrency', () => {
 
     expect(add).toHaveBeenCalledTimes(6)
     expect(peak).toBe(2)
+  })
+
+  it('defers a queued Withings sync when children hold both shared slots', async () => {
+    const handler = vi.fn(async () => {})
+    registerCanonicalTaskHandler('ingest-withings', handler)
+    set.mockClear().mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+    const moveToDelayed = vi.fn()
+    const job = {
+      id: 'queued',
+      name: 'ingest-withings',
+      data: { payload: {}, options: { maxDuration: 900 } },
+      opts: { attempts: 3 },
+      attemptsMade: 0,
+      moveToDelayed
+    } as unknown as Job
+    const limiter = createKeyedLimiter()
+    await expect(processMainTaskJob(job, limiter, 'token', 1)).rejects.toMatchObject({
+      name: 'DelayedError'
+    })
+    expect(moveToDelayed).toHaveBeenCalledWith(expect.any(Number), 'token')
+    expect(set).toHaveBeenCalledTimes(2)
+    expect(handler).not.toHaveBeenCalled()
+
+    await processMainTaskJob(job, limiter, 'next-token', 1)
+    expect(handler).toHaveBeenCalledTimes(1)
   })
 
   it('puts a job over the shared limit back to delayed instead of holding a worker slot', async () => {
