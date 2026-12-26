@@ -1,4 +1,5 @@
 import { getStressScore } from '../../shared/training-load'
+import { measuredPower } from '../../shared/power-gaps'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
@@ -170,6 +171,7 @@ export function currentZoneTimes(
     watts?: unknown
     hrZoneTimes?: unknown
     powerZoneTimes?: unknown
+    extrasMeta?: unknown
   },
   settings: { hrZones?: unknown; powerZones?: unknown } | null | undefined
 ) {
@@ -185,7 +187,7 @@ export function currentZoneTimes(
 
   return {
     hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
-    powerZoneTimes: count(stream.watts, settings?.powerZones, stream.powerZoneTimes)
+    powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
   }
 }
 
@@ -271,7 +273,7 @@ export async function calculateZoneDistribution(
     totals: number[],
     zones: Zone[],
     time: unknown,
-    readings: number[] | null | undefined,
+    readings: (number | null)[] | null | undefined,
     cached: unknown,
     isReading?: (value: number) => boolean
   ) => {
@@ -305,7 +307,13 @@ export async function calculateZoneDistribution(
     }
 
     if (
-      addZoneTimes(powerZoneTimes, powerZones, stream?.time, stream?.watts, cached?.powerZoneTimes)
+      addZoneTimes(
+        powerZoneTimes,
+        powerZones,
+        stream?.time,
+        stream && measuredPower(stream),
+        cached?.powerZoneTimes
+      )
     ) {
       hasPowerData = true
     }

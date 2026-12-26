@@ -209,6 +209,7 @@
     LTooltip
   } from '~/utils/leaflet-components'
   import { mergeColoredSegments } from '~/utils/map-segments'
+  import { lapEndTimes } from '#shared/lap-times'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 
@@ -322,13 +323,13 @@
 
     const markers: any[] = []
     const timeStream = props.streams.time
-    let cumulativeTime = 0
+    const endTimes = lapEndTimes(lapSplits.value)
 
     // Skip the last lap if it's just the end point (already has a marker)
     const lapsToProcess = lapSplits.value.slice(0, -1)
 
-    lapsToProcess.forEach((split) => {
-      cumulativeTime += split.time
+    lapsToProcess.forEach((split, index) => {
+      const cumulativeTime = endTimes[index]!
 
       // Find the index in the time stream closest to this cumulative time
       let closestIdx = 0

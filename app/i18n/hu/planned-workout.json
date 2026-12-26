@@ -519,6 +519,8 @@
   "modal_delete_desc": "Erősítsd meg, ha véglegesen törölni szeretnéd ezt a tervezett edzést az edzésnaptáradból.",
   "modal_delete_failed": "Nem sikerült törölni a tervezett edzést",
   "modal_error": "Hiba",
+  "modal_error_negative": "Adj meg 0-t vagy nagyobbat",
+  "modal_error_rpe": "Adj meg egy egész számot 1 és 10 között",
   "modal_intensity_tss": "Intenzitás (TSS)",
   "modal_link_activity": "Tevékenység hozzákapcsolása",
   "modal_loading_workouts": "Edzések betöltése...",

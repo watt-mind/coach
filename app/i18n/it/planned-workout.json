@@ -519,6 +519,8 @@
   "modal_delete_desc": "Conferma se vuoi rimuovere definitivamente questo allenamento dal tuo programma.",
   "modal_delete_failed": "Impossibile eliminare l'allenamento pianificato",
   "modal_error": "Errore",
+  "modal_error_negative": "Inserisci 0 o più",
+  "modal_error_rpe": "Inserisci un numero intero da 1 a 10",
   "modal_intensity_tss": "Intensità (TSS)",
   "modal_link_activity": "Collega attività",
   "modal_loading_workouts": "Caricamento allenamenti...",
