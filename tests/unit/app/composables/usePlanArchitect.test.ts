@@ -378,6 +378,40 @@ describe('usePlanArchitect saving new items', () => {
     expect(architect.hasUnsavedChanges.value).toBe(true)
   })
 
+  it('repeats a save without an answer as it was, and then saves the later edits (CW-1446)', async () => {
+    insertWeekWithWorkout()
+    const tempWeekId = weeks()[1].id
+    server.failArchitect = true
+    await save()
+    architect.draftPlan.value.name = 'Edited after the failure'
+
+    server.failArchitect = false
+    await save()
+
+    const [first, repeated, later] = server.architectBodies
+    expect(repeated).toEqual(first)
+    expect(first.blocks[0].weeks[1].id).toBe(tempWeekId)
+    expect(later).toMatchObject({ name: 'Edited after the failure', revision: 'revision-2' })
+    expect(later.blocks[0].weeks[1].id).toBe('db-1')
+    expect(server.created).toEqual(['db-1', 'db-2'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+
+    architect.draftPlan.value.name = 'Third name'
+    await save()
+    expect(server.architectBodies).toHaveLength(4)
+  })
+
+  it('repeats nothing that the server refused, and sends one save at a time (CW-1446)', async () => {
+    server.plan.revision = 'other tab'
+    architect.draftPlan.value.name = 'Refused'
+    await Promise.all([save(), save()])
+    expect(server.architectBodies).toHaveLength(1)
+
+    architect.draftPlan.value.name = 'Next'
+    await save()
+    expect(server.architectBodies.map((body) => body.name)).toEqual(['Refused', 'Next'])
+  })
+
   it('keeps the edits of an older editor, and never saves them over the newer plan (CW-1441)', async () => {
     server.plan.revision = 'loaded'
     api.response.value = structuredClone(server.plan)

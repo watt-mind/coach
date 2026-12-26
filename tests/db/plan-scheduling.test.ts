@@ -206,10 +206,19 @@ it('makes room for a copied week in an active plan (CW-1425)', async () => {
       ]
     }
   }
-  const { idMap, revision } = await handler(request)
+  // The editor repeats a save whose answer it did not get, even while the first one runs (CW-1446)
+  const [{ idMap, revision }, second] = await Promise.all([handler(request), handler(request)])
+  expect(second).toEqual({ success: true, idMap, revision })
+  expect(await handler(request)).toEqual({ success: true, idMap, revision })
   // Another tab with the plan from before this save (CW-1441)
-  await expect(handler(request)).rejects.toMatchObject({ statusCode: 409 })
+  const otherTab = structuredClone(request)
+  otherTab.body.blocks[0]!.weeks.splice(1, 1)
+  await expect(handler(otherTab)).rejects.toMatchObject({ statusCode: 409 })
   expect((await load({ id: 'plan-scheduling-plan' })).revision).toBe(revision)
+
+  // A page from before the release sends no revision, and repeats its save the same way
+  const { revision: _revision, ...body } = request.body
+  expect((await handler({ ...request, body })).idMap).toEqual(idMap)
 
   expect((await calendar()).sort()).toEqual([
     ['done', 14],
@@ -229,4 +238,79 @@ it('makes room for a copied week in an active plan (CW-1425)', async () => {
       select: { operation: true, entityId: true }
     })
   ).toEqual([{ operation: 'UPDATE', entityId: 'open' }])
+})
+
+it('waits for a workout that is being completed before it moves the week (CW-1446)', async () => {
+  vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
+  const week = { weekNumber: 1, volumeTargetMinutes: 60, tssTarget: 50 }
+  await prisma.trainingPlan.create({
+    data: {
+      id: 'plan-scheduling-race',
+      userId,
+      startDate: today,
+      blocks: {
+        create: {
+          id: 'psr-block',
+          order: 1,
+          name: 'Base',
+          type: 'BASE',
+          primaryFocus: 'AEROBIC_ENDURANCE',
+          startDate: today,
+          durationWeeks: 1,
+          weeks: { create: { ...week, id: 'psr-week', startDate: today, endDate: inDays(6) } }
+        }
+      }
+    }
+  })
+  const dayIndex = (today.getUTCDay() + 6) % 7
+  await prisma.plannedWorkout.create({
+    data: planned('ride', 0, { trainingWeekId: 'psr-week', dayIndex })
+  })
+  const handler = (await import('../../server/api/library/plans/[id]/architect.patch'))
+    .default as any
+  const ride = {
+    id: 'ride',
+    dayIndex,
+    weekIndex: 2,
+    title: 'ride',
+    type: 'Ride',
+    durationSec: 3600,
+    tss: 40,
+    category: 'Workout',
+    structuredWorkout: null
+  }
+
+  let saved: Promise<unknown> | undefined
+  await prisma.$transaction(async (tx) => {
+    await tx.plannedWorkout.update({ where: { id: 'ride' }, data: { completed: true } })
+    saved = handler({
+      id: 'plan-scheduling-race',
+      body: {
+        blocks: [
+          {
+            id: 'psr-block',
+            name: 'Base',
+            type: 'BASE',
+            primaryFocus: 'AEROBIC_ENDURANCE',
+            durationWeeks: 2,
+            order: 1,
+            weeks: [
+              { ...week, id: 'temp-first', workouts: [] },
+              { ...week, id: 'psr-week', weekNumber: 2, workouts: [ride] }
+            ]
+          }
+        ]
+      }
+    })
+    // Until the save waits for this transaction
+    await vi.waitFor(async () => {
+      const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      expect(waiting).toBeGreaterThan(0)
+    }, 4000)
+  })
+  await saved
+
+  expect(await calendar()).toEqual([['ride', 0]])
 })
