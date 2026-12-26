@@ -4,7 +4,10 @@ import { sendTeamInviteEmail } from '../../../../utils/team-invite-email'
 import { teamRepository } from '../../../../utils/repositories/teamRepository'
 
 const createInviteSchema = z.object({
-  email: z.preprocess((val) => (val === '' ? undefined : val), z.string().email().optional()),
+  email: z.preprocess(
+    (val) => (val === '' ? undefined : val),
+    z.string().trim().email().optional()
+  ),
   role: z.enum(['ADMIN', 'COACH', 'ATHLETE']).default('ATHLETE'),
   groupId: z.string().optional()
 })
@@ -45,7 +48,11 @@ export default defineEventHandler(async (event) => {
   const result = createInviteSchema.safeParse(body)
 
   if (!teamId || !result.success) {
-    throw createError({ statusCode: 400, message: 'Invalid input' })
+    const badEmail = result.error?.issues.some(({ path }) => path[0] === 'email')
+    throw createError({
+      statusCode: 400,
+      message: badEmail ? 'Enter a valid email address' : 'Invalid input'
+    })
   }
 
   // Team staff can create athlete invites; only admins/owners can create staff invites.

@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "Niet jouw atleet",
   "athlete_card_analyze": "Atleet analyseren",
   "athlete_card_ask_ai": "Vraag de AI over de atleet",
-  "athlete_card_fitness_tooltip": "Fitheid: {value} CTL"
+  "athlete_card_fitness_tooltip": "Fitheid: {value} CTL",
+  "athlete_detail_unavailable_title": "Deze atleet is niet beschikbaar",
+  "athlete_detail_unavailable_desc": "Je bent niet met deze atleet verbonden, of de verbinding is beëindigd.",
+  "athlete_detail_back_to_athletes": "Terug naar mijn atleten",
+  "name_too_short": "Voer een naam van minstens 2 tekens in.",
+  "calendar_day_note": "Notitie",
+  "join_own_athlete_invite": "Dit is je eigen uitnodigingslink. Stuur hem naar de atleet die je wilt coachen.",
+  "join_own_coaching_invite": "Dit is je eigen uitnodigingscode. Geef hem aan je coach.",
+  "join_own_open_coaching": "Coaching openen"
 }

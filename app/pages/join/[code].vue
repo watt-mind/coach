@@ -48,7 +48,10 @@
   // Deliberately not reactive: one automatic attempt per visit, so a failure can't retrigger it.
   let autoAcceptAttempted = false
   const brandedJoin = computed(
-    () => invite.value?.type === 'ATHLETE_INVITE' && invite.value?.coachJoin
+    () =>
+      invite.value?.type === 'ATHLETE_INVITE' &&
+      invite.value?.coachJoin &&
+      !invite.value?.isOwnInvite
   )
   const inviteTitle = computed(() =>
     invite.value?.type === 'TEAM'
@@ -127,6 +130,7 @@
       !autoAcceptAttempted &&
       session.value &&
       invite.value &&
+      !invite.value.isOwnInvite &&
       !loading.value &&
       route.query.accept === '1'
     ) {
@@ -226,7 +230,24 @@
           </li>
         </ul>
 
-        <div class="mt-8 space-y-3">
+        <template v-if="invite.isOwnInvite">
+          <p class="mt-3 text-default">
+            {{
+              invite.type === 'COACHING'
+                ? t('join_own_coaching_invite')
+                : t('join_own_athlete_invite')
+            }}
+          </p>
+          <UButton
+            :to="invite.type === 'COACHING' ? '/coaching/team' : '/coaching/athletes'"
+            size="xl"
+            block
+            class="public-action mt-8"
+            :label="t('join_own_open_coaching')"
+          />
+        </template>
+
+        <div v-else class="mt-8 space-y-3">
           <UButton
             size="xl"
             block

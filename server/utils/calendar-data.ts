@@ -1,3 +1,4 @@
+import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getStressScore } from '../../shared/training-load'
 import { prisma } from './db'
@@ -213,6 +214,7 @@ export async function getCalendarDataForUser(
         date: true,
         startTime: true,
         type: true,
+        category: true,
         completed: true,
         completionStatus: true,
         durationSec: true,
@@ -626,7 +628,10 @@ export async function getCalendarDataForUser(
     workoutDate.setUTCHours(0, 0, 0, 0)
     const planDate = new Date(p.date)
     planDate.setUTCHours(0, 0, 0, 0)
-    if (!p.completed && p.completionStatus === 'SKIPPED') {
+    if (isPlannedNote(p)) {
+      // Nothing to do or to miss.
+      status = 'note'
+    } else if (!p.completed && p.completionStatus === 'SKIPPED') {
       status = 'skipped'
     } else if (!p.completed && planDate < today) {
       status = p.type === 'Rest' ? 'completed_plan' : 'missed'
@@ -694,7 +699,11 @@ export async function getCalendarDataForUser(
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
     activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
-    const planned = dateActivities.filter((a) => a.source === 'planned' && a.status !== 'skipped')
+    // Sessions only: notes and rest days are nothing to complete.
+    const planned = dateActivities.filter(
+      (a) =>
+        a.source === 'planned' && a.status !== 'skipped' && a.status !== 'note' && a.type !== 'Rest'
+    )
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,

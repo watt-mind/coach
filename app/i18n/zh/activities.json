@@ -269,5 +269,6 @@
   "day_resting_hr": "静息心率",
   "day_nutrition": "营养",
   "week_fitness": "体能",
-  "week_form": "状态"
+  "week_form": "状态",
+  "page_source_note": "备注"
 }

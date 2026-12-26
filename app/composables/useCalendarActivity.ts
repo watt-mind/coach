@@ -90,6 +90,7 @@ export function useCalendarActivity() {
   function statusKey(activity: CalendarActivity) {
     if (activity.status === 'missed') return 'status_missed'
     if (activity.status === 'skipped') return 'status_skipped'
+    if (activity.status === 'note') return null
     if (isDone(activity)) return 'status_completed'
     if (activity.source === 'planned') return 'status_planned'
     return null

@@ -341,7 +341,7 @@
   "team_professional_teams": "チーム",
   "team_no_teams": "まだチームを作成も参加もしていません。",
   "team_connected_on": "接続日: {date}",
-  "team_member_count": "メンバー {count}人",
+  "team_member_count": "{count, plural, other {メンバー#人}}",
   "team_group_count": "グループ {count}件",
   "team_remove": "削除",
   "team_generate_code": "招待コードを生成",
@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "担当外のアスリート",
   "athlete_card_analyze": "アスリートを分析",
   "athlete_card_ask_ai": "このアスリートについてAIに質問",
-  "athlete_card_fitness_tooltip": "フィットネス: {value} CTL"
+  "athlete_card_fitness_tooltip": "フィットネス: {value} CTL",
+  "athlete_detail_unavailable_title": "このアスリートは表示できません",
+  "athlete_detail_unavailable_desc": "このアスリートとはつながっていないか、つながりが終了しています。",
+  "athlete_detail_back_to_athletes": "担当アスリート一覧に戻る",
+  "name_too_short": "2文字以上の名前を入力してください。",
+  "calendar_day_note": "メモ",
+  "join_own_athlete_invite": "これはあなた自身の招待リンクです。コーチングしたいアスリートに送ってください。",
+  "join_own_coaching_invite": "これはあなた自身の招待コードです。コーチに渡してください。",
+  "join_own_open_coaching": "コーチングを開く"
 }

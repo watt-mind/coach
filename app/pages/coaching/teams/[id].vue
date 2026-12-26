@@ -824,10 +824,10 @@
               "
             >
               <UInput
-                v-model="athleteCodeToJoin"
+                :model-value="athleteCodeToJoin"
                 placeholder="INVITE-CODE"
                 class="text-center text-xl w-full"
-                maxlength="10"
+                @update:model-value="athleteCodeToJoin = extractInviteCode(String($event ?? ''))"
               />
             </UFormField>
             <UButton
@@ -863,6 +863,7 @@
 </template>
 
 <script setup lang="ts">
+  import { extractInviteCode } from '~/utils/invite-code'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
@@ -1117,7 +1118,7 @@
     try {
       await $fetch<any, string & {}>(`/api/coaching/teams/${team.value.id}/join-by-code`, {
         method: 'POST',
-        body: { code: athleteCodeToJoin.value.toUpperCase() }
+        body: { code: athleteCodeToJoin.value }
       })
       toast.add({
         title: t.value('team_detail_toast_athlete_added_code', 'Athlete added via code!'),
@@ -1252,7 +1253,9 @@
       await refreshTeam()
     } catch (e) {
       toast.add({
-        title: t.value('team_detail_toast_invite_create_failed', 'Failed to create invite'),
+        title:
+          serverError(e) ||
+          t.value('team_detail_toast_invite_create_failed', 'Failed to create invite'),
         color: 'error'
       })
     } finally {

@@ -119,7 +119,7 @@
             class="-mx-2 flex min-h-10 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm text-default hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
             @click="$emit('activity-click', remark)"
           >
-            <UIcon :name="REMARK_ICONS[remark.source]!" class="size-4 shrink-0 text-muted" />
+            <UIcon :name="REMARK_ICONS[remarkKind(remark)]!" class="size-4 shrink-0 text-muted" />
             <span class="min-w-0 flex-1 break-words">{{ milestoneTitle(remark) }}</span>
           </button>
         </section>
@@ -270,14 +270,17 @@
   )
 
   const activities = computed(() => props.day?.activities || [])
+  /** A coach's note is stored with the planned workouts and reads like any other note. */
+  const remarkKind = (activity: CalendarActivity) =>
+    activity.status === 'note' ? 'note' : activity.source
   const workouts = computed(() =>
     activities.value
-      .filter((a) => a.type !== 'wellness' && a.source !== 'note' && !isCalendarMilestone(a))
+      .filter((a) => a.type !== 'wellness' && remarkKind(a) !== 'note' && !isCalendarMilestone(a))
       .sort((a, b) => startSortKey(a).localeCompare(startSortKey(b)))
   )
   const remarks = computed(() =>
     Object.keys(REMARK_ICONS).flatMap((source) =>
-      activities.value.filter((a) => a.source === source)
+      activities.value.filter((a) => remarkKind(a) === source)
     )
   )
 

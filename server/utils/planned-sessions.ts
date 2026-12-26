@@ -3,6 +3,45 @@ import type { Prisma } from '@prisma/client'
 const NOT_TRAINING = ['Note', 'Rest']
 const RACES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
 
+/** Everything but the notes, for lists of what the athlete has ahead of them. */
+export const NOT_NOTE_WHERE = {
+  AND: [
+    { OR: [{ category: null }, { category: { not: 'Note' } }] },
+    { OR: [{ type: null }, { type: { not: 'Note' } }] }
+  ]
+} satisfies Prisma.PlannedWorkoutWhereInput
+
+/** Which sessions compliance counts: those of past days, and today's once they are done. */
+export function dueSessionWhere(today: Date) {
+  return {
+    OR: [{ date: { lt: today } }, { date: today, completed: true }]
+  } satisfies Prisma.PlannedWorkoutWhereInput
+}
+
+/**
+ * The same rule over sessions counted per day, for athletes whose "today" differs. Today's open
+ * sessions are reported apart: they are planned, but not due yet.
+ */
+export function countDueSessions(
+  rows: Array<{ date: Date; completed: boolean | null; _count: { _all: number } }>,
+  today: Date,
+  since: Date
+) {
+  let plannedCount = 0
+  let completedCount = 0
+  let openTodayCount = 0
+  for (const { date, completed, _count } of rows) {
+    if (date < since || date > today) continue
+    if (!completed && date.getTime() === today.getTime()) {
+      openTodayCount += _count._all
+      continue
+    }
+    plannedCount += _count._all
+    if (completed) completedCount += _count._all
+  }
+  return { plannedCount, completedCount, openTodayCount }
+}
+
 /** The planned workouts that put load on the athlete: races too, but no notes and rest days. */
 export const PLANNED_LOAD_WHERE = {
   AND: [

@@ -512,6 +512,7 @@
         :show-completion-actions="false"
         :show-structure-actions="false"
         :show-save-to-library="false"
+        :show-view-details="false"
         @completed="refreshPanelOfPlannedWorkout"
         @deleted="handlePlannedWorkoutDeleted"
       />
@@ -1238,8 +1239,27 @@
   // A slow change can finish after a workout of another athlete was opened
   const plannedWorkoutAthletes = new Map<string, string>()
 
-  function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
-    return refreshAffectedPanel(plannedWorkoutAthletes.get(plannedWorkoutId) ?? null)
+  async function refreshPanelOfPlannedWorkout(plannedWorkoutId: string) {
+    const athleteId = plannedWorkoutAthletes.get(plannedWorkoutId) ?? null
+    await Promise.all([
+      refreshAffectedPanel(athleteId),
+      reloadSelectedPlannedWorkout(plannedWorkoutId, athleteId)
+    ])
+  }
+
+  /** The open window shows the workout as it was loaded, so a change has to load it again. */
+  async function reloadSelectedPlannedWorkout(plannedWorkoutId: string, athleteId: string | null) {
+    const isOpen = () =>
+      showPlannedWorkoutModal.value && selectedPlannedWorkout.value?.id === plannedWorkoutId
+    if (!athleteId || !isOpen()) return
+    try {
+      const plannedWorkout = await $fetch<any, string & {}>(
+        `/api/coaching/athletes/${athleteId}/planned-workouts/${plannedWorkoutId}`
+      )
+      if (isOpen()) selectedPlannedWorkout.value = plannedWorkout
+    } catch (error) {
+      console.error('Failed to reload the planned workout:', error)
+    }
   }
 
   async function onActivityClick(athleteId: string, activity: any) {

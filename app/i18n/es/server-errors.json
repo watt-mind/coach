@@ -56,6 +56,7 @@
   "invitation_invalid": "Código de invitación no válido o caducado.",
   "invite_other_email": "Esta invitación es para otra dirección de correo.",
   "invite_not_found": "No se encontró la invitación.",
+  "invite_email_invalid": "Introduce una dirección de correo válida",
   "invite_yourself": "No puedes invitarte a ti mismo.",
   "invite_own_email": "No puedes invitar tu propio correo.",
   "coach_yourself": "No puedes ser tu propio entrenador.",

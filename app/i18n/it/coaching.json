@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "Non è un tuo atleta",
   "athlete_card_analyze": "Analizza atleta",
   "athlete_card_ask_ai": "Chiedi all'IA sull'atleta",
-  "athlete_card_fitness_tooltip": "Fitness: {value} CTL"
+  "athlete_card_fitness_tooltip": "Fitness: {value} CTL",
+  "athlete_detail_unavailable_title": "Questo atleta non è disponibile",
+  "athlete_detail_unavailable_desc": "Non sei collegato a questo atleta, oppure il collegamento è terminato.",
+  "athlete_detail_back_to_athletes": "Torna ai miei atleti",
+  "name_too_short": "Inserisci un nome di almeno 2 caratteri.",
+  "calendar_day_note": "Nota",
+  "join_own_athlete_invite": "Questo è il tuo link di invito. Invialo all'atleta che vuoi allenare.",
+  "join_own_coaching_invite": "Questo è il tuo codice di invito. Daglielo al tuo coach.",
+  "join_own_open_coaching": "Apri il coaching"
 }

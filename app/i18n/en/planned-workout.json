@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/side",
   "view_more": "More actions",
   "steps_default_new": "New Step",
-  "steps_default_interval": "Interval"
+  "steps_default_interval": "Interval",
+  "modal_note_title": "Note",
+  "modal_note_subtitle": "A note in the training calendar"
 }

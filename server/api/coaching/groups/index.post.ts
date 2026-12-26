@@ -4,7 +4,7 @@ import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { teamRepository } from '../../../utils/repositories/teamRepository'
 
 const createGroupSchema = z.object({
-  name: z.string().min(2).max(100),
+  name: z.string().trim().min(2).max(100),
   description: z.string().max(500).optional(),
   teamId: z.string().optional()
 })

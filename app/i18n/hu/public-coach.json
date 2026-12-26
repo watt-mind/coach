@@ -431,5 +431,10 @@
   "pp_access_note_preview": "Privát linked van a terv előnézetéhez.",
   "pp_access_preview_empty": "Ebben az előnézetben még nincsenek mintahetek. Kérj az edzőtől linket a teljes tervhez.",
   "pp_owner_view": "Így látják az oldaladat a látogatók.",
-  "pp_hours_by_week": "Edzésórák hetente"
+  "pp_hours_by_week": "Edzésórák hetente",
+  "join_own_page": "Ez a saját csatlakozási oldalad. A sportolók itt egy gombot látnak, amellyel csatlakozhatnak hozzád.",
+  "start_own_page": "Ez a saját oldalad, ezért itt nem küldhetsz kérelmet.",
+  "start_connected_title": "Már kapcsolatban vagy ezzel az edzővel",
+  "start_connected_desc": "Nem kell kérelmet küldened. Az edzőidet a coaching oldaladon találod.",
+  "start_connected_action": "Coaching oldalam megnyitása"
 }

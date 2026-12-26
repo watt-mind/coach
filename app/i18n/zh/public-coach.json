@@ -431,5 +431,10 @@
   "pp_access_note_preview": "这是查看此计划预览的私密链接。",
   "pp_access_preview_empty": "此预览尚无示例周。请向教练索取完整计划的链接。",
   "pp_owner_view": "这是访客看到的页面。",
-  "pp_hours_by_week": "每周训练小时数"
+  "pp_hours_by_week": "每周训练小时数",
+  "join_own_page": "这是你自己的加入页面。运动员会在这里看到加入按钮。",
+  "start_own_page": "这是你自己的页面，因此无法在此发送请求。",
+  "start_connected_title": "你已与这位教练建立关联",
+  "start_connected_desc": "无需发送请求。你的教练列在教练页面上。",
+  "start_connected_action": "打开我的教练页面"
 }

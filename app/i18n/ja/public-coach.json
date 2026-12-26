@@ -431,5 +431,10 @@
   "pp_access_note_preview": "このプランのプレビューを見られる限定リンクです。",
   "pp_access_preview_empty": "このプレビューにはまだサンプル週がありません。プラン全体のリンクをコーチに依頼してください。",
   "pp_owner_view": "訪問者に見えているページです。",
-  "pp_hours_by_week": "週ごとのトレーニング時間"
+  "pp_hours_by_week": "週ごとのトレーニング時間",
+  "join_own_page": "これはあなた自身の参加ページです。アスリートにはここに参加ボタンが表示されます。",
+  "start_own_page": "これはあなた自身のページのため、ここからリクエストは送れません。",
+  "start_connected_title": "このコーチとはすでにつながっています",
+  "start_connected_desc": "リクエストは必要ありません。コーチはコーチングページに表示されます。",
+  "start_connected_action": "コーチングページを開く"
 }

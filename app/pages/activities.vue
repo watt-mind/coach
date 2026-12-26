@@ -769,13 +769,17 @@
                     {{
                       row.original.source === 'completed'
                         ? t('page_source_completed')
-                        : t('page_source_planned')
+                        : row.original.status === 'note'
+                          ? t('page_source_note')
+                          : t('page_source_planned')
                     }}
                   </UBadge>
                 </template>
 
                 <template #status-cell="{ row }">
+                  <span v-if="row.original.status === 'note'" class="text-muted text-xs">-</span>
                   <UBadge
+                    v-else
                     :color="
                       row.original.status === 'completed' ||
                       row.original.status === 'completed_plan'

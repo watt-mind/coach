@@ -341,7 +341,7 @@
   "team_professional_teams": "Teams",
   "team_no_teams": "You haven't created or joined any teams yet.",
   "team_connected_on": "Connected {date}",
-  "team_member_count": "{count} members",
+  "team_member_count": "{count, plural, one {# member} other {# members}}",
   "team_group_count": "{count, plural, one {# group} other {# groups}}",
   "team_remove": "Remove",
   "team_generate_code": "Generate invite code",
@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "Not your athlete",
   "athlete_card_analyze": "Analyze athlete",
   "athlete_card_ask_ai": "Ask AI about athlete",
-  "athlete_card_fitness_tooltip": "Fitness: {value} CTL"
+  "athlete_card_fitness_tooltip": "Fitness: {value} CTL",
+  "athlete_detail_unavailable_title": "This athlete is not available",
+  "athlete_detail_unavailable_desc": "You are not connected to this athlete, or the connection has ended.",
+  "athlete_detail_back_to_athletes": "Back to my athletes",
+  "name_too_short": "Enter a name with at least 2 characters.",
+  "calendar_day_note": "Note",
+  "join_own_athlete_invite": "This is your own invitation link. Send it to the athlete you want to coach.",
+  "join_own_coaching_invite": "This is your own invitation code. Give it to your coach.",
+  "join_own_open_coaching": "Open coaching"
 }

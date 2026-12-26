@@ -269,5 +269,6 @@
   "day_resting_hr": "安静時心拍数",
   "day_nutrition": "栄養",
   "week_fitness": "フィットネス",
-  "week_form": "フォーム (TSB)"
+  "week_form": "フォーム (TSB)",
+  "page_source_note": "メモ"
 }

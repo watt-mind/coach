@@ -56,6 +56,7 @@
   "invitation_invalid": "邀请码无效或已过期。",
   "invite_other_email": "此邀请仅限另一个邮箱地址使用。",
   "invite_not_found": "未找到该邀请。",
+  "invite_email_invalid": "请输入有效的电子邮件地址",
   "invite_yourself": "不能邀请自己。",
   "invite_own_email": "不能邀请自己的邮箱地址。",
   "coach_yourself": "不能做自己的教练。",

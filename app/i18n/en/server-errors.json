@@ -56,6 +56,7 @@
   "invitation_invalid": "Invalid or expired invitation code",
   "invite_other_email": "This invite is restricted to another email address",
   "invite_not_found": "Invite not found",
+  "invite_email_invalid": "Enter a valid email address",
   "invite_yourself": "You cannot invite yourself",
   "invite_own_email": "You cannot invite your own email address",
   "coach_yourself": "You cannot coach yourself",

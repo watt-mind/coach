@@ -301,7 +301,11 @@
   >
     <template #body>
       <div class="space-y-4">
-        <UFormField :label="t('team_name_label')" :help="t('team_name_help')">
+        <UFormField
+          :label="t('team_name_label')"
+          :help="t('team_name_help')"
+          :error="teamNameError"
+        >
           <UInput v-model="newTeam.name" :placeholder="t('team_name_placeholder')" class="w-full" />
         </UFormField>
         <UFormField :label="t('group_description_label')" :help="t('team_description_help')">
@@ -355,10 +359,10 @@
           "
         >
           <UInput
-            v-model="joinCode"
+            :model-value="joinCode"
             placeholder="INVITE-CODE"
             class="text-center text-xl w-full"
-            maxlength="10"
+            @update:model-value="joinCode = extractInviteCode(String($event ?? ''))"
           />
         </UFormField>
       </div>
@@ -392,6 +396,7 @@
 <script setup lang="ts">
   import { createReusableTemplate } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
+  import { extractInviteCode } from '~/utils/invite-code'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { serverError } = useServerMessage()
@@ -448,6 +453,14 @@
   })
   const joinCode = ref('')
 
+  const triedToCreateTeam = ref(false)
+  const teamNameError = computed(() =>
+    triedToCreateTeam.value && newTeam.value.name.trim().length < 2
+      ? t.value('name_too_short')
+      : undefined
+  )
+  watch(isCreateTeamModalOpen, () => (triedToCreateTeam.value = false))
+
   const toast = useToast()
   const router = useRouter()
 
@@ -477,7 +490,8 @@
   }
 
   async function createTeam() {
-    if (!newTeam.value.name) return
+    triedToCreateTeam.value = true
+    if (teamNameError.value) return
     creatingTeam.value = true
     try {
       await $fetch<any, string & {}>('/api/coaching/teams', {
@@ -501,7 +515,7 @@
     try {
       await $fetch<any, string & {}>('/api/coaching/teams/accept', {
         method: 'POST',
-        body: { code: joinCode.value.toUpperCase() }
+        body: { code: joinCode.value }
       })
       toast.add({ title: t.value('join_toast_team'), color: 'success' })
       isJoinTeamModalOpen.value = false

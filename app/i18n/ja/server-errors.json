@@ -56,6 +56,7 @@
   "invitation_invalid": "招待コードが無効か、有効期限が切れています。",
   "invite_other_email": "この招待は別のメールアドレス宛てです。",
   "invite_not_found": "招待が見つかりません。",
+  "invite_email_invalid": "有効なメールアドレスを入力してください",
   "invite_yourself": "自分自身は招待できません。",
   "invite_own_email": "自分のメールアドレスは招待できません。",
   "coach_yourself": "自分自身のコーチにはなれません。",

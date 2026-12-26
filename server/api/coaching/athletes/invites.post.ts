@@ -30,8 +30,21 @@ export default defineEventHandler(async (event) => {
       message: 'Athlete invites cannot be created while acting as an athlete'
     })
   }
-  const body = await readValidatedBody(event, createInviteSchema.parse)
-  const invite = await coachingRepository.createAthleteInviteForCoach(user.id, body.email)
+  const body = createInviteSchema.safeParse(await readBody(event))
+  if (!body.success) {
+    throw createError({ statusCode: 400, message: 'Enter a valid email address' })
+  }
+  const invite = await coachingRepository
+    .createAthleteInviteForCoach(user.id, body.data.email)
+    .catch((error: any) => {
+      // The coach's own mistakes, which would otherwise read as a server error
+      const refused = [
+        'You cannot invite your own email address',
+        'This athlete is already connected to you'
+      ].includes(error?.message)
+      if (refused) throw createError({ statusCode: 400, message: error.message })
+      throw error
+    })
 
   if (!invite || !invite.id || !invite.code) {
     throw createError({

@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/сторона",
   "view_more": "Другие действия",
   "steps_default_new": "Новый отрезок",
-  "steps_default_interval": "Интервал"
+  "steps_default_interval": "Интервал",
+  "modal_note_title": "Заметка",
+  "modal_note_subtitle": "Заметка в календаре тренировок"
 }

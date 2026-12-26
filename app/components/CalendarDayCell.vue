@@ -101,7 +101,7 @@
             @drop.stop="(e) => onDrop(e, activity)"
           >
             <button
-              v-if="activity.source === 'note'"
+              v-if="activity.source === 'note' || activity.status === 'note'"
               type="button"
               class="flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-elevated"
               @click.stop="$emit('activity-click', activity)"
@@ -332,6 +332,7 @@
           id: activity.id,
           title: activity.title,
           source: activity.source,
+          status: activity.status,
           date: activity.date // Include date to check if it's a reschedule
         })
       )
@@ -357,8 +358,11 @@
 
           if (sourceActivity.id === targetActivity.id) return
 
-          // Dropped on a card that it can't be linked to: it means the day.
-          if (sourceActivity.source === 'planned' && targetActivity.source !== 'completed') {
+          // Dropped on a card that it can't be linked to: it means the day. A note links to nothing.
+          if (
+            sourceActivity.source === 'planned' &&
+            (targetActivity.source !== 'completed' || sourceActivity.status === 'note')
+          ) {
             onDayDrop(event)
             return
           }

@@ -72,7 +72,13 @@
         <span class="whitespace-nowrap">{{
           formatMinutes(Math.round((workout.durationSec || 0) / 60))
         }}</span>
-        <span class="whitespace-nowrap">{{ Math.round(workout.tss || 0) }} TSS</span>
+        <!-- A structured session without a load gets one from its steps when the plan is saved. -->
+        <span class="whitespace-nowrap"
+          >{{
+            !workout.tss && workout.structuredWorkout ? '–' : Math.round(workout.tss || 0)
+          }}
+          TSS</span
+        >
       </div>
     </button>
   </div>

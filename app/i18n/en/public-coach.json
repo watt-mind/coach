@@ -431,5 +431,10 @@
   "pp_access_note_preview": "You have a private link to a preview of this plan.",
   "pp_access_preview_empty": "This preview has no sample weeks yet. Ask the coach for a link to the full plan.",
   "pp_owner_view": "This is your page as visitors see it.",
-  "pp_hours_by_week": "Training hours by week"
+  "pp_hours_by_week": "Training hours by week",
+  "join_own_page": "This is your own join page. Athletes see a button here to join you.",
+  "start_own_page": "This is your own page, so you cannot send a request here.",
+  "start_connected_title": "You are already connected with this coach",
+  "start_connected_desc": "There is nothing to request. Your coaches are listed on your coaching page.",
+  "start_connected_action": "Open my coaching page"
 }

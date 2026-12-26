@@ -56,7 +56,7 @@ describe('coachingRepository.getEnrichedAthleteForCoach overdue planned count', 
     await coachingRepository.getEnrichedAthleteForCoach('coach-1', 'athlete-1')
 
     const countCalls = vi.mocked((prisma as any).plannedWorkout.count).mock.calls
-    expect(countCalls).toHaveLength(3)
+    expect(countCalls).toHaveLength(4)
 
     // 2026-06-10T02:00:00Z is still 2026-06-09 in America/New_York
     const overdueWhere = countCalls[2]![0].where

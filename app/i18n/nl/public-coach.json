@@ -431,5 +431,10 @@
   "pp_access_note_preview": "Je hebt een privélink naar een voorbeeld van dit plan.",
   "pp_access_preview_empty": "Dit voorbeeld bevat nog geen voorbeeldweken. Vraag de coach om een link naar het volledige plan.",
   "pp_owner_view": "Zo zien bezoekers je pagina.",
-  "pp_hours_by_week": "Trainingsuren per week"
+  "pp_hours_by_week": "Trainingsuren per week",
+  "join_own_page": "Dit is je eigen aanmeldpagina. Atleten zien hier een knop om zich bij je aan te sluiten.",
+  "start_own_page": "Dit is je eigen pagina, dus je kunt hier geen aanvraag sturen.",
+  "start_connected_title": "Je bent al met deze coach verbonden",
+  "start_connected_desc": "Je hoeft niets aan te vragen. Je coaches staan op je coachingpagina.",
+  "start_connected_action": "Mijn coachingpagina openen"
 }

@@ -56,6 +56,7 @@
   "invitation_invalid": "Codice di invito non valido o scaduto.",
   "invite_other_email": "Questo invito è riservato a un altro indirizzo email.",
   "invite_not_found": "Invito non trovato.",
+  "invite_email_invalid": "Inserisci un indirizzo email valido",
   "invite_yourself": "Non puoi invitare te stesso.",
   "invite_own_email": "Non puoi invitare il tuo indirizzo email.",
   "coach_yourself": "Non puoi essere il tuo stesso coach.",

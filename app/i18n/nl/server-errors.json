@@ -56,6 +56,7 @@
   "invitation_invalid": "Ongeldige of verlopen uitnodigingscode.",
   "invite_other_email": "Deze uitnodiging is voor een ander e-mailadres.",
   "invite_not_found": "Uitnodiging niet gevonden.",
+  "invite_email_invalid": "Voer een geldig e-mailadres in",
   "invite_yourself": "Je kunt jezelf niet uitnodigen.",
   "invite_own_email": "Je kunt je eigen e-mailadres niet uitnodigen.",
   "coach_yourself": "Je kunt niet je eigen coach zijn.",

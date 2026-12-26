@@ -127,6 +127,7 @@
           <UFormField
             :label="t('group_name_label', 'Group Name')"
             :help="t('group_name_help', 'Give your group a descriptive name.')"
+            :error="groupNameError"
           >
             <UInput
               v-model="newGroup.name"
@@ -304,6 +305,13 @@
     teamId: undefined
   })
 
+  const triedToCreate = ref(false)
+  const groupNameError = computed(() =>
+    triedToCreate.value && newGroup.value.name.trim().length < 2
+      ? t.value('name_too_short')
+      : undefined
+  )
+
   const editingGroup = ref<any>(null)
   const currentMembers = ref<any[]>([])
   const selectedAthleteId = ref('')
@@ -348,7 +356,8 @@
   })
 
   async function createGroup() {
-    if (!newGroup.value.name) return
+    triedToCreate.value = true
+    if (groupNameError.value) return
     creating.value = true
     try {
       const payload = {
@@ -362,6 +371,7 @@
       toast.add({ title: t.value('group_toast_created', 'Group created!'), color: 'success' })
       isCreateModalOpen.value = false
       newGroup.value = { name: '', description: '', teamId: undefined }
+      triedToCreate.value = false
       emit('refresh')
     } catch (e) {
       toast.add({

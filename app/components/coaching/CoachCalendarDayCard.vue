@@ -223,6 +223,7 @@
   }
 
   function activityClass(activity: CalendarActivity) {
+    if (activity.status === 'note') return 'border-default bg-muted'
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
@@ -242,6 +243,7 @@
   }
 
   function activityStatusText(activity: CalendarActivity) {
+    if (activity.status === 'note') return t.value('calendar_day_note')
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')
@@ -258,6 +260,7 @@
   }
 
   function activityDotClass(activity: CalendarActivity) {
+    if (activity.status === 'note') return 'bg-accented'
     if (
       (activity.source === 'completed' && activity.plannedWorkoutId) ||
       (activity.source === 'planned' && activity.status === 'completed_plan')

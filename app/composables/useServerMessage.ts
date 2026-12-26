@@ -29,6 +29,8 @@ function serverMessages(t: Translate) {
     const message = body?.message || body?.statusMessage
     // "Server Error" is what Nitro sends instead of an unexpected error's message.
     if (!message || message === 'Server Error') return undefined
+    // A list of validation issues as JSON is no reason a person can read.
+    if (/^\[\s*\{/.test(message)) return undefined
     return serverText(message)
   }
 

@@ -341,7 +341,7 @@
   "team_professional_teams": "Csapatok",
   "team_no_teams": "Még nem hoztál létre csapatot, és nem is csatlakoztál.",
   "team_connected_on": "Kapcsolódva: {date}",
-  "team_member_count": "{count} tag",
+  "team_member_count": "{count, plural, one {# tag} other {# tag}}",
   "team_group_count": "{count} csoport",
   "team_remove": "Eltávolítás",
   "team_generate_code": "Meghívókód készítése",
@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "Nem a te sportolód",
   "athlete_card_analyze": "Sportoló elemzése",
   "athlete_card_ask_ai": "Kérdezd az AI-t a sportolóról",
-  "athlete_card_fitness_tooltip": "Fittség: {value} CTL"
+  "athlete_card_fitness_tooltip": "Fittség: {value} CTL",
+  "athlete_detail_unavailable_title": "Ez a sportoló nem elérhető",
+  "athlete_detail_unavailable_desc": "Nem vagy kapcsolatban ezzel a sportolóval, vagy a kapcsolat megszűnt.",
+  "athlete_detail_back_to_athletes": "Vissza a sportolóimhoz",
+  "name_too_short": "Adj meg egy legalább 2 karakteres nevet.",
+  "calendar_day_note": "Jegyzet",
+  "join_own_athlete_invite": "Ez a saját meghívólinked. Küldd el annak a sportolónak, akit edzeni szeretnél.",
+  "join_own_coaching_invite": "Ez a saját meghívókódod. Add meg az edződnek.",
+  "join_own_open_coaching": "Coaching megnyitása"
 }

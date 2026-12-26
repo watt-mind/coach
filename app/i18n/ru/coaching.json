@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "Не ваш спортсмен",
   "athlete_card_analyze": "Анализ спортсмена",
   "athlete_card_ask_ai": "Спросить ИИ о спортсмене",
-  "athlete_card_fitness_tooltip": "Тренированность: {value} CTL"
+  "athlete_card_fitness_tooltip": "Тренированность: {value} CTL",
+  "athlete_detail_unavailable_title": "Этот спортсмен недоступен",
+  "athlete_detail_unavailable_desc": "Вы не связаны с этим спортсменом, или связь завершена.",
+  "athlete_detail_back_to_athletes": "К моим спортсменам",
+  "name_too_short": "Введите название не короче 2 символов.",
+  "calendar_day_note": "Заметка",
+  "join_own_athlete_invite": "Это ваша собственная ссылка-приглашение. Отправьте её спортсмену, которого хотите тренировать.",
+  "join_own_coaching_invite": "Это ваш собственный код приглашения. Передайте его своему тренеру.",
+  "join_own_open_coaching": "Открыть раздел тренерства"
 }

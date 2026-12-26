@@ -56,6 +56,7 @@
   "invitation_invalid": "Ungültiger oder abgelaufener Einladungscode.",
   "invite_other_email": "Diese Einladung gilt für eine andere E-Mail-Adresse.",
   "invite_not_found": "Einladung nicht gefunden.",
+  "invite_email_invalid": "Gib eine gültige E-Mail-Adresse ein",
   "invite_yourself": "Du kannst dich nicht selbst einladen.",
   "invite_own_email": "Du kannst nicht deine eigene E-Mail-Adresse einladen.",
   "coach_yourself": "Du kannst nicht dein eigener Coach sein.",

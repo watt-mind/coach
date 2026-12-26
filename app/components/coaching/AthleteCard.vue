@@ -292,7 +292,10 @@
   const adherence7d = computed(() => props.athlete.stats?.adherence7d ?? null)
   // Only stats that came with the athlete can say that nothing was planned.
   const hasNoPlan = computed(
-    () => Boolean(props.athlete.stats) && !props.athlete.stats.plannedCount
+    () =>
+      Boolean(props.athlete.stats) &&
+      !props.athlete.stats.plannedCount &&
+      !props.athlete.stats.openTodayCount
   )
   const performanceSummary = computed(() => props.athlete.performanceSummary || null)
   const currentCTL = computed(

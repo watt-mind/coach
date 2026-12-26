@@ -341,7 +341,7 @@
   "team_professional_teams": "团队",
   "team_no_teams": "你还没有创建或加入任何团队。",
   "team_connected_on": "连接于 {date}",
-  "team_member_count": "{count} 名成员",
+  "team_member_count": "{count, plural, other {# 名成员}}",
   "team_group_count": "{count} 个分组",
   "team_remove": "移除",
   "team_generate_code": "生成邀请码",
@@ -517,5 +517,13 @@
   "athlete_card_not_yours": "非你的运动员",
   "athlete_card_analyze": "分析运动员",
   "athlete_card_ask_ai": "向 AI 询问该运动员",
-  "athlete_card_fitness_tooltip": "体能：{value} CTL"
+  "athlete_card_fitness_tooltip": "体能：{value} CTL",
+  "athlete_detail_unavailable_title": "无法查看该运动员",
+  "athlete_detail_unavailable_desc": "你与该运动员没有关联，或关联已结束。",
+  "athlete_detail_back_to_athletes": "返回我的运动员",
+  "name_too_short": "请输入至少 2 个字符的名称。",
+  "calendar_day_note": "备注",
+  "join_own_athlete_invite": "这是你自己的邀请链接。请发送给你想指导的运动员。",
+  "join_own_coaching_invite": "这是你自己的邀请码。请交给你的教练。",
+  "join_own_open_coaching": "打开教练功能"
 }

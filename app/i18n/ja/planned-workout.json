@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/片側",
   "view_more": "その他の操作",
   "steps_default_new": "新しいステップ",
-  "steps_default_interval": "インターバル"
+  "steps_default_interval": "インターバル",
+  "modal_note_title": "メモ",
+  "modal_note_subtitle": "トレーニングカレンダーのメモ"
 }

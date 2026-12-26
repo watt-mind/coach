@@ -17,7 +17,11 @@
         {{ copy.unavailableMessage }}
       </p>
 
-      <div class="mt-8 flex flex-wrap gap-3">
+      <p v-if="isOwnPage" class="mt-6 max-w-[56ch] border-l-2 border-warning pl-4 text-toned">
+        {{ t('join_own_page') }}
+      </p>
+
+      <div v-else class="mt-8 flex flex-wrap gap-3">
         <UButton
           v-if="canJoinNow"
           size="xl"
@@ -90,6 +94,7 @@
     </PublicPageSection>
 
     <PublicClosingBand
+      v-if="!isOwnPage"
       :title="t('ready_title')"
       :intro="session ? t('ready_signed_in') : t('ready_signed_out')"
     >
@@ -158,6 +163,8 @@
       } | null
     }
     activeInviteAvailable: boolean
+    /** The coach looking at their own page has nobody to join. */
+    isOwnPage?: boolean
     session?: any
     joining?: boolean
     inviteReservedEmail?: string | null

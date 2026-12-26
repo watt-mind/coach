@@ -217,10 +217,10 @@
                       class="grid gap-1 md:grid-cols-[220px_minmax(0,1fr)]"
                     >
                       <div class="text-xs font-medium text-muted">
-                        {{ answer.label }}
+                        {{ coachDefaultText(tPublic, answer.fieldId, 'label', answer.label) }}
                       </div>
                       <div class="text-sm text-default break-words">
-                        {{ formatRequestAnswer(answer.answer) }}
+                        {{ formatRequestAnswer(answer) }}
                       </div>
                     </div>
                   </div>
@@ -544,6 +544,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { coachDefaultText } from '~/utils/coachDefaultText'
+  import { extractInviteCode } from '~/utils/invite-code'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { serverError } = useServerMessage()
@@ -551,6 +553,7 @@
   const { formatRelative } = useCoachingRelativeTime()
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
+  const { t: tPublic } = useTranslate('public-coach')
 
   definePageMeta({
     middleware: 'auth'
@@ -601,13 +604,6 @@
     if (!athlete?.id) return
     const name = athlete.name || athlete.email || t.value('team_role_athlete')
     coachingStore.startActingAs(athlete.id, name)
-  }
-
-  function extractInviteCode(raw: string) {
-    const trimmed = (raw || '').trim()
-    const joinMatch = trimmed.match(/\/join\/([A-Za-z0-9]+)(?:[/?#]|$)/i)
-    const code = (joinMatch?.[1] || trimmed).toUpperCase().replace(/[^A-Z0-9]/g, '')
-    return code.slice(0, 10)
   }
 
   const normalizedConnectCode = computed(() => extractInviteCode(connectCode.value))
@@ -839,7 +835,15 @@
     }
   }
 
-  function formatRequestAnswer(value: unknown) {
+  function formatRequestAnswer(answer: any) {
+    const value: unknown = answer.answer
+    if (answer.type === 'yesNo' && (value === 'yes' || value === 'no')) {
+      return t.value(`athletes_answer_${value}`)
+    }
+    if (answer.optionId) {
+      const id = `${answer.fieldId}-${answer.optionId}`
+      return coachDefaultText(tPublic.value, id, 'label', answer.optionLabel)
+    }
     if (typeof value === 'boolean') {
       return value ? t.value('athletes_answer_yes') : t.value('athletes_answer_no')
     }

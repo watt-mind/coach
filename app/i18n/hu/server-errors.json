@@ -56,6 +56,7 @@
   "invitation_invalid": "Érvénytelen vagy lejárt meghívókód.",
   "invite_other_email": "Ez a meghívó másik e-mail-címre szól.",
   "invite_not_found": "A meghívó nem található.",
+  "invite_email_invalid": "Adj meg egy érvényes e-mail-címet",
   "invite_yourself": "Saját magadat nem hívhatod meg.",
   "invite_own_email": "A saját e-mail-címedet nem hívhatod meg.",
   "coach_yourself": "Nem lehetsz a saját edződ.",

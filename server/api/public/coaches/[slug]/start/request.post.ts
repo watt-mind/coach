@@ -25,7 +25,11 @@ export default defineEventHandler(async (event) => {
 
   const athlete = await requireAuth(event)
   rejectWhileActingAsAthlete(event.context?.session)
-  const body = requestBodySchema.parse(await readBody(event))
+  const parsed = requestBodySchema.safeParse(await readBody(event))
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, message: 'Could not create coaching request.' })
+  }
+  const body = parsed.data
 
   const coachUser = await prisma.user.findFirst({
     where: {
