@@ -169,6 +169,12 @@ describe('text of a strength workout', () => {
       valueUnit: 'meters'
     })
   })
+
+  it('reads an already published "30 m m" like the new text, so a sync sees no change', () => {
+    const parse = (amount: string) =>
+      WorkoutConverter.parseIntervalsGymDescription(`- **Carry**\n  - 1 sets x ${amount}`)
+    expect(parse('30 m m')).toEqual(parse('30 m'))
+  })
 })
 
 describe('flat exercises in the editor', () => {
