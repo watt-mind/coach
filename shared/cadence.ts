@@ -65,10 +65,13 @@ export function isRunningCadenceFamily(workoutType: string | null | undefined): 
  */
 export function toCanonicalCadence(
   cadence: number | null | undefined,
-  isRunningFamily: boolean
+  isRunningFamily: boolean,
+  source?: string | null
 ): number | null | undefined {
   if (!cadence) return cadence
-  return isRunningFamily && cadence < CANONICAL_RUN_CADENCE_THRESHOLD ? cadence * 2 : cadence
+  const threshold =
+    source === 'garmin' ? GARMIN_RUN_CADENCE_THRESHOLD : CANONICAL_RUN_CADENCE_THRESHOLD
+  return isRunningFamily && cadence < threshold ? cadence * 2 : cadence
 }
 
 /**
@@ -89,9 +92,16 @@ export function toCanonicalCadence(
  */
 const CANONICAL_RUN_CADENCE_THRESHOLD = 120
 
-/** `spm` for running-family workouts, `rpm` for everything else. */
+/**
+ * Garmin's summaries count both feet, so a walk-heavy run stays as it is. A workout that was made
+ * from its file alone counts one foot, which hardly reaches this.
+ */
+const GARMIN_RUN_CADENCE_THRESHOLD = 100
+
+/** `spm` (steps or strokes per minute) for runs and swims, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
-  return isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
+  const isSwim = /swim/i.test(workoutType || '')
+  return isSwim || isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
 }
 
 /**

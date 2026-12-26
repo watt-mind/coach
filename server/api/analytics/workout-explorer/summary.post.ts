@@ -509,6 +509,7 @@ export default defineEventHandler(async (event) => {
           averageHr: true,
           maxHr: true,
           averageCadence: true,
+          source: true,
           averageSpeed: true,
           intensity: true,
           efficiencyFactor: true,
@@ -541,7 +542,11 @@ export default defineEventHandler(async (event) => {
           field,
           // A segment comes with its cadence already converted
           field === 'averageCadence' && !range
-            ? toCanonicalCadence((workout as any)[field], isRunningCadenceFamily(owner.type))
+            ? toCanonicalCadence(
+                (workout as any)[field],
+                isRunningCadenceFamily(owner.type),
+                (workout as any).source
+              )
             : field === 'tss' && !range
               ? getEffectiveTss(workout as WorkoutLoad)
               : (workout as any)[field]

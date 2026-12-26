@@ -94,6 +94,8 @@ function watchActivity(type: string | null | undefined): WatchActivity {
   const lower = String(type || '').toLowerCase()
   if (lower.includes('walk')) return 'walking'
   if (lower.includes('hik')) return 'hiking'
+  // The watch list has no skiing, and `VirtualSki` must not count as a virtual ride
+  if (lower.includes('ski')) return 'other'
   switch (mapSportToGarmin(String(type || ''))) {
     case 'RUNNING':
       return 'running'

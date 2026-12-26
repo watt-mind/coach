@@ -4,7 +4,7 @@ import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
 import { findPeakEfforts } from '../../../../utils/interval-detection'
 import { isPlausibleHeartRate } from '../../../../utils/stream-plausibility'
 import { getHrStats, getPlausibleHrPeak } from '../../../../utils/workout-analysis-facts'
-import { recordedActivityTypes } from '../../../../../shared/ski-types'
+import { storedActivityTypes } from '../../../../../app/utils/activity-types'
 
 const LOOKBACK_DAYS_DEFAULT = 56
 const LOOKBACK_DAYS_MAX = 180
@@ -116,7 +116,7 @@ export default defineEventHandler(async (event) => {
       isDuplicate: false,
       date: { gte: fromDate },
       ...(workoutTypeFilter
-        ? { type: { in: [...new Set(sportSetting.types.flatMap(recordedActivityTypes))] } }
+        ? { type: { in: [...new Set(sportSetting.types.flatMap(storedActivityTypes))] } }
         : {})
     },
     orderBy: { date: 'desc' },

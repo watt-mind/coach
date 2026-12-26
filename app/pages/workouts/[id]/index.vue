@@ -1363,7 +1363,8 @@
         value: formatCadenceWithUnit(
           toCanonicalCadence(
             workout.value.averageCadence,
-            isRunningCadenceFamily(workout.value.type)
+            isRunningCadenceFamily(workout.value.type),
+            workout.value.source
           ),
           workout.value.type
         )
@@ -2558,7 +2559,7 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type)),
+        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type), w.source),
         unit: resolveCadenceUnit(w.type)
       },
       energy.kilojoules && {

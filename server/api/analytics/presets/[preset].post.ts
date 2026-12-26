@@ -56,7 +56,7 @@ const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
 
-const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun']
+const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun'].flatMap(storedActivityTypes)
 
 const CHART_COLORS = [
   'blue',

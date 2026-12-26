@@ -634,6 +634,7 @@ export function normalizeFitSession(
 
     // Core Metrics
     durationSec: Math.round(session.total_timer_time || 0),
+    elapsedTimeSec: Math.round(session.total_elapsed_time || 0) || undefined,
     distanceMeters: session.total_distance,
     elevationGain: Math.round(session.total_ascent || 0),
     calories: Math.round(session.total_calories || 0),

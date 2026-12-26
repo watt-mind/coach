@@ -138,7 +138,11 @@
             }}</span>
             <div class="flex items-baseline gap-1 truncate">
               <span class="text-base sm:text-lg font-semibold text-highlighted tabular-nums">{{
-                toCanonicalCadence(workout.averageCadence, isRunningCadenceFamily(workout.type))
+                toCanonicalCadence(
+                  workout.averageCadence,
+                  isRunningCadenceFamily(workout.type),
+                  workout.source
+                )
               }}</span>
               <span class="text-xs font-medium text-muted">{{
                 resolveCadenceUnit(workout.type)

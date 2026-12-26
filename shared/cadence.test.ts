@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toCanonicalCadenceStream } from './cadence'
+import { formatCadenceWithUnit, toCanonicalCadence, toCanonicalCadenceStream } from './cadence'
 
 describe('toCanonicalCadenceStream', () => {
   it('doubles a one-leg run stream, standing samples included', () => {
@@ -14,5 +14,17 @@ describe('toCanonicalCadenceStream', () => {
   it('leaves rides alone', () => {
     const stream = [60, 85, 90]
     expect(toCanonicalCadenceStream(stream, 'Ride')).toBe(stream)
+  })
+})
+
+describe('cadence of swims and Garmin runs (CW-1435)', () => {
+  it('labels a swim in strokes per minute', () => {
+    expect(formatCadenceWithUnit(32, 'Swim')).toBe('32 spm')
+  })
+
+  it('does not double the steps of a walk-heavy Garmin run', () => {
+    expect(toCanonicalCadence(110, true, 'garmin')).toBe(110)
+    expect(toCanonicalCadence(83, true, 'garmin')).toBe(166)
+    expect(toCanonicalCadence(110, true, 'strava')).toBe(220)
   })
 })
