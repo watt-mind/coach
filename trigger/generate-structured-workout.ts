@@ -60,6 +60,7 @@ import {
   computeStructuredWorkoutHash,
   CONFLICT_CLOSED
 } from '../server/utils/planned-workout-structure-sync'
+import { resolvePreservedPlannedDurationSec } from '../server/utils/planned-workout-manual-structure-edit'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import {
   failStructureGenerationTaskFromPayload,
@@ -1697,7 +1698,16 @@ OUTPUT JSON matching the schema.`
         syncStatus: workout.syncStatus,
         refs: { ftp, lthr, maxHr, thresholdPace },
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        preservePlannedDuration: workout.durationSec,
+        // The duration that was asked for is only met roughly; what counts is that of the steps.
+        preservePlannedDuration: resolvePreservedPlannedDurationSec({
+          canonical: canonicalStructure,
+          existingDurationSec: workout.durationSec,
+          refs: { ftp, lthr, maxHr, thresholdPace },
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          workoutType: workout.type
+        }),
         extra: {
           ...(payload.resolvedConflictHash &&
             payload.resolvedConflictHash ===
