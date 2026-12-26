@@ -74,6 +74,12 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
   }
 }))
 
+const { markMoved, queueMoved } = vi.hoisted(() => ({ markMoved: vi.fn(), queueMoved: vi.fn() }))
+vi.mock('../../../../../../server/utils/planned-workout-service', async (original) => ({
+  ...(await original<typeof import('../../../../../../server/utils/planned-workout-service')>()),
+  markMovedPlannedWorkouts: markMoved,
+  queueMovedPlannedWorkouts: queueMoved
+}))
 const getHandler = async () => {
   const mod = await import('../../../../../../server/api/library/plans/[id]/architect.patch')
   return mod.default
@@ -127,6 +133,7 @@ const baseBlockPayload = {
 describe('PATCH /api/library/plans/:id/architect IDOR', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    markMoved.mockResolvedValue([])
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'attacker-1' } } as any)
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(attackerPlan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
@@ -201,6 +208,63 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
       })
     }
   )
+  it('marks only real moves before commit and queues published workouts afterwards', async () => {
+    const order: string[] = []
+    vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => {
+      const result = await fn(prisma)
+      order.push('commit')
+      return result
+    })
+    markMoved.mockImplementation(async () => {
+      order.push('mark')
+      return ['move']
+    })
+    queueMoved.mockImplementation(async () => {
+      order.push('queue')
+    })
+    const workouts = [
+      { id: 'legacy', date: new Date('2026-03-26'), dayIndex: null },
+      { id: 'finished', date: new Date('2026-03-23'), dayIndex: 0, completed: true },
+      { id: 'checked', date: new Date('2026-03-23'), dayIndex: 0, completionStatus: 'COMPLETED' },
+      { id: 'linked', date: new Date('2026-03-23'), dayIndex: 0, _count: { completedWorkouts: 1 } },
+      { id: 'move', date: new Date('2026-03-23'), dayIndex: null }
+    ]
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+      ...attackerPlan,
+      isTemplate: false,
+      startDate: new Date('2026-03-23'),
+      blocks: [{ id: 'block-attacker', weeks: [{ id: 'week-attacker', workouts }] }]
+    } as any)
+    const week = baseBlockPayload.weeks[0]!
+    const updated = workouts.map(({ id }) => ({ ...week.workouts[0], id, dayIndex: 3 }))
+    await (
+      await getHandler()
+    )({
+      params: { id: attackerPlan.id },
+      body: {
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'block-attacker',
+            weeks: [{ ...week, id: 'week-attacker', workouts: updated }]
+          }
+        ]
+      }
+    } as any)
+    const writes = vi.mocked(prisma.plannedWorkout.update).mock.calls.map(([arg]) => arg)
+    const data = (id: string) => writes.find((w) => w.where.id === id)?.data
+    expect.soft(data('legacy')?.date).toBeUndefined()
+    expect.soft(data('finished')?.date).toBeUndefined()
+    expect.soft(data('checked')?.date).toBeUndefined()
+    expect.soft(data('linked')?.date).toBeUndefined()
+    expect.soft(data('finished')?.dayIndex).not.toBe(3)
+    expect.soft(data('move')?.date).toEqual(new Date('2026-03-26'))
+    expect
+      .soft(markMoved)
+      .toHaveBeenCalledWith(prisma, attackerPlan.userId, { id: { in: ['move'] } })
+    expect.soft(queueMoved).toHaveBeenCalledWith(attackerPlan.userId, ['move'])
+    expect(order).toEqual(['mark', 'commit', 'queue'])
+  })
   it('rejects a foreign block id and never updates it', async () => {
     const handler = await getHandler()
 
@@ -389,6 +453,7 @@ describe('PATCH /api/library/plans/:id/architect library session uses', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    markMoved.mockResolvedValue([])
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(attackerPlan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
@@ -453,6 +518,7 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    markMoved.mockResolvedValue([])
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(plan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
@@ -629,6 +695,7 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    markMoved.mockResolvedValue([])
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(plan as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
@@ -680,6 +747,7 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
 describe('PATCH /api/library/plans/:id/architect dates for active plans vs templates', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    markMoved.mockResolvedValue([])
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'coach-1' } } as any)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.trainingBlock.create).mockResolvedValue({ id: 'block-new' } as any)

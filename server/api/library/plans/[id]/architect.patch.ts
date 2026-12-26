@@ -5,13 +5,17 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../../utils/library-access'
-import { templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
-import { processQueuedRemovals } from '../../../../utils/planned-workout-service'
+import {
+  markMovedPlannedWorkouts,
+  queueMovedPlannedWorkouts,
+  processQueuedRemovals
+} from '../../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
 
 const architectPatchSchema = z.object({
@@ -81,7 +85,17 @@ export default defineEventHandler(async (event) => {
     where: { id, userId: { in: ownerIds } },
     include: {
       blocks: {
-        include: { weeks: { include: { workouts: true } } }
+        include: {
+          weeks: {
+            include: {
+              workouts: {
+                include: {
+                  _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } }
+                }
+              }
+            }
+          }
+        }
       }
     }
   })
@@ -197,10 +211,18 @@ export default defineEventHandler(async (event) => {
     return firstBlockStart ? toUtcMidnight(firstBlockStart) : toUtcMidnight(new Date())
   })()
 
-  const previousSlots = new Map<string, { weekId: string; dayIndex: number }>()
+  const previousSlots = new Map<string, { weekId: string; dayIndex: number; completed: boolean }>()
   for (const week of existingWeeksById.values()) {
     for (const workout of week.workouts) {
-      previousSlots.set(workout.id, { weekId: week.id, dayIndex: workout.dayIndex })
+      previousSlots.set(workout.id, {
+        weekId: week.id,
+        dayIndex: templateWeekday(workout),
+        completed: Boolean(
+          workout.completed ||
+          workout.completionStatus === 'COMPLETED' ||
+          workout._count?.completedWorkouts
+        )
+      })
     }
   }
   const hasStructures = incomingBlocks.some((block) =>
@@ -208,11 +230,13 @@ export default defineEventHandler(async (event) => {
   )
   const profiles = hasStructures ? await sportSettingsRepository.getByUserId(planOwnerId) : []
   let queuedRemovals = 0
+  let movedPublishedIds: string[] = []
   const result = await prisma.$transaction(
     async (tx) => {
       // Client temp ID -> database ID, so the editor can keep referring to new rows
       const idMap: Record<string, string> = {}
       const usedTemplateIds: string[] = []
+      const movedIds: string[] = []
 
       // 1. Update Plan Level Meta
       await tx.trainingPlan.update({
@@ -356,14 +380,16 @@ export default defineEventHandler(async (event) => {
             if (woData.id && !woData.id.startsWith('temp-')) {
               // id already verified against this plan's workouts
               const previous = previousSlots.get(woData.id)
-              const moved = previous?.weekId !== weekId || previous?.dayIndex !== woData.dayIndex
+              const moved =
+                isActivePlan &&
+                (previous?.weekId !== weekId || previous?.dayIndex !== woData.dayIndex)
+              if (moved && previous?.completed) continue
+              if (moved) movedIds.push(woData.id)
               await tx.plannedWorkout.update({
                 where: { id: woData.id },
                 data: {
                   trainingWeekId: weekId,
-                  ...(isActivePlan && moved
-                    ? { date: templateWorkoutDate(weekStartDate, woData.dayIndex) }
-                    : {}),
+                  ...(moved ? { date: templateWorkoutDate(weekStartDate, woData.dayIndex) } : {}),
                   dayIndex: woData.dayIndex,
                   weekIndex: woData.weekIndex,
                   title: woData.title,
@@ -430,6 +456,12 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      if (movedIds.length) {
+        movedPublishedIds = await markMovedPlannedWorkouts(tx, planOwnerId, {
+          id: { in: movedIds }
+        })
+      }
+
       // Last, so that the library sessions are locked only briefly
       await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
@@ -437,6 +469,7 @@ export default defineEventHandler(async (event) => {
     },
     { timeout: 30_000 }
   )
+  if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
   return result
 })
