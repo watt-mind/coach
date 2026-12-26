@@ -368,6 +368,7 @@
 </template>
 
 <script setup lang="ts">
+  import { expandWallRests } from '#shared/planned-wall-rests'
   import {
     formatCadenceWithUnit,
     isRunningCadenceFamily,
@@ -568,7 +569,13 @@
     maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
     thresholdPace: Number(effectiveSportSettings.value?.thresholdPace || 0)
   }))
-  const normalizedSteps = computed(() => flattenWorkoutSteps(workoutData.value?.steps || []))
+  const normalizedSteps = computed(() =>
+    flattenWorkoutSteps(
+      expandWallRests(workoutData.value?.steps, {
+        thresholdPace: effectiveSportSettings.value?.thresholdPace
+      })
+    )
+  )
 
   const chartPreference = computed(() => {
     const steps = workoutData.value?.steps || []

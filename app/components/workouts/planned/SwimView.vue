@@ -71,6 +71,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { plannedStepReps } from '#shared/planned-step-traversal'
+  import { expandWallRests } from '#shared/planned-wall-rests'
   import { formatCompactDuration } from '~/utils/duration'
   import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
@@ -104,5 +105,11 @@
     })
   }
 
-  const viewRows = computed(() => listRows(props.workout.structuredWorkout?.steps || []))
+  const viewRows = computed(() =>
+    listRows(
+      expandWallRests(props.workout.structuredWorkout?.steps, {
+        thresholdPace: props.sportSettings?.thresholdPace
+      })
+    )
+  )
 </script>

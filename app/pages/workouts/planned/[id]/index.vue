@@ -719,6 +719,7 @@
     <template #body>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <UButton
+          v-if="isRideExport"
           block
           color="neutral"
           variant="outline"
@@ -797,7 +798,7 @@
             "
           />
           <UButton
-            v-if="rouvyConnected"
+            v-if="rouvyOffered"
             block
             label="ROUVY"
             color="neutral"
@@ -1259,10 +1260,11 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+  import { isRideOnlyExportType } from '#shared/workout-support-matrix'
   import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError, errorText } = useServerMessage()
+  const { serverError, errorText, serverText } = useServerMessage()
   const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('planned-workout')
@@ -1677,15 +1679,15 @@
       )
     )
   )
+  const isRideExport = computed(() => isRideOnlyExportType(workout.value?.type))
+  const rouvyOffered = computed(() => rouvyConnected.value && isRideExport.value)
   const publishModalTitle = computed(() => {
-    if (garminConnected.value || rouvyConnected.value) return t.value('detail_publish_workout')
+    if (garminConnected.value || rouvyOffered.value) return t.value('detail_publish_workout')
     return isLocalWorkout.value
       ? t.value('detail_publish_intervals')
       : t.value('detail_update_intervals')
   })
-  const hasMultiplePublishDestinations = computed(
-    () => garminConnected.value || rouvyConnected.value
-  )
+  const hasMultiplePublishDestinations = computed(() => garminConnected.value || rouvyOffered.value)
 
   function openPublishModal() {
     if (!canPublishWorkout.value) return
@@ -2423,7 +2425,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_download_failed'),
-        description: error?.message || t.value('detail_toast_download_failed_desc'),
+        description: serverText(error?.message || t.value('detail_toast_download_failed_desc')),
         color: 'error'
       })
     }
