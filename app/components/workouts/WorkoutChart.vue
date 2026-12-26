@@ -1154,6 +1154,11 @@
     if (typeof target.originalValue === 'number' && target.originalUnits) {
       return `${Math.round(target.originalValue)} ${target.originalUnits}`
     }
+    // An imported speed is no share of the threshold
+    if (String(target.units || '').toLowerCase() === 'm/s') {
+      const speeds = target.range ? [target.range.start, target.range.end] : [target.value || 0]
+      return `${speeds.map((speed: number) => formatNumber(speed, 2)).join('-')} m/s`
+    }
     if (target.range) {
       return `${Math.round(target.range.start * 100)}-${Math.round(
         target.range.end * 100
