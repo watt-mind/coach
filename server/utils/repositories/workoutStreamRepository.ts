@@ -905,7 +905,8 @@ export const workoutStreamRepository = {
    */
   async findSeriesByWorkoutIds(
     workoutIds: string[],
-    series: ReadonlyArray<WorkoutStreamSeriesField>
+    series: ReadonlyArray<WorkoutStreamSeriesField>,
+    options: { numericJson?: boolean } = {}
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 
@@ -928,7 +929,7 @@ export const workoutStreamRepository = {
     const [v2Chunks, v1Chunks] = await Promise.all([
       Promise.all(
         chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-          readV2Chunk(chunk, v2Select, 'findSeriesByWorkoutIds')
+          readV2Chunk(chunk, v2Select, 'findSeriesByWorkoutIds', options.numericJson)
         )
       ),
       v1Ids.size

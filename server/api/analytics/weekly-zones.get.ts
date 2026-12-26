@@ -120,7 +120,8 @@ export default defineEventHandler(async (event) => {
   // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
   const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
     workoutRecords.map((workout: any) => workout.id),
-    ['time', 'watts', 'heartrate']
+    ['time', 'watts', 'heartrate'],
+    { numericJson: true }
   )
   const workouts = workoutRecords.map((workout: any) => ({
     ...workout,

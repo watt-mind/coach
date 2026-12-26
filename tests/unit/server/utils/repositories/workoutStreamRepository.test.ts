@@ -665,3 +665,13 @@ describe('workoutStreamRepository', () => {
     })
   })
 })
+
+it('preserves non-finite numeric series and repairs nulls at their original indices', async () => {
+  vi.mocked(prisma.$queryRaw)
+    .mockResolvedValueOnce([{ workoutId: 'a', hasData: true }])
+    .mockResolvedValueOnce([{ workoutId: 'a', distance: '[0,null,"NaN","Infinity","-Infinity"]' }])
+  const data = await workoutStreamRepository.findSeriesByWorkoutIds(['a'], ['distance'], {
+    numericJson: true
+  })
+  expect(data.get('a')?.distance).toEqual([0, 0, NaN, Infinity, -Infinity])
+})

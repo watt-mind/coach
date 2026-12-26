@@ -19,19 +19,13 @@
         @click="$emit('settings')"
       />
     </div>
-    <WeeklyZoneChart
-      v-model:type="zoneType"
-      :weeks="period"
-      :sport="sport"
-      :tags="tags"
-      :settings="settings"
-    />
+    <WeeklyZoneChart v-model:type="zoneType" :source="{ data, pending }" :settings="settings" />
   </UiFold>
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import WeeklyZoneChart from '~/components/WeeklyZoneChart.vue'
+  import WeeklyZoneChart, { type WeeklyZonesResponse } from '~/components/WeeklyZoneChart.vue'
 
   const { t } = useTranslate('performance')
 
@@ -46,7 +40,7 @@
 
   defineEmits(['settings'])
 
-  const { data } = (useFetch as any)('/api/analytics/weekly-zones', {
+  const { data, pending } = (useFetch as any)('/api/analytics/weekly-zones', {
     server: false,
     lazy: true,
     query: computed(() => ({
@@ -54,7 +48,7 @@
       sport: props.sport,
       tags: props.tags?.join(',')
     }))
-  }) as { data: Ref<{ weeks?: Array<{ powerZones: number[]; hrZones: number[] }> } | null> }
+  }) as { data: Ref<WeeklyZonesResponse | null>; pending: Ref<boolean> }
 
   const zoneType = ref<'power' | 'hr' | null>(null)
 

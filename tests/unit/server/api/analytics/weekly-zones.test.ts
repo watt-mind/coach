@@ -113,7 +113,8 @@ describe('weekly zones local-day upper bound', () => {
         )
         expect(mocks.findSeries).toHaveBeenCalledWith(
           records.slice(0, 2).map((r) => r.id),
-          ['time', 'watts', 'heartrate']
+          ['time', 'watts', 'heartrate'],
+          { numericJson: true }
         )
         expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
         expect(response.weeks.reduce((sum, w) => sum + w.totalDuration, 0)).toBe(0.2)
