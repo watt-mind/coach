@@ -54,22 +54,18 @@ export default defineEventHandler(async (event) => {
 
   // Helper to calculate avg cost per user for a time range
   const getAverageCostPerUser = async (startDate: Date, endDate?: Date) => {
-    const where: any = { createdAt: { gte: startDate }, userId: { not: null } }
-    if (endDate) where.createdAt.lt = endDate
+    const rows = await prisma.$queryRaw<{ total_cost: number; user_count: bigint }[]>`
+      SELECT
+        COALESCE(SUM("estimatedCost"), 0)::float8 as total_cost,
+        COUNT(DISTINCT "userId")::bigint as user_count
+      FROM "LlmUsage"
+      WHERE "createdAt" >= ${startDate}
+        AND "userId" IS NOT NULL
+        ${endDate ? Prisma.sql`AND "createdAt" < ${endDate}` : Prisma.empty}
+    `
 
-    const result = await prisma.llmUsage.aggregate({
-      where,
-      _sum: { estimatedCost: true }
-    })
-
-    const uniqueUsers = await prisma.llmUsage.groupBy({
-      by: ['userId'],
-      where,
-      _count: { userId: true }
-    })
-
-    const totalCost = result._sum.estimatedCost || 0
-    const userCount = uniqueUsers.length
+    const totalCost = Number(rows[0]?.total_cost || 0)
+    const userCount = Number(rows[0]?.user_count || 0)
 
     return {
       totalCost,
@@ -110,29 +106,31 @@ export default defineEventHandler(async (event) => {
   }))
 
   // 2. Cost Distribution (Filtered)
-  const userCostsRaw = await prisma.$queryRaw<{ user_id: string; total_cost: number }[]>`
-    SELECT "userId" as user_id, SUM("estimatedCost") as total_cost
-    FROM "LlmUsage"
-    WHERE "createdAt" >= ${filterStart} 
-      AND "userId" IS NOT NULL
-      ${filterEnd ? Prisma.sql`AND "createdAt" < ${filterEnd}` : Prisma.empty}
-    GROUP BY "userId"
+  const bucketsRaw = await prisma.$queryRaw<
+    { under_10c: bigint; under_1d: bigint; under_5d: bigint; over_5d: bigint }[]
+  >`
+    SELECT
+      COUNT(*) FILTER (WHERE total_cost < 0.1)::bigint as under_10c,
+      COUNT(*) FILTER (WHERE total_cost >= 0.1 AND total_cost < 1.0)::bigint as under_1d,
+      COUNT(*) FILTER (WHERE total_cost >= 1.0 AND total_cost < 5.0)::bigint as under_5d,
+      COUNT(*) FILTER (WHERE total_cost >= 5.0)::bigint as over_5d
+    FROM (
+      SELECT "userId", COALESCE(SUM("estimatedCost"), 0) as total_cost
+      FROM "LlmUsage"
+      WHERE "createdAt" >= ${filterStart}
+        AND "userId" IS NOT NULL
+        ${filterEnd ? Prisma.sql`AND "createdAt" < ${filterEnd}` : Prisma.empty}
+      GROUP BY "userId"
+    ) as user_costs
   `
 
+  const bucketRow = bucketsRaw[0]
   const buckets = {
-    '<$0.10': 0,
-    '$0.10-$1.00': 0,
-    '$1.00-$5.00': 0,
-    '>$5.00': 0
+    '<$0.10': Number(bucketRow?.under_10c || 0),
+    '$0.10-$1.00': Number(bucketRow?.under_1d || 0),
+    '$1.00-$5.00': Number(bucketRow?.under_5d || 0),
+    '>$5.00': Number(bucketRow?.over_5d || 0)
   }
-
-  userCostsRaw.forEach((row) => {
-    const cost = Number(row.total_cost || 0)
-    if (cost < 0.1) buckets['<$0.10']++
-    else if (cost < 1.0) buckets['$0.10-$1.00']++
-    else if (cost < 5.0) buckets['$1.00-$5.00']++
-    else buckets['>$5.00']++
-  })
 
   // 3. Top Spenders (Filtered)
   // Need to use Prisma.sql for dynamic date range in groupBy if raw, but groupBy is typed.
@@ -155,22 +153,28 @@ export default defineEventHandler(async (event) => {
     take: 20
   })
 
-  const topSpenders = await Promise.all(
-    topSpendersRaw.map(async (item) => {
-      const user = await prisma.user.findUnique({
-        where: { id: item.userId! },
-        select: { name: true, email: true, subscriptionTier: true }
+  const topSpenderIds = topSpendersRaw
+    .map((item) => item.userId)
+    .filter((id): id is string => Boolean(id))
+  const topSpenderUsers = topSpenderIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: topSpenderIds } },
+        select: { id: true, name: true, email: true, subscriptionTier: true }
       })
-      return {
-        id: item.userId,
-        name: user?.name,
-        email: user?.email,
-        tier: user?.subscriptionTier,
-        totalCost: item._sum.estimatedCost || 0,
-        totalTokens: item._sum.totalTokens || 0
-      }
-    })
-  )
+    : []
+  const userById = new Map(topSpenderUsers.map((u) => [u.id, u]))
+
+  const topSpenders = topSpendersRaw.map((item) => {
+    const user = item.userId ? userById.get(item.userId) : undefined
+    return {
+      id: item.userId,
+      name: user?.name,
+      email: user?.email,
+      tier: user?.subscriptionTier,
+      totalCost: item._sum.estimatedCost || 0,
+      totalTokens: item._sum.totalTokens || 0
+    }
+  })
 
   // 4. Daily Active Users (Fixed 30d Trend)
   // Keeping this consistent to show recent activity regardless of filter
