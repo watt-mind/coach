@@ -20,7 +20,11 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     fitFile: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     user: { update: vi.fn() },
-    $transaction: vi.fn(async () => ({ workoutsDelete: { count: 1 }, removedTypes: [] }))
+    $transaction: vi.fn(async () => ({
+      workoutsDelete: { count: 1 },
+      removedTypes: [],
+      personalBestsDelete: { count: 0 }
+    }))
   }
 }))
 vi.mock('../../../../../server/utils/date', () => ({
