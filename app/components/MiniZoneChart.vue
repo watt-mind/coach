@@ -84,27 +84,9 @@
 
     if (!hasHrData && !hasPowerData && !hasCachedHrZones && !hasCachedPowerZones) return []
 
-    const values =
-      zoneType.value === 'hr'
-        ? hasHrData
-          ? dataStream.value.heartrate
-          : null
-        : hasPowerData
-          ? dataStream.value.watts
-          : null
-    const zones = zoneType.value === 'hr' ? zonesData.value.hrZones : zonesData.value.powerZones
-
-    // Stored zone times are from the boundaries of their day, so they only stand in without
-    // readings to count against the current ones.
-    if (!values?.length || !zones) {
-      const cached: number[] =
-        zoneType.value === 'hr'
-          ? hasCachedHrZones
-            ? dataStream.value.hrZoneTimes
-            : []
-          : hasCachedPowerZones
-            ? dataStream.value.powerZoneTimes
-            : []
+    // Use cached zone times if available
+    if (zoneType.value === 'hr' && hasCachedHrZones) {
+      const cached = dataStream.value.hrZoneTimes as number[]
       const total = cached.reduce((a, b) => a + b, 0)
       if (total === 0) return []
       return cached
@@ -116,12 +98,38 @@
         .filter((seg) => seg.percentage > 0)
     }
 
+    if (zoneType.value === 'power' && hasCachedPowerZones) {
+      const cached = dataStream.value.powerZoneTimes as number[]
+      const total = cached.reduce((a, b) => a + b, 0)
+      if (total === 0) return []
+      return cached
+        .map((time, index) => ({
+          percentage: (time / total) * 100,
+          color: getZoneColor(index),
+          zone: index + 1
+        }))
+        .filter((seg) => seg.percentage > 0)
+    }
+
+    const values =
+      zoneType.value === 'hr'
+        ? hasHrData
+          ? dataStream.value.heartrate
+          : null
+        : hasPowerData
+          ? dataStream.value.watts
+          : null
+    const zones = zoneType.value === 'hr' ? zonesData.value.hrZones : zonesData.value.powerZones
+
+    if (!values || !zones || values.length === 0) return []
+
     // Calculate time in each zone
     const timeInZones = new Array(zones.length).fill(0)
     let totalSamples = 0
 
     values.forEach((value: number) => {
       if (value === null || value === undefined) return
+      if (zoneType.value === 'hr' && value <= 0) return // A sensor gap
 
       // Find which zone this value belongs to
       for (let i = 0; i < zones.length; i++) {
