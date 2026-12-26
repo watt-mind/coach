@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     restingHr?: number
     ftp?: number
     types?: string[]
+    isDefault?: boolean
   } | null,
   extrasMeta: null as object | null,
   loads: {} as {
