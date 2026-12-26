@@ -7,6 +7,7 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { averageByTime, sampleCoverageSeconds } from '../interval-detection'
 import { calculateNormalizedPower } from '../power-metrics'
 import { replaceImplausiblePower } from '../stream-plausibility'
+import { measuredPower } from '../../../shared/power-gaps'
 
 interface SegmentRange {
   start: number
@@ -295,7 +296,7 @@ export async function calculateSegmentSummary(
   const coverage = segmentCoverage(time || [], startIdx, endIdx, window)
   const distribute = (
     type: 'hr' | 'power',
-    stream: number[] | undefined,
+    stream: (number | null)[] | undefined,
     zones: any[],
     isReading: (value: number) => boolean = () => true
   ) => {
@@ -327,7 +328,8 @@ export async function calculateSegmentSummary(
 
   const zoneResult: any = {}
   distribute('hr', heartrate, hrZones, (hr) => hr > 0)
-  distribute('power', watts, powerZones)
+  // Like the zones of the whole workout, without the time when the power meter was off
+  distribute('power', measuredPower(s), powerZones)
 
   return {
     ...metrics,
