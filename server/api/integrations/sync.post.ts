@@ -46,7 +46,6 @@ defineRouteMeta({
                   'rouvy',
                   'hevy',
                   'liftosaur',
-                  'fitbit',
                   'oura',
                   'polar',
                   'garmin',
@@ -127,7 +126,6 @@ export default defineEventHandler(async (event) => {
       'rouvy',
       'hevy',
       'liftosaur',
-      'fitbit',
       'oura',
       'polar',
       'garmin',
@@ -139,7 +137,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       message:
-        'Invalid provider. Must be "intervals", "whoop", "withings", "yazio", "strava", "hevy", "liftosaur", "fitbit", "oura", "polar", "garmin", "wahoo", "ultrahuman", or "all"'
+        'Invalid provider. Must be "intervals", "whoop", "withings", "yazio", "strava", "hevy", "liftosaur", "oura", "polar", "garmin", "wahoo", "ultrahuman", or "all"'
     })
   }
 
@@ -162,7 +160,6 @@ export default defineEventHandler(async (event) => {
     // For Withings: last 90 days
     // For Yazio: last 5 days (to avoid rate limiting - older data is kept as-is)
     // For Strava: last 7 days (to respect API rate limits - 200 req/15min, 2000/day)
-    // For Fitbit: last 7 days (nutrition history)
     // For Garmin: last 1 day (Pull API maximum range is 24 hours)
     // A first import that has not succeeded yet reaches further, see getSyncStart.
     const daysBack =
@@ -171,7 +168,6 @@ export default defineEventHandler(async (event) => {
         : provider === 'intervals' ||
             provider === 'strava' ||
             provider === 'rouvy' ||
-            provider === 'fitbit' ||
             provider === 'ultrahuman'
           ? 7
           : provider === 'garmin'
@@ -283,21 +279,19 @@ export default defineEventHandler(async (event) => {
                 ? 'ingest-strava'
                 : provider === 'rouvy'
                   ? 'ingest-rouvy'
-                  : provider === 'fitbit'
-                    ? 'ingest-fitbit'
-                    : provider === 'oura'
-                      ? 'ingest-oura'
-                      : provider === 'polar'
-                        ? 'ingest-polar'
-                        : provider === 'garmin'
-                          ? 'ingest-garmin'
-                          : provider === 'wahoo'
-                            ? 'ingest-wahoo'
-                            : provider === 'ultrahuman'
-                              ? 'ingest-ultrahuman'
-                              : provider === 'liftosaur'
-                                ? 'ingest-liftosaur'
-                                : 'ingest-hevy'
+                  : provider === 'oura'
+                    ? 'ingest-oura'
+                    : provider === 'polar'
+                      ? 'ingest-polar'
+                      : provider === 'garmin'
+                        ? 'ingest-garmin'
+                        : provider === 'wahoo'
+                          ? 'ingest-wahoo'
+                          : provider === 'ultrahuman'
+                            ? 'ingest-ultrahuman'
+                            : provider === 'liftosaur'
+                              ? 'ingest-liftosaur'
+                              : 'ingest-hevy'
 
   try {
     const handle = await dispatchTask(

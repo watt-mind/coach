@@ -68,7 +68,7 @@ describe('a provider connects only the account that started it (CW-1157)', () =>
   })
 
   it('covers every provider that can be connected', () => {
-    expect(providers).toHaveLength(10)
+    expect(providers).toHaveLength(9)
     expect(Object.keys(authorizeRoutes)).toHaveLength(providers.length)
   })
 
