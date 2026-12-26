@@ -165,8 +165,13 @@ export const generateWorkoutMessagesTask = task({
       },
       fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
       preservePlannedDuration: workout.durationSec,
-      // Messages change no load, and the athlete may have set it by hand.
-      ...(workout.tss != null ? { extra: { tss: workout.tss } } : {})
+      // Messages change nothing about the session. Its numbers may be set by hand or come from older
+      // thresholds, and new ones would discard the comparison with the activity.
+      extra: Object.fromEntries(
+        (['tss', 'workIntensity', 'distanceMeters'] as const).flatMap((field) =>
+          workout[field] != null ? [[field, workout[field]]] : []
+        )
+      )
     })
     // A new attempt writes messages for the changed steps.
     if (write.stale) throw new Error('The workout changed while its messages were generated')
