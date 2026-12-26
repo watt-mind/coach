@@ -84,8 +84,11 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
   metricsSummaryDescription: 'Key metrics across the period'
 })
 
-/** The planned sessions of the days from `firstDay` to `today`, and what became of each. */
-async function loadSchedule(userId: string, firstDay: Date, today: Date) {
+/**
+ * The planned sessions of the days from `firstDay` to `today`, and what became of each. `since` is
+ * the instant at which `firstDay` began for the athlete.
+ */
+async function loadSchedule(userId: string, firstDay: Date, today: Date, since: Date) {
   const [from, until] = [formatDateUTC(firstDay), formatDateUTC(today)]
   const inPeriod = (date: string) => date >= from && date <= until
   const [planned, proposals] = await Promise.all([
@@ -112,7 +115,7 @@ async function loadSchedule(userId: string, firstDay: Date, today: Date) {
     }),
     // Only the moves that the coach proposed are recorded.
     prisma.planProposal.findMany({
-      where: { userId, status: 'ACCEPTED', answeredAt: { gte: firstDay } },
+      where: { userId, status: 'ACCEPTED', answeredAt: { gte: since } },
       select: { changes: true }
     })
   ])
@@ -308,7 +311,7 @@ export const generateWeeklyReportTask = task({
       }
 
       const [schedule, interruptions] = await Promise.all([
-        loadSchedule(userId, firstDay, today),
+        loadSchedule(userId, firstDay, today, startDate),
         loadInterruptions(prisma, userId, firstDay, today)
       ])
       // Without a planned session there is nothing to adhere to.

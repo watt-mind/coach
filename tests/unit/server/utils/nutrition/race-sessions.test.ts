@@ -122,6 +122,20 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ events })).toHaveLength(1)
   })
 
+  it('keeps two races of one day that are run at different times', async () => {
+    const short = { expectedDuration: 1 }
+    const ride = race({ id: 'ride', type: 'Ride', subType: null, startTime: '17:00' })
+    const events = [race(short), { ...ride, expectedDuration: 2 }]
+    expect((await sessions({ events })).map(({ id }) => id)).toEqual(['race', 'ride'])
+    expect(await sessions({ events: [race(short), { ...ride, startTime: null }] })).toHaveLength(2)
+    expect(await sessions({ events: [race(), { ...ride, startTime: '09:00' }] })).toHaveLength(1)
+  })
+
+  it('keeps a race after a warm-up that ended before its start', async () => {
+    const warmUp = { type: 'Run', durationSec: 240, date: new Date('2026-07-21T07:55:00Z') }
+    expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
+  })
+
   it('knows a handcycle race by its recording, and no other sport for it', async () => {
     const events = [race({ type: 'Handcycle', subType: null })]
     expect(await sessions({ events })).toHaveLength(1)

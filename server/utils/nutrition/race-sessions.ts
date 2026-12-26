@@ -45,6 +45,21 @@ function isLongEnough(sessions: Session[], raceSec: number) {
   return sessions.reduce((sum, session) => sum + session.durationSec!, 0) >= raceSec / 2
 }
 
+type Race = { kind: RaceKind; dateKey: string; session: Session & { startTime: string | null } }
+
+/** Nobody does two races at once. Without both start times, the sport tells them apart. */
+function isSameRace(a: Race, b: Race) {
+  if (a.dateKey !== b.dateKey) return false
+  if (!a.session.startTime || !b.session.startTime) return a.kind === b.kind
+  const span = ({ session }: Race) => {
+    const [hour, minute] = session.startTime!.split(':').map(Number)
+    const start = (hour! * 60 + minute!) * 60
+    return { start, end: start + session.durationSec! }
+  }
+  const [first, second] = [span(a), span(b)]
+  return first.start < second.end && second.start < first.end
+}
+
 /**
  * The races between two calendar days that nothing else on the calendar stands for, in the shape of
  * planned workouts, so that their day is fueled for them. Left out are races with an imported or
@@ -163,21 +178,22 @@ export async function loadRaceSessions(
       )
       const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
       const startedInRace = recordings.some(
-        ({ date }) =>
+        ({ date, durationSec }) =>
           session.startTime &&
           date.getTime() >= start - EARLY_START_MS &&
-          date.getTime() <= start + session.durationSec * 1000
+          date.getTime() <= start + session.durationSec * 1000 &&
+          // Not a warm-up that was over before the race began
+          date.getTime() + (durationSec ?? 0) * 1000 > start
       )
       return !startedInRace && !isLongEnough(recordings, session.durationSec)
     })
 
-    // The same race can be saved twice, from the catalog and by hand. Nobody runs two at once.
-    const byDay = new Map<string, any>()
-    for (const { dateKey, session } of open) {
-      const other = byDay.get(dateKey)
-      if (!other || other.durationSec < session.durationSec) byDay.set(dateKey, session)
+    // The same race can be saved twice, from the catalog and by hand: the longer one counts
+    const kept: typeof open = []
+    for (const race of [...open].sort((a, b) => b.session.durationSec - a.session.durationSec)) {
+      if (!kept.some((other) => isSameRace(race, other))) kept.push(race)
     }
-    return [...byDay.values()]
+    return open.filter((race) => kept.includes(race)).map(({ session }) => session)
   } catch (error) {
     console.warn('[loadRaceSessions] Could not read the races:', error)
     return []

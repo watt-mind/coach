@@ -374,6 +374,25 @@ describe('proactive alerts (CW-1383)', () => {
     expect(await notified()).toEqual(['missed'])
   })
 
+  it('is not silenced by an imported illness that ended before the week', async () => {
+    await athlete('recovered', {
+      ...missedSessions,
+      calendarNotes: {
+        create: {
+          startDate: day('2026-10-30'),
+          endDate: day('2026-11-02'),
+          rawJson: { end_date_local: '2026-11-02T00:00:00' },
+          source: 'intervals',
+          title: 'Flu',
+          category: 'SICK',
+          externalId: 'old-note'
+        }
+      }
+    })
+    await run(proactiveAlertsCron, MONDAY)
+    expect(await notified()).toEqual(['recovered'])
+  })
+
   it('sees the sick note of today in a zone where the day begins before the one of UTC', async () => {
     const auckland = { ...missedSessions, timezone: 'Pacific/Auckland' }
     const note = (date: string) => ({
