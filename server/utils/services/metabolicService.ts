@@ -1,5 +1,6 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
+import { raceSport } from '../../../shared/race-plan'
 import { dailyBaseWindowKey, mealBelongsToWindow } from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
@@ -45,14 +46,25 @@ import {
   selectClosedDayWorkouts,
   unrecordedSessions
 } from '../nutrition-domain/workout-selection'
+import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { eatingDateKey } from '../nutrition/eating-day'
 import { loadRaceSessions } from '../nutrition/race-sessions'
 import { creditedWindowOfItem } from '../nutrition/logged-window'
-import { CARB_LOADING_DAYS, carbsToLoadAhead, loadCarbs } from '../nutrition-domain/carb-loading'
+import {
+  CARB_LOADING_DAYS,
+  carbsToLoadAhead,
+  loadCarbs,
+  loadCarbsForRace,
+  raceLoadingTarget
+} from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
 import type { DayCarryOver } from '../nutrition-domain/types'
-import { DEFAULT_WORKOUT_START_HOUR, getWorkoutDate } from '../nutrition-domain/workout'
+import {
+  DEFAULT_WORKOUT_INTENSITY,
+  DEFAULT_WORKOUT_START_HOUR,
+  getWorkoutDate
+} from '../nutrition-domain/workout'
 import {
   getCurrentHydrationDebtMl,
   HYDRATION_DEBT_NUDGE_THRESHOLD_ML,
@@ -136,7 +148,8 @@ const METABOLIC_WORKOUT_SELECT = {
   plannedWorkout: {
     select: {
       fuelingStrategy: true,
-      startTime: true
+      startTime: true,
+      category: true
     }
   }
 } as const
@@ -271,6 +284,11 @@ function createSavedMealReader(userId: string, from: Date, to: Date): SavedMealR
 /** Whether a day locked by hand has windows of its own, which then stay as they are. */
 function hasLockedPlan(nutrition: any) {
   return Boolean(nutrition?.isManualLock && nutrition.fuelingPlan?.windows?.length)
+}
+
+/** Whether a session is a race of a kind that has a race plan. */
+function isRace(type?: string | null, category?: string | null) {
+  return RACE_CATEGORIES.includes(category ?? '') && raceSport({ type }) !== null
 }
 
 function addDays(date: Date, days: number) {
@@ -804,20 +822,31 @@ export const metabolicService = {
       const lastBigDay = laterDays.findLastIndex(({ contexts }) => contexts.length > 0)
       if (lastBigDay < 0) return plan
 
+      const raceTarget = plan.dailyTotals.isRescueProtocol
+        ? 0
+        : raceLoadingTarget(
+            laterDays.map(({ contexts }) => contexts),
+            weightKg,
+            settings.fuelState3Max ?? undefined
+          )
+
       const laterPlans = await Promise.all(
         laterDays.slice(0, lastBigDay + 1).map(({ day, key, contexts }) => {
           if (!plans.has(key)) plans.set(key, planDay(day, contexts))
           return plans.get(key)
         })
       )
-      if (laterPlans.every((later) => !later.dailyTotals.unplacedCarbs)) return plan
+      if (laterPlans.every((later) => !later.dailyTotals.unplacedCarbs)) {
+        return loadCarbsForRace(plan, raceTarget, weightKg, now)
+      }
 
       // A day locked by hand neither gives carbohydrate away nor takes any
       const lockedDays = await readLockedDays(addDays(date, 1))
       const openPlans = laterPlans.map((laterPlan, index) =>
         lockedDays.has(laterDays[index]!.key) ? null : laterPlan
       )
-      return loadCarbs(plan, carbsToLoadAhead(openPlans, weightKg), weightKg, now)
+      const loaded = loadCarbs(plan, carbsToLoadAhead(openPlans, weightKg), weightKg, now)
+      return loadCarbsForRace(loaded, raceTarget, weightKg, now)
     }
   },
 
@@ -2000,7 +2029,7 @@ export const metabolicService = {
           date: w.date,
           startTime: startTime,
           durationSec: w.durationSec || w.plannedDuration || 0,
-          intensity: w.intensity || w.workIntensity || 0.6,
+          intensity: w.intensity || w.workIntensity || DEFAULT_WORKOUT_INTENSITY,
           source: w.completed !== undefined ? 'planned' : 'completed'
         })
       })
@@ -2196,11 +2225,12 @@ export const metabolicService = {
         // Windows keep naming the planned session once it is completed.
         plannedWorkoutId: completed.plannedWorkoutId,
         durationHours: (completed.durationSec || 0) / 3600,
-        intensity: completed.intensity || 0.6,
+        intensity: completed.intensity || DEFAULT_WORKOUT_INTENSITY,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
         avgTemp: completed.avgTemp,
-        strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined
+        strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
+        isRace: isRace(completed.type, completed.plannedWorkout?.category)
       })
     }
 
@@ -2211,8 +2241,9 @@ export const metabolicService = {
         // The same hour as in the simulation, also for a session without a start time
         startTime: new Date(getWorkoutDate({ ...work, source: 'planned' }, timezone)),
         durationHours: (work.durationSec || 0) / 3600,
-        intensity: work.workIntensity || 0.5,
-        strategyOverride: work.fuelingStrategy || undefined
+        intensity: work.workIntensity || DEFAULT_WORKOUT_INTENSITY,
+        strategyOverride: work.fuelingStrategy || undefined,
+        isRace: work.isRace || isRace(work.type, work.category)
       })
     }
 
@@ -2305,10 +2336,13 @@ export const metabolicService = {
     const uniqueNotes = Array.from(new Set([...dayPlan.notes, ...(override?.notes || [])]))
     const macroCalories = dayPlan.dailyTotals.calories
     const energyTarget = dayPlan.dailyTotals.baseCalories + dayPlan.dailyTotals.activityCalories
-    const calories =
+    // Not less than the meals add up to, but on a rest day not more than is spent either
+    const calories = Math.max(
+      energyTarget + dayPlan.dailyTotals.adjustmentCalories,
       dayPlan.dailyTotals.activityCalories > 0
-        ? Math.max(energyTarget + dayPlan.dailyTotals.adjustmentCalories, macroCalories)
-        : energyTarget + dayPlan.dailyTotals.adjustmentCalories
+        ? macroCalories
+        : Math.min(energyTarget, macroCalories)
+    )
 
     return withLockedTargets(
       {

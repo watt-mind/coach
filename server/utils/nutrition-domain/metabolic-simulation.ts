@@ -7,12 +7,13 @@ import {
   getProfileForItem,
   type AbsorptionType
 } from './absorption'
-import { getWorkoutDate } from './workout'
+import { DEFAULT_WORKOUT_INTENSITY, getWorkoutDate } from './workout'
 import type {
   DayCarryOver,
   GlycogenResult,
   EnergyPoint,
   GlycogenBreakdown,
+  MealContext,
   WorkoutEvent
 } from './types'
 import {
@@ -106,6 +107,13 @@ const MIN_TOTAL_SHARE_OF_OPEN_MEALS = 1 / 3
 
 const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
+/** A logged drink without carbohydrate says nothing about what was eaten. */
+const isHydrationEntry = (item: any) => item?.entryType === 'HYDRATION' && !(Number(item.carbs) > 0)
+
+const isEmptyDrink = (item: any) =>
+  (item?.fluidMl || item?.water_ml || item?.waterMl) > 0 &&
+  !['carbs', 'calories', 'protein', 'fat'].some((field) => Number(item[field]) > 0)
+
 /**
  * Whether a nutrition day record holds real logged intake: either itemized meals or stored
  * day-level totals above rounding noise (e.g. synced from Apple Health or manual totals).
@@ -113,7 +121,9 @@ const MEAL_COLUMNS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 export function hasLoggedNutritionData(dayNutrition: any): boolean {
   if (!dayNutrition) return false
   if (
-    MEAL_COLUMNS.some((meal) => Array.isArray(dayNutrition[meal]) && dayNutrition[meal].length > 0)
+    MEAL_COLUMNS.flatMap((meal) =>
+      Array.isArray(dayNutrition[meal]) ? dayNutrition[meal] : []
+    ).some((item: any) => !isHydrationEntry(item) && !isEmptyDrink(item))
   ) {
     return true
   }
@@ -289,7 +299,12 @@ function isExercise(workout: any): boolean {
  * caller sends an object that has more than one set.
  */
 export function resolveWorkoutIntensity(workout: any): number {
-  return workout?.workIntensity || workout?.intensityFactor || workout?.intensity || 0.7
+  return (
+    workout?.workIntensity ||
+    workout?.intensityFactor ||
+    workout?.intensity ||
+    DEFAULT_WORKOUT_INTENSITY
+  )
 }
 
 /**
@@ -627,15 +642,9 @@ export function simulateEnergyDay(
         }
 
         if (mealTime && !isNaN(mealTime.getTime())) {
-          const hasCarbs = Number(item.carbs) > 0
-          const hasEnergy =
-            hasCarbs ||
-            Number(item.calories) > 0 ||
-            Number(item.protein) > 0 ||
-            Number(item.fat) > 0
           actualMeals.push({
-            isHydrationEntry: item.entryType === 'HYDRATION' && !hasCarbs,
-            isEmptyDrink: !hasEnergy && (item.fluidMl || item.water_ml || item.waterMl) > 0,
+            isHydrationEntry: isHydrationEntry(item),
+            isEmptyDrink: isEmptyDrink(item),
             time: mealTime,
             mealType: type,
             name: item.name || item.product_name,
@@ -827,7 +836,8 @@ export function simulateEnergyDay(
     cand: any,
     hasPassed: boolean,
     isExpected: boolean,
-    taken = { carbs: 0, kcal: 0 }
+    taken = { carbs: 0, kcal: 0 },
+    time: Date = cand.time
   ) => {
     // A slot that has not arrived yet is a projection of the plan. A slot that has passed with
     // nothing logged is an assumption that the plan was followed.
@@ -846,7 +856,7 @@ export function simulateEnergyDay(
     const mealCarbs = Math.max(0, cand.targetCarbs * portion - taken.carbs)
 
     finalMeals.push({
-      time: cand.time,
+      time,
       name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
       totalCarbs: mealCarbs,
       totalKcal: Math.max(mealCarbs * 4, cand.targetKcal * portion - taken.kcal),
@@ -874,13 +884,17 @@ export function simulateEnergyDay(
         (other) => other.type === 'DAILY_BASE' && mealTypeForSlotName(other.slotName) === slotType
       ).length === 1
 
+    // Food for a session is eaten all through it
+    const eatenDuring = (m: any) =>
+      cand.type === 'INTRA_WORKOUT' && m.time >= windowStartTime && m.time <= cand.endTime
+
     const hasRealLog = actualMeals.some((m) => {
       // Water says nothing about food. Only a drink logged as breakfast, lunch or dinner fills its
       // own slot.
       if (m.isHydrationEntry) return false
       if (m.isEmptyDrink && (!slotType || slotType === 'snacks')) return false
       const msBefore = windowStartTime.getTime() - m.time.getTime()
-      const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS
+      const isNear = Math.abs(msBefore) < MEAL_LOG_WINDOW_MS || eatenDuring(m)
       // The chat stores a meal for a custom slot under snacks, with the slot's name in front. It
       // fills that slot, whenever it was eaten, and no other one.
       const namedSlot = /^\[(.+?)\]/.exec(m.name || '')?.[1]?.toLowerCase()
@@ -917,6 +931,16 @@ export function simulateEnergyDay(
     }
 
     if (!hasRealLog && !hasBetterSynthetic) addPlannedMeal(cand, hasPassed, isExpected)
+
+    // In a session that is still going on, the rest of its food is yet to come
+    if (hasRealLog && hasPassed && cand.endTime > now) {
+      const eaten = actualMeals.filter(eatenDuring)
+      const carbs = eaten.reduce((sum, m) => sum + Number(m.totalCarbs), 0)
+      const kcal = eaten.reduce((sum, m) => sum + Number(m.totalKcal), 0)
+      if (carbs > 0 && carbs < cand.targetCarbs) {
+        addPlannedMeal(cand, false, false, { carbs, kcal }, now)
+      }
+    }
   })
 
   if (hasUnitemizedIntake) {
@@ -1034,7 +1058,20 @@ export function simulateEnergyDay(
       .map((meal) => formatInTimeZone(meal.time, timezone, 'yyyy-MM-dd-HH'))
   )
 
-  const digestingMeals = [...(options.carryOver?.meals ?? []), ...finalMeals]
+  // The day before did not know what was logged today, so its plan for the time after midnight gives
+  // way to that
+  const isLoggedToday = (planned: MealContext) =>
+    (hasUnitemizedIntake && (dateStr !== todayStr || planned.time < now)) ||
+    actualMeals.some(
+      (m) =>
+        !m.isHydrationEntry &&
+        !m.isEmptyDrink &&
+        Math.abs(m.time.getTime() - planned.time.getTime()) < MEAL_LOG_WINDOW_MS
+    )
+  const carriedMeals = (options.carryOver?.meals ?? []).filter(
+    (meal) => !(meal.isSynthetic && meal.time >= dayStart && isLoggedToday(meal))
+  )
+  const digestingMeals = [...carriedMeals, ...finalMeals]
 
   for (let i = 0; i <= TOTAL_POINTS; i++) {
     const currentTime = new Date(dayStart.getTime() + i * INTERVAL * 60000)
@@ -1180,7 +1217,9 @@ export function simulateEnergyDay(
         intervalFluidIn += PASSIVE_REHYDRATION_ML_PER_HOUR * (INTERVAL / 60)
       }
       currentFluidDeficit -= intervalFluidIn
-      if (workoutEvents.length === 0) {
+      const isRestTime =
+        workoutEvents.length === 0 && !activeWorkouts.some((w) => w.end > currentTime)
+      if (isRestTime) {
         currentFluidDeficit -= NO_EXERCISE_DEBT_DECAY_ML_PER_HOUR * (INTERVAL / 60)
       }
       currentFluidDeficit = Math.max(0, currentFluidDeficit)

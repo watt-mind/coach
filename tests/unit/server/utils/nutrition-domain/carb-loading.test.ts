@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   carbsToLoadAhead,
-  loadCarbs
+  loadCarbs,
+  loadCarbsForRace,
+  raceLoadingTarget
 } from '../../../../../server/utils/nutrition-domain/carb-loading'
 
 const WEIGHT = 70 // at most 140 g per meal
@@ -54,5 +56,34 @@ describe('loadCarbs', () => {
   it('counts the same for the day after its first meals', () => {
     const morning = loadCarbs(plan, 100, WEIGHT, new Date('2026-02-13T00:00:00.000Z'))
     expect(loadCarbs(plan, 100, WEIGHT, now).dailyTotals).toEqual(morning.dailyTotals)
+  })
+})
+
+describe('loading for a race (CW-1480)', () => {
+  const now = new Date('2026-02-13T04:00:00.000Z')
+  const race = { isRace: true, durationSec: 7200 }
+
+  it('starts two days before a race that is long enough', () => {
+    expect(raceLoadingTarget([[race]], 45)).toBe(360)
+    expect(raceLoadingTarget([[], [race]], 45)).toBe(360)
+    expect(raceLoadingTarget([[], [], [race]], 45)).toBe(0)
+    expect(raceLoadingTarget([[{ ...race, durationSec: 3600 }]], 45)).toBe(0)
+    expect(raceLoadingTarget([[{ ...race, isRace: false }]], 45)).toBe(0)
+  })
+
+  it('stays within the range for hard days', () => {
+    expect(raceLoadingTarget([[race]], 45, 6)).toBe(270)
+  })
+
+  it('raises the day to the target, as far as its meals can hold it', () => {
+    const plan = day([meal(50), meal(50), meal(50), meal(50)])
+    const loaded = loadCarbsForRace(plan, 560, WEIGHT, now)
+    expect(loaded.dailyTotals.carbs).toBe(560)
+    expect(loaded.dailyTotals.calories).toBe(2240)
+    expect(loadCarbsForRace(plan, 150, WEIGHT, now)).toBe(plan)
+
+    const short = loadCarbsForRace(day([meal(100), meal(100)]), 560, WEIGHT, now)
+    expect(short.dailyTotals.carbs).toBe(280)
+    expect(short.notes![0]).toContain('280g of carbohydrate')
   })
 })

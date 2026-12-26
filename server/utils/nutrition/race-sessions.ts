@@ -114,6 +114,7 @@ export async function loadRaceSessions(
         distanceMeters: event.distance ? event.distance * 1000 : null,
         workIntensity: raceIntensity(event.expectedDuration),
         fuelingStrategy: 'HIGH_CARB',
+        isRace: true,
         completed: false,
         completionStatus: 'PENDING'
       }

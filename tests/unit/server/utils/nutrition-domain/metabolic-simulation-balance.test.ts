@@ -244,6 +244,43 @@ describe('one simulated day (CW-1290)', () => {
     expect(Math.abs(drained(first) + drained(second) - drained(whole))).toBeLessThanOrEqual(2)
   })
 
+  it('gives a planned recovery meal after midnight up for the logged one', () => {
+    const at = '2026-07-23T02:00:00Z'
+    const recovery = { type: 'POST_WORKOUT', windowKey: 'POST_WORKOUT#1', startTime: at }
+    const first = run('2026-07-22', {
+      fuelingPlan: { windows: [{ ...recovery, endTime: '2026-07-23T03:00:00Z', targetCarbs: 80 }] }
+    })
+    const recoveries = (record: object) =>
+      run('2026-07-23', record, [], { carryOver: first.carryOver })
+        .points.filter((p) => p.time === '02:00')
+        .map((p) => p.event)
+    const logged = (extra: object) => ({ snacks: [{ name: 'Shake', logged_at: at, ...extra }] })
+
+    expect(first.carryOver.meals).toHaveLength(1)
+    expect(recoveries({})).toEqual(['Assumed POST_WORKOUT'])
+    expect(recoveries(logged({ carbs: 80, calories: 400 }))).toEqual(['Shake'])
+    expect(recoveries(logged({ carbs: 0, fluidMl: 300 }))[0]).toContain('Assumed POST_WORKOUT')
+  })
+
+  it('counts the hours of a ride after midnight as exercise for the fluid debt', () => {
+    const night = {
+      type: 'Ride',
+      date: '2026-07-22T21:00:00Z',
+      durationSec: 5 * 3600,
+      intensity: 0.75
+    }
+    const first = run('2026-07-22', {}, [night])
+    const { points } = run('2026-07-23', {}, [], {
+      carryOver: first.carryOver,
+      startingFluidDeficit: 2000
+    })
+    const debt = (time: string) => points.find((p) => p.time === time)!.fluidDeficit
+    const sweat = first.carryOver.workouts[0]!.drainFluidPerInterval * 8
+
+    expect(Math.abs(debt('02:00') - 2000 - sweat)).toBeLessThan(10)
+    expect(debt('03:00')).toBeLessThan(debt('02:00') - 90)
+  })
+
   it('digests a late meal on into the next day, without losing or repeating any of it', () => {
     const late = run('2026-07-22', {
       dinner: [{ name: 'Pasta', carbs: 120, calories: 480, logged_at: '2026-07-22T23:30:00Z' }]
