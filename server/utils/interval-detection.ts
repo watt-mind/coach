@@ -3217,14 +3217,14 @@ export function calculateCoastingStats(
 
   for (let i = 0; i < powerValues.length; i++) {
     const p = powerValues[i]
-    const c = cadenceValues ? cadenceValues[i] : 0
-    const v = velocityValues ? velocityValues[i] : 5 // Assume moving if no velocity stream
+    const c = cadenceValues?.length ? cadenceValues[i] : 0
+    const v = velocityValues?.length ? velocityValues[i] : 5 // Assume moving if no velocity stream
 
     if (p === undefined || c === undefined || v === undefined) continue
 
     // Check if moving but not pedaling
     // If cadence data exists, rely on it primarily. If not, use power < 10W.
-    const isPedaling = cadenceValues ? c > minCadence : p > minPower
+    const isPedaling = cadenceValues?.length ? c > minCadence : p > minPower
     const isMoving = v > minVelocity
 
     if (isMoving && !isPedaling) {
