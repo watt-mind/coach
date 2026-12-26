@@ -181,6 +181,7 @@
   }
 
   onMounted(load)
+  watch(useTodayVersion(), () => void load())
   watch(
     () => integrationStore.syncingData,
     (syncing) => {

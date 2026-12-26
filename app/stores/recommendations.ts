@@ -161,6 +161,9 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     )
   })
 
+  // A run that is cancelled or times out leaves no result either
+  const ENDED_WITHOUT_RESULT = ['FAILED', 'TIMED_OUT', 'CANCELED', 'CRASHED', 'SYSTEM_FAILURE']
+
   onTaskFailed(
     'recommend-today-activity',
     async () => {
@@ -174,7 +177,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         icon: 'i-ph-warning-circle-bold'
       })
     },
-    { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED', 'CRASHED', 'SYSTEM_FAILURE'] }
+    { statuses: ENDED_WITHOUT_RESULT }
   )
 
   onTaskCompleted('generate-ad-hoc-workout', async (run) => {
@@ -185,14 +188,18 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     await generateTodayRecommendation()
   })
 
-  onTaskFailed('generate-ad-hoc-workout', async (run) => {
-    generatingAdHoc.value = false
-    toast.add({
-      title: t('store_workout_failed'),
-      description: run.error?.message || t('store_workout_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'generate-ad-hoc-workout',
+    async (run) => {
+      generatingAdHoc.value = false
+      toast.add({
+        title: t('store_workout_failed'),
+        description: run.error?.message || t('store_workout_failed_desc'),
+        color: 'error'
+      })
+    },
+    { statuses: ENDED_WITHOUT_RESULT }
+  )
 
   async function acceptRecommendation(id: string) {
     if (!id) return

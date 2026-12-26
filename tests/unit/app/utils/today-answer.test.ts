@@ -64,3 +64,46 @@ describe('todayAnswer with a skipped workout', () => {
     expect(todayAnswer([skipped, doneRide], null)).toMatchObject({ lead: 'done', main: doneRide })
   })
 })
+
+describe('todayAnswer with advice about one session', () => {
+  const about = (id: string, recommendation = 'proceed') =>
+    advice(recommendation, 1, {
+      plannedWorkoutId: id,
+      analysisJson: {
+        guardrails: { plannedWorkoutCandidateCount: 1, targetPlannedWorkout: { id } }
+      }
+    })
+  const run = { id: 'run', type: 'Run', completed: false }
+  const gone = { lead: null, adviceApplies: false, clearToTrain: false }
+
+  it('drops it once the session is skipped or moved to another day', () => {
+    const skipped = { ...ride, completionStatus: 'SKIPPED' }
+    expect(todayAnswer([skipped], about('ride'))).toMatchObject(gone)
+    expect(todayAnswer([], about('ride'))).toMatchObject(gone)
+  })
+
+  it('does not put it above the next session once its own is done', () => {
+    expect(todayAnswer([doneRide, run], about('ride', 'rest'))).toMatchObject({
+      lead: null,
+      adviceApplies: false,
+      clearToTrain: true,
+      main: run
+    })
+    expect(todayAnswer([doneRide, run], about('run'))).toMatchObject({ lead: 'decision' })
+  })
+
+  it('keeps an accepted change to rest', () => {
+    expect(todayAnswer([{ ...ride, type: 'Rest' }], about('ride', 'rest'))).toMatchObject({
+      lead: 'decision',
+      adviceApplies: true
+    })
+  })
+
+  it('keeps it while the workouts of today are unknown', () => {
+    expect(todayAnswer([], about('ride'), { workoutsKnown: false }).adviceApplies).toBe(true)
+  })
+
+  it('keeps advice about no session in particular', () => {
+    expect(todayAnswer([], advice('rest', 0))).toMatchObject({ lead: 'decision' })
+  })
+})

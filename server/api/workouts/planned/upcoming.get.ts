@@ -26,7 +26,8 @@ export default defineEventHandler(async (event) => {
     startDate: today,
     limit: 10,
     where: {
-      completed: false
+      completed: false,
+      completionStatus: { not: 'SKIPPED' }
     },
     select: {
       id: true,

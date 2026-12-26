@@ -84,7 +84,11 @@
   const { trackWidgetClick } = useAnalytics()
 
   const DAY_MS = 86_400_000
-  const today = computed(() => getUserLocalDate().toISOString().slice(0, 10))
+  const { day: localDay } = useLocalDay()
+  const today = computed(() => {
+    void localDay.value
+    return getUserLocalDate().toISOString().slice(0, 10)
+  })
   const dayOf = (date: string) => new Date(date).toISOString().slice(0, 10)
 
   // Today's own workout is already the headline of the page.

@@ -1317,11 +1317,9 @@
     const eventDate = new Date(dateStr)
     if (Number.isNaN(eventDate.getTime())) return ''
 
-    const today = getUserLocalDate()
-    today.setHours(0, 0, 0, 0)
-    eventDate.setHours(0, 0, 0, 0)
-
-    const dayDiff = Math.ceil((eventDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+    // Whole UTC days: a local day can have 23 or 25 hours
+    const day = (date: Date) => Date.parse(date.toISOString().slice(0, 10))
+    const dayDiff = (day(eventDate) - day(getUserLocalDate())) / 86_400_000
     if (dayDiff <= 0) return t.value('athlete_profile_date_today_title')
     return t.value('athlete_profile_days_until', { count: dayDiff })
   }
