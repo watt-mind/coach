@@ -374,7 +374,11 @@ export default defineEventHandler(async (event) => {
     )
 
     await processQueuedRemovals(queuedRemovals)
-    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
+    const plannedDates = await findPlannedWorkoutDates({
+      userId,
+      trainingWeek: { block: { plan: { id: newPlan.id } } }
+    })
+    await refreshStoredFuelingPlans(userId, [...clearedDates, ...plannedDates], 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }

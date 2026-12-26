@@ -4,6 +4,7 @@ import { eventLastDay } from '../../shared/event-dates'
 import { isValidSlug, normalizeSlug } from '../../shared/slug'
 import { eventRepository } from './repositories/eventRepository'
 import { keepGoalDeadlines } from './goal-deadlines'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
 
@@ -176,7 +177,7 @@ export async function joinPublicEventAsGoal(
   const priority = options.priority ?? 'HIGH'
   const phase = options.phase ?? 'BUILD'
 
-  return prisma.$transaction(async (tx) => {
+  const joined = await prisma.$transaction(async (tx) => {
     const where = {
       userId_source_externalId: {
         userId,
@@ -306,4 +307,6 @@ export async function joinPublicEventAsGoal(
       message: 'Event added to your Coach Watts training goals'
     }
   })
+  await refreshStoredFuelingPlans(userId, [new Date(joined.event.date)], 'PublicEventJoin')
+  return joined
 }

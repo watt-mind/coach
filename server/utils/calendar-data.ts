@@ -17,6 +17,7 @@ import { calendarNoteRepository } from './repositories/calendarNoteRepository'
 import { workoutRepository } from './repositories/workoutRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { applyCanonicalNutritionTargets } from './nutrition/canonical-targets'
+import { loadRaceSessions } from './nutrition/race-sessions'
 import { getUserNutritionSettings } from './nutrition/settings'
 import { metabolicService } from './services/metabolicService'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
@@ -108,7 +109,8 @@ export async function getCalendarDataForUser(
     metricHistory,
     personalBests,
     nutritionSettings,
-    effectiveWeight
+    effectiveWeight,
+    raceSessions
   ] = await Promise.all([
     nutritionEnabled
       ? nutritionRepository.getForUser(userId, {
@@ -342,7 +344,10 @@ export async function getCalendarDataForUser(
           weightSourceMode: user?.weightSourceMode,
           dashboardSettings: user?.dashboardSettings
         })
-      : Promise.resolve(null)
+      : Promise.resolve(null),
+    nutritionEnabled
+      ? loadRaceSessions(userId, calendarStart, calendarEnd, timezone)
+      : Promise.resolve([])
   ])
 
   // Determine which planned-workout dates need an estimated fueling plan before running
@@ -357,7 +362,7 @@ export async function getCalendarDataForUser(
   const missingPlanDateKeys: string[] = []
   if (nutritionEnabled) {
     const seenPlannedDates = new Set<string>()
-    for (const p of plannedWorkouts) {
+    for (const p of [...plannedWorkouts, ...raceSessions]) {
       const dateKey = p.date.toISOString().split('T')[0] ?? ''
       if (!dateKey || seenPlannedDates.has(dateKey)) continue
       seenPlannedDates.add(dateKey)
