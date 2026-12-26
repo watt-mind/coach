@@ -14,11 +14,20 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
   }
 })
 
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+const { toast, SLOT_START } = vi.hoisted(() => ({
+  toast: vi.fn(),
+  SLOT_START: Date.UTC(2026, 6, 21, 19)
+}))
 mockNuxtImport('useToast', () => () => ({ add: toast }))
 mockNuxtImport('useFormat', () => () => ({
-  formatDate: (_date: unknown, format: string) =>
-    format === 'yyyy-MM-dd' ? '2026-07-22' : '08:00',
+  formatDate: (date: unknown, format: string) =>
+    date instanceof Date && date.getTime() === SLOT_START
+      ? format === 'yyyy-MM-dd'
+        ? '2026-07-21'
+        : '19:00'
+      : format === 'yyyy-MM-dd'
+        ? '2026-07-22'
+        : '08:00',
   getUserLocalTime: () => '08:00',
   getUserDateFromLocal: () => new Date('2026-07-21T08:00:00Z')
 }))
@@ -88,6 +97,25 @@ describe('FoodItemModal new entry', () => {
     await wrapper.setProps({ open: true })
 
     expect((wrapper.vm as any).state.logged_at).toBe('')
+  })
+
+  it('takes the time of the slot on another day, until the meal is changed', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      shallow: true,
+      props: {
+        open: false,
+        date: '2026-07-21',
+        mode: 'add',
+        initialData: { mealType: 'snacks', slotStart: new Date(SLOT_START) }
+      }
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    expect(vm.state.logged_at).toBe('19:00')
+
+    vm.state.mealType = 'lunch'
+    await wrapper.vm.$nextTick()
+    expect(vm.state.logged_at).toBe('')
   })
 
   it('shows the volume of water that was stored without an amount', async () => {

@@ -232,11 +232,21 @@
 
   watch(() => [state.value.amount, state.value.unit], fillInNutrients)
 
+  watch(
+    () => state.value.mealType,
+    (mealType) => {
+      if (isEditing.value || !slotTime.value || mealType === props.initialData?.mealType) return
+      if (state.value.logged_at === slotTime.value) state.value.logged_at = ''
+    }
+  )
+
   const currentItemId = ref<string | null>(null)
   // The item as it was opened, so that the server can tell what was changed here
   const openedItem = ref<any>(null)
   const openedTime = ref<string | null>(null)
   const openedAmount = ref<unknown>(null)
+  // The time that came with the slot. It does not fit another meal.
+  const slotTime = ref('')
   const replaced = ref(false)
 
   watch(isOpen, (newValue) => {
@@ -271,6 +281,12 @@
         currentItemId.value = null
         openedItem.value = null
         openedTime.value = null
+        const isToday = formatDate(new Date(), 'yyyy-MM-dd') === props.date
+        const slotStart = props.initialData?.slotStart
+        slotTime.value =
+          !isToday && slotStart && formatDate(slotStart, 'yyyy-MM-dd') === props.date
+            ? formatDate(slotStart, 'HH:mm')
+            : ''
         state.value = {
           name: '',
           mealType: props.initialData?.mealType || 'breakfast',
@@ -280,8 +296,8 @@
           fat: 0,
           amount: 1,
           unit: 'serving',
-          // On another day the server takes the time of the chosen meal
-          logged_at: formatDate(new Date(), 'yyyy-MM-dd') === props.date ? getUserLocalTime() : '',
+          // On another day it is the time of the slot, or else the server takes that of the meal
+          logged_at: isToday ? getUserLocalTime() : slotTime.value,
           absorptionType: 'BALANCED'
         }
       }

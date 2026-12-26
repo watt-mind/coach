@@ -527,7 +527,7 @@ export function mapNutritionToTimeline(
 
       const pattern = options.mealPattern || []
       window = windowOfMeal(slottable, window, item, (meal) => {
-        const slot = pattern.find((p) => mealTypeForSlotName(p.name) === meal)
+        const slot = pattern.find((p) => mealOfSlot(p.name) === meal)
         return fromZonedTime(
           `${dateStr}T${slot?.time || DEFAULT_MEAL_TIMES[meal]}:00`,
           options.timezone
@@ -566,6 +566,34 @@ export const loggedCarbs = (window: { items?: any[] }) => sumCarbs(loggedItems(w
 export const plannedCarbs = (window: { targetCarbs?: number; items?: any[] }) =>
   window.targetCarbs || sumCarbs((window.items || []).filter((item) => item.isSynthetic))
 
+/** What the app calls the meals in its other languages, which athletes also name their slots. */
+const TRANSLATED_MEALS: Record<MealType, string[]> = {
+  breakfast: [
+    'frühstück',
+    'desayuno',
+    'petit-déjeuner',
+    'reggeli',
+    'colazione',
+    '朝食',
+    'ontbijt',
+    'завтрак',
+    '早餐'
+  ],
+  lunch: ['mittagessen', 'comida', 'déjeuner', 'ebéd', 'pranzo', '昼食', 'обед', '午餐'],
+  dinner: ['abendessen', 'cena', 'dîner', 'vacsora', '夕食', 'avondeten', 'ужин', '晚餐'],
+  snacks: ['tentempiés', 'collations', 'kisétkezések', 'spuntini', '間食', 'перекусы', '加餐']
+}
+
+function mealOfSlot(name: unknown): MealType | null {
+  const written = String(name || '')
+    .trim()
+    .toLowerCase()
+  const translated = (Object.keys(TRANSLATED_MEALS) as MealType[]).find((meal) =>
+    TRANSLATED_MEALS[meal].includes(written)
+  )
+  return translated ?? mealTypeForSlotName(name)
+}
+
 /** Where the meal chosen for an entry belongs, when its time points somewhere else. */
 function windowOfMeal(
   windows: FuelingTimelineWindow[],
@@ -574,8 +602,9 @@ function windowOfMeal(
   scheduledAt: (meal: MealType) => Date
 ) {
   if (item.isSynthetic || item.entryType === 'HYDRATION' || !item.meal) return timed
-  const mealsOf = (w: FuelingTimelineWindow) =>
-    [...(w.meals || []), (w as any).slotName].map(mealTypeForSlotName).filter(Boolean)
+  const slotNames = (w: FuelingTimelineWindow) =>
+    [...(w.meals || []), (w as any).slotName].filter(Boolean)
+  const mealsOf = (w: FuelingTimelineWindow) => slotNames(w).map(mealOfSlot).filter(Boolean)
 
   if (timed) {
     if (mealsOf(timed).includes(item.meal)) return timed
@@ -588,15 +617,16 @@ function windowOfMeal(
     Math.max(w.startTime.getTime() - at, at - w.endTime.getTime(), 0)
   const named = windows.filter((w) => mealsOf(w).includes(item.meal))
   if (named.length > 0) return named.sort((a, b) => distance(a) - distance(b))[0]
-  // A snack is eaten at any time
+  // A snack is eaten at any time, and a slot whose name tells no meal can be the chosen one
   if (item.meal === 'snacks') return timed
+  if (timed && slotNames(timed).length > 0 && mealsOf(timed).length === 0) return timed
   return windows.find((w) => w.type === 'DAILY_BASE' && distance(w) === 0) ?? timed
 }
 
 /** The meal a new entry goes under when it is added from a fueling window. */
 export function mealTypeForWindow(window: { type?: string; meals?: string[] }) {
   if (window.meals?.length) {
-    return mealTypeForSlotName(window.meals[0]) ?? 'snacks'
+    return mealOfSlot(window.meals[0]) ?? 'snacks'
   }
   if (window.type === 'PRE_WORKOUT') return 'breakfast'
   if (window.type === 'POST_WORKOUT') return 'lunch'

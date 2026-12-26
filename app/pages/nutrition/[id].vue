@@ -545,9 +545,9 @@
     })
   }
 
-  function openItemModal(window: { type: string; meals?: string[] }) {
+  function openItemModal(window: { type: string; meals?: string[]; startTime?: Date }) {
     modalMode.value = 'add'
-    modalInitialData.value = { mealType: mealTypeForWindow(window) }
+    modalInitialData.value = { mealType: mealTypeForWindow(window), slotStart: window.startTime }
     showItemModal.value = true
   }
 
