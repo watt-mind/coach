@@ -2384,3 +2384,88 @@ describe('deduplicationService with repeated uploads of one recording (CW-1373)'
     expect(groups).toEqual([])
   })
 })
+
+describe('deduplicationService with recordings of different sources (CW-1380)', () => {
+  const none = { heartRate: 0, power: 0, track: 0, time: 0 }
+  const full = { heartRate: 3600, power: 0, track: 3600, time: 3600 }
+  const copy = (id: string, source: string, recording: object, extra: object = {}) => ({
+    id,
+    source,
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-01-01T10:00:00Z'),
+    durationSec: 3600,
+    distanceMeters: 10000,
+    isDuplicate: false,
+    duplicateOf: null,
+    recording,
+    ...extra
+  })
+  const summary = { averageHr: 150, elevationGain: 100, calories: 500 }
+  const best = (...rows: any[]) =>
+    deduplicationService.findDuplicateGroups(rows).map((g) => g.bestWorkoutId)
+
+  it.each([
+    ['no track', { ...full, track: 0 }],
+    ['less than half of the samples', { ...full, heartRate: 1000, time: 1000 }],
+    ['an empty recording', { ...none }]
+  ])('prefers a fuller copy to one with %s', (_name, recording) => {
+    const first = copy('garmin', 'garmin', recording, summary)
+    expect(best(first, copy('strava', 'strava', full))).toEqual(['strava'])
+  })
+
+  it.each([
+    ['a few samples less', { ...full, heartRate: 3000, time: 3000 }, {}],
+    ['power that the copy lacks', { ...full, power: 3600, track: 0 }, {}],
+    ['a correction by the athlete', none, { manuallyEditedFields: ['title'] }]
+  ])('keeps the first one with %s', (_name, recording, extra) => {
+    const first = copy('garmin', 'garmin', { ...recording }, { ...summary, ...extra })
+    expect(best(first, copy('strava', 'strava', full))).toEqual(['garmin'])
+  })
+
+  it.each([
+    ['is entered by hand', { source: 'manual' }, {}],
+    ['stops earlier', { durationSec: 2400, distanceMeters: 6600 }, {}],
+    ['is shorter, without distances', { durationSec: 2400, distanceMeters: null }, {}],
+    ['comes after one with exercises', {}, { exercises: [{ id: 'e' }] }]
+  ])('keeps the first one if the copy %s', (_name, ofCopy, ofFirst) => {
+    const first = copy('first', 'garmin', { ...none }, { ...summary, ...ofFirst })
+    expect(best(first, copy('copy', 'strava', full, ofCopy))).toEqual(['first'])
+  })
+
+  it('does not prefer a record that ran on for days', () => {
+    const long = { durationSec: 100 * 3600, distanceMeters: 20000 }
+    const first = copy('first', 'garmin', { ...none }, { ...summary, durationSec: 60 * 3600 })
+    expect(best(first, copy('copy', 'strava', full, long))).not.toContain('copy')
+  })
+
+  it.each([
+    ['the one with the track', { ...full, heartRate: 3500, time: 3500 }, 'b'],
+    ['the fuller one', { ...full, heartRate: 100, time: 100 }, 'a']
+  ])('moves the fullest recording to a workout without one: %s', async (_name, sizeOfB, donor) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best', 'a', 'b'] })
+    tx.workoutStreamV2.findFirst.mockImplementation((async ({ where }: any) => ({
+      id: `stream-${where.workoutId}`
+    })) as any)
+    await deduplicationService.mergeDuplicateGroup({
+      workouts: [
+        copy('best', 'garmin', none, { plannedWorkoutId: 'plan' }),
+        copy('a', 'strava', { ...full, track: 0 }),
+        copy('b', 'strava', sizeOfB)
+      ],
+      bestWorkoutId: 'best',
+      toDelete: ['a', 'b']
+    })
+    expect(tx.workoutStreamV2.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: `stream-${donor}` }, data: { workoutId: 'best' } })
+    )
+  })
+
+  it('leaves a merge as it is, in both directions', () => {
+    const poor = copy('garmin', 'garmin', { ...none }, summary)
+    const fuller = copy('strava', 'strava', full)
+    const hidden = (w: any, duplicateOf: string) => ({ ...w, isDuplicate: true, duplicateOf })
+    expect(best(poor, hidden(fuller, 'garmin'))).toEqual([])
+    expect(best(hidden(poor, 'strava'), fuller)).toEqual([])
+  })
+})

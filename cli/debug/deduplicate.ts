@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
+import { groupByRecording } from '../../server/utils/repeated-uploads'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
 
 const deduplicateCommand = new Command('deduplicate')
@@ -61,7 +62,9 @@ deduplicateCommand
 
       console.log(`Loaded ${workouts.length} workouts`)
 
-      const groups = deduplicationService.findDuplicateGroups(workouts)
+      const groups = await groupByRecording(prisma, workouts, (all) =>
+        deduplicationService.findDuplicateGroups(all)
+      )
       console.log(`Found ${groups.length} duplicate groups`)
 
       for (const group of groups) {
