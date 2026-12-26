@@ -16,7 +16,11 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
-const openWith = async (wellness: Record<string, unknown>, trend: unknown[] = []) => {
+const openWith = async (
+  wellness: Record<string, unknown>,
+  trend: unknown[] = [],
+  initiallyOpen = false
+) => {
   // The analysis request never settles, which keeps the modal in its analyzing state
   const fetchMock = vi.fn((url: string, options?: { method?: string; body?: object }) => {
     if (options?.method === 'PATCH') {
@@ -29,7 +33,7 @@ const openWith = async (wellness: Record<string, unknown>, trend: unknown[] = []
   })
   vi.stubGlobal('$fetch', fetchMock)
   const wrapper = await mountSuspended(WellnessModal, {
-    props: { open: false, date: new Date('2026-01-02T00:00:00Z') },
+    props: { open: initiallyOpen, date: new Date('2026-01-02T00:00:00Z') },
     global: {
       stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
     }
@@ -46,6 +50,11 @@ const openWith = async (wellness: Record<string, unknown>, trend: unknown[] = []
 describe('WellnessModal empty-state analysis card', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('loads the selected day on a lazy first mount', async () => {
+    const { fetchMock } = await openWith({ id: 'day' }, [], true)
+    expect(fetchMock).toHaveBeenCalledWith('/api/wellness/2026-01-02')
   })
 
   it('shows a spinner and analyzing text while the analysis runs', async () => {
