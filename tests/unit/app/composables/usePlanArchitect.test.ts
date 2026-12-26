@@ -553,6 +553,23 @@ describe('usePlanArchitect saving new items', () => {
     })
   })
 
+  it('tells a workout without a load from one with a load of zero (CW-1460)', async () => {
+    weeks()[0].workouts.push(
+      { id: 'none', dayIndex: 0, title: 'None', type: 'Ride', durationSec: 3600, tss: null },
+      { id: 'zero', dayIndex: 1, title: 'Zero', type: 'Ride', durationSec: 3600, tss: 0 }
+    )
+    architect.openWorkoutEditor('week-1', 0, weeks()[0].workouts[0])
+    architect.editingWorkout.value.title = 'Renamed'
+    architect.applyWorkoutEditor()
+    await save()
+
+    const sent = server.architectBodies[0].blocks[0].weeks[0].workouts
+    expect(sent.map((workout: any) => [workout.title, workout.tss])).toEqual([
+      ['Renamed', null],
+      ['Zero', 0]
+    ])
+  })
+
   it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
     const plan = architect.draftPlan.value
     plan.isTemplate = false
@@ -604,6 +621,27 @@ describe('usePlanArchitect saving new items', () => {
 
     it('keeps a load entered in the same edit', () => {
       expect(edit({ durationMinutes: 30, tss: 45 }).tss).toBe(45)
+    })
+
+    it.each([
+      ['follows the length when it was calculated', 40, {}, 20],
+      ['stays when somebody chose it', 55, {}, 55],
+      ['is the one entered in the same edit', 40, { tss: 35 }, 35]
+    ])('the load of a strength session %s (CW-1461)', (_name, tss, changes, expected) => {
+      const structuredWorkout = { blocks: [{ steps: [{ name: 'Squat', sets: 3 }] }] }
+      const workout = architect.addWorkoutFromTemplate('week-1', 0, {
+        title: 'Gym',
+        durationSec: 3600,
+        tss,
+        structuredWorkout
+      })
+      architect.openWorkoutEditor('week-1', 0, workout)
+      Object.assign(architect.editingWorkout.value, { durationMinutes: 30, ...changes })
+      architect.applyWorkoutEditor()
+      expect(weeks()[0].workouts.find((entry: any) => entry.id === workout!.id)).toMatchObject({
+        durationSec: 1800,
+        tss: expected
+      })
     })
 
     it('changes nothing but the title for a new title, also with odd seconds', () => {

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { adaptStructuredWorkout } from '../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../canonical-planned-workout-write'
+import { isIntervalsEventId } from '../intervals'
 import { plannedStepsHash } from '../outdated-adherence'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 
@@ -16,6 +17,9 @@ export type ArchitectWorkout = {
 
 /** An empty value and none are the same: the editor sends 0 and no text for a missing one. */
 const isSameValue = (a: unknown, b: unknown) => (a || null) === (b || null)
+
+/** A load of zero is a choice; a session without a load counts with an estimate. */
+const isSameLoad = (a: unknown, b: unknown) => (a ?? null) === (b ?? null)
 
 const hasSameSteps = (stored: unknown, sent: unknown) =>
   Boolean(stored) &&
@@ -62,8 +66,8 @@ export function architectWorkoutWrite(
   })
   if (!write) return { fields, structureChanged: false }
   const data: Record<string, any> = { ...write.data }
-  // A TSS the coach entered stands over the structure's estimate. The editor sends 0 for a session
-  // that has none yet.
+  // A TSS the coach entered stands over the structure's estimate. The editor sends 0 for a library
+  // session that has none.
   if ((tss ?? 0) > 0) data.tss = tss
 
   if (hasSameSteps(stored?.structuredWorkout, structuredWorkout)) {
@@ -72,7 +76,8 @@ export function architectWorkoutWrite(
     return {
       fields: {
         ...fields,
-        tss: data.tss,
+        // A save of something else leaves a session without a load as it is.
+        tss: isSameSession && tss === null && stored.tss == null ? null : data.tss,
         ...(isSameSession
           ? {}
           : {
@@ -84,7 +89,8 @@ export function architectWorkoutWrite(
       structureChanged: false
     }
   }
-  if (stored?.syncStatus === 'PENDING') {
+  // A template is local; a session on Intervals.icu stays connected to its event.
+  if (stored?.syncStatus === 'PENDING' || isIntervalsEventId(stored?.externalId)) {
     delete data.syncStatus
     delete data.syncError
   }
@@ -106,7 +112,8 @@ const COMPARED_FIELDS = [
 export function changedSessionFields(stored: any, fields: Record<string, any>) {
   const changed: Record<string, any> = {}
   for (const key of COMPARED_FIELDS) {
-    if (fields[key] !== undefined && !isSameValue(fields[key], stored[key])) {
+    const isSame = key === 'tss' ? isSameLoad : isSameValue
+    if (fields[key] !== undefined && !isSame(fields[key], stored[key])) {
       changed[key] = fields[key]
     }
   }
@@ -116,4 +123,11 @@ export function changedSessionFields(stored: any, fields: Record<string, any>) {
       fields.structuredWorkout === Prisma.JsonNull ? null : fields.structuredWorkout
   }
   return changed
+}
+
+const PUBLISHED_FIELDS = ['title', 'description', 'type', 'durationSec', 'tss', 'structuredWorkout']
+
+/** Whether Intervals.icu has an event of the workout that these changes make outdated. */
+export function changesPublishedEvent(stored: any, changed: Record<string, any>) {
+  return isIntervalsEventId(stored.externalId) && PUBLISHED_FIELDS.some((key) => key in changed)
 }

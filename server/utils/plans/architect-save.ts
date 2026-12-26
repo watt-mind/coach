@@ -84,6 +84,14 @@ export function assignStoredIds<B extends SentBlock>(plan: any, blocks: StableBl
   return { blocks: assigned, idMap }
 }
 
+/** Whether the request leaves out a week or a workout that this version of the plan has. */
+export function removesStoredItems(plan: any, blocks: StableBlock[]) {
+  const ids = (weeks: any[]): string[] =>
+    weeks.flatMap((week) => [week.id, ...week.workouts.map((workout: any) => workout.id)])
+  const sent = new Set(ids(blocks.flatMap((block) => block.weeks)))
+  return ids(plan.blocks.flatMap((block: any) => block.weeks)).some((id) => !sent.has(id))
+}
+
 const PLAN_FIELDS = [
   'name',
   'description',
