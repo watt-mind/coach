@@ -254,3 +254,34 @@ it('refreshes rolling widgets when the athlete day advances', async () => {
   expect(fetch).toHaveBeenCalledTimes(3)
   wrapper.unmount()
 })
+
+it('keeps the new markers when an earlier overlay request finishes last', async () => {
+  const first = Promise.withResolvers<unknown[]>()
+  const points = { labels: ['Day'], datasets: [{ label: 'Form', data: [1] }] }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(points)
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(points)
+    .mockResolvedValueOnce([{ id: 'current' }])
+  vi.stubGlobal('$fetch', fetch)
+  const config = (value: string) => ({
+    name: 'Recovery',
+    type: 'line',
+    metrics: [],
+    source: 'wellness',
+    scope: { target: 'self' },
+    timeRange: { type: 'rolling', value },
+    defaultOverlays: ['events'],
+    availableOverlays: [{ id: 'events', type: 'wellnessEvents' }]
+  })
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('30d') } })
+  await flushPromises()
+  await wrapper.setProps({ config: config('90d') })
+  await flushPromises()
+  const markers = () => wrapper.findComponent({ name: 'ChartRenderer' }).props('wellnessEvents')
+  expect(markers()).toEqual([{ id: 'current' }])
+  first.resolve([{ id: 'stale' }])
+  await flushPromises()
+  expect(markers()).toEqual([{ id: 'current' }])
+})

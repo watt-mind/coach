@@ -252,25 +252,21 @@
     return Boolean(dataset?.overlayMeta)
   }
 
-  async function fetchWellnessEventOverlays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!resolveOverlayTypeIds('wellnessEvents').length) {
-      wellnessEvents.value = []
-      return
-    }
-
-    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') {
-      wellnessEvents.value = []
-      return
-    }
+  async function fetchWellnessEventOverlays(timeRange: {
+    startDate?: string
+    endDate?: string
+  }): Promise<WellnessOverlayEvent[]> {
+    if (!resolveOverlayTypeIds('wellnessEvents').length) return []
+    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') return []
 
     const { startDate, endDate } = timeRange
 
     try {
-      wellnessEvents.value = await ($fetch as any)('/api/wellness/events', {
+      return await ($fetch as any)('/api/wellness/events', {
         query: startDate && endDate ? { startDate, endDate } : { days: 30 }
       })
     } catch {
-      wellnessEvents.value = []
+      return []
     }
   }
 
@@ -728,8 +724,9 @@
           : null
       if (requestId !== activeRequestId.value) return
 
-      await fetchWellnessEventOverlays(timeRange)
+      const events = await fetchWellnessEventOverlays(timeRange)
       if (requestId !== activeRequestId.value) return
+      wellnessEvents.value = events
 
       if ((!response?.datasets || response.datasets.length === 0) && response?.unsupportedReason) {
         if (import.meta.dev) {
