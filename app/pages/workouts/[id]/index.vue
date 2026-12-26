@@ -1920,7 +1920,7 @@
     }
   }
 
-  function onNotesSaved(updatedAt: string) {
+  function onNotesSaved(updatedAt: Date | string | null) {
     workout.value.notesUpdatedAt = updatedAt
     // The analysis may have been about the earlier note
     if (isAnalyzed.value) void fetchWorkout()
