@@ -294,7 +294,6 @@ export async function runGenerateDailyCheckin(
     const userTimezone = await getUserTimezone(userId)
 
     const [
-      plannedWorkout,
       todayMetric,
       recentWorkouts,
       user,
@@ -310,11 +309,6 @@ export async function runGenerateDailyCheckin(
       completedFitness,
       openWorkouts
     ] = await Promise.all([
-      prisma.plannedWorkout.findFirst({
-        where: { userId, date: today },
-        orderBy: { createdAt: 'desc' }
-      }),
-
       wellnessRepository.getByDate(userId, today),
 
       workoutRepository.getForUser(userId, {
@@ -453,7 +447,8 @@ export async function runGenerateDailyCheckin(
 
       prisma.plannedWorkout.findMany({
         where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE },
-        select: { tss: true, durationSec: true, type: true }
+        orderBy: [{ startTime: 'asc' }, { createdAt: 'asc' }],
+        select: { title: true, description: true, tss: true, durationSec: true, type: true }
       })
     ])
 
@@ -557,7 +552,7 @@ ${formatAthleteIdentity(aiSettings)}
       prompt += `- No wellness metrics logged yet today.\n`
     }
 
-    if (plannedWorkout) {
+    for (const plannedWorkout of openWorkouts) {
       prompt += `\nPLANNED WORKOUT FOR TODAY:\n`
       prompt += `- Title: ${plannedWorkout.title}\n`
       prompt += `- Type: ${plannedWorkout.type}\n`
@@ -597,7 +592,7 @@ ${formatAthleteIdentity(aiSettings)}
     prompt += `
 ${ATHLETE_AUTONOMY_PROMPT_BLOCK}
 
-${buildCalendarSourceOfTruthPrompt(plannedWorkout ? [plannedWorkout] : [])}
+${buildCalendarSourceOfTruthPrompt(openWorkouts)}
 
 Generate 3 to 5 YES/NO questions to assess athlete readiness.`
 
