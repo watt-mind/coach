@@ -1915,7 +1915,9 @@
   async function openWorkoutModal(workoutId: string) {
     const request = ++latestQuickView
     try {
-      const workout = await $fetch<any, string & {}>(`/api/workouts/${workoutId}`)
+      const workout = await $fetch<any, string & {}>(`/api/workouts/${workoutId}`, {
+        query: { includeStreams: false }
+      })
       if (request !== latestQuickView) return
       selectedWorkout.value = workout
       showWorkoutModal.value = true
