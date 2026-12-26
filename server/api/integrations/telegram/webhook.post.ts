@@ -9,11 +9,8 @@ import {
   buildPersistedToolCalls,
   expandStoredChatMessages
 } from '../../../utils/chat/history'
-import {
-  buildTurnExecutionSkillConfig,
-  classifyChatSkills,
-  expandSkillSelectionForRequest
-} from '../../../utils/chat/skills'
+import { classifyChatSkills, expandSkillSelectionForRequest } from '../../../utils/chat/skills'
+import { buildTurnExecutionSkillConfig } from '../../../utils/chat/turn-executor'
 import { signChatMessages } from '../../../utils/chat-files'
 import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
 import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
@@ -382,6 +379,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
 
     let tools = allTools
     let systemInstruction = baseSystemInstruction
+    let usedSkillSelection: Awaited<ReturnType<typeof classifyChatSkills>> | undefined
     if (aiSettings && allTools && Object.keys(allTools).length > 0) {
       const routedSkillSelection = await classifyChatSkills({
         userId,
@@ -390,6 +388,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
         nutritionTrackingEnabled: aiSettings.nutritionTrackingEnabled !== false
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, text)
+      usedSkillSelection = skillSelection
       const skillConfig = await buildTurnExecutionSkillConfig({
         allTools,
         baseSystemInstruction,
@@ -480,6 +479,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
       content: responseText,
       metadata: {
         source: 'telegram',
+        ...(usedSkillSelection ? { skillSelection: usedSkillSelection } : {}),
         toolCalls: toolCallsUsed,
         toolsUsed: toolCallsUsed.map((toolCall: any) => toolCall.name),
         toolCallCount: toolCallsUsed.length

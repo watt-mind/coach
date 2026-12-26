@@ -243,12 +243,8 @@ export default defineEventHandler(async (event) => {
         sessionMaxHr: workout.maxHr
       })
 
-      if (
-        !updates.hrZoneTimes &&
-        (!Array.isArray(workoutStream.hrZoneTimes) || workoutStream.hrZoneTimes.length === 0) &&
-        Array.isArray(workoutStream.heartrate) &&
-        processedStream.hrZones.length > 0
-      ) {
+      // Always from the current zones: the stored times are from the zones of that time.
+      if (Array.isArray(workoutStream.heartrate) && processedStream.hrZones.length > 0) {
         const recalculatedHrZoneTimes = calculateZoneSeconds(
           workoutStream.time,
           workoutStream.heartrate as number[],
@@ -257,8 +253,14 @@ export default defineEventHandler(async (event) => {
         )
 
         processedStream.hrZoneTimes = recalculatedHrZoneTimes
-        updates.hrZoneTimes = recalculatedHrZoneTimes
-        zonesUpdated = true
+
+        if (
+          JSON.stringify(workoutStream.hrZoneTimes || []) !==
+          JSON.stringify(recalculatedHrZoneTimes)
+        ) {
+          updates.hrZoneTimes = recalculatedHrZoneTimes
+          zonesUpdated = true
+        }
       }
 
       // Persist calculated zones if needed

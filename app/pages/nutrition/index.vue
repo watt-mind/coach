@@ -417,7 +417,7 @@
   let sharedWaveCalendarPromise: Promise<any> | null = null
   let sharedWaveCalendarRangeKey = ''
 
-  function getSharedWaveCalendar() {
+  function getSharedWaveCalendar(): Promise<any> {
     const { startDate, endDate } = getWaveDateRange()
     const rangeKey = `${startDate}|${endDate}`
     if (!sharedWaveCalendarPromise || sharedWaveCalendarRangeKey !== rangeKey) {
@@ -426,7 +426,7 @@
         query: { startDate, endDate }
       })
     }
-    return sharedWaveCalendarPromise
+    return sharedWaveCalendarPromise!
   }
 
   const {

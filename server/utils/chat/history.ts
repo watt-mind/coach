@@ -193,7 +193,9 @@ export function boundMessagesForModel(
 ) {
   const maxMessages = Math.max(2, options.maxMessages || 20)
   const maxEstimatedTokens = Math.max(1_000, options.maxEstimatedTokens || 30_000)
-  let bounded = compactOldToolResults(truncateMessages(messages, maxMessages))
+  let bounded = truncateMessages(messages, maxMessages)
+  // Before older messages are dropped completely
+  if (estimateTokenCount(bounded) > maxEstimatedTokens) bounded = compactOldToolResults(bounded)
 
   while (bounded.length > 2 && estimateTokenCount(bounded) > maxEstimatedTokens) {
     const nextUserIndex = bounded.findIndex(

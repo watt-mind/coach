@@ -39,6 +39,7 @@
   ])
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
+  const LOST_RUN_FOLLOW_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
     'create_planned_workout',
     'update_planned_workout',
@@ -445,6 +446,9 @@
     return shouldContinueForSync || shouldContinueForStructure
   }
 
+  let runLostAt: number | null = null
+  const isFollowingLostRun = () => runLostAt !== null && Date.now() - runLostAt < LOST_RUN_FOLLOW_MS
+
   const fetchRunStatus = async () => {
     if (!cardActive || !runId.value) return
 
@@ -459,7 +463,10 @@
     } catch (error: any) {
       runError.value = errorText(error) || t.value('planned_run_read_failed')
       clearRunPolling()
-      if (!isWorkoutPending()) {
+      // Without the run, only the workout itself can still show the change. A run that is gone
+      // has ended.
+      if ((error?.statusCode ?? error?.status) !== 404) runLostAt = Date.now()
+      if (!isWorkoutPending() && !isFollowingLostRun()) {
         clearWorkoutPolling()
         isPolling.value = false
       }
@@ -485,6 +492,7 @@
     const pollingStart = ++latestPollingStart
     const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
+    runLostAt = null
     pollStartedAt.value = Date.now()
 
     if (props.toolName === 'create_planned_workout' && !workoutId.value) {
@@ -536,7 +544,7 @@
       }, 3000)
     }
 
-    if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer))) {
+    if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer) || isFollowingLostRun())) {
       workoutPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearPolling()
@@ -550,7 +558,7 @@
 
         await fetchWorkout()
 
-        if (!isWorkoutPending() && !runPollTimer) {
+        if (!isWorkoutPending() && !runPollTimer && !isFollowingLostRun()) {
           clearPolling()
         }
       }, 4000)

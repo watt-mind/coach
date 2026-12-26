@@ -64,7 +64,11 @@ const USER_RUN_INDEX_MAX_SIZE = 200
 const USER_RUN_INDEX_TTL_SEC = 7 * 24 * 60 * 60
 const USER_ACTIVE_RUN_INDEX_TTL_SEC = 24 * 60 * 60
 export const USER_RUNS_SINCE_KEY = 'cw:user-runs-since'
-export const USER_RUNS_SINCE_TTL_SEC = 2 * 60 * 60
+/**
+ * Only the worker's heartbeat keeps the key alive. A version without the index doesn't, so after a
+ * rollback the key is gone in time and the index counts as incomplete again.
+ */
+export const USER_RUNS_SINCE_TTL_SEC = 10 * 60
 export const USER_RUNS_INDEX_WARMUP_MS = 24 * 60 * 60 * 1000
 
 type UserRunIndexRedis = {
@@ -139,7 +143,6 @@ export async function recordUserRedisRun(
   if (!client) return
   const key = userRunsIndexKey(userId)
   const ops: Promise<unknown>[] = [
-    touchUserRunsSince(client, Date.now()),
     client.zadd(key, timestampMs, jobId),
     client.zremrangebyrank(key, 0, -(USER_RUN_INDEX_MAX_SIZE + 1)),
     client.expire(key, USER_RUN_INDEX_TTL_SEC)

@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
 
   // Body measurements carry the user's corrections and deletions, so they lead the history.
   // Deleted ones are loaded too: they still shadow the Wellness row they came from.
-  const [effectiveWeight, entries, wellnessHistory] = await Promise.all([
+  const [effectiveWeight, entries, wellnessHistory, measuredWellness] = await Promise.all([
     bodyMetricResolver.resolveEffectiveWeight(user.id, {
       weight: user.weight,
       weightSourceMode: (user as any).weightSourceMode,
@@ -108,6 +108,11 @@ export default defineEventHandler(async (event) => {
       orderBy: {
         date: 'asc'
       }
+    }),
+    // Of any day: a corrected date may have moved the measurement out of the range.
+    prisma.bodyMeasurementEntry.findMany({
+      where: { userId: user.id, metricKey: 'weight', sourceRefType: 'wellness' },
+      select: { sourceRefId: true }
     })
   ])
 
@@ -127,9 +132,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const measuredWellnessIds = new Set(
-    entries.filter((e) => e.sourceRefType === 'wellness').map((e) => e.sourceRefId)
-  )
+  const measuredWellnessIds = new Set(measuredWellness.map((e) => e.sourceRefId))
 
   // Format data points
   const data = [

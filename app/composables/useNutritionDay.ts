@@ -41,6 +41,9 @@ export const useNutritionDay = (
 
     const profilePromise = ($fetch as any)('/api/profile/nutrition')
     const eagerCalendarPromise = isDateKey ? fetchCalendar(dayId) : null
+    // Handled below, unless the day itself fails first
+    profilePromise.catch(() => {})
+    eagerCalendarPromise?.catch(() => {})
 
     try {
       const day = await ($fetch as any)(`/api/nutrition/${dayId}`, {

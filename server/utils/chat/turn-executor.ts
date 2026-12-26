@@ -1769,16 +1769,21 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           allToolResults.length === lastPersistedToolResultCount
 
         if (isPeriodicStreamingTextCheckpoint) {
+          await flushPendingTextDelta()
           persistedText = assistantText || ' '
           lastPersistAt = now
           const lease = await chatTurnService.heartbeat(activeTurn.id, status as any, ownedRunId)
           if (lease.count === 0) {
             throw createAbortError('Turn ownership changed while persisting the response.')
           }
-          return await chatTurnService.updateAssistantDraft({
+          const checkpoint = await chatTurnService.updateAssistantDraft({
             messageId: draft.id,
             content: persistedText
           })
+          // Someone who opened the chat meanwhile has an older text, and drops the pieces after it
+          // until the full message arrives.
+          await broadcastAssistantMessage(checkpoint, status)
+          return checkpoint
         }
 
         // Flush any buffered delta before saving and broadcasting the full draft so clients that

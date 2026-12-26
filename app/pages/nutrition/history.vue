@@ -663,7 +663,7 @@
   })
 
   onTaskCompleted('generate-score-explanations', async () => {
-    await refreshNuxtData('nutrition-trends')
+    await refreshNuxtData('nutrition-history-trends')
     await fetchAllRecommendations()
     generatingExplanations.value = false
     nutritionExplanations.value = {}
@@ -702,7 +702,7 @@
     error: nutritionTrendsError,
     refresh: refreshNutritionTrends
   } = await useFetch('/api/scores/nutrition-trends', {
-    key: 'nutrition-trends',
+    key: 'nutrition-history-trends',
     query: { days: selectedPeriod }
   })
 
@@ -1304,7 +1304,7 @@
   // Watch for period changes and refetch nutrition trends
   watch(selectedPeriod, async () => {
     trackTabFilterChange('nutrition_history', 'period_days', selectedPeriod.value)
-    await Promise.all([refreshNuxtData('nutrition-trends'), fetchAllRecommendations()])
+    await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
   })
 
   // Load data on mount

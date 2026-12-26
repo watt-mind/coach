@@ -568,15 +568,15 @@ describe('metabolicService fixes and batching parity', () => {
       async (_uid, opts: any) => inRange(completedWorkouts, opts?.startDate, opts?.endDate) as any
     )
     vi.mocked(prisma.workout.findMany).mockImplementation(
-      async (args: any) =>
-        inRange(completedWorkouts, args?.where?.date?.gte, args?.where?.date?.lte) as any
+      (async (args: any) =>
+        inRange(completedWorkouts, args?.where?.date?.gte, args?.where?.date?.lte) as any) as any
     )
     vi.mocked(plannedWorkoutRepository.list).mockImplementation(
       async (_uid, opts: any) => inRange(plannedWorkouts, opts?.startDate, opts?.endDate) as any
     )
     vi.mocked(prisma.plannedWorkout.findMany).mockImplementation(
-      async (args: any) =>
-        inRange(plannedWorkouts, args?.where?.date?.gte, args?.where?.date?.lte) as any
+      (async (args: any) =>
+        inRange(plannedWorkouts, args?.where?.date?.gte, args?.where?.date?.lte) as any) as any
     )
 
     const targetDate = new Date('2026-02-15T00:00:00.000Z')

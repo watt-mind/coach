@@ -702,6 +702,20 @@ describe('Redis per-user run index (Finding 1)', () => {
     expect(fakeRedis.zrem).toHaveBeenCalledWith('cw:user-runs:u1', 'foreign-job')
   })
 
+  it('lets cw:user-runs-since expire without the heartbeat, also when jobs are queued', async () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+
+    await touchUserRunIndex()
+    for (let minutes = 0; minutes < 15; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await recordUserRedisRun('u1', `job-${minutes}`, 'ingest-strava')
+    }
+
+    expect(await fakeRedis.get(USER_RUNS_SINCE_KEY)).toBeNull()
+  })
+
   it('keeps cw:user-runs-since warm across idle windows when refreshed by touchUserRunIndex', async () => {
     vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
     const fakeRedis = createInMemoryRedisIndex()
@@ -711,8 +725,8 @@ describe('Redis per-user run index (Finding 1)', () => {
     const startedAt = await fakeRedis.get(USER_RUNS_SINCE_KEY)
     expect(startedAt).toBe(String(Date.now()))
 
-    for (let h = 0; h < 25; h++) {
-      vi.advanceTimersByTime(60 * 60 * 1000)
+    for (let minutes = 0; minutes < 25 * 60; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
       await touchUserRunIndex()
     }
 

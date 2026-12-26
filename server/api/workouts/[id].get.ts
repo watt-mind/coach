@@ -51,6 +51,8 @@ const DETAIL_PLANNED_WORKOUT_SELECT = {
   completionStatus: true,
   startTime: true,
   structuredWorkout: true,
+  lastGenerationSettingsSnapshot: true,
+  createdFromSettingsSnapshot: true,
   fuelingStrategy: true,
   targetArea: true,
   managedBy: true,

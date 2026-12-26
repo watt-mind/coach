@@ -641,10 +641,14 @@
 
   useSetupProgress({ onImported: handleIngestTaskComplete })
 
+  // The layout loads the profile on the server for every first page, not only for this one
+  const isFirstPage = useNuxtApp().isHydrating
+
   // Initial data fetch
   onMounted(async () => {
     try {
-      const skipFreshSsrRefresh = userStore.profileHydratedFromSsr && Boolean(userStore.profile)
+      const skipFreshSsrRefresh =
+        isFirstPage && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
       if (skipFreshSsrRefresh) {
         userStore.profileHydratedFromSsr = false
       }

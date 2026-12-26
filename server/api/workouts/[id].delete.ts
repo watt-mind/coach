@@ -96,8 +96,12 @@ export default defineEventHandler(async (event) => {
         'rebuild-personal-bests',
         { userId, mode: 'rebuild', types: pbTypes },
         { concurrencyKey: userId, tags: [`user:${userId}`] }
-      ).catch((err) => {
+      ).catch(async (err) => {
         console.error('[WorkoutDelete] Failed to enqueue personal best rebuild:', err)
+        // The next visit of the records then rebuilds them all.
+        await prisma.user
+          .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
+          .catch(() => {})
       })
     }
 

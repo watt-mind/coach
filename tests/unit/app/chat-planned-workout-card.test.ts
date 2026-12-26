@@ -135,7 +135,7 @@ describe('ChatPlannedWorkoutCard', () => {
     wrapper.unmount()
   })
 
-  it('stops workout polling after run status polling fails and workout is ready', async () => {
+  it('follows the workout for two more minutes when the run status cannot be read', async () => {
     const live = trackIntervals()
     let runCalls = 0
     fetchMock.mockImplementation(async (url: string) => {
@@ -158,6 +158,8 @@ describe('ChatPlannedWorkoutCard', () => {
     expect(live.size).toBe(2)
 
     await vi.advanceTimersByTimeAsync(3000)
+    expect(live.size).toBe(1)
+    await vi.advanceTimersByTimeAsync(130_000)
     expect(live.size).toBe(0)
     wrapper.unmount()
   })

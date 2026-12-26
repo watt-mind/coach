@@ -190,9 +190,8 @@ export function useUserRuns() {
         const data = JSON.parse(event.data)
         if (data.type === 'authenticated') {
           isReceivingUpdates = true
-          if (Date.now() - lastPollAt >= 3000) {
-            void fetchActiveRuns()
-          }
+          // A run may have ended since the last answer, without an update for this socket.
+          void fetchActiveRuns()
         } else if (data.type === 'run_update') {
           handleRunUpdate(data)
         } else if (data.type === 'domain_event') {

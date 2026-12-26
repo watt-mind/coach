@@ -91,7 +91,7 @@ export const summarizeChatTask = task({
       )
     }
 
-    const formatConversation = (list: typeof messages) =>
+    const formatConversation = (list: Pick<(typeof messages)[number], 'senderId' | 'content'>[]) =>
       list
         .map((m) => `${m.senderId === 'ai_agent' ? 'Assistant' : 'User'}: ${m.content}`)
         .join('\n\n')

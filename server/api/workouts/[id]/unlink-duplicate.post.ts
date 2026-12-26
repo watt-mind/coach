@@ -110,8 +110,12 @@ export default defineEventHandler(async (event) => {
         detectWorkoutId: workoutId
       },
       { concurrencyKey: userId, tags: [`user:${userId}`] }
-    ).catch((error) => {
+    ).catch(async (error) => {
       console.error('[WorkoutUnlink] Failed to enqueue personal best reconciliation:', error)
+      // The next visit of the records then rebuilds them all.
+      await prisma.user
+        .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
+        .catch(() => {})
     })
 
     await recalculateStressAfterDate(userId, workout.date)

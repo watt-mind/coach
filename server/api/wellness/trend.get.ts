@@ -158,14 +158,12 @@ export default defineEventHandler(async (event) => {
 
   const isSmall = (readiness: number | null) => readiness != null && readiness <= 10
   const hasSmallReadiness = wellness.some((w) => isSmall(w.readiness))
-  const rowsNeedingHistory = wellness.filter(
-    (w: any) => isSmall(w.readiness) && w.history === undefined && w.id
-  )
+  const rowsNeedingHistory = wellness.filter((w: any) => isSmall(w.readiness))
   const [readinessScale, readinessHistories] = hasSmallReadiness
     ? await Promise.all([
         getReadinessScale(userId),
         rowsNeedingHistory.length > 0
-          ? getReadinessHistories(rowsNeedingHistory).catch(() => new Map<string, unknown>())
+          ? getReadinessHistories(rowsNeedingHistory)
           : Promise.resolve(new Map<string, unknown>())
       ])
     : [null, new Map<string, unknown>()]
@@ -186,7 +184,7 @@ export default defineEventHandler(async (event) => {
         ? {
             readinessOutOf: readinessOutOf(w.readiness!, {
               ...w,
-              history: w.history ?? readinessHistories.get(w.id),
+              history: readinessHistories.get(w.id),
               readinessScale
             })
           }

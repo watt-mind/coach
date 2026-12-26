@@ -67,6 +67,8 @@ export default defineEventHandler(async (event) => {
       completionStatus: true,
       startTime: true,
       structuredWorkout: true,
+      lastGenerationSettingsSnapshot: true,
+      createdFromSettingsSnapshot: true,
       fuelingStrategy: true,
       targetArea: true,
       managedBy: true,

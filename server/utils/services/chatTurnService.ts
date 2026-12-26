@@ -693,8 +693,7 @@ class ChatTurnService {
 
     if (
       rawMessages.length === tailTake &&
-      !rawMessages.some((message) => message.id === lastMessageId) &&
-      typeof client.chatMessage.findUnique === 'function'
+      !rawMessages.some((message) => message.id === lastMessageId)
     ) {
       const trigger = await client.chatMessage.findUnique({
         where: { id: lastMessageId },

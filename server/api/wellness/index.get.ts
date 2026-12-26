@@ -201,9 +201,7 @@ export default defineEventHandler(async (event) => {
     })
 
     const wellnessIds = wellness.map((w) => w.id)
-    const rowsNeedingHistory = wellness.filter(
-      (w: any) => w.readiness != null && w.readiness <= 10 && w.history === undefined && w.id
-    )
+    const rowsNeedingHistory = wellness.filter((w: any) => w.readiness != null && w.readiness <= 10)
     const [llmUsages, readinessScale, readinessHistories] = await Promise.all([
       wellnessIds.length > 0
         ? prisma.llmUsage.findMany({
@@ -223,7 +221,7 @@ export default defineEventHandler(async (event) => {
         : Promise.resolve([]),
       getReadinessScale(userId),
       rowsNeedingHistory.length > 0
-        ? getReadinessHistories(rowsNeedingHistory).catch(() => new Map<string, unknown>())
+        ? getReadinessHistories(rowsNeedingHistory)
         : Promise.resolve(new Map<string, unknown>())
     ])
 
@@ -239,7 +237,7 @@ export default defineEventHandler(async (event) => {
           ? {
               readinessOutOf: readinessOutOf(w.readiness, {
                 ...w,
-                history: w.history ?? readinessHistories.get(w.id),
+                history: readinessHistories.get(w.id),
                 readinessScale
               })
             }

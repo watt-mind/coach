@@ -215,7 +215,10 @@
     return Boolean(visible.ctl || visible.atl || visible.tsb || visible.avgTss)
   })
 
-  const hasProvidedPmc = computed(() => props.pmcData !== undefined)
+  // The shared data covers eight days, which would change the seven-day average.
+  const hasProvidedPmc = computed(
+    () => props.pmcData !== undefined && !settings.value.visibleScores?.avgTss
+  )
 
   // Fetch PMC data for CTL/ATL/TSB/avgTSS only when at least one PMC score is visible
   const {

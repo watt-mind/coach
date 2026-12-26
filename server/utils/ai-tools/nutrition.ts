@@ -966,8 +966,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const sharedPreloaded = {
         timezone,
         settings,
-        user,
-        weightKg: weight
+        user
       }
 
       const [plansByDate, { currentHydrationDebtMl }] = await Promise.all([

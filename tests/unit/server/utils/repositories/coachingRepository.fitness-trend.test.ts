@@ -96,9 +96,11 @@ it('treats NULL completed values as uncompleted in next-session and overdue quer
       })
     })
   )
-  expect(plannedWorkoutFindMany.mock.calls[0]?.[0]?.where).not.toHaveProperty('completed')
+  expect((plannedWorkoutFindMany.mock.calls as any[][])[0]?.[0]?.where).not.toHaveProperty(
+    'completed'
+  )
 
-  const overdueCountCall = plannedWorkoutCount.mock.calls.find(
+  const overdueCountCall = (plannedWorkoutCount.mock.calls as any[][]).find(
     ([arg]) => arg?.where?.date?.lt instanceof Date
   )
   expect(overdueCountCall?.[0]?.where).toEqual(

@@ -155,7 +155,7 @@ export class ChatService {
     ])
 
     const google = createGeminiProvider()
-    const modelName = MODEL_NAMES[aiSettings.aiModelPreference]
+    const modelName = MODEL_NAMES[aiSettings.aiModelPreference as keyof typeof MODEL_NAMES]
     const tools = getToolsWithContext(userId, timezone, aiSettings, chatRoomId)
 
     return {
