@@ -796,7 +796,8 @@
         targetDate: form.targetDate,
         startValue: form.startValue,
         currentValue: isEditMode.value ? form.currentValue : undefined,
-        targetValue: form.targetValue
+        // Undefined would stand for the saved target, which an emptied field replaces.
+        targetValue: form.targetValue ?? null
       },
       getUserLocalDate().toISOString().slice(0, 10),
       props.goal && {

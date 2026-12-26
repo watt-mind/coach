@@ -649,7 +649,7 @@
 
   // Listeners
   onTaskCompleted('analyze-workout', async () => {
-    await fetchWorkouts()
+    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
     analyzingWorkouts.value = false
     toast.add({
       title: t.value('index_analysis_complete'),
@@ -662,7 +662,7 @@
   useScoreExplanationResults({
     async refresh() {
       generatingExplanations.value = false
-      await refreshNuxtData('workout-trends')
+      await refreshWorkoutTrends()
     },
     ready() {
       toast.add({
@@ -735,18 +735,20 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const [{ data: workoutTagsData }, { data: workoutTrendsData, pending: workoutTrendsLoading }] =
-    (await Promise.all([
-      useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-        requestFetch('/api/workouts/tags')
-      ),
-      useFetch('/api/scores/workout-trends', {
-        query: computed(() => ({
-          days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
-          tags: selectedWorkoutTags.value.join(',') || undefined
-        }))
-      })
-    ])) as any
+  const [
+    { data: workoutTagsData },
+    { data: workoutTrendsData, pending: workoutTrendsLoading, refresh: refreshWorkoutTrends }
+  ] = (await Promise.all([
+    useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+      requestFetch('/api/workouts/tags')
+    ),
+    useFetch('/api/scores/workout-trends', {
+      query: computed(() => ({
+        days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
+        tags: selectedWorkoutTags.value.join(',') || undefined
+      }))
+    })
+  ])) as any
 
   const tagOptions = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
@@ -1854,7 +1856,7 @@
 
   const showLogActivityModal = ref(false)
   async function refreshAfterLogging() {
-    await Promise.all([fetchWorkouts(), refreshNuxtData('workout-trends')])
+    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
   }
 
   const workoutsOverflowItems = computed(() => [
@@ -1893,8 +1895,9 @@
     currentPage.value = 1
   })
 
+  // The trend request follows the tags by itself.
   watch(selectedWorkoutTags, async () => {
-    await Promise.all([fetchWorkouts(), refreshNuxtData('workout-trends')])
+    await fetchWorkouts()
   })
 
   // Load data on mount

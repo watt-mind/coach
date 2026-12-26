@@ -222,10 +222,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  for (const { date, weight } of movedMeasurements) {
+  for (const { date, weight, bodyFat } of movedMeasurements) {
     const dateKey = date.toISOString().slice(0, 10)
-    if (weight !== null)
-      dataByDate.set(dateKey, { ...dataByDate.get(dateKey), date: dateKey, weight })
+    dataByDate.set(dateKey, {
+      ...dataByDate.get(dateKey),
+      date: dateKey,
+      ...(weight !== null && { weight }),
+      ...(bodyFat !== null && { bodyFat })
+    })
   }
 
   // Convert map to array and sort by date

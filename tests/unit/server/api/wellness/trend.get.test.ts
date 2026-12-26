@@ -52,6 +52,67 @@ describe('GET /api/wellness/trend', () => {
     vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([] as any)
   })
 
+  const movedEntry = (
+    sourceRefId: string,
+    metricKey: string,
+    value: number,
+    recordedAt: string
+  ) => ({
+    id: `${sourceRefId}-${metricKey}`,
+    userId: 'user-1',
+    sourceRefId,
+    metricKey,
+    value,
+    recordedAt: new Date(recordedAt),
+    customMetrics: { userEdited: true }
+  })
+  const withEntries = (entries: object[]) =>
+    vi
+      .mocked(prisma.bodyMeasurementEntry.findMany)
+      .mockImplementation((async ({ where }: any) => (where.id ? [] : entries)) as any)
+
+  it('shows a moved body fat on a day without a record', async () => {
+    const handler = await getHandler()
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([] as any)
+    withEntries([movedEntry('w-0', 'body_fat_pct', 18, '2026-03-10')])
+
+    try {
+      expect(
+        await handler({ query: { startDate: '2026-03-05', endDate: '2026-03-11' } } as any)
+      ).toEqual([{ date: '2026-03-10', bodyFat: 18 }])
+    } finally {
+      withEntries([])
+    }
+  })
+
+  it('keeps both readings when two dates were swapped', async () => {
+    const handler = await getHandler()
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'mon', date: new Date('2026-03-09'), weight: 70 },
+      { id: 'tue', date: new Date('2026-03-10'), weight: 71 }
+    ] as any)
+    withEntries([
+      movedEntry('mon', 'weight', 70, '2026-03-10'),
+      movedEntry('tue', 'weight', 71, '2026-03-09')
+    ])
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+      { userId: 'user-1', date: new Date('2026-03-09') },
+      { userId: 'user-1', date: new Date('2026-03-10') }
+    ] as any)
+
+    try {
+      expect(
+        await handler({ query: { startDate: '2026-03-05', endDate: '2026-03-11' } } as any)
+      ).toMatchObject([
+        { date: '2026-03-09', weight: 71 },
+        { date: '2026-03-10', weight: 70 }
+      ])
+    } finally {
+      withEntries([])
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+    }
+  })
+
   it('shows a moved weight on a day without a record, and no zero', async () => {
     const handler = await getHandler()
     vi.mocked(wellnessRepository.getForUser).mockResolvedValue([

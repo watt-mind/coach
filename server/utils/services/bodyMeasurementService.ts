@@ -117,17 +117,19 @@ export async function applyMeasurementCorrections<
   const resolve = (row: T, field: keyof typeof CORRECTABLE_FIELDS) => {
     const stored = row[field]
     const metricKey = CORRECTABLE_FIELDS[field]
-    // Older records hold 0 for "no weight".
-    if (stored == null || (field === 'weight' && stored === 0)) {
-      const moved = corrected.find(
+    const movedHere = () =>
+      corrected.find(
         (entry) =>
           entry.metricKey === metricKey &&
           !entry.isDeleted &&
           entry.sourceRefId !== row.id &&
           isOnDay(entry, row.date)
-      )
-      if (moved) return moved.value
-      if (stored == null) return stored
+      )?.value
+    if (stored == null) return movedHere() ?? stored
+    // Older records hold 0 for "no weight".
+    if (field === 'weight' && stored === 0) {
+      const moved = movedHere()
+      if (moved !== undefined) return moved
     }
 
     const value = roundToTwoDecimals(stored)
@@ -147,7 +149,10 @@ export async function applyMeasurementCorrections<
       return Array.isArray(previous) && previous.includes(value)
     })
     if (!entry) return stored
-    if (entry.isDeleted || !isOnDay(entry, row.date)) return same.length > 0 ? stored : null
+    if (entry.isDeleted || !isOnDay(entry, row.date)) {
+      // The stored reading left this day, so one that was moved here takes its place.
+      return same.length > 0 ? stored : (movedHere() ?? null)
+    }
     return entry.value === value ? stored : entry.value
   }
 

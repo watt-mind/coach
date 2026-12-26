@@ -97,6 +97,17 @@ describe('activity list filters', () => {
     })
   })
 
+  it('loads the score trends again after an activity is logged', async () => {
+    const vm = await mount()
+    const trendRequests = () =>
+      fetchMock.mock.calls.filter(([url]) => url === '/api/scores/workout-trends').length
+    const before = trendRequests()
+
+    await vm.refreshAfterLogging()
+
+    expect(trendRequests()).toBe(before + 1)
+  })
+
   it('drops the rows of the old tags when the new ones cannot be loaded', async () => {
     const vm = await mount()
     expect(vm.allWorkouts).toHaveLength(3)

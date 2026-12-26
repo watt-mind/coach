@@ -34,7 +34,8 @@ vi.mock('../../../../../server/utils/date', () => ({
     date instanceof Date ? date.toISOString().split('T')[0] : '2026-03-15'
   ),
   formatUserDate: vi.fn(() => '2026-03-15'),
-  calculateAge: vi.fn().mockReturnValue(30)
+  calculateAge: vi.fn().mockReturnValue(30),
+  getEndOfDayUTC: vi.fn().mockReturnValue(new Date('2026-03-15T23:59:59.999Z'))
 }))
 
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({

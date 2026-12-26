@@ -1,6 +1,14 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { hasLoggedIntake, knownIntake } from '../shared/nutrition-intake'
+import {
+  firstNutritionDay,
+  isSameScore,
+  itemsOfPeriod,
+  metricAverage,
+  summarizeScores,
+  TREND_PERIODS as PERIODS
+} from '../server/utils/score-trends'
 import './init'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
@@ -13,6 +21,7 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
+  getEndOfDayUTC,
   getUserLocalDate,
   formatDateUTC,
   formatUserDate
@@ -35,7 +44,6 @@ interface BatchedAnalysisResponse {
   [key: string]: TrendAnalysisSection
 }
 
-const PERIODS = [7, 14, 30, 90] // Days to analyze
 const NUTRITION_METRICS = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
 const WORKOUT_METRICS = ['overall', 'technical', 'effort', 'pacing', 'execution']
 const PERIOD_CONCURRENCY = 4
@@ -238,50 +246,8 @@ For each metric, provide:
   return { analysis, usageId }
 }
 
-// Nutrition days are calendar dates, not instants
-function firstNutritionDay(timezone: string, period: number) {
-  return getUserLocalDate(timezone, getStartOfDaysAgoUTC(timezone, period - 1))
-}
-
-/** Over the items that have the score, as the trend charts average it: a missing one is not 0. */
-function averageScore(items: any[], key: string): number | null {
-  const scores = items.map((item) => item[key]).filter((score) => typeof score === 'number')
-  if (scores.length === 0) return null
-  return scores.reduce((sum, score) => sum + score, 0) / scores.length
-}
-
 const formatScore = (score: number | null | undefined) =>
   score == null ? 'N/A' : `${score.toFixed(1)}/10`
-
-/** Every average is missing: there is nothing to explain. */
-const isUnscored = (summary: Record<string, number | null>) =>
-  Object.entries(summary).every(([key, value]) => key === 'total' || value === null)
-
-function summarizeNutrition(allNutrition: any[]) {
-  // The pages average only days with an overall score, and show no text of another average.
-  const scored = allNutrition.filter((n: any) => n.overallScore != null)
-  const summary = {
-    total: allNutrition.filter((n: any) => n.overallScore != null || hasLoggedIntake(n)).length,
-    avgOverall: averageScore(scored, 'overallScore'),
-    avgMacroBalance: averageScore(scored, 'macroBalanceScore'),
-    avgQuality: averageScore(scored, 'qualityScore'),
-    avgAdherence: averageScore(scored, 'adherenceScore'),
-    avgHydration: averageScore(scored, 'hydrationScore')
-  }
-  return isUnscored(summary) ? null : summary
-}
-
-function summarizeWorkouts(allWorkouts: any[]) {
-  const summary = {
-    total: allWorkouts.length,
-    avgOverall: averageScore(allWorkouts, 'overallScore'),
-    avgTechnical: averageScore(allWorkouts, 'technicalScore'),
-    avgEffort: averageScore(allWorkouts, 'effortScore'),
-    avgPacing: averageScore(allWorkouts, 'pacingScore'),
-    avgExecution: averageScore(allWorkouts, 'executionScore')
-  }
-  return isUnscored(summary) ? null : summary
-}
 
 type GenerateScoreExplanationsPayload = { userId: string; force?: boolean; requestedAt?: string }
 
@@ -364,6 +330,8 @@ export async function runGenerateScoreExplanations(
     }),
     workoutRepository.getForUser(userId, {
       startDate: maxWorkoutStartDate,
+      // As the trend charts: later days are not part of the score that is explained.
+      endDate: getEndOfDayUTC(timezone),
       orderBy: { date: 'desc' },
       select: {
         date: true,
@@ -386,87 +354,72 @@ export async function runGenerateScoreExplanations(
       where: { id: userId },
       select: { language: true, name: true, nickname: true }
     }),
-    !force
-      ? prisma.scoreTrendExplanation.findMany({
-          where: {
-            userId,
-            type: { in: ['nutrition', 'workout'] },
-            period: { in: PERIODS },
-            expiresAt: { gt: now }
-          },
-          select: { type: true, period: true, metric: true }
-        })
-      : Promise.resolve([])
+    prisma.scoreTrendExplanation.findMany({
+      where: {
+        userId,
+        type: { in: ['nutrition', 'workout'] },
+        period: { in: PERIODS },
+        expiresAt: { gt: now }
+      },
+      select: { type: true, period: true, metric: true, score: true }
+    })
   ])
 
   const cachedMetricsByKey = new Map<string, Set<string>>()
-  for (const row of validCachedExplanations) {
-    const key = `${row.type}:${row.period}`
-    let set = cachedMetricsByKey.get(key)
-    if (!set) {
-      set = new Set<string>()
-      cachedMetricsByKey.set(key, set)
-    }
-    set.add(row.metric)
-  }
-
+  // Explanations of another score than the data gives now, or of a period left without one
+  const outdated: { type: string; period: number; metric: string }[] = []
   const pendingTasks: PendingPeriodTask[] = []
 
-  logger.log('\n📊 Processing Nutrition...')
-  for (const period of PERIODS) {
-    const startMs = firstNutritionDay(timezone, period).getTime()
-    const periodNutrition = allNutrition.filter((n: any) => new Date(n.date).getTime() >= startMs)
-    const summary = summarizeNutrition(periodNutrition)
-    if (!summary) {
-      logger.log(`  ⏭️  Skipping ${period}d - no data`)
-      results.skipped += NUTRITION_METRICS.length
-      continue
-    }
+  for (const type of ['nutrition', 'workout'] as const) {
+    const label = type === 'nutrition' ? 'Nutrition' : 'Workouts'
+    const metrics = type === 'nutrition' ? NUTRITION_METRICS : WORKOUT_METRICS
+    const items: any[] = type === 'nutrition' ? allNutrition : allWorkouts
+    logger.log(`\n${type === 'nutrition' ? '📊' : '💪'} Processing ${label}...`)
 
-    if (
-      !force &&
-      (cachedMetricsByKey.get(`nutrition:${period}`)?.size ?? 0) >= NUTRITION_METRICS.length
-    ) {
-      logger.log(`  ⏭️  ${period}d Nutrition - all cached`)
-      results.skipped += NUTRITION_METRICS.length
-      continue
-    }
+    for (const period of PERIODS) {
+      const periodItems = itemsOfPeriod(type, period, items, timezone)
+      const summary = summarizeScores(type, periodItems)
+      const cached = new Set<string>()
+      cachedMetricsByKey.set(`${type}:${period}`, cached)
+      for (const row of validCachedExplanations) {
+        if (row.type !== type || row.period !== period) continue
+        if (summary && isSameScore(row.score, metricAverage(summary, row.metric))) {
+          cached.add(row.metric)
+        } else {
+          outdated.push({ type, period, metric: row.metric })
+        }
+      }
 
-    pendingTasks.push({
-      type: 'nutrition',
-      period,
-      summary,
-      recentItems: periodNutrition.filter(hasLoggedIntake).slice(0, 15),
-      metrics: NUTRITION_METRICS
-    })
+      if (!summary) {
+        logger.log(`  ⏭️  Skipping ${period}d - no data`)
+        results.skipped += metrics.length
+        continue
+      }
+
+      if (!force && cached.size >= metrics.length) {
+        logger.log(`  ⏭️  ${period}d ${label} - all cached`)
+        results.skipped += metrics.length
+        continue
+      }
+
+      pendingTasks.push({
+        type,
+        period,
+        summary,
+        recentItems: (type === 'nutrition'
+          ? periodItems.filter(hasLoggedIntake)
+          : periodItems
+        ).slice(0, 15),
+        metrics
+      })
+    }
   }
 
-  logger.log('\n💪 Processing Workouts...')
-  for (const period of PERIODS) {
-    const startMs = getStartOfDaysAgoUTC(timezone, period - 1).getTime()
-    const periodWorkouts = allWorkouts.filter((w: any) => new Date(w.date).getTime() >= startMs)
-    const summary = summarizeWorkouts(periodWorkouts)
-    if (!summary) {
-      logger.log(`  ⏭️  Skipping ${period}d - no data`)
-      results.skipped += WORKOUT_METRICS.length
-      continue
-    }
-
-    if (
-      !force &&
-      (cachedMetricsByKey.get(`workout:${period}`)?.size ?? 0) >= WORKOUT_METRICS.length
-    ) {
-      logger.log(`  ⏭️  ${period}d Workouts - all cached`)
-      results.skipped += WORKOUT_METRICS.length
-      continue
-    }
-
-    pendingTasks.push({
-      type: 'workout',
-      period,
-      summary,
-      recentItems: periodWorkouts.slice(0, 15),
-      metrics: WORKOUT_METRICS
+  // Before generating, so that a failed batch does not leave the old text for the recommendations.
+  if (outdated.length > 0) {
+    await prisma.scoreTrendExplanation.updateMany({
+      where: { userId, OR: outdated },
+      data: { expiresAt: now }
     })
   }
 
@@ -497,7 +450,7 @@ export async function runGenerateScoreExplanations(
       const metricsToSave = taskItem.metrics.filter((metric) => Boolean(analysis[metric]))
       await Promise.all(
         metricsToSave.map((metric) => {
-          const score = taskItem.summary[`avg${metric.charAt(0).toUpperCase() + metric.slice(1)}`]
+          const score = metricAverage(taskItem.summary, metric)
 
           return prisma.scoreTrendExplanation.upsert({
             where: {

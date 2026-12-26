@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
-import { updateEventForUser } from '../../../../../server/utils/event-service'
+import {
+  updateEventForUser,
+  updateEventInTransaction
+} from '../../../../../server/utils/event-service'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -11,7 +14,10 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
-vi.mock('../../../../../server/utils/event-service', () => ({ updateEventForUser: vi.fn() }))
+vi.mock('../../../../../server/utils/event-service', () => ({
+  updateEventForUser: vi.fn(),
+  updateEventInTransaction: vi.fn(async () => async () => {})
+}))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
@@ -28,10 +34,20 @@ const patch = async (body: any) =>
     body
   } as any)
 
+// An update of a goal changes the event within its own transaction.
 const saved = (id: string, data: object, publish = false) =>
-  expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', id, data, undefined, {
-    publish
-  })
+  expect(updateEventInTransaction).toHaveBeenCalledExactlyOnceWith(
+    prisma,
+    'user-1',
+    id,
+    data,
+    undefined,
+    { publish }
+  )
+const notSaved = () => {
+  expect(updateEventForUser).not.toHaveBeenCalled()
+  expect(updateEventInTransaction).not.toHaveBeenCalled()
+}
 
 describe('goal race type on the linked event', () => {
   beforeEach(() => {
@@ -62,10 +78,24 @@ describe('goal race type on the linked event', () => {
       statusCode: 409
     })
     expect(prisma.goal.update).not.toHaveBeenCalled()
-    expect(updateEventForUser).not.toHaveBeenCalled()
+    notSaved()
 
     await patch({ ...choice, raceTypeEventId: 'event-1' })
     saved('event-1', { type: 'Run', subType: 'Half Marathon' })
+  })
+
+  it('refuses a race that another request detaches while the goal is edited', async () => {
+    const goal = { id: 'goal-1', userId: 'user-1', type: 'EVENT' }
+    vi.mocked(prisma.goal.findUnique)
+      .mockResolvedValueOnce({ ...goal, events: [{ id: 'event-1' }] } as any)
+      .mockResolvedValue({ ...goal, events: [{ id: 'event-2' }] } as any)
+
+    await expect(
+      patch({ eventType: 'Half Marathon', raceTypeChosen: true, raceTypeEventId: 'event-1' })
+    ).rejects.toMatchObject({ statusCode: 409 })
+
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+    notSaved()
   })
 
   it.each([
@@ -87,7 +117,7 @@ describe('goal race type on the linked event', () => {
   ])('leaves the event alone when %s', async (_, body) => {
     await patch(body)
 
-    expect(updateEventForUser).not.toHaveBeenCalled()
+    notSaved()
   })
 
   // The mobile app sends a race type with every event goal, "Road Race" unless it knows another
@@ -110,7 +140,7 @@ describe('goal race type on the linked event', () => {
     if (data) {
       saved('event-1', data)
     } else {
-      expect(updateEventForUser).not.toHaveBeenCalled()
+      notSaved()
     }
   })
 
@@ -132,6 +162,12 @@ describe('goal race type on the linked event', () => {
       }
     } as any)
 
-    saved('event-2', { type: 'Ride', subType: 'Gravel' })
+    expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      'event-2',
+      { type: 'Ride', subType: 'Gravel' },
+      undefined,
+      { publish: false }
+    )
   })
 })

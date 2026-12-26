@@ -10,7 +10,8 @@ import {
   formatStoredDay,
   getUserLocalDate,
   getUserTimezone,
-  calculateAge
+  calculateAge,
+  getEndOfDayUTC
 } from '../date'
 import { auditLogRepository } from '../repositories/auditLogRepository'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../gemini'
@@ -313,6 +314,8 @@ export async function runGenerateDailyCheckin(
 
       workoutRepository.getForUser(userId, {
         startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+        // An activity dated after today is not completed training.
+        endDate: getEndOfDayUTC(userTimezone),
         orderBy: { date: 'desc' },
         includeDuplicates: false
       }),

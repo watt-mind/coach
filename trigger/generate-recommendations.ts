@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { keepCurrentTrends } from '../server/utils/score-trends'
 import { ANALYSIS_STATE_SELECT } from '../shared/analysis-status'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
@@ -13,7 +14,8 @@ import {
   formatUserDate,
   getUserLocalDate,
   getUserTimezone,
-  getStartOfDaysAgoUTC
+  getStartOfDaysAgoUTC,
+  getEndOfDayUTC
 } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
@@ -249,6 +251,7 @@ export async function runGenerateRecommendations(
       analysisData: true
     }
   })
+  const currentTrends = await keepCurrentTrends(userId, timezone, trends)
 
   // 3. Fetch Recent Daily Analyses
   // Today is the last of the 7 days.
@@ -257,7 +260,7 @@ export async function runGenerateRecommendations(
   const recentWorkoutRecords = await prisma.workout.findMany({
     where: {
       userId,
-      date: { gte: startDate },
+      date: { gte: startDate, lte: getEndOfDayUTC(timezone) },
       aiAnalysis: { not: null },
       isDuplicate: false
     },
@@ -377,7 +380,7 @@ EXISTING CATEGORIES (Reuse if fitting, otherwise create new):
 ${existingCategories.length > 0 ? existingCategories.join(', ') : 'None yet (e.g. Cycling, Running, Recovery, Nutrition, Sleep, Strength)'}
 
 RECENT TRENDS (Score Explanations):
-${trends
+${currentTrends
   .map(
     (t) =>
       `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1) ?? 'N/A'}/10. Summary: ${trendSummary(t.analysisData)}`
