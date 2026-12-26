@@ -102,11 +102,15 @@ function buildLapAnnotations(
   // Compute cumulative start/end in the alignment axis
   const annotations: Record<string, any> = {}
   let cursor = 0
+  let elapsed = 0
 
   for (let i = 0; i < lapSplits.length; i++) {
     const split = lapSplits[i]
-    const duration =
-      Number(split.time ?? split.duration ?? split.elapsedTime ?? split.elapsed_time ?? 0) || 0
+    // Laps leave out pauses, the axis has them.
+    const duration = split.endTime
+      ? split.endTime - elapsed
+      : Number(split.time ?? split.duration ?? split.elapsedTime ?? split.elapsed_time ?? 0) || 0
+    elapsed += duration
     const distance = Number(split.distance ?? split.distanceMeters ?? 0) || 0
 
     const lapStart = cursor

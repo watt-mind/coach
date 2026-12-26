@@ -18,7 +18,9 @@ vi.hoisted(() => {
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
-vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: vi.fn(async () => ({ timezone: 'America/New_York' })) } }
+}))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
@@ -102,6 +104,26 @@ describe('remembering what the athlete corrected', () => {
     })
 
     expect(saved().manuallyEditedFields).toEqual(['title'])
+  })
+
+  it('refuses a new negative value but not one that an old import left', async () => {
+    const odd = { ...stored, calories: -5, distanceMeters: -20 }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(odd as any)
+
+    await expect(patch({ calories: -6 })).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepository.update).not.toHaveBeenCalled()
+
+    await patch({ title: 'Renamed', calories: -5, distanceMeters: -20 })
+    expect(saved().title).toBe('Renamed')
+  })
+
+  it.each([
+    ['2026-01-02T00:15:00', '2026-01-02T05:15:00.000Z'],
+    ['2026-01-02', '2026-01-02T17:00:00.000Z'],
+    ['2026-01-02T00:15:00+01:00', '2026-01-01T23:15:00.000Z']
+  ])('reads the date %s on the clock of the athlete', async (entered, expected) => {
+    await patch({ date: entered }).catch(() => {})
+    expect(saved().date.toISOString()).toBe(expected)
   })
 
   it('protects both load fields after a corrected load', async () => {

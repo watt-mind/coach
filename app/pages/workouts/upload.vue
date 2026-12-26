@@ -316,6 +316,8 @@
   onTaskCompleted('ingest-fit-file', async (run) => {
     // A rejected file has its own notification with the reason.
     if (run.output?.success === false) return
+    // Sent again, with nothing that was missing
+    if (run.output?.unchanged) return
 
     useToast().add({
       title: t.value('upload_complete_title', 'Processing Complete'),
@@ -362,7 +364,6 @@
     // Files can be added while these are on their way
     const sent = [...selectedFiles.value]
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
-    // A file seen before whose import never finished counts as a duplicate, but is processed again.
     let queued = false
 
     try {

@@ -93,17 +93,21 @@ export function lapSplitsForAthlete(
  * @param timeData - Array of elapsed time in seconds
  * @param distanceData - Array of cumulative distance in meters
  * @param lapDistance - Distance per lap in meters (default: 1000m = 1km)
+ * @param activeTimeData - The same times without pauses, which the laps then count
  * @returns Array of lap split objects
  */
 export function calculateLapSplits(
   timeData: number[],
   distanceData: number[],
-  lapDistance: number = 1000
+  lapDistance: number = 1000,
+  activeTimeData: number[] = timeData
 ) {
   const splits: Array<{
     lap: number
     distance: number
     time: number
+    /** Where the lap ends on the clock of the streams, when that one contains pauses. */
+    endTime?: number
     pace: string
     paceSeconds: number
     /** Distance after this lap that is too short for a lap of its own; counted in the halves. */
@@ -112,10 +116,12 @@ export function calculateLapSplits(
   let currentLap = 1
   let lastLapDistance = 0
   let lastLapTime = 0
+  const endOnStreams = (index: number) =>
+    activeTimeData === timeData ? {} : { endTime: Math.round(timeData[index]!) }
 
   for (let i = 0; i < distanceData.length; i++) {
     const distance = distanceData[i]
-    const time = timeData[i]
+    const time = activeTimeData[i]
 
     if (distance !== undefined && time !== undefined) {
       if (distance >= currentLap * lapDistance) {
@@ -127,6 +133,7 @@ export function calculateLapSplits(
           lap: currentLap,
           distance: Math.round(lapDist),
           time: Math.round(lapTime),
+          ...endOnStreams(i),
           pace: formatPromptPace(paceSeconds),
           paceSeconds: Math.round(paceSeconds)
         })
@@ -142,7 +149,7 @@ export function calculateLapSplits(
   // Add final partial lap if there's remaining distance
   if (distanceData.length > 0) {
     const finalDistance = distanceData[distanceData.length - 1]
-    const finalTime = timeData[timeData.length - 1]
+    const finalTime = activeTimeData[activeTimeData.length - 1]
 
     if (finalDistance !== undefined && finalTime !== undefined) {
       const remainingDistance = finalDistance - lastLapDistance
@@ -156,6 +163,7 @@ export function calculateLapSplits(
           lap: currentLap,
           distance: Math.round(remainingDistance),
           time: Math.round(lapTime),
+          ...endOnStreams(timeData.length - 1),
           pace: formatPromptPace(paceSeconds),
           paceSeconds: Math.round(paceSeconds)
         })

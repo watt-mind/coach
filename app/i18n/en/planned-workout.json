@@ -519,6 +519,8 @@
   "modal_delete_desc": "Confirm if you want to permanently remove this planned workout from your training schedule.",
   "modal_delete_failed": "Failed to delete planned workout",
   "modal_error": "Error",
+  "modal_error_negative": "Enter 0 or more",
+  "modal_error_rpe": "Enter a whole number from 1 to 10",
   "modal_intensity_tss": "Intensity (TSS)",
   "modal_link_activity": "Link to activity",
   "modal_loading_workouts": "Loading workouts...",

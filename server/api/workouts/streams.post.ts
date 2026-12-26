@@ -159,6 +159,8 @@ export default defineEventHandler(async (event) => {
       // Splits per mile are cut from the distance
       (field === 'distance' && distanceUnits === 'Miles' && requestedKeys.includes('lapSplits'))
   )
+  // Tells where the power meter was off
+  if (requestedKeys.includes('powerZoneTimes')) optionalFields.push('extrasMeta')
   const streamMap = await workoutStreamRepository.findManyByWorkoutIds(
     verifiedIds,
     // An empty `fields` list would only test for presence.

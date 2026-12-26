@@ -1,3 +1,4 @@
+import { measuredPower } from '../../../../shared/power-gaps'
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import {
@@ -214,7 +215,7 @@ export default defineEventHandler(async (event) => {
         if (powerZones.length > 0) {
           const powerZoneTimes = calculateZoneSeconds(
             workoutStream.time,
-            workoutStream.watts as number[],
+            measuredPower(workoutStream),
             powerZones
           )
           workoutStream.powerZoneTimes = powerZoneTimes

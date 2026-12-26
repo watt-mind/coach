@@ -126,6 +126,21 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
     }
   }
 
+  it('leaves out the time in which the power meter was off', async () => {
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      {
+        workoutId: 'w1',
+        ...samples,
+        watts: [150, 150, 0, 0],
+        extrasMeta: { powerReadings: { gaps: [[2, 3]] } }
+      }
+    ])
+    expect((await percentages(['w1'])).power).toEqual([0, 100])
+    expect((prisma as any).workoutStreamV2.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ extrasMeta: true }) })
+    )
+  })
+
   it('reads a workout stored only in V2', async () => {
     vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
       { workoutId: 'w1', ...samples }

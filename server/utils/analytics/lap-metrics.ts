@@ -1,4 +1,5 @@
 import { lapSplitsForAthlete } from '../pacing'
+import { lapEndTimes } from '../../../shared/lap-times'
 
 export type LapMetricField = 'avgPower' | 'avgHr' | 'duration' | 'distance'
 
@@ -74,13 +75,17 @@ function averagePerLap(
   if (!Array.isArray(time) || !Array.isArray(series)) return splits.map(() => null)
 
   const length = Math.min(time.length, series.length)
+  const ends = lapEndTimes(
+    splits.map((split) => ({
+      time: readLap(split, 'duration') ?? 0,
+      endTime: toNumber((split as any)?.endTime) ?? undefined
+    }))
+  )
   let index = 0
-  let lapEnd = 0
 
   return splits.map((split, lap) => {
-    const duration = readLap(split, 'duration')
-    if (duration === null) return null
-    lapEnd += duration
+    if (readLap(split, 'duration') === null) return null
+    const lapEnd = ends[lap]!
 
     let sum = 0
     let count = 0

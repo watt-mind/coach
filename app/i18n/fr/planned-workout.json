@@ -519,6 +519,8 @@
   "modal_delete_desc": "Confirmez la suppression définitive de cette séance de votre calendrier d'entraînement.",
   "modal_delete_failed": "Impossible de supprimer la séance planifiée",
   "modal_error": "Erreur",
+  "modal_error_negative": "Saisissez 0 ou plus",
+  "modal_error_rpe": "Saisissez un nombre entier de 1 à 10",
   "modal_intensity_tss": "Intensité (TSS)",
   "modal_link_activity": "Lier une activité",
   "modal_loading_workouts": "Chargement des séances...",

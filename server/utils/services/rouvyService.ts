@@ -134,8 +134,12 @@ async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
       source: _source,
       title: _title,
       type: _type,
-      ...fitDetails
+      ...details
     } = workoutData
+    const fitDetails: Partial<typeof details> = details
+    // Without them in the file, these are the time of the import and zero.
+    if (!session.start_time) delete fitDetails.date
+    if (!fitDetails.durationSec) delete fitDetails.durationSec
     const stored = await prisma.workout.findUnique({
       where: { id: workoutId },
       select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }

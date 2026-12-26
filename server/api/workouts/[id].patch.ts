@@ -8,6 +8,7 @@ import {
   normalizeTagList
 } from '../../utils/workout-tags'
 import { workoutValueError } from '../../utils/workout-values'
+import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { editWorkout } from '../../utils/services/workoutEditService'
 
 const patchSchema = z.object({
@@ -118,8 +119,14 @@ export default defineEventHandler(async (event) => {
     customMetrics
   } = body
 
-  if (date !== undefined && Number.isNaN(new Date(date).getTime())) {
-    throw createError({ statusCode: 400, message: 'Invalid date' })
+  const invalidDate = () => createError({ statusCode: 400, message: 'Invalid date' })
+  if (date !== undefined && Number.isNaN(new Date(date).getTime())) throw invalidDate()
+
+  // Without an offset it is the clock time of the athlete
+  let newDate = date === undefined ? undefined : new Date(date)
+  if (date && !/(?:[zZ]|T.*[+-]\d{2}:?\d{2})$/.test(date)) {
+    newDate = parseWorkoutInstant(date, await getUserTimezone(userId))
+    if (Number.isNaN(newDate.getTime())) throw invalidDate()
   }
 
   // Ensure workout belongs to user
@@ -177,7 +184,7 @@ export default defineEventHandler(async (event) => {
       {
         title,
         type,
-        date: date === undefined ? undefined : new Date(date),
+        date: newDate,
         description,
         durationSec,
         distanceMeters,
