@@ -5,26 +5,30 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('getRouterParam', () => 'plan-1')
 
-const { prisma, repo, dispatchTask, checkQuota, clearPlan, startRemovals } = vi.hoisted(() => ({
-  prisma: {
-    plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
-    llmUsage: { findFirst: vi.fn() },
-    trainingPlan: { findMany: vi.fn(async () => [{ id: 'old-plan' }]) },
-    $queryRaw: vi.fn(),
-    $transaction: vi.fn()
-  },
-  repo: {
-    getById: vi.fn(),
-    list: vi.fn(),
-    archiveAllExcept: vi.fn(),
-    revertToDraft: vi.fn(),
-    activateDraft: vi.fn()
-  },
-  dispatchTask: vi.fn(),
-  checkQuota: vi.fn(),
-  clearPlan: vi.fn(),
-  startRemovals: vi.fn()
-}))
+const { prisma, repo, dispatchTask, listActiveTaskRuns, checkQuota, clearPlan, startRemovals } =
+  vi.hoisted(() => ({
+    prisma: {
+      plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
+      llmUsage: { findFirst: vi.fn(), count: vi.fn(async () => 0) },
+      trainingBlock: { findMany: vi.fn() },
+      weeklyTrainingPlan: { findFirst: vi.fn() },
+      trainingPlan: { findMany: vi.fn(async () => [{ id: 'old-plan' }]) },
+      $queryRaw: vi.fn(),
+      $transaction: vi.fn()
+    },
+    repo: {
+      getById: vi.fn(),
+      list: vi.fn(),
+      archiveAllExcept: vi.fn(),
+      revertToDraft: vi.fn(),
+      activateDraft: vi.fn()
+    },
+    dispatchTask: vi.fn(),
+    listActiveTaskRuns: vi.fn(),
+    checkQuota: vi.fn(),
+    clearPlan: vi.fn(),
+    startRemovals: vi.fn()
+  }))
 vi.stubGlobal('prisma', prisma)
 
 vi.mock('../../../../../server/utils/db', () => ({ prisma }))
@@ -43,7 +47,10 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
-vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask }))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask,
+  listActiveTaskRuns
+}))
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
   clearFuturePlanWorkouts: clearPlan,
   processQueuedRemovals: startRemovals
@@ -91,6 +98,7 @@ describe('plan activation generation quota', () => {
     prisma.plannedWorkout.findMany.mockResolvedValue([{ id: 'w1', trainingWeekId: 'week-1' }])
     checkQuota.mockResolvedValue({})
     dispatchTask.mockResolvedValue({ id: 'run' })
+    listActiveTaskRuns.mockResolvedValue([])
   })
 
   it('refuses an exhausted allowance before changing anything', async () => {
@@ -301,11 +309,81 @@ describe('plan activation generation quota', () => {
     expect(clearPlan).not.toHaveBeenCalled()
   })
 
-  it('leaves the old plan alone when the plan is already being activated', async () => {
-    repo.getById.mockResolvedValue({ id: 'plan-1', status: 'ACTIVE', startDate, blocks: [] })
+  it('clears the replaced plan from the stored start of the draft on (CW-1462)', async () => {
+    vi.useFakeTimers({ now: new Date('2025-12-10T12:00:00Z'), toFake: ['Date'] })
+    await activate({ body: {} }).finally(() => vi.useRealTimers())
 
-    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
-    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+    expect(clearPlan).toHaveBeenCalledExactlyOnceWith(prisma, 'user-1', 'old-plan', startDate)
+  })
+
+  describe('sent again after it stopped halfway (CW-1462)', () => {
+    const createdAt = new Date('2026-01-01T10:00:00Z')
+    const block = (id: string, week: object = {}) => ({
+      id,
+      trainingPlanId: 'plan-1',
+      startDate,
+      durationWeeks: 1,
+      createdAt,
+      weeks: [{ id: `week-${id}`, explanation: null, workouts: [], ...week }]
+    })
+    const stored = (...blocks: object[]) => {
+      repo.getById.mockResolvedValue({ id: 'plan-1', status: 'ACTIVE', startDate, blocks })
+      prisma.trainingBlock.findMany.mockResolvedValue(blocks)
+    }
+    beforeEach(() => {
+      prisma.llmUsage.findFirst.mockResolvedValue(null)
+      prisma.weeklyTrainingPlan.findFirst.mockResolvedValue(null)
+    })
+
+    it('queues the blocks and archives the previous plan', async () => {
+      stored(block('block-1'), block('block-2'))
+
+      await expect(activate({ body: {} })).resolves.toMatchObject({ blockJobs })
+
+      expect(repo.activateDraft).not.toHaveBeenCalled()
+      expect(
+        dispatchTask.mock.calls.map(([, { blockId, sharesUnitSince }]) => [
+          blockId,
+          sharesUnitSince
+        ])
+      ).toEqual([
+        ['block-1', createdAt.toISOString()],
+        ['block-2', createdAt.toISOString()]
+      ])
+      expect(repo.archiveAllExcept).toHaveBeenCalledWith('user-1', 'plan-1', prisma)
+      expect(clearPlan).toHaveBeenCalledOnce()
+    })
+
+    it('leaves out generated blocks and joins a job that is under way', async () => {
+      stored(block('done', { explanation: 'Base week' }), block('block-1'), block('block-2'))
+      prisma.llmUsage.findFirst.mockResolvedValue({ createdAt: new Date('2026-01-01T11:00:00Z') })
+      listActiveTaskRuns.mockResolvedValue([{ id: 'running', tags: ['training-block:block-1'] }])
+
+      await expect(activate({ body: {} })).resolves.toMatchObject({
+        blockJobs: [
+          { blockId: 'block-1', jobId: 'running' },
+          { blockId: 'block-2', jobId: 'run' }
+        ]
+      })
+      expect(dispatchTask).toHaveBeenCalledOnce()
+      expect(dispatchTask.mock.calls[0]![1]).toMatchObject({ countsTowardQuota: false })
+    })
+
+    it('generates nothing for a plan copied from a template', async () => {
+      stored(block('block-1', { workouts: [{ managedBy: 'COACH_WATTS' }] }), block('block-2'))
+
+      await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it('stays active when nothing could be queued', async () => {
+      stored(block('block-1'))
+      dispatchTask.mockRejectedValue(new Error('queue down'))
+
+      await expect(activate({ body: {} })).rejects.toThrow('queue down')
+      expect(repo.revertToDraft).not.toHaveBeenCalled()
+      expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+    })
   })
 
   it.each(['ABANDONED', 'ARCHIVED'])('refuses a plan that is %s', async (status) => {

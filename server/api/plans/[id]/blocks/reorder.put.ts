@@ -14,6 +14,7 @@ import {
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { z } from 'zod/v3'
+import { lockUser } from '../../../../utils/user-lock'
 
 const reorderSchema = z.object({
   blocks: z.array(
@@ -59,6 +60,7 @@ export default defineEventHandler(async (event) => {
 
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Block generation and block edits replace the weeks, so wait for those to finish
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 

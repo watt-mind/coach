@@ -8,6 +8,7 @@ import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { NOT_COMPLETED } from './plan-logic'
 import { updateWorkoutOfRace } from './planned-workout-service'
 import { eventRepository } from './repositories/eventRepository'
+import { lockUser } from './user-lock'
 
 type EventInput = Omit<Prisma.EventUncheckedCreateInput, 'id' | 'userId' | 'goals'> & {
   date: Date
@@ -128,6 +129,7 @@ export async function updateEventForUser(
 ) {
   const isConnected = await hasIntervals(userId)
   const { before, updated, changedDays } = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
     // Read after the lock, which may have waited for another change of the race.
     const before = await tx.event.findUnique({ where: { id } })
@@ -168,6 +170,7 @@ export async function deleteEventForUser(userId: string, event: Event) {
   if (isImported) await syncEventToIntervals('DELETE', event, userId)
 
   const removedDays = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     await lockWorkoutOfRace(tx, userId, event)
     await keepGoalDeadlines(
       userId,

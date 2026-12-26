@@ -139,8 +139,10 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     } as any)
 
     expect(result).toEqual({ success: true })
-    // The plan is locked before anything is read or changed.
-    expect(String(vi.mocked(prisma.$queryRaw).mock.calls[0]![0])).toContain('FOR UPDATE')
+    // The athlete and the plan are locked before anything is read or changed.
+    const locks = vi.mocked(prisma.$queryRaw).mock.calls.map(([sql]) => String(sql))
+    expect(locks[0]).toContain('"User"')
+    expect(locks[1]).toContain('FOR UPDATE')
     expect(trainingBlockRepository.updateMany).toHaveBeenCalledWith(
       { id: 'block-attacker-b', trainingPlanId: 'plan-attacker' },
       { order: 0 },

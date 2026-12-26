@@ -40,6 +40,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       delete: vi.fn()
     },
     workoutStream: { upsert: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
