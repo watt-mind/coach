@@ -1,6 +1,10 @@
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../../shared/training-load'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
@@ -12,7 +16,11 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../../utils/date'
-import { calculateProjectedPMC, getInitialPMCValues } from '../../utils/training-stress'
+import {
+  calculatePMCForDateRange,
+  calculateProjectedPMC,
+  getInitialPMCValues
+} from '../../utils/training-stress'
 import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
@@ -60,12 +68,15 @@ const buildForecastSummary = ({
 export const analysisTools = (userId: string, timezone: string, settings: AiSettings) => ({
   analyze_training_load: tool({
     description:
-      'Analyze training load (ATL, CTL, TSB) and progression over a time range. Use this to assess fatigue, fitness, and form.',
+      'Analyze training load (ATL, CTL, TSB) and progression over a time range up to today. Use this to assess fatigue, fitness, and form. Workouts that only have a TRIMP load are totalled apart from TSS.',
     inputSchema: z.object({
-      start_date: z.string().describe('Start date (YYYY-MM-DD)'),
-      end_date: z.string().optional().describe('End date (YYYY-MM-DD)')
+      start_date: isoDateSchema.describe('Start date (YYYY-MM-DD)'),
+      end_date: isoDateSchema.optional().describe('End date (YYYY-MM-DD)')
     }),
     execute: async ({ start_date, end_date }) => {
+      if (end_date && start_date > end_date) {
+        return { error: 'start_date must be on or before end_date' }
+      }
       const start = getStartOfLocalDateUTC(timezone, start_date)
       const end = end_date ? getEndOfLocalDateUTC(timezone, end_date) : new Date()
 
@@ -80,17 +91,40 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
         } as any // Cast because repo types might be slightly strict on select vs include
       })
 
-      // Simple aggregation (in reality would fetch pre-calculated metrics)
-      const totalTSS = workouts.reduce((sum: number, w: any) => sum + getStressScore(w), 0)
-      const avgTSS = totalTSS / (workouts.length || 1)
+      const trimpWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TRIMP')
+      const tssWorkouts = workouts.filter((w) => getStressScoreUnit(w) === 'TSS')
+      const sumLoad = (list: typeof workouts) => list.reduce((sum, w) => sum + getStressScore(w), 0)
+      const totalTSS = sumLoad(tssWorkouts)
+
+      const firstDay = new Date(`${start_date}T00:00:00Z`)
+      const today = getUserLocalDate(timezone)
+      const requestedEnd = end_date ? new Date(`${end_date}T00:00:00Z`) : today
+      const lastDay = requestedEnd < today ? requestedEnd : today
+      let days: Awaited<ReturnType<typeof calculatePMCForDateRange>> = []
+      if (firstDay <= lastDay) {
+        const initial = await getInitialPMCValues(userId, firstDay)
+        days = await calculatePMCForDateRange(firstDay, lastDay, userId, initial.ctl, initial.atl)
+      }
+      const formOn = (day: (typeof days)[number] | undefined) =>
+        day
+          ? {
+              date: formatDateUTC(day.date),
+              ctl: roundToOne(day.ctl),
+              atl: roundToOne(day.atl),
+              tsb: roundToOne(day.tsb)
+            }
+          : null
 
       return {
         period: { start: start_date, end: end_date || 'now' },
         total_workouts: workouts.length,
         total_tss: Math.round(totalTSS),
-        avg_tss: Math.round(avgTSS),
-        // TODO: Implement actual ATL/CTL/TSB calculation or fetch from DB
-        metrics: 'Detailed ATL/CTL/TSB requires historical processing.'
+        avg_tss: Math.round(totalTSS / (tssWorkouts.length || 1)),
+        ...(trimpWorkouts.length > 0 && {
+          trimp_workouts: trimpWorkouts.length,
+          total_trimp: Math.round(sumLoad(trimpWorkouts))
+        }),
+        metrics: { start: formOn(days[0]), end: formOn(days.at(-1)) }
       }
     }
   }),
