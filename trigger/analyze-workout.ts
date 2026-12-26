@@ -127,6 +127,9 @@ export const analyzeWorkoutTask = task({
           where: { id: workout.userId },
           select: {
             dob: true,
+            ftp: true,
+            lthr: true,
+            maxHr: true,
             sex: true,
             weight: true,
             weightUnits: true,
@@ -269,13 +272,17 @@ export const analyzeWorkoutTask = task({
       // the facts block (CW-391, CW-384).
       const workoutData = buildWorkoutAnalysisData(workout, {
         plannedWorkout: workout.plannedWorkout,
-        sportSettings
+        sportSettings,
+        athlete: user
       })
       const analysisFactsV2 = buildWorkoutAnalysisFactsV2({
         workout,
         sportSettings,
         plannedWorkout: workout.plannedWorkout,
         userProfile: {
+          ftp: user?.ftp,
+          lthr: user?.lthr,
+          maxHr: user?.maxHr,
           weight: user?.weight || null,
           weightUnits: user?.weightUnits || null,
           language: user?.language || null

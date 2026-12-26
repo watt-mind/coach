@@ -13,7 +13,6 @@ import {
   formatStructuredPlanForPrompt,
   isStrengthStructure
 } from './utils/planned-workout-targets'
-import { resolveIntervalArbitrationRefs } from '../server/utils/services/workout-analysis-prompt'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findWorkoutFtp } from '../server/utils/workout-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
@@ -21,7 +20,8 @@ import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import {
   buildWorkoutAnalysisFactsV2,
   formatActualIntervalsForPrompt,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  resolveIntervalRefs
 } from '../server/utils/workout-analysis-facts'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
@@ -236,7 +236,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     ftp,
     workoutType: plan.type || workout.type
   })
-  const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+  const refs = resolveIntervalRefs(workout, sportSettings, null)
   const actualIntervals = formatActualIntervalsForPrompt(workout, plan, refs)
   const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan, refs)
   const adherenceFacts = buildWorkoutAnalysisFactsV2({
@@ -432,6 +432,8 @@ export const analyzePlanAdherenceTask = task({
 
       // One threshold for the whole comparison: that of the sport on the day of the workout
       const ftp = await findWorkoutFtp(workout.userId, workout)
+      // Outside cycling the stored one can be the general FTP instead of that of the sport
+      if (ftp) workout.ftp = ftp
       const sportSettings = withWorkoutFtp(
         await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
         ftp

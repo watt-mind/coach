@@ -42,12 +42,12 @@ import {
 } from '../../../shared/training-load'
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
 import { analyzePacingStrategy } from '../pacing'
 import {
   buildWorkoutAnalysisFactsV2,
   getActualIntervalsForAnalysis,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  resolveIntervalRefs
 } from '../workout-analysis-facts'
 import {
   isRunningCadenceFamily,
@@ -238,7 +238,7 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
       userId,
       workout.type || ''
     )
-    const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+    const refs = resolveIntervalRefs(workout, sportSettings)
     const actual = getActualIntervalsForAnalysis(workout, workout.plannedWorkout, refs)
     let workRep = 0
 

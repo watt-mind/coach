@@ -51,6 +51,56 @@ export function resolvePaceZoneBounds(
   return { start: zone.min, end: zone.max }
 }
 
+/** The threshold that shares of a metric refer to, 0 when unknown. */
+function thresholdFor(metric: ChartMetric, refs: StepTargetRefs, snapshot?: ZoneProfileSnapshot) {
+  if (metric === 'power') return Number(refs.ftp || 0)
+  if (metric === 'hr') return Number(refs.lthr || 0)
+  return Number(snapshot?.pace?.thresholdMps || refs.thresholdPace || 0)
+}
+
+type StepTarget =
+  /** In watts, bpm or m/s. */
+  | { value: number }
+  /** Of the threshold, or with `ofMaxHr` of the highest heart rate. */
+  | { share: number; ofMaxHr?: boolean }
+
+/** The middle of a target as it was written, null when it is unresolved. */
+function readStepTarget(
+  step: any,
+  metric: ChartMetric,
+  snapshot?: ZoneProfileSnapshot
+): StepTarget | null {
+  if (metric === 'pace') {
+    const pace = step?.pace
+    if (isUnresolvedTarget(pace)) return null
+    if (pace?.kind === 'zone' && typeof pace.zone === 'number') {
+      const bounds = resolvePaceZoneBounds(pace.zone, snapshot)
+      return bounds && { value: (bounds.start + bounds.end) / 2 }
+    }
+    const mps = resolveCanonicalPaceMps(pace, snapshot)
+    return mps === null ? null : { value: mps }
+  }
+
+  const target = metric === 'hr' ? step?.heartRate : step?.power
+  if (isUnresolvedTarget(target)) return null
+  const units = String(target?.units || '').toLowerCase()
+  if (units.includes('zone')) {
+    const bounds =
+      metric === 'hr'
+        ? zoneTargetBounds(target, snapshot?.heartRate?.ranges)
+        : powerZoneTargetWatts(target, snapshot?.power?.ranges)
+    return bounds && { value: (bounds.low + bounds.high) / 2 }
+  }
+  const mid = finiteMidpoint(target?.value, target?.range)
+  if (mid === null) return null
+  const isAbsolute = metric === 'hr' ? units === 'bpm' : units === 'w' || units === 'watts'
+  if (isAbsolute) return { value: mid }
+  return {
+    share: mid > 3 ? mid / 100 : mid,
+    ofMaxHr: metric === 'hr' && isMaxHeartRateUnit(units)
+  }
+}
+
 /** Relative intensity (0–1.5) for chart bars; 0 when target is unresolved. */
 export function resolveStepChartIntensity(
   step: any,
@@ -58,55 +108,28 @@ export function resolveStepChartIntensity(
   refs: StepTargetRefs,
   snapshot?: ZoneProfileSnapshot
 ): number {
-  if (metric === 'pace') {
-    const pace = step?.pace
-    if (isUnresolvedTarget(pace)) return 0
-    if (pace?.kind === 'zone' && typeof pace.zone === 'number') {
-      const bounds = resolvePaceZoneBounds(pace.zone, snapshot)
-      const threshold = Number(snapshot?.pace?.thresholdMps || refs.thresholdPace || 0)
-      if (bounds && threshold > 0) return (bounds.start + bounds.end) / 2 / threshold
-      return 0
-    }
-    const mps = resolveCanonicalPaceMps(pace, snapshot)
-    const threshold = Number(snapshot?.pace?.thresholdMps || refs.thresholdPace || 0)
-    return mps !== null && threshold > 0 ? mps / threshold : 0
+  const target = readStepTarget(step, metric, snapshot)
+  if (!target) return 0
+  if ('share' in target) {
+    return target.ofMaxHr ? heartRateShareOfThreshold(target.share, 'maxhr', refs) : target.share
   }
+  const threshold = thresholdFor(metric, refs, snapshot)
+  return threshold > 0 ? target.value / threshold : 0
+}
 
-  if (metric === 'hr') {
-    const hr = step?.heartRate
-    if (isUnresolvedTarget(hr)) return 0
-    const units = String(hr?.units || '').toLowerCase()
-    if (units.includes('zone')) {
-      const bounds = zoneTargetBounds(hr, snapshot?.heartRate?.ranges)
-      const lthr = Number(refs.lthr || 0)
-      if (bounds && lthr > 0) return (bounds.low + bounds.high) / 2 / lthr
-      return 0
-    }
-    const mid = finiteMidpoint(hr?.value, hr?.range)
-    if (mid === null) return 0
-    if (units === 'bpm') {
-      const lthr = Number(refs.lthr || 0)
-      return lthr > 0 ? mid / lthr : 0
-    }
-    return heartRateShareOfThreshold(mid > 3 ? mid / 100 : mid, units, refs)
-  }
-
-  const power = step?.power
-  if (isUnresolvedTarget(power)) return 0
-  const units = String(power?.units || '').toLowerCase()
-  if (units.includes('zone')) {
-    const bounds = powerZoneTargetWatts(power, snapshot?.power?.ranges)
-    const ftp = Number(refs.ftp || 0)
-    if (bounds && ftp > 0) return (bounds.low + bounds.high) / 2 / ftp
-    return 0
-  }
-  const mid = finiteMidpoint(power?.value, power?.range)
-  if (mid === null) return 0
-  if (units === 'w' || units === 'watts') {
-    const ftp = Number(refs.ftp || 0)
-    return ftp > 0 ? mid / ftp : 0
-  }
-  return mid > 3 ? mid / 100 : mid
+/** The middle of a target in watts, bpm or m/s. Only a relative one needs a threshold; else 0. */
+export function resolveStepTargetValue(
+  step: any,
+  metric: ChartMetric,
+  refs: StepTargetRefs,
+  snapshot?: ZoneProfileSnapshot
+): number {
+  const target = readStepTarget(step, metric, snapshot)
+  if (!target) return 0
+  if ('value' in target) return target.value
+  // Without the highest heart rate its share can only stand for one of the threshold
+  if (target.ofMaxHr && refs.maxHr > 0) return target.share * refs.maxHr
+  return target.share * thresholdFor(metric, refs, snapshot)
 }
 
 /** "Z2", or "Z2-3" for a target across zones. */

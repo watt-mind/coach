@@ -11,7 +11,8 @@ export const MMP_DURATIONS = [
 export interface RawStreams {
   time?: number[]
   distance?: number[]
-  watts?: number[]
+  /** Null where the power meter was off. */
+  watts?: (number | null)[]
   heartrate?: number[]
   cadence?: number[]
   velocity?: number[]
@@ -24,7 +25,7 @@ export interface RawStreams {
 export type VirtualField = 'torque' | 'vam' | 'decoupling_ratio' | 'power_hr_ratio' | 'w_balance'
 
 // A sensor that was not there is an empty stream, or all zeros
-function hasReadings(stream: number[] | undefined): stream is number[] {
+function hasReadings<T extends number | null>(stream: T[] | undefined): stream is T[] {
   return Boolean(stream?.some((value) => Number.isFinite(value) && value !== 0))
 }
 
@@ -57,6 +58,7 @@ export function calculateVirtualStream(
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const c = cadence[i]
+        if (w === null) continue
         if (w !== undefined && c !== undefined && c > 10) {
           // Torque (Nm) = (Watts * 60) / (2 * PI * Cadence)
           result[i] = Number(((w * 60) / (2 * Math.PI * c)).toFixed(1))
@@ -92,7 +94,7 @@ export function calculateVirtualStream(
       for (let i = 0; i < length; i++) {
         const w = watts[i]
         const hr = heartrate[i]
-        if (w !== undefined && hr !== undefined && hr > 40) {
+        if (w != null && hr !== undefined && hr > 40) {
           result[i] = Number((w / hr).toFixed(2))
         }
       }
@@ -102,13 +104,13 @@ export function calculateVirtualStream(
     case 'w_balance': {
       if (!hasReadings(watts) || !hasReadings(time) || !settings?.ftp || !settings?.w_prime)
         return []
-      const power = result.map((_, i) => watts[i] || 0)
+      const power = result.map((_, i) => (watts[i] === null ? null : watts[i] || 0))
       return calculateWPrimeBalance(
         power,
         time.slice(0, length),
         settings.ftp,
         settings.w_prime
-      ).wPrimeBalance.map(Math.round)
+      ).wPrimeBalance.map((joules) => (joules === null ? null : Math.round(joules)))
     }
   }
 

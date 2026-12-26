@@ -182,7 +182,7 @@ export function identifyZone(value: number, zones: Zone[]): Zone | undefined {
   if (!first || value < first.min) return undefined
   const match = zones.find((zone) => value <= zone.max)
   // Above the top band still counts as the top zone, matching how consumers
-  // bucket samples (`computeZoneTimesFromSamples` in workout-analysis-facts.ts
+  // bucket samples (`getZoneIndex` in shared/zone-times.ts
   // treats `value > lastZone.max` as the last zone).
   return match ?? zones[zones.length - 1]
 }

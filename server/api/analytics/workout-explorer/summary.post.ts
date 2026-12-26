@@ -12,6 +12,7 @@ import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analyt
 import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
+import { measuredPower } from '../../../../shared/power-gaps'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { getEffectiveTss, type WorkoutLoad } from '../../../../shared/training-load'
 import {
@@ -67,7 +68,7 @@ function toNumberArray(stream: unknown): number[] {
   })
 }
 
-function sliceStream(stream: number[], startIdx: number, endIdx: number) {
+function sliceStream<T>(stream: T[], startIdx: number, endIdx: number) {
   return stream.slice(startIdx, endIdx + 1)
 }
 
@@ -158,7 +159,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts'])
+    const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts', 'extrasMeta'])
     if (range?.alignment === 'distance') requiredSeries.add('distance')
     if (advancedMode === 'half_split_power_hr') {
       requiredSeries.add('heartrate')
@@ -388,6 +389,9 @@ export default defineEventHandler(async (event) => {
       (raw as unknown[]).slice(startIdx, endIdx + 1).some((value) => value != null)
     const hasPower = hasSensor(watts, rawStreams.watts)
     const hasCadence = hasSensor(cadence, rawStreams.cadence)
+    const measuredWatts = hasPower
+      ? sliceStream(measuredPower(rawStreams), startIdx, endIdx)
+      : slicedWatts
     const canTellCoasting = hasPower || (hasCadence && slicedVelocity.length > 0)
 
     if (advancedMode === 'coasting_breakdown') {
@@ -400,7 +404,7 @@ export default defineEventHandler(async (event) => {
       }
       const coasting = calculateCoastingStats(
         slicedTime,
-        slicedWatts,
+        measuredWatts,
         slicedCadence,
         slicedVelocity,
         hasCadence
@@ -433,7 +437,7 @@ export default defineEventHandler(async (event) => {
     const hrRecovery = calculateHeartRateRecovery(slicedTime, slicedHr)
     const coasting = calculateCoastingStats(
       slicedTime,
-      slicedWatts,
+      measuredWatts,
       slicedCadence,
       slicedVelocity,
       hasCadence

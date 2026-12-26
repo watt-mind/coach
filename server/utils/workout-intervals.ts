@@ -5,28 +5,9 @@ import {
   getRawIntervals,
   getStructuredSteps,
   intervalMovingSeconds,
-  speedShowsEffort
+  speedShowsEffort,
+  type AnalysisRefs
 } from './workout-analysis-facts'
-
-type IntervalRefs = NonNullable<Parameters<typeof buildDetectedIntervalCandidate>[2]>
-
-/**
- * The athlete's reference values for finding intervals: the workout's own FTP, then the settings of
- * the sport, then the profile. The highest heart rate of the workout itself is no reference, it would
- * drift from session to session.
- */
-export function resolveIntervalRefs(workout: any, sportSettings: any, user: any): IntervalRefs {
-  return {
-    ftp: Number(workout?.ftp || sportSettings?.ftp || user?.ftp || 0),
-    lthr: Number(sportSettings?.lthr ?? user?.lthr ?? 0),
-    maxHr: Number(sportSettings?.maxHr ?? user?.maxHr ?? 0),
-    // In m/s
-    thresholdPace: Number(sportSettings?.thresholdPace || 0),
-    hrZones: sportSettings?.hrZones || [],
-    powerZones: sportSettings?.powerZones || [],
-    paceZones: sportSettings?.paceZones || []
-  }
-}
 
 /** The laps of the provider, with the indices of the recording. */
 function mapSyncedIntervals(workout: any): Interval[] {
@@ -89,7 +70,7 @@ export interface WorkoutIntervals {
  */
 export function resolveWorkoutIntervals(
   workout: any,
-  refs: IntervalRefs,
+  refs: AnalysisRefs,
   { alwaysDetect = false }: { alwaysDetect?: boolean } = {}
 ): WorkoutIntervals {
   const { plannedWorkout } = workout
