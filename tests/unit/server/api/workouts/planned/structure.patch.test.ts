@@ -302,6 +302,17 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       expect(saved === undefined ? {} : { tss: saved }).toEqual(expected)
     })
 
+    it.each([
+      ['keeps a load changed elsewhere meanwhile', 65, { tss: 65 }],
+      ['calculates again what was calculated', 3, {}]
+    ])('%s when the athlete did not edit it', async (_name, tss, expected) => {
+      stored({ type: 'WeightTraining', tss, structuredWorkout: strength })
+      await patch({ blocks: strengthBlocksPayload, durationSec: 3600, tss: 40, tssEdited: false })
+
+      const { tss: saved } = written().extra as any
+      expect(saved === undefined ? {} : { tss: saved }).toEqual(expected)
+    })
+
     it('rejects a load that is no number', async () => {
       stored({ type: 'WeightTraining' })
       await expect(patch({ blocks: strengthBlocksPayload, tss: -5 })).rejects.toMatchObject({
