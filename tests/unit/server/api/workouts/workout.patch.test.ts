@@ -20,7 +20,10 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: vi.fn(async () => ({ timezone: 'America/New_York' })) } }
+  prisma: {
+    user: { findUnique: vi.fn(async () => ({ timezone: 'America/New_York' })) },
+    workout: { findUnique: vi.fn(async () => null) }
+  }
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()

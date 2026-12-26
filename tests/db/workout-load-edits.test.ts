@@ -66,6 +66,26 @@ describe('a load entered while the duration is edited (CW-1423)', () => {
   })
 })
 
+describe('a page that sends every value back', () => {
+  it('keeps the correction that another edit saved meanwhile', async () => {
+    await prisma.workout.update({ where: { id }, data: { elevationGain: 500 } })
+    const workout = await read()
+    await editWorkout(userId, workout, { elevationGain: 700, tss: 80, trainingLoad: 80 })
+    const updated = await editWorkout(userId, workout, {
+      title: 'Hills',
+      date: new Date(workout.date),
+      durationSec: 3600,
+      elevationGain: 500,
+      tss: 36,
+      trainingLoad: 36
+    })
+
+    const expected = { title: 'Hills', elevationGain: 700, tss: 80, trainingLoad: 80 }
+    expect(updated).toMatchObject(expected)
+    expect(await read()).toMatchObject(expected)
+  })
+})
+
 describe('a ride moved to a date with another FTP (CW-1458)', () => {
   const movedTo = new Date('2025-06-02T08:00:00Z')
 
@@ -102,6 +122,24 @@ describe('a ride moved to a date with another FTP (CW-1458)', () => {
     await editWorkout(userId, await read(), { date: movedTo })
 
     expect(await read()).toMatchObject({ ftp: 250, intensity: 0.8, tss: 64 })
+  })
+
+  it('returns the values that were worked out', async () => {
+    const updated = await editWorkout(userId, await read(), { date: movedTo })
+
+    expect(updated).toMatchObject({ ftp: 250, intensity: 0.8, tss: 64 })
+  })
+
+  it('takes the FTP of that date also beside an entered load', async () => {
+    const updated = await editWorkout(userId, await read(), {
+      date: movedTo,
+      tss: 60,
+      trainingLoad: 60
+    })
+
+    const expected = { ftp: 250, intensity: 0.8, tss: 60, trainingLoad: 60 }
+    expect(updated).toMatchObject(expected)
+    expect(await read()).toMatchObject(expected)
   })
 
   it('keeps its FTP when only the time of day is corrected', async () => {

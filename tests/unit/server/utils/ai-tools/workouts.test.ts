@@ -987,7 +987,6 @@ describe('workoutTools', () => {
         'w1',
         {
           distanceMeters: 42000,
-          durationSec: 3600,
           feel: 4,
           manuallyEditedFields: ['title', 'distanceMeters', 'feel']
         },
