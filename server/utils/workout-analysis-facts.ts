@@ -4498,6 +4498,8 @@ function deriveAdherence(params: {
   let executionClassification: ExecutionClassification = 'as_prescribed'
   if (!structureMatched) executionClassification = 'unstructured_substitution'
   else if ((durationVsPlanPct ?? 100) < 85 || hasSkippedWork) executionClassification = 'shortened'
+  else if (plannedWork.length > 0 && scorableWorkSteps === 0)
+    executionClassification = 'not_assessable'
   else if ((targetUndershootPct ?? 0) >= 8 && isMostlyBelow)
     executionClassification = 'intensity_reduced'
   else if ((targetOvershootPct ?? 0) >= 8 && !isMostlyBelow)
@@ -4505,10 +4507,13 @@ function deriveAdherence(params: {
 
   return {
     planLinked: true,
-    adherenceAssessable: true,
-    adherenceReason: isAlignmentUncertain
-      ? 'The recording has efforts at the target of missed intervals at other times, so some intervals may be compared with the wrong part of it. The hit rate is uncertain.'
-      : null,
+    adherenceAssessable: executionClassification !== 'not_assessable',
+    adherenceReason:
+      executionClassification === 'not_assessable'
+        ? 'No planned work interval has a comparable target and measurement.'
+        : isAlignmentUncertain
+          ? 'The recording has efforts at the target of missed intervals at other times, so some intervals may be compared with the wrong part of it. The hit rate is uncertain.'
+          : null,
     intervalAlignmentUncertain: isAlignmentUncertain,
     completionPct,
     durationVsPlanPct,

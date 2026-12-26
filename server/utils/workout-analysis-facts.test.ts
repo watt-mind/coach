@@ -4539,6 +4539,30 @@ describe('target comparisons in recorded units', () => {
     expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
     expect(result.targetOvershootPct).toBeNull()
   })
+  it.each([
+    [480, 'WORK', 'not_assessable'],
+    [360, 'WORK', 'shortened'],
+    [480, 'RECOVERY', 'unstructured_substitution']
+  ] as const)(
+    'classifies unscorable work with %i seconds of %s as %s',
+    (durationSec, type, classification) => {
+      const step = {
+        type: 'Active',
+        durationSeconds: 240,
+        heartRate: { value: 0.95, units: 'LTHR' }
+      }
+      const lap = { type, moving_time: durationSec / 2, average_heartrate: 152 }
+      const { adherence } = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({ durationSec, rawJson: { icu_intervals: [lap, lap] } }),
+        plannedWorkout: { durationSec: 480, structuredWorkout: { steps: [step, step] } }
+      })
+      expect(adherence.executionClassification).toBe(classification)
+      if (classification === 'not_assessable') {
+        expect(adherence.workIntervalHitRate).toBeNull()
+        expect(adherence.adherenceAssessable).toBe(false)
+      }
+    }
+  )
   it('keeps the normal pace tolerance for a single speed stored as equal bounds', () => {
     const result = score(
       { pace: { units: 'm/s', range: { start: 4, end: 4 } } },
