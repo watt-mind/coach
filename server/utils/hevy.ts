@@ -31,6 +31,7 @@ export interface HevyExercise {
   title: string
   notes: string
   exercise_template_id: string
+  superset_id?: number | string | null
   sets: HevySet[]
   // Some responses might include template details if expanded, otherwise we might need to fetch
 }

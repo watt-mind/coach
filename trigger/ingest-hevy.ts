@@ -195,6 +195,8 @@ export const ingestHevyTask = task({
               exerciseId: exercise.id,
               order: hevyExercise.index,
               notes: hevyExercise.notes,
+              supersetId:
+                hevyExercise.superset_id == null ? null : String(hevyExercise.superset_id),
               sets: {
                 create: hevyExercise.sets.map((hevySet) => ({
                   order: hevySet.index,
