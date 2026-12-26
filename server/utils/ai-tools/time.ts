@@ -49,13 +49,13 @@ export const timeTools = (userId: string, timezone: string) => ({
 
       let activeWorkout = null
       for (const workout of plannedWorkouts) {
-        if (!workout.startTime) continue
+        if (!workout.startTime || workout.type === 'Rest') continue
 
         const start = buildZonedDateTimeFromUtcDate(workout.date, workout.startTime, timezone)
-        const durationMs = (workout.durationSec || 3600) * 1000
+        const durationMs = (workout.durationSec ?? 3600) * 1000
         const end = new Date(start.getTime() + durationMs)
 
-        if (now >= start && now <= end) {
+        if (now >= start && now < end) {
           activeWorkout = {
             id: workout.id,
             title: workout.title,

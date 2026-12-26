@@ -62,6 +62,7 @@ const {
   shouldRetryEmptyToolResponse,
   stripAssistantToolOutputsWhenCanonicalToolMessagesExist
 } = await import('./turn-executor')
+const { chatAnswerLocale } = await import('./answer-texts')
 const { chatTurnService } = await import('../services/chatTurnService')
 const { sendToUser } = await import('../ws-state')
 const { checkQuota } = await import('../quotas/engine')
@@ -479,6 +480,58 @@ describe('buildApprovedContinuationConfirmation', () => {
     expect(buildApprovedContinuationConfirmation('patch_nutrition_items', {})).toBe(
       'Completed patch nutrition items.'
     )
+  })
+})
+
+describe('fixed answers in the language of the athlete', () => {
+  it.each([
+    [{ language: 'German', uiLanguage: 'en' }, 'de'],
+    [{ language: 'English', uiLanguage: 'hu' }, 'hu'],
+    [{ language: 'English', uiLanguage: 'en' }, 'en'],
+    [null, 'en']
+  ])('answers %j in %s', (user, locale) => {
+    expect(chatAnswerLocale(user)).toBe(locale)
+  })
+
+  it('confirms a change without the English text of the tool', () => {
+    expect(
+      buildApprovedContinuationConfirmation(
+        'update_wellness_event',
+        { message: 'Successfully updated wellness event.' },
+        'de'
+      )
+    ).toBe('Erledigt: Wellness-Ereignis aktualisieren.')
+  })
+
+  it('keeps names, values and the warning', () => {
+    const text = buildApprovedContinuationConfirmation(
+      'delete_nutrition_item',
+      { message: 'Removed.', totals: { calories: 1200, carbs: 150, protein: 60, fat: 40 } },
+      'de',
+      { item_name: 'Apfel' }
+    )
+    expect(text).toContain('(Apfel)')
+    expect(text).toContain('1200 kcal, 150 g Kohlenhydrate')
+    expect(
+      buildApprovedContinuationConfirmation(
+        'update_sport_settings',
+        { success: true, zones_not_moved: ['power'], warning: 'The power zones did NOT follow.' },
+        'de'
+      )
+    ).toContain('Einige Zonen')
+  })
+
+  it('never confirms a refused change or a job that only started', () => {
+    expect(
+      buildApprovedContinuationConfirmation(
+        'update_workout_notes',
+        { error: 'Workout not found' },
+        'de'
+      )
+    ).toMatch(/^Das hat nicht geklappt: .+ nicht gefunden\.?$/)
+    expect(
+      buildApprovedContinuationConfirmation('generate_report', { message: 'Started.' }, 'de')
+    ).toMatch(/^Gestartet: /)
   })
 })
 

@@ -236,9 +236,12 @@ async function readLiveWeek(
     }
   }
 
+  // A skipped session stays in the list, but is no training load any more.
+  const live = sessions.filter((session) => session.completionStatus !== 'SKIPPED')
+
   return {
-    totalTss: Math.round(sessions.reduce((sum, session) => sum + (session.tss || 0), 0)),
-    workoutCount: sessions.filter((session) => session.type !== 'Rest').length,
+    totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
+    workoutCount: live.filter((session) => session.type !== 'Rest').length,
     days: sessions.map((session) => ({
       workout_id: session.id,
       date: formatDateUTC(session.date),

@@ -2324,6 +2324,20 @@ describe('changes from the chat (CW-1411)', () => {
       expect(result.plan.days).toHaveLength(1)
     })
 
+    it('lists a skipped session but leaves it out of the totals', async () => {
+      findPlan.mockReset().mockResolvedValueOnce(plan as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+        { id: 'pw-1', date: day('2027-01-01'), type: 'Run', tss: 100, completionStatus: 'SKIPPED' },
+        { id: 'pw-2', date: day('2027-01-02'), type: 'Run', tss: 40, completionStatus: 'PENDING' }
+      ] as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.plan).toMatchObject({ total_tss: 40, workout_count: 1 })
+      expect(result.plan.days[0]).toMatchObject({ completion_status: 'SKIPPED' })
+      expect(result.plan.days).toHaveLength(2)
+    })
+
     it('does not call an ended plan the current one', async () => {
       findPlan
         .mockReset()

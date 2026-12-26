@@ -8,6 +8,7 @@
   "approval_failed": "実行できませんでした：{reason}",
   "approval_question": "AI が {tool} を実行しようとしています。続行しますか？",
   "approval_reason_placeholder": "この操作をキャンセルする理由（任意）...",
+  "approval_replaced": "新しいリクエストに置き換えられました。",
   "approval_ticket_placeholder": "このチケットの下書きで変更したい点を AI に伝えてください...",
   "approval_title": "許可のリクエスト",
   "input_error_too_many_files": "ファイルが多すぎます",
