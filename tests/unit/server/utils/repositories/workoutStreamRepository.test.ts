@@ -308,7 +308,7 @@ describe('workoutStreamRepository', () => {
       const args = workoutStreamV2.upsert.mock.calls.at(-1)![0]
       expect(args.create.workoutId).toBe('workout-1')
       expect(args.create.workout).toBeUndefined()
-      expect(args.select).toEqual({ id: true, workoutId: true })
+      expect(args.select).toEqual({ id: true, workoutId: true, updatedAt: true })
     })
   })
 
