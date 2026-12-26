@@ -21,6 +21,7 @@ export async function findDuplicateGroup(
         isDuplicate: true,
         duplicateOf: true,
         plannedWorkoutId: true,
+        manuallyEditedFields: true,
         separatedFromIds: true
       }
     })

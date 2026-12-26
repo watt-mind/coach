@@ -63,6 +63,7 @@ export default defineEventHandler(async (event) => {
 
     const updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, user.id, {
       completed: false,
+      completedManually: null,
       completionStatus: 'SKIPPED'
     })
 

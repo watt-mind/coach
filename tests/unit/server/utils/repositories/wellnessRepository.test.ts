@@ -448,6 +448,26 @@ describe('wellnessRepository', () => {
       }) as any)
     })
 
+    it('keeps only the sleep owner’s raw details while importing other metrics', async () => {
+      await save('garmin', sleep(8, { rawJson: { deepSleepDurationInSeconds: 7200 } }))
+      await save('whoop', sleep(5, { rawJson: { sleep: { id: 5 }, recovery: { id: 1 } }, hrv: 51 }))
+      await save('fitbit', sleep(7, { rawJson: { sleepLog: { id: 7 }, weightLog: {} } }))
+      expect(row.sleepHours).toBe(8)
+      expect(row.hrv).toBe(51)
+      expect(row.rawJson).toEqual({
+        deepSleepDurationInSeconds: 7200,
+        recovery: { id: 1 },
+        weightLog: {}
+      })
+    })
+
+    it('keeps WHOOP sleep through a competing Garmin night and a recovery-only update', async () => {
+      await save('whoop', sleep(5, { rawJson: { sleep: { id: 5 } } }))
+      await save('garmin', sleep(8, { rawJson: { deepSleepDurationInSeconds: 7200 } }))
+      await save('whoop', { rawJson: { sleep: null, recovery: { id: 2 } } })
+      expect(row.rawJson).toEqual({ sleep: { id: 5 }, recovery: { id: 2 } })
+    })
+
     it('keeps the previous detailed samples through an empty Garmin series', async () => {
       await save('garmin', {
         recoveryScore: 90,
@@ -607,6 +627,28 @@ describe('wellnessRepository', () => {
     })
 
     describe('one night from one source', () => {
+      it('accepts and updates an Intervals rating without changing the Garmin night', async () => {
+        await save('garmin', sleep(8, { sleepScore: 90 }))
+        await save('intervals', { sleepQuality: 8 })
+        expect(row.sleepQuality).toBe(8)
+        await save('intervals', { sleepQuality: 4 })
+        expect(row).toMatchObject({ sleepQuality: 4, sleepScore: 90, sleepHours: 8 })
+      })
+
+      it('preserves the Intervals rating through a device takeover and subsequent corrections', async () => {
+        await save('intervals', sleep(7, { sleepQuality: 8 }))
+        await save('garmin', sleep(8))
+        expect(row).toMatchObject({ sleepQuality: 8, sleepHours: 8 })
+        await save('intervals', sleep(7, { sleepQuality: 4 }))
+        expect(row).toMatchObject({ sleepQuality: 4, sleepHours: 8 })
+      })
+
+      it('keeps measured Fitbit quality with its recording', async () => {
+        await save('garmin', sleep(8))
+        await save('fitbit', sleep(5, { sleepQuality: 9 }))
+        expect(row.sleepQuality).toBeUndefined()
+      })
+
       it('stays with the device that recorded it first, in any number of syncs', async () => {
         await save('oura', oura)
         for (const _sync of [1, 2]) {

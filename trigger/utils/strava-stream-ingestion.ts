@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { logger } from '@trigger.dev/sdk/v3'
 import { importedZoneTimes } from '../../server/utils/recording-zones'
 import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
@@ -142,11 +143,12 @@ export async function ingestStravaStreamsForWorkout(payload: {
         latlng: latlngData,
         grade: gradeData,
         moving: movingData,
-        lapSplits,
-        paceVariability,
-        avgPacePerKm,
-        pacingStrategy,
-        surges
+        lapSplits: lapSplits ?? Prisma.DbNull,
+        paceVariability: paceVariability ?? null,
+        avgPacePerKm: avgPacePerKm ?? null,
+        paceZones: Prisma.DbNull,
+        pacingStrategy: pacingStrategy ?? Prisma.DbNull,
+        surges: surges ?? Prisma.DbNull
       })
 
   if (!payload.skipStressRecalc) {

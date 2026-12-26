@@ -9,14 +9,14 @@ export async function saveWahooSummary(
   workout: Parameters<typeof normalizeWahooWorkout>[0]
 ) {
   const normalized = normalizeWahooWorkout(workout, userId)
-  await restoreWahooIdentity(userId, normalized.externalId)
+  const stored = await restoreWahooIdentity(userId, normalized.externalId)
 
   const saved = await workoutRepository.upsert(
     userId,
     'wahoo',
     normalized.externalId,
     normalized as any,
-    (await buildWahooSummaryUpdate(userId, normalized)) as any
+    (await buildWahooSummaryUpdate(userId, normalized, Boolean(stored?.fitFile))) as any
   )
 
   try {
@@ -24,5 +24,5 @@ export async function saveWahooSummary(
   } catch (error) {
     console.error(`Failed to calculate workout stress for ${saved.record.id}:`, error)
   }
-  return saved
+  return { ...saved, externalId: normalized.externalId }
 }

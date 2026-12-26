@@ -34,6 +34,7 @@ vi.mock('../../../../../server/utils/activity-realtime', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    webhookLog: { findUnique: vi.fn(), findMany: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
       update: vi.fn(),
@@ -398,7 +399,99 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     )
   })
 
+  const retry = { logId: 'old', queuedAt: Date.parse('2026-03-20T08:02:00Z') }
+  const repeatedUpload = () =>
+    IntervalsService.processWebhookEvent(
+      userId,
+      'ACTIVITY_UPLOADED',
+      {
+        athlete_id: 'i1',
+        activity: { id: 'gone', start_date: '2026-03-19T10:00:00Z', stream_types: [] }
+      },
+      retry
+    )
+
+  it('does not recreate a deleted activity from a fully populated retry', async () => {
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({
+      record: { id: 'w' },
+      isNew: true
+    } as any)
+    vi.mocked(fetchIntervalsActivity).mockRejectedValue(
+      Object.assign(new Error('gone'), { status: 404 })
+    )
+    const remove = vi.spyOn(IntervalsService, 'deleteActivity').mockResolvedValue(undefined)
+    try {
+      await repeatedUpload()
+      expect(workoutRepository.upsert).not.toHaveBeenCalled()
+      expect(remove).toHaveBeenCalledWith(userId, 'gone')
+    } finally {
+      remove.mockRestore()
+    }
+  })
+
+  it('does not fall back to stale upload data if retry verification is unavailable', async () => {
+    vi.mocked(fetchIntervalsActivity).mockRejectedValue(new Error('offline'))
+    await expect(repeatedUpload()).rejects.toThrow('offline')
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('retries only the calendar entries that later processed deliveries did not delete', async () => {
+    const createdAt = new Date('2026-03-20T08:00:00Z')
+    vi.mocked(prisma.webhookLog.findUnique).mockResolvedValueOnce({ createdAt } as any)
+    vi.mocked(prisma.webhookLog.findMany).mockResolvedValueOnce([
+      { payload: { athlete_id: 'i1', deleted_events: [{ id: 12 }, '13'] } }
+    ] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.upsert).mockResolvedValue({ id: 'pw' } as any)
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockImplementation(
+      (plan: any) =>
+        ({ externalId: String(plan.id), date: new Date('2026-03-19'), type: 'Ride', userId }) as any
+    )
+    await IntervalsService.processWebhookEvent(
+      userId,
+      'CALENDAR_UPDATED',
+      {
+        athlete_id: 'i1',
+        events: [12, 13, 14].map((id) => ({
+          id,
+          type: 'Ride',
+          category: 'WORKOUT',
+          start_date_local: '2026-03-19T07:00:00'
+        }))
+      },
+      retry
+    )
+    expect(vi.mocked(normalizeIntervalsPlannedWorkout).mock.calls.map(([plan]) => plan.id)).toEqual(
+      [14]
+    )
+    expect(prisma.webhookLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          provider: 'intervals',
+          eventType: 'CALENDAR_UPDATED',
+          status: 'PROCESSED',
+          createdAt: { gt: createdAt },
+          payload: { path: ['athlete_id'], equals: 'i1' }
+        })
+      })
+    )
+  })
+
+  it('retries a new undated activity after a failed detail request', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(null)
+    vi.mocked(fetchIntervalsActivity).mockRejectedValueOnce(new Error('timeout'))
+    await expect(
+      IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPLOADED', {
+        activity: { id: 'i503' }
+      })
+    ).rejects.toThrow('timeout')
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+  })
+
   it('skips full sync when payload is thin and workout does not exist locally', async () => {
+    vi.mocked(fetchIntervalsActivity).mockRejectedValueOnce(
+      Object.assign(new Error('gone'), { status: 404 })
+    )
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(null)
 
     const syncSpy = vi.spyOn(IntervalsService, 'syncActivities').mockResolvedValue(0)
@@ -795,6 +888,32 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     }
   )
 
+  it('weights power by recorded seconds and excludes a long pause from normalized power', async () => {
+    mockStreams([], [])
+    vi.mocked(fetchIntervalsActivityStreams).mockResolvedValueOnce({
+      time: { data: [0, 30, 40, 640] },
+      watts: { data: [100, 300, 200, 200] }
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      type: 'Ride',
+      normalizedPower: null,
+      averageWatts: null,
+      maxWatts: null
+    } as any)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    // 30 seconds at 100 W, 10 at 300 W and the two isolated 200 W readings.
+    const seconds = [...Array(30).fill(100), ...Array(10).fill(300), 200, 200]
+    const means = seconds
+      .slice(29)
+      .map((_, i) => seconds.slice(i, i + 30).reduce((a, b) => a + b) / 30)
+    const np = Math.round((means.reduce((sum, w) => sum + w ** 4, 0) / means.length) ** 0.25)
+    expect(prisma.workout.update).toHaveBeenCalledWith({
+      where: { id: workoutId },
+      data: expect.objectContaining({ averageWatts: 152, maxWatts: 300, normalizedPower: np })
+    })
+  })
+
   it('stores the power of an indoor ride and fills an empty power summary from it', async () => {
     mockStreams([130, 150], [180, 220])
     vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
@@ -858,6 +977,23 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
     expect(normalizeTSS).toHaveBeenCalledTimes(count)
+  })
+
+  it('refreshes fitness after replacing a duration estimate with recorded power', async () => {
+    mockStreams(Array(3600).fill(130), Array(3600).fill(200))
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      type: 'Ride',
+      tss: 36,
+      tssEstimate: 36,
+      averageWatts: 200,
+      maxWatts: 200,
+      normalizedPower: 200
+    } as any)
+    vi.mocked(normalizeTSS).mockResolvedValueOnce({ tss: 100 } as any)
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    expect(workoutStreamRepository.upsert).toHaveBeenCalledBefore(vi.mocked(normalizeTSS))
+    expect(normalizeTSS).toHaveBeenCalledBefore(vi.mocked(calculateWorkoutStress))
+    expect(calculateWorkoutStress).toHaveBeenCalledWith(workoutId, userId)
   })
 
   it('publishes a workout update once the streams are stored', async () => {

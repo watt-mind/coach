@@ -1,7 +1,20 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
+import { transferredPlanEdits } from './workout-edits'
+
+type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'>
+
+export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
+  const manualPlan = (copy: PlanLink) =>
+    copy.manuallyEditedFields?.includes('plannedWorkoutId') ? copy.plannedWorkoutId : null
+  const manualId = manualPlan(previous) ?? manualPlan(survivor)
+  return {
+    plannedWorkoutId: manualId ?? survivor.plannedWorkoutId ?? previous.plannedWorkoutId,
+    ...transferredPlanEdits(survivor.manuallyEditedFields, Boolean(manualId))
+  }
+}
 
 /**
  * Before a visible workout is deleted, make its most complete copy visible in its place and link
@@ -12,12 +25,11 @@ import { deduplicationService, findStoredPrimary } from './services/deduplicatio
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
-  workout: {
+  workout: PlanLink & {
     id: string
     userId: string
     date: Date
     isDuplicate: boolean
-    plannedWorkoutId: string | null
   }
 ): Promise<Date | null> {
   const { userId } = workout
@@ -44,16 +56,16 @@ export async function promoteBestDuplicate(
   const survivor = ranked[0]
   if (!survivor) return workout.isDuplicate ? null : workout.date
 
-  const plannedWorkoutId = survivor.plannedWorkoutId || workout.plannedWorkoutId
+  const link = promotedPlan(survivor, workout)
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {
       isDuplicate: false,
       duplicateOf: null,
-      plannedWorkoutId
+      ...link
     }
   })
-  await completeLinkedPlan(tx, plannedWorkoutId)
+  await completeLinkedPlan(tx, link.plannedWorkoutId)
   await tx.workout.updateMany({
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }

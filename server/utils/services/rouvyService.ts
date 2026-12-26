@@ -1,5 +1,5 @@
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
+import { EFFORT_SELECT, isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import crypto from 'node:crypto'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -142,8 +142,21 @@ async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
     if (!fitDetails.durationSec) delete fitDetails.durationSec
     const stored = await prisma.workout.findUnique({
       where: { id: workoutId },
-      select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+      select: {
+        manuallyEditedFields: true,
+        tss: true,
+        tssEstimate: true,
+        trainingLoad: true,
+        ...MEASURED_SELECT,
+        ...EFFORT_SELECT
+      }
     })
+    if (
+      stored &&
+      ((stored.trainingLoad ?? 0) > 0 || ((stored.tss ?? 0) > 0 && !isEstimatedTSS(stored)))
+    ) {
+      Reflect.deleteProperty(fitDetails, 'tss')
+    }
     const updated = await workoutRepository.update(
       workoutId,
       keepManualEdits(omitUnstatedSessionTotals(fitDetails, session), stored)

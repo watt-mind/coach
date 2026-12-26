@@ -627,11 +627,27 @@ describe('Webhook poller batch drain', () => {
     expect(released).toEqual([])
   })
 
+  it('retries Garmin and individual Intervals events without repeating bulk fan-out', async () => {
+    const { client } = makeReleaseClient()
+    const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
+    const logs = makeLogs(3)
+    logs[0]!.provider = 'garmin'
+    logs[1]!.provider = logs[2]!.provider = 'intervals'
+    logs[1]!.payload = { athlete_id: 'i1' }
+    await drainClaimedWebhookLogs(client as any, queue, logs)
+    const retry = { attempts: 5, backoff: { type: 'exponential', delay: 30_000 } }
+    expect(queue.add.mock.calls.map((call) => call[2])).toEqual([
+      { jobId: 'webhook-log-0', ...retry },
+      { jobId: 'webhook-log-1', ...retry },
+      { jobId: 'webhook-log-2' }
+    ])
+  })
+
   it('retries Strava jobs after 5 minutes and Fitbit jobs after 30 seconds', async () => {
     const { client } = makeReleaseClient()
     const queue = { add: vi.fn(async (..._args: unknown[]) => ({}) as never) }
     const [strava, other, fitbit] = makeLogs(3)
-    other!.provider = 'garmin'
+    other!.provider = 'resend'
     fitbit!.provider = 'fitbit'
 
     await drainClaimedWebhookLogs(client as any, queue, [strava!, other!, fitbit!])
@@ -852,8 +868,8 @@ describe('Intervals.icu events (CW-1222)', () => {
     expect(logWebhookRequest.mock.calls.map(([log]) => log.status)).toEqual(Array(3).fill('QUEUED'))
     expect(updateData).toHaveBeenCalledWith(expect.objectContaining({ logId: 'parent' }))
     expect(add.mock.calls.map(([, , options]) => options)).toEqual([
-      { jobId: 'webhook-i1' },
-      { jobId: 'webhook-i2' }
+      { jobId: 'webhook-i1', attempts: 5, backoff: { type: 'exponential', delay: 30_000 } },
+      { jobId: 'webhook-i2', attempts: 5, backoff: { type: 'exponential', delay: 30_000 } }
     ])
   })
 
@@ -892,6 +908,19 @@ describe('Intervals.icu events (CW-1222)', () => {
       'PROCESSED',
       'Dispatched 1 child events (1 orphaned, no integration)'
     )
+  })
+
+  it('passes the delivery identity and original queue time on a retry', async () => {
+    await processIntervalsWebhookJob({
+      id: 'job',
+      data: { userId: 'u', event: events[1], type: 'CALENDAR_UPDATED', logId: 'original' },
+      attemptsMade: 1,
+      timestamp: 123
+    })
+    expect(processIntervalsEvent).toHaveBeenCalledWith('u', 'CALENDAR_UPDATED', events[1], {
+      logId: 'original',
+      queuedAt: 123
+    })
   })
 
   it('ignores an event whose athlete is not connected any more', async () => {

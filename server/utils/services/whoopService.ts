@@ -110,7 +110,14 @@ export const WhoopService = {
     const where = { userId, source: 'whoop', externalId: workoutId }
     const workout = await prisma.workout.findFirst({
       where,
-      select: { id: true, date: true, userId: true, isDuplicate: true, plannedWorkoutId: true }
+      select: {
+        id: true,
+        date: true,
+        userId: true,
+        isDuplicate: true,
+        plannedWorkoutId: true,
+        manuallyEditedFields: true
+      }
     })
     let recalculateFrom: Date | null = null
     const pbTypes = await prisma.$transaction(async (tx) => {

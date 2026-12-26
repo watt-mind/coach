@@ -477,6 +477,25 @@ describe('Task Dispatcher Framework', () => {
     })
   })
 
+  it('uses the remaining work for an awaited child retry', async () => {
+    process.env.TASK_QUEUE_DRIVER = 'inline'
+    vi.useFakeTimers()
+    try {
+      vi.mocked(executeRegisteredTask)
+        .mockImplementationOnce(async (_id, _data, context) => {
+          await context?.updateRetryPayload?.({ retryRanges: [2] })
+          throw new Error('partial failure')
+        })
+        .mockResolvedValueOnce('done')
+      const run = dispatchTaskAndWait('ingest-garmin', {}, { retry: { maxAttempts: 2 } })
+      await vi.runAllTimersAsync()
+      await expect(run).resolves.toEqual({ ok: true, output: 'done' })
+      expect(vi.mocked(executeRegisteredTask).mock.calls[1]![1]).toEqual({ retryRanges: [2] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not retry an awaited child task once its parent is past the deadline', async () => {
     process.env.TASK_QUEUE_DRIVER = 'redis'
     const error = new Error('Too late')
