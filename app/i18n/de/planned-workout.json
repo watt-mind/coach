@@ -519,6 +519,8 @@
   "modal_delete_desc": "Bestätige, ob du dieses geplante Workout dauerhaft aus deinem Trainingsplan entfernen möchtest.",
   "modal_delete_failed": "Geplantes Workout konnte nicht gelöscht werden",
   "modal_error": "Fehler",
+  "modal_error_negative": "Gib 0 oder mehr ein",
+  "modal_error_rpe": "Gib eine ganze Zahl von 1 bis 10 ein",
   "modal_intensity_tss": "Intensität (TSS)",
   "modal_link_activity": "Mit Aktivität verknüpfen",
   "modal_loading_workouts": "Workouts werden geladen...",

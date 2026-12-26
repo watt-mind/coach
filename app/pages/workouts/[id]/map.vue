@@ -584,6 +584,7 @@
 </template>
 
 <script setup lang="ts">
+  import { lapEndTimes } from '#shared/lap-times'
   import { getCadenceStreamScale, resolveCadenceUnit } from '#shared/cadence'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -1387,11 +1388,9 @@
       const splits = lapSplits.value
       const currentIdx = splits.findIndex((s) => s.lap === hoverSplit.value!.lap)
       if (currentIdx === -1) return null
-      let startTime = 0
-      for (let i = 0; i < currentIdx; i++) {
-        startTime += splits[i].time
-      }
-      const endTime = startTime + hoverSplit.value.time
+      const ends = lapEndTimes(splits)
+      const startTime = ends[currentIdx - 1] ?? 0
+      const endTime = ends[currentIdx]!
       const timeStream = workout.value.streams.time
       let startIdx = timeStream.findIndex((t: number) => t >= startTime)
       if (startIdx === -1) startIdx = 0

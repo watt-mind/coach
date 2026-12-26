@@ -180,6 +180,7 @@
     type ChartOptions
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
+  import { measuredPower } from '../../shared/power-gaps'
   import { estimatePauseGapSeconds } from '../../shared/sample-clock'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
@@ -357,7 +358,7 @@
     const values =
       selectedZoneType.value === 'hr'
         ? localStreamData.value.heartrate
-        : localStreamData.value.watts
+        : measuredPower(localStreamData.value)
 
     if (!values || values.length === 0) {
       return { labels: [], datasets: [] }
@@ -371,7 +372,8 @@
     // Calculate which zone each point belongs to
     const zoneData = currentZones.value.map(() => new Array(sampledTime.length).fill(0))
 
-    sampledValues.forEach((value: number, i: number) => {
+    sampledValues.forEach((value: number | null, i: number) => {
+      if (value === null || value === undefined) return
       const zoneIndex = getZoneIndex(value)
       if (zoneIndex >= 0) {
         zoneData[zoneIndex][i] = 1 // Mark this zone as active at this time
@@ -401,7 +403,7 @@
       const values =
         selectedZoneType.value === 'hr'
           ? localStreamData.value.heartrate
-          : localStreamData.value.watts
+          : measuredPower(localStreamData.value)
 
       // Stored zone times are from the boundaries of their day, so they only stand in without
       // the readings to count against the boundaries shown here.

@@ -169,6 +169,25 @@ describe('PATCH /api/nutrition/:id/items', () => {
       await expect(send('update', 0, { calories: 380 })).resolves.toBeTruthy()
       await expect(send('update', null, { calories: 380 })).resolves.toBeTruthy()
     })
+
+    it('refuses another food put in place of an item with no portion', async () => {
+      vi.mocked(nutritionRepository.getById).mockResolvedValue({
+        ...baseNutrition(),
+        breakfast: [{ id: 'oats', name: 'Oats', calories: 380 }]
+      } as any)
+
+      await expect(
+        (await getHandler())({
+          params: { id: 'n1' },
+          body: {
+            action: 'update',
+            mealType: 'breakfast',
+            replaced: true,
+            item: { id: 'oats', name: 'Rice', calories: 100, amount: 0 }
+          }
+        } as any)
+      ).rejects.toMatchObject({ statusCode: 400 })
+    })
   })
 
   it.each(['fitbit', 'yazio'])(

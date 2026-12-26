@@ -519,6 +519,8 @@
   "modal_delete_desc": "Подтвердите, что хотите навсегда убрать эту тренировку из расписания.",
   "modal_delete_failed": "Не удалось удалить запланированную тренировку",
   "modal_error": "Ошибка",
+  "modal_error_negative": "Введите 0 или больше",
+  "modal_error_rpe": "Введите целое число от 1 до 10",
   "modal_intensity_tss": "Интенсивность (TSS)",
   "modal_link_activity": "Связать с активностью",
   "modal_loading_workouts": "Загрузка тренировок...",

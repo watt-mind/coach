@@ -1,3 +1,10 @@
+import {
+  AMOUNT_PATTERN,
+  AMOUNT_START,
+  findVolumes,
+  parseAmount
+} from '../../../shared/food-portion'
+
 export const PASSIVE_REHYDRATION_START_HOUR = 7
 export const PASSIVE_REHYDRATION_END_HOUR = 21
 export const PASSIVE_REHYDRATION_ML_PER_HOUR = 200
@@ -86,29 +93,116 @@ export function getHydrationAdviceSummary(debtMl: number): string | null {
   return null
 }
 
-const FLUID_KEYWORDS = [
+/** Matches any of the words (or their plurals) as whole words. */
+export function wordPattern(words: string[]): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})s?(?![\\p{L}\\p{N}])`, 'u')
+}
+
+const BEVERAGE_WORDS = wordPattern([
   'water',
   'coffee',
   'espresso',
-  'tea',
-  'matcha',
-  'latte',
-  'cappuccino',
   'americano',
-  'juice',
+  'cappuccino',
+  'latte',
+  'mocha',
+  'macchiato',
+  'frappuccino',
+  'frappe',
+  'cold brew',
+  'tea',
+  'chai',
+  'matcha',
+  'rooibos',
+  'kombucha',
+  'kefir',
   'milk',
+  'milkshake',
+  'shake',
   'smoothie',
-  'electrolyte',
-  'sports drink',
+  'juice',
+  'oj',
+  'lemonade',
+  'horchata',
+  'soda',
+  'cola',
+  'coke',
+  'pepsi',
+  'sprite',
+  'fanta',
+  'ale',
+  'tonic',
+  'seltzer',
   'drink',
-  'bottle',
-  'flask',
-  'cup',
-  'glass',
-  'sip'
-]
+  'beverage',
+  'electrolyte',
+  'isotonic',
+  'gatorade',
+  'powerade',
+  'liquid iv',
+  'nuun',
+  'red bull',
+  'cocoa',
+  'hot chocolate',
+  'broth',
+  'soup',
+  'beer',
+  'lager',
+  'ipa',
+  'stout',
+  'wine',
+  'prosecco',
+  'champagne',
+  'cider',
+  'cocktail',
+  'margarita',
+  'vodka',
+  'whisky',
+  'whiskey',
+  'gin',
+  'rum'
+])
 
-const OUNCE_TO_ML = 29.5735
+// Foods whose name mentions a drink without being one
+const SOLID_FOOD_WORDS = wordPattern([
+  'bar',
+  'cake',
+  'cookie',
+  'biscuit',
+  'candy',
+  'cheese',
+  'chestnut',
+  'bean',
+  'powder',
+  'milk chocolate',
+  'steak',
+  'sauce',
+  'vinegar',
+  'braised',
+  'marinated',
+  'rubbed',
+  'battered',
+  'in water',
+  'in broth',
+  'ice cream',
+  'bread',
+  'dumpling',
+  'cracker',
+  'pudding',
+  'mochi',
+  'nib',
+  'rib',
+  'brat',
+  'chew',
+  'tablet'
+])
+
+/** Whether the name of an item, or a phrase, is about a drink. */
+export function namesDrink(text: string): boolean {
+  // What a drink is made with does not make it solid: "tea with milk powder"
+  const name = text.toLowerCase().split(/ with /)[0]!
+  return !SOLID_FOOD_WORDS.test(name) && BEVERAGE_WORDS.test(name)
+}
 
 const WORD_NUMBERS: Record<string, number> = {
   one: 1,
@@ -124,10 +218,10 @@ function parseCount(raw?: string): number {
   if (!raw) return 1
   const word = WORD_NUMBERS[raw]
   if (word) return word
-  const digits = Number(raw)
-  if (!Number.isFinite(digits) || digits < 1) return 1
+  const digits = parseAmount(raw) ?? 0
+  if (!(digits > 0)) return 1
   // Guard against a stray year or quantity in grams being read as a drink count.
-  return Math.min(12, Math.floor(digits))
+  return Math.min(12, digits)
 }
 
 function inferContainerMl(container: string): number {
@@ -154,10 +248,10 @@ export function estimateDrinkMl(item: {
   const [, count = '', unit = ''] = text
     .trim()
     .toLowerCase()
-    .match(/^([\d.,]*)\s*(.*)$/)!
+    .match(new RegExp(`^(${AMOUNT_PATTERN})?\\s*(.*)$`, 'u'))!
   const metric = /^(dl|cl)\b/.exec(unit)
   if (metric && count) {
-    return Math.round(Number(count.replace(',', '.')) * (metric[1] === 'dl' ? 100 : 10)) || 250
+    return Math.round((parseAmount(count) ?? 0) * (metric[1] === 'dl' ? 100 : 10)) || 250
   }
   // The amount of any other unit, such as grams of powder, is no number of servings.
   const containerMl = inferContainerMl(unit)
@@ -165,56 +259,71 @@ export function estimateDrinkMl(item: {
   return (containerMl || 250) * parseCount(count || String(item.amount ?? ''))
 }
 
-const EXPLICIT_VOLUME_PATTERN =
-  /(\d+(?:\.\d+)?)\s*(ml|milliliters?|millilitres?|l|liters?|litres?|oz|fl\s?oz)\b/gi
-
 // A leading count is common ("2 bottles", "three glasses") and was previously dropped, so a
 // round of drinks logged as one phrase counted as a single container.
-const CONTAINER_PATTERN =
-  /\b(\d+|one|two|three|four|five|six)?\s*(large|medium|small)?\s*(bottles?|glass(?:es)?|cups?|flasks?)\b/gi
+const CONTAINER_PATTERN = new RegExp(
+  String.raw`${AMOUNT_START}(${AMOUNT_PATTERN}|one|two|three|four|five|six)?\s*(large|medium|small)?\s*(bottles?|glass(?:es)?|cups?|flasks?)\b`,
+  'giu'
+)
+
+const CONTAINER_WORDS = wordPattern(['bottle', 'flask', 'cup', 'glass', 'glasses', 'sip'])
+
+// Words that can stand beside an amount without naming what it is an amount of
+const AMOUNT_WORDS = new Set(
+  (
+    'a an the of my i had drank just another about x large medium small ' +
+    'one two three four five six bottle bottles glass glasses cup cups flask flasks sip sips ' +
+    'fl oz ounce ounces ml cl dl l liter liters litre litres milliliter milliliters millilitre millilitres'
+  ).split(' ')
+)
+
+const isBareAmount = (text: string) =>
+  (text.match(/\p{L}+/gu) ?? []).every((word) => AMOUNT_WORDS.has(word))
 
 // Separators that mark genuinely distinct drink entries rather than one drink described
 // twice, e.g. "500ml + a glass of water" is two separate drinks. Explicit-volume vs.
 // container-estimate double counting ("a 500ml bottle of water") is only a risk *within*
 // one of these segments/clauses, so double-count suppression is scoped per segment instead
-// of across the whole message.
-const DRINK_SEPARATOR_PATTERN = /\s*(?:\+|,|;|\n|\band\b|\bthen\b)\s*/
+// of across the whole message. A comma between two digits is a decimal comma.
+const DRINK_SEPARATOR_PATTERN = /\s*(?:\+|(?<!\d),|,(?!\d)|;|\n|\band\b|\bthen\b)\s*/
 
 export function extractFluidIntakeMl(text: string): number {
   if (!text || typeof text !== 'string') return 0
   const lower = text.toLowerCase()
-  const hasFluidKeyword = FLUID_KEYWORDS.some((keyword) => lower.includes(keyword))
-  if (!hasFluidKeyword) return 0
+  const segments = lower.split(DRINK_SEPARATOR_PATTERN).filter(Boolean)
+  if (
+    !segments.flatMap((segment) => segment.split(' with ')).some(namesDrink) &&
+    !CONTAINER_WORDS.test(lower)
+  )
+    return 0
+
+  // "1 cup" and "8 oz" are also how food is measured
+  const onlyDrinks = segments.every((segment) => namesDrink(segment) || isBareAmount(segment))
 
   let totalMl = 0
-  for (const segment of lower.split(DRINK_SEPARATOR_PATTERN)) {
-    if (!segment) continue
-
-    let segmentMl = 0
-    let hasExplicitVolume = false
-    for (const match of Array.from(segment.matchAll(EXPLICIT_VOLUME_PATTERN))) {
-      const value = Number(match[1] || 0)
-      const unit = (match[2] || '').toLowerCase()
-      if (!value) continue
-      hasExplicitVolume = true
-      if (unit === 'ml' || unit.startsWith('millil')) segmentMl += value
-      else if (unit === 'l' || unit.startsWith('liter') || unit.startsWith('litre'))
-        segmentMl += value * 1000
-      else segmentMl += value * OUNCE_TO_ML
-    }
+  for (const entry of segments) {
+    // Food can come with a drink: "steak with a glass of wine"
+    const [food, ...sides] = entry.split(' with ')
+    const isFoodFirst =
+      !namesDrink(food!) &&
+      !isBareAmount(food!) &&
+      findVolumes(food!).every((volume) => volume.onlyForDrinks)
+    const segment = isFoodFirst && sides.length ? sides.join(' with ') : entry
+    const isDrink = namesDrink(segment) || (onlyDrinks && isBareAmount(segment))
+    const volumes = findVolumes(segment)
 
     // If this segment already gave an explicit volume ("500ml bottle"), don't also add a
     // container estimate for the same drink (which would double count).
-    if (!hasExplicitVolume) {
+    if (volumes.length) {
+      for (const volume of volumes) {
+        if (isDrink || !volume.onlyForDrinks) totalMl += volume.ml
+      }
+    } else if (isDrink) {
       for (const match of Array.from(segment.matchAll(CONTAINER_PATTERN))) {
         const descriptor = `${match[2] || ''} ${match[3] || ''}`.trim()
-        const perContainerMl = inferContainerMl(descriptor)
-        if (!perContainerMl) continue
-        segmentMl += perContainerMl * parseCount(match[1])
+        totalMl += inferContainerMl(descriptor) * parseCount(match[1])
       }
     }
-
-    totalMl += segmentMl
   }
 
   return Math.round(totalMl)

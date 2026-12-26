@@ -21,6 +21,7 @@
             size="xs"
             color="neutral"
             variant="soft"
+            @update:model-value="mealChosen = true"
           />
         </div>
 
@@ -75,6 +76,8 @@
       windowType?: string
       item?: string | null
       mealType?: string
+      /** Opened from a meal, so `mealType` is the athlete's choice and not a default */
+      mealChosen?: boolean
     } | null
   }>()
 
@@ -85,10 +88,12 @@
   const query = ref('')
   const error = ref<string | null>(null)
   const mealType = ref('breakfast')
+  const mealChosen = ref(false)
 
   watch(isOpen, (newValue) => {
     if (newValue) {
       error.value = null
+      mealChosen.value = props.initialContext?.mealChosen ?? false
       if (props.initialContext) {
         mealType.value = props.initialContext.mealType || 'breakfast'
         if (props.initialContext.targetCarbs) {
@@ -124,7 +129,8 @@
         method: 'POST',
         body: {
           query: query.value,
-          mealType: mealType.value
+          mealType: mealType.value,
+          mealChosen: mealChosen.value
         }
       })
 

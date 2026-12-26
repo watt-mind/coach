@@ -126,6 +126,19 @@ describe('Pacing Utils', () => {
     expect(new Set(splits.slice(0, 4).map((split) => split.pace))).toEqual(new Set(['9:00/mi']))
   })
 
+  it('leaves the pauses out of mile splits too', () => {
+    const active = Array.from({ length: 1201 }, (_, i) => i)
+    const distance = active.map((second) => second * 3)
+    // A pause of ten minutes after 200 seconds
+    const time = active.map((second) => (second > 200 ? second + 600 : second))
+    const lapSplits = calculateLapSplits(time, distance, 1000, active)
+
+    const splits: any[] = lapSplitsForAthlete({ time, distance, lapSplits }, 'Miles')
+
+    expect(splits.map((split) => split.paceSeconds)).toEqual([333, 333, 333])
+    expect(splits[0]).toMatchObject({ time: 537, endTime: 1137 })
+  })
+
   it('never writes 60 seconds in a pace', () => {
     expect(calculateLapSplits([0, 299.7], [0, 1000])[0]!.pace).toBe('5:00/km')
     expect(formatPace(4.995)).toBe('5:00/km')

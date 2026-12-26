@@ -1,6 +1,17 @@
 import FitParser from 'fit-file-parser'
 import { normalizeFitSport } from './activity-mapping'
-import { MAX_COASTING_SEC, sampleSeconds, type PowerReadings } from './power-metrics'
+import { findPauses, fitTime, toActiveTimes, withSessionStarts } from './fit-clock'
+import {
+  coversWorkoutWithPower,
+  MAX_COASTING_SEC,
+  normalizeWattsStream,
+  sampleSeconds,
+  summarizePowerFromWatts,
+  type PowerReadings
+} from './power-metrics'
+import { isPlausibleHeartRate } from './stream-plausibility'
+import { averageOverTime } from './time-weighting'
+import { measuredPower, type PowerGap } from '../../shared/power-gaps'
 import {
   calculateLapSplits,
   calculatePaceVariability,
@@ -93,10 +104,60 @@ export function parseFitFile(buffer: Buffer): Promise<FitData> {
         // A second copy of every record, which we never read. It would keep the
         // memory in use after the caller has released the collections above.
         delete data.messages
-        resolve(data)
+        dropRecordsBeforeClock(data)
+        adoptDeveloperPower(data)
+        resolve(withSessionStarts(data))
       }
     })
   })
+}
+
+/**
+ * The first records can come from before the clock of the device was set. The parser counts from
+ * them, so the clock of the records starts again at the first one with a real time.
+ */
+function dropRecordsBeforeClock(fitData: FitData) {
+  const records = fitData.records ?? []
+  const first = records.findIndex((record) => fitTime(record.timestamp) !== null)
+  if (first <= 0) return
+  fitData.records = restartClock(
+    records.slice(first).filter((record) => fitTime(record.timestamp) !== null)
+  )
+}
+
+/** The running times of the records, counted from the first one. */
+function restartClock(records: any[]): any[] {
+  const { elapsed_time: firstElapsed = 0, timer_time: firstTimer = 0 } = records[0] ?? {}
+  return records.map((record) => ({
+    ...record,
+    ...(record.elapsed_time != null && { elapsed_time: record.elapsed_time - firstElapsed }),
+    ...(record.timer_time != null && { timer_time: record.timer_time - firstTimer })
+  }))
+}
+
+const POWER_FIELD_NUMBER = 7
+
+/**
+ * Foot pods write running power into a field of their own, which says that it stands for the native
+ * power of a record. Only a file without native power takes it.
+ */
+function adoptDeveloperPower(fitData: FitData) {
+  const records = fitData.records ?? []
+  if (records.some((record) => record.power != null)) return
+  const isReading = (value: unknown) => typeof value === 'number' && value >= 0 && value < 65535
+  const field = (fitData.field_descriptions ?? []).find(
+    (description: any) =>
+      ['record', 20].includes(description.native_mesg_num) &&
+      description.native_field_num === POWER_FIELD_NUMBER &&
+      /^w(att(s)?)?$/i.test(String(description.units).trim()) &&
+      records.some((record) => isReading(record[description.field_name]))
+  )
+  if (!field) return
+  for (const record of records) {
+    const value = record[field.field_name]
+    if (isReading(value)) record.power = Math.round(value)
+  }
+  fitData.hasDeveloperPower = true
 }
 
 interface FitStreams {
@@ -130,10 +191,6 @@ function summarizeObjectKeys(items: any[], limit = 80): Array<{ key: string; cou
     .slice(0, limit)
 }
 
-/**
- * Extract non-stream FIT metadata for debugging/UI feature expansion.
- * This is intentionally compact and avoids storing full record payloads.
- */
 /** What the streams can't tell about the power meter; null without one. */
 function measurePowerReadings(records: any[]): PowerReadings | null {
   const samples = records.filter((record) => record.timestamp)
@@ -152,20 +209,47 @@ function measurePowerReadings(records: any[]): PowerReadings | null {
   let stoppedSec = 0
   let coastingSec = 0
   let silentSec = 0
+  const firstTime = new Date(samples[0].timestamp).getTime()
+  const timeOfSample = (i: number): number =>
+    samples[i].elapsed_time ?? (new Date(samples[i].timestamp).getTime() - firstTime) / 1000
+  const gaps: PowerGap[] = []
+  let gapStart = -1
+  let gapSec = 0
+  const endGap = (next: number) => {
+    if (gapSec >= MAX_COASTING_SEC) gaps.push([timeOfSample(gapStart), timeOfSample(next - 1)])
+    gapStart = -1
+    gapSec = 0
+  }
   const endSilence = () => {
     if (silentSec < MAX_COASTING_SEC) coastingSec += silentSec
     silentSec = 0
   }
   samples.forEach((record, i) => {
+    if (record.power != null) endGap(i)
+    else {
+      if (gapStart < 0) gapStart = i
+      gapSec += seconds[i]!
+    }
+
     if (record.power != null) endSilence()
     else if (record.cadence) return
     else if (isStopped(record)) stoppedSec += seconds[i]!
     else silentSec += seconds[i]!
   })
   endSilence()
-  return { readingSec: sum((record) => record.power != null), stoppedSec, coastingSec }
+  endGap(samples.length)
+  return {
+    readingSec: sum((record) => record.power != null),
+    stoppedSec,
+    coastingSec,
+    ...(gaps.length > 0 && { gaps })
+  }
 }
 
+/**
+ * Extract non-stream FIT metadata for debugging/UI feature expansion.
+ * This is intentionally compact and avoids storing full record payloads.
+ */
 export function extractFitExtrasMeta(fitData: FitData) {
   const sessions = Array.isArray(fitData?.sessions) ? fitData.sessions : []
   const laps = Array.isArray(fitData?.laps) ? fitData.laps : []
@@ -248,6 +332,15 @@ export function extractFitExtrasMeta(fitData: FitData) {
 const recordSpeed = (record: any) => record.enhanced_speed ?? record.speed
 const MOVING_THRESHOLD = 0.5 // m/s
 const recordAltitude = (record: any) => record.enhanced_altitude ?? record.altitude
+
+/**
+ * The share of the right leg in percent, as Intervals.icu sends it. A value that is not marked as
+ * the right leg's can be either's, so it says nothing.
+ */
+function rightLegShare(balance: any): number | null {
+  const share = typeof balance === 'object' ? (balance?.right ? balance.value : null) : balance
+  return share >= 0 && share <= 100 ? share : null
+}
 
 /**
  * Extract time-series streams from FIT records.
@@ -409,7 +502,7 @@ export function extractFitStreams(records: any[]) {
       grade[i] = grd
     }
 
-    const lrb = r.left_right_balance
+    const lrb = r.left_right_balance == null ? null : rightLegShare(r.left_right_balance)
     if (lrb != null) {
       if (!leftRightBalance) leftRightBalance = allocZeroFilled()
       leftRightBalance[i] = lrb
@@ -477,15 +570,25 @@ export function extractFitStreams(records: any[]) {
     streams.grade = computedGrade
   }
 
-  // Moving: If missing, calculate based on speed/velocity
-  if (numRecords > 0 && streams.moving.length === 0 && streams.velocity.length === numRecords) {
+  // Moving: If missing, calculate based on speed/velocity. A trainer can send a speed of zero
+  // throughout, which says nothing while the athlete pedals.
+  const hasPositive = (values: number[]) => values.some((value) => value > 0)
+  const hasUsableSpeed =
+    hasPositive(streams.velocity) || !(hasPositive(streams.cadence) || hasPositive(streams.watts))
+  if (
+    numRecords > 0 &&
+    streams.moving.length === 0 &&
+    streams.velocity.length === numRecords &&
+    hasUsableSpeed
+  ) {
     const moving = new Array<boolean>(numRecords)
     for (let i = 0; i < numRecords; i++) moving[i] = streams.velocity[i]! > MOVING_THRESHOLD
     streams.moving = moving
   } else if (
     numRecords > 0 &&
     streams.moving.length === 0 &&
-    streams.cadence.length === numRecords
+    streams.cadence.length === numRecords &&
+    (hasPositive(streams.cadence) || !hasPositive(streams.watts))
   ) {
     // Fallback to cadence if velocity is missing (e.g. indoor trainer)
     const moving = new Array<boolean>(numRecords)
@@ -500,6 +603,18 @@ export function extractFitStreams(records: any[]) {
 
   return streams
 }
+
+const INDOOR_SUB_SPORTS = new Set([
+  'treadmill',
+  'spin',
+  'indoor_cycling',
+  'indoor_hand_cycling',
+  'indoor_rowing',
+  'indoor_running',
+  'indoor_skiing',
+  'indoor_walking',
+  'virtual_activity'
+])
 
 /**
  * Normalize a FIT session into a standard Workout structure
@@ -539,6 +654,8 @@ export function normalizeFitSession(
     distanceMeters: session.total_distance,
     elevationGain: Math.round(session.total_ascent || 0),
     calories: Math.round(session.total_calories || 0),
+    kilojoules: Math.round((session.total_work || 0) / 1000) || undefined,
+    trainer: INDOOR_SUB_SPORTS.has(session.sub_sport ?? session.subSport) || undefined,
 
     // Averages
     averageWatts: Math.round(session.avg_power || 0) || undefined,
@@ -567,91 +684,105 @@ function capitalize(s: string) {
 }
 
 /**
- * Reconstruct a session object from records if the main session message is missing
+ * Reconstruct a session object from records if the main session message is missing. Null when no
+ * record has a time.
  */
-export function reconstructSessionFromRecords(records: any[]) {
-  if (!records || records.length === 0) return null
-
+export function reconstructSessionFromRecords(records: any[], events: any[] = []) {
   // Sort records by timestamp just in case
-  const sortedRecords = [...records].sort((a, b) => {
-    const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0
-    const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0
-    return tA - tB
-  })
+  const samples = (records || [])
+    .filter((record) => fitTime(record?.timestamp) !== null)
+    .sort((a, b) => fitTime(a.timestamp)! - fitTime(b.timestamp)!)
+  if (samples.length === 0) return null
 
-  const firstRecord = sortedRecords[0]
-  const lastRecord = sortedRecords[sortedRecords.length - 1]
-
-  // Initialize accumulators
-  let totalPower = 0
-  let totalHr = 0
-  let totalCadence = 0
-  let totalSpeed = 0
-  let powerCount = 0
-  let hrCount = 0
-  let cadenceCount = 0
-  let speedCount = 0
-  let totalTemp = 0
-  let tempCount = 0
-
-  let maxPower = 0
-  let maxHr = 0
-  let maxCadence = 0
-
-  sortedRecords.forEach((record) => {
-    if (record.power !== undefined) {
-      totalPower += record.power
-      powerCount++
-      if (record.power > maxPower) maxPower = record.power
+  const start = fitTime(samples[0].timestamp)!
+  const lastRecord = samples.at(-1)
+  const times = samples.map((record) => (fitTime(record.timestamp)! - start) / 1000)
+  const summarize = (
+    read: (record: any) => number | null | undefined,
+    isReading: (value: number) => boolean = () => true
+  ) => {
+    const values = samples.map((record) => {
+      const value = read(record)
+      return value != null && isReading(value) ? value : null
+    })
+    return {
+      average: averageOverTime(values, times) ?? 0,
+      max: values.reduce<number>((max, value) => Math.max(max, value ?? 0), 0)
     }
-    if (record.heart_rate !== undefined) {
-      totalHr += record.heart_rate
-      hrCount++
-      if (record.heart_rate > maxHr) maxHr = record.heart_rate
-    }
-    if (record.cadence !== undefined) {
-      totalCadence += record.cadence
-      cadenceCount++
-      if (record.cadence > maxCadence) maxCadence = record.cadence
-    }
-    const speed = recordSpeed(record)
-    if (speed !== undefined) {
-      totalSpeed += speed
-      speedCount++
-    }
-    if (record.temperature != null) {
-      totalTemp += record.temperature
-      tempCount++
-    }
-  })
-
-  const startTime = firstRecord.timestamp ? new Date(firstRecord.timestamp) : new Date()
-
-  // Use the last record's timer (which leaves out pauses) if available, otherwise calc diff
-  let totalTimerTime = lastRecord.timer_time || lastRecord.elapsed_time || 0
-  if (!totalTimerTime && lastRecord.timestamp && firstRecord.timestamp) {
-    totalTimerTime =
-      (new Date(lastRecord.timestamp).getTime() - new Date(firstRecord.timestamp).getTime()) / 1000
   }
+  const power = summarize((record) => record.power)
+  const heartRate = summarize((record) => record.heart_rate, isPlausibleHeartRate)
+  const cadence = summarize((record) => record.cadence)
+  const temperature = averageOverTime(
+    samples.map((record) => record.temperature ?? null),
+    times
+  )
 
-  const totalDistance = lastRecord.distance || 0
+  // The timer leaves out pauses
+  const pauses = findPauses({ records: samples, events })
+  const totalTimerTime = pauses.length
+    ? toActiveTimes([times.at(-1)!], pauses)[0]!
+    : lastRecord.timer_time || lastRecord.elapsed_time || times.at(-1)!
 
   return {
-    start_time: startTime,
+    start_time: new Date(start),
     total_timer_time: totalTimerTime,
-    total_distance: totalDistance,
+    total_distance: samples.findLast((record) => record.distance != null)?.distance || 0,
     total_ascent: 0, // Hard to calc without complex logic from altitude stream
     total_calories: 0,
-    avg_power: powerCount > 0 ? Math.round(totalPower / powerCount) : 0,
-    max_power: maxPower,
-    avg_heart_rate: hrCount > 0 ? Math.round(totalHr / hrCount) : 0,
-    max_heart_rate: maxHr,
-    avg_cadence: cadenceCount > 0 ? Math.round(totalCadence / cadenceCount) : 0,
-    max_cadence: maxCadence,
-    avg_speed: speedCount > 0 ? totalSpeed / speedCount : 0,
-    avg_temperature: tempCount > 0 ? Math.round(totalTemp / tempCount) : undefined,
+    avg_power: Math.round(power.average),
+    max_power: power.max,
+    avg_heart_rate: Math.round(heartRate.average),
+    max_heart_rate: heartRate.max,
+    avg_cadence: Math.round(cadence.average),
+    max_cadence: cadence.max,
+    avg_speed: summarize(recordSpeed).average,
+    avg_temperature: temperature === null ? undefined : Math.round(temperature),
     sport: 'Activity', // Generic default
     reconstructed: true
+  }
+}
+
+/**
+ * The session with the values that it does not state worked out from its records, one by one.
+ * Calories and ascent stay open. Power is only filled in where the meter covers the workout.
+ */
+export function completeFitSession(
+  session: any,
+  fitData: FitData,
+  streams: ReturnType<typeof extractFitStreams>,
+  powerReadings: PowerReadings | null
+) {
+  const measured = reconstructSessionFromRecords(fitData.records, fitData.events)
+  const pausedSec = findPauses({ ...fitData, sessions: [session] }).reduce(
+    (sum, { from, to }) => sum + to - from,
+    0
+  )
+  const completed = {
+    ...session,
+    total_timer_time:
+      session.total_timer_time ||
+      Math.max(0, (session.total_elapsed_time || 0) - pausedSec) ||
+      measured?.total_timer_time,
+    total_distance: session.total_distance ?? (measured?.total_distance || undefined),
+    avg_heart_rate: session.avg_heart_rate || measured?.avg_heart_rate,
+    max_heart_rate: session.max_heart_rate || measured?.max_heart_rate,
+    avg_cadence: session.avg_cadence || measured?.avg_cadence,
+    max_cadence: session.max_cadence || measured?.max_cadence,
+    avg_speed: session.avg_speed ?? (measured?.avg_speed || undefined)
+  }
+
+  const recording = { ...streams, extrasMeta: { powerReadings } }
+  if (!coversWorkoutWithPower(recording, completed.total_timer_time)) return completed
+  const watts = measuredPower(recording)
+  const power = summarizePowerFromWatts(watts, streams.time)
+  const joules = normalizeWattsStream(watts, streams.time).reduce((sum, value) => sum + value, 0)
+  return {
+    ...completed,
+    avg_power: session.avg_power || power?.averageWatts,
+    max_power: session.max_power || power?.maxWatts,
+    normalized_power: session.normalized_power || power?.normalizedPower,
+    total_work: session.total_work || joules
   }
 }
 
@@ -659,29 +790,33 @@ const timeOf = (value: unknown) => new Date(value as string).getTime()
 
 /**
  * One part per session that is an activity of its own, each holding only the messages of its
- * time range. Files with a single session are returned unchanged.
+ * time range. Files with a single session are returned unchanged. None when a file has several and
+ * nothing tells where one of them starts.
  */
-export function splitFitSessions(fitData: FitData): { session: any; fitData: FitData }[] {
+export function splitFitSessions(file: FitData): { session: any; fitData: FitData }[] {
+  const fitData = withSessionStarts(file)
   const sessions = fitData.sessions || []
   const activities = sessions.filter((session) => session.sport !== 'transition')
 
-  // Without start times the records cannot be assigned to a session.
-  if (
-    sessions.length < 2 ||
-    activities.length === 0 ||
-    sessions.some((session) => !session.start_time)
-  ) {
+  if (sessions.length < 2 || activities.length === 0) {
     return sessions.slice(0, 1).map((session) => ({ session, fitData }))
   }
+  // Without start times the records cannot be assigned to a session.
+  if (sessions.some((session) => !session.start_time)) return []
 
   return activities.map((session) => {
     const start = timeOf(session.start_time)
     const nextStart = Math.min(
       ...sessions.map((other) => timeOf(other.start_time)).filter((other) => other > start)
     )
-    const elapsedSec = session.total_elapsed_time ?? session.total_timer_time
-    // Record timestamps are whole seconds, so a fractional duration can end just before one.
-    const end = elapsedSec ? start + Math.ceil(elapsedSec) * 1000 : Infinity
+    // Record timestamps are whole seconds, so a fractional duration can end just before one. The
+    // timer leaves out pauses, so it does not tell the end.
+    const statedEnd = fitTime(session.timestamp) ?? 0
+    const end = session.total_elapsed_time
+      ? start + Math.ceil(session.total_elapsed_time) * 1000
+      : statedEnd > start && statedEnd >= start + (session.total_timer_time ?? 0) * 1000
+        ? statedEnd
+        : Infinity
     const isInside = (value: unknown) => {
       const time = timeOf(value)
       return time >= start && time <= end && time < nextStart
@@ -699,6 +834,9 @@ export function splitFitSessions(fitData: FitData): { session: any; fitData: Fit
           (fitData.records || []).findLast(
             (record) => timeOf(record.timestamp) < start && record.distance != null
           )?.distance,
+          sessions
+            .filter((other) => timeOf(other.start_time) < start)
+            .reduce((sum, other) => sum + (other.total_distance ?? 0), 0),
           session.total_distance
         )
       }
@@ -710,20 +848,25 @@ export function splitFitSessions(fitData: FitData): { session: any; fitData: Fit
  * Start the running totals of a session at zero. Some devices restart the distance for each
  * session and others count on: only shift it if that brings its end closer to the total.
  */
-function rebaseRecords(records: any[], previousDistance = 0, totalDistance?: number) {
-  const firstElapsed = records[0]?.elapsed_time ?? 0
+function rebaseRecords(
+  records: any[],
+  previousDistance = 0,
+  previousTotal = 0,
+  totalDistance?: number
+) {
   const distances = records.map((record) => record.distance).filter((value) => value != null)
   const lastDistance = distances.at(-1) ?? 0
+  // The last sample can come before the end of the previous session, so its total counts, as far as
+  // the samples on both sides allow.
+  const offset = Math.min(Math.max(previousDistance, previousTotal), distances[0] ?? 0)
   const countsOn =
-    (distances[0] ?? 0) >= previousDistance &&
-    (totalDistance == null ||
-      Math.abs(lastDistance - previousDistance - totalDistance) <
-        Math.abs(lastDistance - totalDistance))
-  const distanceOffset = countsOn ? previousDistance : 0
+    offset >= previousDistance &&
+    (totalDistance == null
+      ? previousDistance > 0
+      : Math.abs(lastDistance - offset - totalDistance) < Math.abs(lastDistance - totalDistance))
+  const distanceOffset = countsOn ? offset : 0
 
-  return records.map((record) => ({
-    ...record,
-    ...(record.elapsed_time != null && { elapsed_time: record.elapsed_time - firstElapsed }),
-    ...(record.distance != null && { distance: record.distance - distanceOffset })
-  }))
+  return restartClock(records).map((record) =>
+    record.distance == null ? record : { ...record, distance: record.distance - distanceOffset }
+  )
 }

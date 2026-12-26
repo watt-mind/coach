@@ -144,6 +144,23 @@ export function powerReadingsAfterRefresh(
     : nextMeta.powerReadings
 }
 
+/**
+ * The update of a workout whose recording is replaced as a whole: a value of either recording that
+ * the new one does not state is emptied, instead of staying from the old one.
+ */
+export function clearReplacedSummary<T extends object>(
+  update: T,
+  nextStreams: Series,
+  storedStreams: Series | null
+): T {
+  const cleared = { ...update } as Record<string, unknown>
+  for (const [stream, fields] of Object.entries(SUMMARY_FIELDS)) {
+    if (!hasSamples(nextStreams[stream]) && !hasSamples(storedStreams?.[stream])) continue
+    for (const field of fields) cleared[field] ??= null
+  }
+  return cleared as T
+}
+
 /** The update of the stored workout, without the values that belong to a stream which stays. */
 export function mergeRefreshedSummary<T extends object>(
   update: T,

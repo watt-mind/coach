@@ -77,10 +77,12 @@ export default defineEventHandler(async (event) => {
   // An entered 0 is a load of 0, not a missing one.
   const enteredNumber = (value: unknown) =>
     value === undefined || value === null || value === '' ? null : Number(value)
+  // Without `||`, which would also hide what is not a number.
+  const nonZero = (value: number | null) => (value === 0 ? null : value)
   const durationSec = Math.trunc(Number(body.durationSec))
-  const distanceMeters = enteredNumber(body.distanceMeters) || null
+  const distanceMeters = nonZero(enteredNumber(body.distanceMeters))
   const tss = enteredNumber(body.tss)
-  const rpe = enteredNumber(body.rpe) || null
+  const rpe = nonZero(enteredNumber(body.rpe))
   const valueError = workoutValueError({
     type: body.type,
     durationSec,
@@ -121,7 +123,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     // Create a manual workout entry
-    const workout = await workoutRepository.create({
+    const data = {
       userId,
       externalId: `manual-${Date.now()}`, // Unique ID for manual entries
       source: 'manual',
@@ -136,7 +138,8 @@ export default defineEventHandler(async (event) => {
       rpe: rpe && Math.trunc(rpe),
       sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
-    })
+    }
+    const workout = await workoutRepository.create(data, { completePlanned: true })
 
     // Calculate CTL/ATL for the new workout
     try {
@@ -146,20 +149,6 @@ export default defineEventHandler(async (event) => {
     } catch (error) {
       console.error('Error calculating workout stress metrics:', error)
       // Don't fail the request if stress calculation fails
-    }
-
-    // If linked to a planned workout, mark it as completed
-    if (body.plannedWorkoutId) {
-      await prisma.plannedWorkout.update({
-        where: {
-          id: body.plannedWorkoutId,
-          userId
-        },
-        data: {
-          completed: true,
-          completionStatus: 'COMPLETED'
-        }
-      })
     }
 
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.

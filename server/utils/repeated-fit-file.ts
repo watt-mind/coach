@@ -2,6 +2,7 @@ import { prisma } from './db'
 import { extractFitStreams, type normalizeFitSession } from './fit'
 import { isCurrentFitFile } from './fit-file-versions'
 import { isEstimatedTSS } from './workout-edits'
+import { replaceImplausiblePower } from './stream-plausibility'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
 /** What a recording is told by. The type is left out: the athlete and our own rules change it. */
@@ -36,8 +37,11 @@ const MAX_CANDIDATES = 3
 
 type SummaryField = (typeof SUMMARY_FIELDS)[number] | (typeof ADDED_FIELDS)[number]
 type Session = {
-  summary: Pick<ReturnType<typeof normalizeFitSession>, 'date' | SummaryField>
+  /** What the file states, without values that we work out from the records. */
+  summary: { date: Date } & Partial<Pick<ReturnType<typeof normalizeFitSession>, SummaryField>>
   records: any[]
+  /** Channels that older imports did not read, so a stored recording may lack them. */
+  newChannels?: string[]
 }
 type StoredWorkout = { [K in SummaryField]: number | null } & {
   tssEstimate: number | null
@@ -64,9 +68,62 @@ function holdsSummary(stored: StoredWorkout, summary: Session['summary']): boole
   )
 }
 
-/** Whether a stored workout has every channel of a recording, with no fewer samples. */
-async function holdsRecords(workoutId: string, records: any[]): Promise<boolean> {
-  const channels = Object.entries(extractFitStreams(records)).filter(
+/**
+ * How much a sample can differ between two encodings of the same recording. The channels that are
+ * not here follow from others, or were stored in another way before.
+ */
+const SAMPLE_TOLERANCES: Record<string, number> = {
+  distance: 1,
+  velocity: 0.1,
+  heartrate: 1,
+  cadence: 1,
+  watts: 1,
+  altitude: 1,
+  latlng: 0.00005,
+  targetPower: 1
+}
+
+/** For each sample of the file the stored one of the same second, or null when one is missing. */
+function matchSamples(times: number[], storedTimes: unknown): number[] | null {
+  if (!Array.isArray(storedTimes)) return null
+  // Also for a clock that was set back during the recording
+  if (times.every((time, i) => storedTimes[i] === Math.trunc(time))) return times.map((_, i) => i)
+  const matches: number[] = []
+  let index = 0
+  for (const time of times) {
+    while (index < storedTimes.length && storedTimes[index] < Math.trunc(time)) index++
+    if (storedTimes[index] !== Math.trunc(time)) return null
+    matches.push(index)
+    // Two samples of the same second each have their own
+    if (storedTimes[index + 1] === storedTimes[index]) index++
+  }
+  return matches
+}
+
+function holdsSamples(channel: string, kept: any[], samples: any[], matches: number[]): boolean {
+  const tolerance = SAMPLE_TOLERANCES[channel]
+  if (tolerance === undefined) return true
+  // Only the way covered counts: the start of a leg in a multisport file was off in older imports.
+  const isDistance = channel === 'distance'
+  const [keptStart, start] = isDistance ? [kept[matches[0]!], samples[0]] : [0, 0]
+  const isClose = (a: number, b: number) => Math.abs(a - b) <= tolerance + 1e-6
+  return samples.every((sample, i) => {
+    const stored = kept[matches[i]!]
+    return Array.isArray(sample)
+      ? sample.every((value, axis) => isClose(value, stored?.[axis]))
+      : isClose(sample - start, stored - keptStart)
+  })
+}
+
+/** Whether a stored workout has every channel of a recording, with no fewer and the same samples. */
+async function holdsRecords(
+  workoutId: string,
+  records: any[],
+  newChannels: string[] = []
+): Promise<boolean> {
+  const streams = extractFitStreams(records)
+  streams.watts = replaceImplausiblePower(streams.watts)
+  const channels = Object.entries(streams).filter(
     // Imports from before the temperature was read lack it, and are the same recording.
     ([channel, samples]) => samples.length > 0 && channel !== 'temp'
   )
@@ -75,9 +132,15 @@ async function holdsRecords(workoutId: string, records: any[]): Promise<boolean>
     string,
     unknown
   > | null
+  const matches = matchSamples(streams.time, stored?.time)
   return channels.every(([channel, samples]) => {
     const kept = stored?.[channel]
-    return Array.isArray(kept) && kept.length >= samples.length
+    if (newChannels.includes(channel) && !(Array.isArray(kept) && kept.length > 0)) return true
+    if (!Array.isArray(kept) || kept.length < samples.length) return false
+    return (
+      streams.time.length === 0 ||
+      (matches !== null && holdsSamples(channel, kept, samples, matches))
+    )
   })
 }
 
@@ -121,7 +184,7 @@ export async function findWorkoutOfRepeatedFitFile(
   })
 
   let firstId: string | null = null
-  for (const [index, { summary, records }] of sessions.entries()) {
+  for (const [index, { summary, records, newChannels }] of sessions.entries()) {
     const candidates = stored.filter(
       (workout) =>
         workout.date.getTime() === summary.date.getTime() &&
@@ -130,7 +193,7 @@ export async function findWorkoutOfRepeatedFitFile(
     )
     let match: string | undefined
     for (const { id } of candidates.slice(0, MAX_CANDIDATES)) {
-      if (await holdsRecords(id, records)) {
+      if (await holdsRecords(id, records, newChannels)) {
         match = id
         break
       }

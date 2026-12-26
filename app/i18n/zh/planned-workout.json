@@ -519,6 +519,8 @@
   "modal_delete_desc": "请确认是否要将此计划训练从日程中永久删除。",
   "modal_delete_failed": "无法删除计划训练",
   "modal_error": "错误",
+  "modal_error_negative": "请输入 0 或更大的数值",
+  "modal_error_rpe": "请输入 1 到 10 的整数",
   "modal_intensity_tss": "强度（TSS）",
   "modal_link_activity": "关联活动",
   "modal_loading_workouts": "正在加载训练...",
