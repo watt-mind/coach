@@ -106,8 +106,10 @@ export function architectWorkoutWrite(
     delete data.syncStatus
     delete data.syncError
   }
-  if (isHandSet !== null) {
-    data.structuredWorkout = markHandSetLoad(data.structuredWorkout, isHandSet)
+  // New steps keep the mark of a stored 0.
+  const keepsMark = tss === 0 && stored?.structuredWorkout?.isLoadHandSet
+  if (isHandSet !== null || keepsMark) {
+    data.structuredWorkout = markHandSetLoad(data.structuredWorkout, isHandSet ?? true)
   }
   return { fields: { ...fields, ...data }, structureChanged: true }
 }
