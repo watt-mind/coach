@@ -880,7 +880,11 @@
   import { useIntervalFn, useNow } from '@vueuse/core'
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { isAnalysisInProgress, STALE_PROCESSING_MS } from '#shared/analysis-status'
+  import {
+    isAnalysisInProgress,
+    isAnalysisOutdated,
+    STALE_PROCESSING_MS
+  } from '#shared/analysis-status'
   import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import type { TriggerRun } from '~/utils/user-runs-client'
@@ -1162,7 +1166,11 @@
   )
 
   const canPublishSummaryToIntervals = computed(() => {
-    return workout.value?.source === 'intervals' && isAnalyzed.value
+    return (
+      workout.value?.source === 'intervals' &&
+      isAnalyzed.value &&
+      !isAnalysisOutdated(workout.value)
+    )
   })
 
   // Metric modal state

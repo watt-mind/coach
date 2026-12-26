@@ -280,6 +280,26 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     expect(db.row.aiAnalysisStatus).toBe('COMPLETED')
   })
 
+  it.skipIf(name === 'nutrition').each(['NOT_STARTED', 'QUOTA_EXCEEDED'])(
+    'still answers the athlete after an older automatic job ended without an analysis: %s',
+    async (status) => {
+      db.row.aiAnalysisStatus = status
+      mocks.generate.mockResolvedValueOnce(analysis('Asked for'))
+
+      await run(at(1))
+
+      expect(db.row.aiAnalysisStatus).toBe('COMPLETED')
+    }
+  )
+
+  it.skipIf(name === 'nutrition')('does not start after the athlete cancelled it', async () => {
+    db.row.aiAnalysisStatus = 'FAILED'
+
+    await expect(run(at(1))).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(mocks.generate).not.toHaveBeenCalled()
+  })
+
   it.skipIf(name === 'nutrition')('continues a job whose worker died', async () => {
     db.row.aiAnalysisStatus = 'PROCESSING'
     mocks.generate.mockResolvedValueOnce(analysis('Restarted'))
