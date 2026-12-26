@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
 import {
   journeyService,
+  reexplainedFields,
   refreshFuelingAfterSymptom
 } from '../../../../../server/utils/services/journeyService'
 import { prisma } from '../../../../../server/utils/db'
@@ -11,7 +12,8 @@ vi.mock('../../../../../server/utils/services/journeyService', () => ({
   journeyService: {
     recordEvent: vi.fn()
   },
-  refreshFuelingAfterSymptom: vi.fn()
+  refreshFuelingAfterSymptom: vi.fn(),
+  reexplainedFields: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -350,5 +352,33 @@ describe('journeyTools', () => {
       await update({ severity: 3 })
       expect(prisma.athleteJourneyEvent.update).toHaveBeenCalledOnce()
     })
+  })
+
+  it('stores the new explanation of a corrected event', async () => {
+    const existing = {
+      id: 'e1',
+      timestamp: new Date('2026-07-15T18:00:00Z'),
+      category: 'DIZZINESS',
+      eventType: 'SYMPTOM'
+    }
+    vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(existing as any)
+    vi.mocked(prisma.athleteJourneyEvent.update).mockResolvedValue(existing as any)
+    vi.mocked(reexplainedFields).mockResolvedValue({
+      data: { metabolicSnapshot: { glycogenLevel: 80 }, suspectedTriggerId: null },
+      analysis: '',
+      remediation: ''
+    })
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+
+    await (tools.update_wellness_event.execute as any)({ id: 'e1', timestamp: '08:00' })
+
+    expect(prisma.athleteJourneyEvent.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          metabolicSnapshot: { glycogenLevel: 80 },
+          suspectedTriggerId: null
+        })
+      })
+    )
   })
 })

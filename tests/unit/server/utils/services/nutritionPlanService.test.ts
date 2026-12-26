@@ -375,6 +375,48 @@ describe('nutritionPlanService', () => {
   })
 
   describe('lockMeal', () => {
+    const storedDay = (dateKey: string) => {
+      vi.mocked(prisma.nutrition.findUnique).mockResolvedValue({
+        fuelingPlan: {
+          windows: [
+            { type: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1', startTime: `${dateKey}T12:00:00Z` }
+          ]
+        }
+      } as any)
+      vi.spyOn(nutritionPlanService, 'getLivePlan').mockResolvedValue(null)
+    }
+    const lockSecondSession = (dateKey: string) =>
+      nutritionPlanService.lockMeal('user-1', dateKey, 'PRE_WORKOUT#2', {
+        title: 'Porridge',
+        totals: { carbs: 60 }
+      })
+
+    it('refuses a window that the day no longer has', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-02-15T08:00:00Z'))
+      storedDay('2026-02-16')
+
+      await expect(lockSecondSession('2026-02-16')).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('no PRE_WORKOUT#2 window')
+      })
+      expect(prisma.nutritionPlanMeal.upsert).not.toHaveBeenCalled()
+      vi.mocked(nutritionPlanService.getLivePlan).mockRestore()
+    })
+
+    it('still records a meal for a window of a past day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-02-20T08:00:00Z'))
+      storedDay('2026-02-16')
+      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ id: 'plan-1' } as any)
+      vi.mocked(prisma.nutritionPlanMeal.upsert).mockResolvedValue({ id: 'meal-1' } as any)
+
+      await lockSecondSession('2026-02-16')
+
+      expect(prisma.nutritionPlanMeal.upsert).toHaveBeenCalled()
+      vi.mocked(nutritionPlanService.getLivePlan).mockRestore()
+    })
+
     it('uses exact YYYY-MM-DD key and slot-specific DAILY_BASE window type', async () => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
         id: 'plan-1'
