@@ -541,8 +541,12 @@
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
-                    {{ formatNumber(userStore.profile.recentSkinTemp, 2) }}
-                    <span class="text-xs font-normal text-muted">°C</span>
+                    {{
+                      formatSkinTemperature(
+                        userStore.profile.recentSkinTemp,
+                        userStore.profile.temperatureUnits || 'Celsius'
+                      )
+                    }}
                   </template>
                   <template v-else>–</template>
                 </template>
@@ -742,7 +746,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
-  import { formatHeight, formatPace, LBS_TO_KG } from '~/utils/metrics'
+  import { formatHeight, formatPace, formatSkinTemperature, LBS_TO_KG } from '~/utils/metrics'
   import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
 
   const { t } = useTranslate('dashboard')

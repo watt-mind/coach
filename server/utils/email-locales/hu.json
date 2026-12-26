@@ -100,5 +100,23 @@
     "heading": "Előfizetés lemondva",
     "intro": "A(z) {tier} előfizetésed véget ért. A fiókod most a Free csomaghoz tartozik. Az edzésadataid megmaradnak.",
     "action": "Előfizetés újraaktiválása"
+  },
+  "WorkoutReceived": {
+    "preview": "A(z) {title} szinkronizálva. Nyisd meg az elemzésért és a terhelésed értékeléséért.",
+    "heading": "Az edzésed szinkronizálva, megtekinthető.",
+    "intro": "A(z) {title} bekerült az edzéselőzményeid közé.",
+    "synthesis": "Az edző összegzése",
+    "load": "Terhelés",
+    "volume": "Mennyiség",
+    "output": "Teljesítmény",
+    "minutes": "perc",
+    "averagePower": "W átl.",
+    "next": "Nézd meg, hogyan hatott ez az edzés a fittségedre és a fáradtságodra.",
+    "action": "Edzés megtekintése",
+    "insights": "Megfigyelések a mért adatokból",
+    "shareTitle": "Büszke vagy erre az edzésre?",
+    "shareText": "Oszd meg a teljesítményedet és az edző észrevételeit a barátaiddal.",
+    "share": "Edzés megosztása",
+    "chat": "Beszélgetés az edzővel"
   }
 }

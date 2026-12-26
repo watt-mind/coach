@@ -1,5 +1,6 @@
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
+import { coveredDays } from '../../utils/report-period'
 
 defineRouteMeta({
   openAPI: {
@@ -137,6 +138,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...report,
+    ...coveredDays(report.type, report.nutrition),
     template: accessibleTemplate,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,

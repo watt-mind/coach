@@ -66,7 +66,8 @@ export async function fetchReportContext(
         sex: true,
         language: true,
         nutritionTrackingEnabled: true,
-        distanceUnits: true
+        distanceUnits: true,
+        temperatureUnits: true
       }
     })
   }
@@ -157,7 +158,8 @@ export async function fetchReportContext(
           context[`${key}_summary`] = buildWorkoutSummary(
             await correctWorkoutLoads(userId, data),
             timezone,
-            context.user?.distanceUnits
+            context.user?.distanceUnits,
+            context.user?.temperatureUnits
           )
           break
         }

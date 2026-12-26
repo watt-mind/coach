@@ -65,7 +65,7 @@
               <div
                 class="mt-1 sm:mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-toned"
               >
-                <span>{{ formatDateRange(report.dateRangeStart, report.dateRangeEnd) }}</span>
+                <span>{{ formatDateRange(report) }}</span>
                 <span aria-hidden="true" class="text-muted">&middot;</span>
                 <span
                   aria-live="polite"
@@ -1104,9 +1104,11 @@
     return colors[trend] || 'neutral'
   }
 
-  const formatDateRange = (start: string, end: string) => {
-    const startDate = baseFormatDate(start, 'MMM d')
-    const endDate = baseFormatDate(end)
+  const formatDateRange = (report: any) => {
+    // Calendar days stay as they are; the stored instants are read in the athlete's zone
+    const format = report.coveredFrom ? formatDateUTC : baseFormatDate
+    const startDate = format(report.coveredFrom || report.dateRangeStart, 'MMM d')
+    const endDate = format(report.coveredTo || report.dateRangeEnd)
     return `${startDate} - ${endDate}`
   }
 

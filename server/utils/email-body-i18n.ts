@@ -93,6 +93,21 @@ export function localizedEmailProps(
   const result: Record<string, unknown> = { lang }
   const date = formatDate(props.trialEndInstant, props.trialEndsAt, lang, timezone, 'long')
   const title = props.workoutTitle === 'Workout' ? sports.sport_workout : props.workoutTitle
+  if (template === 'WorkoutReceived') {
+    result.workoutTitle = title
+    // The subject is built from these too, so it gets the same decimal sign.
+    const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 })
+    for (const key of [
+      'distanceValue',
+      'durationMinutes',
+      'tss',
+      'normalizedPower',
+      'averageWatts',
+      'averageHr'
+    ]) {
+      if (typeof props[key] === 'number') result[key] = number.format(props[key])
+    }
+  }
   if (template === 'WorkoutAnalysisReady') {
     result.workoutTitle = title
     result.workoutDate = formatDate(props.workoutAt, props.workoutDate, lang, timezone, 'short')

@@ -100,5 +100,23 @@
     "heading": "Abonnement opgezegd",
     "intro": "Je abonnement op {tier} is afgelopen. Je hebt nu het Free-abonnement. Je trainingsgegevens blijven bewaard.",
     "action": "Abonnement opnieuw activeren"
+  },
+  "WorkoutReceived": {
+    "preview": "{title} is gesynchroniseerd. Open de training voor inzichten en je belasting.",
+    "heading": "Je training is gesynchroniseerd en klaar om te bekijken.",
+    "intro": "{title} is toegevoegd aan je trainingsgeschiedenis.",
+    "synthesis": "Samenvatting van je coach",
+    "load": "Belasting",
+    "volume": "Omvang",
+    "output": "Vermogen en inspanning",
+    "minutes": "min",
+    "averagePower": "W gem.",
+    "next": "Bekijk wat deze sessie met je fitheid en vermoeidheid heeft gedaan.",
+    "action": "Training bekijken",
+    "insights": "Inzichten uit je meetgegevens",
+    "shareTitle": "Trots op deze activiteit?",
+    "shareText": "Deel je inspanning en de inzichten van je coach met je vrienden.",
+    "share": "Training delen",
+    "chat": "Chat met je coach"
   }
 }

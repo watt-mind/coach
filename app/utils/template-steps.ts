@@ -1,3 +1,4 @@
+import { searchKey } from './search-key'
 import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
 import { paceToMps } from '#shared/pace-units'
 import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
@@ -324,7 +325,7 @@ export function matchesTemplateType(type: string | null | undefined, selected: s
   return getCanonicalActivityType(type || '') === selected
 }
 
-/** `query` is in lower case. `label` is the name that the list shows for the type. */
+/** `label` is the name that the list shows for the type. */
 export function matchesTemplateSearch(
   template: {
     title?: string | null
@@ -335,8 +336,9 @@ export function matchesTemplateSearch(
   query: string,
   label?: string
 ) {
+  const wanted = searchKey(query)
   return [template.title, template.type, template.category, label, ...(template.tags || [])].some(
-    (text) => text?.toLowerCase().includes(query)
+    (text) => searchKey(text).includes(wanted)
   )
 }
 

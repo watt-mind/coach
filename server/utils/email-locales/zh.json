@@ -100,5 +100,23 @@
     "heading": "订阅已取消",
     "intro": "你的 {tier} 订阅已结束。你的账户目前使用 Free 方案。你的训练数据已保留。",
     "action": "重新激活订阅"
+  },
+  "WorkoutReceived": {
+    "preview": "{title} 已同步。打开即可查看分析和负荷情况。",
+    "heading": "你的训练已同步，可以查看了。",
+    "intro": "{title} 已添加到你的训练记录。",
+    "synthesis": "教练总结",
+    "load": "负荷",
+    "volume": "训练量",
+    "output": "输出",
+    "minutes": "分钟",
+    "averagePower": "W 平均",
+    "next": "看看这次训练对你的体能和疲劳有何影响。",
+    "action": "查看训练",
+    "insights": "记录数据洞察",
+    "shareTitle": "为这次活动感到自豪吗？",
+    "shareText": "与朋友分享你的努力和教练的见解。",
+    "share": "分享训练",
+    "chat": "与教练聊天"
   }
 }

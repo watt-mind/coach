@@ -100,5 +100,23 @@
     "heading": "Abo gekündigt",
     "intro": "Dein Abo {tier} ist beendet. Du bist jetzt im Free-Tarif. Deine Trainingsdaten bleiben erhalten.",
     "action": "Abo reaktivieren"
+  },
+  "WorkoutReceived": {
+    "preview": "{title} wurde synchronisiert. Öffne es für Analysen und Einordnung deiner Belastung.",
+    "heading": "Dein Training ist synchronisiert und bereit zur Ansicht.",
+    "intro": "{title} wurde zu Deiner Trainingshistorie hinzugefügt.",
+    "synthesis": "Einschätzung Deines Coaches",
+    "load": "Belastung",
+    "volume": "Umfang",
+    "output": "Leistung",
+    "minutes": "min",
+    "averagePower": "W Ø",
+    "next": "Sieh Dir an, wie diese Einheit Deine Fitness und Ermüdung beeinflusst hat.",
+    "action": "Training ansehen",
+    "insights": "Erkenntnisse aus den Messdaten",
+    "shareTitle": "Stolz auf diese Aktivität?",
+    "shareText": "Teile Deine Leistung und die Einschätzung Deines Coaches mit Freunden.",
+    "share": "Training teilen",
+    "chat": "Mit dem Coach chatten"
   }
 }

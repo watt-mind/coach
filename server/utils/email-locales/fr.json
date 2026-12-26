@@ -100,5 +100,23 @@
     "heading": "Abonnement résilié",
     "intro": "Votre abonnement {tier} a pris fin. Votre compte est désormais au forfait Free. Vos données d’entraînement sont conservées.",
     "action": "Réactiver mon abonnement"
+  },
+  "WorkoutReceived": {
+    "preview": "{title} est synchronisée. Ouvrez-la pour voir l'analyse et le contexte de votre charge.",
+    "heading": "Votre séance est synchronisée et prête à être consultée.",
+    "intro": "{title} a été ajoutée à votre historique d'entraînement.",
+    "synthesis": "Synthèse du coach",
+    "load": "Charge",
+    "volume": "Volume",
+    "output": "Puissance et effort",
+    "minutes": "min",
+    "averagePower": "W moy.",
+    "next": "Voyez l'effet de cette séance sur votre forme et votre fatigue.",
+    "action": "Voir la séance",
+    "insights": "Analyse des données",
+    "shareTitle": "Fier de cette activité ?",
+    "shareText": "Partagez votre effort et l'avis de votre coach avec vos amis.",
+    "share": "Partager la séance",
+    "chat": "Discuter avec le coach"
   }
 }

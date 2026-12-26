@@ -166,6 +166,7 @@ export async function runGenerateAdHocWorkout(
           maxHr: true,
           aiPersona: true,
           distanceUnits: true,
+          temperatureUnits: true,
           defaultWorkoutStartTime: true
         }
       }),
@@ -219,7 +220,7 @@ export async function runGenerateAdHocWorkout(
   if (interruptions.length > 0) {
     context += `\nCalendar notes for today:\n${describeInterruptions(interruptions)}`
   }
-  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits) : 'None'}.`
+  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits, user?.temperatureUnits) : 'None'}.`
 
   if (sportSettings) {
     const scope = requestedType
