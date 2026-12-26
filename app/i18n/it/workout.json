@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Trasparente",
   "share_variant_crest": "Stemma",
   "share_variant_crest_clear": "Stemma trasparente",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Inserimento manuale",
   "trainer_indoor": "Rulli",
   "trainer_no": "No",
   "trainer_yes": "Sì",
@@ -1373,5 +1369,12 @@
   "result_planned": "previsto: {value}",
   "result_target": "obiettivo: {value}",
   "result_intervals": "{count, plural, one {# intervallo} other {# intervalli}}",
-  "index_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni."
+  "index_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni.",
+  "detail_imported_from": "Importato da {file}",
+  "pacing_desc_even": "Ritmo molto regolare per tutta l’attività",
+  "pacing_desc_positive_split": "Partenza veloce e poi rallentamento (split positivo)",
+  "pacing_desc_negative_split": "Partenza prudente e finale in spinta (split negativo)",
+  "pacing_desc_insufficient_data": "Giri insufficienti per analizzare la strategia di ritmo",
+  "template_step_default_name": "Intervallo",
+  "upload_nothing_new_hint": "Questi file sono già nel tuo storico. Non c’è nulla di nuovo da aggiungere."
 }

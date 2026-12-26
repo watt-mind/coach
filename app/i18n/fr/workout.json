@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Transparent",
   "share_variant_crest": "Blason",
   "share_variant_crest_clear": "Blason transparent",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Saisie manuelle",
   "trainer_indoor": "Home-trainer",
   "trainer_no": "Non",
   "trainer_yes": "Oui",
@@ -1373,5 +1369,12 @@
   "result_planned": "prévu : {value}",
   "result_target": "cible : {value}",
   "result_intervals": "{count, plural, one {# intervalle} other {# intervalles}}",
-  "index_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours."
+  "index_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours.",
+  "detail_imported_from": "Importé depuis {file}",
+  "pacing_desc_even": "Allure très régulière pendant toute l’activité",
+  "pacing_desc_positive_split": "Départ rapide puis ralentissement (split positif)",
+  "pacing_desc_negative_split": "Départ prudent et fin en force (split négatif)",
+  "pacing_desc_insufficient_data": "Pas assez de tours pour analyser la gestion de l’allure",
+  "template_step_default_name": "Intervalle",
+  "upload_nothing_new_hint": "Ces fichiers sont déjà dans votre historique. Il n’y a rien de nouveau à ajouter."
 }

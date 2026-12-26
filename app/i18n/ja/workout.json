@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "透過",
   "share_variant_crest": "エンブレム",
   "share_variant_crest_clear": "エンブレム透過",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "手動入力",
   "trainer_indoor": "屋内トレーナー",
   "trainer_no": "いいえ",
   "trainer_yes": "はい",
@@ -1373,5 +1369,12 @@
   "result_planned": "予定 {value}",
   "result_target": "目標 {value}",
   "result_intervals": "{count, plural, other {インターバル#本}}",
-  "index_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。"
+  "index_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。",
+  "detail_imported_from": "{file} からインポート",
+  "pacing_desc_even": "全体を通してとても均一なペースでした",
+  "pacing_desc_positive_split": "速く入って後半に落ちました（ポジティブスプリット）",
+  "pacing_desc_negative_split": "抑えて入り力強く終えました（ネガティブスプリット）",
+  "pacing_desc_insufficient_data": "ペース配分を分析するにはラップが足りません",
+  "template_step_default_name": "インターバル",
+  "upload_nothing_new_hint": "これらのファイルはすでに履歴にあります。新しく追加するものはありません。"
 }

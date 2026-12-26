@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Transparant",
   "share_variant_crest": "Embleem",
   "share_variant_crest_clear": "Embleem transparant",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Handmatig ingevoerd",
   "trainer_indoor": "Indoortrainer",
   "trainer_no": "Nee",
   "trainer_yes": "Ja",
@@ -1373,5 +1369,12 @@
   "result_planned": "gepland {value}",
   "result_target": "doel {value}",
   "result_intervals": "{count, plural, one {# interval} other {# intervallen}}",
-  "index_period_unavailable": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen."
+  "index_period_unavailable": "Gedetailleerde AI-inzichten zijn beschikbaar voor de laatste 7, 14, 30 of 90 dagen.",
+  "detail_imported_from": "Geïmporteerd uit {file}",
+  "pacing_desc_even": "Heel gelijkmatig tempo gedurende de hele activiteit",
+  "pacing_desc_positive_split": "Snel gestart en daarna vertraagd (positieve split)",
+  "pacing_desc_negative_split": "Rustig gestart en sterk geëindigd (negatieve split)",
+  "pacing_desc_insufficient_data": "Te weinig ronden om het tempoverloop te analyseren",
+  "template_step_default_name": "Interval",
+  "upload_nothing_new_hint": "Deze bestanden staan al in je geschiedenis. Er is niets nieuws om toe te voegen."
 }

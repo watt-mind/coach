@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Beheerd via je app store",
   "billing_store_plan_desc_apple": "Je abonnement wordt via de App Store gefactureerd. Beheer of annuleer het in de abonnementsinstellingen van je Apple ID.",
   "billing_store_plan_desc_google": "Je abonnement wordt via Google Play gefactureerd. Beheer of annuleer het in de abonnementsinstellingen van Google Play.",
-  "billing_store_manage_button": "Abonnement beheren"
+  "billing_store_manage_button": "Abonnement beheren",
+  "dev_button_done": "Klaar"
 }

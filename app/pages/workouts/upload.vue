@@ -199,14 +199,16 @@
                 </div>
               </div>
               <div
-                v-if="uploadResult.success"
+                v-if="uploadResult.outcome"
                 class="mt-3 text-xs font-medium text-success leading-relaxed"
               >
                 {{
-                  t(
-                    'upload_success_hint',
-                    'Your files are being processed. Workouts will appear on your dashboard when the analysis is done.'
-                  )
+                  uploadResult.outcome === 'processing'
+                    ? t(
+                        'upload_success_hint',
+                        'Your files are being processed. Workouts will appear on your dashboard when the analysis is done.'
+                      )
+                    : t('upload_nothing_new_hint')
                 }}
               </div>
             </div>
@@ -219,6 +221,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { uploadOutcome } from '~/utils/upload-result'
 
   const { serverError } = useServerMessage()
 
@@ -232,7 +235,12 @@
   const isDragging = ref(false)
   const selectedFiles = ref<File[]>([])
   const uploading = ref(false)
-  const uploadResult = ref<{ success: boolean; message: string; results?: any } | null>(null)
+  const uploadResult = ref<{
+    success: boolean
+    message: string
+    results?: any
+    outcome: ReturnType<typeof uploadOutcome>
+  } | null>(null)
 
   // Built in script rather than the template: the ICU plural default contains `}}`,
   // which Vue's template compiler would read as the end of the interpolation.
@@ -281,11 +289,15 @@
     selectedFiles.value.splice(index, 1)
   }
 
-  function clearFiles() {
+  function clearQueue() {
     selectedFiles.value = []
     if (fileInput.value) {
       fileInput.value.value = ''
     }
+  }
+
+  function clearFiles() {
+    clearQueue()
     uploadResult.value = null
   }
 
@@ -348,6 +360,8 @@
 
     uploading.value = true
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
+    // A file seen before whose import never finished counts as a duplicate, but is processed again.
+    let queued = false
 
     try {
       for (const batch of uploadBatches(selectedFiles.value)) {
@@ -362,6 +376,7 @@
           results.duplicates += response.results.duplicates
           results.failed += response.results.failed
           results.errors.push(...response.results.errors)
+          queued ||= Boolean(response.results.items?.some((item: any) => item.state === 'queued'))
         } catch (error: any) {
           results.failed += batch.length
           results.errors.push(
@@ -384,16 +399,13 @@
             failed: results.failed
           }
         ),
-        results
+        results,
+        outcome: uploadOutcome({ ...results, queued })
       }
       refreshRuns()
 
-      // Leave time to read which files failed.
-      if (success && results.failed === 0) {
-        setTimeout(() => {
-          clearFiles()
-        }, 2000)
-      }
+      // The result stays until new files are picked; files that failed stay in the list.
+      if (success && results.failed === 0) clearQueue()
     } finally {
       uploading.value = false
     }

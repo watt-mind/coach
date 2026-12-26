@@ -16,6 +16,7 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
+  const { t: tWorkout } = useTranslate('workout')
   const railTabs = computed(() => [
     { label: t.value('selected'), value: 'selected' },
     { label: t.value('workouts'), value: 'workouts' },
@@ -323,7 +324,7 @@
     return [
       { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
-        label: getWorkoutSourceLabel({ source }),
+        label: getWorkoutSourceLabel({ source }, tWorkout.value),
         value: source
       }))
     ]

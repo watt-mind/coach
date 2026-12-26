@@ -558,5 +558,6 @@
   "tool_call_cancelled": "Annullato",
   "tool_call_response": "Risposta",
   "tool_call_cancelled_refine_full": "Azione annullata per modifiche.",
-  "tool_call_ticket_failed": "Azione sul ticket non riuscita."
+  "tool_call_ticket_failed": "Azione sul ticket non riuscita.",
+  "room_created": "Chat creata"
 }

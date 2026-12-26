@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Átlátszó",
   "share_variant_crest": "Címer",
   "share_variant_crest_clear": "Átlátszó címer",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Kézi bejegyzés",
   "trainer_indoor": "Görgő",
   "trainer_no": "Nem",
   "trainer_yes": "Igen",
@@ -1373,5 +1369,12 @@
   "result_planned": "tervezett: {value}",
   "result_target": "cél: {value}",
   "result_intervals": "{count, plural, other {# intervallum}}",
-  "index_period_unavailable": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el."
+  "index_period_unavailable": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el.",
+  "detail_imported_from": "Importálva innen: {file}",
+  "pacing_desc_even": "Kiválóan egyenletes tempó a teljes edzés alatt",
+  "pacing_desc_positive_split": "Gyors kezdés, majd lassulás (pozitív split)",
+  "pacing_desc_negative_split": "Óvatos kezdés, erős befejezés (negatív split)",
+  "pacing_desc_insufficient_data": "Nincs elég kör a tempóstratégia elemzéséhez",
+  "template_step_default_name": "Intervallum",
+  "upload_nothing_new_hint": "Ezek a fájlok már szerepelnek az előzményeidben. Nincs új hozzáadnivaló."
 }

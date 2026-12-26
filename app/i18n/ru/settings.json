@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Управляется через магазин приложений",
   "billing_store_plan_desc_apple": "Оплата подписки проходит через App Store. Управляйте ею или отмените её в настройках подписок Apple ID.",
   "billing_store_plan_desc_google": "Оплата подписки проходит через Google Play. Управляйте ею или отмените её в настройках подписок Google Play.",
-  "billing_store_manage_button": "Управлять подпиской"
+  "billing_store_manage_button": "Управлять подпиской",
+  "dev_button_done": "Готово"
 }

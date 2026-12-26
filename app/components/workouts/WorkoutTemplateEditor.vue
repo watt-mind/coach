@@ -239,7 +239,7 @@
       localTemplate.value.structuredWorkout = { steps: [] }
     }
     localTemplate.value.structuredWorkout.steps.push({
-      name: 'Interval',
+      name: t.value('template_step_default_name'),
       type: 'Active',
       durationSeconds: 600,
       power: { value: 0.8 }

@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Прозрачный",
   "share_variant_crest": "Эмблема",
   "share_variant_crest_clear": "Эмблема прозрачная",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Введено вручную",
   "trainer_indoor": "Велостанок",
   "trainer_no": "Нет",
   "trainer_yes": "Да",
@@ -1373,5 +1369,12 @@
   "result_planned": "план: {value}",
   "result_target": "цель: {value}",
   "result_intervals": "{count, plural, one {# интервал} few {# интервала} many {# интервалов} other {# интервала}}",
-  "index_period_unavailable": "Подробная аналитика ИИ доступна за последние 7, 14, 30 или 90 дней."
+  "index_period_unavailable": "Подробная аналитика ИИ доступна за последние 7, 14, 30 или 90 дней.",
+  "detail_imported_from": "Импортировано из {file}",
+  "pacing_desc_even": "Очень ровный темп на протяжении всей тренировки",
+  "pacing_desc_positive_split": "Быстрый старт и замедление (положительный сплит)",
+  "pacing_desc_negative_split": "Осторожный старт и сильный финиш (отрицательный сплит)",
+  "pacing_desc_insufficient_data": "Недостаточно кругов для анализа распределения темпа",
+  "template_step_default_name": "Интервал",
+  "upload_nothing_new_hint": "Эти файлы уже есть в вашей истории. Добавлять нечего."
 }

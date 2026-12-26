@@ -187,5 +187,6 @@
   "height_out_of_range": "L’altezza deve essere compresa tra 90 e 250 cm (3 ft e 8 ft 2 in).",
   "body_fat_out_of_range": "Il grasso corporeo deve essere compreso tra 0 e 80%.",
   "wellness_values_impossible": "Alcuni valori non possono essere corretti. Controlla peso, sonno, frequenza cardiaca e pressione sanguigna.",
-  "report_no_data": "Non c’è nulla da analizzare in questo periodo. Scegli un periodo più lungo o altri dati."
+  "report_no_data": "Non c’è nulla da analizzare in questo periodo. Scegli un periodo più lungo o altri dati.",
+  "support_rate_limited": "Sono stati inviati troppi messaggi di assistenza di recente. Riprova più tardi."
 }

@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Über deinen App Store verwaltet",
   "billing_store_plan_desc_apple": "Dein Abonnement wird über den App Store abgerechnet. Verwalte oder kündige es in deinen Apple-ID-Aboneinstellungen.",
   "billing_store_plan_desc_google": "Dein Abonnement wird über Google Play abgerechnet. Verwalte oder kündige es in deinen Google-Play-Aboneinstellungen.",
-  "billing_store_manage_button": "Abonnement verwalten"
+  "billing_store_manage_button": "Abonnement verwalten",
+  "dev_button_done": "Fertig"
 }

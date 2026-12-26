@@ -650,5 +650,19 @@
   "enum_corrected": "補正済み",
   "enum_disabled": "オフ",
   "enum_explicit": "記録済み",
-  "enum_inferred": "データから推定"
+  "enum_inferred": "データから推定",
+  "enum_planned": "予定",
+  "enum_missed": "未実施",
+  "enum_skipped": "スキップ",
+  "enum_completedplan": "完了",
+  "validation_value": "この値を確認してください。",
+  "validation_number": "数値を入力してください。",
+  "validation_min": "{limit, number}以上を入力してください。",
+  "validation_max": "{limit, number}以下を入力してください。",
+  "validation_more_than": "{limit, number}より大きい値を入力してください。",
+  "validation_less_than": "{limit, number}未満の値を入力してください。",
+  "validation_min_length": "{limit, number}文字以上で入力してください。",
+  "validation_max_length": "{limit, number}文字以内で入力してください。",
+  "validation_min_items": "{limit, number}件以上追加してください。",
+  "validation_max_items": "追加できるのは{limit, number}件までです。"
 }

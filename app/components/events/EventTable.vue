@@ -146,12 +146,14 @@
 
   const itemsPerPage = 20
 
+  // The weekday alone: the year stands with the date, in the order of the language.
   function formatDayName(date: string) {
-    return `${formatDate(date, { weekday: 'short' })} ${formatDate(date, { year: 'numeric' })}`
+    return formatDate(date, { weekday: 'short' })
   }
 
   function formatMonthDay(event: any) {
     return formatLocalizedDateRange(event.date, event.endDate, {
+      year: 'numeric',
       month: 'short',
       day: 'numeric',
       timeZone: 'UTC'

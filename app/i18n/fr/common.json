@@ -650,5 +650,19 @@
   "enum_corrected": "Corrigé",
   "enum_disabled": "Désactivé",
   "enum_explicit": "Enregistré",
-  "enum_inferred": "Estimé à partir des données"
+  "enum_inferred": "Estimé à partir des données",
+  "enum_planned": "Prévu",
+  "enum_missed": "Manqué",
+  "enum_skipped": "Ignoré",
+  "enum_completedplan": "Terminé",
+  "validation_value": "Vérifiez cette valeur.",
+  "validation_number": "Saisissez un nombre.",
+  "validation_min": "Saisissez {limit, number} ou plus.",
+  "validation_max": "Saisissez {limit, number} ou moins.",
+  "validation_more_than": "Saisissez plus de {limit, number}.",
+  "validation_less_than": "Saisissez moins de {limit, number}.",
+  "validation_min_length": "Saisissez au moins {limit, plural, one {# caractère} other {# caractères}}.",
+  "validation_max_length": "Saisissez au maximum {limit, plural, one {# caractère} other {# caractères}}.",
+  "validation_min_items": "Ajoutez-en au moins {limit, number}.",
+  "validation_max_items": "Ajoutez-en au maximum {limit, number}."
 }

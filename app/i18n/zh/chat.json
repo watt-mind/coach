@@ -558,5 +558,6 @@
   "tool_call_cancelled": "已取消",
   "tool_call_response": "响应",
   "tool_call_cancelled_refine_full": "操作已取消以便调整。",
-  "tool_call_ticket_failed": "工单操作失败。"
+  "tool_call_ticket_failed": "工单操作失败。",
+  "room_created": "已创建聊天"
 }

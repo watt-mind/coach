@@ -558,5 +558,6 @@
   "tool_call_cancelled": "キャンセル済み",
   "tool_call_response": "応答",
   "tool_call_cancelled_refine_full": "調整のため操作をキャンセルしました。",
-  "tool_call_ticket_failed": "チケット操作に失敗しました。"
+  "tool_call_ticket_failed": "チケット操作に失敗しました。",
+  "room_created": "チャットを作成しました"
 }

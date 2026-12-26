@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Transparente",
   "share_variant_crest": "Emblema",
   "share_variant_crest_clear": "Emblema transparente",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Registro manual",
   "trainer_indoor": "Rodillo",
   "trainer_no": "No",
   "trainer_yes": "Sí",
@@ -1373,5 +1369,12 @@
   "result_planned": "planificado: {value}",
   "result_target": "objetivo: {value}",
   "result_intervals": "{count, plural, one {# intervalo} other {# intervalos}}",
-  "index_period_unavailable": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días."
+  "index_period_unavailable": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días.",
+  "detail_imported_from": "Importado de {file}",
+  "pacing_desc_even": "Ritmo muy uniforme durante toda la actividad",
+  "pacing_desc_positive_split": "Salida rápida y ritmo más lento después (parcial positivo)",
+  "pacing_desc_negative_split": "Salida prudente y final fuerte (parcial negativo)",
+  "pacing_desc_insufficient_data": "No hay suficientes vueltas para analizar la estrategia de ritmo",
+  "template_step_default_name": "Intervalo",
+  "upload_nothing_new_hint": "Estos archivos ya están en tu historial. No hay nada nuevo que añadir."
 }

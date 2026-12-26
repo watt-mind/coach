@@ -187,5 +187,6 @@
   "height_out_of_range": "La taille doit être comprise entre 90 et 250 cm (3 ft et 8 ft 2 in).",
   "body_fat_out_of_range": "La masse grasse doit être comprise entre 0 et 80 %.",
   "wellness_values_impossible": "Certaines valeurs ne peuvent pas être correctes. Vérifiez le poids, le sommeil, la fréquence cardiaque et la tension artérielle.",
-  "report_no_data": "Il n’y a rien à analyser sur cette période. Choisissez une période plus longue ou d’autres données."
+  "report_no_data": "Il n’y a rien à analyser sur cette période. Choisissez une période plus longue ou d’autres données.",
+  "support_rate_limited": "Trop de messages d’assistance envoyés récemment. Réessayez plus tard."
 }

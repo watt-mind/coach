@@ -1,9 +1,11 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { chatRoomName } from '~/utils/stored-texts'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('share')
+  const { t: tChat } = useTranslate('chat')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const { timezone } = useFormat()
@@ -52,7 +54,7 @@
 
   const pageTitle = computed(() =>
     chatData.value
-      ? `${t.value('chat_meta_title', { name: chatData.value.name || t.value('chat_title_name') })} | Coach Watts`
+      ? `${t.value('chat_meta_title', { name: chatRoomName(chatData.value.name, tChat.value) || t.value('chat_title_name') })} | Coach Watts`
       : `${t.value('chat_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
@@ -66,7 +68,9 @@
   useHead({
     title: () =>
       chatData.value
-        ? t.value('chat_meta_title', { name: chatData.value.name || t.value('chat_title_name') })
+        ? t.value('chat_meta_title', {
+            name: chatRoomName(chatData.value.name, tChat.value) || t.value('chat_title_name')
+          })
         : t.value('chat_meta_title_fallback'),
     meta: [
       { name: 'description', content: pageDescription },
@@ -89,7 +93,7 @@
         :byline="chatData.user?.name || t('common_default_user')"
         :image="chatData.user?.image || null"
         :name="chatData.user?.name || t('common_user')"
-        :title="chatData.name || t('chat_default_title')"
+        :title="chatRoomName(chatData.name, tChat) || t('chat_default_title')"
       >
         <span>{{ t('chat_shared_from', { date: formatDate(chatData.createdAt) }) }}</span>
       </SharePageHeader>

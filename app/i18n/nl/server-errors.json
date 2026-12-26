@@ -187,5 +187,6 @@
   "height_out_of_range": "De lengte moet tussen 90 en 250 cm (3 ft en 8 ft 2 in) liggen.",
   "body_fat_out_of_range": "Het vetpercentage moet tussen 0 en 80% liggen.",
   "wellness_values_impossible": "Sommige waarden kunnen niet kloppen. Controleer gewicht, slaap, hartslag en bloeddruk.",
-  "report_no_data": "Er valt in deze periode niets te analyseren. Kies een langere periode of andere gegevens."
+  "report_no_data": "Er valt in deze periode niets te analyseren. Kies een langere periode of andere gegevens.",
+  "support_rate_limited": "Er zijn kortgeleden te veel supportberichten verzonden. Probeer het later opnieuw."
 }

@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Géré via votre boutique d’applications",
   "billing_store_plan_desc_apple": "Votre abonnement est facturé via l’App Store. Gérez-le ou annulez-le dans les réglages d’abonnement de votre identifiant Apple.",
   "billing_store_plan_desc_google": "Votre abonnement est facturé via Google Play. Gérez-le ou annulez-le dans les réglages d’abonnement de Google Play.",
-  "billing_store_manage_button": "Gérer l’abonnement"
+  "billing_store_manage_button": "Gérer l’abonnement",
+  "dev_button_done": "Terminé"
 }

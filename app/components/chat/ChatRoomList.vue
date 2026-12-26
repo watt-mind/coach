@@ -1,8 +1,10 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { chatPreviewText, chatRoomName } from '~/utils/stored-texts'
 
   const { t } = useTranslate('chat')
+  const roomName = (room: any) => chatRoomName(room.roomName, t.value)
 
   const props = defineProps<{
     rooms: any[]
@@ -38,7 +40,7 @@
 
   function confirmRename(room: any) {
     roomToRename.value = room
-    newRoomName.value = room.roomName
+    newRoomName.value = roomName(room)
     isRenameModalOpen.value = true
   }
 
@@ -64,7 +66,7 @@
   }
 
   async function createPublicChat(room: any) {
-    sharedRoomName.value = room.roomName || t.value('controls_chat')
+    sharedRoomName.value = roomName(room) || t.value('controls_chat')
     isShareModalOpen.value = true
     generatingShareLink.value = true
     shareLink.value = ''
@@ -215,7 +217,7 @@
 
   function getRoomPreview(room: any) {
     // One line of plain text, without the Markdown marks of the answer.
-    const content = String(room.lastMessage?.content || '')
+    const content = chatPreviewText(room.lastMessage?.content, t.value)
       .replace(/[*_`#>|]+/g, '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -276,7 +278,7 @@
               class="truncate text-sm font-medium"
               :class="currentRoomId === room.roomId ? 'text-primary' : 'text-highlighted'"
             >
-              {{ room.roomName }}
+              {{ roomName(room) }}
             </p>
             <p v-if="getRoomPreview(room)" class="truncate text-xs text-muted">
               {{ getRoomPreview(room) }}
@@ -294,7 +296,7 @@
             color="neutral"
             variant="ghost"
             size="xs"
-            class="-mr-1 opacity-100 transition-opacity lg:opacity-0 lg:group-hover:opacity-100"
+            class="-mr-1 size-10 justify-center opacity-100 transition-opacity lg:size-8 lg:opacity-0 lg:group-hover:opacity-100"
             @click.stop
           />
         </UDropdownMenu>

@@ -699,7 +699,7 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(workout.source)">
-                      {{ getWorkoutCredit(workout) }}
+                      {{ getWorkoutCredit(workout, tWorkout) }}
                     </span>
                   </td>
                 </tr>
@@ -937,6 +937,7 @@
 
   const { t } = useTranslate('dashboard')
   const { t: te } = useTranslate('events')
+  const { t: tWorkout } = useTranslate('workout')
   const tolgee = useTolgee()
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback

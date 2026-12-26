@@ -1,5 +1,6 @@
 import { useTranslate } from '@tolgee/vue'
 import { SERVER_MESSAGES, findServerMessage } from '../../shared/server-messages'
+import { isGenericZodMessage } from '../utils/zod-messages'
 
 /** `$fetch` puts the response body on `data`; the chat transport puts it, as text, in `message`. */
 function responseBody(error: any) {
@@ -29,8 +30,8 @@ function serverMessages(t: Translate) {
     const message = body?.message || body?.statusMessage
     // "Server Error" is what Nitro sends instead of an unexpected error's message.
     if (!message || message === 'Server Error') return undefined
-    // A list of validation issues as JSON is no reason a person can read.
-    if (/^\[\s*\{/.test(message)) return undefined
+    // Validation issues, as a JSON list or in a schema's own words, are no reason a person can read.
+    if (/^\[\s*\{/.test(message) || isGenericZodMessage(message)) return undefined
     return serverText(message)
   }
 

@@ -107,5 +107,8 @@
   "webhook_url": "URL del webhook",
   "webhook_url_help": "Il tuo endpoint univoco per inviare dati.",
   "client_id_label": "ID client",
-  "client_secret_label": "Client secret"
+  "client_secret_label": "Client secret",
+  "redirect_invalid": "Inserisci indirizzi web completi, uno per riga, ad esempio https://example.com/callback",
+  "redirect_count": "Inserisci da 1 a 10 indirizzi di reindirizzamento",
+  "homepage_invalid": "L’indirizzo della home page deve iniziare con http, https o mailto"
 }

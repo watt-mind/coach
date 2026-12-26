@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Gestionada a través de tu tienda de aplicaciones",
   "billing_store_plan_desc_apple": "Tu suscripción se factura a través de App Store. Gestiónala o cancélala en los ajustes de suscripciones de tu ID de Apple.",
   "billing_store_plan_desc_google": "Tu suscripción se factura a través de Google Play. Gestiónala o cancélala en los ajustes de suscripciones de Google Play.",
-  "billing_store_manage_button": "Gestionar suscripción"
+  "billing_store_manage_button": "Gestionar suscripción",
+  "dev_button_done": "Listo"
 }

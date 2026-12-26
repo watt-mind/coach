@@ -208,10 +208,7 @@
             <div class="flex items-start justify-between gap-6">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-                  <span>
-                    {{ formatDateWeekday(workout.date) }}, {{ formatDatePrimary(workout.date) }} ·
-                    {{ formatTime(workout.date) }}
-                  </span>
+                  <span> {{ formatLongDate(workout.date) }} · {{ formatTime(workout.date) }} </span>
                   <span class="flex items-center">
                     <UButton
                       :aria-label="$t({ key: 'a11y_previous', ns: 'common' })"
@@ -327,7 +324,7 @@
               :aria-expanded="isDescriptionOpen"
               @click="isDescriptionOpen = !isDescriptionOpen"
             >
-              {{ workout.description }}
+              {{ workoutDescriptionText(workout.description, t) }}
             </button>
           </header>
 
@@ -783,7 +780,7 @@
   >
     <template v-if="shouldShowSyncSourceNote(workout)" #body>
       <p class="text-sm text-muted">
-        {{ t('modal_delete_sync_note_desc', { source: getWorkoutSourceLabel(workout) }) }}
+        {{ t('modal_delete_sync_note_desc', { source: getWorkoutSourceLabel(workout, t) }) }}
       </p>
     </template>
     <template #footer>
@@ -879,6 +876,7 @@
   import WorkoutVerdict from '~/components/workouts/detail/WorkoutVerdict.vue'
   import WorkoutVersions from '~/components/workouts/detail/WorkoutVersions.vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
   import {
     getExecutionMetric,
@@ -2241,16 +2239,15 @@
   }
 
   // Utility functions
-  function formatDatePrimary(date: string | Date) {
+  /** Weekday and date in the order of the interface language. */
+  function formatLongDate(date: string | Date) {
     if (!date) return ''
-    const d = new Date(date)
-    return formatLocalizedDate(d, { month: 'long', day: 'numeric', year: 'numeric' })
-  }
-
-  function formatDateWeekday(date: string | Date) {
-    if (!date) return ''
-    const d = new Date(date)
-    return formatLocalizedDate(d, { weekday: 'long' })
+    return formatLocalizedDate(date, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    })
   }
 
   function navigateDate(direction: number) {

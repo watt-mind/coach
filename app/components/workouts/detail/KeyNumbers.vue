@@ -29,7 +29,7 @@
   >
     <dl v-if="numbers.length" class="grid grid-cols-3 gap-x-3 gap-y-4 lg:grid-cols-6">
       <div v-for="number in visible" :key="number.label" class="min-w-0">
-        <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
+        <dt class="wrap-break-word hyphens-auto text-sm text-muted">{{ number.label }}</dt>
         <dd
           class="whitespace-nowrap text-xl font-semibold tabular-nums text-highlighted sm:text-2xl"
         >

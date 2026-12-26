@@ -34,6 +34,6 @@
   "toast": {
     "error": "No se pudo enviar el mensaje",
     "success": "Mensaje enviado",
-    "unknown_error": "Error desconocido"
+    "send_failed": "No se pudo enviar tu mensaje. Inténtalo de nuevo o escríbenos a {address}."
   }
 }

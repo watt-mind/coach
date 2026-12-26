@@ -187,5 +187,6 @@
   "height_out_of_range": "身高必须在 90 到 250 cm（3 ft 到 8 ft 2 in）之间。",
   "body_fat_out_of_range": "体脂率必须在 0 到 80% 之间。",
   "wellness_values_impossible": "部分数值不可能正确。请检查体重、睡眠、心率和血压。",
-  "report_no_data": "这段时间没有可分析的数据。请选择更长的时间段或其他数据。"
+  "report_no_data": "这段时间没有可分析的数据。请选择更长的时间段或其他数据。",
+  "support_rate_limited": "最近发送的支持消息过多。请稍后再试。"
 }

@@ -107,5 +107,8 @@
   "webhook_url": "Webhook 网址",
   "webhook_url_help": "用于推送数据的专属端点。",
   "client_id_label": "客户端 ID",
-  "client_secret_label": "客户端密钥"
+  "client_secret_label": "客户端密钥",
+  "redirect_invalid": "请输入完整的网址，每行一个，例如 https://example.com/callback",
+  "redirect_count": "请输入 1 到 10 个重定向地址",
+  "homepage_invalid": "主页网址必须以 http、https 或 mailto 开头"
 }

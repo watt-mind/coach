@@ -791,7 +791,7 @@
                     variant="subtle"
                     size="xs"
                   >
-                    {{ row.original.status }}
+                    {{ enumLabel(row.original.status) }}
                   </UBadge>
                 </template>
               </UTable>
@@ -1078,7 +1078,7 @@
     getDistanceUnitLabel
   } from '~/utils/metrics'
 
-  const { activityTypeLabel } = useEnumLabel()
+  const { activityTypeLabel, enumLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
@@ -1111,7 +1111,6 @@
   const {
     formatDate,
     formatDateUTC,
-    formatDateTime,
     formatTime,
     getUserLocalDate,
     getUserDateFromLocal,
@@ -2644,10 +2643,6 @@
     }
 
     return formatDateForList(activity.date)
-  }
-
-  function formatDateSafe(dateStr: string) {
-    return formatDateTime(dateStr, 'EEE dd MMM yyyy h:mm a')
   }
 
   function formatDurationCompact(seconds: number): string {

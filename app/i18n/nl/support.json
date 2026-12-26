@@ -34,6 +34,6 @@
   "toast": {
     "error": "Bericht versturen mislukt",
     "success": "Bericht verzonden",
-    "unknown_error": "Onbekende fout"
+    "send_failed": "Je bericht kon niet worden verzonden. Probeer het opnieuw of mail ons op {address}."
   }
 }

@@ -187,5 +187,6 @@
   "height_out_of_range": "Die Größe muss zwischen 90 und 250 cm (3 ft und 8 ft 2 in) liegen.",
   "body_fat_out_of_range": "Der Körperfettanteil muss zwischen 0 und 80 % liegen.",
   "wellness_values_impossible": "Einige Werte können nicht stimmen. Prüfe Gewicht, Schlaf, Herzfrequenz und Blutdruck.",
-  "report_no_data": "In diesem Zeitraum gibt es nichts auszuwerten. Wähle einen längeren Zeitraum oder andere Daten."
+  "report_no_data": "In diesem Zeitraum gibt es nichts auszuwerten. Wähle einen längeren Zeitraum oder andere Daten.",
+  "support_rate_limited": "In letzter Zeit wurden zu viele Supportnachrichten gesendet. Bitte versuche es später erneut."
 }

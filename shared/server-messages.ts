@@ -5,6 +5,7 @@
  */
 export const SERVER_MESSAGES = {
   unauthorized: 'Unauthorized',
+  support_rate_limited: 'Too many support messages sent recently. Please try again later.',
   forbidden: 'Forbidden',
   access_denied: 'Access denied',
   account_deactivated: 'Account deactivated',

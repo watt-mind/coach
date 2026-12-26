@@ -29,11 +29,11 @@
                 v-if="getAttributionRule(workout.source)"
                 :provider="workout.source"
                 :device-name="workout.deviceName"
-                :fallback-label="getWorkoutSourceLabel(workout)"
+                :fallback-label="getWorkoutSourceLabel(workout, te)"
                 mode="minimal"
               />
-              <span v-else-if="getWorkoutSourceLabel(workout)">
-                {{ getWorkoutSourceLabel(workout) }}
+              <span v-else-if="getWorkoutSourceLabel(workout, te)">
+                {{ getWorkoutSourceLabel(workout, te) }}
               </span>
               <!-- Garmin data that came through another service is credited to Garmin as well. -->
               <UiDataAttribution
@@ -69,7 +69,7 @@
             </div>
 
             <p v-if="workout.description" class="whitespace-pre-wrap text-sm text-toned">
-              {{ workout.description }}
+              {{ workoutDescriptionText(workout.description, te) }}
             </p>
           </div>
 
@@ -312,6 +312,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { getAttributionRule } from '~/utils/attribution-rules'
   import { serializeJsonLd } from '~/utils/publicRichText'

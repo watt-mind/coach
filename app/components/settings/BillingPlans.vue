@@ -143,7 +143,7 @@
           <div class="min-h-5">
             <template v-if="billingInterval === 'annual' && plan.annualPrice">
               <div class="text-xs font-semibold text-primary mb-1">
-                {{ formatPrice(monthlyEquivalent(plan, currency), currency) }} /
+                {{ formatPrice(monthlyEquivalent(plan, currency), currency) }}
                 {{ t('billing.per_month') }}
               </div>
               <div class="flex items-center gap-3">

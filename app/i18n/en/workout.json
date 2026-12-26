@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Transparent",
   "share_variant_crest": "Crest",
   "share_variant_crest_clear": "Crest clear",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Manual entry",
   "trainer_indoor": "Indoor trainer",
   "trainer_no": "No",
   "trainer_yes": "Yes",
@@ -1373,5 +1369,12 @@
   "result_planned": "planned {value}",
   "result_target": "target {value}",
   "result_intervals": "{count, plural, one {# interval} other {# intervals}}",
-  "index_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days."
+  "index_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days.",
+  "detail_imported_from": "Imported from {file}",
+  "pacing_desc_even": "Excellent even pacing throughout the activity",
+  "pacing_desc_positive_split": "Started fast and slowed down (positive split)",
+  "pacing_desc_negative_split": "Started conservative and finished strong (negative split)",
+  "pacing_desc_insufficient_data": "Not enough laps to analyze pacing strategy",
+  "template_step_default_name": "Interval",
+  "upload_nothing_new_hint": "These files are already in your history. There is nothing new to add."
 }

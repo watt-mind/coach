@@ -650,5 +650,19 @@
   "enum_corrected": "С поправкой",
   "enum_disabled": "Выключено",
   "enum_explicit": "Записано",
-  "enum_inferred": "Оценено по данным"
+  "enum_inferred": "Оценено по данным",
+  "enum_planned": "Запланировано",
+  "enum_missed": "Пропущено",
+  "enum_skipped": "Отменено",
+  "enum_completedplan": "Выполнено",
+  "validation_value": "Проверьте это значение.",
+  "validation_number": "Введите число.",
+  "validation_min": "Введите значение не меньше {limit, number}.",
+  "validation_max": "Введите значение не больше {limit, number}.",
+  "validation_more_than": "Введите значение больше {limit, number}.",
+  "validation_less_than": "Введите значение меньше {limit, number}.",
+  "validation_min_length": "Введите не меньше {limit, plural, one {# символа} few {# символов} many {# символов} other {# символов}}.",
+  "validation_max_length": "Введите не больше {limit, plural, one {# символа} few {# символов} many {# символов} other {# символов}}.",
+  "validation_min_items": "Добавьте не меньше {limit, number}.",
+  "validation_max_items": "Добавьте не больше {limit, number}."
 }

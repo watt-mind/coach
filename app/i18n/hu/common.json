@@ -650,5 +650,19 @@
   "enum_corrected": "Javított",
   "enum_disabled": "Kikapcsolva",
   "enum_explicit": "Rögzített",
-  "enum_inferred": "Az adatokból becsülve"
+  "enum_inferred": "Az adatokból becsülve",
+  "enum_planned": "Tervezett",
+  "enum_missed": "Kihagyott",
+  "enum_skipped": "Átugrott",
+  "enum_completedplan": "Teljesítve",
+  "validation_value": "Ellenőrizd ezt az értéket.",
+  "validation_number": "Adj meg egy számot.",
+  "validation_min": "Legalább {limit, number} legyen.",
+  "validation_max": "Legfeljebb {limit, number} legyen.",
+  "validation_more_than": "{limit, number}-nál nagyobb legyen.",
+  "validation_less_than": "{limit, number}-nál kisebb legyen.",
+  "validation_min_length": "Legalább {limit, plural, one {# karaktert} other {# karaktert}} adj meg.",
+  "validation_max_length": "Legfeljebb {limit, plural, one {# karaktert} other {# karaktert}} adj meg.",
+  "validation_min_items": "Legalább {limit, number} elemet adj meg.",
+  "validation_max_items": "Legfeljebb {limit, number} elemet adj meg."
 }
