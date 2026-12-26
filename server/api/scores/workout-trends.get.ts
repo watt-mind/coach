@@ -124,7 +124,8 @@ export default defineEventHandler(async (event) => {
   const endDate = getUserLocalDate(timezone)
   const firstDay = getUserLocalDate(timezone)
 
-  if (query.days === 'all') {
+  const allTime = query.days === 'all' || query.days === '3650'
+  if (allTime) {
     // Back to the first workout of the choice, however old
     const [oldest] = await workoutRepository.getForUser(userId, {
       endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
@@ -169,15 +170,16 @@ export default defineEventHandler(async (event) => {
   }
   // The athlete's calendar days, as keys
   const allDays: string[] = []
+  let dayIndex = 0
   const laterWorkoutDays = [...workoutsByDay.keys()]
   for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
     const key = formatDateUTC(day)
     allDays.push(key)
-    if (query.days !== 'all' || key !== laterWorkoutDays[0]) continue
+    if (!allTime || key !== laterWorkoutDays[dayIndex]) continue
 
     // A single import with a wrong date, such as 1970, would add many thousands of empty days
-    laterWorkoutDays.shift()
-    const next = Date.parse(laterWorkoutDays[0] ?? formatDateUTC(endDate))
+    dayIndex++
+    const next = Date.parse(laterWorkoutDays[dayIndex] ?? formatDateUTC(endDate))
     if (next - day.getTime() > MAX_EMPTY_DAYS * DAY_MS) day.setTime(next - DAY_MS)
   }
 
