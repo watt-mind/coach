@@ -444,3 +444,30 @@ describe('planned meals (CW-1391)', () => {
     expect(total.map((p) => p.time)).toEqual(['08:00'])
   })
 })
+
+describe('a fueling window that asks for fluid alone (CW-1423)', () => {
+  const window = {
+    type: 'INTRA_WORKOUT',
+    windowKey: 'INTRA_WORKOUT#1.1',
+    startTime: `${DATE}T10:00:00Z`,
+    endTime: `${DATE}T11:00:00Z`,
+    targetCarbs: 0,
+    targetFluid: 500
+  }
+  const drunk = (ml?: number) =>
+    timeline({
+      fuelingPlan: { windows: [window] },
+      ...(ml && {
+        snacks: [
+          { name: 'Water', entryType: 'HYDRATION', water_ml: ml, logged_at: `${DATE}T10:30:00Z` }
+        ]
+      })
+    }).reduce((sum, point) => sum + (point.eventFluid || 0), 0)
+
+  it('assumes only the fluid that was not logged', () => {
+    const planned = drunk()
+    expect(planned).toBeGreaterThan(50)
+    expect(drunk(50)).toBe(planned)
+    expect(drunk(500)).toBe(500)
+  })
+})

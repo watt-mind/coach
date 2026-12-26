@@ -647,6 +647,8 @@ export function simulateEnergyDay(
               hasSetTotal && item.coveredByHydrationTotal
                 ? 0
                 : getItemHydrationContributionMl(item),
+            // A day total set by hand says nothing about when it was drunk
+            drunkMl: item.setsHydrationTotal ? 0 : getItemHydrationContributionMl(item),
             profile: item.absorptionType
               ? ABSORPTION_PROFILES[item.absorptionType as AbsorptionType] ||
                 getProfileForItem(item.name || item.product_name || '')
@@ -677,6 +679,7 @@ export function simulateEnergyDay(
           // The meal before a session just after midnight starts on the day before, which knows
           // nothing of this plan
           time: new Date(Math.max(new Date(window.startTime).getTime(), dayStart.getTime())),
+          endTime: new Date(window.endTime),
           name: window.type,
           type: window.type,
           slotName: window.slotName,
@@ -804,6 +807,21 @@ export function simulateEnergyDay(
   const openSlots: any[] = []
   const passedSlots: any[] = []
 
+  // Each logged drink covers the planned fluid of one window it was drunk in
+  const drinks = actualMeals
+    .filter((meal) => meal.drunkMl > 0)
+    .map((meal) => ({ time: meal.time.getTime(), ml: meal.drunkMl as number }))
+  const fluidStillToDrink = (cand: any, plannedMl: number) => {
+    let remaining = plannedMl
+    for (const drink of drinks) {
+      if (drink.time < cand.time.getTime() || !(drink.time <= cand.endTime?.getTime())) continue
+      const used = Math.min(drink.ml, remaining)
+      drink.ml -= used
+      remaining -= used
+    }
+    return remaining
+  }
+
   /** The plan's meal for a slot with nothing logged, less what is already counted for it. */
   const addPlannedMeal = (
     cand: any,
@@ -832,7 +850,7 @@ export function simulateEnergyDay(
       name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
       totalCarbs: mealCarbs,
       totalKcal: Math.max(mealCarbs * 4, cand.targetKcal * portion - taken.kcal),
-      totalFluid: (cand.targetFluid || 0) * portion,
+      totalFluid: fluidStillToDrink(cand, (cand.targetFluid || 0) * portion),
       profile: cand.profile,
       isSynthetic: true,
       provenance
