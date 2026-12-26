@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
-import type { Integration, Prisma } from '@prisma/client'
+import type { Integration, Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { HIDDEN_RACE } from '../hidden-race'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
@@ -38,7 +38,7 @@ import { keepGoalDeadlines } from '../goal-deadlines'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
-import { normalizeTSS } from '../normalize-tss'
+import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
 import {
   calculateWorkoutStress,
   recalculateStressAfterDate,
@@ -73,7 +73,12 @@ import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { NOT_COMPLETED } from '../plan-logic'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
+import {
+  discardAdherenceIfRemeasured,
+  isMeasuredDifferently,
+  MEASURED_SELECT,
+  type MeasuredWorkout
+} from '../outdated-adherence'
 import { isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { WorkoutConverter } from '../workout-converter'
@@ -1423,9 +1428,82 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
-    const hadPower =
-      wattsData !== null &&
-      (await workoutStreamRepository.findWattsByWorkoutIds([workoutId])).has(workoutId)
+    const storedPower = wattsData
+      ? (await workoutStreamRepository.findWattsByWorkoutIds([workoutId])).get(workoutId)
+      : undefined
+    // If Intervals summary omitted power metrics (common on some running activities),
+    // backfill from the watts stream so downstream AI/context has usable values.
+    const streamPowerSummary = summarizePowerFromWatts(wattsData, timeData)
+    const storedPowerSummary = storedPower
+      ? summarizePowerFromWatts(storedPower.watts, storedPower.time)
+      : null
+    const streamElevationGain = computeElevationGainFromAltitudeStream(altitudeData)
+    await yieldTaskHeartbeat()
+
+    let measured: { before: MeasuredWorkout; after: Workout } | null = null
+    let isLoadOutdated = false
+    // Saved before the streams: storing those checks the elevation gain for a record.
+    if (streamPowerSummary || streamElevationGain !== null) {
+      const workout = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: {
+          ...MEASURED_SELECT,
+          maxWatts: true,
+          elevationGain: true,
+          manuallyEditedFields: true
+        }
+      })
+
+      if (workout) {
+        const updateData: Prisma.WorkoutUpdateInput = {}
+
+        if (streamPowerSummary) {
+          for (const field of ['averageWatts', 'maxWatts', 'normalizedPower'] as const) {
+            const stored = workout[field]
+            // A value of the replaced stream goes with it, one of the provider stays.
+            const isFromStoredStream = stored === storedPowerSummary?.[field]
+            if (
+              (!stored || stored <= 0 || isFromStoredStream) &&
+              stored !== streamPowerSummary[field]
+            )
+              updateData[field] = streamPowerSummary[field]
+          }
+        }
+
+        // Prefer stream-derived elevation when valid altitude samples exist.
+        if (
+          streamElevationGain !== null &&
+          workout.elevationGain !== streamElevationGain &&
+          !workout.manuallyEditedFields?.includes('elevationGain')
+        ) {
+          updateData.elevationGain = streamElevationGain
+        }
+
+        const isPowerReplaced =
+          storedPowerSummary !== null &&
+          updateData.normalizedPower !== undefined &&
+          updateData.normalizedPower !== storedPowerSummary.normalizedPower
+        if (isPowerReplaced) {
+          const record = await prisma.workout.findUnique({ where: { id: workoutId } })
+          isLoadOutdated = record !== null && (await isDerivedTSS(record))
+          if (isLoadOutdated) updateData.intensity = null
+        }
+
+        if (Object.keys(updateData).length > 0) {
+          measured = {
+            // A sync can empty the summary each time, so the stored stream tells what is news.
+            before: {
+              ...workout,
+              averageWatts: workout.averageWatts || (storedPowerSummary?.averageWatts ?? null),
+              normalizedPower:
+                workout.normalizedPower || (storedPowerSummary?.normalizedPower ?? null)
+            },
+            after: await prisma.workout.update({ where: { id: workoutId }, data: updateData })
+          }
+          await yieldTaskHeartbeat()
+        }
+      }
+    }
 
     // Store in database
     await workoutStreamRepository.upsert(workoutId, {
@@ -1458,63 +1536,18 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
-    // If Intervals summary omitted power metrics (common on some running activities),
-    // backfill from the stored watts stream so downstream AI/context has usable values.
-    const streamPowerSummary = summarizePowerFromWatts(wattsData, timeData)
-    const streamElevationGain = computeElevationGainFromAltitudeStream(altitudeData)
-    await yieldTaskHeartbeat()
-
-    if (streamPowerSummary || streamElevationGain !== null) {
-      const workout = await prisma.workout.findUnique({
-        where: { id: workoutId },
-        select: {
-          ...MEASURED_SELECT,
-          maxWatts: true,
-          elevationGain: true,
-          manuallyEditedFields: true
-        }
-      })
-
-      if (workout) {
-        const updateData: {
-          averageWatts?: number
-          maxWatts?: number
-          normalizedPower?: number
-          elevationGain?: number
-        } = {}
-
-        if (streamPowerSummary) {
-          if (!workout.averageWatts || workout.averageWatts <= 0) {
-            updateData.averageWatts = streamPowerSummary.averageWatts
-          }
-
-          if (!workout.maxWatts || workout.maxWatts <= 0) {
-            updateData.maxWatts = streamPowerSummary.maxWatts
-          }
-
-          if (!workout.normalizedPower || workout.normalizedPower <= 0) {
-            updateData.normalizedPower = streamPowerSummary.normalizedPower
-          }
-        }
-
-        // Prefer stream-derived elevation when valid altitude samples exist.
-        if (
-          streamElevationGain !== null &&
-          workout.elevationGain !== streamElevationGain &&
-          !workout.manuallyEditedFields?.includes('elevationGain')
-        ) {
-          updateData.elevationGain = streamElevationGain
-        }
-
-        if (Object.keys(updateData).length > 0) {
-          const updated = await prisma.workout.update({
-            where: { id: workoutId },
-            data: updateData
-          })
-          // A sync can empty the summary each time, so only power from a new stream is news.
-          if (!hadPower) await discardAdherenceIfRemeasured(workout, updated)
-          await yieldTaskHeartbeat()
-        }
+    if (measured) {
+      await discardAdherenceIfRemeasured(measured.before, measured.after)
+      if (storedPowerSummary && isMeasuredDifferently(measured.before, measured.after)) {
+        await workoutRepository.markAnalysisOutdated(workoutId)
+      }
+    }
+    if (measured && isLoadOutdated) {
+      try {
+        await recalculateDerivedTSS(workoutId, userId)
+        await recalculateStressAfterDate(userId, measured.after.date)
+      } catch (error) {
+        console.error(`[IntervalsService] Failed to update the load of workout ${workoutId}`, error)
       }
     }
 

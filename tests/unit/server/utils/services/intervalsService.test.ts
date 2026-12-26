@@ -3,7 +3,11 @@ import {
   calculateWorkoutStress,
   recalculateStressAfterDate
 } from '../../../../../server/utils/calculate-workout-stress'
-import { normalizeTSS } from '../../../../../server/utils/normalize-tss'
+import {
+  isDerivedTSS,
+  normalizeTSS,
+  recalculateDerivedTSS
+} from '../../../../../server/utils/normalize-tss'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
@@ -13,7 +17,8 @@ import {
   fetchIntervalsWorkouts,
   fetchIntervalsPlannedWorkouts,
   fetchIntervalsActivityStreams,
-  fetchIntervalsAthleteProfile
+  fetchIntervalsAthleteProfile,
+  computeElevationGainFromAltitudeStream
 } from '../../../../../server/utils/intervals'
 import { athleteMetricsService } from '../../../../../server/utils/athleteMetricsService'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -93,6 +98,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     upsert: vi.fn(),
     getByExternalId: vi.fn(),
+    markAnalysisOutdated: vi.fn(),
     update: vi.fn(async (id: string, data: object) => ({ id, ...data }))
   }
 }))
@@ -121,7 +127,9 @@ vi.mock('../../../../../server/utils/repositories/calendarNoteRepository', () =>
 }))
 
 vi.mock('../../../../../server/utils/normalize-tss', () => ({
-  normalizeTSS: vi.fn().mockResolvedValue({ tss: null })
+  normalizeTSS: vi.fn().mockResolvedValue({ tss: null }),
+  isDerivedTSS: vi.fn(async () => false),
+  recalculateDerivedTSS: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
@@ -964,6 +972,75 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
     expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
+  })
+
+  describe('when a recording replaces another one', () => {
+    const old = { averageWatts: 150, maxWatts: 150, normalizedPower: 150 }
+
+    async function replaceRecording(summary: object, watts = 250) {
+      mockStreams(Array(60).fill(130), Array(60).fill(watts))
+      vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+        type: 'Ride',
+        tss: 40,
+        elevationGain: 0,
+        ...summary
+      } as any)
+      vi.mocked(prisma.workout.update).mockImplementation((async ({ data }: any) => ({
+        id: workoutId,
+        date: new Date('2026-01-01T10:00:00Z'),
+        plannedWorkoutId: 'plan-1',
+        ...summary,
+        ...data
+      })) as any)
+      vi.mocked(workoutStreamRepository.findWattsByWorkoutIds).mockResolvedValueOnce(
+        new Map([[workoutId, { watts: Array(60).fill(150), time: null }]])
+      )
+      await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    }
+
+    it('replaces the power that came from the old one and what depends on it', async () => {
+      vi.mocked(isDerivedTSS).mockResolvedValueOnce(true)
+      await replaceRecording(old)
+
+      expect(prisma.workout.update).toHaveBeenCalledWith({
+        where: { id: workoutId },
+        data: { averageWatts: 250, maxWatts: 250, normalizedPower: 250, intensity: null }
+      })
+      expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+      expect(workoutStreamRepository.upsert).toHaveBeenCalledBefore(
+        vi.mocked(recalculateDerivedTSS)
+      )
+      expect(recalculateDerivedTSS).toHaveBeenCalledWith(workoutId, userId)
+    })
+
+    it('sees the change also when a sync emptied the summary', async () => {
+      await replaceRecording({ averageWatts: null, maxWatts: null, normalizedPower: null })
+      expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
+      expect(recalculateDerivedTSS).not.toHaveBeenCalled()
+    })
+
+    it('keeps the power of the provider, and everything when nothing changed', async () => {
+      await replaceRecording({ averageWatts: 245, maxWatts: 300, normalizedPower: 248 })
+      await replaceRecording(old, 150)
+      expect(prisma.workout.update).not.toHaveBeenCalled()
+      expect(workoutRepository.markAnalysisOutdated).not.toHaveBeenCalled()
+    })
+  })
+
+  it('stores the elevation gain before the streams are checked for records', async () => {
+    mockStoredWorkoutType('Ride')
+    mockStreams([130, 150], [100, 200])
+    vi.mocked(computeElevationGainFromAltitudeStream).mockReturnValueOnce(100)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    expect(prisma.workout.update).toHaveBeenCalledWith({
+      where: { id: workoutId },
+      data: { elevationGain: 100 }
+    })
+    expect(prisma.workout.update).toHaveBeenCalledBefore(vi.mocked(workoutStreamRepository.upsert))
   })
 
   it.each([
