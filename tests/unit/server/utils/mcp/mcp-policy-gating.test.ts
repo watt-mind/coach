@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
       findFirst: vi.fn(),
       findUnique: vi.fn()
     },
+    trainingAvailability: {
+      findFirst: vi.fn(async () => null)
+    },
     workout: {
       findFirst: vi.fn()
     },
