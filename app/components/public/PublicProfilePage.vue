@@ -525,6 +525,7 @@
       }
 
       if (viewer.value?.isOwner) {
+        if (saving.value && ownerDraftLoaded) return
         // The public copy leaves out hidden sections, so saving it would erase their content.
         if (!ownerDraftLoaded) editableProfile.value = null
         // The session cookie is not forwarded from the server render.
@@ -734,7 +735,7 @@
   }
 
   async function saveProfile() {
-    if (!editableProfile.value) return
+    if (saving.value || !editableProfile.value) return
     attemptedSave.value = true
     if (Object.keys(validationErrors.value).length) {
       toast.add({
@@ -752,6 +753,7 @@
         body: editableProfile.value
       })
       editableProfile.value = structuredClone((response as any).profile)
+      storedProfileUrls.value = collectDraftProfileUrls(response.profile)
       attemptedSave.value = false
       await refresh()
       toast.add({
