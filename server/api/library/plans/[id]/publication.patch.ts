@@ -100,7 +100,9 @@ export default defineEventHandler(async (event) => {
           whoItsFor: body.whoItsFor,
           faq: body.faq,
           extraContent: body.extraContent,
-          isFeatured: body.isFeatured,
+          ...(session.user.isAdmin && !session.user.isCoaching
+            ? { isFeatured: body.isFeatured }
+            : {}),
           teamId: body.teamId
         }
       })
