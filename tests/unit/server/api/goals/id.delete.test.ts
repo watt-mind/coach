@@ -66,7 +66,10 @@ describe('DELETE /api/goals/:id plan protection', () => {
         where: { goalId: 'goal-1' },
         data: { goalId: null }
       })
-      expect(prisma.trainingPlan.updateMany).toHaveBeenCalledBefore(prisma.goal.delete)
+      expect(prisma.goal.delete).toHaveBeenCalledExactlyOnceWith({ where: { id: 'goal-1' } })
+      const detachOrder = vi.mocked(prisma.trainingPlan.updateMany).mock.invocationCallOrder[0]!
+      const deleteOrder = vi.mocked(prisma.goal.delete).mock.invocationCallOrder[0]!
+      expect(detachOrder).toBeLessThan(deleteOrder)
       expect(prisma.trainingPlan.delete).not.toHaveBeenCalled()
       expect(prisma.trainingPlan.deleteMany).not.toHaveBeenCalled()
     }
