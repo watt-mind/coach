@@ -244,4 +244,23 @@ describe('generate-score-explanations (CW-850)', () => {
     expect(prompt).toContain('Technical: 8.0/10')
     expect(prompt).toContain('Effort: N/A')
   })
+
+  it('counts every workout and explains single scores without an overall one', async () => {
+    const day = { date: new Date('2026-12-20'), durationSec: 3600, overallScore: null }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { ...day, technicalScore: 8 },
+      day,
+      day
+    ] as any)
+
+    await run()
+
+    const prompt = vi
+      .mocked(generateStructuredAnalysis)
+      .mock.calls.map((call) => call[0])
+      .find((text) => text.includes('workout trends'))!
+    expect(prompt).toContain('Total Workouts: 3')
+    expect(prompt).toContain('Technical: 8.0/10')
+    expect(prompt).toContain('Overall Score: N/A')
+  })
 })
