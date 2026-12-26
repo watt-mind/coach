@@ -472,6 +472,19 @@ describe('wellnessRepository', () => {
       expect(row.recoveryScore).toBe(77)
     })
 
+    it('recognizes a low HRV4Training percentage matching the previous device score', async () => {
+      await save('oura', { readiness: 7 })
+      await save('intervals', { readiness: 7 }, { readinessScale: 'HRV4TRAINING' })
+      expect(formatReadiness(row.readiness, { ...row, readinessScale: 'HRV4TRAINING' })).toBe('7%')
+    })
+    it('records a change of readiness units in either direction', async () => {
+      await save('oura', { readiness: 7 })
+      await save('healthkit', { readiness: 7, steps: 512 })
+      expect(formatReadiness(row.readiness, row)).toBe('7%')
+      await save('garmin', { readiness: 7 })
+      expect(formatReadiness(row.readiness, row)).toBe('7/10')
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })

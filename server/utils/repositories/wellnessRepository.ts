@@ -1,4 +1,4 @@
-import { readinessOutOf } from '../../../shared/readiness'
+import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
 import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
@@ -43,6 +43,7 @@ function isWriteConflict(error: unknown) {
 interface WellnessUpsertOptions {
   /** Set to null when the provider's last record had a value and this one has none. */
   clearFields?: string[]
+  readinessScale?: string
   replaceRawJson?: boolean
   /** The athlete entered these values through a client that writes under another source. */
   athleteEntry?: boolean
@@ -99,12 +100,12 @@ function mergeWellness(
     finalUpdateData = {}
     const clearFields = new Set(options.clearFields || [])
     const replaceRawJson = options.replaceRawJson === true
-    // The athlete enters a percentage, so the same number as a device's score out of 10 is new.
     const isRescaled = (key: string, value: unknown) =>
-      isAthlete &&
       key === 'readiness' &&
+      typeof value === 'number' &&
       existing.readiness === value &&
-      readinessOutOf(existing.readiness!, existing) === 10
+      readinessOutOf(value, { ...existing, readinessScale: options.readinessScale }) !==
+        readinessScaleForSource(source, options.readinessScale)
     for (const [key, value] of Object.entries(sanitizedUpdateData)) {
       // A value the provider never had was entered in Coach Watts and stays.
       const shouldClearField =

@@ -490,6 +490,7 @@ async function upsertIntervalsWellnessSnapshot(
     normalizedWellness,
     'intervals',
     {
+      readinessScale: context.readinessScale,
       clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation'],
       replaceRawJson: true
     }
