@@ -77,6 +77,20 @@ describe('calculateSegmentMetricsFromStreams', () => {
     expect(Math.round(metrics.averageWatts!)).toBe(peak!.power)
   })
 
+  it('gives the same normalized power when a device records twice a second', () => {
+    const power = (t: number) => (Math.floor(t / 20) % 2 ? 300 : 100)
+    const measure = (step: number) => {
+      const time = Array.from({ length: 600 / step + 1 }, (_, i) => i * step)
+      const metrics = calculateSegmentMetricsFromStreams(
+        { time, watts: time.map(power) },
+        0,
+        time.length - 1
+      )
+      return metrics.normalizedPower!
+    }
+    expect(Math.abs(measure(0.5) - measure(1))).toBeLessThanOrEqual(2)
+  })
+
   it('weights by time and leaves out a pause', () => {
     const time = [0, 1, 2, 3, 13, 23, 623, 633]
     const metrics = calculateSegmentMetricsFromStreams(

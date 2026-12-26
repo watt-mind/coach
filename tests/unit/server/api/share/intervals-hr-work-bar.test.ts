@@ -175,6 +175,18 @@ describe('GET /api/share/workouts/[token]/intervals measurements', () => {
     expect(result.advanced.decoupling).toBeNull()
   })
 
+  it('shows the depletion without the reserve from the profile of the owner', async () => {
+    const time = Array.from({ length: 700 }, (_, i) => i)
+    const ride = {
+      type: 'Ride',
+      __streams: { time, watts: time.map((t) => (t < 60 ? 350 : 100)) }
+    }
+    const withDefault = await load(ride)
+    const result = await load({ ...ride, wPrime: 13_700 })
+    expect(result.advanced.wPrime).toEqual(withDefault.advanced.wPrime)
+    expect(result.advanced.wPrime.maxDepletion).toBeCloseTo(6000)
+  })
+
   it('shows the recorded laps, without their names', async () => {
     const lap = { type: 'WORK', average_speed: 3, label: 'Private name' }
     const result = await load({
