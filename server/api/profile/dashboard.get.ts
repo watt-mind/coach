@@ -329,7 +329,7 @@ export default defineEventHandler(async (event) => {
     while (bodyFatDay) {
       const [measured] = await applyMeasurementCorrections(user.id, [bodyFatDay])
       recentBodyFat = measured?.bodyFat ?? null
-      if (recentBodyFat !== null) break
+      if (recentBodyFat !== null || bodyFatDay.bodyFat == null) break
       bodyFatDay = await prisma.wellness.findFirst({
         where: { userId: user.id, date: { lt: bodyFatDay.date }, bodyFat: { not: null } },
         orderBy: { date: 'desc' },
