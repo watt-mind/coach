@@ -325,6 +325,7 @@
 <script setup lang="ts">
   import {
     canReuseDashboard,
+    matchesDashboard,
     dashboardDay,
     dashboardRender,
     type DashboardRender
@@ -735,8 +736,8 @@
         override || account?.id,
         override ? userStore.profile?.timezone : account?.timezone
       )
-      const stale = isFirstPage && !canReuseDashboard(render.value, current)
-      if (stale) {
+      const reuseToday = hasInitialToday.value && canReuseDashboard(render.value, current)
+      if (isFirstPage && !matchesDashboard(render.value, current)) {
         hasInitialToday.value = false
         onboardingStatus.value = null
         recommendationStore.todayWorkouts = []
@@ -745,7 +746,7 @@
       }
       useSetupProgress({ onImported: handleIngestTaskComplete })
       const skipFreshSsrRefresh =
-        isFirstPage && !stale && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
+        reuseToday && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
       if (skipFreshSsrRefresh) {
         userStore.profileHydratedFromSsr = false
       }
@@ -754,9 +755,9 @@
         // A profile cached before this visit misses what was added or deleted since,
         // but a profile just hydrated by SSR for this visit does not need a second fetch.
         userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
-        !hasInitialToday.value && refreshOnboardingStatus()
+        !reuseToday && refreshOnboardingStatus()
       ])
-      void loadDashboardWidgets(hasInitialToday.value)
+      void loadDashboardWidgets(reuseToday)
     } finally {
       isLoading.value = false
     }

@@ -26,14 +26,21 @@ export function dashboardRender(
   return day ? { renderedAt, accountId, athleteId, day } : null
 }
 
-export function canReuseDashboard(render: DashboardRender | null, current: DashboardRender | null) {
-  if (!render || !current) return false
-  const age = current.renderedAt - render.renderedAt
-  return (
-    age >= 0 &&
-    age <= 5000 &&
+export function matchesDashboard(render: DashboardRender | null, current: DashboardRender | null) {
+  return Boolean(
+    render &&
+    current &&
     render.accountId === current.accountId &&
     render.athleteId === current.athleteId &&
     render.day === current.day
   )
+}
+
+export function canReuseDashboard(render: DashboardRender | null, current: DashboardRender | null) {
+  if (!matchesDashboard(render, current)) return false
+  const navigation = performance.getEntriesByType?.('navigation')[0] as
+    PerformanceNavigationTiming | undefined
+  if (!navigation?.responseStart || navigation.type === 'back_forward') return false
+  const age = performance.now() - navigation.responseStart
+  return age >= 0 && age <= 30_000
 }
