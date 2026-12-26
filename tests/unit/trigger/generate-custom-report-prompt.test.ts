@@ -111,7 +111,7 @@ describe('custom report', () => {
 
     // The query picks them, however far back: no date floor to lose older ones.
     expect(mocks.workouts.mock.calls[0]?.[1]).toMatchObject({
-      where: { type: { in: ['Run'] } },
+      where: { type: { in: expect.arrayContaining(['Run', 'Running']) } },
       limit: 2,
       startDate: undefined
     })

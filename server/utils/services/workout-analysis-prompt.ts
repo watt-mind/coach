@@ -454,7 +454,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   if (workout.averageCadence) {
     // For running-like workout types (Run, VirtualRun, TrailRun...), convert
     // "per-foot" cadence exports (<120) into total steps per minute.
-    data.avg_cadence = normalizeCadence(workout.averageCadence)
+    data.avg_cadence = toCanonicalCadence(workout.averageCadence, isRunningWorkout, workout.source)
   }
   if (workout.maxCadence) {
     data.max_cadence = normalizeCadence(workout.maxCadence)

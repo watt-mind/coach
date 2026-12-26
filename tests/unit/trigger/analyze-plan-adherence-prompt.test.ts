@@ -154,3 +154,9 @@ describe('buildPlanAdherencePrompt strength', () => {
     expect(prompt).not.toContain('no structured steps')
   })
 })
+
+it('does not double the steps of a walk-heavy Garmin run', () => {
+  const run = { type: 'Run', durationSec: 3600, source: 'garmin', averageCadence: 110, user: {} }
+  const plan = { type: 'Run', durationSec: 3600 }
+  expect(buildPlanAdherencePrompt(run, plan)).toContain('- Avg Cadence: 110spm')
+})

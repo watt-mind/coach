@@ -197,6 +197,8 @@ export function storedActivityTypes(type: string): string[] {
     .filter((alias) => names.includes(ACTIVITY_TYPE_ALIASES[alias]!))
     // Stored with a capital first letter
     .map((alias) => alias.charAt(0).toUpperCase() + alias.slice(1))
+  // The FIT sport `e_biking` keeps its separator
+  if (names.includes('EBikeRide')) aliases.push('E_biking')
   return [...new Set([...names, ...aliases])]
 }
 

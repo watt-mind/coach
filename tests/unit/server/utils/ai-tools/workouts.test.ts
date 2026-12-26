@@ -194,6 +194,22 @@ describe('workoutTools', () => {
       })
     })
 
+    it('does not double the steps of a walk-heavy Garmin run', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        source: 'garmin',
+        averageCadence: 110
+      } as any)
+      const result = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({ averageCadence: 110 })
+    })
+
     it.each([
       ['Run', 83, { averageCadence: 166, maxCadence: 190, cadenceUnit: 'spm' }],
       ['Run', 166, { averageCadence: 166, maxCadence: 190, cadenceUnit: 'spm' }],

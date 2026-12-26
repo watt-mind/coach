@@ -48,6 +48,20 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **Average Cadence**: 88 rpm')
   })
 
+  it('does not double the steps of a walk-heavy Garmin run', () => {
+    const run = { date: new Date('2026-03-10T10:00:00Z'), durationSec: 3600, type: 'Run' }
+    const summary = buildWorkoutSummary(
+      [
+        { ...run, source: 'garmin', averageCadence: 110 },
+        { ...run, source: 'garmin', averageCadence: 85, maxCadence: 110 }
+      ],
+      'UTC'
+    )
+    expect(summary).toContain('- **Average Cadence**: 110 spm')
+    // Made from the file alone, which counts one foot
+    expect(summary).toContain('- **Average Cadence**: 170 spm\n- **Max Cadence**: 220 spm')
+  })
+
   it('leaves out what an outdated analysis says about a workout', () => {
     const workout = {
       date: new Date('2026-03-10T10:00:00Z'),

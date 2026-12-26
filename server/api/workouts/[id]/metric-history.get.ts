@@ -263,11 +263,21 @@ export default defineEventHandler(async (event) => {
         metricKey
       )
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return []
-      return { workoutId: record.id, date: record.date, title: record.title, value: Number(value) }
+      return {
+        workoutId: record.id,
+        date: record.date,
+        title: record.title,
+        source: record.source,
+        value: Number(value)
+      }
     })
 
   const points = toPoints(latestRecords).slice(0, limit)
-  const periodPoints = toPoints(periodRecords).map(({ date, value }) => ({ date, value }))
+  const periodPoints = toPoints(periodRecords).map(({ date, source, value }) => ({
+    date,
+    source,
+    value
+  }))
 
   return {
     metricKey,

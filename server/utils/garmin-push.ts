@@ -794,6 +794,8 @@ export function mapSportToGarmin(type: string): string {
   if (lower.includes('pilates')) return 'PILATES'
   if (lower.includes('strength') || lower.includes('weight')) return 'STRENGTH_TRAINING'
   if (lower.includes('run')) return 'RUNNING'
+  // `VirtualSki` is no virtual ride
+  if (lower.includes('ski')) return 'GENERIC'
   if (lower.includes('virtual') || lower.includes('ride') || lower.includes('bike')) {
     return 'CYCLING'
   }

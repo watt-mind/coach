@@ -91,7 +91,8 @@ describe('fetchReportContext ranges', () => {
     })
 
     expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
-      where: { type: { in: ['Ride'] } },
+      // A FIT file names a ride `Cycling`
+      where: { type: { in: expect.arrayContaining(['Ride', 'Cycling']) } },
       limit: 3
     })
     expect(context.dateRange).toEqual({
