@@ -8,7 +8,17 @@ import { sportSettingsRepository } from '../../../../utils/repositories/sportSet
 import { requeuePendingPublication } from '../../../../utils/planned-workout-manual-structure-edit'
 import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
+import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
+
+/** The conflict is not the one that the athlete saw when choosing. */
+function conflictChangedError() {
+  return createError({
+    statusCode: 409,
+    message: 'This workout was changed after you opened it. Reload it before you save.',
+    data: { code: 'structure_changed' }
+  })
+}
 
 type Resolution = 'keep_local' | 'accept_remote' | 'regenerate'
 
@@ -18,7 +28,11 @@ export default defineEventHandler(async (event) => {
   if (!session?.user?.id) throw createError({ statusCode: 401, message: 'Unauthorized' })
   const id = getRouterParam(event, 'id')
   if (!id) throw createError({ statusCode: 400, message: 'Workout ID is required' })
-  const body = await readBody<{ resolution?: Resolution }>(event)
+  const body = await readBody<{
+    resolution?: Resolution
+    structureRevision?: number
+    remoteStructureHash?: string | null
+  }>(event)
   const resolution = body?.resolution
   if (!['keep_local', 'accept_remote', 'regenerate'].includes(resolution || '')) {
     throw createError({ statusCode: 400, message: 'Invalid conflict resolution' })
@@ -28,6 +42,14 @@ export default defineEventHandler(async (event) => {
   if (!workout) throw createError({ statusCode: 404, message: 'Workout not found' })
   if (!workout.syncConflict && resolution !== 'regenerate') {
     throw createError({ statusCode: 409, message: 'Workout has no pending remote conflict' })
+  }
+  // Clients that do not know these values (tabs opened before a release) omit them.
+  if (
+    (body.structureRevision != null && body.structureRevision !== workout.structureRevision) ||
+    (body.remoteStructureHash !== undefined &&
+      body.remoteStructureHash !== workout.remoteStructureHash)
+  ) {
+    throw conflictChangedError()
   }
 
   if (resolution === 'regenerate') {
@@ -44,16 +66,26 @@ export default defineEventHandler(async (event) => {
   }
 
   if (resolution === 'keep_local') {
-    const updated = await prisma.plannedWorkout.update({
-      where: { id },
-      data: {
-        syncConflict: false,
-        pendingRemoteStructuredWorkout: Prisma.DbNull,
-        modifiedLocally: true,
-        syncStatus: 'PENDING',
-        structureRevision: { increment: 1 }
-      }
-    })
+    const updated = await prisma.plannedWorkout
+      .update({
+        // An import or an edit can change the conflict after it was read above.
+        where: {
+          id,
+          syncConflict: true,
+          structureRevision: workout.structureRevision,
+          remoteStructureHash: workout.remoteStructureHash
+        },
+        data: {
+          syncConflict: false,
+          pendingRemoteStructuredWorkout: Prisma.DbNull,
+          modifiedLocally: true,
+          syncStatus: 'PENDING',
+          structureRevision: { increment: 1 }
+        }
+      })
+      .catch((error: any) => {
+        throw error?.code === 'P2025' ? conflictChangedError() : error
+      })
     // The publications that waited for this decision are for an older revision.
     await requeuePendingPublication(session.user.id, id, updated)
     return { success: true, resolution, workout: updated }
@@ -80,6 +112,8 @@ export default defineEventHandler(async (event) => {
 
   const write = await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: id,
+    expectedStructureRevision: workout.structureRevision,
+    expectedRemoteStructureHash: workout.remoteStructureHash,
     source: 'INTERVALS_IMPORT',
     structure: remote,
     zoneProfileSnapshot: remote.zoneProfileSnapshot,
@@ -101,5 +135,8 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return { success: true, resolution, workout: write.workout, stale: write.stale }
+  if (write.stale) throw conflictChangedError()
+  await refreshStoredFuelingPlans(session.user.id, [workout.date], 'PlannedWorkoutConflict')
+
+  return { success: true, resolution, workout: write.workout }
 })

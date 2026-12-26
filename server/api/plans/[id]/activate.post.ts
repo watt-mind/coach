@@ -90,6 +90,13 @@ export default defineEventHandler(async (event) => {
     startDate = getUserLocalDate(timezone)
   }
 
+  // The wizard asks for them after the draft was made.
+  const instructions = z.string().max(5000).nullish().safeParse(body?.customInstructions)
+  if (!instructions.success) {
+    throw createError({ statusCode: 400, message: 'Invalid custom instructions.' })
+  }
+  const customInstructions = instructions.data ?? undefined
+
   const anchorWorkoutIds = body?.anchorWorkoutIds || []
   if (body?.anchorWorkoutIds) {
     await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
@@ -334,11 +341,11 @@ export default defineEventHandler(async (event) => {
   }
 
   // 3. Activate existing DRAFT Plan
-  const activated = await trainingPlanRepository.activateDraft(
-    planId,
-    userId,
-    body?.startDate ? { startDate } : {}
-  )
+  const activated = await trainingPlanRepository.activateDraft(planId, userId, {
+    ...(body?.startDate ? { startDate } : {}),
+    // The generation jobs read them from the plan.
+    ...(customInstructions === undefined ? {} : { customInstructions })
+  })
   if (!activated) {
     const current = await trainingPlanRepository.getById(planId, userId)
     return answerForNonDraft(current?.status)

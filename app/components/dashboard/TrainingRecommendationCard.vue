@@ -419,6 +419,7 @@
   const integrationStore = useIntegrationStore()
   const recommendationStore = useRecommendationStore()
   const userStore = useUserStore()
+  const { status: onboardingStatus } = useOnboardingStatus()
   const { handleLockedAction, useOperationLockState } = useQuotaPaywall()
   const {
     locked: isRecommendationLocked,
@@ -438,7 +439,8 @@
     if ((integrationStore.integrationStatus?.integrations?.length || 0) > 0) return true
 
     // 3. A plan made by hand needs no connection
-    if (recommendationStore.todayWorkouts.length > 0) return true
+    if (recommendationStore.todayWorkouts.length > 0 || onboardingStatus.value?.hasActivePlan)
+      return true
 
     // 4. Check if user has ANY data (Workouts, Nutrition, or Wellness)
     if (
@@ -723,7 +725,7 @@
   }
 
   function getChartSportSettings(workout: any) {
-    const allSportSettings = userStore.profile?.profile?.sportSettings || []
+    const allSportSettings = userStore.profile?.sportSettings || []
     const specific = getSportSettingsForActivity(allSportSettings, workout?.type || '')
     const fallback = getDefaultSportSettings(allSportSettings)
 

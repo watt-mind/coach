@@ -524,6 +524,9 @@
   "item_muscle_desc": "Standard recommendation for endurance athletes to support repair.",
   "item_weight": "Athlete weight",
   "item_weight_desc": "Your current weight used for scale-based calculation.",
+  "assumed_weight_note": "Your weight is not known yet, so these targets assume {weight} kg.",
+  "assumed_weight_link": "Enter your weight in your profile",
+  "item_weight_assumed_desc": "Assumed weight, until you enter your own.",
   "item_recovery_alloc": "Workout recovery allocation",
   "item_recovery_alloc_desc": "Protein specifically distributed around training windows.",
   "item_meal_alloc": "Baseline meal allocation",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "A little is enough: a small carb snack.",
   "prep_carbs": "{grams} g carbs",
   "prep_protein": "{grams} g protein",
-  "explanation_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days."
+  "explanation_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days.",
+  "rule_volume": "{hours} h of endurance training\n→ fuel state {state}",
+  "selected_rule_volume_desc": "A long day needs more carbohydrate, also when it is not intense."
 }

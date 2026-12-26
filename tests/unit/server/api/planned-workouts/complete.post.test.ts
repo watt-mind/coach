@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../server/utils/db'
 
 const { tx, publish } = vi.hoisted(() => ({
   tx: {
@@ -30,7 +31,10 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({ metabolicService: {} }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
-  plannedWorkoutRepository: { getById: vi.fn(async () => ({ id: 'new' })) }
+  plannedWorkoutRepository: {
+    getById: vi.fn(async () => ({ id: 'new', date: new Date('2026-12-10') })),
+    update: vi.fn(async () => ({ id: 'new', completed: true }))
+  }
 }))
 
 const complete = async () => {
@@ -55,6 +59,38 @@ describe('POST /api/planned-workouts/:id/complete', () => {
     tx.plannedWorkout.findFirst.mockResolvedValue({ id: 'new', date: new Date('2026-12-09') })
     tx.workout.update.mockResolvedValue({ id: 'activity' })
     tx.plannedWorkout.update.mockResolvedValue({ id: 'new' })
+  })
+
+  describe('without an activity', () => {
+    const markDone = async (now: string) => {
+      vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] })
+      try {
+        const handler = (
+          await import('../../../../../server/api/planned-workouts/[id]/complete.post')
+        ).default as any
+        return await handler({ context: { params: { id: 'new' } }, body: {} })
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+
+    it('refuses a day after today where the athlete is', async () => {
+      await expect(markDone('2026-12-10T04:00:00Z')).rejects.toMatchObject({ statusCode: 400 })
+    })
+
+    it.each([
+      ['2026-12-09T20:00:00Z', 'accepts', '09:00 on 10 December in Auckland'],
+      ['2026-12-09T09:00:00Z', 'refuses', 'still 9 December everywhere']
+    ])('without a time zone, at %s %s the day (%s)', async (now, answer) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ timezone: null } as any)
+      const result = markDone(now)
+      if (answer === 'accepts') await expect(result).resolves.toMatchObject({ success: true })
+      else await expect(result).rejects.toMatchObject({ statusCode: 400 })
+    })
+
+    it('accepts today', async () => {
+      await expect(markDone('2026-12-10T12:00:00Z')).resolves.toMatchObject({ success: true })
+    })
   })
 
   it('refuses an activity of another local day', async () => {

@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
           },
           {
             concurrencyKey: userId,
-            tags: buildUserRunTags(userId)
+            tags: buildUserRunTags(userId, [`nutrition:${nutrition.id}`])
           }
         )
         return { success: true, nutritionId: nutrition.id, jobId: handle.id }

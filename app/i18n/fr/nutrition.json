@@ -524,6 +524,9 @@
   "item_muscle_desc": "Recommandation standard pour les athlètes d'endurance afin de soutenir la réparation.",
   "item_weight": "Poids de l'athlète",
   "item_weight_desc": "Votre poids actuel utilisé pour le calcul par kilo.",
+  "assumed_weight_note": "Votre poids n’est pas encore connu : ces objectifs supposent {weight} kg.",
+  "assumed_weight_link": "Saisissez votre poids dans votre profil",
+  "item_weight_assumed_desc": "Poids supposé, jusqu’à ce que vous saisissiez le vôtre.",
   "item_recovery_alloc": "Part de récupération après séance",
   "item_recovery_alloc_desc": "Protéines réparties autour des créneaux d'entraînement.",
   "item_meal_alloc": "Part des repas de base",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "Un petit apport suffit : une petite collation glucidique.",
   "prep_carbs": "{grams} g de glucides",
   "prep_protein": "{grams} g de protéines",
-  "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours."
+  "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours.",
+  "rule_volume": "{hours} h d’entraînement d’endurance\n→ État énergétique {state}",
+  "selected_rule_volume_desc": "Une longue journée demande plus de glucides, même si elle n’est pas intense."
 }

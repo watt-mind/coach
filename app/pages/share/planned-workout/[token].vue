@@ -84,15 +84,30 @@
           </p>
         </div>
 
+        <StrengthView
+          v-if="workoutView === 'strength' && hasStructure"
+          :workout="workout"
+          read-only
+        />
         <div
-          v-if="workout.structuredWorkout"
+          v-else-if="hasStructure"
           class="rounded-xl border border-default bg-default p-4 sm:p-6"
         >
           <h2 class="text-lg font-semibold text-highlighted mb-4">
-            {{ t('planned_power_profile') }}
+            {{
+              workoutView === 'ride'
+                ? t('planned_power_profile')
+                : $t({ key: 'modal_structure', ns: 'planned-workout' })
+            }}
           </h2>
           <!-- Keep the workout context so the chart can use its persisted settings snapshot. -->
-          <WorkoutChart :workout="workout" />
+          <WorkoutRunChart
+            v-if="workoutView === 'run'"
+            :workout="workout"
+            :sport-settings="sportSettings"
+            :preference="runPreference"
+          />
+          <WorkoutChart v-else :workout="workout" />
         </div>
 
         <WorkoutMessagesTimeline
@@ -106,8 +121,16 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
+  import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
+  import { formatCompactDuration } from '~/utils/duration'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
+  import {
+    getWorkoutChartPreference,
+    resolveWorkoutChartSportSettings
+  } from '~/utils/workoutChartContext'
 
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -137,6 +160,22 @@
 
   const workout = computed(() => data.value?.data)
   const user = computed(() => data.value?.user)
+  const workoutView = computed(() =>
+    plannedWorkoutView(workout.value?.type, workout.value?.structuredWorkout)
+  )
+  const hasStructure = computed(() => {
+    const { steps, exercises, blocks } = workout.value?.structuredWorkout || {}
+    return [steps, exercises, blocks].some((part) => part?.length > 0)
+  })
+  const sportSettings = computed(() => resolveWorkoutChartSportSettings(workout.value, null))
+  const runPreference = computed(() => {
+    const steps: any[] = workout.value?.structuredWorkout?.steps || []
+    return getWorkoutChartPreference(workout.value, null, {
+      hasHr: steps.some((step) => step.heartRate),
+      hasPower: steps.some((step) => step.power),
+      hasPace: steps.some((step) => step.pace)
+    })
+  })
 
   // Meta tags for social sharing
   const pageTitle = computed(() =>
@@ -186,6 +225,7 @@
 
   function formatDuration(seconds: number) {
     if (!seconds) return '-'
+    if (seconds < 60) return formatCompactDuration(seconds)
     const hours = Math.floor(seconds / 3600)
     const mins = Math.floor((seconds % 3600) / 60)
 

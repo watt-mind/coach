@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { analyzeWorkoutTask } from '../../../trigger/analyze-workout'
 import { checkQuota } from '../../../server/utils/quotas/engine'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const { prisma, updateStatus, updateAnalysis } = vi.hoisted(() => ({
   prisma: {
     workout: { findUnique: vi.fn(), updateMany: vi.fn() },

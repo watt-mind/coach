@@ -3,6 +3,11 @@ import { analyzeWorkoutTask } from '../../../trigger/analyze-workout'
 import { runWorkoutAnalysis } from '../../../server/utils/services/workoutAnalysisService'
 import { queueWorkoutInsightEmail } from '../../../server/utils/workout-insight-email'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const FTP = 250
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),

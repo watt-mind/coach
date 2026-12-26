@@ -15,6 +15,7 @@ import {
   resolveWhoopRecoveryDay
 } from '../whoop'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
+import { deduplicateAfterSync } from '../trigger-workout-deduplication'
 import { normalizeTSS } from '../normalize-tss'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
@@ -99,6 +100,7 @@ export const WhoopService = {
     } catch (error) {
       console.error(`[WhoopService] Failed to update the load of workout ${record.id}`, error)
     }
+    await deduplicateAfterSync(userId)
   },
 
   /**

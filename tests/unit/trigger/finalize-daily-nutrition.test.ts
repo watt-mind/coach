@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   userFindMany,
+  nutritionFindFirst,
   dispatchTask,
   loggerError,
   loggerWarn,
@@ -12,6 +13,7 @@ const {
 } = vi.hoisted(() => ({
   finalizeDay: vi.fn(),
   userFindMany: vi.fn(),
+  nutritionFindFirst: vi.fn(),
   dispatchTask: vi.fn(),
   loggerError: vi.fn(),
   loggerWarn: vi.fn(),
@@ -24,7 +26,8 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: {
       findMany: userFindMany
-    }
+    },
+    nutrition: { findFirst: nutritionFindFirst }
   }
 }))
 
@@ -136,6 +139,18 @@ describe('finalizeDailyNutritionTask', () => {
     await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
 
     expect(finalizeDay).toHaveBeenCalledWith('user-1', day('2026-07-27'))
+  })
+
+  it('makes up for missed nights, oldest day first', async () => {
+    nutritionFindFirst.mockResolvedValueOnce({ date: day('2026-07-24') })
+    const { finalizeDailyNutritionTask } = await import('../../../trigger/finalize-daily-nutrition')
+    await (finalizeDailyNutritionTask as any).run({ userId: 'user-1' })
+
+    expect(finalizeDay.mock.calls.map(([, date]) => date)).toEqual([
+      day('2026-07-25'),
+      day('2026-07-26'),
+      day('2026-07-27')
+    ])
   })
 
   it('uses the timezone passed from the cron payload without querying the database', async () => {

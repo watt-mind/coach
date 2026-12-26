@@ -197,6 +197,22 @@ describe('Training Stress Utils', () => {
 
       expect(metric).toMatchObject({ tss: 100, workoutCount: 2 })
     })
+
+    it('counts a session entered with no load', async () => {
+      const at = (hour: number, tss: number) => ({
+        date: new Date(Date.UTC(2023, 0, 1, hour)),
+        tss,
+        ctl: null,
+        atl: null
+      })
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([at(8, 100), at(17, 0)] as any)
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+
+      const day = new Date('2023-01-01T00:00:00Z')
+      const [metric] = await calculatePMCForDateRange(day, day, 'user1', 0, 0)
+
+      expect(metric).toMatchObject({ tss: 100, workoutCount: 2 })
+    })
   })
 
   describe('getInitialPMCValues', () => {

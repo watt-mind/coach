@@ -20,6 +20,7 @@ import { correctWorkoutLoads } from './training-stress'
 import { formatPromptDistance } from './ai-prompt-format'
 import { withLapPaceUnits } from './pacing'
 import { getReadinessScale } from './readiness-scale'
+import { bodyMetricResolver } from './services/bodyMetricResolver'
 
 /**
  * Fetches data for a report based on the template input configuration.
@@ -51,6 +52,7 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
 
   // Calculate specific user fields
   if (context.user) {
+    context.user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
     if (context.user.ftp && context.user.weight) {
       context.user.wKg = (context.user.ftp / context.user.weight).toFixed(2)
     } else {

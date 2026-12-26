@@ -154,6 +154,8 @@
   "step_pace_unresolved": "Non è possibile calcolare il ritmo del passo {step}. Impostalo di nuovo o aggiungi il tuo ritmo soglia nelle impostazioni dello sport.",
   "step_out_of_range": "Il passo {step} ha una lunghezza o un ritmo fuori dall’intervallo possibile. Correggilo, poi salva.",
   "link_same_day": "Per collegarli, l’allenamento e quello pianificato devono essere nello stesso giorno.",
+  "planned_future_done": "Un allenamento in un giorno futuro non può essere segnato come fatto.",
+  "planned_reopen_refused": "Si può riaprire solo un allenamento segnato come fatto senza un’attività.",
   "workout_rescheduled": "Questo allenamento è stato riprogrammato nel frattempo. Controlla il nuovo orario e riprova.",
   "not_a_duplicate": "Questo allenamento non è un duplicato e non può essere promosso.",
   "segment_too_short": "Il segmento selezionato è troppo corto.",

@@ -2,10 +2,12 @@ import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { Prisma } from '@prisma/client'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { correctWorkoutLoads } from '../server/utils/training-stress'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
@@ -69,6 +71,10 @@ import {
 // while still ruling out paragraph-length output in a label field.
 
 const ATHLETE_PROFILE_AI_TIMEOUT_MS = 270_000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Fewer days with logged food say too little about how the athlete eats to give a score. */
+const MIN_LOGGED_NUTRITION_DAYS = 3
 
 /**
  * Local factory for the four `*_explanation_json` blocks under
@@ -453,6 +459,25 @@ export const athleteProfileSchema = {
   ]
 }
 
+/** The schema for an athlete without enough logged food: it asks for no nutrition assessment. */
+function withoutNutrition(schema: typeof athleteProfileSchema) {
+  const { nutrition_profile: _profile, athlete_scores: scores, ...properties } = schema.properties
+  const isNutrition = (key: string) => key.startsWith('nutrition_compliance')
+  return {
+    ...schema,
+    properties: {
+      ...properties,
+      athlete_scores: {
+        ...scores,
+        properties: Object.fromEntries(
+          Object.entries(scores.properties).filter(([key]) => !isNutrition(key))
+        ),
+        required: scores.required.filter((key) => !isNutrition(key))
+      }
+    }
+  }
+}
+
 export async function runGenerateAthleteProfile(
   payload: { userId: string; reportId: string; source?: 'AUTOMATIC' },
   context?: TaskAttemptContext
@@ -493,8 +518,12 @@ export async function runGenerateAthleteProfile(
     const timezone = await getUserTimezone(userId)
     const now = new Date() // Current system time for "now" queries if needed, but better to use range end
     const todayEnd = getEndOfDayUTC(timezone, now)
-    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
-    const sevenDaysAgo = getStartOfDaysAgoUTC(timezone, 7)
+    // Today is the last day of each period.
+    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
+    // Wellness, nutrition and recommendations are stored by calendar day.
+    const today = getUserLocalDate(timezone)
+    const firstWellnessDay = new Date(today.getTime() - 29 * DAY_MS)
+    const sevenDaysAgo = new Date(today.getTime() - 6 * DAY_MS)
 
     logger.log('Fetching comprehensive athlete data', { timezone, thirtyDaysAgo, todayEnd })
 
@@ -548,15 +577,15 @@ export async function runGenerateAthleteProfile(
         })
         .then((workouts) => attachZoneTimesToWorkouts(workouts)),
       wellnessRepository.getForUser(userId, {
-        startDate: thirtyDaysAgo,
-        endDate: todayEnd,
+        startDate: firstWellnessDay,
+        endDate: today,
         limit: 30,
         orderBy: { date: 'desc' }
       }),
       nutritionRepository.getForUser(userId, {
         startDate: sevenDaysAgo,
-        endDate: todayEnd,
-        limit: 14,
+        endDate: today,
+        limit: 7,
         orderBy: { date: 'desc' },
         select: {
           id: true,
@@ -675,11 +704,6 @@ export async function runGenerateAthleteProfile(
       .join('\n')
 
     // Build wellness summary
-    const avgRecovery =
-      recentWellness.length > 0
-        ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) /
-          recentWellness.length
-        : null
     const avgHRV =
       recentWellness.length > 0
         ? recentWellness.filter((w) => w.hrv).reduce((sum, w) => sum + (w.hrv || 0), 0) /
@@ -691,13 +715,33 @@ export async function runGenerateAthleteProfile(
           recentWellness.filter((w) => w.hrvSdnn).length
         : null
 
-    const wellnessSummary = `Average Recovery: ${avgRecovery ? avgRecovery.toFixed(0) + '%' : 'N/A'}
+    const wellnessSummary = `Average Recovery: ${formatAverageRecovery(recentWellness)}
 Average HRV (rMSSD): ${avgHRV ? avgHRV.toFixed(0) + ' ms' : 'N/A'}
 Average HRV (SDNN): ${avgHRVSdnn ? avgHRVSdnn.toFixed(0) + ' ms' : 'N/A'}
 Recent sleep: ${recentWellness
       .slice(0, 7)
       .map((w) => `${w.sleepHours?.toFixed(1) || 'N/A'}h`)
       .join(', ')}`
+
+    // Planned days have a row with goals but no intake.
+    const loggedNutrition = aiSettings.nutritionTrackingEnabled
+      ? recentNutrition.filter((day) => day.calories || day.protein || day.carbs || day.fat)
+      : []
+    const hasNutritionEvidence = loggedNutrition.length >= MIN_LOGGED_NUTRITION_DAYS
+    const formatIntake = (value: number | null, goal: number | null, unit: string) =>
+      `${value == null ? 'N/A' : Math.round(value)}${goal ? `/${Math.round(goal)}` : ''} ${unit}`
+    const nutritionSummary = hasNutritionEvidence
+      ? loggedNutrition
+          .map((day) =>
+            [
+              `${formatDateUTC(day.date)}: ${formatIntake(day.calories, day.caloriesGoal, 'kcal')}`,
+              `protein ${formatIntake(day.protein, day.proteinGoal, 'g')}`,
+              `carbs ${formatIntake(day.carbs, day.carbsGoal, 'g')}`,
+              `fat ${formatIntake(day.fat, day.fatGoal, 'g')}`
+            ].join(', ')
+          )
+          .join('\n')
+      : 'Not enough logged food. Do not assess or score nutrition.'
 
     // Build Wellness Analysis History
     const wellnessAnalyses = recentWellness
@@ -770,10 +814,9 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
     }
 
     // Build Daily Check-in Summary
-    const today = getUserLocalDate(timezone)
     const checkinHistory = await getCheckinHistoryContext(
       userId,
-      new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000),
+      new Date(today.getTime() - 30 * DAY_MS),
       today,
       timezone
     )
@@ -848,6 +891,9 @@ ${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezon
 RECOVERY METRICS:
 ${wellnessSummary}${wellnessAnalysisSummary}
 
+NUTRITION (Last 7 days, logged/goal; today may be incomplete):
+${nutritionSummary}
+
 DAILY CHECK-INS (Subjective Feedback):
 ${checkinsSummary}
 
@@ -889,8 +935,11 @@ Focus on:
 Finally, provide **Athlete Profile Scores** (1-10 scale for tracking long-term development):
 - **Current Fitness**: Overall fitness level based on recent training, FTP, and performance
 - **Recovery Capacity**: How well they recover from training stress (HRV rMSSD, sleep, subjective metrics)
-- **Nutrition Compliance**: Overall nutrition quality and adherence (if nutrition data available)
-- **Training Consistency**: Adherence to training plans and consistency over time
+${
+  hasNutritionEvidence
+    ? '- **Nutrition Compliance**: Overall nutrition quality and adherence, based on the logged days only\n'
+    : ''
+}- **Training Consistency**: Adherence to training plans and consistency over time
 - **HR/Power Alignment**: How well do power and HR zones match? (Critical for mixed-sport athletes).
   - 9-10: Perfect correlation across modalities
   - 5-6: Moderate drift but usable
@@ -909,8 +958,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Generating athlete profile with Gemini')
 
     // Generate structured profile
+    const profileSchema = hasNutritionEvidence
+      ? athleteProfileSchema
+      : withoutNutrition(athleteProfileSchema)
     const generateProfile = () =>
-      generateStructuredAnalysis<any>(prompt, athleteProfileSchema, aiSettings.aiModelPreference, {
+      generateStructuredAnalysis<any>(prompt, profileSchema, aiSettings.aiModelPreference, {
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
@@ -971,12 +1023,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         data: {
           currentFitnessScore: profileJson.athlete_scores?.current_fitness,
           recoveryCapacityScore: profileJson.athlete_scores?.recovery_capacity,
-          nutritionComplianceScore: profileJson.athlete_scores?.nutrition_compliance,
+          nutritionComplianceScore: hasNutritionEvidence
+            ? profileJson.athlete_scores?.nutrition_compliance
+            : null,
           trainingConsistencyScore: profileJson.athlete_scores?.training_consistency,
           currentFitnessExplanation: profileJson.athlete_scores?.current_fitness_explanation,
           recoveryCapacityExplanation: profileJson.athlete_scores?.recovery_capacity_explanation,
-          nutritionComplianceExplanation:
-            profileJson.athlete_scores?.nutrition_compliance_explanation,
+          nutritionComplianceExplanation: hasNutritionEvidence
+            ? profileJson.athlete_scores?.nutrition_compliance_explanation
+            : null,
           trainingConsistencyExplanation:
             profileJson.athlete_scores?.training_consistency_explanation,
           hrPowerAlignmentScore: profileJson.athlete_scores?.hr_power_alignment,
@@ -985,8 +1040,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
             ?.current_fitness_explanation_json as any,
           recoveryCapacityExplanationJson: profileJson.athlete_scores
             ?.recovery_capacity_explanation_json as any,
-          nutritionComplianceExplanationJson: profileJson.athlete_scores
-            ?.nutrition_compliance_explanation_json as any,
+          nutritionComplianceExplanationJson: hasNutritionEvidence
+            ? (profileJson.athlete_scores?.nutrition_compliance_explanation_json as any)
+            : Prisma.DbNull,
           trainingConsistencyExplanationJson: profileJson.athlete_scores
             ?.training_consistency_explanation_json as any,
           profileLastUpdated: currentReport.createdAt

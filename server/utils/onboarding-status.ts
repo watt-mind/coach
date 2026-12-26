@@ -171,7 +171,7 @@ export async function resolveOnboardingStatus(
       }
     }),
     // The window that the athlete profile describes
-    workoutRepository.count(userId, { startDate: getStartOfDaysAgoUTC(timezone, 30) }),
+    workoutRepository.count(userId, { startDate: getStartOfDaysAgoUTC(timezone, 29) }),
     prisma.report.findFirst({
       where: { userId, type: 'ATHLETE_PROFILE' },
       orderBy: { createdAt: 'desc' },
@@ -289,6 +289,17 @@ export async function resolveOnboardingStatus(
   })
   const primaryProvider = derivePrimaryProvider(signupMethod, connectedProviders)
 
+  // A weekly report alone is an insight too, and then it is the one to open.
+  let insightPath: string | null = completedProfile ? '/profile/athlete' : null
+  if (!insightPath && !completedRecommendation && reportCount > 0) {
+    const report = await prisma.report.findFirst({
+      where: { userId, status: 'COMPLETED' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true }
+    })
+    if (report) insightPath = `/report/${report.id}`
+  }
+
   let presentation = resolveOnboardingPresentation({
     activationComplete,
     hasIntegration,
@@ -298,8 +309,13 @@ export async function resolveOnboardingStatus(
   })
 
   if (restartLog && !activationComplete) {
-    const restartMode = (restartLog.metadata as { mode?: string } | null)?.mode
-    if (restartMode === 'full') {
+    const restart = restartLog.metadata as { mode?: string; providers?: string[] } | null
+    // A full restart shows the setup page until the athlete moves on from it.
+    const { providers } = restart ?? {}
+    const hasMovedOn =
+      options.connectLater ||
+      (providers && connectedProviders.some((provider) => !providers.includes(provider)))
+    if (restart?.mode === 'full' && !hasMovedOn) {
       presentation = {
         activationComplete: false,
         showFullSetupHub: true,
@@ -331,6 +347,8 @@ export async function resolveOnboardingStatus(
     hasFirstInsight,
     insightState,
     hasAthleteProfile: Boolean(completedProfile),
+    insightPath,
+    failedProviders: failedProviders.filter((provider) => DATA_PROVIDERS.has(provider)),
     isImporting,
     activationComplete: presentation.activationComplete,
     showFullSetupHub: presentation.showFullSetupHub,

@@ -78,19 +78,21 @@ export default defineEventHandler(async (event) => {
   let startDate: Date
   let days: number
 
+  const timezone = await getUserTimezone(userId)
+
   if (query.days === 'YTD') {
-    const timezone = await getUserTimezone(userId)
     startDate = getStartOfYearUTC(timezone)
     // Calculate approximate days for the period object
     const diffTime = Math.abs(now.getTime() - startDate.getTime())
     days = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
   } else {
     days = Number(query.days) || 30
-    startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), days - 1)
+    startDate = getStartOfDaysAgoUTC(timezone, days - 1)
   }
 
-  const acuteStartDate = subDays(now, 7)
-  const chronicStartDate = subDays(now, 42)
+  // Calendar days of the athlete with today as one of them: 7 against 42
+  const acuteStartDate = getStartOfDaysAgoUTC(timezone, 6)
+  const chronicStartDate = getStartOfDaysAgoUTC(timezone, 41)
   const unionStartDate = startDate < chronicStartDate ? startDate : chronicStartDate
 
   // Single lean query covering period, acute (7d), and chronic (42d) windows in parallel with
