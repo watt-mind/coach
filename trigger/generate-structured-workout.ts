@@ -1,4 +1,4 @@
-import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import { findHandSetLoad, isTemplateSessionEdited, markHandSetLoad } from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
@@ -764,6 +764,17 @@ export async function runGenerateStructuredWorkout(
   // Set while the run holds no saved result, so that a failure gives its allowance back.
   let unsavedRunOwner: string | null = null
   let countedUsageId: string | null = null
+
+  const discardResult = async (userId: string) => {
+    if (countedUsageId) {
+      await releaseRunUsage({
+        userId,
+        operation: 'generate_structured_workout',
+        usageId: countedUsageId
+      })
+    }
+    return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
+  }
 
   try {
     let workout: any = null
@@ -1710,16 +1721,7 @@ OUTPUT JSON matching the schema.`
             : {})
         }
       })
-      if (write.stale) {
-        if (countedUsageId) {
-          await releaseRunUsage({
-            userId: workout.userId,
-            operation: 'generate_structured_workout',
-            usageId: countedUsageId
-          })
-        }
-        return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
-      }
+      if (write.stale) return discardResult(workout.userId)
       unsavedRunOwner = null
       const updatedWorkout = await (prisma as any).plannedWorkout.findUnique({
         where: { id: entityId }
@@ -1949,7 +1951,10 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: entityId }
       })
-      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
+      if (!current || isTemplateSessionEdited(workout, current)) {
+        return discardResult(workout.userId)
+      }
+      const handSetLoad = await findHandSetLoad(current, [workout.userId])
 
       // WorkoutTemplate - Strictly filter fields
       const templateData = {
@@ -1962,10 +1967,13 @@ OUTPUT JSON matching the schema.`
             : null
       }
 
-      const updatedTemplate = await (prisma as any).workoutTemplate.update({
-        where: { id: entityId },
-        data: templateData
-      })
+      const updatedTemplate = await (prisma as any).workoutTemplate
+        .update({ where: { id: entityId, updatedAt: current.updatedAt }, data: templateData })
+        .catch((error: any) => {
+          if (error?.code === 'P2025') return null
+          throw error
+        })
+      if (!updatedTemplate) return discardResult(workout.userId)
       unsavedRunOwner = null
       logStage('template-updated', {
         updatedDurationSec: updatedTemplate.durationSec,

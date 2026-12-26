@@ -500,10 +500,16 @@
       : t.value('workout_generating_running')
   })
 
+  /** The template was edited while the AI worked, so its result was not saved. */
+  function showDiscardedToast() {
+    toast.add({ title: t.value('workout_toast_edits_kept'), color: 'warning' })
+  }
+
   onTaskCompleted('generate-structured-workout', async (run) => {
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       generating.value = false
+      if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_ready'),
         description: t.value('workout_toast_ready_desc'),
@@ -516,6 +522,7 @@
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       adjusting.value = false
+      if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_updated'),
         description: t.value('workout_toast_adjusted_desc'),

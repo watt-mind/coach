@@ -311,6 +311,7 @@
   "workout_title_fallback": "Edzéssablon",
   "workout_toast_generation_started": "A generálás elindult",
   "workout_toast_generation_failed": "A generálás sikertelen",
+  "workout_toast_edits_kept": "Közben szerkesztetted az edzést, ezért az AI eredményét nem használtuk fel.",
   "workout_toast_generate_failed_desc": "Nem sikerült generálni az edzésstruktúrát",
   "workout_toast_building": "Az AI készíti az edzésstruktúrát.",
   "workout_toast_trigger_failed": "Nem sikerült elindítani a generálást",
