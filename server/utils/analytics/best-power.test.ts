@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findBestWindows } from '../interval-detection'
+import { replaceImplausiblePower } from '../stream-plausibility'
 import { calculateBestPowers, regularBestPowers } from './best-power'
 
 const samples = (count: number, watts: number) => Array.from({ length: count }, () => watts)
@@ -93,10 +94,13 @@ it('only uses integer sums for regular seconds and agrees with weighted windows'
     [[1, 2], [0, -Infinity], false],
     [[5, '2'], [0, 1], false]
   ] as unknown as [number[], number[] | null, boolean][]) {
-    const expected = findBestWindows(time, watts, durations, { pauses: 'zero' }).map((w) =>
-      Math.round(w?.average ?? 0)
+    const windowsOf = (values: number[]) =>
+      findBestWindows(time, values, durations, { pauses: 'zero' }).map((w) =>
+        Math.round(w?.average ?? 0)
+      )
+    expect(regularBestPowers(watts, time, durations)).toEqual(regular ? windowsOf(watts) : null)
+    expect(calculateBestPowers(watts, time, durations)).toEqual(
+      windowsOf(replaceImplausiblePower(watts))
     )
-    expect(regularBestPowers(watts, time, durations)).toEqual(regular ? expected : null)
-    expect(calculateBestPowers(watts, time, durations)).toEqual(expected)
   }
 })
