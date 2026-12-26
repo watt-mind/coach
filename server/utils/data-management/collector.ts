@@ -142,6 +142,9 @@ export class UserUniverseCollector {
   async collectActivities() {
     return {
       workouts: this.workoutBatches(),
+      workoutTemplates: this.rows('workoutTemplate', DOCUMENT_BATCH_SIZE),
+      workoutTemplateFolders: this.rows('workoutTemplateFolder'),
+      calendarNotes: this.rows('calendarNote', DOCUMENT_BATCH_SIZE),
       fitFiles: this.rows('fitFile', FIT_FILE_BATCH_SIZE),
       plannedWorkouts: this.rows('plannedWorkout', DOCUMENT_BATCH_SIZE, { publishTargets: true }),
       metricHistory: this.rows('metricHistory'),
@@ -201,7 +204,7 @@ export class UserUniverseCollector {
       rooms: this.roomBatches(),
       recommendations: this.rows('recommendation', DOCUMENT_BATCH_SIZE),
       activityRecommendations: this.rows('activityRecommendation', DOCUMENT_BATCH_SIZE),
-      reports: this.rows('report', DOCUMENT_BATCH_SIZE),
+      reports: this.rows('report', DOCUMENT_BATCH_SIZE, { workouts: true, nutrition: true }),
       planProposals: this.rows('planProposal', DOCUMENT_BATCH_SIZE),
       scoreTrendExplanations: this.rows('scoreTrendExplanation', DOCUMENT_BATCH_SIZE),
       llmUsage: this.rows('llmUsage'),

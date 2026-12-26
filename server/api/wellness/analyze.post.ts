@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
       {
         concurrencyKey: userId,
         // No fixed job id: a finished job kept under it would swallow this request.
-        tags: [`user:${userId}`]
+        tags: [`user:${userId}`, `wellness:${wellnessId}`]
       }
     )
 

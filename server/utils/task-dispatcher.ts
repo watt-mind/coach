@@ -1,3 +1,5 @@
+import { setTimeout as wait } from 'node:timers/promises'
+import { acquireExclusiveLock } from './exclusive-lock'
 import { createHash, randomUUID } from 'node:crypto'
 import { runs, tasks } from '@trigger.dev/sdk/v3'
 import type { Job, JobsOptions } from 'bullmq'
@@ -200,6 +202,42 @@ const taskDefinitionById = new Map(
 
 function getTaskDefinition(taskIdentifier: string): TaskDefinition | undefined {
   return taskDefinitionById.get(taskIdentifier)
+}
+
+const inlineSlots = new Set<string>()
+
+// A child runs in its parent's worker slot. Only the provider permit is shared with queued jobs.
+export async function withTaskSlot<T>(
+  driver: TaskQueueDriver,
+  taskId: string,
+  work: () => Promise<T>,
+  { signal, onFull }: { signal?: AbortSignal; onFull?: () => Promise<never> } = {}
+) {
+  const queue = getTaskDefinition(taskId)?.queue
+  if (queue?.name !== 'withings-ingestion' || !queue.concurrencyLimit) return work()
+
+  for (;;) {
+    signal?.throwIfAborted()
+    for (let i = 0; i < queue.concurrencyLimit; i++) {
+      const key = queue.name + ':' + i
+      let release
+      if (driver === 'redis') {
+        release = await acquireExclusiveLock(getRedisConnection(), key)
+        if (!release) continue
+      } else {
+        if (inlineSlots.has(key)) continue
+        inlineSlots.add(key)
+        release = () => inlineSlots.delete(key)
+      }
+      try {
+        return await work()
+      } finally {
+        await release()
+      }
+    }
+    if (onFull) return onFull()
+    await wait(250, undefined, { signal })
+  }
 }
 
 /**
@@ -460,7 +498,9 @@ export async function dispatchTask(
   })
 
   try {
-    const output = await executeRegisteredTask(taskIdentifier, payload)
+    const output = await withTaskSlot(driver, taskIdentifier, () =>
+      executeRegisteredTask(taskIdentifier, payload)
+    )
     inlineRuns.set(id, {
       id,
       taskIdentifier,
@@ -525,22 +565,28 @@ export async function dispatchTaskAndWait<T = unknown>(
     for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
       let attemptSignal: AbortSignal | undefined
       try {
-        const output = await runWithDeadline(
+        const output = await withTaskSlot(
+          driver,
           taskIdentifier,
-          definition?.maxDuration ?? 0,
-          (signal) => {
-            attemptSignal = signal
-            return executeRegisteredTask(taskIdentifier, attemptPayload, {
-              updateRetryPayload: async (next) => {
-                attemptPayload = next
+          () =>
+            runWithDeadline(
+              taskIdentifier,
+              definition?.maxDuration ?? 0,
+              (signal) => {
+                attemptSignal = signal
+                return executeRegisteredTask(taskIdentifier, attemptPayload, {
+                  updateRetryPayload: async (next) => {
+                    attemptPayload = next
+                  },
+                  runId: formatTaskRunId(driver, randomUUID()),
+                  signal,
+                  attemptNumber,
+                  maxAttempts
+                })
               },
-              runId: formatTaskRunId(driver, randomUUID()),
-              signal,
-              attemptNumber,
-              maxAttempts
-            })
-          },
-          parentExecution?.signal
+              parentExecution?.signal
+            ),
+          { signal: parentExecution?.signal }
         )
         return { ok: true, output: output as T }
       } catch (error) {
@@ -548,6 +594,7 @@ export async function dispatchTaskAndWait<T = unknown>(
           attemptNumber === maxAttempts ||
           // Out of time, its own or the parent's. Most tasks save their work even then, and another
           // attempt would do all of it again while the parent keeps its slot.
+          parentExecution?.signal?.aborted ||
           attemptSignal?.aborted ||
           isAbortTaskError(error)
         ) {

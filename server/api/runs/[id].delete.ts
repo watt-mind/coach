@@ -90,6 +90,14 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    const wellnessId = taggedId(run.tags, 'wellness')
+    if (wellnessId && run.taskIdentifier === 'analyze-wellness') {
+      await prisma.wellness.updateMany({
+        where: { id: wellnessId, userId: user.id, aiAnalysisStatus: { in: UNFINISHED_ANALYSIS } },
+        data: { aiAnalysisStatus: 'FAILED' }
+      })
+    }
+
     const nutritionId = taggedId(run.tags, 'nutrition')
     if (nutritionId && run.taskIdentifier === 'analyze-nutrition') {
       await nutritionRepository.updateMany(

@@ -39,5 +39,10 @@ describe.each([
 
     expect(results).toEqual([{ status: 'PROCESSING', jobId: 'run-1' }, { status: 'PROCESSING' }])
     expect(dispatchTask).toHaveBeenCalledTimes(1)
+    expect(dispatchTask).toHaveBeenCalledWith(
+      'analyze-wellness',
+      expect.objectContaining({ wellnessId }),
+      expect.objectContaining({ tags: ['user:u1', `wellness:${wellnessId}`] })
+    )
   })
 })

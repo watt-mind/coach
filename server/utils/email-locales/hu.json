@@ -1,0 +1,104 @@
+{
+  "common": {
+    "greeting": "Szia, {name}!",
+    "hello": "Szia!",
+    "tagline": "Hozzád alkalmazkodó állóképességi edzés AI-támogatással.",
+    "registered": "Azért kaptad ezt az e-mailt, mert regisztráltál a Coach Watts oldalán.",
+    "before": "Bármikor",
+    "preferences": "módosíthatod az e-mail-beállításaidat",
+    "after": ".",
+    "stop": "Nem szeretnél több ilyen e-mailt kapni?",
+    "unsubscribe": "Leiratkozás"
+  },
+  "WorkoutAnalysisReady": {
+    "preview": "Szép munka! Elkészült az elemzésed: {title}.",
+    "heading": "Szép munka! Elkészült az edzésértékelésed.",
+    "intro": "Elemeztük ezt az edzésedet:",
+    "findings": ". Összegyűjtöttük, min érdemes változtatnod a következő edzéseken.",
+    "recent": "Legutóbbi edzés",
+    "execution": "Aktuális végrehajtási pontszám",
+    "insight": "Legfontosabb tanulság",
+    "observations": "Megfigyelések",
+    "effort": "Terhelési áttekintés",
+    "hr": "Átlagpulzus:",
+    "power": "Átlagteljesítmény:",
+    "adherence": "A terv követése",
+    "score": "Pontszám:",
+    "review": "Nézd meg az értékelésben, mire figyelj a következő edzésen a tempó, az erőkifejtés és a végrehajtás terén.",
+    "action": "Megnézem a fő szempontokat"
+  },
+  "TrialEndingSoon": {
+    "preview": "A próbaidőszak vége: {date}. Tartsd meg a Supporter csomag AI-funkcióit!",
+    "heading": "Hamarosan véget ér a próbaidőszakod",
+    "intro": "A Supporter próbaidőszakod vége:",
+    "afterTrial": ". Ha nem váltasz magasabb csomagra, ezután újra a Free csomag AI-korlátai lesznek érvényesek.",
+    "usage": "Eheti használatod",
+    "benefits": "Amit a Supporter csomaggal megtarthatsz",
+    "action": "Csomagok és árak",
+    "reason": "Azért kaptad ezt az e-mailt, mert hamarosan lejár a próbaidőszakod.",
+    "settings": "E-mail-beállítások kezelése",
+    "feature": "AI-funkció"
+  },
+  "Welcome": {
+    "preview": "Az első lépés kész. Kapcsold össze az első adatforrásodat, és csatlakozz a Coach Watts közösségéhez!",
+    "heading": "Sikerült! Készen állsz a tudatosabb edzésre?",
+    "intro": "Üdvözlünk a Coach Watts oldalán! A fiókod elkészült. Örülünk, hogy személyre szabott AI-elemzésekkel segíthetünk hatékonyabban edzeni.",
+    "next": "Következő lépés",
+    "connect": "Kapcsold össze az első edzésadatforrásodat az irányítópult aktiválásához. Ez körülbelül két perc.",
+    "why": "Miért érdemes összekapcsolni az adataidat?",
+    "tracking": "Automatikus követés:",
+    "trackingText": "Edzéseid azonnal szinkronizálódnak, kézi adatbevitel nélkül.",
+    "analysis": "Részletes AI-elemzés:",
+    "analysisText": "Minden edzésedről szakértői visszajelzést kapsz.",
+    "guidance": "Személyes útmutatás:",
+    "guidanceText": "Az ajánlások igazodnak a fáradtságodhoz és a céljaidhoz.",
+    "prediction": "Okos előrejelzések:",
+    "predictionText": "Kövesd az erőnléted alakulását.",
+    "action": "Első adatforrás összekapcsolása",
+    "paste": "Ha a gomb nem működik, másold be ezt a linket a böngésződbe:",
+    "community": "Közösség",
+    "join": "Kérdésed vagy észrevételed van? Csatlakozz a Discord-közösségünkhöz, és beszélgess más sportolókkal!",
+    "discord": "Csatlakozom a Coach Watts Discordhoz"
+  },
+  "OnboardingDripDay2": {
+    "preview": "Kapcsold össze sportalkalmazásaidat a Coach Watts személyre szabott AI-edzéstámogatásához.",
+    "heading": "Kapcsold össze az edzésplatformjaidat",
+    "intro": "Használd ki a Coach Watts lehetőségeit! Kapcsold össze kedvenc platformjaidat, például a Strava, Garmin, Oura vagy Intervals.icu szolgáltatást. Edzéseid és regenerációs adataid automatikusan szinkronizálódnak a napi AI-ajánlásokhoz.",
+    "action": "Alkalmazások összekapcsolása"
+  },
+  "OnboardingDripDay7": {
+    "preview": "Hogy telt az első heted a Coach Watts-szal?",
+    "heading": "Az első heted áttekintése",
+    "intro": "Már egy hete használod a Coach Wattsot! Nézd meg frissített sportolói profilodat, erőnléted alakulását és személyre szabott ajánlásaidat az irányítópulton.",
+    "action": "Irányítópult és trendek"
+  },
+  "PaymentFailed": {
+    "preview": "A Coach Watts előfizetésed kifizetése sikertelen volt. Frissítsd a fizetési módodat.",
+    "heading": "Teendő: sikertelen fizetés",
+    "intro": "Nem sikerült feldolgozni a(z) {tier} előfizetésed díját{amount}. A folyamatos hozzáféréshez frissítsd a fizetési módodat.",
+    "action": "Fizetési mód frissítése"
+  },
+  "PaymentSucceeded": {
+    "preview": "Sikeresen kifizetted a Coach Watts előfizetésed díját.",
+    "heading": "A befizetés megérkezett",
+    "intro": "Köszönjük, hogy befizetted a(z) {tier} előfizetésed díját{amount}. A csomagod aktív marad.",
+    "action": "Számlázási beállítások"
+  },
+  "SubscriptionStarted": {
+    "preview": "A(z) {tier} csomagod aktív. Elérhetők a fejlett edzői funkciók.",
+    "heading": "A(z) {tier} aktív",
+    "intro": "Az új csomagod már él.",
+    "changes": "Ami most változik",
+    "sync": "Automatikus szinkronizálás a kapcsolt alkalmazásokkal",
+    "automatic": "Automatikus elemzés az AI-beállításokban megadottak szerint",
+    "model": "A legfejlettebb AI-modellünk is választható az AI-beállításokban",
+    "limits": "Magasabb keretek a csevegéshez, az edzéselemzésekhez és a tervekhez",
+    "action": "Coach Watts megnyitása"
+  },
+  "SubscriptionCanceled": {
+    "preview": "Véget ért a Coach Watts-előfizetésed.",
+    "heading": "Előfizetés lemondva",
+    "intro": "A(z) {tier} előfizetésed véget ért. A fiókod most a Free csomaghoz tartozik. Az edzésadataid megmaradnak.",
+    "action": "Előfizetés újraaktiválása"
+  }
+}
