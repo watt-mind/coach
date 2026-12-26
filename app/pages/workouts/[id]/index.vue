@@ -357,6 +357,7 @@
             class="scroll-mt-20"
             :workout-id="workout.id"
             :activity-type="workout.type"
+            :recording="workout.streams"
             :metric="executionMetric"
             :planned-blocks="plannedBlocks"
             :intervals="intervalAnalysis?.intervals ?? []"
@@ -1846,7 +1847,9 @@
     intervalAnalysis.value = null
     if (!id || !shouldShowDetailedPacing(workout.value)) return
     try {
-      const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`)
+      const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`, {
+        query: { includeSeries: false }
+      })
       if (isPageActive.value && workout.value?.id === id) intervalAnalysis.value = result
     } catch (e) {
       console.error('Error fetching interval analysis:', e)

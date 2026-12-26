@@ -53,7 +53,8 @@ async function readBestPowers(userId: string, workoutIds: string[]) {
 
   for (let start = 0; start < missing.length; start += STREAM_BATCH_SIZE) {
     const streams = await workoutStreamRepository.findWattsByWorkoutIds(
-      missing.slice(start, start + STREAM_BATCH_SIZE)
+      missing.slice(start, start + STREAM_BATCH_SIZE),
+      { numericJson: true }
     )
     const entries: Record<string, string> = {}
     for (const [workoutId, { watts, time, version }] of streams) {

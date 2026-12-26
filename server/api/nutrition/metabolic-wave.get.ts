@@ -79,6 +79,12 @@ defineRouteMeta({
     description: 'Returns continuous metabolic points for a specific date range.',
     inputSchema: [
       {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Return the reduced fields used by the web view.'
+      },
+      {
         name: 'startDate',
         in: 'query',
         required: true,
@@ -143,6 +149,18 @@ export default defineEventHandler(async (event) => {
 
   const { points, journeyEvents } = await metabolicService.getWaveRange(userId, startDate, endDate)
 
+  if (query.compact === 'true')
+    return {
+      success: true,
+      points: points.map(({ time, timestamp, dateKey, level, isFuture, dataType }) => ({
+        time,
+        timestamp,
+        dateKey,
+        level,
+        isFuture,
+        dataType
+      }))
+    }
   return {
     success: true,
     points,

@@ -137,6 +137,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
         })) || integration
 
       await ingestStravaStreamsForWorkout({
+        workoutType: upsertedWorkout.type,
         userId,
         workoutId: upsertedWorkout.id,
         activityId,

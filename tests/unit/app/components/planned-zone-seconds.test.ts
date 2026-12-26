@@ -1,0 +1,68 @@
+import { expect, it } from 'vitest'
+import {
+  plannedPowerZone,
+  plannedZoneSeconds
+} from '../../../../app/components/activities/plannedZoneSeconds'
+it('counts repeated blocks and repeated steps, excluding skipped plans', () => {
+  const structuredWorkout = {
+    steps: [
+      {
+        reps: 3,
+        steps: [
+          { repeat: 2, durationSeconds: 30, power: { value: 1 } },
+          { duration: 60, power: { range: { start: 0.4, end: 0.6 } } }
+        ]
+      }
+    ]
+  }
+  expect(
+    plannedZoneSeconds(
+      [{ structuredWorkout }, { status: 'skipped', structuredWorkout }],
+      200,
+      (w) => (w >= 180 ? 1 : 0)
+    )
+  ).toEqual([180, 180, 0, 0, 0, 0, 0, 0])
+})
+
+it('counts fractional FTP targets and clamps planned power at both limits', () => {
+  const zones = [
+    { min: 138, max: 187 },
+    { min: 188, max: 225 }
+  ]
+  const steps = [0.4, 0.749, 0.75, 1.1].map((value, index) => ({
+    durationSeconds: 10 * (index + 1),
+    power: { value }
+  }))
+  const totals = plannedZoneSeconds([{ structuredWorkout: { steps } }], 250, (watts) =>
+    plannedPowerZone(watts, zones)
+  )
+  expect(totals).toEqual([30, 70, 0, 0, 0, 0, 0, 0])
+  expect(plannedPowerZone(187.5, [])).toBe(-1)
+})
+
+it('resolves watts, zone numbers and FTP fractions in the units of each step', () => {
+  const zones = [
+    { min: 0, max: 187 },
+    { min: 188, max: 225 },
+    { min: 226, max: 2000 }
+  ]
+  const steps = [
+    { duration: 60, power: { value: 180, units: 'W' } },
+    { duration: 30, power: { range: { start: 190, end: 210 }, units: 'watts' } },
+    { duration: 10, power: { value: 1, units: 'power_zone' } },
+    { duration: 15, power: { value: 80, units: '%ftp' } },
+    { duration: 20, power: { value: 0.72, units: '%' } },
+    { duration: 25, power: { value: 1 } },
+    { duration: 30, power: { value: 210, units: 'w', unresolved: true } },
+    { duration: 90, heartRate: { value: 145, units: 'bpm' }, pace: { value: 4, units: 'm/s' } }
+  ]
+  const totals = (ftp?: number) =>
+    plannedZoneSeconds(
+      [{ structuredWorkout: { steps } }],
+      ftp,
+      (w) => plannedPowerZone(w, zones),
+      zones
+    )
+  expect(totals(250)).toEqual([90, 45, 25, 0, 0, 0, 0, 0])
+  expect(totals()).toEqual([70, 30, 0, 0, 0, 0, 0, 0])
+})

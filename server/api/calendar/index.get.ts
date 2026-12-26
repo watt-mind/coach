@@ -9,6 +9,12 @@ defineRouteMeta({
       'Returns a combined list of completed and planned workouts, along with nutrition and wellness data.',
     inputSchema: [
       {
+        name: 'includeNutrition',
+        in: 'query',
+        schema: { type: 'boolean', default: true },
+        description: 'Include nutrition and estimated fueling plans.'
+      },
+      {
         name: 'startDate',
         in: 'query',
         required: true,
@@ -62,7 +68,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = (session.user as any).id
   return await getCalendarDataForUser(userId, startDate, endDate, {
-    includeNutrition: true,
+    includeNutrition: query.includeNutrition !== 'false',
     includeGoals: true,
     includeThresholds: true,
     includePersonalBests: true

@@ -12,6 +12,20 @@ const { upsert, fetchStreams, sendToUser, subscribers } = vi.hoisted(() => ({
 vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { getById: vi.fn(async () => ({ type: 'Ride' })) }
+}))
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => ({
+      hrZones: [{ min: 0, max: 180 }],
+      powerZones: [
+        { min: 0, max: 160 },
+        { min: 161, max: 300 }
+      ]
+    }))
+  }
+}))
 vi.mock('../../../server/utils/db', () => ({ prisma: {} }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: { upsert }
@@ -47,6 +61,18 @@ describe('Strava stream ingestion refresh events', () => {
     )
   })
 
+  it('stores sport-specific totals with the Strava recording', async () => {
+    fetchStreams.mockResolvedValueOnce({
+      time: { data: [0, 2, 4] },
+      heartrate: { data: [0, 125, 155] },
+      watts: { data: [100, 210, 220] }
+    })
+    await ingestStravaStreamsForWorkout(payload)
+    expect(upsert).toHaveBeenCalledWith(
+      payload.workoutId,
+      expect.objectContaining({ hrZoneTimes: [4], powerZoneTimes: [2, 4] })
+    )
+  })
   it('refreshes a subscribed page after the streams are stored', async () => {
     vi.useFakeTimers()
     const refresh = vi.fn()

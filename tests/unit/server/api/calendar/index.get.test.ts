@@ -40,6 +40,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     plannedWorkout: {
       findMany: vi.fn()
     },
+    event: { findMany: vi.fn(async () => []) },
     goal: {
       findMany: vi.fn()
     },
@@ -94,7 +95,7 @@ vi.mock('../../../../../server/utils/nutrition/settings', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    getMetabolicStatesForRange: vi.fn()
+    getMetabolicStatesForRange: vi.fn(async () => new Map())
   }
 }))
 
@@ -102,10 +103,6 @@ vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: {
     resolveEffectiveWeight: vi.fn()
   }
-}))
-
-vi.mock('../../../../../server/utils/calendar-notes', () => ({
-  getCalendarNoteDisplayEndDate: vi.fn()
 }))
 
 const getHandler = async () => {
@@ -146,6 +143,102 @@ describe('GET /api/calendar threshold milestones', () => {
     vi.mocked(prisma.personalBest.findMany).mockResolvedValue([] as any)
   })
 
+  it.each([{}, { includeNutrition: 'true' }])(
+    'returns nutrition for the default and enabled query %j',
+    async (query) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        timezone: 'UTC',
+        nutritionTrackingEnabled: true
+      } as any)
+      vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+        { date: new Date('2026-03-12'), calories: 2000 }
+      ] as any)
+      const result = await (
+        await getHandler()
+      )({ query: { ...query, startDate: '2026-03-12', endDate: '2026-03-12' } } as any)
+      expect(result.nutritionByDate['2026-03-12'].calories).toBe(2000)
+    }
+  )
+  it('can omit nutrition for a tracking athlete', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      timezone: 'UTC',
+      nutritionTrackingEnabled: true
+    } as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    const result = await (await getHandler())({ query: { includeNutrition: 'false' } } as any)
+    expect(nutritionRepository.getForUser).not.toHaveBeenCalled()
+    expect(result.nutritionByDate).toEqual({})
+  })
+  it('selects imported all-day metadata without exposing it', async () => {
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(calendarNoteRepository.getForUser).mockResolvedValueOnce([
+      {
+        id: 'sick',
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2026-01-03'),
+        source: 'intervals',
+        rawJson: { end_date_local: '2026-01-03T00:00:00' }
+      }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-03' } } as any)
+    expect(calendarNoteRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ select: expect.objectContaining({ rawJson: true }) })
+    )
+    expect(result.activities[0].displayEndDate).toBe('2026-01-02T00:00:00.000Z')
+    expect(result.activities[0]).not.toHaveProperty('rawJson')
+  })
+  it('keeps the plan and omits only the matching day of an imported race', async () => {
+    const date = new Date('2026-01-01')
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+      { id: 'plan', externalId: '42', date, title: 'Tour' }
+    ] as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
+      { id: 'race', externalId: '42', date, endDate: new Date('2026-01-02'), title: 'Tour' },
+      { id: 'other', externalId: '43', date, title: 'Tour' },
+      { id: 'local', externalId: null, date, title: 'Tour' }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-02' } } as any)
+    const selection = expect.objectContaining({
+      select: expect.objectContaining({ externalId: true })
+    })
+    expect(prisma.event.findMany).toHaveBeenCalledWith(selection)
+    expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(selection)
+    expect(result.activities.map((a: any) => a.id).sort()).toEqual([
+      'local',
+      'other',
+      'plan',
+      'race'
+    ])
+    expect(result.activities.find((a: any) => a.id === 'race').date).toBe(
+      '2026-01-02T00:00:00.000Z'
+    )
+  })
+  it('includes overlapping standalone events on each visible date without duplicating goals', async () => {
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
+      { id: 'race', title: 'Tour', date: new Date('2025-12-31'), endDate: new Date('2026-01-02') }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-03' } } as any)
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'user-1', goals: { none: {} } })
+      })
+    )
+    expect(result.activities[0]).toMatchObject({ source: 'event', id: 'race' })
+    expect(result.activities.map((a: any) => [a.type, a.date])).toEqual([
+      ['Event', '2026-01-01T00:00:00.000Z'],
+      ['Event', '2026-01-02T00:00:00.000Z']
+    ])
+  })
   it.each([
     ['POWER_20M', 'CYCLE', 'POWER_20M', '20M Power (250W)'],
     ['POWER_20M', 'RUN', 'RUN_POWER_20M', 'Running 20M Power (250W)'],

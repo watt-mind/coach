@@ -179,3 +179,47 @@ describe('a week in the calendar', () => {
     expect(text).not.toContain('status_planned 0')
   })
 })
+
+it('shows a standalone event as a race on both the day and its panel', async () => {
+  const event = workout('race', {
+    source: 'event',
+    type: 'Event',
+    title: 'Spring Tour',
+    status: 'active'
+  })
+  for (const view of [await mountCell([event]), await mountPanel([event])]) {
+    expect(view.text()).toContain('Spring Tour')
+    expect(view.text()).not.toContain('1h')
+  }
+})
+
+it('retains the day workouts and lets the athlete retry unavailable recordings', async () => {
+  const panel = await mountPanel([workout('a', { hasStreams: true })])
+  await panel.setProps({ streamsError: true })
+  expect(panel.text()).toContain('Ride a')
+  expect(panel.get('[role="alert"]').text()).toContain('errors_recordings_failed')
+  await panel.get('[role="alert"] button').trigger('click')
+  expect(panel.emitted('retry-streams')).toHaveLength(1)
+})
+
+it('sorts A races with high priority goals and gives both a star', async () => {
+  const cell = await mountSuspended(CalendarDayCell, {
+    props: {
+      date,
+      isOtherMonth: false,
+      activities: ['B', 'HIGH', 'C', 'A'].map((priority) =>
+        workout(priority, { priority, source: priority === 'HIGH' ? 'goal' : 'event' })
+      )
+    },
+    global: { stubs: { UIcon: { props: ['name'], template: '<span :data-icon="name" />' } } }
+  })
+  const entries = cell.findAll('button').filter((button) => button.text().includes('Ride'))
+  expect(
+    entries.map((button) => [button.text(), button.get('[data-icon]').attributes('data-icon')])
+  ).toEqual([
+    ['Ride HIGH', 'i-ph-star-bold'],
+    ['Ride A', 'i-ph-star-bold'],
+    ['Ride B', 'i-ph-flag-bold'],
+    ['Ride C', 'i-ph-flag-bold']
+  ])
+})

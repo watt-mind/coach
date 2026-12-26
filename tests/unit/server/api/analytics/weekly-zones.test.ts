@@ -113,7 +113,8 @@ describe('weekly zones local-day upper bound', () => {
         )
         expect(mocks.findSeries).toHaveBeenCalledWith(
           records.slice(0, 2).map((r) => r.id),
-          ['time', 'watts', 'heartrate']
+          ['time', 'watts', 'heartrate'],
+          { numericJson: true }
         )
         expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
         expect(response.weeks.reduce((sum, w) => sum + w.totalDuration, 0)).toBe(0.2)
@@ -322,4 +323,18 @@ describe('weekly zones without every threshold', () => {
 
     expect(response.weeks.at(-1)!.powerZones).toEqual([1])
   })
+})
+
+it('begins All Time at the first matching local week, retaining gaps', async () => {
+  mocks.query = { weeks: '3650' }
+  mocks.timezone.mockResolvedValue({ timezone: 'Asia/Tokyo' })
+  mocks.workouts.mockResolvedValue([
+    { id: 'b', date: new Date('2026-11-11') },
+    { id: 'a', date: new Date('2026-10-25T18:00Z') }
+  ])
+  const result = await handler(event)
+  expect(mocks.workouts.mock.calls[0]![1].startDate).toBeUndefined()
+  expect(result.weeks.map((w) => w.weekStart)).toEqual(['2026-10-26', '2026-11-02', '2026-11-09'])
+  mocks.workouts.mockResolvedValue([])
+  expect((await handler(event)).weeks).toEqual([])
 })

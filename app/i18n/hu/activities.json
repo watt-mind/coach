@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Táplálkozási összefoglaló",
   "calendar_settings_reset": "Alaphelyzet",
   "calendar_settings_wellness": "Közérzeti mutatók",
+  "errors_recordings_failed": "Nem sikerült betölteni az edzésfelvételeket.",
   "errors_load_failed": "Nem sikerült betölteni a tevékenységeket. Próbáld újra.",
   "header_chat": "Csevegés",
   "header_menu_deduplicate": "Duplikátumok eltávolítása",

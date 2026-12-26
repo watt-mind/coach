@@ -24,6 +24,7 @@
       <div v-if="day" class="space-y-6" data-testid="calendar-day-panel">
         <section v-if="workouts.length" class="space-y-3">
           <h3 class="text-sm font-semibold text-highlighted">{{ t('day_workouts') }}</h3>
+          <CalendarRecordingError v-if="streamsError" @retry="$emit('retry-streams')" />
           <div
             v-for="activity in workouts"
             :key="activity.id"
@@ -198,6 +199,7 @@
 </template>
 
 <script setup lang="ts">
+  import CalendarRecordingError from './CalendarRecordingError.vue'
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -218,6 +220,7 @@
     hasPrevious: boolean
     hasNext: boolean
     nutritionEnabled: boolean
+    streamsError?: boolean
     streams: Record<string, any>
     zonesFor: (activity: CalendarActivity) => any
     chartPreferenceFor: (activity: CalendarActivity) => 'hr' | 'power' | 'pace'
@@ -225,6 +228,7 @@
   }>()
 
   const emit = defineEmits<{
+    'retry-streams': []
     step: [direction: 1 | -1]
     'activity-click': [activity: CalendarActivity]
     'wellness-click': [date: Date]
@@ -238,6 +242,7 @@
 
   const REMARK_ICONS: Record<string, string> = {
     goal: 'i-ph-flag-bold',
+    event: 'i-ph-flag-bold',
     note: 'i-ph-file-text-bold',
     threshold: 'i-ph-trend-up-bold',
     pb: 'i-ph-trophy-bold'

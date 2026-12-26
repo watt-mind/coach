@@ -56,9 +56,11 @@ export default defineEventHandler(async (event) => {
   const tags = parseTagQueryParam(query.tags)
   const today = getUserLocalDate(timezone)
   const endDate = getEndOfDayUTC(timezone)
+  const allTime = query.weeks === '3650'
   let startDate: Date
 
-  if (query.weeks === 'YTD') {
+  if (allTime) startDate = endDate
+  else if (query.weeks === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
   } else {
     const numWeeks = parseInt(query.weeks as string) || 12
@@ -72,7 +74,7 @@ export default defineEventHandler(async (event) => {
     userRepository.getById(userId),
     sportSettingsRepository.getByUserId(userId),
     workoutRepository.getForUser(userId, {
-      startDate,
+      startDate: allTime ? undefined : startDate,
       endDate,
       tags,
       where: sport ? { type: sport } : undefined,
@@ -120,7 +122,8 @@ export default defineEventHandler(async (event) => {
   // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
   const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
     workoutRecords.map((workout: any) => workout.id),
-    ['time', 'watts', 'heartrate']
+    ['time', 'watts', 'heartrate'],
+    { numericJson: true }
   )
   const workouts = workoutRecords.map((workout: any) => ({
     ...workout,
@@ -139,6 +142,14 @@ export default defineEventHandler(async (event) => {
   >()
 
   // Pre-fill weeks to ensure gaps are shown. Buckets are athlete-local weeks.
+  if (allTime) {
+    if (!workoutRecords.length)
+      return {
+        weeks: [],
+        zoneLabels: { power: powerZones.map((z) => z.name), hr: hrZones.map((z) => z.name) }
+      }
+    startDate = workoutRecords.reduce((first, w) => (w.date < first ? w.date : first), endDate)
+  }
   const firstWeek = getWeekStart(getUserLocalDate(timezone, startDate))
   for (const d = firstWeek; d <= today; d.setUTCDate(d.getUTCDate() + 7)) {
     const key = d.toISOString().split('T')[0]

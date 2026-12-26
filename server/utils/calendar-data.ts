@@ -81,6 +81,7 @@ export async function getCalendarDataForUser(
     plannedWorkouts,
     calendarNotes,
     goals,
+    standaloneEvents,
     metricHistory,
     personalBests,
     nutritionSettings,
@@ -211,6 +212,7 @@ export async function getCalendarDataForUser(
       orderBy: { date: 'asc' },
       select: {
         id: true,
+        externalId: true,
         title: true,
         date: true,
         startTime: true,
@@ -237,6 +239,7 @@ export async function getCalendarDataForUser(
         source: true,
         startDate: true,
         endDate: true,
+        rawJson: true,
         isWeeklyNote: true,
         title: true,
         description: true,
@@ -262,6 +265,25 @@ export async function getCalendarDataForUser(
           },
           include: { events: multiDayGoalEvents(userId) },
           orderBy: { targetDate: 'asc' }
+        })
+      : Promise.resolve([]),
+    includeGoals
+      ? prisma.event.findMany({
+          where: {
+            userId,
+            goals: { none: {} },
+            date: { lte: goalWindow.lte },
+            OR: [{ date: { gte: calendarStart } }, { endDate: { gte: calendarStart } }]
+          },
+          select: {
+            id: true,
+            externalId: true,
+            title: true,
+            date: true,
+            endDate: true,
+            description: true,
+            priority: true
+          }
         })
       : Promise.resolve([]),
     includeThresholds
@@ -431,6 +453,29 @@ export async function getCalendarDataForUser(
   const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
   const activitiesByDate = new Map<string, any[]>()
 
+  // Intervals.icu imports a race as both a plan and an event.
+  const plannedEntries = new Set(
+    plannedWorkouts
+      .filter((p) => p.externalId)
+      .map((p) => p.date.toISOString().slice(0, 10) + '/' + p.externalId)
+  )
+  for (const event of standaloneEvents) {
+    for (const dateKey of eventDays(event)) {
+      if (dateKey < firstDay || dateKey > lastDay) continue
+      if (event.externalId && plannedEntries.has(dateKey + '/' + event.externalId)) continue
+      if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
+      activitiesByDate.get(dateKey)!.push({
+        id: event.id,
+        type: 'Event',
+        source: 'event',
+        title: event.title,
+        description: event.description,
+        priority: event.priority,
+        date: `${dateKey}T00:00:00.000Z`,
+        status: 'active'
+      })
+    }
+  }
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
     if (!goalDate) continue
