@@ -128,12 +128,17 @@ export const generateWeeklyReportTask = task({
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
-      // Today and the six days before it, in the athlete's timezone
-      const timezone = await getUserTimezone(userId)
-      const startDate = getStartOfDaysAgoUTC(timezone, 6)
-      const endDate = getEndOfDayUTC(timezone, new Date()) // End of "today" in local time
+      // The day the report was requested on and the six days before it, in the athlete's timezone.
+      // The run may start after midnight, when "today" is another day.
+      const [timezone, report] = await Promise.all([
+        getUserTimezone(userId),
+        prisma.report.findUnique({ where: { id: reportId }, select: { dateRangeEnd: true } })
+      ])
+      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const startDate = getStartOfDaysAgoUTC(timezone, 6, requestedAt)
+      const endDate = getEndOfDayUTC(timezone, requestedAt)
       // Wellness is stored per day, at UTC midnight
-      const today = getUserLocalDate(timezone)
+      const today = getUserLocalDate(timezone, requestedAt)
       const firstDay = new Date(today)
       firstDay.setUTCDate(firstDay.getUTCDate() - 6)
 

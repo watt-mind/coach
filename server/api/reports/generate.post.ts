@@ -208,7 +208,7 @@ export default defineEventHandler(async (event) => {
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`, `template:${resolvedTemplateId}`]
+          tags: [`user:${userId}`, `report:${report.id}`, `template:${resolvedTemplateId}`]
         }
       )
     } else if (isCustomReport) {
@@ -222,7 +222,7 @@ export default defineEventHandler(async (event) => {
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     } else if (reportType === 'LAST_3_NUTRITION') {
@@ -234,7 +234,7 @@ export default defineEventHandler(async (event) => {
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     } else if (reportType === 'LAST_7_NUTRITION') {
@@ -246,7 +246,7 @@ export default defineEventHandler(async (event) => {
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     } else {
@@ -259,7 +259,7 @@ export default defineEventHandler(async (event) => {
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     }
