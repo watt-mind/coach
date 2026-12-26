@@ -36,7 +36,7 @@ export async function findImpossibleLoads(
               { trainingLoad: load }
             ])
           }
-        : { tss: { gte: minLoad } })
+        : { OR: [{ tss: { gte: minLoad } }, { tss: { lt: 0 } }] })
     },
     select: { id: true, type: true, durationSec: true, elapsedTimeSec: true, ...EDIT_SELECT },
     orderBy: { date: 'asc' }
@@ -72,8 +72,9 @@ Such loads come from a threshold power that is far too low. The new load uses th
 of the workout's day, and heart rate where power still gives an impossible one. Use the code of the
 running release, or a sync can calculate the old values again.
 
-With --intervals it covers the loads that Intervals.icu sent, also negative ones. They are removed
-and calculated from the recording. Run this only with a release that contains CW-1366, or the next
+Negative loads are recalculated as well.
+
+With --intervals it covers the loads that Intervals.icu sent. They are removed and calculated from the recording. Run this only with a release that contains CW-1366, or the next
 sync brings them back.
 
 Loads entered by the athlete never change. Fitness and fatigue of each changed account are
