@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getServerSession } from '../../../../../../server/utils/session'
 import { buildTemplateStructureWriteData } from '../../../../../../server/utils/canonical-planned-workout-write'
 import { prisma } from '../../../../../../server/utils/db'
+import { planRevision } from '../../../../../../server/utils/plans/plan-revision'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params?.[name])
@@ -24,6 +25,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     trainingPlan: {
       findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(async (): Promise<any> => ({ blocks: [] })),
       update: vi.fn()
     },
     trainingBlock: {
@@ -54,6 +56,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
     event: { findMany: vi.fn(async (): Promise<any> => []) },
     syncQueue: { createMany: vi.fn() },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -385,7 +388,7 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
       }
     } as any)
 
-    expect(result).toEqual({ success: true, idMap: {} })
+    expect(result).toEqual({ success: true, idMap: {}, revision: expect.any(String) })
     expect(prisma.$transaction).toHaveBeenCalled()
     expect(prisma.trainingBlock.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'block-attacker' } })
@@ -425,6 +428,7 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
 
     expect(result).toEqual({
       success: true,
+      revision: expect.any(String),
       idMap: {
         'temp-block-1': 'block-new',
         'temp-week-1': 'week-new',
@@ -1055,6 +1059,86 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     expect(vi.mocked(prisma.$executeRaw).mock.calls[0]).toContainEqual(['w3', 'listed', 'done'])
     expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
     expect(result).toMatchObject({ raceBeforeLastWeek: '2027-01-23' })
+  })
+
+  describe('from an editor that may be older than the plan (CW-1441)', () => {
+    const saveSeen = async (revision?: string) =>
+      (await getHandler())({
+        params: { id: 'plan-1' },
+        body: { revision, blocks: unchanged() }
+      } as any)
+    const unchanged = () => {
+      const blocks = withCopyAt(2)
+      blocks[0]!.weeks.splice(1, 1)
+      return blocks
+    }
+    const nothingWritten = () => {
+      expect(prisma.trainingPlan.update).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+    }
+
+    beforeEach(() => {
+      vi.mocked(prisma.trainingPlan.findUniqueOrThrow).mockImplementation((async () => plan) as any)
+    })
+
+    it('refuses to delete a workout added since, and saves the current plan', async () => {
+      const seen = planRevision(plan)
+      plan.blocks[0].weeks[0].workouts.push(workout('added', '2027-01-06', { dayIndex: 2 }))
+
+      await expect(saveSeen(seen)).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('This plan was changed in the meantime.')
+      })
+      nothingWritten()
+
+      plan.blocks[0].weeks[0].workouts.pop()
+      expect(await saveSeen(seen)).toMatchObject({ success: true, revision: seen })
+    })
+
+    it('says so too when a workout of the editor is gone', async () => {
+      const seen = planRevision(plan)
+      plan.blocks[0].weeks[0].workouts = []
+
+      await expect(saveSeen(seen)).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('checks again once it has the lock', async () => {
+      const seen = planRevision(plan)
+      vi.mocked(prisma.trainingPlan.findUniqueOrThrow).mockResolvedValue({
+        ...plan,
+        name: 'Saved a moment ago'
+      })
+
+      await expect(saveSeen(seen)).rejects.toMatchObject({ statusCode: 409 })
+      nothingWritten()
+    })
+
+    it('takes a synchronized workout for unchanged', async () => {
+      const seen = planRevision(plan)
+      Object.assign(plan.blocks[0].weeks[0].workouts[0], {
+        syncStatus: 'SYNCED',
+        externalId: '123',
+        updatedAt: new Date()
+      })
+
+      expect(planRevision(plan)).toBe(seen)
+    })
+
+    it('leaves a workout moved in the calendar on its new day', async () => {
+      plan.blocks[0].weeks[1].workouts = [workout('w2', '2027-01-13')]
+      const blocks = unchanged()
+      blocks[0]!.weeks[1]!.workouts[0]!.dayIndex = 2
+
+      await (
+        await getHandler()
+      )({
+        params: { id: 'plan-1' },
+        body: { revision: planRevision(plan), blocks }
+      } as any)
+
+      expect(written(prisma.plannedWorkout, 'w2').date).toBeUndefined()
+      expect(written(prisma.plannedWorkout, 'w2').dayIndex).toBe(2)
+    })
   })
 
   it('keeps all dates when no week was added', async () => {

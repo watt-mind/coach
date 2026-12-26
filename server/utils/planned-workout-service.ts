@@ -42,6 +42,7 @@ import {
   hasRenderableStructure,
   isStrengthRoutine
 } from './structured-workout-persistence'
+import { isPlannedNote } from '../../shared/planned-note'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { eventRepository } from './repositories/eventRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -282,6 +283,7 @@ export async function preparePlannedWorkoutForUser(
  * Puts prepared workouts on the calendar, in place of the open ones from the day `replaceFrom` on,
  * other than races.
  * Either all of it is saved or nothing. Intervals.icu gets the changes through the sync queue.
+ * Notes are not in the returned counts, which are of workouts.
  */
 export async function schedulePreparedPlannedWorkouts(
   userId: string,
@@ -315,13 +317,15 @@ export async function schedulePreparedPlannedWorkouts(
           ]
         } satisfies Prisma.PlannedWorkoutWhereInput
         const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, tx)
-        removedDates = (
-          await tx.plannedWorkout.findMany({ where: replaced, select: { date: true } })
-        ).map((workout) => workout.date)
+        const found = await tx.plannedWorkout.findMany({
+          where: replaced,
+          select: { date: true, type: true, category: true }
+        })
+        removedDates = found.map((workout) => workout.date)
         const removal = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, replaced, {
           includeImported: importPlannedWorkouts
         })
-        deletedCount = removal.deleted.count
+        deletedCount = Math.max(0, removal.deleted.count - found.filter(isPlannedNote).length)
         queued += removal.queued
       }
 
@@ -353,7 +357,7 @@ export async function schedulePreparedPlannedWorkouts(
   })
   await refreshFueling(userId, [...removedDates, ...rows.map((row) => row.data.date)], 'Apply')
 
-  return { deletedCount, createdCount: rows.length }
+  return { deletedCount, createdCount: rows.filter((row) => !isPlannedNote(row.data)).length }
 }
 
 export async function createPlannedWorkoutForUser(

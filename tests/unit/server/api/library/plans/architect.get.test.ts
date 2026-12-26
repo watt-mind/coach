@@ -122,4 +122,36 @@ describe('GET /api/library/plans/[id]/architect readability', () => {
     expect(result.blocks[0].weeks[0].workouts[0]).toMatchObject({ title: 'Easy' })
     expect(result.blocks[0].weeks[0].workouts[0]).not.toHaveProperty('userId')
   })
+
+  it('gives the weekday a workout of an active plan was moved to (CW-1441)', async () => {
+    getServerSessionMock.mockResolvedValue({ user: { id: 'athlete-1' } })
+    const read = async (isTemplate: boolean) => {
+      findFirstMock.mockResolvedValue({
+        id: 'plan-1',
+        userId: 'athlete-1',
+        isTemplate,
+        sampleWeeks: [],
+        blocks: [
+          {
+            id: 'b1',
+            weeks: [
+              {
+                id: 'w1',
+                // A Wednesday
+                workouts: [{ id: 'wo1', dayIndex: 0, weekIndex: 1, date: new Date('2027-01-06') }]
+              }
+            ]
+          }
+        ]
+      })
+      const { default: handler } =
+        await import('../../../../../../server/api/library/plans/[id]/architect.get')
+      return handler({} as any)
+    }
+
+    const active = await read(false)
+    expect(active.blocks[0].weeks[0].workouts[0].dayIndex).toBe(2)
+    expect(active.revision).toEqual(expect.any(String))
+    expect((await read(true)).blocks[0].weeks[0].workouts[0].dayIndex).toBe(0)
+  })
 })

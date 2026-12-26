@@ -217,6 +217,8 @@ export const SERVER_MESSAGES = {
     'This event was changed in the meantime. Reload the page and make your change again.',
   plan_timeline_changed:
     'The timeline of this plan was changed in the meantime. Reload the page and make your change again.',
+  plan_changed:
+    'This plan was changed in the meantime. Your entries are still here, but not saved. Note down what you need, reload the page and make your change again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',
   no_gps: 'No GPS coordinates found for this workout',

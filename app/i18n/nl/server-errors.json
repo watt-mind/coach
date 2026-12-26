@@ -164,6 +164,7 @@
   "workout_rescheduled": "Deze training is intussen verplaatst. Controleer het nieuwe tijdstip en probeer het opnieuw.",
   "event_changed": "Dit evenement is intussen gewijzigd. Laad de pagina opnieuw en breng je wijziging nogmaals aan.",
   "plan_timeline_changed": "De opbouw van dit plan is intussen gewijzigd. Laad de pagina opnieuw en breng je wijziging nogmaals aan.",
+  "plan_changed": "Dit plan is intussen gewijzigd. Je invoer staat er nog, maar is niet opgeslagen. Noteer wat je nodig hebt, laad de pagina opnieuw en breng je wijziging nogmaals aan.",
   "not_a_duplicate": "Deze workout is geen duplicaat en kan niet worden gepromoveerd.",
   "segment_too_short": "Het gekozen segment is te kort.",
   "no_gps": "Geen GPS-coördinaten gevonden voor deze workout.",

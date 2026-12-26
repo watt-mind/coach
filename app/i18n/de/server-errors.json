@@ -164,6 +164,7 @@
   "workout_rescheduled": "Dieses Workout wurde inzwischen verschoben. Prüfe den neuen Termin und versuche es erneut.",
   "event_changed": "Dieses Event wurde inzwischen geändert. Lade die Seite neu und nimm deine Änderung noch einmal vor.",
   "plan_timeline_changed": "Der Ablauf dieses Plans wurde inzwischen geändert. Lade die Seite neu und nimm deine Änderung noch einmal vor.",
+  "plan_changed": "Dieser Plan wurde inzwischen geändert. Deine Eingaben sind noch da, aber nicht gespeichert. Notiere dir, was du brauchst, lade die Seite neu und nimm deine Änderung noch einmal vor.",
   "not_a_duplicate": "Dieses Workout ist kein Duplikat und kann nicht hochgestuft werden.",
   "segment_too_short": "Der gewählte Abschnitt ist zu kurz.",
   "no_gps": "Für dieses Workout gibt es keine GPS-Daten.",

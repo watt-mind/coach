@@ -164,6 +164,7 @@
   "workout_rescheduled": "Ezt az edzést időközben átütemezték. Ellenőrizd az új időpontot, majd próbáld újra.",
   "event_changed": "Ezt az eseményt időközben módosították. Töltsd újra az oldalt, és végezd el újra a módosítást.",
   "plan_timeline_changed": "A terv felépítését időközben módosították. Töltsd újra az oldalt, és végezd el újra a módosítást.",
+  "plan_changed": "Ezt a tervet időközben módosították. Amit beírtál, megmaradt, de nincs elmentve. Jegyezd fel, amire szükséged van, töltsd újra az oldalt, és végezd el újra a módosítást.",
   "not_a_duplicate": "Ez az edzés nem másolat, ezért nem léptethető elő.",
   "segment_too_short": "A kijelölt szakasz túl rövid.",
   "no_gps": "Ehhez az edzéshez nincsenek GPS-koordináták.",
