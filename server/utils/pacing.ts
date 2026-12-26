@@ -79,26 +79,32 @@ export function lapSplitsForAthlete(
     Array.isArray(time) &&
     Array.isArray(distance) &&
     time.length === distance.length
-  const miles = canCutMiles ? calculateLapSplits(time, distance, METERS_PER_MILE) : []
+  const miles = canCutMiles
+    ? calculateLapSplits(time, distance, METERS_PER_MILE, distanceUnits)
+    : []
+  // Their paces are written from the exact seconds: whole ones per km can be a second off per mile.
+  if (miles.length > 0) return miles
 
-  return (miles.length > 0 ? miles : lapSplits).map((split) => {
+  return lapSplits.map((split) => {
     if (!(split?.paceSeconds > 0)) return split
     return { ...split, pace: formatSplitPace(split.paceSeconds, distanceUnits, activityType) }
   })
 }
 
 /**
- * Calculate lap splits from time and distance streams. The pace text is per km; read
+ * Calculate lap splits from time and distance streams. The pace text is per km by default; read
  * stored splits through `lapSplitsForAthlete` before showing them.
  * @param timeData - Array of elapsed time in seconds
  * @param distanceData - Array of cumulative distance in meters
  * @param lapDistance - Distance per lap in meters (default: 1000m = 1km)
+ * @param distanceUnits - Unit of the pace text (default: km)
  * @returns Array of lap split objects
  */
 export function calculateLapSplits(
   timeData: number[],
   distanceData: number[],
-  lapDistance: number = 1000
+  lapDistance: number = 1000,
+  distanceUnits?: string | null
 ) {
   const splits: Array<{
     lap: number
@@ -127,7 +133,7 @@ export function calculateLapSplits(
           lap: currentLap,
           distance: Math.round(lapDist),
           time: Math.round(lapTime),
-          pace: formatPromptPace(paceSeconds),
+          pace: formatPromptPace(paceSeconds, distanceUnits),
           paceSeconds: Math.round(paceSeconds)
         })
 
@@ -156,7 +162,7 @@ export function calculateLapSplits(
           lap: currentLap,
           distance: Math.round(remainingDistance),
           time: Math.round(lapTime),
-          pace: formatPromptPace(paceSeconds),
+          pace: formatPromptPace(paceSeconds, distanceUnits),
           paceSeconds: Math.round(paceSeconds)
         })
       } else if (splits.length > 0 && remainingDistance > 0) {

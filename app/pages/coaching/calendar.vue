@@ -561,7 +561,7 @@
               <div class="rounded-xl border border-default p-3">
                 <div class="text-xs font-medium text-muted">CTL / ATL</div>
                 <div class="mt-1 text-base font-semibold">
-                  {{ selectedWorkout.ctl ?? '–' }} / {{ selectedWorkout.atl ?? '–' }}
+                  {{ roundedLoad(selectedWorkout.ctl) }} / {{ roundedLoad(selectedWorkout.atl) }}
                 </div>
               </div>
             </div>
@@ -1434,6 +1434,8 @@
 
     return targets
   })
+
+  const roundedLoad = (value?: number | null) => (value == null ? '–' : formatNumber(value))
 
   function formatDuration(seconds: number) {
     if (!seconds) return '–'

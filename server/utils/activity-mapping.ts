@@ -303,7 +303,7 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
   return 'Other'
 }
 
-/** FIT sports that are one of our types whatever their sub sport is. Others become `Other`. */
+/** FIT sports that are one of our types whatever their sub sport is. Others keep their name. */
 const FIT_SPORT_MAP: Record<string, string> = {
   e_biking: 'EBikeRide',
   walking: 'Walk',
@@ -332,6 +332,11 @@ const FIT_SPORT_MAP: Record<string, string> = {
   basketball: 'Basketball',
   baseball: 'Baseball',
   volleyball: 'Volleyball',
+  kitesurfing: 'Kitesurf',
+  wakeboarding: 'Wakeboard',
+  water_skiing: 'WaterSki',
+  wheelchair_push_walk: 'Walk',
+  wheelchair_push_run: 'Run',
   multisport: 'Multisport',
   jump_rope: 'Workout',
   training: 'Workout',
@@ -376,6 +381,13 @@ const FIT_TRAINING_MAP: Record<string, string> = {
   bouldering: 'RockClimbing'
 }
 
+/** FIT values that name no sport. `activity` is what a file without a session summary gets. */
+const NAMELESS_FIT_SPORTS = new Set(['', 'generic', 'activity', 'other', 'all', 'transition'])
+
+/** A FIT name as people read it: `horseback_riding` is `Horseback Riding`. */
+const readableFitName = (name: string) =>
+  name.replace(/_+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+
 const fitName = (value: unknown) =>
   String(value ?? '')
     .trim()
@@ -396,5 +408,8 @@ export function normalizeFitSport(sport: unknown, subSport?: unknown): string {
   if (['training', 'fitness_equipment', 'generic', ''].includes(name) && FIT_TRAINING_MAP[detail]) {
     return FIT_TRAINING_MAP[detail]
   }
-  return FIT_SPORT_MAP[name] ?? 'Other'
+  if (FIT_SPORT_MAP[name]) return FIT_SPORT_MAP[name]
+  // Sports that the profile of the parser does not know arrive as a number.
+  if (NAMELESS_FIT_SPORTS.has(name) || !/^[a-z][a-z_]*$/.test(name)) return 'Other'
+  return readableFitName(name)
 }

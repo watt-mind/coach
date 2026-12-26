@@ -763,7 +763,8 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
 
 /**
  * The load of a strength session. With a `sessionDurationSec`, that length is rated rather than the
- * estimated time of the sets, which leaves out setting up and anything else around them.
+ * estimated time of the sets, which leaves out setting up and anything else around them. A routine
+ * without exercises has only that length, and the load that the editor shows for it.
  */
 export function computeStrengthExerciseMetrics(
   exercises: any[] | undefined | null,
@@ -774,13 +775,19 @@ export function computeStrengthExerciseMetrics(
   for (const exercise of exercises || []) {
     durationSec += estimateStrengthExerciseDurationSec(exercise)
   }
-  if (durationSec > 0 && sessionDurationSec) durationSec = sessionDurationSec
+  if (sessionDurationSec) durationSec = sessionDurationSec
 
   const tss = strengthSessionTss(durationSec)
   const workIntensity =
     durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null
 
   return { durationSec, tss, workIntensity }
+}
+
+/** Whether a structure is one of the strength editor, also when it has no exercises yet. */
+export function isStrengthRoutine(structuredWorkout: any): boolean {
+  if (structuredWorkout?.steps?.length) return false
+  return Array.isArray(structuredWorkout?.exercises) || Array.isArray(structuredWorkout?.blocks)
 }
 
 function collectStrengthExercises(structuredWorkout: any) {
@@ -847,7 +854,7 @@ export function computeStructuredWorkoutMetrics(
   )
   const strengthMetrics = computeStrengthExerciseMetrics(
     collectStrengthExercises(structuredWorkout),
-    structuredWorkout?.steps?.length ? null : context.sessionDurationSec
+    isStrengthRoutine(structuredWorkout) ? context.sessionDurationSec : null
   )
   const durationSec = Math.round(totals.duration + strengthMetrics.durationSec)
   const tss = Math.round(totals.tss + strengthMetrics.tss)

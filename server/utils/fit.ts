@@ -521,7 +521,9 @@ export function normalizeFitSession(
   const hasOpaqueFilename = /^[\d\s]+$/.test(filenameTitle)
   const preferredTitle =
     activityName?.trim() ||
-    (hasOpaqueFilename ? `${capitalize(session.sport) || 'Workout'} workout` : filenameTitle)
+    (hasOpaqueFilename
+      ? `${capitalize(session.sport).replaceAll('_', ' ') || 'Workout'} workout`
+      : filenameTitle)
 
   return {
     userId,

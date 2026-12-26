@@ -21,6 +21,10 @@ describe('normalizeFitSport', () => {
     ['cross_country_skiing', 'skate_skiing', 'NordicSki'],
     ['alpine_skiing', 'backcountry', 'BackcountrySki'],
     ['Activity', undefined, 'Other'],
+    ['kitesurfing', undefined, 'Kitesurf'],
+    ['horseback_riding', undefined, 'Horseback Riding'],
+    ['transition', undefined, 'Other'],
+    ['255', undefined, 'Other'],
     [undefined, undefined, 'Other']
   ])('%s, %s is %s', (sport, subSport, type) => {
     expect(normalizeFitSport(sport, subSport)).toBe(type)
@@ -42,11 +46,13 @@ describe('repairedFitType', () => {
     expect(repairedFitType('Swimming', undefined)).toBe('Swim')
   })
 
-  it('leaves types alone that the import did not write', () => {
+  it('leaves types alone that the import did not write, and names unmapped ones', () => {
     expect(repairedFitType('Run', file('running'))).toBeNull()
     expect(repairedFitType('Gym', file('training'))).toBeNull()
     expect(repairedFitType('Tennis', file('tennis'))).toBeNull()
-    expect(repairedFitType('Disc_golf', file('disc_golf'))).toBeNull()
+    expect(repairedFitType('Disc_golf', file('disc_golf'))).toBe('Disc Golf')
+    expect(repairedFitType('Other', file('sailing'))).toBe('Sailing')
+    expect(repairedFitType('Other', file('generic'))).toBeNull()
   })
 })
 

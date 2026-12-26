@@ -31,6 +31,7 @@ function isBetter(candidate: { value: number; unit: string }, value: number) {
 
 export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'OTHER' {
   const type = (workoutType || '').toLowerCase()
+  if (/motor|horse/.test(type)) return 'OTHER'
   if (/ride|bike|cycl/.test(type)) return 'CYCLE'
   return type.includes('run') ? 'RUN' : 'OTHER'
 }

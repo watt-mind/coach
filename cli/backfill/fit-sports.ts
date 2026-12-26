@@ -25,9 +25,10 @@ export function repairedFitType(type: string, extrasMeta: unknown): string | nul
     extrasMeta as { sessionSummary?: { sport?: unknown; subSport?: unknown } | null } | null
   )?.sessionSummary
   const sport = typeof session?.sport === 'string' ? session.sport : type
-  if (oldSpelling(sport) !== type) return null
+  // Some imports wrote `Other` for a sport without a type of its own.
+  if (type !== 'Other' && oldSpelling(sport) !== type) return null
   const repaired = normalizeFitSport(sport, session?.subSport)
-  // An unknown sport keeps its name, which says more than `Other`
+  // A file that names no sport has nothing better
   return repaired === type || repaired === 'Other' ? null : repaired
 }
 

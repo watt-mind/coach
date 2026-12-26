@@ -81,6 +81,12 @@ describe('the load of a library session after an edit', () => {
     expect(written).toMatchObject({ tss: 32, workIntensity: 0.8 })
   })
 
+  it('goes by the session length for a strength routine without exercises yet', async () => {
+    const routine = { exercises: [] }
+    const written = await save(null, { structuredWorkout: routine, durationSec: 3600, type: 'Gym' })
+    expect(written.tss).toBeGreaterThan(0)
+  })
+
   it('is calculated from the exercises again when it was emptied', async () => {
     const exercises = [{ name: 'Squat', sets: 3, reps: 10 }]
     const kept = await save(90, { structuredWorkout: { exercises } })

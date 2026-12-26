@@ -2,6 +2,7 @@
 
 export function getWorkoutFamily(workoutType: string | null | undefined) {
   const lower = String(workoutType || '').toLowerCase()
+  if (/motor|horse/.test(lower)) return 'other'
   if (
     ['ride', 'virtualride', 'ebike', 'bike', 'cycling', 'cycle', 'gravel', 'mtb'].some((token) =>
       lower.includes(token)

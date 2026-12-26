@@ -118,6 +118,14 @@ describe('Pacing Utils', () => {
     })
   })
 
+  it('writes a constant 9:00 per mile as such', () => {
+    const time = Array.from({ length: 2701 }, (_, second) => second)
+    const distance = time.map((second) => (second * 1609.344) / 540)
+    const splits: any[] = lapSplitsForAthlete({ lapSplits: [{}], time, distance }, 'Miles')
+    expect(splits.length).toBeGreaterThanOrEqual(4)
+    expect(new Set(splits.slice(0, 4).map((split) => split.pace))).toEqual(new Set(['9:00/mi']))
+  })
+
   it('never writes 60 seconds in a pace', () => {
     expect(calculateLapSplits([0, 299.7], [0, 1000])[0]!.pace).toBe('5:00/km')
     expect(formatPace(4.995)).toBe('5:00/km')

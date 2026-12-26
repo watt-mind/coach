@@ -2,7 +2,8 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   computeStructuredWorkoutDurationSec,
-  computeStrengthExerciseMetrics
+  computeStrengthExerciseMetrics,
+  isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
 import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import {
@@ -146,7 +147,7 @@ export default defineEventHandler(async (event) => {
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(
       data.structuredWorkout.exercises,
-      data.durationSec
+      isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
     // An emptied load is calculated again; one that was not sent stays.
     const needsLoad = data.tss === undefined ? !existing.tss : !data.tss

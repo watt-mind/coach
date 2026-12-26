@@ -32,7 +32,8 @@ import {
 import { restartStructureGeneration } from './planned-workout-structure-trigger'
 import {
   computeStructuredWorkoutMetrics,
-  hasRenderableStructure
+  hasRenderableStructure,
+  isStrengthRoutine
 } from './structured-workout-persistence'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
@@ -488,9 +489,7 @@ function isOtherSport(from: string | null | undefined, to: string) {
 /** The load of a strength session follows its length, unless somebody chose it. */
 function strengthLoadAfterEdit(existing: any, durationSec: number) {
   const structure = existing.structuredWorkout
-  if (structure?.steps?.length || !(structure?.exercises?.length || structure?.blocks?.length)) {
-    return {}
-  }
+  if (!isStrengthRoutine(structure)) return {}
   const rate = (sessionDurationSec?: number | null) =>
     computeStructuredWorkoutMetrics(structure, {
       refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
