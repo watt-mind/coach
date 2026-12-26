@@ -10,6 +10,7 @@ import {
   extractApprovalIdFromToolMessage,
   findExistingApprovalResponseMessage,
   findTurnForApprovalResponseMessage,
+  isUnansweredApprovalResponse,
   resolveApprovalOriginLineageId,
   buildCanonicalApprovalResponse
 } from '../../utils/chat/approval-continuation'
@@ -160,6 +161,15 @@ export default defineEventHandler(async (event) => {
   const approvalIdForContinuation = isLastToolApprovalResponse
     ? extractApprovalIdFromToolMessage(lastMessage)
     : null
+  const buildApprovalResponse = (approvalId: string) => {
+    const approvalPart = messageParts.find((part: any) => part?.type === 'tool-approval-response')
+    return buildCanonicalApprovalResponse({
+      roomId,
+      approvalId,
+      approved: approvalPart?.approved !== false,
+      reason: typeof approvalPart?.reason === 'string' ? approvalPart.reason : null
+    })
+  }
   let persistedMessage = existingMessage
 
   if (approvalIdForContinuation) {
@@ -170,46 +180,57 @@ export default defineEventHandler(async (event) => {
 
     if (existingApprovalResponse && existingApprovalResponse.id !== incomingMessageId) {
       const existingTurn = await findTurnForApprovalResponseMessage(existingApprovalResponse)
-      const stream = createUIMessageStream({
-        execute: ({ writer }) => {
-          if (existingTurn) {
-            writer.write({
-              type: 'data-chat-turn',
-              data: {
-                turnId: existingTurn.id,
-                status: existingTurn.status
-              },
-              transient: true
-            } as any)
+      if (
+        existingTurn ||
+        !isUnansweredApprovalResponse(existingApprovalResponse, approvalIdForContinuation)
+      ) {
+        const stream = createUIMessageStream({
+          execute: ({ writer }) => {
+            if (existingTurn) {
+              writer.write({
+                type: 'data-chat-turn',
+                data: {
+                  turnId: existingTurn.id,
+                  status: existingTurn.status
+                },
+                transient: true
+              } as any)
+            }
           }
-        }
-      })
+        })
 
-      return createUIMessageStreamResponse({ stream })
+        return createUIMessageStreamResponse({ stream })
+      }
+
+      // Nothing was done with the saved answer yet, so this newer one takes its place.
+      const metadata = {
+        ...((existingApprovalResponse.metadata as Record<string, any> | null) || {}),
+        toolResponse: [await buildApprovalResponse(approvalIdForContinuation)]
+      }
+      await prisma.chatMessage.updateMany({
+        where: { id: existingApprovalResponse.id, turnId: null },
+        data: { metadata }
+      })
+      persistedMessage = {
+        id: existingApprovalResponse.id,
+        roomId,
+        senderId: 'system_tool',
+        metadata
+      }
     }
   }
 
-  if (shouldPersistIncomingMessage && !existingMessage) {
+  if (shouldPersistIncomingMessage && !persistedMessage) {
     const metadata: any = {}
     if (lastMessage.role === 'tool') {
-      const approvalId = extractApprovalIdFromToolMessage(lastMessage)
-      const approvalPart = messageParts.find((part: any) => part?.type === 'tool-approval-response')
-
-      if (!approvalId) {
+      if (!approvalIdForContinuation) {
         throw createError({
           statusCode: 400,
           message: 'Tool approval response is missing an approval identifier.'
         })
       }
 
-      metadata.toolResponse = [
-        await buildCanonicalApprovalResponse({
-          roomId,
-          approvalId,
-          approved: approvalPart?.approved !== false,
-          reason: typeof approvalPart?.reason === 'string' ? approvalPart.reason : null
-        })
-      ]
+      metadata.toolResponse = [await buildApprovalResponse(approvalIdForContinuation)]
     }
 
     persistedMessage = await chatService.saveUserMessage({
