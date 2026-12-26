@@ -2794,3 +2794,47 @@ describe('deduplicationService with recordings of different sources (CW-1380)', 
     expect(best(hidden(poor, 'strava'), fuller)).toEqual([])
   })
 })
+
+it('keeps separate legacy manual entries even with an imported copy', () => {
+  const ride = {
+    source: 'manual',
+    date: new Date('2026-01-02T12:00Z'),
+    type: 'Ride',
+    durationSec: 1800,
+    title: 'Morning commute',
+    id: 'a',
+    externalId: 'manual-123'
+  }
+  const other = {
+    ...ride,
+    id: 'b',
+    externalId: 'manual-456',
+    title: 'Evening spin',
+    durationSec: 3000
+  }
+  const recording = { ...ride, id: 'c', source: 'strava', externalId: '789' }
+  expect(deduplicationService.findDuplicateGroups([ride, other])).toEqual([])
+  expect(deduplicationService.findDuplicateGroups([ride, recording])).toHaveLength(1)
+  expect(
+    deduplicationService.findDuplicateGroups([ride, other, recording]).flatMap((g) => g.toDelete)
+  ).toHaveLength(1)
+})
+
+it('protects two date-only logs even if one completes a plan during sync', () => {
+  const log = {
+    source: 'manual',
+    date: new Date('2026-01-02T12:00Z'),
+    type: 'Ride',
+    durationSec: 1800,
+    title: 'Ride'
+  }
+  expect(
+    deduplicationService.findDuplicateGroups(
+      [
+        { ...log, id: 'a', plannedWorkoutId: 'p' },
+        { ...log, id: 'b' }
+      ],
+      { automatic: true }
+    )
+  ).toEqual([])
+})
