@@ -158,7 +158,7 @@
   import CalendarRecordingError from './activities/CalendarRecordingError.vue'
   import { plannedPowerZone, plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
-  import { getSportSettingsForActivity, getPreferredMetric } from '~/utils/sportSettings'
+  import { getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
 
   const { t } = useTranslate('activities')
@@ -186,7 +186,6 @@
       formHint?: string
     } | null
     userZones: any
-    allSportSettings?: any[]
     streamsError?: boolean
     streams: any[]
     streamsLoading?: boolean
@@ -275,19 +274,6 @@
     isOpen.value = false
   }
 
-  function getActivityZones(activity: any) {
-    if (!props.allSportSettings || !activity) return props.userZones
-
-    const settings = getSportSettingsForActivity(props.allSportSettings, activity.type || '')
-    if (!settings) return props.userZones
-
-    return {
-      hrZones: settings.hrZones,
-      powerZones: settings.powerZones,
-      loadPreference: settings.loadPreference
-    }
-  }
-
   function calculatePlannedZones() {
     const zones = props.userZones.powerZones
     return plannedZoneSeconds(
@@ -305,6 +291,27 @@
     const start = Math.min(index, time.length - 2)
     const seconds = time[start + 1] - time[start]
     return !Number.isFinite(seconds) || seconds > 300 ? 1 : Math.max(0, seconds)
+  }
+
+  /**
+   * The time of a recording in the zones of the rows. `own` was counted in the zones of its sport,
+   * so it only stands in for a recording without readings.
+   */
+  function zoneTimes(stream: any, shown: unknown, own: unknown, readings: unknown, zones: any[]) {
+    if (Array.isArray(shown) && shown.length > 0) return shown.slice(0, 8) as number[]
+    const result = new Array<number>(8).fill(0)
+    if (Array.isArray(readings) && readings.length > 0 && zones?.length) {
+      readings.forEach((value: number | null, index: number) => {
+        if (value === null || value === undefined) return
+        const zone = getZoneIndex(value, zones)
+        if (zone >= 0 && zone < 8) result[zone]! += sampleDuration(stream, index)
+      })
+      return result
+    }
+    if (!Array.isArray(own) || own.length === 0) return null
+    const last = Math.min(8, zones?.length || 8) - 1
+    own.forEach((duration: number, index: number) => (result[Math.min(index, last)]! += duration))
+    return result
   }
 
   function aggregateZones() {
@@ -330,46 +337,28 @@
     props.streams.forEach((stream) => {
       if (!stream) return
 
-      const activity = props.weekData?.activities.find((a) => a.id === stream.workoutId)
-      const zones = getActivityZones(activity)
-      if (!zones) return
-
-      if (
-        stream.hrZoneTimes &&
-        Array.isArray(stream.hrZoneTimes) &&
-        stream.hrZoneTimes.length > 0
-      ) {
+      const hr = zoneTimes(
+        stream,
+        stream.displayHrZoneTimes,
+        stream.hrZoneTimes,
+        stream.heartrate,
+        props.userZones.hrZones
+      )
+      if (hr) {
         hasHrData = true
-        stream.hrZoneTimes.forEach((duration: number, index: number) => {
-          if (index < 8) hrZoneTimes[index] += duration
-        })
-      } else if ('heartrate' in stream && Array.isArray(stream.heartrate) && zones.hrZones) {
-        hasHrData = true
-        stream.heartrate.forEach((hr: number, index: number) => {
-          if (hr === null || hr === undefined) return
-          const duration = sampleDuration(stream, index)
-          const zoneIndex = getZoneIndex(hr, zones.hrZones)
-          if (zoneIndex >= 0 && zoneIndex < 8) hrZoneTimes[zoneIndex] += duration
-        })
+        hr.forEach((duration, index) => (hrZoneTimes[index] += duration))
       }
 
-      if (
-        stream.powerZoneTimes &&
-        Array.isArray(stream.powerZoneTimes) &&
-        stream.powerZoneTimes.length > 0
-      ) {
+      const power = zoneTimes(
+        stream,
+        stream.displayPowerZoneTimes,
+        stream.powerZoneTimes,
+        stream.watts,
+        props.userZones.powerZones
+      )
+      if (power) {
         hasPowerData = true
-        stream.powerZoneTimes.forEach((duration: number, index: number) => {
-          if (index < 8) powerZoneTimes[index] += duration
-        })
-      } else if ('watts' in stream && Array.isArray(stream.watts) && zones.powerZones) {
-        hasPowerData = true
-        stream.watts.forEach((watts: number, index: number) => {
-          if (watts === null || watts === undefined) return
-          const duration = sampleDuration(stream, index)
-          const zoneIndex = getZoneIndex(watts, zones.powerZones)
-          if (zoneIndex >= 0 && zoneIndex < 8) powerZoneTimes[zoneIndex] += duration
-        })
+        power.forEach((duration, index) => (powerZoneTimes[index] += duration))
       }
     })
 
@@ -418,8 +407,7 @@
       props.streams,
       props.weekData,
       props.streamsLoading,
-      props.ftp,
-      props.allSportSettings
+      props.ftp
     ],
     ([isOpen]) => {
       if (isOpen && !props.streamsLoading && props.weekData && props.userZones) {

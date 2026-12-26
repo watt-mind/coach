@@ -94,6 +94,28 @@ describe('getWeekSummary', () => {
       targetDistance: 0
     })
   })
+  it('counts only the target of a plan whose activity lies outside the loaded days', () => {
+    const activities = [
+      {
+        id: 'p',
+        source: 'planned',
+        status: 'completed_plan',
+        isDoneElsewhere: true,
+        plannedDuration: 3600,
+        plannedTss: 60,
+        plannedDistance: 25000
+      }
+    ] as any
+    expect(getWeekSummary([{ activities }])).toMatchObject({
+      targetDuration: 3600,
+      targetTss: 60,
+      targetDistance: 25000,
+      plannedDuration: 0,
+      duration: 0,
+      tss: 0,
+      distance: 0
+    })
+  })
   it('counts a plan that was marked done as planned and as done', () => {
     const activities = [
       {

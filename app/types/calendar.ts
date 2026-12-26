@@ -62,6 +62,8 @@ export interface CalendarActivity {
   hasStreams?: boolean
 
   // Planned specific
+  /** An activity outside the loaded days completed it, and counts on its own day. */
+  isDoneElsewhere?: boolean
   plannedDuration?: number
   plannedDistance?: number
   plannedTss?: number

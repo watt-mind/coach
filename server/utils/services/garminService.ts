@@ -46,6 +46,7 @@ import { completeLinkedPlan } from '../planned-workout-linking'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
+import { isRunningCadenceFamily } from '../../../shared/cadence'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { normalizeStressScoreForStorage } from '../wellness'
 import { parseCalendarDate } from '../date'
@@ -254,7 +255,7 @@ export function extractGarminActivityCadence(
 ): { average: number | null; max: number | null } {
   if (!record || typeof record !== 'object') return { average: null, max: null }
 
-  if (normalizedType === 'Run') {
+  if (isRunningCadenceFamily(normalizedType)) {
     return {
       average: extractGarminNumericMetric(record, ['averageRunCadenceInStepsPerMinute']),
       max: extractGarminNumericMetric(record, ['maxRunCadenceInStepsPerMinute'])
