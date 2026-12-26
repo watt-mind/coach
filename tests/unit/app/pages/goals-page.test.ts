@@ -12,12 +12,15 @@ vi.mock('@tolgee/vue', () => ({ useTranslate: () => ({ t: ref((key: string) => k
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({ onTaskFailed: failed, onTaskCompleted: vi.fn() }))
 mockNuxtImport('useToast', () => () => ({ add: toast }))
+const goalsAnswer = vi.hoisted(() => ({ data: null as any, error: null as any }))
 mockNuxtImport('useFetch', () => () => ({
-  data: ref({ goals: [{ status: 'ACTIVE' }] }),
+  data: goalsAnswer.data,
+  error: goalsAnswer.error,
   refresh: vi.fn()
 }))
-const page = () =>
+const page = (route = '/') =>
   mountSuspended(Goals, {
+    route,
     shallow: true,
     global: {
       stubs: {
@@ -28,6 +31,8 @@ const page = () =>
   })
 beforeEach(() => {
   vi.clearAllMocks()
+  goalsAnswer.data = ref({ goals: [{ status: 'ACTIVE' }] })
+  goalsAnswer.error = ref(null)
   vi.stubGlobal('$fetch', request)
 })
 it('shows the reason and sends one deletion per confirmation', async () => {
@@ -71,4 +76,26 @@ it.each(['reasoningText', 'reasoning'])('renders %s without other adjustments', 
   vm.review = { goal_reviews: [{ suggested_adjustments: { [key]: 'More recovery' } }] }
   await w.vm.$nextTick()
   expect(w.text()).toContain('More recovery')
+})
+it('opens the edit form only once the goal is known (CW-1428)', async () => {
+  goalsAnswer.data.value = undefined
+  goalsAnswer.error.value = new Error('offline')
+  const w = await page('/?edit=goal-1')
+  expect(w.findComponent({ name: 'EventGoalWizard' }).exists()).toBe(false)
+  expect(w.text()).toContain('error_page_failed_title')
+
+  goalsAnswer.data.value = { goals: [{ id: 'goal-1', status: 'ACTIVE' }] }
+  goalsAnswer.error.value = null
+  await w.vm.$nextTick()
+  expect(w.findComponent({ name: 'EventGoalWizard' }).props('goal')).toMatchObject({ id: 'goal-1' })
+})
+it('accepts a suggestion again under the same goal id (CW-1428)', async () => {
+  const vm = (await page()).vm as any
+  const suggestion = { type: 'CONSISTENCY', title: 'Routine' }
+  request.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  await vm.acceptSuggestion(suggestion, 0)
+  await vm.acceptSuggestion(suggestion, 0)
+  const [first, second] = request.mock.calls.map(([, options]) => options.body.id)
+  expect(first).toEqual(expect.any(String))
+  expect(second).toBe(first)
 })

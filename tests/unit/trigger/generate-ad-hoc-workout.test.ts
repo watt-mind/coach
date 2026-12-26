@@ -43,7 +43,8 @@ vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getForActivityType: vi.fn() }
 }))
-vi.mock('../../../server/utils/date', () => ({
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: vi.fn(),
   formatUserDate: () => '2027-01-04',
@@ -84,6 +85,16 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     } as any)
     await run()
     expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).toContain('FTP 300W')
+  })
+
+  it('names the kind, number and unit of a goal (CW-1428)', async () => {
+    vi.mocked(prisma.goal.findMany).mockResolvedValueOnce([
+      { title: 'Routine', type: 'CONSISTENCY', metric: 'Hours', targetValue: 6 }
+    ] as any)
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).toContain(
+      '- Routine (CONSISTENCY) | Weekly commitment: 6 hours of training.'
+    )
   })
 
   it('refreshes the stored day targets of the new workout (CW-1277)', async () => {

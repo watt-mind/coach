@@ -1,0 +1,110 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { computed, ref } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import PlanPage from '../../../../app/pages/plan.vue'
+
+const h = vi.hoisted(() => ({
+  toast: vi.fn(),
+  refresh: vi.fn(),
+  track: vi.fn(),
+  runs: null as any,
+  data: null as any
+}))
+mockNuxtImport('useToast', () => () => ({ add: h.toast }))
+mockNuxtImport('useFetch', () => () => ({
+  data: h.data,
+  status: ref('success'),
+  refresh: h.refresh
+}))
+vi.mock('../../../../app/composables/useUserRuns', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  trackStartedRun: h.track,
+  useUserRuns: () => ({ runs: h.runs, isLoading: ref(false), refresh: vi.fn() })
+}))
+vi.mock('@tolgee/vue', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+}))
+
+enableAutoUnmount(afterEach)
+
+const week = (extra = {}) => ({
+  startDate: '2099-01-05',
+  endDate: '2099-01-11',
+  volumeTargetMinutes: 300,
+  tssTarget: 200,
+  workouts: [] as unknown[],
+  ...extra
+})
+const block = (id: string, extra = {}) => ({ id, name: id, weeks: [week(extra)] })
+const generated = { explanation: 'Base', workouts: [{ id: 'w' }] }
+const run = (blockId: string, status: string) => ({
+  id: `run-${blockId}`,
+  taskIdentifier: 'generate-training-block',
+  status,
+  tags: [`training-block:${blockId}`]
+})
+
+const mount = async (blocks: unknown[], goalId: string | null = 'goal-1') => {
+  h.data = ref({ plan: { id: 'plan-1', goalId, blocks } })
+  const wrapper = await mountSuspended(PlanPage, { shallow: true })
+  await flushPromises()
+  return wrapper.vm as any
+}
+const ids = (vm: any) => vm.blocksToRetry.map((b: any) => b.id)
+
+describe('plan page with blocks that were not generated (CW-1428)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.runs = ref([])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('offers only blocks without workouts and without a job', async () => {
+    h.runs.value = [run('b2', 'QUEUED'), run('b3', 'FAILED')]
+    const vm = await mount([block('b1', generated), block('b2'), block('b3'), block('b4')])
+    expect(ids(vm)).toEqual(['b3', 'b4'])
+  })
+
+  it('leaves out weeks off, past blocks and plans without a goal', async () => {
+    const off = block('off', { volumeTargetMinutes: 0, tssTarget: 0 })
+    expect(ids(await mount([off, block('past', { endDate: '2020-01-05' })]))).toEqual([])
+    expect(ids(await mount([block('b1')], null))).toEqual([])
+  })
+
+  it('generates just those blocks, around the workouts the athlete keeps', async () => {
+    const request = vi.fn().mockResolvedValue({ jobId: 'job-2' })
+    vi.stubGlobal('$fetch', request)
+    const vm = await mount([block('b1', generated), block('b2')])
+    vm.onPlanCreated(h.data.value.plan, { anchorWorkoutIds: ['anchor'] })
+    await flushPromises()
+    await vm.retryBlocks()
+
+    expect(request.mock.calls).toEqual([
+      [
+        '/api/plans/generate-block',
+        { method: 'POST', body: { blockId: 'b2', anchorWorkoutIds: ['anchor'] } }
+      ]
+    ])
+    expect(h.track).toHaveBeenCalledWith('job-2', 'generate-training-block')
+    h.runs.value = [{ ...run('b2', 'QUEUED'), id: 'job-2', tags: undefined }]
+    expect(ids(vm)).toEqual([])
+  })
+
+  it.each([
+    ['page_first_workouts_ready', [block('b1', generated), block('b2')]],
+    ['page_plan_populated', [block('b1', generated), block('b2', generated)]]
+  ])('announces %s', async (description, blocks) => {
+    const vm = await mount(blocks)
+    vi.useFakeTimers()
+    vm.onPlanCreated(h.data.value.plan, { blockJobs: [{ blockId: 'b1', jobId: 'j1' }] })
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(h.toast).toHaveBeenLastCalledWith(expect.objectContaining({ description }))
+  })
+})

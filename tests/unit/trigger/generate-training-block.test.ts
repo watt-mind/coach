@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 import { logger } from '@trigger.dev/sdk/v3'
+import { getCurrentFitnessSummary } from '../../../server/utils/training-stress'
 import { runGenerateTrainingBlock } from '../../../trigger/generate-training-block'
 
 const mocks = vi.hoisted(() => ({
@@ -674,6 +675,59 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
 
     expect(legacy.managedBy).toBe('USER')
     expect(committedQueue.map((item) => item.entityId)).not.toContain('legacy')
+  })
+
+  describe('prompt about the goal and the athlete (CW-1428)', () => {
+    const promptFor = async (plan: object) => {
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+        ...block,
+        plan: { ...block.plan, ...plan }
+      })
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+      return mocks.generate.mock.calls[0]![0] as string
+    }
+
+    it('names the kind, number and unit of the goal', async () => {
+      const goal = { title: 'Routine', type: 'CONSISTENCY', metric: 'Workouts', targetValue: 5 }
+      const prompt = await promptFor({ goal: { ...goal, events: [] } })
+      expect(prompt).toContain('Goal Type: CONSISTENCY\n- Weekly commitment: 5 workouts')
+    })
+
+    it.each([
+      [2, '1:1'],
+      [3, '2:1'],
+      [4, '3:1'],
+      [5, '4:1']
+    ])('gives only one ratio for rhythm %i', async (recoveryRhythm, ratio) => {
+      const prompt = await promptFor({ recoveryRhythm })
+      expect(new Set(prompt.match(/\b[1-4]:1(?= \(| rhythm)/g))).toEqual(new Set([ratio]))
+    })
+
+    it('says that the fitness is unknown without training on record', async () => {
+      vi.mocked(getCurrentFitnessSummary).mockResolvedValueOnce({
+        ctl: 0,
+        atl: 0,
+        tsb: 0,
+        formStatus: { description: 'Neutral zone; maintaining fitness' },
+        lastUpdated: null,
+        day: null
+      } as any)
+      const prompt = await promptFor({})
+      expect(prompt).toContain('CTL, ATL and TSB are unknown')
+      expect(prompt).not.toContain('Neutral zone')
+      expect(prompt).not.toContain('CTL (Fitness): 0.0')
+    })
+
+    it('does not keep a chosen workout that was skipped since', async () => {
+      await runGenerateTrainingBlock({
+        userId: 'user-1',
+        blockId: 'block-1',
+        anchorWorkoutIds: ['anchor-1']
+      })
+      const [query] = mocks.prisma.plannedWorkout.findMany.mock.calls[0]!
+      expect(query.where).toMatchObject({ completionStatus: { not: 'SKIPPED' } })
+    })
   })
 
   it('names the recovery weeks of the stored weeks, not of the cadence', async () => {

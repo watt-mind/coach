@@ -695,5 +695,9 @@
   "architect_summary": "Итоги",
   "architect_open": "Открыть",
   "dashboard_keep_plan": "Оставить план",
-  "page_load_failed": "Не удалось загрузить ваш план тренировок."
+  "page_load_failed": "Не удалось загрузить ваш план тренировок.",
+  "page_blocks_missing_title": "В некоторых фазах пока нет тренировок",
+  "page_blocks_missing_description": "Тренировки ещё не созданы для: {blocks}.",
+  "page_first_workouts_ready": "Первые тренировки готовы. В других фазах плана тренировок пока нет.",
+  "wizard_goals_failed": "Не удалось загрузить ваши цели."
 }

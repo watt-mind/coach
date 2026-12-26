@@ -151,6 +151,26 @@
         </div>
 
         <div v-else class="space-y-4">
+          <div
+            v-if="goalsFailed"
+            role="alert"
+            class="text-center py-8 bg-muted rounded-lg border border-dashed border-accented"
+          >
+            <p class="text-sm text-muted mb-3">{{ t('wizard_goals_failed') }}</p>
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-ph-arrow-clockwise-bold"
+              @click="
+                () => {
+                  void fetchGoals()
+                }
+              "
+            >
+              {{ t('public_try_again') }}
+            </UButton>
+          </div>
+
           <!-- Create New Goal Option -->
           <button
             class="w-full p-4 rounded-lg border-2 border-dashed border-accented hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors flex items-center justify-center gap-2 text-muted hover:text-primary"
@@ -1400,8 +1420,12 @@
         }
       })
       if (request !== workoutsRequest) return
-      independentWorkouts.value = workouts
-      anchorWorkoutIds.value = workouts.map((w) => w.id).filter((id) => !excludedWorkoutIds.has(id))
+      // A skipped workout is no session to plan around.
+      const openWorkouts = workouts.filter((w) => w.completionStatus !== 'SKIPPED')
+      independentWorkouts.value = openWorkouts
+      anchorWorkoutIds.value = openWorkouts
+        .map((w) => w.id)
+        .filter((id) => !excludedWorkoutIds.has(id))
     } catch (e) {
       console.error('Failed to fetch independent workouts', e)
       if (request !== workoutsRequest) return
@@ -1439,20 +1463,34 @@
   })
 
   // Methods
+  const goalsFailed = ref(false)
+  let createdGoalId: string | undefined
+  let goalsRequest = 0
+
   async function fetchGoals() {
+    const request = ++goalsRequest
     loadingGoals.value = true
+    goalsFailed.value = false
     try {
       const data: any = await $fetch<any, string & {}>('/api/goals')
+      if (request !== goalsRequest) return
       goals.value = data.goals || []
       liveGoalValues.value = data.liveValues
+      // Once the athlete has moved on, the goal they chose stays.
+      const created =
+        step.value === 1 && createdGoalId && goals.value.find((goal) => goal.id === createdGoalId)
+      if (created) selectGoal(created)
     } catch (error) {
       console.error('Error fetching goals', error)
+      if (request === goalsRequest) goalsFailed.value = true
     } finally {
-      loadingGoals.value = false
+      if (request === goalsRequest) loadingGoals.value = false
     }
   }
 
   function selectGoal(goal: any) {
+    createdGoalId = undefined
+    if (selectedGoal.value?.id !== goal.id) cancelInitialization()
     selectedGoal.value = goal
     if (!hasChosenActivityTypes) selectedActivityTypes.value = activityTypesForGoal(goal)
     const targetDate = goal.eventDate || goal.targetDate
@@ -1470,8 +1508,9 @@
     }
   }
 
-  function onGoalCreated() {
+  function onGoalCreated(goal?: { id: string }) {
     showCreateGoal.value = false
+    createdGoalId = goal?.id
     fetchGoals() // Refresh list
     toast.add({ title: t.value('wizard_goal_created'), color: 'success' })
   }
@@ -1639,7 +1678,26 @@
     }
   }
 
+  let initialization = 0
+
+  /** Drops the answer still to come: its plan would be for a goal that is no longer selected. */
+  function cancelInitialization() {
+    initialization++
+    initializing.value = false
+  }
+
+  function abandonDraft(planId: string) {
+    void $fetch<any, string & {}>(`/api/plans/${planId}/abandon`, {
+      method: 'POST',
+      // The activation may have succeeded without its response arriving: the server decides.
+      body: { draftOnly: true }
+    }).catch((error: unknown) => {
+      console.error('[PlanWizard] Failed to abandon draft plan:', error)
+    })
+  }
+
   async function initializePlan() {
+    const request = ++initialization
     initializing.value = true
 
     if (!startDate.value) {
@@ -1682,9 +1740,14 @@
         }
       })
 
+      if (request !== initialization) {
+        abandonDraft(response.plan.id)
+        return
+      }
       generatedPlan.value = response.plan
       step.value = 3
     } catch (error: any) {
+      if (request !== initialization) return
       console.error('[PlanWizard] Failed to initialize plan:', error)
 
       if (
@@ -1704,7 +1767,7 @@
         color: 'error'
       })
     } finally {
-      initializing.value = false
+      if (request === initialization) initializing.value = false
     }
   }
 
@@ -1713,17 +1776,23 @@
     activating.value = true
     try {
       // Activate the plan (archives others, triggers generation)
-      await $fetch<any, string & {}>(`/api/plans/${generatedPlan.value.id}/activate`, {
-        method: 'POST',
-        body: {
-          startDate: generatedPlan.value.startDate,
-          anchorWorkoutIds: anchorWorkoutIds.value,
-          customInstructions: customInstructions.value
+      const answer = await $fetch<any, string & {}>(
+        `/api/plans/${generatedPlan.value.id}/activate`,
+        {
+          method: 'POST',
+          body: {
+            startDate: generatedPlan.value.startDate,
+            anchorWorkoutIds: anchorWorkoutIds.value,
+            customInstructions: customInstructions.value
+          }
         }
-      })
+      )
 
       shouldAbandonDraftOnUnmount.value = false
-      emit('plan-created', generatedPlan.value)
+      emit('plan-created', generatedPlan.value, {
+        blockJobs: answer?.blockJobs ?? [],
+        anchorWorkoutIds: anchorWorkoutIds.value
+      })
       emit('close')
     } catch (error: any) {
       console.error('[PlanWizard] Failed to activate plan:', error)
@@ -1753,15 +1822,10 @@
   })
 
   onBeforeUnmount(() => {
+    cancelInitialization()
     // An activation still under way is what the athlete asked for, so it keeps its draft.
     if (!shouldAbandonDraftOnUnmount.value || activating.value || !generatedPlan.value?.id) return
 
-    void $fetch<any, string & {}>(`/api/plans/${generatedPlan.value.id}/abandon`, {
-      method: 'POST',
-      // The activation may have succeeded without its response arriving: the server decides.
-      body: { draftOnly: true }
-    }).catch((error: unknown) => {
-      console.error('[PlanWizard] Failed to abandon draft plan on close:', error)
-    })
+    abandonDraft(generatedPlan.value.id)
   })
 </script>

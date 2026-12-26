@@ -695,5 +695,9 @@
   "architect_summary": "サマリー",
   "architect_open": "開く",
   "dashboard_keep_plan": "プランを続ける",
-  "page_load_failed": "トレーニングプランを読み込めませんでした。"
+  "page_load_failed": "トレーニングプランを読み込めませんでした。",
+  "page_blocks_missing_title": "まだワークアウトのないフェーズがあります",
+  "page_blocks_missing_description": "ワークアウトが作成されていないフェーズ: {blocks}",
+  "page_first_workouts_ready": "最初のワークアウトの準備ができました。プランの他のフェーズにはまだワークアウトがありません。",
+  "wizard_goals_failed": "目標を読み込めませんでした。"
 }

@@ -55,7 +55,11 @@ vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () =>
     create: async () => ({ id: 'plan-2' })
   }
 }))
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/repositories/availabilityRepository', () => ({
+  availabilityRepository: { getFullSchedule: async () => [] }
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: async () => 'UTC',
   getUserLocalDate: (_timezone: string, date: Date) => date
 }))
