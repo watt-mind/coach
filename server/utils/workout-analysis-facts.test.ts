@@ -2362,6 +2362,7 @@ describe('rep-scoped durability and stability signals', () => {
     })
 
     expect(facts.guardrails.archetype.sessionSteadiness).toBe('intervalled')
+    expect(facts.performanceSignals.durability.firstVsLastIntervalDeltaPct).toBeNull()
     for (const signal of ['executionStability', 'repeatability', 'cadenceDrift'] as const) {
       expect(facts.performanceSignals.applicability[signal].applicable).toBe(false)
       expect(facts.performanceSignals.applicability[signal].reason).toContain(
@@ -4465,4 +4466,45 @@ it('omits zones from unusable heart rate in facts and summaries', async () => {
     .soft(buildWorkoutAnalysisFactsV2({ workout }).performanceSignals.zones)
     .toMatchObject({ dominantHrZone: null, timeAboveThresholdPct: null })
   expect(buildWorkoutSummary([workout])).not.toContain('Heart Rate Zones')
+})
+it('keeps absent sample offsets and empty channels out of interval summaries', () => {
+  const lap = {
+    type: 'WORK',
+    moving_time: 120,
+    start_index: null,
+    end_index: '',
+    average_watts: 0,
+    average_heartrate: 0,
+    average_cadence: 0
+  }
+  const workout = makeWorkout({ rawJson: { icu_intervals: [lap, lap] } })
+  expect
+    .soft(getActualIntervalsForAnalysis(workout)[0])
+    .toMatchObject({
+      startIndex: null,
+      endIndex: null,
+      avgPower: null,
+      avgHr: null,
+      avgCadence: null
+    })
+  expect(formatActualIntervalsForPrompt(workout)).not.toMatch(/\b0(W|bpm|rpm)/)
+})
+it('recognizes trainer control across jumps in target power', () => {
+  const targetPower = Array.from({ length: 300 }, (_, i) => (i % 100 < 50 ? 120 : 320))
+  const workout = makeWorkout({ trainer: true, streams: { targetPower, watts: targetPower } })
+  expect(buildWorkoutAnalysisFactsV2({ workout }).guardrails.erg.detected).toBe(true)
+})
+it('uses speed to measure drift when the power channel has no readings', () => {
+  const time = Array.from({ length: 3600 }, (_, i) => i)
+  const workout = makeWorkout({
+    type: 'Run',
+    durationSec: 3600,
+    streams: {
+      time,
+      watts: time.map(() => 0),
+      velocity: time.map(() => 4),
+      heartrate: time.map((t) => (t < 2100 ? 140 : 150))
+    }
+  })
+  expect(buildWorkoutAnalysisFacts({ workout }).physiology.decouplingEffective).toBeGreaterThan(0)
 })

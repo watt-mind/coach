@@ -761,7 +761,7 @@ function deriveDecoupling(
   const power = asNumberArray(workout?.streams?.watts)
   const paceProxy = asNumberArray(workout?.streams?.velocity)
   const hr = asNumberArray(workout?.streams?.heartrate)
-  const usePower = power.length > 0
+  const usePower = power.length === time.length && hasReadings(power)
   const workload = usePower ? power : paceProxy
 
   if (time.length > 0 && workload.length === time.length && hr.length === time.length) {
@@ -949,11 +949,11 @@ function detectErg(workout: any, plannedWorkout: any) {
           (sum, entry) => sum + Math.abs(entry.actual! - entry.target) / entry.target,
           0
         ) / active.length
-      const avgPower = active.reduce((sum, entry) => sum + entry.actual!, 0) / active.length
+      const ratios = active.map(({ actual, target }) => actual / target)
+      const meanRatio = ratios.reduce((sum, ratio) => sum + ratio, 0) / ratios.length
       const variance =
-        active.reduce((sum, entry) => sum + Math.pow(entry.actual! - avgPower, 2), 0) /
-        active.length
-      const cov = avgPower > 0 ? Math.sqrt(variance) / avgPower : 1
+        ratios.reduce((sum, ratio) => sum + (ratio - meanRatio) ** 2, 0) / ratios.length
+      const cov = Math.sqrt(variance) / meanRatio
       const cadenceSpread =
         cadence.length === watts.length ? Math.max(...cadence) - Math.min(...cadence) : 0
 
@@ -1865,6 +1865,7 @@ export function toIntervalIntensityFactor(value: unknown): number | null {
 
 /** A stream offset, or `null` when the source carries no usable one. */
 function toSampleIndex(value: unknown): number | null {
+  if (value == null || (typeof value === 'string' && !value.trim())) return null
   const numeric = Number(value)
   if (!Number.isFinite(numeric) || numeric < 0) return null
   return Math.floor(numeric)
@@ -1895,18 +1896,10 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
               interval?.durationSeconds ??
               0
           ) || 0,
-        avgPower: Number.isFinite(Number(interval?.average_watts ?? interval?.avg_power))
-          ? Number(interval?.average_watts ?? interval?.avg_power)
-          : null,
-        avgHr: Number.isFinite(Number(interval?.average_heartrate ?? interval?.avg_heartrate))
-          ? Number(interval?.average_heartrate ?? interval?.avg_heartrate)
-          : null,
-        avgSpeed: Number.isFinite(Number(interval?.average_speed ?? interval?.avg_pace))
-          ? Number(interval?.average_speed ?? interval?.avg_pace)
-          : null,
-        avgCadence: Number.isFinite(Number(interval?.average_cadence ?? interval?.avg_cadence))
-          ? Number(interval?.average_cadence ?? interval?.avg_cadence)
-          : null,
+        avgPower: positiveOrNull(Number(interval?.average_watts ?? interval?.avg_power)),
+        avgHr: positiveOrNull(Number(interval?.average_heartrate ?? interval?.avg_heartrate)),
+        avgSpeed: positiveOrNull(Number(interval?.average_speed ?? interval?.avg_pace)),
+        avgCadence: positiveOrNull(Number(interval?.average_cadence ?? interval?.avg_cadence)),
         intensity: toIntervalIntensityFactor(interval?.intensity),
         matchScore: Number.isFinite(Number(interval?.match_score))
           ? Number(interval.match_score)
@@ -2111,7 +2104,7 @@ export function buildDetectedIntervalCandidate(
   const velocity = asNumberArray(workout?.streams?.velocity)
   const hr = asNumberArray(workout?.streams?.heartrate)
   const cadenceValues = asNumberArray(workout?.streams?.cadence)
-  const cadence = cadenceValues.length > 0 ? cadenceValues : undefined
+  const cadence = hasReadings(cadenceValues) ? cadenceValues : undefined
   const family = getWorkoutFamily(workout?.type)
   // The plan has to go through `toDetectionPlannedSteps` — that is what applies the
   // CW-402 RECOVERY -> WORK promotion for absolute targets and the `hr` / `duration_s`
@@ -3792,10 +3785,9 @@ function deriveDurabilitySignals(params: {
   // Scoped to the comparable reps when there is a rep set, so first-vs-last is
   // a threshold rep against a threshold rep rather than against whatever block
   // happened to be classified as work last.
-  const firstVsLastIntervalDeltaPct =
-    repScope.reps.length >= 2
-      ? firstVsLastRepDeltaPct(repScope.reps, family)
-      : firstVsLastRepDeltaPct(actualIntervals, family)
+  const firstVsLastIntervalDeltaPct = repScope.active
+    ? firstVsLastRepDeltaPct(repScope.reps, family)
+    : firstVsLastRepDeltaPct(actualIntervals, family)
 
   const avgRecoveryDrop = Array.isArray(workout?.recoveryTrend)
     ? computeAverage(

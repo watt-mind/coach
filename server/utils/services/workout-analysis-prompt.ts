@@ -1561,12 +1561,19 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
       prompt += `- Power/HR Ratio: ${formatMetric(workoutData.power_hr_ratio, 2)}\n`
     }
     if (workoutData.lr_balance !== undefined && workoutData.lr_balance !== null) {
-      const rightPct = workoutData.lr_balance
-      const leftPct = 100 - rightPct
-      const dominantSide = leftPct > rightPct ? 'Left' : rightPct > leftPct ? 'Right' : 'Neither'
-      prompt += `- L/R Balance (Left%/Right%): ${formatMetric(leftPct, 1)}/${formatMetric(rightPct, 1)}\n`
-      prompt += `  - Interpretation: first value is LEFT leg share, second is RIGHT leg share\n`
-      prompt += `  - Dominant side in this workout: ${dominantSide}\n`
+      const balance = analysisFactsV2?.guardrails.lrBalance
+      if (balance?.interpretationMode === 'disabled') {
+        prompt += `- Balance Guardrail: ${balance.correctionReason}\n`
+      } else if (balance?.sourceSemantics === 'human_vs_motor') {
+        prompt += `- Human/Motor Balance (Corrected): ${formatMetric(balance.correctedLeftPct, 1)}/${formatMetric(balance.correctedRightPct, 1)}\n`
+      } else {
+        const rightPct = balance?.correctedRightPct ?? workoutData.lr_balance
+        const leftPct = balance?.correctedLeftPct ?? 100 - rightPct
+        const dominantSide = leftPct > rightPct ? 'Left' : rightPct > leftPct ? 'Right' : 'Neither'
+        prompt += `- L/R Balance (Left%/Right%): ${formatMetric(leftPct, 1)}/${formatMetric(rightPct, 1)}\n`
+        prompt += `  - Interpretation: first value is LEFT leg share, second is RIGHT leg share\n`
+        prompt += `  - Dominant side in this workout: ${dominantSide}\n`
+      }
     }
 
     if (workoutData.fatigue_sensitivity) {

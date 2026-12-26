@@ -2060,3 +2060,20 @@ describe('metric priority agrees with the facts block (CW-397)', () => {
     expect(prompt).toContain('**Hard Rule**: Base most conclusions on HR evidence')
   })
 })
+
+it.each([40, 70])('respects e-bike balance semantics at %i percent', (lrBalance) => {
+  const workout = { ...RIDE_WORKOUT, deviceName: 'Bosch', lrBalance }
+  const facts = buildWorkoutAnalysisFactsV2({ workout })
+  const prompt = buildWorkoutAnalysisPrompt(
+    buildWorkoutAnalysisData(workout),
+    'UTC',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    facts
+  )
+  expect(prompt).not.toContain('L/R Balance (Left%/Right%)')
+  if (lrBalance === 70) expect(prompt).toContain('Human/Motor Balance (Corrected): 70.0/30.0')
+})
