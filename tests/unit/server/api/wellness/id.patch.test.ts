@@ -286,6 +286,24 @@ describe('PATCH /api/wellness/:id', () => {
     expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { weight: 610 },
+    { weight: 6.1 },
+    { sleepHours: 99 },
+    { systolic: 80, diastolic: 120 },
+    { systolic: 60 }
+  ])('rejects %j', async (body) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const record = { id, userId: 'user-1', date: new Date('2026-03-04'), diastolic: 75 }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(record as any)
+    const handler = await getHandler()
+
+    await expect(handler({ params: { id }, body } as any)).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(prisma.wellness.update).not.toHaveBeenCalled()
+  })
+
   it.each([0, -70])('lets other edits through when the stored weight is %s', async (weight) => {
     const id = '11111111-1111-4111-8111-111111111111'
     const record = { id, userId: 'user-1', date: new Date('2026-03-04'), weight }

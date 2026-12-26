@@ -129,6 +129,7 @@
         <UFormField
           :label="t('redirect_uris')"
           name="redirectUris"
+          :error-pattern="/^redirectUris(\.|$)/"
           :help="t('redirect_help')"
           required
         >
@@ -288,10 +289,13 @@
     description: z.string().max(500).optional(),
     homepageUrl: z
       .string()
-      .refine((v) => !v.trim() || isSafeLinkUrl(v), 'Homepage URL must use http, https, or mailto')
+      .refine((v) => !v.trim() || isSafeLinkUrl(v), { error: () => t.value('homepage_invalid') })
       .optional()
       .or(z.literal('')),
-    redirectUris: z.array(z.string().url()).min(1).max(10)
+    redirectUris: z
+      .array(z.string().url({ error: () => t.value('redirect_invalid') }))
+      .min(1, { error: () => t.value('redirect_count') })
+      .max(10, { error: () => t.value('redirect_count') })
   })
 
   const createForm = reactive({

@@ -34,6 +34,6 @@
   "toast": {
     "error": "消息发送失败",
     "success": "消息已发送",
-    "unknown_error": "未知错误"
+    "send_failed": "消息发送失败。请重试，或发送邮件至 {address}。"
   }
 }

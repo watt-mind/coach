@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/kant",
   "view_more": "Meer acties",
   "steps_default_new": "Nieuwe stap",
-  "steps_default_interval": "Interval"
+  "steps_default_interval": "Interval",
+  "modal_note_title": "Notitie",
+  "modal_note_subtitle": "Een notitie in de trainingskalender"
 }

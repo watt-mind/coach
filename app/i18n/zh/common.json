@@ -650,5 +650,19 @@
   "enum_corrected": "已校正",
   "enum_disabled": "已关闭",
   "enum_explicit": "已记录",
-  "enum_inferred": "根据数据估算"
+  "enum_inferred": "根据数据估算",
+  "enum_planned": "已计划",
+  "enum_missed": "已错过",
+  "enum_skipped": "已跳过",
+  "enum_completedplan": "已完成",
+  "validation_value": "请检查此值。",
+  "validation_number": "请输入数字。",
+  "validation_min": "请输入不小于 {limit, number} 的值。",
+  "validation_max": "请输入不大于 {limit, number} 的值。",
+  "validation_more_than": "请输入大于 {limit, number} 的值。",
+  "validation_less_than": "请输入小于 {limit, number} 的值。",
+  "validation_min_length": "请至少输入 {limit, number} 个字符。",
+  "validation_max_length": "最多输入 {limit, number} 个字符。",
+  "validation_min_items": "请至少添加 {limit, number} 项。",
+  "validation_max_items": "最多添加 {limit, number} 项。"
 }

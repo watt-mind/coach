@@ -852,5 +852,7 @@
   "comm_retry": "Újra",
   "sports_sport_profile": "Sportprofil",
   "trophy_half_marathon": "Félmaraton",
-  "trophy_marathon": "Maraton"
+  "trophy_marathon": "Maraton",
+  "basic_error_range": "Adj meg egy értéket {min} és {max} között.",
+  "basic_error_name": "Add meg a neved."
 }

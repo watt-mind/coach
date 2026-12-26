@@ -1,3 +1,4 @@
+import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
@@ -506,7 +507,7 @@ ${formatAthleteIdentity(aiSettings)}
       prompt += `\nRECENT JOURNEY EVENTS & INJURY/ILLNESS LOGS:\n`
       journeyEvents.forEach((e) => {
         const dateStr = formatUserDate(e.timestamp, userTimezone, 'yyyy-MM-dd')
-        prompt += `- [${dateStr}] [${e.category}] ${e.eventType} (Severity: ${e.severity}/10): ${e.description || 'No details'}\n`
+        prompt += `- [${dateStr}] [${journeyEventKind(e)}] ${e.eventType} (Severity: ${e.severity}/10): ${e.description || 'No details'}\n`
       })
     }
 

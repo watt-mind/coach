@@ -852,5 +852,7 @@
   "comm_retry": "Повторить",
   "sports_sport_profile": "Спортивный профиль",
   "trophy_half_marathon": "Полумарафон",
-  "trophy_marathon": "Марафон"
+  "trophy_marathon": "Марафон",
+  "basic_error_range": "Введите значение от {min} до {max}.",
+  "basic_error_name": "Укажите имя."
 }

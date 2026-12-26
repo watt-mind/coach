@@ -57,6 +57,7 @@
   "invitation_invalid": "Ungültiger oder abgelaufener Einladungscode.",
   "invite_other_email": "Diese Einladung gilt für eine andere E-Mail-Adresse.",
   "invite_not_found": "Einladung nicht gefunden.",
+  "invite_email_invalid": "Gib eine gültige E-Mail-Adresse ein",
   "invite_yourself": "Du kannst dich nicht selbst einladen.",
   "invite_own_email": "Du kannst nicht deine eigene E-Mail-Adresse einladen.",
   "coach_yourself": "Du kannst nicht dein eigener Coach sein.",
@@ -184,5 +185,12 @@
   "share_link_unknown": "Der Freigabelink wurde nicht gefunden.",
   "share_workout_invalid": "Workout nicht gefunden oder Link ungültig.",
   "share_chat_invalid": "Chat nicht gefunden oder Link ungültig.",
-  "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr."
+  "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr.",
+  "name_required": "Gib deinen Namen ein.",
+  "weight_out_of_range": "Das Gewicht muss zwischen 20 und 350 kg (45 und 771 lb) liegen.",
+  "height_out_of_range": "Die Größe muss zwischen 90 und 250 cm (3 ft und 8 ft 2 in) liegen.",
+  "body_fat_out_of_range": "Der Körperfettanteil muss zwischen 0 und 80 % liegen.",
+  "wellness_values_impossible": "Einige Werte können nicht stimmen. Prüfe Gewicht, Schlaf, Herzfrequenz und Blutdruck.",
+  "report_no_data": "In diesem Zeitraum gibt es nichts auszuwerten. Wähle einen längeren Zeitraum oder andere Daten.",
+  "support_rate_limited": "In letzter Zeit wurden zu viele Supportnachrichten gesendet. Bitte versuche es später erneut."
 }

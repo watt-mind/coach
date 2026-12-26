@@ -852,5 +852,7 @@
   "comm_retry": "再試行",
   "sports_sport_profile": "スポーツプロフィール",
   "trophy_half_marathon": "ハーフマラソン",
-  "trophy_marathon": "マラソン"
+  "trophy_marathon": "マラソン",
+  "basic_error_range": "{min}～{max}の範囲で入力してください。",
+  "basic_error_name": "名前を入力してください。"
 }

@@ -650,5 +650,19 @@
   "enum_corrected": "Corrected",
   "enum_disabled": "Off",
   "enum_explicit": "Recorded",
-  "enum_inferred": "Estimated from the data"
+  "enum_inferred": "Estimated from the data",
+  "enum_planned": "Planned",
+  "enum_missed": "Missed",
+  "enum_skipped": "Skipped",
+  "enum_completedplan": "Completed",
+  "validation_value": "Please check this value.",
+  "validation_number": "Enter a number.",
+  "validation_min": "Enter {limit, number} or more.",
+  "validation_max": "Enter {limit, number} or less.",
+  "validation_more_than": "Enter more than {limit, number}.",
+  "validation_less_than": "Enter less than {limit, number}.",
+  "validation_min_length": "Enter at least {limit, plural, one {# character} other {# characters}}.",
+  "validation_max_length": "Enter at most {limit, plural, one {# character} other {# characters}}.",
+  "validation_min_items": "Add at least {limit, number}.",
+  "validation_max_items": "Add at most {limit, number}."
 }
