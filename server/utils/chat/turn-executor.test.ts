@@ -1068,6 +1068,23 @@ describe('executeChatTurn approval continuation', () => {
       expect(chatTurnService.tryStartExecution).not.toHaveBeenCalled()
     })
 
+    it('completes a declined action without asking the model', async () => {
+      prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+      const turn = await prismaMock.chatTurn.findUnique()
+      turn.metadata.request.messages.at(-1).parts[0].approved = false
+
+      await expect(executeChatTurn('turn-2', 'run-1')).resolves.toMatchObject({ success: true })
+
+      expect(executeToolMock).not.toHaveBeenCalled()
+      expect(streamTextMock).not.toHaveBeenCalled()
+      expect(chatTurnService.updateStatusIfOwned).toHaveBeenCalledWith(
+        'turn-2',
+        expect.anything(),
+        'COMPLETED',
+        expect.anything()
+      )
+    })
+
     it('refuses a normal message', async () => {
       const turn = await prismaMock.chatTurn.findUnique()
       turn.metadata.request.messages.length = 1

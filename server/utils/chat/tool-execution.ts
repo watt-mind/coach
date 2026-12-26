@@ -70,7 +70,7 @@ export function wrapChatToolsForExecution(
   const wrapped: Record<string, ToolLike> = {}
   // The model can ask for the same change twice in one step, and the SDK runs those calls together.
   const runningChanges = new Map<string, Promise<unknown>>()
-  // Changes made here whose record could not be saved.
+  // Changes made here that have no saved record.
   const unrecordedChanges = new Map<string, any>()
 
   for (const [toolName, toolDef] of Object.entries(tools)) {
@@ -89,7 +89,13 @@ export function wrapChatToolsForExecution(
       } as Partial<ChatToolExecutionContext>
 
       if (!context.turnId || !context.lineageId) {
-        return await toolDef.execute?.(args, options)
+        // Without a stored turn, such as on Telegram, a change is remembered by this wrapper only.
+        if (!isMutating) return await toolDef.execute?.(args, options)
+        const key = `${toolName}:${hashToolArgs(args)}`
+        if (unrecordedChanges.has(key)) return unrecordedChanges.get(key)
+        const result = await toolDef.execute?.(args, options)
+        if (!getToolResultError(result)) unrecordedChanges.set(key, result)
+        return result
       }
 
       const argsHash = hashToolArgs(args)

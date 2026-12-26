@@ -158,3 +158,16 @@ describe('chat tool execution records', () => {
     expect(db.rows[0]).toMatchObject({ status: 'STARTED' })
   })
 })
+
+describe('wrapChatToolsForExecution without a stored turn', () => {
+  it('makes the same change once', async () => {
+    const execute = vi.fn(async () => ({ success: true }))
+    const tools = wrapChatToolsForExecution({ log_nutrition_meal: { execute } })
+    const call = (toolCallId: string) =>
+      tools.log_nutrition_meal!.execute!({ name: 'milk' }, { toolCallId })
+
+    await Promise.all([call('a'), call('b')])
+
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+})

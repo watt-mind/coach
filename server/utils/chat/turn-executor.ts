@@ -29,6 +29,7 @@ import { buildAthleteContext } from '../services/chatContextService'
 import { chatTurnService } from '../services/chatTurnService'
 import { userMemoryService } from '../services/userMemoryService'
 import { checkQuota } from '../quotas/engine'
+import { composeChatSystemInstruction } from './system-instruction'
 import { sendToUser } from '../ws-state'
 import { transformHistoryToCoreMessages } from '../ai-history'
 import {
@@ -390,6 +391,17 @@ export function findApprovedToolContinuation(messages: any[]) {
   }
 
   return null
+}
+
+/** Whether the latest message only declines prepared actions. */
+export function isDeclinedApproval(messages: any[]) {
+  const latestMessage = messages[messages.length - 1]
+  if (latestMessage?.role !== 'tool') return false
+  const parts = Array.isArray(latestMessage.parts) ? latestMessage.parts : latestMessage.content
+  const answers = Array.isArray(parts)
+    ? parts.filter((part: any) => part?.type === 'tool-approval-response')
+    : []
+  return answers.length > 0 && answers.every((part: any) => !part.approved)
 }
 
 export function buildApprovedContinuationConfirmation(toolName: string, result: any) {
@@ -1072,15 +1084,19 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       normalizeMessagesForSdk(await denyCancelledApproval(turn.roomId, submittedMessages))
     )
 
-  // The request that prepared an action already used an allowance, so carrying out the approved
-  // action needs none. It then ends without a new answer from the model.
+  // The request that prepared an action already used an allowance, so carrying out or declining it
+  // needs none. It then ends without a new answer from the model.
   let quotaError: unknown
   try {
     try {
       await checkQuota(turn.userId, 'chat')
     } catch (error: any) {
       if (error?.statusCode !== 429) throw error
-      if (!findApprovedToolContinuation(await readHistoryMessages())) throw error
+      const history = await readHistoryMessages()
+      // The request is asked about a refusal: an approval of a cancelled draft is not one.
+      if (!findApprovedToolContinuation(history) && !isDeclinedApproval(submittedMessages)) {
+        throw error
+      }
       quotaError = error
     }
   } catch (error: any) {
@@ -1216,15 +1232,13 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
 
-      const [
-        { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock },
-        opSettings,
-        routedSkillSelection
-      ] = await Promise.all([
-        userMemoryService.composePromptMemoryBlock({
+      const [instructionWithMemory, opSettings, routedSkillSelection] = await Promise.all([
+        composeChatSystemInstruction({
           userId: turn.userId,
           roomId: turn.roomId,
-          memoryEnabled: aiSettings.aiMemoryEnabled
+          roomMetadata,
+          memoryEnabled: aiSettings.aiMemoryEnabled,
+          baseSystemInstruction
         }),
         getLlmOperationSettings(turn.userId, 'chat', aiSettings?.aiModelPreference),
         classifyChatSkills({
@@ -1239,17 +1253,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       ])
       ensureTurnNotAborted()
 
-      const roomSummaryBlock = roomMetadata?.historySummary
-        ? `## Previous Conversation Summary\n${roomMetadata.historySummary}`
-        : ''
-      let finalSystemInstruction = [
-        globalMemoryBlock,
-        roomSummaryBlock,
-        roomMemoryBlock,
-        baseSystemInstruction
-      ]
-        .filter(Boolean)
-        .join('\n\n')
+      let finalSystemInstruction = instructionWithMemory
 
       const google = createGeminiProvider()
       const modelName = opSettings.modelId
@@ -1337,6 +1341,102 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         })
       }
 
+      const completeWithoutModel = async (text: string, details: Record<string, any>) => {
+        currentPhase = 'completed'
+        await markFirstVisibleOutput('tool_step', details)
+
+        assistantText = text
+
+        const finishedAt = new Date()
+        const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
+
+        const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
+          hideUntilContent: false,
+          hiddenBecauseEmptyFailure: false,
+          executionPhase: currentPhase,
+          executionDurationMs
+        })
+
+        const completedUpdate = await chatTurnService.updateStatusIfOwned(
+          turn.id,
+          ownedRunId,
+          CHAT_TURN_STATUS.COMPLETED,
+          {
+            finishedAt,
+            assistantMessageId: draft.id,
+            metadata: chatTurnService.mergeTurnMetadata(turn, {
+              timeoutReason: null,
+              slowResponse: slowResponseRecorded,
+              firstOutputLatencyMs,
+              executionDurationMs,
+              executionPhase: currentPhase,
+              finishedAt: finishedAt.toISOString(),
+              skillSelection: skillSelectionMetadata,
+              completedLocallyAfterApprovedTool: !!details.approvedContinuation
+            })
+          }
+        )
+        if (completedUpdate.count === 0) {
+          throw createAbortError('Turn ownership changed before local completion.')
+        }
+
+        await broadcastAssistantMessage(
+          {
+            id: draft.id,
+            content: assistantText,
+            createdAt: draft.createdAt,
+            metadata: {
+              ...((completedDraft?.metadata as any) || {}),
+              isDraft: false
+            }
+          },
+          CHAT_TURN_STATUS.COMPLETED,
+          { finishedAt, skillSelection: skillSelectionMetadata }
+        )
+
+        await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TURN_COMPLETED, {
+          assistantMessageId: draft.id,
+          firstOutputLatencyMs,
+          executionDurationMs,
+          completionMode: details.approvedContinuation
+            ? 'local_after_approved_tool'
+            : 'local_after_declined_approval'
+        } as any)
+
+        await prisma.llmUsage
+          .update({
+            where: { id: earlyUsage.id },
+            data: {
+              model: 'approval_continuation_local',
+              success: true,
+              errorType: null,
+              errorMessage: null,
+              durationMs: executionDurationMs,
+              ttft: firstOutputLatencyMs,
+              responsePreview: assistantText.substring(0, 500)
+            }
+          })
+          .catch(() => null)
+
+        await scheduleChatRoomSummaryIfNeeded({
+          roomId: turn.roomId,
+          userId: turn.userId,
+          roomName: turn.room.name,
+          roomMetadata
+        }).catch((error) => {
+          console.error('[ChatTurn] Failed to schedule chat summary after local completion:', {
+            turnId: activeTurn.id,
+            roomId: turn.roomId,
+            error
+          })
+        })
+
+        return {
+          success: true,
+          assistantMessageId: draft.id
+        }
+      }
+
       let historyMessages = await readHistoryMessages()
 
       let refusedApprovalText: string | null = null
@@ -1416,108 +1516,22 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
           )
         }
         if ((isMutatingChatTool(approvedContinuation.toolName) && !isRefused) || quotaError) {
-          currentPhase = 'completed'
-          await markFirstVisibleOutput('tool_step', {
-            toolCallCount: 1,
-            toolResultCount: 1,
-            approvedContinuation: true
-          })
-
-          assistantText = buildApprovedContinuationConfirmation(
-            approvedContinuation.toolName,
-            directResult
+          return await completeWithoutModel(
+            buildApprovedContinuationConfirmation(approvedContinuation.toolName, directResult),
+            { approvedContinuation: true }
           )
-
-          const finishedAt = new Date()
-          const executionDurationMs = Math.max(0, finishedAt.getTime() - startedAt.getTime())
-
-          const completedDraft = await persistDraft(CHAT_TURN_STATUS.COMPLETED, true, {
-            hideUntilContent: false,
-            hiddenBecauseEmptyFailure: false,
-            executionPhase: currentPhase,
-            executionDurationMs
-          })
-
-          const completedUpdate = await chatTurnService.updateStatusIfOwned(
-            turn.id,
-            ownedRunId,
-            CHAT_TURN_STATUS.COMPLETED,
-            {
-              finishedAt,
-              assistantMessageId: draft.id,
-              metadata: chatTurnService.mergeTurnMetadata(turn, {
-                timeoutReason: null,
-                slowResponse: slowResponseRecorded,
-                firstOutputLatencyMs,
-                executionDurationMs,
-                executionPhase: currentPhase,
-                finishedAt: finishedAt.toISOString(),
-                skillSelection: skillSelectionMetadata,
-                completedLocallyAfterApprovedTool: true
-              })
-            }
-          )
-          if (completedUpdate.count === 0) {
-            throw createAbortError('Turn ownership changed before local completion.')
-          }
-
-          await broadcastAssistantMessage(
-            {
-              id: draft.id,
-              content: assistantText,
-              createdAt: draft.createdAt,
-              metadata: {
-                ...((completedDraft?.metadata as any) || {}),
-                isDraft: false
-              }
-            },
-            CHAT_TURN_STATUS.COMPLETED,
-            { finishedAt, skillSelection: skillSelectionMetadata }
-          )
-
-          await chatTurnService.recordEvent(turn.id, CHAT_TURN_EVENT_TYPE.TURN_COMPLETED, {
-            assistantMessageId: draft.id,
-            firstOutputLatencyMs,
-            executionDurationMs,
-            completionMode: 'local_after_approved_tool'
-          } as any)
-
-          await prisma.llmUsage
-            .update({
-              where: { id: earlyUsage.id },
-              data: {
-                model: 'approval_continuation_local',
-                success: true,
-                errorType: null,
-                errorMessage: null,
-                durationMs: executionDurationMs,
-                ttft: firstOutputLatencyMs,
-                responsePreview: assistantText.substring(0, 500)
-              }
-            })
-            .catch(() => null)
-
-          await scheduleChatRoomSummaryIfNeeded({
-            roomId: turn.roomId,
-            userId: turn.userId,
-            roomName: turn.room.name,
-            roomMetadata
-          }).catch((error) => {
-            console.error('[ChatTurn] Failed to schedule chat summary after local completion:', {
-              turnId: activeTurn.id,
-              roomId: turn.roomId,
-              error
-            })
-          })
-
-          return {
-            success: true,
-            assistantMessageId: draft.id
-          }
         }
       }
 
-      if (quotaError) throw quotaError
+      if (quotaError) {
+        // Declining changes nothing, so there is nothing for the model to carry out.
+        if (isDeclinedApproval(submittedMessages)) {
+          return await completeWithoutModel('Cancelled. Nothing was changed.', {
+            declinedApproval: true
+          })
+        }
+        throw quotaError
+      }
 
       historyMessages = boundMessagesForModel(historyMessages)
       Object.assign(skillSelectionMetadata, {

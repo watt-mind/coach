@@ -98,3 +98,37 @@ describe('compactOldToolResults', () => {
     expect(compacted[2].parts[0]).toEqual(messages[2]!.parts[0])
   })
 })
+
+describe('boundMessagesForModel with the payloads repeated in the metadata', () => {
+  it('keeps the older conversation once the large result is compacted', () => {
+    const result = { samples: 'x'.repeat(130_000) }
+    const say = (id: string, role: string) => ({
+      id,
+      role,
+      parts: [{ type: 'text', text: id }]
+    })
+    const messages = [
+      say('u1', 'user'),
+      {
+        id: 'a1',
+        role: 'assistant',
+        parts: [{ type: 'tool-get_workout_streams', state: 'output-available', output: result }],
+        metadata: { toolCalls: [{ name: 'get_workout_streams', response: result }] }
+      },
+      {
+        id: 't1',
+        role: 'tool',
+        parts: [{ type: 'tool-result', toolName: 'get_workout_streams', result }],
+        metadata: { toolResponse: [{ result }], senderId: 'system_tool' }
+      },
+      say('u2', 'user'),
+      say('a2', 'assistant'),
+      say('u3', 'user')
+    ]
+
+    const bounded = boundMessagesForModel(messages)
+
+    expect(bounded.map((message) => message.id)).toEqual(['u1', 'a1', 't1', 'u2', 'a2', 'u3'])
+    expect(bounded[2].metadata).toEqual({ senderId: 'system_tool' })
+  })
+})

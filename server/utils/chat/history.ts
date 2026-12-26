@@ -182,6 +182,13 @@ export function compactOldToolResults(
   })
 }
 
+// The parts already hold these payloads, and the model is only sent the parts.
+function withoutRepeatedPayloads(message: any) {
+  if (!Array.isArray(message?.parts) || !message.metadata) return message
+  const { toolCalls, toolResults, toolResponse, ...metadata } = message.metadata
+  return { ...message, metadata }
+}
+
 /**
  * Bounds persisted model history by both turn count and serialized size. It drops
  * complete oldest turns, preserving the latest user request and never slicing a
@@ -193,7 +200,7 @@ export function boundMessagesForModel(
 ) {
   const maxMessages = Math.max(2, options.maxMessages || 20)
   const maxEstimatedTokens = Math.max(1_000, options.maxEstimatedTokens || 30_000)
-  let bounded = truncateMessages(messages, maxMessages)
+  let bounded = truncateMessages(messages.map(withoutRepeatedPayloads), maxMessages)
   // Before older messages are dropped completely
   if (estimateTokenCount(bounded) > maxEstimatedTokens) bounded = compactOldToolResults(bounded)
 
