@@ -180,5 +180,6 @@
   "share_link_unknown": "共有リンクが見つかりません。",
   "share_workout_invalid": "ワークアウトが見つからないか、リンクが無効です。",
   "share_chat_invalid": "チャットが見つからないか、リンクが無効です。",
-  "share_resource_gone": "共有されたコンテンツはもう存在しません。"
+  "share_resource_gone": "共有されたコンテンツはもう存在しません。",
+  "plan_proposal_stale": "その間にプランが変わったため、この提案は合わなくなりました。"
 }

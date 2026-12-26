@@ -180,5 +180,6 @@
   "share_link_unknown": "De deellink is niet gevonden.",
   "share_workout_invalid": "Workout niet gevonden of link ongeldig.",
   "share_chat_invalid": "Chat niet gevonden of link ongeldig.",
-  "share_resource_gone": "De gedeelde inhoud bestaat niet meer."
+  "share_resource_gone": "De gedeelde inhoud bestaat niet meer.",
+  "plan_proposal_stale": "Je plan is intussen veranderd, dus dit voorstel past niet meer."
 }

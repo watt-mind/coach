@@ -180,5 +180,6 @@
   "share_link_unknown": "A megosztó link nem található.",
   "share_workout_invalid": "Az edzés nem található, vagy a link érvénytelen.",
   "share_chat_invalid": "A csevegés nem található, vagy a link érvénytelen.",
-  "share_resource_gone": "A megosztott tartalom már nem létezik."
+  "share_resource_gone": "A megosztott tartalom már nem létezik.",
+  "plan_proposal_stale": "A terved időközben megváltozott, ezért ez a javaslat már nem megfelelő."
 }

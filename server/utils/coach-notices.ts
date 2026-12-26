@@ -2,12 +2,17 @@ import type { UiLocale } from '../../shared/ui-locale'
 import { UI_LOCALES } from '../../shared/ui-locale'
 import type { ProactiveAlert } from './proactive-alerts'
 
-type NoticeKind = 'weekly' | ProactiveAlert['kind']
+type NoticeKind = 'weekly' | 'proposal' | ProactiveAlert['kind']
 type NoticeText = { title: string; message: string }
 
 /** Notifications are stored as text, so they are written in the language of the athlete's app. */
 const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
   en: {
+    proposal: {
+      title: 'A suggestion for your plan',
+      message:
+        'Your coach suggests a small change to your plan. Look at it on Today and decide with one tap.'
+    },
     weekly: {
       title: 'Your weekly summary is ready',
       message: 'See how your training and recovery went this week and what to focus on next.'
@@ -34,6 +39,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   de: {
+    proposal: {
+      title: 'Ein Vorschlag für deinen Plan',
+      message:
+        'Dein Coach schlägt eine kleine Änderung an deinem Plan vor. Sieh sie dir auf „Heute“ an und entscheide mit einem Klick.'
+    },
     weekly: {
       title: 'Deine Wochenübersicht ist da',
       message:
@@ -61,6 +71,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   es: {
+    proposal: {
+      title: 'Una sugerencia para tu plan',
+      message:
+        'Tu entrenador propone un pequeño cambio en tu plan. Míralo en «Hoy» y decide con un toque.'
+    },
     weekly: {
       title: 'Tu resumen semanal está listo',
       message:
@@ -88,6 +103,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   fr: {
+    proposal: {
+      title: 'Une suggestion pour votre plan',
+      message:
+        'Votre coach propose une petite modification de votre plan. Consultez-la sur « Aujourd’hui » et décidez en un clic.'
+    },
     weekly: {
       title: 'Votre bilan hebdomadaire est prêt',
       message:
@@ -115,6 +135,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   hu: {
+    proposal: {
+      title: 'Javaslat a tervedhez',
+      message:
+        'Az edződ egy kis módosítást javasol a tervedben. Nézd meg a „Ma” oldalon, és dönts egyetlen érintéssel.'
+    },
     weekly: {
       title: 'Elkészült a heti összefoglalód',
       message:
@@ -142,6 +167,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   it: {
+    proposal: {
+      title: 'Un suggerimento per il tuo piano',
+      message:
+        'Il tuo coach propone una piccola modifica al piano. Guardala in «Oggi» e decidi con un tocco.'
+    },
     weekly: {
       title: 'Il tuo riepilogo settimanale è pronto',
       message:
@@ -169,6 +199,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   ja: {
+    proposal: {
+      title: 'プランへの提案があります',
+      message:
+        'コーチがプランの小さな変更を提案しています。「今日」で確認し、ワンタップで決められます。'
+    },
     weekly: {
       title: '週間サマリーができました',
       message: '今週のトレーニングと回復の振り返りと、次に意識したいことを確認しましょう。'
@@ -195,6 +230,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   nl: {
+    proposal: {
+      title: 'Een voorstel voor je plan',
+      message:
+        'Je coach stelt een kleine aanpassing van je plan voor. Bekijk die op ‘Vandaag’ en beslis met één tik.'
+    },
     weekly: {
       title: 'Je weekoverzicht staat klaar',
       message:
@@ -222,6 +262,11 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   ru: {
+    proposal: {
+      title: 'Предложение по вашему плану',
+      message:
+        'Тренер предлагает небольшое изменение плана. Посмотрите его на странице «Сегодня» и решите одним нажатием.'
+    },
     weekly: {
       title: 'Итоги недели готовы',
       message:
@@ -249,6 +294,10 @@ const NOTICES: Record<UiLocale, Record<NoticeKind, NoticeText>> = {
     }
   },
   zh: {
+    proposal: {
+      title: '对你计划的建议',
+      message: '教练建议对你的计划做一个小调整。请在“今天”页面查看，一键决定。'
+    },
     weekly: {
       title: '你的每周总结已生成',
       message: '看看本周的训练和恢复情况，以及接下来的重点。'
@@ -278,7 +327,7 @@ const toLocale = (language?: string | null): UiLocale =>
 /** The text of a notification that the coach sends without being asked. */
 export function coachNotice(
   language: string | null | undefined,
-  notice: { kind: 'weekly' } | ProactiveAlert
+  notice: { kind: 'weekly' | 'proposal' } | ProactiveAlert
 ): NoticeText {
   const locale = toLocale(language)
   const { title, message } = NOTICES[locale][notice.kind]

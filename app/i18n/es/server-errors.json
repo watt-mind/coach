@@ -180,5 +180,6 @@
   "share_link_unknown": "No se ha encontrado el enlace para compartir.",
   "share_workout_invalid": "No se ha encontrado el entrenamiento o el enlace no es válido.",
   "share_chat_invalid": "No se ha encontrado el chat o el enlace no es válido.",
-  "share_resource_gone": "El contenido compartido ya no existe."
+  "share_resource_gone": "El contenido compartido ya no existe.",
+  "plan_proposal_stale": "Tu plan ha cambiado entretanto, así que esta sugerencia ya no encaja."
 }

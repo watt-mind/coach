@@ -180,5 +180,6 @@
   "share_link_unknown": "Le lien de partage est introuvable.",
   "share_workout_invalid": "Séance introuvable ou lien non valide.",
   "share_chat_invalid": "Discussion introuvable ou lien non valide.",
-  "share_resource_gone": "Le contenu partagé n’existe plus."
+  "share_resource_gone": "Le contenu partagé n’existe plus.",
+  "plan_proposal_stale": "Votre plan a changé entre-temps, cette suggestion ne convient donc plus."
 }

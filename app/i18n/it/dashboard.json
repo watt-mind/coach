@@ -895,5 +895,19 @@
   "today_also": "Sempre oggi",
   "today_see_result": "Guarda com’è andata",
   "today_skipped": "Saltato",
-  "today_workout_load_failed": "Impossibile caricare l'allenamento di oggi."
+  "today_workout_load_failed": "Impossibile caricare l'allenamento di oggi.",
+  "proposal_title_missed": "Spostare una sessione saltata?",
+  "proposal_reason_missed": "Hai saltato una sessione importante e questa settimana c’è ancora spazio senza aumentare il carico.",
+  "proposal_title_unwell": "Rallentare mentre recuperi?",
+  "proposal_reason_unwell": "Hai registrato una malattia o un infortunio. Così hai qualche giorno libero e una ripresa più leggera.",
+  "proposal_title_low_week": "Riprendere il piano con gradualità?",
+  "proposal_reason_low_week": "La scorsa settimana ti sei allenato molto meno del previsto. Con sessioni più brevi i prossimi 7 giorni non saranno un salto troppo grande.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: salta",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Modifica il piano",
+  "proposal_dismiss": "Lascia com’è",
+  "proposal_accepted_title": "Il tuo piano è stato modificato",
+  "proposal_undo": "Annulla",
+  "proposal_failed": "Non è stato possibile modificare il piano"
 }

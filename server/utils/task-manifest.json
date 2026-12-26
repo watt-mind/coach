@@ -165,6 +165,14 @@
     }
   },
   {
+    "id": "plan-proposals-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "15 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "proactive-alerts-cron",
     "maxDuration": 600,
     "schedule": {

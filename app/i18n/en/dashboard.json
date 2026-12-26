@@ -895,5 +895,19 @@
   "today_also": "Also today",
   "today_see_result": "See how it went",
   "today_skipped": "Skipped",
-  "today_workout_load_failed": "Today's workout could not be loaded."
+  "today_workout_load_failed": "Today's workout could not be loaded.",
+  "proposal_title_missed": "Move a missed session?",
+  "proposal_reason_missed": "You missed an important session, and there is room for it this week without adding load.",
+  "proposal_title_unwell": "Take it easy while you recover?",
+  "proposal_reason_unwell": "You logged an illness or injury. This gives you a few days off and an easier return.",
+  "proposal_title_low_week": "Ease back into your plan?",
+  "proposal_reason_low_week": "You trained much less than planned last week. Shorter sessions keep the next 7 days from being a big jump.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: skip",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Change my plan",
+  "proposal_dismiss": "Keep it as it is",
+  "proposal_accepted_title": "Your plan has been changed",
+  "proposal_undo": "Undo",
+  "proposal_failed": "Your plan could not be changed"
 }

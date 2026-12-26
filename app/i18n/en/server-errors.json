@@ -180,5 +180,6 @@
   "share_link_unknown": "Share link not found",
   "share_workout_invalid": "Workout not found or link is invalid",
   "share_chat_invalid": "Chat not found or link is invalid",
-  "share_resource_gone": "Shared resource no longer exists"
+  "share_resource_gone": "Shared resource no longer exists",
+  "plan_proposal_stale": "Your plan has changed in the meantime, so this suggestion no longer fits."
 }

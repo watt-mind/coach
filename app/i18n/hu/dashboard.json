@@ -895,5 +895,19 @@
   "today_also": "Ma még",
   "today_see_result": "Megnézem, hogy sikerült",
   "today_skipped": "Kihagyva",
-  "today_workout_load_failed": "A mai edzést nem sikerült betölteni."
+  "today_workout_load_failed": "A mai edzést nem sikerült betölteni.",
+  "proposal_title_missed": "Áthelyezzük a kimaradt edzést?",
+  "proposal_reason_missed": "Kimaradt egy fontos edzésed, és a héten még elfér a terhelés növelése nélkül.",
+  "proposal_title_unwell": "Pihenjünk, amíg felépülsz?",
+  "proposal_reason_unwell": "Betegséget vagy sérülést jegyeztél fel. Így kapsz néhány szabadnapot és könnyebb visszatérést.",
+  "proposal_title_low_week": "Térjünk vissza fokozatosan a tervhez?",
+  "proposal_reason_low_week": "Az elmúlt héten jóval kevesebbet edzettél a tervezettnél. Rövidebb edzésekkel a következő 7 nap nem lesz túl nagy ugrás.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: kihagyás",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Terv módosítása",
+  "proposal_dismiss": "Maradjon így",
+  "proposal_accepted_title": "A terved módosult",
+  "proposal_undo": "Visszavonás",
+  "proposal_failed": "A tervedet nem sikerült módosítani"
 }
