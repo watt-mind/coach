@@ -160,3 +160,13 @@ describe('integration-sync-guard', () => {
     )
   })
 })
+
+it('blocks a queued provider before worker startup and permits a lost job to be retried', async () => {
+  const { resolveProviderSyncBlock } =
+    await import('../../../../server/utils/integration-sync-guard')
+  const provider = { id: 'l', provider: 'liftosaur', syncStatus: 'SUCCESS' }
+  isTaskRunningMock.mockImplementation(async (task) => task === 'ingest-liftosaur')
+  expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(true)
+  isTaskRunningMock.mockResolvedValue(false)
+  expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(false)
+})

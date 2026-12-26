@@ -40,12 +40,8 @@ export async function clearStaleSyncStatus(integrationId: string, provider: stri
 export async function isProviderActivelySyncing(
   userId: string,
   provider: string,
-  syncStatus: string | null | undefined
+  checkBatch = true
 ): Promise<boolean> {
-  if (syncStatus !== 'SYNCING') {
-    return false
-  }
-
   const taskId = PROVIDER_INGEST_TASKS[provider]
   if (!taskId) {
     return false
@@ -54,7 +50,7 @@ export async function isProviderActivelySyncing(
   try {
     const [providerRunning, batchRunning] = await Promise.all([
       isTaskRunningForUser(taskId, userId),
-      isTaskRunningForUser('ingest-all', userId)
+      checkBatch && isTaskRunningForUser('ingest-all', userId)
     ])
 
     return providerRunning || batchRunning
@@ -73,23 +69,17 @@ export async function isProviderActivelySyncing(
 
 export async function resolveProviderSyncBlock(
   userId: string,
-  integration: { id: string; provider: string; syncStatus: string | null | undefined }
+  integration: { id: string; provider: string; syncStatus: string | null | undefined },
+  checkBatch = true
 ): Promise<SyncBlockResult> {
-  if (integration.syncStatus !== 'SYNCING') {
-    return { blocked: false }
-  }
-
-  const activelySyncing = await isProviderActivelySyncing(
-    userId,
-    integration.provider,
-    integration.syncStatus
-  )
+  const activelySyncing = await isProviderActivelySyncing(userId, integration.provider, checkBatch)
 
   if (activelySyncing) {
     return { blocked: true, provider: integration.provider, reason: 'provider' }
   }
 
-  await clearStaleSyncStatus(integration.id, integration.provider)
+  if (integration.syncStatus === 'SYNCING')
+    await clearStaleSyncStatus(integration.id, integration.provider)
   return { blocked: false }
 }
 
@@ -118,21 +108,14 @@ export async function resolveSyncAllBlock(userId: string): Promise<SyncBlockResu
   }
 
   const syncingIntegrations = await prisma.integration.findMany({
-    where: {
-      userId,
-      syncStatus: 'SYNCING'
-    },
+    where: { userId, provider: { in: Object.keys(PROVIDER_INGEST_TASKS) } },
     select: { id: true, provider: true, syncStatus: true }
   })
 
-  for (const integration of syncingIntegrations) {
-    const result = await resolveProviderSyncBlock(userId, integration)
-    if (result.blocked) {
-      return result
-    }
-  }
-
-  return { blocked: false }
+  const blocks = await Promise.all(
+    syncingIntegrations.map((integration) => resolveProviderSyncBlock(userId, integration, false))
+  )
+  return blocks.find((result) => result.blocked) ?? { blocked: false }
 }
 
 export function formatSyncInProgressMessage(block: {
