@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { hasOwnFtp } from './workout-ftp'
 import { hasRunningPace, sportProfileMatches } from '../../shared/sport-family'
 
 /**
@@ -48,8 +49,7 @@ export async function findThresholdTarget(
   const isOwnThreshold =
     !!sportProfile &&
     sportProfile.id !== defaultProfile?.id &&
-    (metric === 'THRESHOLD_PACE' ||
-      (['FTP', 'LTHR'].includes(metric) && !types.some((type) => /ride/i.test(type))))
+    (metric === 'THRESHOLD_PACE' || (['FTP', 'LTHR'].includes(metric) && hasOwnFtp({ types })))
 
   return {
     defaultProfile,

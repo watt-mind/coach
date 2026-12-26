@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { publishLinkEvents, unlinkFromPlan } from '../../../utils/planned-workout-linking'
 
 defineRouteMeta({
@@ -85,6 +86,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const unlinked = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
       // The link may have changed since the check above, and must not change until the commit
       await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
       const current = await tx.workout.findFirst({ where: { id: workoutId, userId } })
@@ -97,7 +99,7 @@ export default defineEventHandler(async (event) => {
         })
       }
       return { plannedWorkoutId, ids: await unlinkFromPlan(tx, current, plannedWorkoutId) }
-    })
+    }, USER_LOCK_TRANSACTION)
     if (!unlinked) return { success: true }
     await markAnalysesOutdatedByPlan(unlinked.ids)
 

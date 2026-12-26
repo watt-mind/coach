@@ -11,6 +11,7 @@ import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
+import { lockUser } from '../../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -106,6 +107,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const { linkedWorkout, hadOtherPlan } = await runSerializable(async (tx) => {
+      await lockUser(tx, userId)
       // Serializable isolation prevents concurrent relinks from committing a
       // reconciliation based on an obsolete link or remaining-link count.
       const [selected, currentPlan] = await Promise.all([

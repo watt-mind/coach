@@ -379,6 +379,25 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     await expectRefused(apply(metric, { ...history, workoutId: 'edited' }))
   })
 
+  it.each(['Ride', 'Cycling', 'MTB'])(
+    'raises the general FTP with that of a profile for %s (CW-1482)',
+    async (type) => {
+      setUp([profile.default, { id: 'own', name: 'Bike', types: [type], ftp: 200 }])
+      findUniqueWorkoutMock.mockResolvedValue({ type })
+
+      await apply('FTP', {
+        oldValue: 200,
+        newValue: 220,
+        workoutId: 'w',
+        workoutType: type,
+        sportProfileId: 'own'
+      })
+
+      expect(updateUserMock).toHaveBeenCalledTimes(1)
+      expect(updatedProfiles()).toEqual(['default', 'own'])
+    }
+  )
+
   it('accepts a general value of a sport that got a profile since then', async () => {
     findUniqueWorkoutMock.mockResolvedValue({ type: 'Run' })
     const history = { oldValue: 160, newValue: 172, workoutId: 'run', workoutType: 'Run' }

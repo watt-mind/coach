@@ -10,6 +10,7 @@ import {
 } from './planned-workout-linking'
 import { prisma } from './db'
 import { publishActivityEvent } from './activity-realtime'
+import { USER_LOCK_TRANSACTION } from './user-lock'
 
 vi.mock('./db', () => ({
   prisma: {
@@ -175,6 +176,7 @@ describe('planned workout linking', () => {
         durationSec
       }
       const tx = {
+        $queryRaw: vi.fn(),
         workout: {
           findFirst: vi.fn().mockResolvedValue(ride),
           updateMany: vi.fn().mockResolvedValue({ count: 1 })
@@ -349,6 +351,7 @@ describe('planned workout linking', () => {
       matchesWithRecording(where, false) ? [plan] : []) as any)
     const ride = rideAt(18, 3600)
     const tx = {
+      $queryRaw: vi.fn(),
       workout: {
         findFirst: vi.fn().mockResolvedValue(ride),
         updateMany: vi.fn().mockResolvedValue({ count: 1 })
@@ -446,6 +449,7 @@ describe('planned workout linking', () => {
     ] as any)
 
     const tx = {
+      $queryRaw: vi.fn(),
       planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue({ plannedWorkoutId: null }),
@@ -461,6 +465,7 @@ describe('planned workout linking', () => {
 
     expect(result).toEqual({ linked: true, plannedWorkoutId: 'planned-1' })
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      ...USER_LOCK_TRANSACTION,
       isolationLevel: 'Serializable'
     })
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
@@ -738,6 +743,7 @@ describe('planned workout linking', () => {
       }
       const planDate = change === 'plan moved' ? tomorrow : runPlan.date
       const tx = {
+        $queryRaw: vi.fn(),
         workout: {
           findFirst: vi.fn(async ({ where }: any) =>
             where.date && where.date.getTime() !== activity.date.getTime() ? null : activity
@@ -777,6 +783,7 @@ describe('planned workout linking', () => {
         .mockResolvedValueOnce([runPlan] as any)
         .mockResolvedValue([second] as any)
       const tx = {
+        $queryRaw: vi.fn(),
         workout: {
           findFirst: vi.fn().mockResolvedValue(workout),
           updateMany: vi.fn().mockResolvedValue({ count: 1 })
@@ -808,6 +815,7 @@ describe('planned workout linking', () => {
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
     const tx = {
+      $queryRaw: vi.fn(),
       planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi
@@ -831,6 +839,7 @@ describe('planned workout linking', () => {
     ['leaves an unlinked activity and its plan alone', 0]
   ])('provider pairing %s', async (_name, count) => {
     const tx = {
+      $queryRaw: vi.fn(),
       planAdherence: { deleteMany: vi.fn() },
       workout: {
         findFirst: vi.fn().mockResolvedValue(null),
@@ -897,6 +906,7 @@ describe('planned workout linking', () => {
 
   it('provider pairing leaves a skipped plan and the activity alone', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
       planAdherence: { deleteMany: vi.fn() },
       workout: { findFirst: vi.fn().mockResolvedValue(null), updateMany: vi.fn() },
       plannedWorkout: {
@@ -916,6 +926,7 @@ describe('planned workout linking', () => {
 
   it('completes a skipped plan when the athlete links the activity by hand', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
       planAdherence: { deleteMany: vi.fn() },
       workout: { update: vi.fn(), updateMany: vi.fn() },
       plannedWorkout: { update: vi.fn() }
@@ -1000,6 +1011,7 @@ describe('planned workout linking', () => {
       )
       vi.mocked(prisma.workout.findMany).mockImplementation((async () => [...stored]) as any)
       const tx = {
+        $queryRaw: vi.fn(),
         workout: {
           findMany: vi.fn(async ({ where }: any) =>
             stored.filter((w) => where.id.in.includes(w.id) && !w.plannedWorkoutId)
