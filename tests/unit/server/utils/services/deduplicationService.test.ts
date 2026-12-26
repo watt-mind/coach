@@ -2959,3 +2959,30 @@ describe('assigning date-only logs to recordings', () => {
     expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['a', 'c'])
   })
 })
+
+it('offers unmatched manual entries for explicit review and keeps the best recording match alone', () => {
+  const commute = {
+    id: 'a',
+    title: 'Commute',
+    type: 'Ride',
+    date: new Date('2026-01-02T12:00Z'),
+    source: 'manual',
+    durationSec: 1800
+  }
+  const lunch = { ...commute, id: 'b', title: 'Lunch ride', durationSec: 3600 }
+  const recording = { ...lunch, id: 'c', source: 'strava' }
+  const review = (rows: any[]) =>
+    deduplicationService.findDuplicateGroups(rows, { automatic: false })
+  expect(review([commute, lunch])).toMatchObject([{ uncertain: true }])
+  for (const rows of [
+    [recording, commute, lunch],
+    [commute, lunch, recording]
+  ]) {
+    const groups = review(rows)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['b', 'c'])
+    expect(groups[0]!.uncertain).toBeFalsy()
+  }
+  const repeat = { ...commute, id: 'again', plannedWorkoutId: 'p' }
+  expect(review([repeat, { ...repeat, id: 'copy' }])[0]!.uncertain).toBeFalsy()
+})

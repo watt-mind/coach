@@ -34,6 +34,7 @@ export interface DuplicateGroup {
   toShow?: string[]
   /** Visible workouts that were only brought together when they were compared once more. */
   comparedAgain?: true
+  uncertain?: true
 }
 
 export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
@@ -525,7 +526,7 @@ function repeatedManualSave(a: any, b: any) {
   )
 }
 
-function separateManualLogs(workouts: any[], automatic?: boolean): Array<[any, any]> {
+function separateManualLogs(workouts: any[], includeMixedPlans = false): Array<[any, any]> {
   const logs = workouts
     .filter((w) => w.source === 'manual')
     .sort((a, b) => +new Date(a.date) - +new Date(b.date))
@@ -534,16 +535,13 @@ function separateManualLogs(workouts: any[], automatic?: boolean): Array<[any, a
     for (let j = i + 1; j < logs.length; j++) {
       const second = logs[j]
       if (+new Date(second.date) - +new Date(first.date) > MAX_COPY_START_GAP_MS) break
-      const distinctPlans =
-        first.plannedWorkoutId &&
-        second.plannedWorkoutId &&
-        first.plannedWorkoutId !== second.plannedWorkoutId
       if (first.plannedWorkoutId && first.plannedWorkoutId === second.plannedWorkoutId) continue
       if (repeatedManualSave(first, second)) continue
-      // The review screen can still offer ambiguous entries to the athlete.
-      const unplanned = !first.plannedWorkoutId && !second.plannedWorkoutId
-      const protect = automatic ?? unplanned
-      if (!distinctPlans && !protect) continue
+      if (
+        !includeMixedPlans &&
+        Boolean(first.plannedWorkoutId) !== Boolean(second.plannedWorkoutId)
+      )
+        continue
       if (deduplicationService.areDuplicates(first, second)) pairs.push([first, second])
     }
   }
@@ -686,14 +684,29 @@ export const deduplicationService = {
   ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
-    const separateLogs = separateManualLogs(allWorkouts, automatic)
+    const separateLogs = separateManualLogs(allWorkouts, automatic !== undefined)
     // Match recordings with each other before assigning competing manual logs.
     const logIds = new Set(separateLogs.flat().map((w) => w.id))
     const recordings = allWorkouts.filter((w) => !logIds.has(w.id))
     const logs = allWorkouts.filter((w) => logIds.has(w.id))
     const workoutsById = new Map(allWorkouts.map((w) => [w.id, w]))
-    const areSeparated = separationCheck(allWorkouts, workoutsById, separateLogs)
-    const assignments = assignManualLogs(logs, recordings, areSeparated)
+    const separateOnSync = separationCheck(allWorkouts, workoutsById, separateLogs)
+    const assignments = assignManualLogs(logs, recordings, separateOnSync)
+    // Only unmatched entries may be offered together for review. Keep different
+    // plans and explicit separations apart even when the athlete scans manually.
+    const areSeparated =
+      automatic === false && logs.length
+        ? separationCheck(
+            allWorkouts,
+            workoutsById,
+            separateLogs.filter(
+              ([a, b]) =>
+                (a.plannedWorkoutId && b.plannedWorkoutId) ||
+                assignments.has(a.id) ||
+                assignments.has(b.id)
+            )
+          )
+        : separateOnSync
     const priority = new Map([...assignments.keys()].map((id, i) => [id, i]))
     logs.sort((a, b) => (priority.get(a.id) ?? Infinity) - (priority.get(b.id) ?? Infinity))
     const workouts = [...recordings, ...logs]
@@ -715,6 +728,7 @@ export const deduplicationService = {
 
         const workout = rows[i]
         const duplicates = [workout]
+        let uncertain = false
         processed.add(workout.id)
 
         for (let j = i + 1; j < rows.length; j++) {
@@ -738,6 +752,8 @@ export const deduplicationService = {
             !duplicates.some((member) => areOfSeparateRecordings(member, other)) &&
             mayJoin(duplicates, other)
           ) {
+            if (automatic === false && duplicates.some((member) => separateOnSync(member, other)))
+              uncertain = true
             duplicates.push(other)
             processed.add(other.id)
           }
@@ -818,6 +834,7 @@ export const deduplicationService = {
 
           if (!alreadyResolved) {
             groups.push({
+              ...(uncertain ? { uncertain: true } : {}),
               workouts: scoredWorkouts,
               bestWorkoutId: bestWorkout.id,
               toDelete,
