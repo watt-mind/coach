@@ -64,6 +64,8 @@ const END = new Date('2026-08-08T00:00:00.000Z')
 
 function jsonResponse(body: unknown, headers: Record<string, string> = {}) {
   return {
+    ok: true,
+    status: 200,
     json: async () => body,
     headers: new Headers(headers)
   }
