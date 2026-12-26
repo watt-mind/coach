@@ -15,6 +15,7 @@ import {
 } from '../oura'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { normalizeTSS } from '../normalize-tss'
@@ -160,13 +161,15 @@ export const OuraService = {
     const day = integration
       ? await fetchOuraObjectDay(integration, payload?.data_type, payload?.object_id)
       : null
-    if (day) {
-      await OuraService.syncDay(userId, day)
-    } else {
+    await refreshFuelingAfterImport(userId, 'OuraWebhook', async () => {
+      if (day) {
+        await OuraService.syncDay(userId, day)
+        return
+      }
       const today = getUserLocalDate(await getUserTimezone(userId))
       for (const daysAgo of [2, 1, 0])
         await OuraService.syncDay(userId, new Date(today.getTime() - daysAgo * 86_400_000))
-    }
+    })
 
     if (shouldIngestWellness((integration?.settings as Record<string, any> | null) || {})) {
       await triggerReadinessCheckIfNeeded(userId)

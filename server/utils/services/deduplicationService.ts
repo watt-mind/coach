@@ -6,8 +6,10 @@ import {
   findMatchingPlannedWorkoutForWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
-import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
+import { normalizeTSS } from '../normalize-tss'
+import { hasEditedTss, isEstimatedTSS } from '../workout-edits'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
+import { refusedEffortFields } from '../power-metrics'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import {
   compareRepeatedUploads,
@@ -30,6 +32,8 @@ export interface DuplicateGroup {
   wholeCopyIds?: string[]
   /** Parts that were hidden behind such a copy and count again once it is hidden. */
   toShow?: string[]
+  /** Visible workouts that were only brought together when they were compared once more. */
+  comparedAgain?: true
 }
 
 export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
@@ -673,9 +677,11 @@ export const deduplicationService = {
         (!compareAgainSince || new Date(w.date) >= compareAgainSince)
     )
     for (const { id } of left) processed.delete(id)
+    const firstCount = groups.length
     collect(left, (members, other) =>
       members.every((w) => countsTwice(w, other, workouts) && countsTwice(other, w, workouts))
     )
+    for (const group of groups.slice(firstCount)) group.comparedAgain = true
 
     return groups
   },
@@ -869,23 +875,28 @@ export const deduplicationService = {
     }
   },
 
-  /**
-   * Whether another copy of this workout was unlinked from its plan by the athlete. Copies are the
-   * workouts already merged with it and those that deduplication would merge with it.
-   */
+  /** Whether another copy of this workout was unlinked from its plan by the athlete. */
   hasUnlinkedCopy(workouts: any[], workoutId: string): boolean {
+    return this.hasCopy(workouts, workoutId, (w) => Boolean(w.autoLinkDisabledAt))
+  },
+
+  /**
+   * Whether such a copy of this workout exists. Copies are the workouts already merged with it and
+   * those that deduplication would merge with it.
+   */
+  hasCopy(workouts: any[], workoutId: string, matches: (copy: any) => boolean): boolean {
     const workout = workouts.find((w) => w.id === workoutId)
-    const unlinked = workouts.filter((w) => w.id !== workoutId && w.autoLinkDisabledAt)
-    if (!workout || unlinked.length === 0) return false
+    const wanted = workouts.filter((w) => w.id !== workoutId && matches(w))
+    if (!workout || wanted.length === 0) return false
 
     // Merged copies that need no further merging are in no group.
     const rootOf = (w: any) => (w.isDuplicate && w.duplicateOf) || w.id
-    if (unlinked.some((w) => rootOf(w) === rootOf(workout))) return true
+    if (wanted.some((w) => rootOf(w) === rootOf(workout))) return true
 
     const group = this.findDuplicateGroups(workouts).find((g) =>
       g.workouts.some((w) => w.id === workoutId)
     )
-    return Boolean(group?.workouts.some((w) => w.id !== workoutId && w.autoLinkDisabledAt))
+    return Boolean(group?.workouts.some((w) => wanted.some(({ id }) => id === w.id)))
   },
 
   /**
@@ -1453,18 +1464,42 @@ export const deduplicationService = {
     // The winner has another source, so old WHOOP energy has to be converted before it is copied.
     const duplicatesList = group.workouts
       .filter((w) => w.id !== group.bestWorkoutId && isDonor(w.id))
-      .map((w) => ({ ...w, ...readWorkoutEnergy(w) }))
+      .map((w) => ({
+        ...w,
+        ...readWorkoutEnergy(w),
+        // An effort score that is refused as a load must not come back through a copy (CW-1408)
+        ...Object.fromEntries(refusedEffortFields(w).map((field) => [field, null]))
+      }))
 
     const calculatedTss = duplicatesList.find(
       (w) => w.tss > 0 && !isEstimatedTSS(w) && !cutShortIds.has(w.id)
     )?.tss
     if (
       calculatedTss &&
-      !bestWorkout.manuallyEditedFields?.includes('tss') &&
-      (!bestWorkout.tss || isEstimatedTSS(bestWorkout))
+      !hasEditedTss(bestWorkout) &&
+      (!bestWorkout.tss ||
+        isEstimatedTSS(bestWorkout) ||
+        refusedEffortFields(bestWorkout).includes('tss'))
     ) {
       updates.tss = calculatedTss
     }
+
+    // A load that the athlete corrected on a copy which was visible until now, even to 0.
+    const correctedCopy = duplicatesList.find(
+      (w) =>
+        !w.isDuplicate &&
+        w.tss !== null &&
+        w.manuallyEditedFields?.includes('tss') &&
+        !cutShortIds.has(w.id)
+    )
+    if (correctedCopy && !hasEditedTss(bestWorkout)) {
+      updates.tss = correctedCopy.tss
+      updates.trainingLoad = correctedCopy.trainingLoad
+      updates.manuallyEditedFields = [
+        ...new Set([...(bestWorkout.manuallyEditedFields ?? []), 'tss', 'trainingLoad'])
+      ]
+    }
+    const isLoadEntered = Boolean(updates.manuallyEditedFields) || hasEditedTss(bestWorkout)
 
     // An old WHOOP winner is converted too: with a copied value beside it, its energy burned could
     // no longer be told from mechanical work.
@@ -1479,6 +1514,7 @@ export const deduplicationService = {
     const measuredBefore = { ...bestWorkout }
     for (const field of MERGED_VALUE_FIELDS) {
       if (updates[field]) continue
+      if (isLoadEntered && (field === 'tss' || field === 'trainingLoad')) continue
       // A value the athlete cleared stays empty.
       if (bestWorkout.manuallyEditedFields?.includes(field)) continue
       // If best workout is missing this field (null, undefined, or 0 for numbers)

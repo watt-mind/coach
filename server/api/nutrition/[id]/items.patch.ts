@@ -12,6 +12,7 @@ import {
 } from '../../../utils/nutrition/totals'
 import {
   applyItemEdit,
+  keepAtNextSync,
   pickChangedFields,
   separateDuplicateIds
 } from '../../../utils/nutrition/items'
@@ -65,7 +66,7 @@ const ItemSchema = z.object({
   fiber: z.coerce.number().optional(),
   sugar: z.coerce.number().optional(),
   water_ml: z.coerce.number().optional(),
-  amount: z.coerce.number().optional(),
+  amount: z.preprocess((value) => value ?? undefined, z.coerce.number().optional()),
   unit: OptionalText,
   logged_at: OptionalText,
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
@@ -84,6 +85,10 @@ const PatchSchema = z.object({
   nutrientsMatchAmount: z.boolean().optional(),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
+
+function rejectAmount(): never {
+  throw createError({ statusCode: 400, message: 'The amount must be greater than zero' })
+}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
@@ -185,6 +190,7 @@ export default defineEventHandler(async (event) => {
 
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
+    if (item.amount !== undefined && !(item.amount > 0)) rejectAmount()
     if (item.id && countInDay(item.id) > 0) {
       throw createError({
         statusCode: 409,
@@ -250,16 +256,14 @@ export default defineEventHandler(async (event) => {
       : item
     if (!edit) return rejectStaleEditor()
 
-    const isFitbitItem = (updatedItems[index] as any)?.source === 'fitbit'
-    const incomingLoggedAt = typeof edit.logged_at === 'string' ? edit.logged_at.trim() : ''
-    const existingLoggedAt =
-      typeof (updatedItems[index] as any)?.logged_at === 'string'
-        ? (updatedItems[index] as any).logged_at.trim()
-        : ''
-    const manuallyOverrodeTime =
-      incomingLoggedAt.length > 0 && incomingLoggedAt !== existingLoggedAt
-    const preserveManualMealOverride =
-      isFitbitItem && (updatedItems[index] as any)?.fitbitMealDerived === false
+    if (
+      edit.amount !== undefined &&
+      !(edit.amount > 0) &&
+      // An item stored without an amount can still be edited
+      edit.amount !== (Number(updatedItems[index].amount) || 0)
+    ) {
+      rejectAmount()
+    }
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
@@ -268,11 +272,7 @@ export default defineEventHandler(async (event) => {
         replaced
       }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
-      ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
-      ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),
-      ...(isFitbitItem && movedFromMeal && movedFromMeal !== mealType
-        ? { fitbitMealDerived: false }
-        : {})
+      ...(movedFromMeal ? keepAtNextSync(updatedItems[index], 'Meal') : {})
     }
   } else if (action === 'delete') {
     if (!itemId && !item)

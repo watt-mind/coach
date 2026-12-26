@@ -546,7 +546,11 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       { tss: 54, tssEstimate: 54 },
       { tss: 50, tssEstimate: 50 },
       undefined
-    ]
+    ],
+    // An effort score that nobody can reach as a load (CW-1408)
+    ['an estimate', { tss: 54, tssEstimate: 54 }, { tss: 200, trimp: 200 }, undefined],
+    ['nothing', {}, { tss: 200, trimp: 200 }, undefined],
+    ['an effort score', { source: 'strava', tss: 200, trimp: 200 }, { tss: 61 }, 61]
   ])('replaces %s of the visible copy only by a better one', async (_, best, copy, expected) => {
     const { tx } = installTransactionDouble({
       liveWorkoutIds: ['garmin', 'strava'],
@@ -561,6 +565,7 @@ describe('deduplicationService with an estimated training load (CW-1212)', () =>
       .map(([args]: any) => args)
       .find(({ where }: any) => where.id === 'garmin')
     expect(update.data.tss).toBe(expected)
+    expect(update.data.trimp).toBeUndefined()
     // A copied estimate stays recognisable as one.
     expect(update.data.tssEstimate).toBe(expected === 50 ? 50 : undefined)
   })
@@ -796,6 +801,18 @@ describe('deduplicationService.mergeDuplicateGroup energy', () => {
     return (workoutUpdate.mock.calls[0]![0] as any).data
   }
   const oldWhoop = { source: 'whoop', kilojoules: 2092, calories: null }
+
+  it.each([0, 45])('keeps a load of %i that the athlete entered on a copy', async (tss) => {
+    const copy = { tss, trainingLoad: tss, manuallyEditedFields: ['tss', 'trainingLoad'] }
+    expect(await merge({ tss: 80, trainingLoad: 80 }, copy)).toMatchObject(copy)
+  })
+
+  it('keeps a load of 0 that the athlete entered on a workout they created', async () => {
+    const winner = { source: 'manual', tss: 0, trainingLoad: null }
+    const data = await merge(winner, { tss: 80, trainingLoad: 80 })
+    expect(data).not.toHaveProperty('tss')
+    expect(data).not.toHaveProperty('trainingLoad')
+  })
 
   it('copies the calories of an old WHOOP workout, not its energy as mechanical work', async () => {
     const data = await merge({ source: 'intervals' }, oldWhoop)

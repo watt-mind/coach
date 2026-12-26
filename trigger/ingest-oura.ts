@@ -23,6 +23,7 @@ import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import { IntegrationAuthError } from '../server/utils/integration-errors'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -268,11 +269,13 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
   }
 }
 
-registerTaskHandler('ingest-oura', runIngestOura)
+const runAndRefreshFueling = withFuelingRefresh('IngestOura', runIngestOura)
+
+registerTaskHandler('ingest-oura', runAndRefreshFueling)
 
 export const ingestOuraTask = task({
   id: 'ingest-oura',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: runIngestOura
+  run: runAndRefreshFueling
 })

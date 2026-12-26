@@ -207,7 +207,13 @@
   import { computed, ref, useAttrs } from 'vue'
   import { fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
-  import { loggedCarbs, loggedItems, parseItemTime, plannedCarbs } from '~/utils/nutrition-timeline'
+  import {
+    intraWorkoutPortions,
+    loggedCarbs,
+    loggedItems,
+    parseItemTime,
+    plannedCarbs
+  } from '~/utils/nutrition-timeline'
 
   const { t } = useTranslate('nutrition')
 
@@ -328,27 +334,13 @@
     return null
   })
 
-  const intraScriptItems = computed(() => {
-    if (props.type !== 'INTRA_WORKOUT' || props.targetCarbs <= 0) return []
-
-    const items = []
-    const totalCarbs = props.targetCarbs
-    const durationMs = Math.abs(end.value.getTime() - start.value.getTime())
-    const durationHours = durationMs / 3600000
-
-    // Heuristic: If we have a target >= 80g (Gut Training), we use the requested script pattern
-    if (totalCarbs >= 80 && durationHours >= 1.5) {
-      items.push({ time: '0:45', label: t.value('gel_30') })
-      items.push({ time: '1:30', label: t.value('mix_60') })
-    } else if (totalCarbs >= 60 && durationHours >= 1) {
-      items.push({ time: '0:30', label: t.value('gel_30') })
-      items.push({ time: '1:00', label: t.value('gel_30') })
-    } else if (totalCarbs >= 30) {
-      items.push({ time: '0:45', label: t.value('gel_30') })
-    }
-
-    return items
-  })
+  const intraScriptItems = computed(() =>
+    intraWorkoutPortions(props.targetCarbs, windowHours.value * 60).map(({ minute, grams }) => ({
+      time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`,
+      label:
+        grams === 30 ? t.value('gel_30') : t.value('grams_carbs', { grams: formatNumber(grams) })
+    }))
+  )
 
   const formatTime = (date: Date | string) => {
     if (!date) return ''

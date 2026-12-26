@@ -58,6 +58,19 @@ describe('FoodItemModal', () => {
     })
   })
 
+  it('refuses an amount of zero or less, but not an old item without one (CW-1391)', async () => {
+    const vm = await openEditor({ ...rice, amount: 100, unit: 'g' })
+    for (const amount of [0, -5, '']) {
+      const { success, error } = vm.schema.safeParse({ ...vm.state, amount })
+      expect(success).toBe(false)
+      expect(error.issues[0].message).toBe('Enter an amount greater than 0')
+    }
+    expect(vm.schema.safeParse({ ...vm.state, amount: 50 }).success).toBe(true)
+
+    const old = await openEditor()
+    expect(old.schema.safeParse(old.state).error).toBeUndefined()
+  })
+
   it('shows the quantity text of food logged in the chat as amount and unit', async () => {
     const vm = await openEditor({ ...rice, quantity: '1 cup' })
 

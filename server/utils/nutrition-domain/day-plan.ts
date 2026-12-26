@@ -37,6 +37,12 @@ const MAX_INTRA_CARBS_PER_HOUR = 90
 /** Ceiling for protein in a single sitting (g/kg) - above this, absorption is the limit. */
 export const MEAL_PROTEIN_CAP_PER_KG = 0.6
 
+/** Most protein (g/kg) in one meal where the day has too few meals to stay under the ceiling. */
+const MAX_MEAL_PROTEIN_PER_KG = 1
+
+/** Most fat (g/kg) moved into the meal after a session on a day without other meals. */
+const POST_FAT_CAP_PER_KG = 0.5
+
 /** Intensity values outside this band are treated as bad data and clamped. */
 export const MIN_PLAUSIBLE_INTENSITY = 0.3
 export const MAX_PLAUSIBLE_INTENSITY = 1.3
@@ -226,9 +232,9 @@ export function resolveDayFuelState(
   workouts: NormalizedWorkout[]
 ): { state: number; carbRange: { min: number; max: number } } {
   const carbRanges = {
-    1: { min: profile.fuelState1Min || 2.5, max: profile.fuelState1Max || 4.0 },
-    2: { min: profile.fuelState2Min || 4.5, max: profile.fuelState2Max || 6.5 },
-    3: { min: profile.fuelState3Min || 7.0, max: profile.fuelState3Max || 10.0 }
+    1: { min: profile.fuelState1Min ?? 2.5, max: profile.fuelState1Max ?? 4.0 },
+    2: { min: profile.fuelState2Min ?? 4.5, max: profile.fuelState2Max ?? 6.5 },
+    3: { min: profile.fuelState3Min ?? 7.0, max: profile.fuelState3Max ?? 10.0 }
   }
 
   const totalHours = workouts.reduce((sum, w) => sum + w.durationHours, 0)
@@ -248,8 +254,8 @@ export function resolveDayFuelState(
     ) / totalHours
 
   let state = 1
-  if (weightedIntensity > (profile.fuelState2Trigger || 0.85)) state = 3
-  else if (weightedIntensity > (profile.fuelState1Trigger || 0.7)) state = 2
+  if (weightedIntensity > (profile.fuelState2Trigger ?? 0.85)) state = 3
+  else if (weightedIntensity > (profile.fuelState1Trigger ?? 0.7)) state = 2
 
   // Volume floor: a long day is a high-carb day even when it never gets intense.
   const enduranceHours = workouts
@@ -304,6 +310,14 @@ export function estimateDailyCarbTargetGrams(
   const { carbRange } = resolveDayFuelState(profile, workouts)
 
   return Math.round(dailyCarbTarget(profile, carbRange, options.carbAdjustment ?? 1))
+}
+
+export function dailyProteinTarget(profile: FuelingProfile): number {
+  return Math.round(profile.weight * (profile.baseProteinPerKg || 1.6))
+}
+
+export function dailyFatTarget(profile: FuelingProfile): number {
+  return Math.round(profile.weight * (profile.baseFatPerKg || 1.0))
 }
 
 /** What the athlete's gut can take per hour. A limit of zero is a real limit. */
@@ -435,8 +449,8 @@ export function buildDayFuelingPlan(
   // --- 1. DAILY MACRO TARGETS (computed once, from the whole day) ---
   const { state, carbRange } = resolveDayFuelState(profile, workouts)
   const dailyCarbs = Math.round(dailyCarbTarget(profile, carbRange, carbAdjustment))
-  const dailyProtein = Math.round(profile.weight * (profile.baseProteinPerKg || 1.6))
-  const dailyFat = Math.round(profile.weight * (profile.baseFatPerKg || 1.0))
+  const dailyProtein = dailyProteinTarget(profile)
+  const dailyFat = dailyFatTarget(profile)
 
   const breakdown = calculateDailyCalorieBreakdown(
     profile,
@@ -456,8 +470,8 @@ export function buildDayFuelingPlan(
   let intraFluidTotal = 0
   let intraSodiumTotal = 0
 
-  const preDuration = profile.preWorkoutWindow || 90
-  const postDuration = profile.postWorkoutWindow || 60
+  const preDuration = profile.preWorkoutWindow ?? 90
+  const postDuration = profile.postWorkoutWindow ?? 60
 
   blocks.forEach((block, blockIndex) => {
     // A day-wide override wins. Otherwise every session keeps its own strategy, and the shared
@@ -686,10 +700,22 @@ export function buildDayFuelingPlan(
   const reconcile = options.reconcile ?? true
 
   let unplacedCarbs = 0
+  let unplacedProtein = 0
+  let unplacedFat = 0
   if (reconcile) {
     unplacedCarbs = distributeCarbs(allWindows, dailyCarbs, mealCarbCap, notes)
-    distributeProtein(allWindows, dailyProtein, mealProteinCap)
-    distributeFat(allWindows, dailyFat)
+    unplacedProtein = distributeProtein(
+      allWindows,
+      dailyProtein,
+      mealProteinCap,
+      Math.floor(profile.weight * MAX_MEAL_PROTEIN_PER_KG)
+    )
+    unplacedFat = distributeFat(allWindows, dailyFat, profile.weight * POST_FAT_CAP_PER_KG)
+    if (unplacedProtein > 0 || unplacedFat > 0) {
+      notes.push(
+        `${unplacedProtein}g of protein and ${unplacedFat}g of fat have no meal window on this day. Eat them outside the training windows, or add a meal slot.`
+      )
+    }
   }
 
   allWindows.forEach((w, index) => {
@@ -698,17 +724,13 @@ export function buildDayFuelingPlan(
     ;(w as any).ordinal = index + 1
   })
 
-  // When reconciling, the windows are the day's budget, so report their sums - they are exact by
-  // construction. Otherwise report the computed targets, which the windows only partly cover.
+  // When reconciling, the carbohydrate of the windows is the day's budget. Protein and fat are
+  // daily needs that stay as configured, also on a day whose windows cannot hold all of it.
   const carbsTotal = reconcile
     ? allWindows.reduce((sum, w) => sum + (w.targetCarbs || 0), 0)
     : dailyCarbs
-  const proteinTotal = reconcile
-    ? allWindows.reduce((sum, w) => sum + (w.targetProtein || 0), 0)
-    : dailyProtein
-  const fatTotal = reconcile ? allWindows.reduce((sum, w) => sum + (w.targetFat || 0), 0) : dailyFat
 
-  const macroCalories = calculateMacroTargetCalories(carbsTotal, proteinTotal, fatTotal)
+  const macroCalories = calculateMacroTargetCalories(carbsTotal, dailyProtein, dailyFat)
 
   return {
     windows: allWindows,
@@ -716,8 +738,10 @@ export function buildDayFuelingPlan(
       calories: macroCalories,
       carbs: carbsTotal,
       unplacedCarbs,
-      protein: proteinTotal,
-      fat: fatTotal,
+      protein: dailyProtein,
+      unplacedProtein,
+      fat: dailyFat,
+      unplacedFat,
       fluid: intraFluidTotal + 2000,
       sodium: intraSodiumTotal + 1000,
       baseCalories: breakdown.baseCalories,
@@ -864,13 +888,33 @@ function settleDrift(
   write(largest, Math.max(0, read(largest) + drift))
 }
 
+/** Fills the windows in the given order, each up to `cap`. Returns what is left over. */
+function fillInOrder(
+  windows: SerializedFuelingWindow[],
+  macro: 'targetProtein' | 'targetFat',
+  amount: number,
+  cap: number
+): number {
+  let left = Math.max(0, amount)
+  for (const window of windows) {
+    // The strategy of these meals keeps them small on purpose
+    if (window.maxCarbs !== undefined) continue
+    const added = Math.min(left, Math.max(0, Math.floor(cap) - (window[macro] || 0)))
+    window[macro] = (window[macro] || 0) + added
+    left -= added
+  }
+  return left
+}
+
+/** Returns what does not fit into the day's sittings. */
 function distributeProtein(
   windows: SerializedFuelingWindow[],
   dailyProtein: number,
-  mealProteinCap: number
-) {
+  mealProteinCap: number,
+  maxMealProtein: number
+): number {
   const eatingWindows = windows.filter((w) => w.type !== 'INTRA_WORKOUT')
-  if (eatingWindows.length === 0) return
+  if (eatingWindows.length === 0) return dailyProtein
 
   const anchored = eatingWindows.filter(
     (w) => w.type === 'PRE_WORKOUT' || w.type === 'POST_WORKOUT'
@@ -897,33 +941,44 @@ function distributeProtein(
         w.targetProtein = value
       }
     )
-    return
+    return 0
   }
 
   const baseWindows = eatingWindows.filter(
     (w) => w.type !== 'PRE_WORKOUT' && w.type !== 'POST_WORKOUT'
   )
-  if (baseWindows.length === 0) return
+  const recoveryFirst = [
+    ...anchored.filter((w) => w.type === 'POST_WORKOUT'),
+    ...anchored.filter((w) => w.type === 'PRE_WORKOUT')
+  ]
+  if (baseWindows.length === 0) {
+    return fillInOrder(recoveryFirst, 'targetProtein', dailyProtein - anchoredTotal, mealProteinCap)
+  }
 
   const remaining = Math.max(0, dailyProtein - anchoredTotal)
-  const share = remaining / baseWindows.length
-  baseWindows.forEach((w) => {
-    w.targetProtein = Math.round(Math.min(mealProteinCap, share))
+  // Meals above the ceiling only when the meals around the sessions are full too
+  const overCeiling = Math.max(0, remaining - Math.floor(mealProteinCap) * baseWindows.length)
+  const forBase =
+    remaining -
+    overCeiling +
+    fillInOrder(recoveryFirst, 'targetProtein', overCeiling, mealProteinCap)
+  const placed = Math.min(forBase, maxMealProtein * baseWindows.length)
+  baseWindows.forEach((w, index) => {
+    // Whole grams that add up exactly
+    w.targetProtein =
+      Math.floor(placed / baseWindows.length) + (index < placed % baseWindows.length ? 1 : 0)
   })
-
-  settleDrift(
-    eatingWindows,
-    dailyProtein,
-    (w) => w.targetProtein || 0,
-    (w, value) => {
-      w.targetProtein = value
-    }
-  )
+  return forBase - placed
 }
 
-function distributeFat(windows: SerializedFuelingWindow[], dailyFat: number) {
+/** Returns what does not fit into the day's sittings. */
+function distributeFat(
+  windows: SerializedFuelingWindow[],
+  dailyFat: number,
+  postFatCap: number
+): number {
   const eatingWindows = windows.filter((w) => w.type !== 'INTRA_WORKOUT')
-  if (eatingWindows.length === 0) return
+  if (eatingWindows.length === 0) return dailyFat
 
   const anchored = eatingWindows.filter(
     (w) => w.type === 'PRE_WORKOUT' || w.type === 'POST_WORKOUT'
@@ -948,13 +1003,21 @@ function distributeFat(windows: SerializedFuelingWindow[], dailyFat: number) {
         w.targetFat = value
       }
     )
-    return
+    return 0
   }
 
   const baseWindows = eatingWindows.filter(
     (w) => w.type !== 'PRE_WORKOUT' && w.type !== 'POST_WORKOUT'
   )
-  if (baseWindows.length === 0) return
+  if (baseWindows.length === 0) {
+    // Fat before a session slows digestion, so only the meals after it take more
+    return fillInOrder(
+      anchored.filter((w) => w.type === 'POST_WORKOUT'),
+      'targetFat',
+      dailyFat - anchoredTotal,
+      postFatCap
+    )
+  }
 
   const share = Math.max(0, dailyFat - anchoredTotal) / baseWindows.length
   baseWindows.forEach((w) => {
@@ -969,4 +1032,5 @@ function distributeFat(windows: SerializedFuelingWindow[], dailyFat: number) {
       w.targetFat = value
     }
   )
+  return 0
 }

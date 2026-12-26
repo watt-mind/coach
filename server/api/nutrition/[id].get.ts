@@ -149,11 +149,20 @@ export default defineEventHandler(async (event) => {
           isEstimate: true
         }
       } else {
-        nutrition.fuelingPlan = nutrition.fuelingPlan || estimate
-        nutrition.caloriesGoal = estimate.dailyTotals.calories
-        nutrition.proteinGoal = estimate.dailyTotals.protein
-        nutrition.carbsGoal = estimate.dailyTotals.carbs
-        nutrition.fatGoal = estimate.dailyTotals.fat
+        // Targets set by hand stay, also next to estimated windows
+        const kept = nutrition.isManualLock ? nutrition : null
+        const dailyTotals = {
+          ...estimate.dailyTotals,
+          calories: kept?.caloriesGoal ?? estimate.dailyTotals.calories,
+          protein: kept?.proteinGoal ?? estimate.dailyTotals.protein,
+          carbs: kept?.carbsGoal ?? estimate.dailyTotals.carbs,
+          fat: kept?.fatGoal ?? estimate.dailyTotals.fat
+        }
+        nutrition.fuelingPlan = { ...estimate, dailyTotals }
+        nutrition.caloriesGoal = dailyTotals.calories
+        nutrition.proteinGoal = dailyTotals.protein
+        nutrition.carbsGoal = dailyTotals.carbs
+        nutrition.fatGoal = dailyTotals.fat
       }
     }
 

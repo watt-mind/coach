@@ -22,9 +22,11 @@ import {
   NO_EXERCISE_DEBT_DECAY_ML_PER_HOUR
 } from '../nutrition/hydration'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
+import { getItemHydrationContributionMl } from '../nutrition/totals'
 import { mealTypeForSlotName, pickMealScheduledTime } from '../nutrition/meal-pattern'
 import { hasNoDuration } from '../planned-workout-kind'
 import { getSportFuelingClass, type SportFuelingClass } from './day-plan'
+import { calculateMacroTargetCalories } from './energy'
 
 /**
  * Retained at 1 so the drain has a single source of truth.
@@ -642,7 +644,9 @@ export function simulateEnergyDay(
               item.calories ||
               (item.carbs || 0) * 4 + (item.protein || 0) * 4 + (item.fat || 0) * 9,
             totalFluid:
-              hasSetTotal && item.coveredByHydrationTotal ? 0 : item.fluidMl || item.waterMl || 0,
+              hasSetTotal && item.coveredByHydrationTotal
+                ? 0
+                : getItemHydrationContributionMl(item),
             profile: item.absorptionType
               ? ABSORPTION_PROFILES[item.absorptionType as AbsorptionType] ||
                 getProfileForItem(item.name || item.product_name || '')
@@ -661,7 +665,14 @@ export function simulateEnergyDay(
 
   if (nutritionRecord.fuelingPlan?.windows) {
     nutritionRecord.fuelingPlan.windows.forEach((window: any) => {
-      if (window.targetCarbs > 0) {
+      const targetCarbs = Number(window.targetCarbs) || 0
+      const targetFluid = Number(window.targetFluid) || 0
+      const targetKcal = calculateMacroTargetCalories(
+        targetCarbs,
+        Number(window.targetProtein) || 0,
+        Number(window.targetFat) || 0
+      )
+      if (targetKcal > 0 || targetFluid > 0) {
         syntheticCandidates.push({
           // The meal before a session just after midnight starts on the day before, which knows
           // nothing of this plan
@@ -669,8 +680,9 @@ export function simulateEnergyDay(
           name: window.type,
           type: window.type,
           slotName: window.slotName,
-          targetCarbs: window.targetCarbs,
-          targetFluid: window.targetFluid,
+          targetCarbs,
+          targetKcal,
+          targetFluid,
           profile:
             window.type === 'INTRA_WORKOUT'
               ? ABSORPTION_PROFILES.RAPID
@@ -682,7 +694,12 @@ export function simulateEnergyDay(
 
   // The fueling plan now carries its own DAILY_BASE windows. Only fall back to synthesizing them
   // from the meal pattern when the plan has none, otherwise every baseline meal is counted twice.
-  const planHasBaseWindows = syntheticCandidates.some((c) => c.type === 'DAILY_BASE')
+  // Plans with window keys left out a meal only where a session's own meal covers it.
+  const planHasBaseWindows = Boolean(
+    nutritionRecord.fuelingPlan?.windows?.some(
+      (window: any) => window.type === 'DAILY_BASE' || window.windowKey
+    )
+  )
 
   if (effectiveCarbsGoal > 0 && !planHasBaseWindows) {
     const pattern =
@@ -695,6 +712,12 @@ export function simulateEnergyDay(
           ]
 
     const baselineCarbPerMeal = effectiveCarbsGoal / pattern.length
+    const baselineKcalPerMeal =
+      calculateMacroTargetCalories(
+        effectiveCarbsGoal,
+        nutritionRecord.proteinGoal || 0,
+        nutritionRecord.fatGoal || 0
+      ) / pattern.length
 
     pattern.forEach((p: any) => {
       syntheticCandidates.push({
@@ -703,6 +726,7 @@ export function simulateEnergyDay(
         type: 'DAILY_BASE',
         slotName: p.name,
         targetCarbs: baselineCarbPerMeal,
+        targetKcal: baselineKcalPerMeal,
         targetFluid: 0,
         profile: ABSORPTION_PROFILES.BALANCED
       })
@@ -780,7 +804,12 @@ export function simulateEnergyDay(
   const passedSlots: any[] = []
 
   /** The plan's meal for a slot with nothing logged, less what is already counted for it. */
-  const addPlannedMeal = (cand: any, hasPassed: boolean, isExpected: boolean, takenCarbs = 0) => {
+  const addPlannedMeal = (
+    cand: any,
+    hasPassed: boolean,
+    isExpected: boolean,
+    taken = { carbs: 0, kcal: 0 }
+  ) => {
     // A slot that has not arrived yet is a projection of the plan. A slot that has passed with
     // nothing logged is an assumption that the plan was followed.
     //
@@ -794,17 +823,15 @@ export function simulateEnergyDay(
     // Projected slots carry the plan as recommended; assumed slots are scaled to the day's
     // expenditure so an unlogged day neither fills nor empties the tank.
     const assumedScale = isExpected ? Math.max(1, assumedIntakeScale) : assumedIntakeScale
-    const mealCarbs = Math.max(
-      0,
-      (isProjected ? cand.targetCarbs : cand.targetCarbs * assumedScale) - takenCarbs
-    )
+    const portion = isProjected ? 1 : assumedScale
+    const mealCarbs = Math.max(0, cand.targetCarbs * portion - taken.carbs)
 
     finalMeals.push({
       time: cand.time,
       name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
       totalCarbs: mealCarbs,
-      totalKcal: mealCarbs * 4,
-      totalFluid: (cand.targetFluid || 0) * (isProjected ? 1 : assumedScale),
+      totalKcal: Math.max(mealCarbs * 4, cand.targetKcal * portion - taken.kcal),
+      totalFluid: (cand.targetFluid || 0) * portion,
       profile: cand.profile,
       isSynthetic: true,
       provenance
@@ -856,6 +883,7 @@ export function simulateEnergyDay(
         !planHasBaseWindows &&
         other !== cand &&
         other.type !== 'DAILY_BASE' &&
+        other.targetCarbs > 0 &&
         cand.type === 'DAILY_BASE' &&
         Math.abs(other.time.getTime() - windowStartTime.getTime()) < 2 * 60 * 60 * 1000
     )
@@ -873,7 +901,7 @@ export function simulateEnergyDay(
   })
 
   if (hasUnitemizedIntake) {
-    const slots = openSlots.length > 0 ? openSlots : passedSlots
+    const slots = openSlots.some((slot) => slot.targetCarbs > 0) ? openSlots : passedSlots
     const slotCarbs = slots.reduce((sum, slot) => sum + slot.targetCarbs, 0)
     const totalKcal = unitemizedKcal || unitemizedCarbs * 4
     // An upload of calories alone says nothing about carbohydrate, so the usual share is assumed
@@ -890,9 +918,13 @@ export function simulateEnergyDay(
     const hasFoodItems = actualMeals.some((m) => !m.isHydrationEntry && !m.isEmptyDrink)
     const surplusCarbs = Math.max(hasMacros ? unitemizedCarbs : 0, totalKcal / 8)
     if (hasFoodItems && surplusCarbs < slotCarbs * MIN_TOTAL_SHARE_OF_OPEN_MEALS) {
-      openSlots.forEach((slot) =>
-        addPlannedMeal(slot, slot.time < now, false, totalCarbs * (slot.targetCarbs / slotCarbs))
-      )
+      openSlots.forEach((slot) => {
+        const share = slot.targetCarbs / slotCarbs
+        addPlannedMeal(slot, slot.time < now, false, {
+          carbs: totalCarbs * share,
+          kcal: totalKcal * share
+        })
+      })
     }
 
     // The amount is known and only the time is estimated
@@ -907,7 +939,9 @@ export function simulateEnergyDay(
         provenance: 'logged' as MealProvenance
       })
     if (slotCarbs > 0) {
-      slots.forEach((slot) => addShare(slot.time, slot.targetCarbs / slotCarbs, slot.profile))
+      slots
+        .filter((slot) => slot.targetCarbs > 0)
+        .forEach((slot) => addShare(slot.time, slot.targetCarbs / slotCarbs, slot.profile))
     } else {
       addShare(dayStart, 1, ABSORPTION_PROFILES.BALANCED)
     }

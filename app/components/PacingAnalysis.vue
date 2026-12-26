@@ -359,6 +359,9 @@
     publicToken?: string
     activityType?: string | null
     streamData?: any
+    /** Time on the move and distance of the workout, as the overview shows them. */
+    movingTimeSec?: number | null
+    distanceMeters?: number | null
   }>()
 
   const emit = defineEmits(['open-metric'])
@@ -548,24 +551,31 @@
     return formatSpeedFromMps(resolveSplitSpeedMps(split))
   }
 
-  const primaryMetricValue = computed(() => {
-    if (!streams.value?.avgPacePerKm) return 'N/A'
-    if (!isRideWorkout.value) return formatPace(streams.value.avgPacePerKm)
+  /** Minutes per kilometer over the moving time. The stored one can include stops. */
+  const avgPacePerKm = computed(() => {
+    const stored = streams.value?.avgPacePerKm
+    if (!stored || !props.movingTimeSec || !props.distanceMeters) return stored
+    return props.movingTimeSec / 60 / (props.distanceMeters / 1000)
+  })
 
-    const metersPerSecond = paceMinPerKmToMps(streams.value.avgPacePerKm)
+  const primaryMetricValue = computed(() => {
+    if (!avgPacePerKm.value) return 'N/A'
+    if (!isRideWorkout.value) return formatPace(avgPacePerKm.value)
+
+    const metersPerSecond = paceMinPerKmToMps(avgPacePerKm.value)
     if (!metersPerSecond) return 'N/A'
     return formatNumber(convertVelocity(metersPerSecond, distanceUnits.value), 1)
   })
 
   /** As the history has it: meters per second for a ride, else seconds per kilometer. */
   const primaryMetricNumber = computed(() => {
-    const pace = streams.value?.avgPacePerKm
+    const pace = avgPacePerKm.value
     if (!pace) return undefined
     return isRideWorkout.value ? (paceMinPerKmToMps(pace) ?? undefined) : pace * 60
   })
 
   // Without a distance or speed recording there is nothing to show here.
-  const hasPrimaryMetric = computed(() => Boolean(streams.value?.avgPacePerKm))
+  const hasPrimaryMetric = computed(() => Boolean(avgPacePerKm.value))
   const hasVariability = computed(() => streams.value?.paceVariability != null)
 
   const isEmpty = computed(
@@ -577,9 +587,9 @@
   )
 
   const formattedPrimaryMetric = computed(() => {
-    if (!streams.value?.avgPacePerKm) return 'N/A'
-    if (!isRideWorkout.value) return formatPace(streams.value.avgPacePerKm)
-    return formatSpeedFromMps(paceMinPerKmToMps(streams.value.avgPacePerKm))
+    if (!avgPacePerKm.value) return 'N/A'
+    if (!isRideWorkout.value) return formatPace(avgPacePerKm.value)
+    return formatSpeedFromMps(paceMinPerKmToMps(avgPacePerKm.value))
   })
 
   const formattedVariabilityValue = computed(() => {

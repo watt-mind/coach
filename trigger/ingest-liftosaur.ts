@@ -20,6 +20,7 @@ import { bodyMeasurementService } from '../server/utils/services/bodyMeasurement
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { roundToTwoDecimals } from '../server/utils/number'
 import { userIngestionQueue } from './queues'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 
 type LiftosaurMeasurementDay = {
@@ -94,15 +95,17 @@ function providerError(error: unknown, integrationId: string) {
   return error
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate: string
+}
+
 export const ingestLiftosaurTask = task({
   id: 'ingest-liftosaur',
   queue: userIngestionQueue,
   maxDuration: 900,
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-  }): Promise<IngestionResult> => {
+  run: withFuelingRefresh('IngestLiftosaur', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
     const rangeStart = new Date(startDate)
     const rangeEnd = new Date(endDate)
@@ -374,5 +377,5 @@ export const ingestLiftosaurTask = task({
       })
       throw normalizedError
     }
-  }
+  })
 })

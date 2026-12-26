@@ -517,6 +517,8 @@
               :workout-id="workout.id"
               :activity-type="workout.type"
               :stream-data="workout.streams"
+              :moving-time-sec="workout.durationSec"
+              :distance-meters="workout.distanceMeters"
               class="border-0! p-0!"
               @open-metric="handleOpenMetric"
             />
@@ -2371,7 +2373,7 @@
         value: distanceValue(w.distanceMeters),
         unit: distanceUnit.value
       },
-      getStressScore(w) > 0 && {
+      (getStressScore(w) > 0 || w.tss === 0) && {
         key: 'load',
         label: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : t.value('detail_tss_load'),
         value: formatNumber(getStressScore(w))
