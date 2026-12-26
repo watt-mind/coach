@@ -96,4 +96,25 @@ describe('FoodAiModal', () => {
     expect(wrapper.emitted('update:open')).toBeUndefined()
     expect(wrapper.emitted('updated')).toHaveLength(1)
   })
+
+  it('tells about a failed entry after the dialog was closed', async () => {
+    let fail: (error: unknown) => void = () => {}
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => new Promise((_, reject) => (fail = reject)))
+    )
+    const wrapper = await mountSuspended(FoodAiModal, {
+      props: { open: false, date: '2026-07-21' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.query = 'a banana'
+    const sending = vm.onLog()
+    await wrapper.setProps({ open: false })
+    fail(new Error('offline'))
+    await sending
+
+    expect(useToast().toasts.value.at(-1)).toMatchObject({ title: 'save_failed' })
+  })
 })

@@ -29,7 +29,21 @@ const TRANSLATED_MEALS: Record<MealType, string[]> = {
   ],
   lunch: ['mittagessen', 'comida', 'déjeuner', 'ebéd', 'pranzo', '昼食', 'обед', '午餐'],
   dinner: ['abendessen', 'cena', 'dîner', 'vacsora', '夕食', 'avondeten', 'ужин', '晚餐'],
-  snacks: ['tentempiés', 'collations', 'kisétkezések', 'spuntini', '間食', 'перекусы', '加餐']
+  snacks: [
+    'tentempié',
+    'tentempiés',
+    'collation',
+    'collations',
+    'kisétkezés',
+    'kisétkezések',
+    'spuntino',
+    'spuntini',
+    '間食',
+    'tussendoortje',
+    'перекус',
+    'перекусы',
+    '加餐'
+  ]
 }
 
 /** The meal a pattern slot stands for, or null for a name that does not say. */
