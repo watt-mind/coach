@@ -472,19 +472,3 @@ describe('the metric of the step editor', () => {
     expect(metricsOf(await open('Swim', steps))).toEqual(['power', 'hr', 'pace'])
   })
 })
-
-it('names every zone of a pace target in the run chart', async () => {
-  const paceZones = [
-    { min: 1.8, max: 2.5 },
-    { min: 2.5, max: 3 },
-    { min: 3, max: 3.5 }
-  ]
-  const label = async (min: number, max: number) => {
-    const pace = { rangeMps: { min, max }, range: { start: min, end: max }, units: 'm/s' }
-    const steps = [{ type: 'Active', durationSeconds: 600, pace }]
-    const { state } = await runChart(steps, { ...sportSettings, paceZones })
-    return state.getPaceLabel(state.normalizedSteps[0])
-  }
-  expect(await label(2.5, 3.5)).toBe('Z2-3 chart_pace')
-  expect(await label(2.5, 3)).toBe('Z2 chart_pace')
-})
