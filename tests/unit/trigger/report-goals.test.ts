@@ -27,6 +27,11 @@ const { generate, user, goals } = vi.hoisted(() => ({
   ]
 }))
 
+const { planned, notes } = vi.hoisted(() => ({
+  planned: vi.fn(async (): Promise<any[]> => []),
+  notes: vi.fn(async (): Promise<any[]> => [])
+}))
+
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -35,6 +40,9 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    calendarNote: { findMany: notes },
+    plannedWorkout: { findMany: planned },
+    planProposal: { findMany: async () => [] },
     report: { update: vi.fn(), findUnique: async () => null },
     user: { findUnique: async () => ({ ...user }) },
     goal: { findMany: async () => goals }
@@ -94,4 +102,48 @@ it('gives a manual report the same goals as the weekly summary', async () => {
 
   expect(context.activeGoals).toMatchObject([{ title: 'Raise FTP', currentValue: 250 }])
   expect(context.activeGoals_context).not.toContain('Past goal')
+})
+
+const summary = async () => {
+  generate.mockClear()
+  generate.mockResolvedValueOnce({ scores: { overall: 7, consistency: 3 } })
+  await (generateWeeklyReportTask as any).run({ userId: 'u', reportId: 'r' }).catch(() => {})
+  const [prompt, schema] = generate.mock.calls[0]!
+  return { prompt, scores: schema.properties.scores }
+}
+
+it('leaves the adherence score out when nothing was planned', async () => {
+  const { prompt, scores } = await summary()
+
+  expect(prompt).toContain('No sessions were planned')
+  expect(scores.required).not.toContain('consistency')
+  expect(scores.properties).not.toHaveProperty('consistency_explanation')
+})
+
+it('gives the weekly summary what became of the planned sessions', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+  const session = (title: string, date: string, values = {}) => ({
+    id: title,
+    title,
+    type: 'Run',
+    date: new Date(date),
+    completedWorkouts: [],
+    ...values
+  })
+  planned.mockResolvedValueOnce([
+    session('Skipped run', '2026-12-22', { completionStatus: 'SKIPPED' }),
+    session('Sick run', '2026-12-23')
+  ])
+  notes.mockResolvedValueOnce([
+    { category: 'SICK', title: 'Flu', startDate: new Date('2026-12-23') }
+  ])
+
+  const { prompt, scores } = await summary()
+  vi.useRealTimers()
+
+  expect(prompt).toContain('- 2026-12-22: Skipped run (Run) - SKIPPED')
+  expect(prompt).toContain('- 2026-12-23: Sick run (Run) - NOT DONE, excused by illness or injury')
+  expect(prompt).toContain('- SICK, 2026-12-23: Flu')
+  expect(scores.required).toContain('consistency')
 })

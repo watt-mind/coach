@@ -844,6 +844,7 @@
   "store_workout_started": "ワークアウトを作成中",
   "store_workout_started_desc": "AIがワークアウトを作成しています...",
   "store_workout_start_failed_desc": "ワークアウトの作成を開始できませんでした。もう一度お試しください。",
+  "store_workout_sick_or_injured": "カレンダーで今日は体調不良またはけがになっているため、ワークアウトは作成されません。",
   "store_workout_ready": "ワークアウトの準備完了",
   "store_workout_failed": "ワークアウトを作成できませんでした",
   "store_workout_failed_desc": "ワークアウトを作成できませんでした。",

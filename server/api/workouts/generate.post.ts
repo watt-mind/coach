@@ -3,6 +3,9 @@ import { requireAuth } from '../../utils/auth-guard'
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { prisma } from '../../utils/db'
+import { getUserLocalDate, getUserTimezone, formatDateUTC } from '../../utils/date'
+import { isIllOrInjured, loadInterruptions } from '../../utils/plans/interruptions'
 
 defineRouteMeta({
   openAPI: {
@@ -25,7 +28,8 @@ defineRouteMeta({
           }
         }
       },
-      401: { description: 'Unauthorized' }
+      401: { description: 'Unauthorized' },
+      409: { description: 'The calendar marks today as sick or injured' }
     }
   }
 })
@@ -52,6 +56,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const now = new Date()
+  const today = getUserLocalDate(await getUserTimezone(userId), now)
+  const interruptions = await loadInterruptions(prisma, userId, today, today)
+  if (isIllOrInjured(formatDateUTC(today), interruptions)) {
+    throw createError({
+      statusCode: 409,
+      message: 'Your calendar marks today as sick or injured, so no workout is generated.'
+    })
+  }
 
   const handle = await dispatchTask(
     'generate-ad-hoc-workout',

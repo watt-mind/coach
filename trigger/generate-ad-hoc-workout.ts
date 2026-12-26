@@ -13,6 +13,11 @@ import {
 import { prisma } from '../server/utils/db'
 import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { pickStartTimeForDay } from '../server/utils/start-time-slots'
+import {
+  describeInterruptions,
+  isIllOrInjured,
+  loadInterruptions
+} from '../server/utils/plans/interruptions'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -116,6 +121,13 @@ export async function runGenerateAdHocWorkout(
   const localTime = formatUserDate(dateObj, timezone, 'HH:mm')
   const today = new Date(`${dateStr}T00:00:00Z`)
 
+  // The athlete asks for today, so availability says nothing here. Illness and injury still count.
+  const interruptions = await loadInterruptions(prisma, userId, today, today)
+  if (isIllOrInjured(dateStr, interruptions)) {
+    logger.log('No workout on a day of illness or injury', { userId, date: today })
+    return { success: false, reason: 'SICK_OR_INJURED' }
+  }
+
   logger.log('Generating ad-hoc workout', {
     userId,
     date: today,
@@ -202,6 +214,9 @@ export async function runGenerateAdHocWorkout(
       (todayMetric.sleepSecs != null ? todayMetric.sleepSecs / 3600 : null)
     const recovery = todayMetric.recoveryScore
     context += `\nRecovery: ${recovery != null ? `${recovery}%` : 'Unknown'}. Sleep: ${sleepHours != null ? `${Math.round(sleepHours * 10) / 10}h` : 'Unknown'}.`
+  }
+  if (interruptions.length > 0) {
+    context += `\nCalendar notes for today:\n${describeInterruptions(interruptions)}`
   }
   context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits) : 'None'}.`
 

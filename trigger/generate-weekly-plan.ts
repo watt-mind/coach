@@ -21,6 +21,12 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { createStartTimePicker, isMarkedUnavailable } from '../server/utils/start-time-slots'
+import {
+  describeInterruptions,
+  isIllOrInjured,
+  loadInterruptions,
+  namesDay
+} from '../server/utils/plans/interruptions'
 import { isRestWeek } from '../shared/rest-week'
 import { namedWorkoutSport } from '../shared/workout-support-matrix'
 import { weekFocus } from '../app/utils/week-focus'
@@ -166,6 +172,7 @@ const INTENSITY_SCORES: Record<string, number> = {
 }
 
 const PLAN_SPORTS = ['Ride', 'Run', 'Gym', 'Swim']
+const sportOf = (type?: string | null) => namedWorkoutSport(type) ?? type
 const SPORT_NAMES: Record<string, string> = {
   ride: 'Ride',
   run: 'Run',
@@ -288,7 +295,7 @@ const SETTLED_FIELDS = {
   completionStatus: true,
   completedWorkouts: {
     where: { isDuplicate: false },
-    select: { id: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
+    select: { id: true, title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
   }
 } satisfies Prisma.PlannedWorkoutSelect
 
@@ -620,13 +627,26 @@ export async function runGenerateWeeklyPlan(payload: {
       done.reduce((sum, workout) => sum + (workout.durationSec || 0), 0) || w.durationSec
     const isMeasured = done.some((workout) => getEffectiveTss(workout) !== null)
     const tss = isMeasured ? done.reduce((sum, workout) => sum + getStressScore(workout), 0) : w.tss
-    return { done, seconds, tss }
+    // The athlete can have done another sport than the planned one.
+    const isSubstituted =
+      done.length > 0 &&
+      done.every((workout) => workout.type && sportOf(workout.type) !== sportOf(w.type))
+    return {
+      done,
+      seconds,
+      tss,
+      type: isSubstituted ? done[0]!.type : w.type,
+      title: isSubstituted ? done.map((workout) => workout.title).join(' + ') : w.title,
+      replaced: isSubstituted
+        ? `, done instead of the planned ${w.type} "${w.title}" (${Math.round((w.durationSec || 0) / 60)}min)`
+        : ''
+    }
   }
   const describeAnchor = (w: ExistingWorkout) => {
-    const { done, seconds } = lockedLoad(w)
+    const { done, seconds, type, title, replaced } = lockedLoad(w)
     const load = done.map(formatStressScore).filter(Boolean)
     const loadText = load.join(' + ') || (w.tss ? `${Math.round(w.tss)} TSS` : 'TSS unknown')
-    return `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})`
+    return `- ${formatDateUTC(w.date)}: ${title} (${type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})${replaced}`
   }
   const otherWorkouts = recentWorkouts.filter(
     (w) => !anchoredWorkouts.some(({ id }) => id === w.plannedWorkoutId)
@@ -770,7 +790,20 @@ CONTEXT FROM MASTER PLAN:
   const anchoredDays = daysOf(anchoredWorkouts)
   const eventDays = await loadEventDays(prisma, userId, calendarStart, calendarEnd)
   const raceDays = plannedDays.filter((date) => eventDays.has(date))
-  const isWeekOff = plannedDays.every((date) => restDays.includes(date) || eventDays.has(date))
+  // Nor on a day of illness or injury, or one without training time that the athlete did not name.
+  const interruptions = await loadInterruptions(prisma, userId, calendarStart, calendarEnd)
+  const illDays = plannedDays.filter((date) => isIllOrInjured(date, interruptions))
+  const namingInstructions = [athleteInstructions, planInstructions].filter(Boolean).join('\n')
+  const unavailableDays = plannedDays.filter(
+    (date) =>
+      isMarkedUnavailable(
+        availability.find((a: any) => a.dayOfWeek === new Date(date).getUTCDay())
+      ) && !namesDay(namingInstructions, date)
+  )
+  const closedDays = new Set([...illDays, ...unavailableDays])
+  const isWeekOff = plannedDays.every(
+    (date) => restDays.includes(date) || eventDays.has(date) || closedDays.has(date)
+  )
 
   // Calculate current and target TSS values
   const currentWeeklyTSS = trainingContext.loadTrend.weeklyTSSAvg
@@ -914,7 +947,15 @@ ${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTION
 TRAINING AVAILABILITY (when user can train):
 ${availabilitySummary || 'No availability set - assume flexible schedule'}
 
-${restDays.length ? `DAYS OFF (the athlete set this week to 0 hours, add no workouts): ${restDays.join(', ')}\n\n` : ''}${raceDays.length ? `RACE DAYS (the athlete races, add no workouts): ${raceDays.join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
+${restDays.length ? `DAYS OFF (the athlete set this week to 0 hours, add no workouts): ${restDays.join(', ')}\n\n` : ''}${raceDays.length ? `RACE DAYS (the athlete races, add no workouts): ${raceDays.join(', ')}\n\n` : ''}${
+    interruptions.length
+      ? `CALENDAR NOTES FOR THIS PERIOD (entered by the athlete):
+${describeInterruptions(interruptions)}
+SICK and INJURED days get no workout. A HOLIDAY blocks no day, but take it into account.
+
+`
+      : ''
+  }${closedDays.size ? `DAYS WITHOUT WORKOUTS (ill, injured or not available, add nothing and do not move their load to other days): ${[...closedDays].sort().join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
 ${userInstructions ? `"${userInstructions}"\n\nFollow these instructions above everything else. They override standard progression and availability constraints.` : 'No special instructions.'}
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
@@ -1074,12 +1115,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     workouts
       .filter((w) => !isNotDone(w))
       .map((w) => {
-        const { seconds, tss } = lockedLoad(w)
+        const { seconds, tss, type, title } = lockedLoad(w)
         return {
           date: formatDateUTC(w.date),
           dayOfWeek: w.date.getUTCDay(),
-          workoutType: w.type === 'WeightTraining' ? 'Gym' : w.type,
-          title: w.title,
+          workoutType: type === 'WeightTraining' ? 'Gym' : type,
+          title,
           description: w.description ?? '',
           durationMinutes: Math.round((seconds || 0) / 60),
           distanceMeters: w.distanceMeters,
@@ -1092,11 +1133,18 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const lockedMinutes = lockedSessions.reduce((sum, d) => sum + d.durationMinutes, 0)
   const lockedTss = Math.round(lockedSessions.reduce((sum, d) => sum + (d.targetTSS ?? 0), 0))
   const freeDaysOfWeek = plannedDays
-    .filter((date) => !anchoredDays.has(date) && !restDays.includes(date) && !eventDays.has(date))
+    .filter(
+      (date) =>
+        !anchoredDays.has(date) &&
+        !restDays.includes(date) &&
+        !eventDays.has(date) &&
+        !closedDays.has(date)
+    )
     .map((date) => new Date(date).getUTCDay())
   const allowsRest =
     hasPastDays ||
     raceDays.length > 0 ||
+    illDays.length > 0 ||
     Boolean(athleteInstructions) ||
     Boolean(planInstructions) ||
     freeDaysOfWeek.every((day) =>
@@ -1125,7 +1173,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
             plannedDays.includes(d?.date) &&
             !anchoredDays.has(d.date) &&
             !restDays.includes(d.date) &&
-            !eventDays.has(d.date)
+            !eventDays.has(d.date) &&
+            // A rest entry is no session.
+            (d.workoutType === 'Rest' || !closedDays.has(d.date))
         )
       : []
   let newDays: any[] = []
@@ -1367,8 +1417,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const currentRestWeeks = await findRestWeeks(tx)
       // Or move a race into it
       const currentRaceDays = await loadEventDays(tx, userId, calendarStart, calendarEnd)
+      // Or enter an illness
+      const currentNotes = await loadInterruptions(tx, userId, calendarStart, calendarEnd)
       const isDayOff = (date: string) =>
-        isWithin(date, currentRestWeeks) || (currentRaceDays.has(date) && !anchoredDays.has(date))
+        isWithin(date, currentRestWeeks) ||
+        ((currentRaceDays.has(date) || isIllOrInjured(date, currentNotes)) &&
+          !anchoredDays.has(date))
       let allowedWorkouts = workoutsToCreate.filter(
         (w: { date: Date }) => !isDayOff(formatDateUTC(w.date))
       )

@@ -844,6 +844,7 @@
   "store_workout_started": "Készül az edzés",
   "store_workout_started_desc": "Az AI összeállítja az edzésedet...",
   "store_workout_start_failed_desc": "Nem sikerült elindítani az edzés készítését. Próbáld újra.",
+  "store_workout_sick_or_injured": "A naptárad szerint ma beteg vagy sérült vagy, ezért nem készül edzés.",
   "store_workout_ready": "Kész az edzés",
   "store_workout_failed": "Az edzés nem készült el",
   "store_workout_failed_desc": "Nem sikerült elkészíteni az edzést.",
