@@ -297,6 +297,24 @@ describe('runGenerateRecommendations — deduplication after the writes (CW-850)
     expect(updateMany).not.toHaveBeenCalled()
   })
 
+  it('leaves a detected FTP change for the athlete to apply', async () => {
+    generateStructuredAnalysis
+      .mockReset()
+      .mockResolvedValueOnce({
+        new_recommendations: [],
+        completed_recommendation_ids: [REC_ID, 'normal']
+      })
+    getActive.mockResolvedValue([
+      activeRecommendation({ oldValue: 250, newValue: 262 }),
+      { ...activeRecommendation(null), id: 'normal' }
+    ])
+    await run()
+    expect(updateMany).toHaveBeenCalledWith(
+      USER_ID,
+      ['normal'],
+      expect.objectContaining({ status: 'COMPLETED' })
+    )
+  })
   it('still dismisses duplicates', async () => {
     generateStructuredAnalysis.mockResolvedValueOnce({ ids_to_dismiss: ['rec-2'] })
 

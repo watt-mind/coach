@@ -603,7 +603,19 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
   }
 
   // 8. Process Completed & Dismissed
-  const completedIds = completed_recommendation_ids || []
+  const completedIds = (completed_recommendation_ids || []).filter((id) => {
+    const row = activeRecommendations.find((rec) => rec.id === id)
+    const history = row?.history
+    return (
+      row &&
+      !(
+        row.sourceType === 'workout' &&
+        history &&
+        typeof history === 'object' &&
+        'newValue' in history
+      )
+    )
+  })
   if (completedIds.length > 0) {
     await recommendationRepository.updateMany(userId, completedIds, {
       status: 'COMPLETED',
