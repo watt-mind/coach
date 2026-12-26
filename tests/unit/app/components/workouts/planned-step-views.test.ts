@@ -264,3 +264,146 @@ it('times swim distances in the editor at swimming pace', async () => {
 
   expect(state.totalDuration).toBe(1200)
 })
+
+describe('the pace of a swim step', () => {
+  const show = async (step: any, settings: any = sportSettings) => {
+    const { wrapper } = await mount(SwimView, {
+      workout: { type: 'Swim', structuredWorkout: { steps: [{ distance: 100, ...step }] } },
+      sportSettings: settings
+    })
+    return wrapper.text().replace(/\s+/g, ' ')
+  }
+
+  it('is shown as written', async () => {
+    expect(await show({ reps: 4, targetSplit: '2:00/100m' })).toContain('2:00/100m')
+  })
+
+  it('is shown per 100 m when it is stored as a speed', async () => {
+    const pace = { rangeMps: { min: 0.8, max: 1 }, units: 'm/s' }
+    expect(await show({ pace })).toContain('1:40-2:05/100m')
+    expect(await show({ pace: { value: 1, units: 'Pace' } }, { thresholdPace: 1.25 })).toContain(
+      '1:20/100m'
+    )
+  })
+
+  it('is not repeated next to a description that names it', async () => {
+    const text = await show({ targetSplit: '2:00/100m', description: 'Hold 2:00/100m' })
+    expect(text.match(/2:00/g)).toHaveLength(1)
+  })
+
+  it('leaves a step without one as steady', async () => {
+    expect(await show({})).toContain('view_steady')
+  })
+})
+
+describe('zones of a planned step', () => {
+  const editorZone = async (step: any, metric: string, settings: any) => {
+    const { state } = await mount(WorkoutStepRow, {
+      step,
+      index: 0,
+      count: 1,
+      depth: 0,
+      metric,
+      sportSettings: settings
+    })
+    return state.zoneName
+  }
+  const chartZone = (state: any) => state.zoneDistribution.find((z: any) => z.duration > 0)?.name
+
+  it('are the same in the editor and the chart of a run by power without own zones', async () => {
+    const power = { range: { start: 0.73, end: 0.77 }, units: '%' }
+    const { state } = await runChart([{ durationSeconds: 1800, power }], { ftp: 250 })
+    expect(chartZone(state)).toBe('Z2')
+    const step = { power, _intensityStartPct: 73, _intensityEndPct: 77 }
+    expect(await editorZone(step, 'power', { ftp: 250 })).toBe('Z2')
+  })
+
+  it('are the own power zones on a run by power', async () => {
+    const settings = {
+      ftp: 200,
+      powerZones: [
+        { min: 0, max: 100 },
+        { min: 101, max: 130 },
+        { min: 131, max: 170 }
+      ]
+    }
+    const power = { value: 0.7, units: '%' }
+    const { state } = await runChart([{ durationSeconds: 1800, power }], settings)
+    expect(chartZone(state)).toBe('Z3')
+  })
+
+  it('are the own heart rate zones on a ride by heart rate', async () => {
+    const { state } = await mount(WorkoutChart, {
+      workout: {
+        type: 'Ride',
+        structuredWorkout: {
+          steps: [{ durationSeconds: 1800, heartRate: { value: 145, units: 'bpm' } }]
+        }
+      },
+      sportSettings: {
+        ftp: 250,
+        powerZones: [{ min: 0, max: 400 }],
+        lthr: 170,
+        hrZones: [
+          { min: 0, max: 130 },
+          { min: 131, max: 150 },
+          { min: 151, max: 190 }
+        ]
+      }
+    })
+    expect(chartZone(state)).toBe('Z2')
+    const [zone] = state.usedZones
+    expect(state.getZoneSegmentTooltip(zone)).toContain('(chart_hr)')
+  })
+})
+
+it('draws a run by speed in m/s when the threshold pace is unknown', async () => {
+  const { state } = await runChart(
+    [{ durationSeconds: 600, pace: { value: 3.2, units: 'm/s' } }],
+    {}
+  )
+  expect(state.isAbsoluteScale).toBe(true)
+  expect(state.yAxisLabels[0]).toBe(3.5)
+  expect(state.getStepIntensity(state.normalizedSteps[0])).toBe(3.2)
+  expect(state.usedZones).toEqual([])
+})
+
+describe('a steady target range in the editor', () => {
+  const mountRange = () =>
+    mount(WorkoutStepRow, {
+      step: {
+        type: 'Active',
+        durationSeconds: 600,
+        power: { range: { start: 0.7, end: 0.8 }, units: '%' },
+        _intensityStartPct: 70,
+        _intensityEndPct: 80
+      },
+      index: 0,
+      count: 1,
+      depth: 0,
+      metric: 'power',
+      sportSettings
+    })
+  const last = (wrapper: any) => wrapper.emitted('update:step').at(-1)[0]
+
+  it('keeps its upper end when the lower one changes', async () => {
+    const { wrapper, state } = await mountRange()
+    state.localIntensityStart = 72
+    state.handleIntensityStartChange()
+    expect(last(wrapper).power).toEqual({
+      range: { start: 0.72, end: 0.8 },
+      ramp: false,
+      units: '%'
+    })
+  })
+
+  it('stays a range when both ends are equal for a moment', async () => {
+    const { wrapper, state } = await mountRange()
+    state.localIntensityStart = 80
+    state.handleIntensityStartChange()
+    await wrapper.setProps({ step: last(wrapper) } as any)
+    state.localIntensityStart = 75
+    state.handleIntensityStartChange()
+    expect(last(wrapper).power.range).toEqual({ start: 0.75, end: 0.8 })
+  })
+})

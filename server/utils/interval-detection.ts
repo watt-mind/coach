@@ -18,6 +18,8 @@ export interface Interval {
   start_time: number
   end_time: number
   duration: number
+  /** `duration` without the pauses in the recording, when it has any. The averages cover this time. */
+  moving_duration?: number
   avg_power?: number
   avg_heartrate?: number
   avg_pace?: number
@@ -2432,6 +2434,7 @@ function detectIntervalsFromPlannedSteps(
       // A pause is not part of the effort that the plan asked for. A recovery can have been spent
       // in one
       if (recorded !== times) {
+        delete interval.moving_duration
         const onRecord = recorded[end]! - recorded[start]!
         // The samples of a step as long as planned are one spacing less apart than its length
         // Up to the next sample, as the pause can come right after the step
@@ -2979,6 +2982,19 @@ function resolveZoneNumber(value: number, zones: Zone[]): number | undefined {
  * not reach out to the next block's timestamp: adjacent segments are disjoint,
  * so the second between them is claimed by exactly one of them.
  */
+/** How long the recording was paused between two samples. */
+function getPausedSeconds(times: number[], startIdx: number, endIdx: number): number {
+  const gaps: number[] = []
+  for (let i = startIdx + 1; i <= endIdx; i++) {
+    const gap = times[i]! - times[i - 1]!
+    if (gap > MIN_PAUSE_GAP_SEC) gaps.push(gap)
+  }
+  if (gaps.length === 0) return 0
+  const pauseGap = estimatePauseGapSeconds(times)
+  const cadence = sampleCadenceSeconds(times)
+  return gaps.reduce((sum, gap) => (gap > pauseGap ? sum + gap - cadence : sum), 0)
+}
+
 function createIntervalObj(
   times: number[],
   values: number[],
@@ -3040,6 +3056,7 @@ function createIntervalObj(
 
   const startTimeValue = times[startIdx] || 0
   const endTimeValue = times[endIdx] || 0
+  const pausedSeconds = getPausedSeconds(times, startIdx, endIdx)
 
   return {
     start_index: startIdx,
@@ -3047,6 +3064,9 @@ function createIntervalObj(
     start_time: startTimeValue,
     end_time: endTimeValue,
     duration: endTimeValue - startTimeValue,
+    ...(pausedSeconds > 0
+      ? { moving_duration: endTimeValue - startTimeValue - pausedSeconds }
+      : {}),
     ...(metricType === 'power' ? { avg_power: avg, max_power: max } : {}),
     ...(metricType === 'heartrate' && isMeasured ? { avg_heartrate: avg, max_heartrate: max } : {}),
     ...(metricType === 'pace' ? { avg_pace: avg } : {}),

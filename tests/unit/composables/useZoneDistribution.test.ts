@@ -67,4 +67,46 @@ describe('useZoneDistribution', () => {
     const distribution = useZoneDistribution(workouts)
     expect(distribution.find((z) => z.name === 'Strength')?.duration).toBe(1200)
   })
+
+  const minutes = (workout: ZoneDistributionWorkout) =>
+    Object.fromEntries(
+      useZoneDistribution([workout])
+        .filter((zone) => zone.duration > 0)
+        .map((zone) => [zone.name, zone.duration / 60])
+    )
+
+  it('counts range targets and the steps of a repeat', () => {
+    const steps = [
+      { durationSeconds: 600, power: { range: { start: 0.4, end: 0.6 }, units: '%' } },
+      {
+        reps: 5,
+        steps: [
+          { durationSeconds: 180, power: { range: { start: 1.06, end: 1.14 }, units: '%' } },
+          { type: 'Rest', durationSeconds: 180, power: { value: 50, units: '%' } }
+        ]
+      }
+    ]
+    expect(minutes({ type: 'Ride', structuredWorkout: { steps } })).toEqual({ Z1: 25, Z5: 15 })
+  })
+
+  it('uses the zones of the metric, saved with the structure', () => {
+    const structuredWorkout = {
+      zoneProfileSnapshot: {
+        power: {
+          ranges: [
+            { min: 0, max: 150 },
+            { min: 151, max: 220 }
+          ]
+        },
+        heartRate: { ranges: [] },
+        pace: { ranges: [], thresholdMps: 4 }
+      },
+      steps: [
+        { durationSeconds: 600, power: { value: 200, units: 'w' } },
+        { durationSeconds: 300, heartRate: { value: 0.8, units: 'LTHR' } },
+        { durationSeconds: 60, pace: { range: { start: 4, end: 4 }, units: 'm/s' } }
+      ]
+    }
+    expect(minutes({ type: 'Run', structuredWorkout })).toEqual({ Z2: 15, Z4: 1 })
+  })
 })

@@ -882,6 +882,7 @@
   import {
     DEFAULT_LOAD_MODE,
     DEFAULT_PRESCRIPTION_MODE,
+    convertStrengthLoad,
     createStrengthBlock,
     createStrengthSetRow,
     flattenStrengthBlocksToExercises,
@@ -1048,6 +1049,11 @@
   const draftText = () =>
     JSON.stringify([localBlocks.value, manualDurationMinutes.value, manualTssInput.value])
   let initialDraft = ''
+  let initialTssInput = ''
+
+  const toTssInput = (tss?: number | null) =>
+    tss != null && Number.isFinite(Number(tss)) ? String(Math.round(Number(tss))) : ''
+  const isTssEdited = () => String(manualTssInput.value ?? '').trim() !== initialTssInput
 
   function resetFromProps() {
     localBlocks.value = normalizeStrengthBlocks({
@@ -1067,10 +1073,8 @@
         ? Number((initialDurationSec / 60).toFixed(2))
         : Math.round(summarizeStrengthBlocks(localBlocks.value).durationSec / 60) || 1
     )
-    manualTssInput.value =
-      props.initialTss != null && Number.isFinite(Number(props.initialTss))
-        ? String(Math.round(Number(props.initialTss)))
-        : ''
+    initialTssInput = toTssInput(props.initialTss)
+    manualTssInput.value = initialTssInput
     initialDraft = draftText()
   }
 
@@ -1078,6 +1082,18 @@
     immediate: true,
     deep: true
   })
+
+  // The load can also be changed in the page header while the exercises are being edited.
+  watch(
+    () => props.initialTss,
+    (tss) => {
+      if (isTssEdited()) return
+      initialTssInput = toTssInput(tss)
+      manualTssInput.value = initialTssInput
+      const [blocks, minutes] = JSON.parse(initialDraft)
+      initialDraft = JSON.stringify([blocks, minutes, initialTssInput])
+    }
+  )
 
   watch(
     [localBlocks, manualDurationMinutes, manualTssInput],
@@ -1251,13 +1267,17 @@
   }
 
   function updateLoadMode(step: StrengthBlockStep, value: unknown) {
-    step.loadMode = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
-    if (step.loadMode === 'none') {
-      step.setRows = normalizeStrengthSetRows(
-        step.setRows.map((row) => ({ ...row, loadValue: '' })),
-        step.setRows.length
-      )
-    }
+    const previous = step.loadMode
+    const next = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
+    if (next === previous) return
+    step.loadMode = next
+    step.setRows = normalizeStrengthSetRows(
+      step.setRows.map((row) => ({
+        ...row,
+        loadValue: convertStrengthLoad(row.loadValue || '', previous, next)
+      })),
+      step.setRows.length
+    )
   }
 
   function availableSecondaryParameterOptions(
@@ -1274,7 +1294,13 @@
       { label: t.value('editor_rest_override'), value: 'rest' as ParameterToken }
     ]
 
-    return options.filter((option) => option.value === current || !selected.includes(option.value))
+    // An exercise has one load, so another kind of load can only replace the one it has.
+    const hasLoad = selected.some((token) => token.startsWith('load:'))
+    return options.filter(
+      (option) =>
+        option.value === current ||
+        !(selected.includes(option.value) || (hasLoad && option.value.startsWith('load:')))
+    )
   }
 
   function canAddParameter(target: {
@@ -1442,11 +1468,16 @@
     const currentStep = pickerTarget.stepIndex !== null ? block.steps[pickerTarget.stepIndex] : null
     const mapped = mapLibraryExerciseToWorkoutStep(source)
 
+    // Notes and video explain one exercise, so they only stay when the same one is chosen again.
+    const isSameExercise =
+      Boolean(mapped.libraryExerciseId) &&
+      currentStep?.libraryExerciseId === mapped.libraryExerciseId
+
     const nextStep = {
       ...mapped,
       id: currentStep?.id || mapped.id,
-      notes: currentStep?.notes || mapped.notes,
-      videoUrl: currentStep?.videoUrl || mapped.videoUrl,
+      notes: (isSameExercise && currentStep?.notes) || mapped.notes,
+      videoUrl: (isSameExercise && currentStep?.videoUrl) || mapped.videoUrl,
       showRestColumn: currentStep?.showRestColumn ?? mapped.showRestColumn
     }
 
@@ -1733,14 +1764,15 @@
     )
     const exercises = flattenStrengthBlocksToExercises(blocks as any)
     const durationSec = Math.max(60, Math.round(Number(manualDurationMinutes.value || 0) * 60))
-    const parsedTss = String(manualTssInput.value || '').trim()
+    const parsedTss = String(manualTssInput.value ?? '').trim()
     const tss = parsedTss ? Number(parsedTss) : undefined
 
     return {
       blocks,
       exercises,
       durationSec,
-      tss: Number.isFinite(tss) && tss !== undefined ? tss : undefined
+      tss: Number.isFinite(tss) && tss !== undefined ? tss : undefined,
+      tssEdited: isTssEdited()
     }
   }
 

@@ -113,7 +113,7 @@
               <div class="flex items-center gap-1">
                 <UInput
                   v-model.number="localIntensityStart"
-                  :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
+                  :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp || isRange ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                   type="number"
                   size="xs"
                   variant="none"
@@ -121,7 +121,7 @@
                   :ui="{ base: 'px-0 py-0' }"
                   @update:model-value="handleIntensityStartChange"
                 />
-                <template v-if="localIsRamp">
+                <template v-if="localIsRamp || isRange">
                   <span class="text-2xs text-muted font-semibold">-</span>
                   <UInput
                     v-model.number="localIntensityEnd"
@@ -266,13 +266,13 @@
             <div class="flex items-center gap-1">
               <UInput
                 v-model.number="localIntensityStart"
-                :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
+                :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp || isRange ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                 type="number"
                 size="xs"
                 class="w-12 text-center font-semibold"
                 @update:model-value="handleIntensityStartChange"
               />
-              <template v-if="localIsRamp">
+              <template v-if="localIsRamp || isRange">
                 <span class="text-2xs text-muted">-</span>
                 <UInput
                   v-model.number="localIntensityEnd"
@@ -386,6 +386,7 @@
   import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
+  import { findZoneIndex, getStepZones } from '~/utils/step-zones'
   import { createDraftStep, nestDraftStep } from '~/utils/workout-step-draft'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
@@ -428,6 +429,10 @@
   const localIntensityStart = ref(props.step._intensityStartPct || 0)
   const localIntensityEnd = ref(props.step._intensityEndPct || 0)
   const localIsRamp = ref(!!props.step._isRamp)
+  const spansRange = () =>
+    !localIsRamp.value && localIntensityStart.value !== localIntensityEnd.value
+  // Stays set while the row is open: both ends can be equal for a moment while one is typed.
+  const isRange = ref(spansRange())
   // Some runs store the cadence of one leg, which is doubled to match the "spm" next to it.
   const shownCadence = (cadence: any) =>
     toCanonicalCadence(cadence, isRunningCadenceFamily(props.workoutType)) || null
@@ -446,6 +451,7 @@
       localIntensityStart.value = newStep._intensityStartPct || 0
       localIntensityEnd.value = newStep._intensityEndPct || 0
       localIsRamp.value = !!newStep._isRamp
+      if (spansRange()) isRange.value = true
       if (typedCadence === undefined || (newStep.cadence || null) !== typedCadence) {
         localCadence.value = shownCadence(newStep.cadence)
       }
@@ -484,56 +490,24 @@
   })
 
   const currentIntensity = computed(() => {
-    return localIsRamp.value
+    return localIsRamp.value || isRange.value
       ? (localIntensityStart.value + localIntensityEnd.value) / 200
       : localIntensityStart.value / 100
   })
 
-  const zoneName = computed(() => {
-    if (absoluteUnit.value) return '-'
-    const intensity = currentIntensity.value
-    let zones = []
-    let refValue = 0
+  const zoneIndex = computed(() =>
+    findZoneIndex(
+      currentIntensity.value,
+      getStepZones(props.metric, props.sportSettings, props.userFtp)
+    )
+  )
 
-    if (props.metric === 'power') {
-      zones = props.sportSettings?.powerZones || []
-      refValue = props.sportSettings?.ftp || props.userFtp || 0
-    } else if (props.metric === 'hr') {
-      zones = props.sportSettings?.hrZones || []
-      refValue = props.sportSettings?.lthr || 0
-    } else {
-      zones = props.sportSettings?.paceZones || []
-      refValue = props.sportSettings?.thresholdPace || 0
-    }
-
-    if (zones.length > 0 && refValue > 0) {
-      const absValue = intensity * refValue
-      const idx = zones.findIndex((z: any) => absValue <= Number(z.max))
-      return idx !== -1 ? `Z${idx + 1}` : 'Z?'
-    }
-
-    // Fallback
-    if (intensity <= 0.55) return 'Z1'
-    else if (intensity <= 0.75) return 'Z2'
-    else if (intensity <= 0.9) return 'Z3'
-    else if (intensity <= 1.05) return 'Z4'
-    else if (intensity <= 1.2) return 'Z5'
-    return 'Z6'
-  })
+  const zoneName = computed(() => (absoluteUnit.value ? '-' : `Z${zoneIndex.value + 1}`))
 
   const stepColor = computed(() => {
     if (hasNestedSteps.value) return 'transparent'
     if (absoluteUnit.value) return chartColors.gray
-    const intensity = currentIntensity.value
-    let colorIdx = 0
-    if (intensity <= 0.55) colorIdx = 0
-    else if (intensity <= 0.75) colorIdx = 1
-    else if (intensity <= 0.9) colorIdx = 2
-    else if (intensity <= 1.05) colorIdx = 3
-    else if (intensity <= 1.2) colorIdx = 4
-    else colorIdx = 5
-
-    return ZONE_COLORS[colorIdx] || chartColors.gray
+    return ZONE_COLORS[zoneIndex.value] || chartColors.gray
   })
 
   const formattedValue = computed(() => {
@@ -558,7 +532,7 @@
   })
 
   function handleIntensityStartChange() {
-    if (!localIsRamp.value) {
+    if (!localIsRamp.value && !isRange.value) {
       localIntensityEnd.value = localIntensityStart.value
     }
     emitUpdate()
@@ -659,7 +633,7 @@
 
   function toggleRamp() {
     localIsRamp.value = !localIsRamp.value
-    if (!localIsRamp.value) {
+    if (!localIsRamp.value && !isRange.value) {
       localIntensityEnd.value = localIntensityStart.value
     }
     emitUpdate()

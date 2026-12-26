@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
     blocks: providedBlocks,
     durationSec: providedDurationSec,
     tss: providedTss,
+    tssEdited,
     structureRevision
   } = body
 
@@ -75,8 +76,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Empty means that the load is calculated.
-  const enteredTss = providedTss == null || providedTss === '' ? null : Number(providedTss)
-  if (enteredTss !== null && !(Number.isFinite(enteredTss) && enteredTss >= 0)) {
+  const sentTss = providedTss == null || providedTss === '' ? null : Number(providedTss)
+  if (sentTss !== null && !(Number.isFinite(sentTss) && sentTss >= 0)) {
     throw createError({ statusCode: 400, message: 'TSS must be zero or more' })
   }
 
@@ -225,6 +226,8 @@ export default defineEventHandler(async (event) => {
     workoutType: workout.type
   })
 
+  // A load the athlete did not touch can be out of date: it changes without a new revision.
+  const enteredTss = tssEdited === false ? workout.tss : sentTss
   // The editor always sends the load it shows. One that was calculated from the old exercises is
   // calculated again; any other is the athlete's own.
   const isCalculatedTss =

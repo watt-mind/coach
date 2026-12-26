@@ -586,6 +586,34 @@ export function formatStrengthSetValue(
   }
 }
 
+const LB_PER_KG = 2.2046226218
+const loadUnit = (mode: StrengthLoadMode) => mode.match(/_(lb|kg)$/)?.[1]
+const isPerSide = (mode: StrengthLoadMode) => mode.startsWith('weight_per_side')
+
+/**
+ * The load of a set after its column changes to another kind of load, so that the weight stays the
+ * same. Empty when it cannot be known: a weight per side can be a dumbbell or the plates on a bar.
+ */
+export function convertStrengthLoad(load: string, from: StrengthLoadMode, to: StrengthLoadMode) {
+  if (from === to || !load) return load
+  if (to === 'none') return ''
+  const fromUnit = loadUnit(from)
+  const toUnit = loadUnit(to)
+  // A generic load has no unit that could be wrong.
+  if (!fromUnit) return load
+  if (!toUnit) {
+    return isBareNumber(load) ? `${load} ${fromUnit}${isPerSide(from) ? '/side' : ''}` : load
+  }
+  if (isPerSide(from) !== isPerSide(to)) return ''
+  // "40 lb", "75%" and "RPE 8" say themselves what they mean.
+  if (fromUnit === toUnit || /kg|lb|%|rpe/i.test(load)) return load
+  const factor = toUnit === 'kg' ? 1 / LB_PER_KG : LB_PER_KG
+  return load.replace(/\d+(?:[.,]\d+)?/g, (number) => {
+    const converted = String(Number((Number(number.replace(',', '.')) * factor).toFixed(2)))
+    return number.includes(',') ? converted.replace('.', ',') : converted
+  })
+}
+
 /** A load with its unit, for places without a column header that names it. */
 export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Translate) {
   if (!isBareNumber(load)) return load

@@ -9,6 +9,7 @@ import {
 import { normalizeTargetFormatPolicy } from '../../../server/utils/workout-target-format-policy'
 import { WorkoutConverter } from '../../../server/utils/workout-converter'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../server/utils/canonical-planned-workout-write'
+import { computeStructuredWorkoutMetrics } from '../../../server/utils/structured-workout-persistence'
 import { prisma } from '../../../server/utils/db'
 import { runGenerateStructuredWorkout } from '../../../trigger/generate-structured-workout'
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
@@ -514,6 +515,50 @@ describe('publishing a generated structure to Intervals.icu', () => {
     structuredWorkout: null,
     user: { ftp: null }
   }
+
+  it('saves the duration of the steps, with the recovery after the last interval', async () => {
+    mocks.sportSettings.mockResolvedValue({ ftp: null, powerZones })
+    mocks.generateStructuredAnalysis.mockReset().mockImplementation(async () => {
+      const power = { value: 0.5, units: '%' }
+      return {
+        coachInstructions: 'Stay smooth.',
+        steps: [
+          { type: 'Warmup', name: 'Warm up', durationSeconds: 600, power },
+          {
+            type: 'Active',
+            name: 'Set',
+            reps: 5,
+            steps: [
+              { type: 'Active', name: 'On', durationSeconds: 180, power: { value: 1, units: '%' } },
+              { type: 'Rest', name: 'Off', durationSeconds: 180, power }
+            ]
+          },
+          { type: 'Cooldown', name: 'Cool down', durationSeconds: 600, power }
+        ]
+      }
+    })
+    mocks.findPlanned.mockResolvedValue({ ...planned, durationSec: 47 * 60 })
+    vi.mocked(writeCanonicalPlannedWorkoutStructure)
+      .mockClear()
+      .mockResolvedValueOnce({ stale: true } as any)
+
+    await runGenerateStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generatorOverride: 'legacy_json',
+      quotaCheckedAtEnqueue: true
+    })
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    // Without a preserved duration, the write takes the 50 minutes of the steps.
+    expect(written.preservePlannedDuration).toBeNull()
+    expect(
+      computeStructuredWorkoutMetrics(written.structure, {
+        refs: written.refs!,
+        fallbackOrder: written.fallbackOrder!,
+        workoutType: 'Ride'
+      }).durationSec
+    ).toBe(50 * 60)
+  })
 
   it('gives back the unit of a run that an edit superseded meanwhile', async () => {
     mocks.releaseUsage.mockReset()
