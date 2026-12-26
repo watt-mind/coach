@@ -3133,8 +3133,13 @@ export const metabolicService = {
     if (!morningHardWorkout) return
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
-    const day = isToday ? 'today' : 'tomorrow'
-    const at = morningHardWorkout.startTime ? ` at ${morningHardWorkout.startTime}` : ''
+    // The notification is read later, so it names the day. The app translates these texts and
+    // formats the date, see shared/server-messages.ts.
+    const weekday = formatDateUTC(date, 'EEEE')
+    const { title, startTime } = morningHardWorkout
+    const message = startTime
+      ? `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}) at ${startTime}. Eat carbohydrates before you start.`
+      : `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}). Eat carbohydrates before you start.`
 
     // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
     // runs take turns, so the check and the insert cannot interleave.
@@ -3172,7 +3177,7 @@ export const metabolicService = {
         userId,
         {
           title: 'Low fuel before a hard session',
-          message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day}${at}. Eat carbohydrates before you start.`,
+          message,
           icon: 'i-ph-fork-knife-bold',
           link: '/nutrition'
         },

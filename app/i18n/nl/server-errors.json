@@ -267,5 +267,8 @@
   "threshold_pace_impossible": "Dit drempeltempo kan niet kloppen voor deze sport. Controleer het tempo en de eenheid.",
   "goal_weekly_workouts_too_high": "Een week kan maximaal 50 trainingen hebben.",
   "weekly_load_range": "De wekelijkse trainingsbelasting moet tussen 0 en 10.000 liggen.",
-  "meal_window_gone": "Dit maaltijdmoment bestaat niet meer op deze dag, omdat je trainingen zijn gewijzigd. Er is niets opgeslagen. Vraag nieuwe maaltijdsuggesties aan."
+  "meal_window_gone": "Dit maaltijdmoment bestaat niet meer op deze dag, omdat je trainingen zijn gewijzigd. Er is niets opgeslagen. Vraag nieuwe maaltijdsuggesties aan.",
+  "low_fuel_title": "Weinig brandstof voor een zware training",
+  "low_fuel_session": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date}. Eet koolhydraten voordat je begint.",
+  "low_fuel_session_at": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date} om {time}. Eet koolhydraten voordat je begint."
 }

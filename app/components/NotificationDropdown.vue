@@ -2,6 +2,7 @@
   const { t, tr } = useResolvedTranslate('dashboard')
 
   const notificationStore = useNotificationStore()
+  const notificationText = useNotificationText()
   const { notifications, unreadCount, loading, error } = storeToRefs(notificationStore)
   useUserRuns()
 
@@ -136,14 +137,14 @@
                     <span v-if="!notification.read" class="sr-only"
                       >{{ $t({ key: 'unread', ns: 'a11y' }) }}:
                     </span>
-                    {{ notification.title }}
+                    {{ notificationText(notification.title) }}
                   </p>
                   <span class="text-2xs text-muted shrink-0">
                     {{ formatDate(notification.createdAt, 'MMM d, p') }}
                   </span>
                 </div>
                 <p class="mt-1 text-xs text-toned line-clamp-2 leading-relaxed">
-                  {{ notification.message }}
+                  {{ notificationText(notification.message) }}
                 </p>
               </div>
             </div>

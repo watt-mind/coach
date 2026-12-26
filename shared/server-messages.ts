@@ -335,7 +335,12 @@ export const SERVER_MESSAGES = {
   goal_weekly_workouts_too_high: 'A week can have at most 50 workouts.',
   weekly_load_range: 'The weekly training load must be between 0 and 10,000.',
   meal_window_gone:
-    'This day has no {window} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: {windows}.'
+    'This day has no {window} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: {windows}.',
+  low_fuel_title: 'Low fuel before a hard session',
+  low_fuel_session:
+    'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}). Eat carbohydrates before you start.',
+  low_fuel_session_at:
+    'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

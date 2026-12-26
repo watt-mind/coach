@@ -267,5 +267,8 @@
   "threshold_pace_impossible": "Questo ritmo di soglia non può essere corretto per questo sport. Controlla il ritmo e l'unità.",
   "goal_weekly_workouts_too_high": "Una settimana può avere al massimo 50 allenamenti.",
   "weekly_load_range": "Il carico di allenamento settimanale deve essere compreso tra 0 e 10.000.",
-  "meal_window_gone": "Questa finestra per il pasto non esiste più in questo giorno, perché i tuoi allenamenti sono cambiati. Non è stato salvato nulla. Chiedi nuovi suggerimenti per i pasti."
+  "meal_window_gone": "Questa finestra per il pasto non esiste più in questo giorno, perché i tuoi allenamenti sono cambiati. Non è stato salvato nulla. Chiedi nuovi suggerimenti per i pasti.",
+  "low_fuel_title": "Poche riserve prima di un allenamento duro",
+  "low_fuel_session": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date}. Mangia carboidrati prima di iniziare.",
+  "low_fuel_session_at": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date} alle {time}. Mangia carboidrati prima di iniziare."
 }

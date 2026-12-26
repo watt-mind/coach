@@ -531,7 +531,8 @@ describe('metabolicService smoke coverage', () => {
 
       expect(insertUserNotification).toHaveBeenCalledWith(
         userId,
-        expect.objectContaining({ message: expect.stringContaining('today. Eat') }),
+        // The day is named: the notification can be read on a later one
+        expect.objectContaining({ message: expect.stringContaining('(2026-02-13). Eat') }),
         expect.anything()
       )
     })
@@ -576,7 +577,7 @@ describe('metabolicService smoke coverage', () => {
 
       expect(insertUserNotification).toHaveBeenCalledWith(
         userId,
-        expect.objectContaining({ message: expect.stringContaining('tomorrow at 07:00') }),
+        expect.objectContaining({ message: expect.stringContaining('(2026-02-14) at 07:00') }),
         tx
       )
     })
