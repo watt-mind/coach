@@ -2,9 +2,11 @@ import { createError } from 'h3'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import {
+  clearFuturePlanWorkouts,
   preparePlannedWorkoutForUser,
   schedulePreparedPlannedWorkouts
 } from '../../server/utils/planned-workout-service'
+import { trainingPlanRepository } from '../../server/utils/repositories/trainingPlanRepository'
 import { getServerSession } from '../../server/utils/session'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 
@@ -425,5 +427,109 @@ describe('new steps from the plan editor (CW-1446)', () => {
     })
 
     expect(await saved).toMatchObject({ success: true })
+  })
+})
+
+describe('dates and generated weeks of a plan (CW-1450)', () => {
+  const createPlan = (status: string) =>
+    prisma.trainingPlan.create({
+      data: {
+        userId,
+        status,
+        startDate: today,
+        targetDate: inDays(27),
+        strategy: 'LINEAR',
+        blocks: {
+          create: [0, 1].map((index) => ({
+            order: index + 1,
+            name: `Block ${index + 1}`,
+            type: 'BASE',
+            primaryFocus: 'AEROBIC_ENDURANCE',
+            startDate: inDays(index * 7),
+            durationWeeks: 1,
+            weeks: {
+              create: {
+                weekNumber: 1,
+                startDate: inDays(index * 7),
+                endDate: inDays(index * 7 + 6),
+                volumeTargetMinutes: 300,
+                tssTarget: 200
+              }
+            }
+          }))
+        }
+      },
+      include: { blocks: { orderBy: { order: 'asc' }, include: { weeks: true } } }
+    })
+  const dates = async (id: string) => {
+    const plan = await prisma.trainingPlan.findUniqueOrThrow({
+      where: { id },
+      include: { blocks: { orderBy: { order: 'asc' }, include: { weeks: true } } }
+    })
+    return [
+      plan.status,
+      plan.startDate,
+      ...plan.blocks.flatMap((block) => [
+        block.startDate,
+        block.weeks[0]!.startDate,
+        block.weeks[0]!.endDate
+      ])
+    ]
+  }
+
+  it('moves the blocks and weeks of a draft with its start, and back', async () => {
+    const { id } = await createPlan('DRAFT')
+    const before = await dates(id)
+    const activate = () =>
+      trainingPlanRepository.activateDraft(id, userId, { startDate: inDays(14), shiftDays: 14 })
+
+    expect(await activate()).toBe(true)
+    const moved = ['ACTIVE', ...[14, 14, 14, 20, 21, 21, 27].map(inDays)]
+    expect(await dates(id)).toEqual(moved)
+
+    expect(await activate()).toBe(false)
+    expect(await dates(id)).toEqual(moved)
+
+    await trainingPlanRepository.revertToDraft(id, userId, today, 14)
+    expect(await dates(id)).toEqual(before)
+  })
+
+  it('ends the generated weeks of the plan that do not name it, and no others', async () => {
+    const plan = await createPlan('ACTIVE')
+    const [firstWeek, secondWeek] = plan.blocks.map((block) => block.weeks[0]!)
+    const other = await createPlan('ACTIVE')
+    const weekly = (id: string, start: number, planJson: object) => ({
+      id,
+      userId,
+      weekStartDate: inDays(start),
+      weekEndDate: inDays(start + 6),
+      status: 'ACTIVE',
+      planJson
+    })
+    await prisma.plannedWorkout.createMany({
+      data: [
+        planned('of-plan', 1, { trainingWeekId: firstWeek!.id }),
+        planned('of-plan-2', 8, { trainingWeekId: secondWeek!.id }),
+        planned('without-plan', 9, { externalId: 'ai_gen_x' })
+      ]
+    })
+    await prisma.weeklyTrainingPlan.createMany({
+      data: [
+        weekly('named', 0, { trainingPlanId: plan.id }),
+        weekly('legacy', 0, { days: [] }),
+        weekly('of-other', 0, { trainingPlanId: other.id }),
+        weekly('standalone', 0, { trainingPlanId: null }),
+        weekly('unclear', 7, { days: [] }),
+        weekly('later', 14, { days: [] })
+      ]
+    })
+
+    await prisma.$transaction((tx) => clearFuturePlanWorkouts(tx, userId, plan.id, today))
+
+    const ended = await prisma.weeklyTrainingPlan.findMany({
+      where: { userId, status: 'ARCHIVED' },
+      orderBy: { id: 'asc' }
+    })
+    expect(ended.map(({ id }) => id)).toEqual(['legacy', 'named'])
   })
 })

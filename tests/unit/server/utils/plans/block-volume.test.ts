@@ -146,7 +146,21 @@ describe('clampGeneratedBlockWeeks', () => {
       [{ weekNumber: 1, workouts }],
       [target(1, 30, { allowedDaysOfWeek: [2, 3, 4, 5], lockedMinutes: 30 })]
     )
-    expect(weeks[0]!.workouts!.map((w) => w.dayOfWeek)).toEqual([1, 5])
+    expect(weeks[0]!.workouts!.map((w) => w.dayOfWeek)).toEqual([1])
+  })
+
+  it('leaves out the last new session when it cannot fit next to the locked ones (CW-1450)', () => {
+    const week = target(1, 60, { lockedMinutes: 70 })
+    const { weeks } = clampGeneratedBlockWeeks([{ weekNumber: 1, workouts: [ride(2, 30)] }], [week])
+    expect(weekScheduledMinutes(weeks[0]!, week)).toBe(70)
+  })
+
+  it('keeps one short session in a small week without locked ones', () => {
+    const { weeks } = clampGeneratedBlockWeeks(
+      [{ weekNumber: 1, workouts: [ride(1, 60), ride(2, 60)] }],
+      [target(1, 10)]
+    )
+    expect(weeks[0]!.workouts!.map((w) => w.durationMinutes)).toEqual([15])
   })
 
   it('fits the new sessions into what the locked ones leave of the week', () => {

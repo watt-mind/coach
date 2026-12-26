@@ -436,8 +436,17 @@ ${multiDayEventGuidance(events)}`
   const daysToSchedule = new Set(
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const bRaceTapers = events.flatMap((e: any) => {
-    if (e.priority !== 'B') return []
+  const dayAfterTapers = new Date(blockEnd.getTime() + 3 * 86400000)
+  const bRaces = await prisma.event.findMany({
+    where: {
+      userId,
+      priority: 'B',
+      date: { gte: weekSchedules[0]?.startDate, lt: dayAfterTapers }
+    },
+    orderBy: { date: 'asc' },
+    select: { title: true, date: true }
+  })
+  const bRaceTapers = bRaces.flatMap((e) => {
     const taperDays = [2, 1]
       .map((back) =>
         formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
@@ -1075,9 +1084,8 @@ Return valid JSON matching the schema provided.`
               if (structureWeekNumber === schedule.weekNumber) {
                 const justCreated = await tx.plannedWorkout.findMany({
                   where: {
-                    trainingWeekId: createdWeek.id,
-                    id: { notIn: keptWorkouts.map((w) => w.id) },
-                    managedBy: 'COACH_WATTS',
+                    userId,
+                    externalId: { in: workoutsToCreate.map((workout: any) => workout.externalId) },
                     type: { notIn: ['Rest', 'Active Recovery'] }
                   },
                   select: { id: true }

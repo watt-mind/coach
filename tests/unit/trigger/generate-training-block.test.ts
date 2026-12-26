@@ -261,10 +261,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     mocks.tx.plannedWorkout.findMany.mockImplementation(async ({ where, select }) => {
       expect(inTransaction).toBe(true)
       if (where.id?.in) return [anchor].filter((row) => where.id.in.includes(row.id))
-      if (typeof where.trainingWeekId === 'string') {
-        return pending.filter(
+      if (where.externalId) {
+        return [anchor, ...pending].filter(
           (row) =>
-            row.trainingWeekId === where.trainingWeekId && !where.type.notIn.includes(row.type)
+            where.externalId.in.includes(row.externalId) && !where.type.notIn.includes(row.type)
         )
       }
       const isHistory = (row: ReturnType<typeof oldWorkout>) =>
@@ -360,18 +360,41 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(calls[0]).toMatchObject({ usageOperation: 'weekly_plan_generation', counted })
   })
 
+  /** What the calendar holds, whichever goal it belongs to. */
+  const onCalendar = (events: Array<{ title: string; priority: string | null; date: Date }>) =>
+    mocks.prisma.event.findMany.mockImplementation(async ({ where }: any) =>
+      events.filter(
+        ({ date, priority }) =>
+          (!where.priority || priority === where.priority) &&
+          (!where.date.gte || date >= where.date.gte) &&
+          date < where.date.lt
+      )
+    )
+
+  it('tapers for a B race that is not part of the goal of the plan (CW-1451)', async () => {
+    onCalendar([{ title: 'Tune-up', priority: 'B', date: new Date('2026-10-18T00:00:00Z') }])
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate.mock.calls[0]![0]).toContain(
+      'Tune-up (2026-10-18): taper on 2026-10-16 and 2026-10-17.'
+    )
+  })
+
   it('gives the race priorities and a mini-taper for the B races inside the block', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
+    const events = [
+      { title: 'Tune-up', priority: 'B', date: new Date('2026-10-18T00:00:00Z') },
+      { title: 'Big day', priority: 'A', date: new Date('2026-12-20T00:00:00Z') }
+    ]
+    onCalendar(events)
     mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
       ...block,
       plan: {
         ...block.plan,
         goal: {
           title: 'Race',
-          events: [
-            { title: 'Tune-up', priority: 'B', date: new Date('2026-10-18T00:00:00Z') },
-            { title: 'Big day', priority: 'A', date: new Date('2026-12-20T00:00:00Z') }
-          ]
+          events
         }
       }
     })
@@ -391,11 +414,13 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   ])('tapers on the days of this block before a B race on %s', async (_name, offset, taper) => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     const date = (days: number) => new Date(block.startDate.getTime() + days * 86400000)
+    const events = [{ title: 'Tune-up', priority: 'B', date: date(offset) }]
+    onCalendar(events)
     mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
       ...block,
       plan: {
         ...block.plan,
-        goal: { title: 'Race', events: [{ title: 'Tune-up', priority: 'B', date: date(offset) }] }
+        goal: { title: 'Race', events }
       }
     })
 
@@ -413,6 +438,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   it('gives a race without priority no taper of a B race', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     const events = [{ title: 'Club run', priority: null, date: new Date('2026-10-18') }]
+    onCalendar(events)
     mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
       ...block,
       plan: { ...block.plan, goal: { title: 'Race', events } }
@@ -965,6 +991,23 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
   })
 
+  it('requests no new structure for a kept workout of the week (CW-1450)', async () => {
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id],
+      triggerStructureForWeekNumber: 1
+    })
+
+    const { where } = mocks.tx.plannedWorkout.findMany.mock.calls
+      .map(([query]) => query)
+      .find((query) => query.where.externalId)
+    expect(where.externalId.in).toEqual([pending[0]!.externalId])
+    expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ plannedWorkoutId: pending[0]!.id })
+    )
+  })
+
   it('requests the structure of the first week with days left in a plan started in the past', async () => {
     // Week 1 of the block is over on this day, week 2 is not.
     vi.setSystemTime(new Date('2026-10-20T08:00:00Z'))
@@ -1320,12 +1363,8 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     // Today's ride is done, so it is not prescribed a second time.
     expect(pending.map((row) => row.title)).toEqual(['Thursday', 'Next Thursday'])
-    expect(mocks.tx.plannedWorkout.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          id: { notIn: ['past', 'completed', 'linked', 'marked-done'] }
-        })
-      })
+    expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ plannedWorkoutId: pending[0]!.id })
     )
   })
 })
