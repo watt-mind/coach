@@ -106,7 +106,7 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 ## 3. Nutrition & Fueling
 
-Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay returns the stored day without adding the item again. Omitting the ID keeps the existing upload behavior.
+Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay keeps the stored item and still applies any supplied daily totals. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
 
 Nutrition sync is critical for our **Metabolic Wave** engine. We use exact timestamps to calculate glycogen availability for future workouts.
 

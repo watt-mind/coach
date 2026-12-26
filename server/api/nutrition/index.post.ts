@@ -24,7 +24,8 @@ const foodItemSchema = z.object({
     .string()
     .uuid()
     .transform((id) => id.toLowerCase())
-    .optional(),
+    .optional()
+    .catch(undefined),
   name: z.string().optional(),
   calories: z.number().optional(),
   carbs: z.number().optional(),
@@ -235,6 +236,7 @@ export default defineEventHandler(async (event) => {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
 
     const storedIds = new Set<string>()
+    let replay = false
     if (existing && clientIds.size) {
       for (const meal of [existing.breakfast, existing.lunch, existing.dinner, existing.snacks]) {
         if (Array.isArray(meal))
@@ -243,7 +245,8 @@ export default defineEventHandler(async (event) => {
               storedIds.add(entry.id)
           }
       }
-      if (items.every((item) => item.id && storedIds.has(item.id)))
+      replay = items.every((item) => item.id && storedIds.has(item.id))
+      if (replay && rawJson === undefined && Object.keys(totals).length === 0)
         return { success: true, data: existing }
     }
     // Identified items are incremental logs. Unidentified session/API-key uploads
@@ -282,7 +285,8 @@ export default defineEventHandler(async (event) => {
 
     // Without new items the food of the day stays as it is, and so do its stored totals, which can
     // hold more than the items.
-    const baseTotals: Record<string, any> = items.length === 0 && existing ? existing : mergedTotals
+    const baseTotals: Record<string, any> =
+      (items.length === 0 || replay) && existing ? existing : mergedTotals
 
     // Explicit values override the totals of the merged day.
     for (const key of ['calories', 'carbs', 'protein', 'fat', 'waterMl'] as const) {
