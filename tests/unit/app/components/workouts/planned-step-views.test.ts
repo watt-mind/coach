@@ -368,6 +368,22 @@ it('draws a run by speed in m/s when the threshold pace is unknown', async () =>
   expect(state.usedZones).toEqual([])
 })
 
+it('names an imported speed of a swim as a speed when the threshold pace is unknown', async () => {
+  const label = async (pace: object, thresholdPace?: number) => {
+    const { state } = await mount(WorkoutChart, {
+      workout: {
+        type: 'Swim',
+        structuredWorkout: { steps: [{ durationSeconds: 600, pace: { ...pace, units: 'm/s' } }] }
+      },
+      sportSettings: { thresholdPace }
+    })
+    return state.formatPowerTarget(state.normalizedSteps[0])
+  }
+  expect(await label({ value: 1.25 })).toBe('1.25 m/s')
+  expect(await label({ range: { start: 1, end: 1.25 } })).toBe('1.00-1.25 m/s')
+  expect(await label({ value: 1.25 }, 1.25)).toBe('100% Pace')
+})
+
 describe('a steady target range in the editor', () => {
   const mountRange = () =>
     mount(WorkoutStepRow, {

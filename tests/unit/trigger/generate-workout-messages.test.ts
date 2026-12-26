@@ -18,6 +18,9 @@ vi.mock('../../../server/utils/db', () => ({
         userId: 'u1',
         type: 'Ride',
         durationSec: 3600,
+        tss: 55,
+        workIntensity: 0.72,
+        distanceMeters: 30000,
         structuredWorkout: {
           steps: [{ type: 'Active', durationSeconds: 3600 }],
           messages: ['old']
@@ -62,5 +65,16 @@ describe('generate workout messages', () => {
 
     await expect(run()).resolves.toEqual({ success: true, count: 1 })
     expect(write.mock.calls[0]![0].structure.messages).toEqual([usable])
+  })
+
+  it('keeps the numbers of the session, so that its comparison with the activity stays', async () => {
+    generate.mockResolvedValue({ messages: [{ timestamp: 10, text: 'Go' }] })
+
+    await run()
+    expect(write.mock.calls[0]![0].extra).toEqual({
+      tss: 55,
+      workIntensity: 0.72,
+      distanceMeters: 30000
+    })
   })
 })

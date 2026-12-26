@@ -568,6 +568,37 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
   })
 })
 
+describe('the duration of a workout that gets new steps', () => {
+  const stored = { id: 'w1', type: 'Run', date: new Date('2026-07-19'), durationSec: 3600 }
+  const save = async (structuredWorkout: object, body: object = {}) => {
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockResolvedValue(stored as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    vi.mocked(prisma.plannedWorkout.update).mockClear()
+    await updatePlannedWorkoutForUser('user-1', 'w1', { structuredWorkout, ...body })
+    return vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.durationSec
+  }
+  const steps = [
+    { type: 'Active', durationSeconds: 1500, heartRate: { value: 0.8, units: 'LTHR' } }
+  ]
+
+  it.each([
+    ['is that of the steps', { steps }, {}, 1500],
+    ['is the one sent with them', { steps }, { durationSec: 1800 }, 1800],
+    [
+      'stays when a step has only a distance',
+      { steps: [...steps, { type: 'Active', distance: 1000 }] },
+      {},
+      3600
+    ],
+    ['stays for exercises', { exercises: [{ name: 'Squat', sets: 3, reps: '5' }] }, {}, 3600]
+  ])('%s', async (_name, structure, body, expected) => {
+    expect(await save(structure, body)).toBe(expected)
+  })
+})
+
 describe('takeOverPlannedWorkout (CW-1270)', () => {
   it('makes a plan workout the athlete’s own and keeps its event', async () => {
     vi.clearAllMocks()

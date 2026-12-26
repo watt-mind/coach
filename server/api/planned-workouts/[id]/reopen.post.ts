@@ -61,7 +61,10 @@ export default defineEventHandler(async (event) => {
     entityId: id,
     reason: 'updated'
   })
-  await refreshStoredFuelingPlans(user.id, [plannedWorkout.date], 'PlannedWorkoutReopen')
+  // Marking it as done also counted it on a day that is over.
+  await refreshStoredFuelingPlans(user.id, [plannedWorkout.date], 'PlannedWorkoutReopen', {
+    includePast: true
+  })
 
   return { success: true, plannedWorkout }
 })
