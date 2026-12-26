@@ -218,6 +218,28 @@ describe('findManyByWorkoutIds', () => {
     expect(db.workoutStreamV2.findUnique).not.toHaveBeenCalled()
   })
 
+  it('passes an infrastructure failure on when asked, but still leaves out unreadable rows', async () => {
+    db.workoutStreamV2.findMany.mockRejectedValue(new Error('statement timeout'))
+    const read = () =>
+      workoutStreamRepository.findManyByWorkoutIds(['a', 'b'], { throwOnFailure: true })
+    await expect(read()).rejects.toThrow('statement timeout')
+
+    db.$queryRaw.mockRejectedValue(new Error('pool timeout'))
+    const options = { throwOnFailure: true }
+    await expect(
+      workoutStreamRepository.findSeriesByWorkoutIds(['a'], ['time'], options)
+    ).rejects.toThrow('pool timeout')
+
+    db.workoutStreamV2.findMany.mockRejectedValue(decodeError('cadence[593]'))
+    db.$queryRaw.mockRejectedValue(decodeError('cadence[593]'))
+    db.workoutStreamV2.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.workoutId === 'b') throw decodeError('cadence[593]')
+      return repairedRow('a')
+    })
+    db.workoutStream.findMany.mockResolvedValue([])
+    expect([...(await read()).keys()]).toEqual(['a'])
+  })
+
   it('leaves the clean path untouched', async () => {
     db.workoutStreamV2.findMany.mockResolvedValue([repairedRow('good-1')])
 

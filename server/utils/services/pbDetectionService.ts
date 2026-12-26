@@ -327,13 +327,17 @@ export const pbDetectionService = {
         }
       })
       if (workout) {
-        workout.streams = await workoutStreamRepository.findByWorkoutId(workoutOrId)
+        workout.streams = await workoutStreamRepository.findByWorkoutId(workoutOrId, {
+          throwOnFailure: true
+        })
       }
     } else {
       workout = workoutOrId
       // Ensure streams are loaded if passed as object
       if (!workout.streams && workout.id) {
-        workout.streams = await workoutStreamRepository.findByWorkoutId(workout.id)
+        workout.streams = await workoutStreamRepository.findByWorkoutId(workout.id, {
+          throwOnFailure: true
+        })
       }
     }
 
@@ -812,12 +816,13 @@ export const pbDetectionService = {
     userId: string,
     workoutId: string,
     types: string[],
-    prisma: any
+    prisma: any,
+    earlier?: ClearedBackfillMarker
   ): Promise<ClearedBackfillMarker | undefined> {
     return await prisma.$transaction(async (tx: any) => {
       await lockUser(tx, userId)
       await tx.personalBest.deleteMany({ where: { userId, workoutId, type: { in: types } } })
-      return await this.clearBackfillMarker(userId, tx)
+      return await this.clearBackfillMarker(userId, tx, earlier)
     }, USER_LOCK_TRANSACTION)
   },
 
@@ -852,22 +857,34 @@ export const pbDetectionService = {
 
   /**
    * Remove the records that a merge moved to a workout that has nothing to show for them: no
-   * power or distance stream, or less climbing. The copy that held the effort no longer counts.
-   * Returns what to work out again. Never throws: the merge already happened.
+   * power or distance stream, a lower effort, or less climbing. The copy that held the effort no
+   * longer counts. Returns what to work out again. `earlier` is from the transaction that moved the
+   * records: the marker is put back here when all of them stay, and after a failure it stays
+   * cleared. Never throws: the merge already happened.
    */
-  async removeUnsupported(userId: string, workoutId: string): Promise<RecordRebuild> {
+  async removeUnsupported(
+    userId: string,
+    workoutId: string,
+    earlier?: ClearedBackfillMarker
+  ): Promise<RecordRebuild> {
     try {
       const records = await globalPrisma.personalBest.findMany({
         where: { userId, workoutId },
         select: { type: true, value: true }
       })
-      if (records.length === 0) return { types: [] }
+      if (records.length === 0) {
+        if (earlier) await this.restoreBackfillMarker(userId, earlier)
+        return { types: [] }
+      }
 
-      const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
+      const streams = await workoutStreamRepository.findByWorkoutId(workoutId, {
+        throwOnFailure: true
+      })
       const workout = await globalPrisma.workout.findUnique({
         where: { id: workoutId },
         select: { type: true, elevationGain: true }
       })
+      const candidates = streams ? this.collectCandidates({ ...workout, streams }) : []
       const types = records
         .filter(({ type, value }) => {
           const baseType = parseSportRecordType(type)?.baseType
@@ -875,13 +892,20 @@ export const pbDetectionService = {
             return value > (workout?.elevationGain ?? 0) || changedSport(type, workout?.type)
           }
           const isStreamType = baseType?.startsWith('POWER_') || RUN_DISTANCE_TYPE.test(type)
-          return isStreamType && !canSupport(type, streams)
+          return (
+            isStreamType &&
+            (!canSupport(type, streams) ||
+              isOutdatedRecord({ type, value }, candidates, streams, workout?.type))
+          )
         })
         .map((record) => record.type)
-      if (types.length === 0) return { types }
+      if (types.length === 0) {
+        if (earlier) await this.restoreBackfillMarker(userId, earlier)
+        return { types }
+      }
       return {
         types,
-        clearedMarker: await this.removeTypes(userId, workoutId, types, globalPrisma)
+        clearedMarker: await this.removeTypes(userId, workoutId, types, globalPrisma, earlier)
       }
     } catch (error) {
       console.error('[PBDetection] Failed to check the records of a merged workout', {
@@ -893,8 +917,12 @@ export const pbDetectionService = {
   },
 
   /** Work those records out again. This reads all workouts, so requests leave it to the worker. */
-  async rebuildUnsupported(userId: string, workoutId: string): Promise<void> {
-    const { types, clearedMarker } = await this.removeUnsupported(userId, workoutId)
+  async rebuildUnsupported(
+    userId: string,
+    workoutId: string,
+    earlier?: ClearedBackfillMarker
+  ): Promise<void> {
+    const { types, clearedMarker } = await this.removeUnsupported(userId, workoutId, earlier)
     if (types.length > 0) await this.rebuildRemoved(userId, types, clearedMarker)
   },
 
@@ -976,9 +1004,13 @@ export const pbDetectionService = {
           const ids = batch.map((w) => w.id)
           const streams = fields.size
             ? await workoutStreamRepository.findSeriesByWorkoutIds(ids, [...fields], {
-                numericJson: true
+                numericJson: true,
+                throwOnFailure: true
               })
-            : await workoutStreamRepository.findManyByWorkoutIds(ids, { fields: [] })
+            : await workoutStreamRepository.findManyByWorkoutIds(ids, {
+                fields: [],
+                throwOnFailure: true
+              })
           let lastYieldAt = Date.now()
           for (let idx = 0; idx < batch.length; idx++) {
             const workout = batch[idx]!
@@ -1117,7 +1149,8 @@ export const pbDetectionService = {
       const batch = workouts.slice(i, i + 100)
       const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
         batch.map((workout: { id: string }) => workout.id),
-        ['time', 'watts', 'distance']
+        ['time', 'watts', 'distance'],
+        { throwOnFailure: true }
       )
       let lastYieldAt = Date.now()
       for (let idx = 0; idx < batch.length; idx++) {

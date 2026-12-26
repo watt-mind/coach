@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { resetPlanWithoutActivities } from './planned-workout-linking'
+import { pbDetectionService } from './services/pbDetectionService'
 
 /**
  * The given workouts with every workout joined to them by a duplicate link, in either direction
@@ -42,7 +43,9 @@ export async function findDuplicateGroup(
 
 /**
  * Hides every other workout of the group behind the primary and moves their records to it. Plans
- * that only a hidden workout had completed are planned again, so link the primary before.
+ * that only a hidden workout had completed are planned again, so link the primary before. The
+ * primary may not have the efforts of the records, so these are due for a check: pass the returned
+ * marker to `queueUnsupportedRecords` after the commit.
  */
 export async function hideBehind(
   tx: Prisma.TransactionClient,
@@ -67,4 +70,5 @@ export async function hideBehind(
   for (const plannedWorkoutId of [...plannedWorkoutIds].sort()) {
     await resetPlanWithoutActivities(tx, plannedWorkoutId)
   }
+  return await pbDetectionService.clearBackfillMarker(userId, tx)
 }

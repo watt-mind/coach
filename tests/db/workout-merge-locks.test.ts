@@ -103,6 +103,18 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     expect((await visible()).sort()).toEqual([a, b, c])
   })
 
+  it('does not show a workout again that the athlete merged while the job waited', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    for (const group of [
+      { bestWorkoutId: a, toDelete: [b], workouts },
+      { bestWorkoutId: b, toDelete: [a], workouts }
+    ]) {
+      await merge(c, a)
+      expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+      expect((await visible()).sort()).toEqual([b, c])
+    }
+  })
+
   it.each([
     ['opposite', [a, b], [b, a], 2],
     ['overlapping', [a, b], [c, b], 1]

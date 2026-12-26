@@ -7,6 +7,7 @@ import {
 } from '../../../../../server/utils/services/deduplicationService'
 import * as linking from '../../../../../server/utils/planned-workout-linking'
 import { prisma } from '../../../../../server/utils/db'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { getUserTimezone } from '../../../../../server/utils/date'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -24,7 +25,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: {}
+  workoutRepository: { markAnalysisOutdated: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -1035,6 +1036,25 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     Object.assign(group.workouts[0]!, { averageWatts: null, distanceMeters: 30000 }, winner)
     return { tx, run: () => deduplicationService.mergeDuplicateGroup(group) }
   }
+
+  it.each([
+    ['power', {}, { averageWatts: 200 }, 1],
+    ['a load', {}, { tss: 80 }, 1],
+    ['a value that a sync emptied', {}, { averageHr: 150, isDuplicate: true, duplicateOf: 'a' }, 0],
+    ['a device name', { averageHr: 150 }, { deviceName: 'Edge' }, 0]
+  ])('the analysis is outdated when a copy brings %s', async (_name, winner, copy, count) => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge(winner, { averageHr: null, ...copy })
+    await run()
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
+  })
+
+  it('the analysis is outdated when a copy brings the recording', async () => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge({ averageHr: 150 }, {}, true)
+    await run()
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith('a')
+  })
 
   it('goes when a copy brings power, but not again for the same data', async () => {
     const { run } = await merge({}, { averageWatts: 200 })
@@ -2592,7 +2612,7 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
           update: vi.fn()
         },
         workoutExercise: { count: vi.fn(async () => 0), updateMany: vi.fn() },
-        personalBest: { updateMany: vi.fn() }
+        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) }
       })
     )
     vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(undefined as any)

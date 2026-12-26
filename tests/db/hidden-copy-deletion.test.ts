@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
+import { deduplicationService } from '../../server/utils/services/deduplicationService'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 
 const recalculate = vi.hoisted(() => vi.fn())
@@ -33,6 +34,25 @@ const links = async () =>
       w.isDuplicate ? w.duplicateOf : 'visible'
     ])
   )
+
+const time = [0, 1, 2, 3, 4, 5, 6]
+const record = (workoutId: string, watts: number) =>
+  prisma.workoutStreamV2.create({ data: { workoutId, time, watts: time.map(() => watts) } })
+const recordings = async () =>
+  Object.fromEntries(
+    (await prisma.workoutStreamV2.findMany({ where: { workout: { userId } } })).map((s) => [
+      s.workoutId,
+      s.watts[0]
+    ])
+  )
+const addSets = (workoutId: string) =>
+  prisma.workoutExercise.create({
+    data: {
+      workoutId,
+      exerciseId: `${userId}-squat`,
+      sets: { create: { reps: 5, weight: 100 } }
+    }
+  })
 
 describe('deleting an activity with copies (CW-1397)', () => {
   const clear = () => prisma.user.deleteMany({ where: { id: userId } })
@@ -74,6 +94,52 @@ describe('deleting an activity with copies (CW-1397)', () => {
     await prisma.workout.update({ where: { id: 'a' }, data: { duplicateOf: 'b' } })
     await IntervalsService.deleteActivity(userId, 'a')
     expect(await links()).toEqual({ b: 'visible' })
+  })
+
+  it('gives the recording and the sets back that a merge took from the copy (CW-1482)', async () => {
+    await prisma.exercise.upsert({
+      where: { id: `${userId}-squat` },
+      create: { id: `${userId}-squat`, title: `${userId} squat`, type: 'weight_reps' },
+      update: {}
+    })
+    await add('a', null, { averageWatts: 200, averageHr: 140 })
+    await add('b', null)
+    await record('b', 210)
+    await prisma.workoutStream.create({ data: { workoutId: 'b', time, watts: time } })
+    await addSets('b')
+    const workouts = await prisma.workout.findMany({
+      where: { userId },
+      include: { exercises: true }
+    })
+    await deduplicationService.mergeDuplicateGroup({
+      workouts,
+      bestWorkoutId: 'a',
+      toDelete: ['b']
+    })
+    expect(await recordings()).toEqual({ a: 210 })
+
+    await IntervalsService.deleteActivity(userId, 'a')
+    expect(await links()).toEqual({ b: 'visible' })
+    expect(await recordings()).toEqual({ b: 210 })
+    expect(await prisma.workoutStream.count({ where: { workoutId: 'b' } })).toBe(1)
+    expect(await prisma.workoutSet.count({ where: { workoutExercise: { workoutId: 'b' } } })).toBe(
+      1
+    )
+  })
+
+  it('leaves a recording to the copy that has none, also of a hidden one', async () => {
+    await add('visible-one', null)
+    await add('hidden', 'visible-one')
+    await add('other', 'visible-one')
+    await record('hidden', 210)
+    await record('visible-one', 190)
+
+    await IntervalsService.deleteActivity(userId, 'hidden')
+    expect(await recordings()).toEqual({ 'visible-one': 190, other: 210 })
+
+    // Each copy has its own now, so this one goes with its workout
+    await IntervalsService.deleteActivity(userId, 'visible-one')
+    expect(await recordings()).toEqual({ other: 210 })
   })
 
   it('shows the best copy of a visible one and links the others to it', async () => {
