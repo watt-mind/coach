@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Gestito tramite il tuo app store",
   "billing_store_plan_desc_apple": "Il tuo abbonamento è fatturato tramite App Store. Gestiscilo o annullalo nelle impostazioni degli abbonamenti del tuo ID Apple.",
   "billing_store_plan_desc_google": "Il tuo abbonamento è fatturato tramite Google Play. Gestiscilo o annullalo nelle impostazioni degli abbonamenti di Google Play.",
-  "billing_store_manage_button": "Gestisci abbonamento"
+  "billing_store_manage_button": "Gestisci abbonamento",
+  "dev_button_done": "Fatto"
 }

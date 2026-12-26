@@ -1,0 +1,11 @@
+{
+  "requested_title": "新的指导申请",
+  "requested_message": "{name} 希望你担任教练。",
+  "requested_anonymous": "有运动员希望你担任教练。",
+  "approved_title": "指导申请已通过",
+  "approved_message": "{name} 接受了你的指导申请。",
+  "approved_anonymous": "教练接受了你的指导申请。",
+  "declined_title": "指导申请已被拒绝",
+  "declined_message": "{name} 拒绝了你的指导申请。",
+  "declined_anonymous": "教练拒绝了你的指导申请。"
+}

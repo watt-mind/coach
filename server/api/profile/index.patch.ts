@@ -3,7 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
 import { LBS_TO_KG } from '../../utils/number'
-import { profileUpdateService } from '../../utils/services/profileUpdateService'
+import { ProfileInputError, profileUpdateService } from '../../utils/services/profileUpdateService'
 
 defineRouteMeta({
   openAPI: {
@@ -168,6 +168,9 @@ export default defineEventHandler(async (event) => {
   } catch (error: any) {
     // Deleted since the check above
     if (error?.statusCode === 404) throw error
+    if (error instanceof ProfileInputError) {
+      throw createError({ statusCode: 400, message: error.message })
+    }
     console.error('[PATCH /api/profile] Update failed:', {
       userId: user.id,
       error

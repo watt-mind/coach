@@ -1,3 +1,4 @@
+import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { getServerSession } from '../../../utils/session'
 import { getUserLocalDate } from '../../../utils/date'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
@@ -27,7 +28,8 @@ export default defineEventHandler(async (event) => {
     limit: 10,
     where: {
       completed: false,
-      completionStatus: { not: 'SKIPPED' }
+      completionStatus: { not: 'SKIPPED' },
+      ...NOT_NOTE_WHERE
     },
     select: {
       id: true,

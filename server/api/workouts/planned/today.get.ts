@@ -1,3 +1,4 @@
+import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { getUserTimezone, getUserLocalDate } from '../../../utils/date'
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(timezone)
 
   const workouts = await plannedWorkoutRepository.list(userId, {
-    where: { date: today },
+    where: { date: today, ...NOT_NOTE_WHERE },
     orderBy: [{ startTime: 'asc' }, { tss: 'desc' }],
     select: {
       id: true,

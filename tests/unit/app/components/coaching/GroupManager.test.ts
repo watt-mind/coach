@@ -1,0 +1,85 @@
+// @vitest-environment nuxt
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { afterEach, expect, it, vi } from 'vitest'
+import GroupManager from '../../../../../app/components/coaching/GroupManager.vue'
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => {
+    const t = (key: string) => key
+    t.value = t
+    return { t }
+  }
+}))
+const fetchMock = vi.fn()
+afterEach(() => {
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
+})
+async function mountGroups(defaultTeamId?: string) {
+  vi.stubGlobal('$fetch', fetchMock)
+  const wrapper = await mountSuspended(GroupManager, {
+    shallow: true,
+    props: {
+      groups: [],
+      athletes: [],
+      activeGroupId: 'all',
+      defaultTeamId,
+      teams: ['OWNER', 'ADMIN', 'COACH', 'ATHLETE'].map((role) => ({
+        role,
+        team: { id: role, name: role }
+      }))
+    }
+  })
+  return (wrapper.vm as any).$.setupState
+}
+
+it('uses the team for consecutive creations and only offers staff memberships', async () => {
+  const state = await mountGroups('COACH')
+  expect(state.teamOptions.map((item: any) => item.value)).toEqual([
+    'private',
+    'OWNER',
+    'ADMIN',
+    'COACH'
+  ])
+  for (const name of ['First', 'Second']) {
+    state.newGroup.name = name
+    await state.createGroup()
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/coaching/groups',
+      expect.objectContaining({ body: expect.objectContaining({ name, teamId: 'COACH' }) })
+    )
+  }
+})
+it('keeps new groups private on the athlete list', async () => {
+  const state = await mountGroups()
+  state.newGroup.name = 'Personal'
+  await state.createGroup()
+  expect(fetchMock.mock.calls[0]![1].body.teamId).toBeUndefined()
+})
+it('clears the selection and ignores out-of-order member lists', async () => {
+  const state = await mountGroups()
+  const first = Promise.withResolvers<any>()
+  const second = Promise.withResolvers<any>()
+  fetchMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  const a = state.openMemberManager({ id: 'a' })
+  state.currentMembers = [{ athleteId: 'old' }]
+  state.selectedAthleteId = 'old'
+  const b = state.openMemberManager({ id: 'b' })
+  expect(state.currentMembers).toEqual([])
+  expect(state.selectedAthleteId).toBe('')
+  first.resolve({ members: [{ athleteId: 'a' }] })
+  await a
+  expect(state.loadingMembers).toBe(true)
+  expect(state.currentMembers).toEqual([])
+  second.resolve({ members: [{ athleteId: 'b' }] })
+  await b
+  expect(state.currentMembers).toEqual([{ athleteId: 'b' }])
+})
+it('ignores a response after closing the dialog', async () => {
+  const state = await mountGroups()
+  fetchMock.mockResolvedValueOnce({ members: [{ athleteId: 'a' }] })
+  const request = state.openMemberManager({ id: 'a' })
+  state.isMemberModalOpen = false
+  await request
+  expect(state.currentMembers).toEqual([])
+})

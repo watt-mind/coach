@@ -57,6 +57,7 @@
   "invitation_invalid": "Codice di invito non valido o scaduto.",
   "invite_other_email": "Questo invito è riservato a un altro indirizzo email.",
   "invite_not_found": "Invito non trovato.",
+  "invite_email_invalid": "Inserisci un indirizzo email valido",
   "invite_yourself": "Non puoi invitare te stesso.",
   "invite_own_email": "Non puoi invitare il tuo indirizzo email.",
   "coach_yourself": "Non puoi essere il tuo stesso coach.",
@@ -77,6 +78,7 @@
   "team_role_admins_only": "Solo proprietari e amministratori possono cambiare i ruoli.",
   "team_demote_owner_owners_only": "Solo i proprietari possono retrocedere altri proprietari.",
   "team_assign_admin_owners_only": "Solo i proprietari del team possono assegnare il ruolo di amministratore.",
+  "group_not_in_team": "Il gruppo selezionato non appartiene a questa squadra",
   "group_not_owned": "Questo gruppo non è tuo.",
   "group_permissions": "Non hai permessi sufficienti per questo gruppo del team.",
   "group_athlete_not_coached": "Devi allenare l’atleta o essere nello stesso team.",
@@ -185,5 +187,12 @@
   "share_resource_gone": "Il contenuto condiviso non esiste più.",
   "chart_needs_heart_rate": "Imposta una FC massima o una FC di soglia per vedere le zone di frequenza cardiaca.",
   "chart_needs_ftp": "Imposta una FTP per vedere le zone di potenza.",
-  "chart_needs_threshold_pace": "Imposta un ritmo soglia per vedere le zone di ritmo."
+  "chart_needs_threshold_pace": "Imposta un ritmo soglia per vedere le zone di ritmo.",
+  "name_required": "Inserisci il tuo nome.",
+  "weight_out_of_range": "Il peso deve essere compreso tra 20 e 350 kg (45 e 771 lb).",
+  "height_out_of_range": "L’altezza deve essere compresa tra 90 e 250 cm (3 ft e 8 ft 2 in).",
+  "body_fat_out_of_range": "Il grasso corporeo deve essere compreso tra 0 e 80%.",
+  "wellness_values_impossible": "Alcuni valori non possono essere corretti. Controlla peso, sonno, frequenza cardiaca e pressione sanguigna.",
+  "report_no_data": "Non c’è nulla da analizzare in questo periodo. Scegli un periodo più lungo o altri dati.",
+  "support_rate_limited": "Sono stati inviati troppi messaggi di assistenza di recente. Riprova più tardi."
 }

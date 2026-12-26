@@ -1,0 +1,11 @@
+{
+  "requested_title": "Új edzői felkérés",
+  "requested_message": "{name} szeretné, ha te lennél az edzője.",
+  "requested_anonymous": "Egy sportoló szeretné, ha te lennél az edzője.",
+  "approved_title": "Elfogadott edzői felkérés",
+  "approved_message": "{name} elfogadta az edzői felkérésedet.",
+  "approved_anonymous": "Elfogadták az edzői felkérésedet.",
+  "declined_title": "Elutasított edzői felkérés",
+  "declined_message": "{name} elutasította az edzői felkérésedet.",
+  "declined_anonymous": "Elutasították az edzői felkérésedet."
+}

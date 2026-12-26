@@ -1,0 +1,11 @@
+{
+  "requested_title": "Nuova richiesta di coaching",
+  "requested_message": "{name} vorrebbe allenarsi con te.",
+  "requested_anonymous": "Un atleta vorrebbe allenarsi con te.",
+  "approved_title": "Richiesta di coaching accettata",
+  "approved_message": "{name} ha accettato la tua richiesta di coaching.",
+  "approved_anonymous": "La tua richiesta di coaching è stata accettata.",
+  "declined_title": "Richiesta di coaching rifiutata",
+  "declined_message": "{name} ha rifiutato la tua richiesta di coaching.",
+  "declined_anonymous": "La tua richiesta di coaching è stata rifiutata."
+}

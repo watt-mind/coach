@@ -5,6 +5,11 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
+import { isOutOfRange } from '../../../shared/body-ranges'
+import { BODY_RANGE_ERRORS } from '../body-range-errors'
+
+/** A value that must not be saved; the message is for the athlete. */
+export class ProfileInputError extends Error {}
 
 type ProfileUpdate = {
   /** Kilograms, whatever unit the athlete prefers. */
@@ -31,22 +36,31 @@ export const profileUpdateService = {
     const currentUser = await prisma.user.findUnique({
       where: { id: userId },
       select: {
+        name: true,
         weight: true,
         height: true
       }
     })
 
+    if (fields.name !== undefined && !fields.name) {
+      if (currentUser?.name?.trim()) throw new ProfileInputError('Enter your name.')
+      // An account that never had a name can save the rest
+      delete fields.name
+    }
+
     // A weight sent back unchanged is no new measurement
     const weightChanged =
       weight !== undefined &&
       (weight === null ? null : roundToTwoDecimals(weight)) !== currentUser?.weight
+    const heightChanged = fields.height !== undefined && fields.height !== currentUser?.height
 
-    // This also handles goal syncing and zone recalculation
-    await athleteMetricsService.updateMetrics(
-      userId,
-      { ftp, weight: weightChanged ? weight : undefined, maxHr, lthr, restingHr },
-      { weightUpdateSource: 'manual' }
-    )
+    // Checked before anything is saved
+    if (weightChanged && isOutOfRange('weight', weight)) {
+      throw new ProfileInputError(BODY_RANGE_ERRORS.weight)
+    }
+    if (heightChanged && isOutOfRange('height', fields.height)) {
+      throw new ProfileInputError(BODY_RANGE_ERRORS.height)
+    }
 
     if (Object.keys(fields).length > 0) {
       const data: Record<string, any> = { ...fields }
@@ -66,12 +80,20 @@ export const profileUpdateService = {
     if (weightChanged) {
       measurementWrites.push(bodyMeasurementService.recordProfileMetrics(userId, { weight }))
     }
-    if (fields.height !== undefined && fields.height !== currentUser?.height) {
+    if (heightChanged) {
       measurementWrites.push(
         bodyMeasurementService.recordProfileMetrics(userId, { height: fields.height })
       )
     }
     await Promise.all(measurementWrites)
+
+    // Last, because the fueling plans it recalculates read the measurements and fields above.
+    // This also handles goal syncing and zone recalculation.
+    await athleteMetricsService.updateMetrics(
+      userId,
+      { ftp, weight: weightChanged ? weight : undefined, maxHr, lthr, restingHr },
+      { weightUpdateSource: 'manual' }
+    )
   },
 
   /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */

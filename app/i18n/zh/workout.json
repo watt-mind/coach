@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "透明",
   "share_variant_crest": "徽章",
   "share_variant_crest_clear": "透明徽章",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "手动录入",
   "trainer_indoor": "室内骑行台",
   "trainer_no": "否",
   "trainer_yes": "是",
@@ -1373,5 +1369,12 @@
   "result_planned": "计划 {value}",
   "result_target": "目标 {value}",
   "result_intervals": "{count, plural, other {# 组间歇}}",
-  "index_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。"
+  "index_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。",
+  "detail_imported_from": "从 {file} 导入",
+  "pacing_desc_even": "全程配速非常均匀",
+  "pacing_desc_positive_split": "开始快、后程减速（正分割）",
+  "pacing_desc_negative_split": "开始保守、后程有力（负分割）",
+  "pacing_desc_insufficient_data": "圈数不足，无法分析配速策略",
+  "template_step_default_name": "间歇",
+  "upload_nothing_new_hint": "这些文件已在你的历史记录中，没有需要新增的内容。"
 }

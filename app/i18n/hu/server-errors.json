@@ -57,6 +57,7 @@
   "invitation_invalid": "Érvénytelen vagy lejárt meghívókód.",
   "invite_other_email": "Ez a meghívó másik e-mail-címre szól.",
   "invite_not_found": "A meghívó nem található.",
+  "invite_email_invalid": "Adj meg egy érvényes e-mail-címet",
   "invite_yourself": "Saját magadat nem hívhatod meg.",
   "invite_own_email": "A saját e-mail-címedet nem hívhatod meg.",
   "coach_yourself": "Nem lehetsz a saját edződ.",
@@ -77,6 +78,7 @@
   "team_role_admins_only": "Szerepkört csak tulajdonos vagy adminisztrátor módosíthat.",
   "team_demote_owner_owners_only": "Tulajdonost csak tulajdonos fokozhat le.",
   "team_assign_admin_owners_only": "Adminisztrátori szerepkört csak a csapat tulajdonosa adhat.",
+  "group_not_in_team": "A kiválasztott csoport nem ehhez a csapathoz tartozik",
   "group_not_owned": "Ez a csoport nem a tiéd.",
   "group_permissions": "Nincs elég jogosultságod ehhez a csapatcsoporthoz.",
   "group_athlete_not_coached": "A sportolót neked kell edzened, vagy egy csapatban kell lennetek.",
@@ -185,5 +187,12 @@
   "share_resource_gone": "A megosztott tartalom már nem létezik.",
   "chart_needs_heart_rate": "Adj meg maximális pulzust vagy küszöbpulzust a pulzuszónák megjelenítéséhez.",
   "chart_needs_ftp": "Adj meg FTP-t a teljesítményzónák megjelenítéséhez.",
-  "chart_needs_threshold_pace": "Adj meg küszöbtempót a tempózónák megjelenítéséhez."
+  "chart_needs_threshold_pace": "Adj meg küszöbtempót a tempózónák megjelenítéséhez.",
+  "name_required": "Add meg a neved.",
+  "weight_out_of_range": "A testsúlynak 20 és 350 kg (45 és 771 lb) között kell lennie.",
+  "height_out_of_range": "A testmagasságnak 90 és 250 cm (3 ft és 8 ft 2 in) között kell lennie.",
+  "body_fat_out_of_range": "A testzsírnak 0 és 80% között kell lennie.",
+  "wellness_values_impossible": "Néhány érték nem lehet helyes. Ellenőrizd a testsúlyt, az alvást, a pulzust és a vérnyomást.",
+  "report_no_data": "Ebben az időszakban nincs mit elemezni. Válassz hosszabb időszakot vagy más adatokat.",
+  "support_rate_limited": "Az utóbbi időben túl sok támogatási üzenet érkezett. Próbáld újra később."
 }

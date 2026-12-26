@@ -395,6 +395,7 @@
   import { useUserRuns } from '~/composables/useUserRuns'
 
   const { t } = useTranslate('activities')
+  const { t: tWorkout } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const { timezone } = useFormat()
 
@@ -474,7 +475,7 @@
   )
 
   function formatSource(workout: any) {
-    return getWorkoutSourceLabel(workout) || t.value('dedup_unknown')
+    return getWorkoutSourceLabel(workout, tWorkout.value) || t.value('dedup_unknown')
   }
 
   function formatDurationCompact(seconds: number): string {

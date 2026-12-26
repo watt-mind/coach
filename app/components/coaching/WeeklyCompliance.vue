@@ -139,7 +139,6 @@
                   <CoachingAthleteCard
                     :athlete="athlete.fullData || athlete"
                     @view="viewAthlete"
-                    @message="messageAthlete"
                     @act-as="actAsAthlete"
                   />
                 </div>
@@ -164,7 +163,6 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
   const expandedAthleteId = ref<string | null>(null)
-  const { messageAthlete } = useCoachingMessageAthlete()
   const coachingStore = useCoachingStore()
 
   function viewAthlete(athlete: any) {

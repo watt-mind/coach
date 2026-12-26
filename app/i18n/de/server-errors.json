@@ -57,6 +57,7 @@
   "invitation_invalid": "Ungültiger oder abgelaufener Einladungscode.",
   "invite_other_email": "Diese Einladung gilt für eine andere E-Mail-Adresse.",
   "invite_not_found": "Einladung nicht gefunden.",
+  "invite_email_invalid": "Gib eine gültige E-Mail-Adresse ein",
   "invite_yourself": "Du kannst dich nicht selbst einladen.",
   "invite_own_email": "Du kannst nicht deine eigene E-Mail-Adresse einladen.",
   "coach_yourself": "Du kannst nicht dein eigener Coach sein.",
@@ -77,6 +78,7 @@
   "team_role_admins_only": "Nur Inhaber und Admins können Rollen ändern.",
   "team_demote_owner_owners_only": "Nur Inhaber können andere Inhaber herabstufen.",
   "team_assign_admin_owners_only": "Nur Teaminhaber können die Adminrolle vergeben.",
+  "group_not_in_team": "Die gewählte Gruppe gehört nicht zu diesem Team",
   "group_not_owned": "Diese Gruppe gehört dir nicht.",
   "group_permissions": "Dir fehlt die Berechtigung für diese Teamgruppe.",
   "group_athlete_not_coached": "Du musst den Athleten coachen oder im selben Team sein.",
@@ -185,5 +187,12 @@
   "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr.",
   "chart_needs_heart_rate": "Lege eine maximale Herzfrequenz oder Schwellenherzfrequenz fest, um Herzfrequenzzonen zu sehen.",
   "chart_needs_ftp": "Lege eine FTP fest, um Leistungszonen zu sehen.",
-  "chart_needs_threshold_pace": "Lege eine Schwellenpace fest, um Pacezonen zu sehen."
+  "chart_needs_threshold_pace": "Lege eine Schwellenpace fest, um Pacezonen zu sehen.",
+  "name_required": "Gib deinen Namen ein.",
+  "weight_out_of_range": "Das Gewicht muss zwischen 20 und 350 kg (45 und 771 lb) liegen.",
+  "height_out_of_range": "Die Größe muss zwischen 90 und 250 cm (3 ft und 8 ft 2 in) liegen.",
+  "body_fat_out_of_range": "Der Körperfettanteil muss zwischen 0 und 80 % liegen.",
+  "wellness_values_impossible": "Einige Werte können nicht stimmen. Prüfe Gewicht, Schlaf, Herzfrequenz und Blutdruck.",
+  "report_no_data": "In diesem Zeitraum gibt es nichts auszuwerten. Wähle einen längeren Zeitraum oder andere Daten.",
+  "support_rate_limited": "In letzter Zeit wurden zu viele Supportnachrichten gesendet. Bitte versuche es später erneut."
 }

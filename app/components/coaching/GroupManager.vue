@@ -127,6 +127,7 @@
           <UFormField
             :label="t('group_name_label', 'Group Name')"
             :help="t('group_name_help', 'Give your group a descriptive name.')"
+            :error="groupNameError"
           >
             <UInput
               v-model="newGroup.name"
@@ -213,7 +214,7 @@
                 :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
                 color="primary"
                 icon="i-ph-plus-bold"
-                :disabled="!selectedAthleteId"
+                :disabled="!selectedAthleteId || loadingMembers"
                 :loading="addingMember"
                 @click="
                   () => {
@@ -284,6 +285,7 @@
     groups: any[]
     athletes: any[]
     teams: any[]
+    defaultTeamId?: string
     activeGroupId: string
   }>()
 
@@ -301,8 +303,15 @@
   const newGroup = ref({
     name: '',
     description: '',
-    teamId: undefined
+    teamId: props.defaultTeamId ?? 'private'
   })
+
+  const triedToCreate = ref(false)
+  const groupNameError = computed(() =>
+    triedToCreate.value && newGroup.value.name.trim().length < 2
+      ? t.value('name_too_short')
+      : undefined
+  )
 
   const editingGroup = ref<any>(null)
   const currentMembers = ref<any[]>([])
@@ -321,10 +330,12 @@
   )
 
   const teamOptions = computed(() => {
-    const options = props.teams.map((entry) => ({
-      label: entry.team.name,
-      value: entry.team.id
-    }))
+    const options = props.teams
+      .filter((entry) => ['OWNER', 'ADMIN', 'COACH'].includes(entry.role))
+      .map((entry) => ({
+        label: entry.team.name,
+        value: entry.team.id
+      }))
 
     return [
       { label: t.value('group_private_option', 'Private (Only Me)'), value: 'private' },
@@ -348,7 +359,8 @@
   })
 
   async function createGroup() {
-    if (!newGroup.value.name) return
+    triedToCreate.value = true
+    if (groupNameError.value) return
     creating.value = true
     try {
       const payload = {
@@ -361,7 +373,8 @@
       })
       toast.add({ title: t.value('group_toast_created', 'Group created!'), color: 'success' })
       isCreateModalOpen.value = false
-      newGroup.value = { name: '', description: '', teamId: undefined }
+      newGroup.value = { name: '', description: '', teamId: props.defaultTeamId ?? 'private' }
+      triedToCreate.value = false
       emit('refresh')
     } catch (e) {
       toast.add({
@@ -373,62 +386,76 @@
     }
   }
 
+  let memberDialog = 0
+  function isCurrentDialog(dialog: number) {
+    return isMemberModalOpen.value && dialog === memberDialog
+  }
+
   async function openMemberManager(group: any) {
+    const dialog = ++memberDialog
+    selectedAthleteId.value = ''
+    currentMembers.value = []
+    addingMember.value = false
     editingGroup.value = group
     isMemberModalOpen.value = true
     loadingMembers.value = true
     try {
       const data = await ($fetch as any)(`/api/coaching/groups/${group.id}`)
-      currentMembers.value = (data as any).members
+      if (isCurrentDialog(dialog)) currentMembers.value = data.members
     } catch (e) {
+      if (!isCurrentDialog(dialog)) return
       toast.add({
         title: t.value('group_toast_load_members_failed', 'Failed to load members'),
         color: 'error'
       })
     } finally {
-      loadingMembers.value = false
+      if (isCurrentDialog(dialog)) loadingMembers.value = false
     }
   }
 
   async function addMember() {
     if (!selectedAthleteId.value || !editingGroup.value) return
+    const dialog = memberDialog
+    const groupId = editingGroup.value.id
     addingMember.value = true
     try {
-      await ($fetch as any)(`/api/coaching/groups/${editingGroup.value.id}/members`, {
+      await ($fetch as any)(`/api/coaching/groups/${groupId}/members`, {
         method: 'POST',
         body: { athleteId: selectedAthleteId.value }
       })
+      emit('refresh')
+      if (!isCurrentDialog(dialog)) return
       toast.add({
         title: t.value('group_toast_member_added', 'Athlete added to group'),
         color: 'success'
       })
       selectedAthleteId.value = ''
-      // Refresh members
-      const data = await ($fetch as any)(`/api/coaching/groups/${editingGroup.value.id}`)
-      currentMembers.value = (data as any).members
-      emit('refresh')
+      const data = await ($fetch as any)(`/api/coaching/groups/${groupId}`)
+      if (isCurrentDialog(dialog)) currentMembers.value = data.members
     } catch (e) {
       toast.add({
         title: t.value('group_toast_add_member_failed', 'Failed to add member'),
         color: 'error'
       })
     } finally {
-      addingMember.value = false
+      if (isCurrentDialog(dialog)) addingMember.value = false
     }
   }
 
   async function removeMember(athleteId: string) {
     if (!editingGroup.value) return
+    const dialog = memberDialog
     try {
       await ($fetch as any)(`/api/coaching/groups/${editingGroup.value.id}/members/${athleteId}`, {
         method: 'DELETE'
       })
+      emit('refresh')
+      if (!isCurrentDialog(dialog)) return
       currentMembers.value = currentMembers.value.filter((m) => m.athleteId !== athleteId)
       toast.add({
         title: t.value('group_toast_member_removed', 'Athlete removed from group'),
         color: 'success'
       })
-      emit('refresh')
     } catch (e) {
       toast.add({
         title: t.value('group_toast_remove_member_failed', 'Failed to remove member'),

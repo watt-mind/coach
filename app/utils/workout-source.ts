@@ -1,4 +1,5 @@
 import { getGarminCredit } from '#shared/garmin'
+import { enumLabel } from './enum-label'
 
 /** Services are names, so they read the same in every language. */
 const SOURCE_NAMES: Record<string, string> = {
@@ -15,6 +16,9 @@ const SOURCE_NAMES: Record<string, string> = {
   liftosaur: 'Liftosaur',
   rouvy: 'ROUVY',
   ultrahuman: 'Ultrahuman',
+  yazio: 'Yazio',
+  zwift: 'Zwift',
+  apple_health: 'Apple Health',
   fit_file: 'FIT'
 }
 
@@ -23,11 +27,12 @@ const SOURCE_NAMES: Record<string, string> = {
  * device model, also when its data came through another service.
  */
 export function getWorkoutCredit(
-  workout: (Parameters<typeof getWorkoutSourceLabel>[0] & { deviceName?: string | null }) | null
+  workout: (Parameters<typeof getWorkoutSourceLabel>[0] & { deviceName?: string | null }) | null,
+  translate?: (key: string) => string
 ) {
   const garmin = getGarminCredit(workout)
   if (workout?.source === 'garmin' && garmin) return garmin
-  return [getWorkoutSourceLabel(workout), garmin].filter(Boolean).join(' · ')
+  return [getWorkoutSourceLabel(workout, translate), garmin].filter(Boolean).join(' · ')
 }
 
 export function getWorkoutSourceLabel(
@@ -54,13 +59,11 @@ export function getWorkoutSourceLabel(
   const source = workout.source || ''
   if (!source) return ''
 
-  if (translate) {
-    try {
-      return translate(`source_${source}`) || source
-    } catch {
-      // Ignore translation lookup errors and fall back to raw source.
-    }
+  // A workout typed in by hand has no service to name, so this one is translated.
+  if (source === 'manual') {
+    const label = translate?.('source_manual')
+    return label && label !== 'source_manual' ? label : 'Manual'
   }
 
-  return SOURCE_NAMES[source] || source
+  return SOURCE_NAMES[source] || enumLabel(source)
 }

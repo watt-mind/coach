@@ -140,6 +140,7 @@ export const analyzeWorkoutTask = task({
           take: 5,
           select: {
             timestamp: true,
+            eventType: true,
             category: true,
             severity: true,
             description: true

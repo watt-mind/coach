@@ -1071,11 +1071,7 @@
   "share_variant_transparent": "Transparent",
   "share_variant_crest": "Wappen",
   "share_variant_crest_clear": "Wappen transparent",
-  "source_garmin": "Garmin",
-  "source_intervals": "Intervals.icu",
-  "source_rouvy": "Rouvy",
-  "source_strava": "Strava",
-  "source_whoop": "WHOOP",
+  "source_manual": "Manuell erfasst",
   "trainer_indoor": "Indoor-Trainer",
   "trainer_no": "Nein",
   "trainer_yes": "Ja",
@@ -1373,5 +1369,12 @@
   "result_planned": "geplant {value}",
   "result_target": "Ziel {value}",
   "result_intervals": "{count, plural, one {# Intervall} other {# Intervalle}}",
-  "index_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage."
+  "index_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage.",
+  "detail_imported_from": "Importiert aus {file}",
+  "pacing_desc_even": "Sehr gleichmäßiges Tempo über die gesamte Einheit",
+  "pacing_desc_positive_split": "Schnell gestartet und dann langsamer geworden (positiver Split)",
+  "pacing_desc_negative_split": "Verhalten gestartet und stark beendet (negativer Split)",
+  "pacing_desc_insufficient_data": "Zu wenige Runden, um die Renneinteilung zu analysieren",
+  "template_step_default_name": "Intervall",
+  "upload_nothing_new_hint": "Diese Dateien sind bereits in deinem Verlauf. Es gibt nichts Neues hinzuzufügen."
 }

@@ -101,6 +101,32 @@ describe('pounds weight across Basic Settings save and remount', () => {
     expect(vm.localProfile.weight).toBe(154.3)
   })
 
+  it('names an impossible weight, height and empty name, and saves once they are right', async () => {
+    const form = await mountForm({ ...stored, name: 'Ana', height: 178, heightUnits: 'cm' })
+    const vm = form.vm as any
+
+    Object.assign(vm.localProfile, { name: '  ', weight: 1540, height: 17 })
+    vm.saveProfile()
+    expect(Object.keys(vm.errors)).toEqual(['name', 'weight', 'height'])
+    expect(form.emitted('update:modelValue')).toBeUndefined()
+
+    Object.assign(vm.localProfile, { name: ' Bea ', weight: 160, height: 179 })
+    expect(vm.errors).toEqual({})
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')).toEqual([
+      [expect.objectContaining({ name: 'Bea', weight: 160, height: 179 })]
+    ])
+  })
+
+  it('saves the rest beside an old impossible weight', async () => {
+    const form = await mountForm({ ...stored, name: null, weight: 635, weightUnits: 'Kilograms' })
+    const vm = form.vm as any
+
+    vm.localProfile.city = 'Porto'
+    vm.saveProfile()
+    expect(form.emitted('update:modelValue')).toEqual([[{ city: 'Porto' }]])
+  })
+
   it('converts incoming props once, including unit changes and null', async () => {
     const form = await mountForm({ ...stored, weight: 69.85, weightUnits: 'Kilograms' })
     const vm = form.vm as any

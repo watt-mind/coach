@@ -53,7 +53,10 @@ const mountSidebar = () =>
       },
       stubs: {
         UInput: { template: '<input />' },
-        UButton: { template: '<button @click="$emit(\'click\')"><slot /></button>' },
+        UButton: {
+          emits: ['click'],
+          template: '<button @click="$emit(\'click\')"><slot /></button>'
+        },
         UIcon: { template: '<span />' },
         UBadge: { template: '<span />' },
         USkeleton: { template: '<div />' },
@@ -103,4 +106,14 @@ describe('CoachingPlanSidebar plan loading and error state', () => {
 
     wrapper.unmount()
   })
+})
+
+it('reports each plan tab to the calendar', async () => {
+  const wrapper = await mountSidebar()
+  for (const type of ['favorites', 'team', 'public', 'all']) {
+    const toggle = wrapper.findAll('button').find((b) => /sidebar_tab_|nav_team/.test(b.text()))!
+    await toggle.trigger('click')
+    expect(wrapper.emitted('update:tab')?.at(-1)).toEqual([type])
+  }
+  wrapper.unmount()
 })
