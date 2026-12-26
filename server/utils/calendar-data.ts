@@ -189,6 +189,7 @@ export async function getCalendarDataForUser(
             id: true,
             title: true,
             durationSec: true,
+            distanceMeters: true,
             tss: true,
             type: true,
             fuelingStrategy: true,
@@ -609,6 +610,7 @@ export async function getCalendarDataForUser(
             id: (w as any).plannedWorkout.id,
             title: (w as any).plannedWorkout.title,
             duration: (w as any).plannedWorkout.durationSec,
+            distance: (w as any).plannedWorkout.distanceMeters,
             durationSec: (w as any).plannedWorkout.durationSec,
             tss: (w as any).plannedWorkout.tss,
             type: (w as any).plannedWorkout.type

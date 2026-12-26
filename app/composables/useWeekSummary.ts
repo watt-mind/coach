@@ -6,7 +6,15 @@ export function getWeekSummary(weekDays: { activities: CalendarActivity[] }[]) {
   let lastATL: number | null = null
   let lastTSB: number | null = null
 
-  return weekDays.reduce(
+  const linked = new Map<string, NonNullable<CalendarActivity['linkedPlannedWorkout']>>()
+  for (const day of weekDays) {
+    for (const activity of day.activities) {
+      const plan = activity.linkedPlannedWorkout
+      if (activity.source === 'completed' && plan) linked.set(plan.id, plan)
+    }
+  }
+
+  const summary = weekDays.reduce(
     (acc, day) => {
       day.activities.forEach((act) => {
         if (act.source === 'completed') {
@@ -17,6 +25,7 @@ export function getWeekSummary(weekDays: { activities: CalendarActivity[] }[]) {
           if (act.atl !== null && act.atl !== undefined) lastATL = act.atl
         } else if (
           act.source === 'planned' &&
+          !linked.has(act.id) &&
           act.status !== 'completed_plan' &&
           act.status !== 'skipped'
         ) {
@@ -49,4 +58,15 @@ export function getWeekSummary(weekDays: { activities: CalendarActivity[] }[]) {
       tsb: null as number | null
     }
   )
+  let {
+    plannedDuration: targetDuration,
+    plannedTss: targetTss,
+    plannedDistance: targetDistance
+  } = summary
+  for (const plan of linked.values()) {
+    targetDuration += plan.duration ?? plan.durationSec ?? 0
+    targetDistance += plan.distance ?? 0
+    targetTss += plan.tss ?? 0
+  }
+  return { ...summary, targetDuration, targetDistance, targetTss }
 }

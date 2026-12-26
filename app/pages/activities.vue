@@ -335,7 +335,7 @@
                     <div class="flex items-center gap-3 text-xs text-muted">
                       <span>{{
                         formatDuration(
-                          getWeekSummary(week).duration || getWeekSummary(week).plannedDuration
+                          getWeekSummary(week).duration || getWeekSummary(week).targetDuration
                         )
                       }}</span>
                       <span v-if="getWeekSummary(week).distance">{{
@@ -343,7 +343,7 @@
                       }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).plannedTss)
+                          formatNumber(getWeekSummary(week).tss || getWeekSummary(week).targetTss)
                         }}
                         TSS</span
                       >
@@ -2724,9 +2724,9 @@
       totalDuration: summary.duration,
       totalDistance: summary.distance,
       totalTSS: summary.tss,
-      plannedDuration: summary.plannedDuration,
-      plannedDistance: summary.plannedDistance,
-      plannedTss: summary.plannedTss,
+      plannedDuration: summary.targetDuration,
+      plannedDistance: summary.targetDistance,
+      plannedTss: summary.targetTss,
       fitness: summary.ctl,
       form: summary.tsb,
       formStatus: getFormStatusText(summary.tsb),

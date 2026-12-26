@@ -58,6 +58,8 @@ export interface CalendarActivity {
     id: string
     title: string
     duration?: number
+    durationSec?: number
+    distance?: number
     tss?: number
     type?: string
   } | null
