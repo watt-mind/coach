@@ -258,6 +258,7 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     expect.soft(data('checked')?.date).toBeUndefined()
     expect.soft(data('linked')?.date).toBeUndefined()
     expect.soft(data('finished')?.dayIndex).not.toBe(3)
+    expect.soft(data('finished')?.title).toBe(week.workouts[0]!.title)
     expect.soft(data('move')?.date).toEqual(new Date('2026-03-26'))
     expect
       .soft(markMoved)
@@ -637,6 +638,24 @@ describe('PATCH /api/library/plans/:id/architect moves and removals', () => {
 
     expect(deletedIds(prisma.plannedWorkout)).toEqual(['workout-1'])
     expect(deletedIds(prisma.trainingWeek)).toEqual(['week-2', 'week-3'])
+  })
+
+  it('takes a finished session over to the week it was moved to when its old week goes', async () => {
+    const finished = structuredClone(plan) as any
+    finished.isTemplate = false
+    finished.blocks[0].weeks.find((w: any) => w.id === 'week-2').workouts[0].completed = true
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue(finished)
+
+    await save([
+      block('block-1', [week('week-1', ['workout-1', 'workout-2'])]),
+      block('block-2', [week('week-3', ['workout-3'])])
+    ])
+
+    const update = vi
+      .mocked(prisma.plannedWorkout.update)
+      .mock.calls.find(([arg]) => arg.where.id === 'workout-2')![0]
+    expect(update.data.trainingWeekId).toBe('week-1')
+    expect(update.data).not.toHaveProperty('date')
   })
 
   it('rejects a workout listed in two weeks before changing anything', async () => {

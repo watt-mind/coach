@@ -141,7 +141,12 @@ describe('activating a template', () => {
       const load = db.prisma.trainingPlan.findFirst.getMockImplementation()!
       db.prisma.trainingPlan.findFirst.mockImplementation(async (args: any) =>
         args.where.userId === 'coach'
-          ? { ...(await load(args)), goalId: 'goal-of-coach', ...extra }
+          ? {
+              ...(await load(args)),
+              goalId: 'goal-of-coach',
+              targetDate: new Date('2025-01-01'),
+              ...extra
+            }
           : null
       )
     }
@@ -152,6 +157,7 @@ describe('activating a template', () => {
       expect(db.state.created).toHaveLength(1)
       expect(db.state.created[0].userId).not.toBe('coach')
       expect(db.state.created[0].goalId).toBeNull()
+      expect(db.state.created[0].targetDate).toBeNull()
       const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
       expect(workout.syncStatus).toBe('LOCAL_ONLY')
     })

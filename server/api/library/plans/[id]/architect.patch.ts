@@ -380,18 +380,20 @@ export default defineEventHandler(async (event) => {
             if (woData.id && !woData.id.startsWith('temp-')) {
               // id already verified against this plan's workouts
               const previous = previousSlots.get(woData.id)
-              const moved =
+              const slotChanged =
                 isActivePlan &&
                 (previous?.weekId !== weekId || previous?.dayIndex !== woData.dayIndex)
-              if (moved && previous?.completed) continue
+              // A finished session stays on its day; only its other fields follow the editor.
+              const keepsSlot = slotChanged && previous?.completed
+              const moved = slotChanged && !keepsSlot
               if (moved) movedIds.push(woData.id)
               await tx.plannedWorkout.update({
                 where: { id: woData.id },
                 data: {
-                  trainingWeekId: weekId,
+                  trainingWeekId:
+                    keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId,
                   ...(moved ? { date: templateWorkoutDate(weekStartDate, woData.dayIndex) } : {}),
-                  dayIndex: woData.dayIndex,
-                  weekIndex: woData.weekIndex,
+                  ...(keepsSlot ? {} : { dayIndex: woData.dayIndex, weekIndex: woData.weekIndex }),
                   title: woData.title,
                   description: woData.description,
                   type: woData.type,

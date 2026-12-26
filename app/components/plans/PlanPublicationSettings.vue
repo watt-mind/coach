@@ -184,7 +184,7 @@
   }>()
   const plan = defineModel<any>('plan', { required: true })
 
-  const { teams, loadingTeams, fetchTeams } = usePlanTeams()
+  const { teams, loadingTeams, fetchTeams } = usePlanTeams(() => plan.value?.id)
   watch(
     () => plan.value.visibility,
     (visibility) => {

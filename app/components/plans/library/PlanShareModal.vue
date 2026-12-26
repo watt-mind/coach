@@ -94,7 +94,7 @@
   const visibility = ref(props.plan?.visibility || 'PRIVATE')
   const teamId = ref(props.plan?.teamId || null)
   const saving = ref(false)
-  const { teams, loadingTeams, fetchTeams } = usePlanTeams()
+  const { teams, loadingTeams, fetchTeams } = usePlanTeams(() => props.plan?.id)
   const accessState = ref('FREE')
   const accessOptions = computed(() =>
     ['FREE', 'RESTRICTED'].map((value) => ({

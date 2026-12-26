@@ -184,7 +184,7 @@ export default defineEventHandler(async (event) => {
 
   if (
     (body.type ?? existingGoal.type) === 'EVENT' &&
-    existingGoal.events.length > 0 &&
+    (existingGoal.type !== 'EVENT' || existingGoal.events.length > 0) &&
     requestedEventIds?.length === 0
   ) {
     throw createError({

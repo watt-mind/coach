@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
     // Acting as an athlete, a coach starts their own templates for them.
     const coachId = getActingCoachId(event.context?.session?.user)
     const coachPlan = coachId ? await loadPlan(coachId) : null
-    if (coachPlan?.isTemplate) plan = { ...coachPlan, goalId: null }
+    if (coachPlan?.isTemplate) plan = { ...coachPlan, goalId: null, targetDate: null }
   }
 
   if (!plan) {
