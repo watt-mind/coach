@@ -141,7 +141,7 @@
     const submitted = session
     const isSameDialog = () => session === submitted
     const fail = (message: string) => {
-      if (isSameDialog()) error.value = message
+      if (isSameDialog() && isOpen.value) error.value = message
       else toast.add({ title: t.value('save_failed'), description: message, color: 'error' })
     }
 

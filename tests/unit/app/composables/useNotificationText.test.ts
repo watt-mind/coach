@@ -1,7 +1,10 @@
 // @vitest-environment nuxt
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { describe, expect, it, vi } from 'vitest'
-import { useNotificationText } from '../../../../app/composables/useNotificationText'
+import {
+  useAppNotificationText,
+  useNotificationText
+} from '../../../../app/composables/useNotificationText'
 
 vi.mock('@tolgee/vue', async (importOriginal) => {
   const ja: Record<string, string> = (await import('~/i18n/ja/server-errors.json')).default
@@ -16,6 +19,21 @@ mockNuxtImport('useLocalizedDate', () => () => ({
   formatLocalizedDate: (date: string, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat('ja', options).format(new Date(date))
 }))
+
+const appText = vi.hoisted(() => vi.fn())
+mockNuxtImport('useAppTranslate', () => () => ({ t: appText }))
+
+describe('useAppNotificationText', () => {
+  it('writes the day of the alert, and keeps the text while the translations are missing', () => {
+    const alert =
+      'Your estimated fuel stores are very low for "Race" on Friday (2026-02-13). Eat carbohydrates before you start.'
+    appText.mockImplementation((_key, { weekday, date }) => `${weekday}, ${date}`)
+    expect(useAppNotificationText()(alert)).toBe('Friday, February 13')
+
+    appText.mockImplementation((key) => key)
+    expect(useAppNotificationText()(alert)).toBe(alert)
+  })
+})
 
 describe('useNotificationText', () => {
   it('writes the low fuel alert and its day in the language of the reader', () => {

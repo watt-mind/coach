@@ -99,6 +99,25 @@ describe('useUserRuns socket ownership', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows a live notification in the language of the reader', async () => {
+    const add = vi.fn()
+    vi.stubGlobal('useNotificationStore', () => ({ addNotification: () => true }))
+    vi.stubGlobal('useToast', () => ({ add }))
+    vi.stubGlobal('useAppNotificationText', () => (text: string) => `translated: ${text}`)
+    scope.run(() => api.useUserRuns())
+    await flush()
+    FakeSocket.peers[0]!.onmessage?.({
+      data: JSON.stringify({
+        type: 'notification_new',
+        notification: { title: 'Low fuel', message: 'Eat' }
+      })
+    })
+
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'translated: Low fuel', description: 'translated: Eat' })
+    )
+  })
+
   it('keeps B tracked and pinging after delayed A close/open/message callbacks', async () => {
     const state = scope.run(() => api.useUserRuns())!
     await flush()

@@ -117,7 +117,8 @@ const COFFEE_TEA = [
   'kaffee',
   'café',
   'caffè',
-  'kávé',
+  // Not the adjectives: "kávés", "kakaós", and "bors" is pepper
+  'kávé(?!s)',
   'koffie',
   'кофе',
   'コーヒー',
@@ -163,7 +164,7 @@ const ALCOHOL = [
   'vin',
   'vino',
   'wijn',
-  'bor',
+  'bor(?!s)',
   'вино',
   'ワイン',
   '红酒',
@@ -217,7 +218,7 @@ const OTHER_LANGUAGE_DRINKS = [
   'üdítő',
   'frisdrank',
   'kakao',
-  'kakaó',
+  'kakaó(?!s)',
   'cacao',
   'какао',
   // A drink as such
@@ -329,7 +330,74 @@ const SOLID_FOOD_WORDS = wordPattern([
   'au vin',
   'arroz con leche',
   'chocolat au lait',
-  'cioccolato al latte'
+  'cioccolato al latte',
+  'in wasser',
+  'in rotwein',
+  'im eigenen saft',
+  'chocolat lait',
+  'schokolade',
+  'essig',
+  'reis',
+  'kuchen',
+  'pfannkuchen',
+  'brötchen',
+  'schnitte',
+  '(?<=-)eis',
+  'pulver',
+  'en polvo',
+  'en poudre',
+  'in polvere',
+  'порошок',
+  'ゼリー',
+  '\\d+ ?% (?:cacao|kakao|cocoa)',
+  '(?:cacao|kakao|cocoa) \\d+ ?%'
+])
+
+// "Pan de leche", "Müsli mit Milch": what follows names an ingredient, or what a container holds.
+const INGREDIENT_PATTERN =
+  / (?:(de la |del |della |dello |dell['’]|des |du |de |di |d['’])|(?:mit|met|con|avec|с|al|alla|allo|au|aux|à la|a la) |(?:all|à l)['’])/
+
+const HOLDS_DRINK = wordPattern([
+  'vas(?:o|ito)',
+  'copa',
+  'taza',
+  'botella',
+  'bid[oó]n(?:es)?',
+  'lata',
+  'jarra',
+  'sorbo',
+  'trago',
+  'litr[eoi]',
+  'poco',
+  'verre',
+  'tasse',
+  'bouteille',
+  'canette',
+  'carafe',
+  'gorgée',
+  'bol',
+  'peu',
+  'bicchier[ei]',
+  'tazz(?:a|e|ina|ine)',
+  'bottigli(?:a|e|etta)',
+  'borracc(?:ia|e)',
+  'calic[ei]',
+  'lattin[ae]',
+  'sors[oi]',
+  "po['’]"
+])
+
+// Drinks that are only known as such where their ingredients follow, as in "cafe con leche"
+const MIXED_DRINKS = wordPattern([
+  'cafe',
+  'caffe',
+  'batido',
+  'licuado',
+  'granizado',
+  'infusi[oó]n',
+  'infuso',
+  'tisane',
+  'sirop'
 ])
 
 /** Whether the name of an item, or a phrase, is about a drink. */
@@ -339,6 +407,19 @@ export function namesDrink(text: string): boolean {
     .normalize('NFC')
     .toLowerCase()
     .split(/ with /)[0]!
+  return isDrinkName(name)
+}
+
+function isDrinkName(name: string): boolean {
+  const ingredient = INGREDIENT_PATTERN.exec(name)
+  if (ingredient) {
+    const head = name.slice(0, ingredient.index)
+    const isPortion =
+      ingredient[1] && (HOLDS_DRINK.test(head) || isBareAmount(head) || findVolumes(head).length)
+    if (isPortion) return isDrinkName(name.slice(ingredient.index + ingredient[0].length))
+    if (MIXED_DRINKS.test(head)) return true
+    name = head
+  }
   return !SOLID_FOOD_WORDS.test(name) && BEVERAGE_WORDS.test(name)
 }
 
