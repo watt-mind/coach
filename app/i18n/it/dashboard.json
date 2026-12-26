@@ -858,6 +858,7 @@
   "store_workout_started": "Creazione dell’allenamento in corso",
   "store_workout_started_desc": "L’IA sta preparando il tuo allenamento...",
   "store_workout_start_failed_desc": "Impossibile avviare la creazione dell’allenamento. Riprova.",
+  "store_workout_sick_or_injured": "Il tuo calendario segna oggi come giorno di malattia o infortunio, quindi non viene generato alcun allenamento.",
   "store_workout_ready": "Allenamento pronto",
   "store_workout_failed": "Allenamento non creato",
   "store_workout_failed_desc": "Impossibile creare l’allenamento.",

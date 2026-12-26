@@ -858,6 +858,7 @@
   "store_workout_started": "Training wordt gemaakt",
   "store_workout_started_desc": "De AI stelt je training samen...",
   "store_workout_start_failed_desc": "Het maken van de training kon niet worden gestart. Probeer het opnieuw.",
+  "store_workout_sick_or_injured": "Volgens je kalender ben je vandaag ziek of geblesseerd, dus er wordt geen training gemaakt.",
   "store_workout_ready": "Training klaar",
   "store_workout_failed": "Training niet gemaakt",
   "store_workout_failed_desc": "De training kon niet worden gemaakt.",

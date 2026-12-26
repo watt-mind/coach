@@ -24,6 +24,7 @@ vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    calendarNote: { findMany: vi.fn(async () => []) },
     plannedWorkout: {
       findMany: vi.fn(),
       deleteMany: vi.fn(),
@@ -1213,6 +1214,49 @@ describe('generateWeeklyPlan task', () => {
       }
       const restDay = { ...day('2026-03-16', 0, 0), workoutType: 'Rest', title: 'Rest' }
 
+      const unavailableTuesday = async () => {
+        const { availabilityRepository } =
+          await import('../../../server/utils/repositories/availabilityRepository')
+        vi.mocked(availabilityRepository.getFullSchedule).mockResolvedValueOnce([
+          { dayOfWeek: 2, slots: [], morning: false, afternoon: false, evening: false }
+        ] as any)
+      }
+      const week = [day('2026-03-16', 60), day('2026-03-17', 60), day('2026-03-18', 60)]
+      const dates = (created: any[]) => created.map((w) => w.date.toISOString().slice(0, 10))
+
+      it('adds nothing on a day without training time, unless the athlete names it', async () => {
+        await unavailableTuesday()
+        const unnamed = await run([week], { userInstructions: 'Keep it easy' })
+        expect(dates(unnamed.created)).toEqual(['2026-03-16', '2026-03-18'])
+        expect(unnamed.saved.planJson.days).toHaveLength(2)
+
+        vi.mocked(prisma.plannedWorkout.createMany).mockClear()
+        await unavailableTuesday()
+        const named = await run([week], { userInstructions: 'I can ride on Tuesday after all' })
+        expect(dates(named.created)).toContain('2026-03-17')
+      })
+
+      it('adds nothing on a sick or injured day and names the holiday', async () => {
+        const note = (category: string, start: string, end = start) => ({
+          category,
+          title: category.toLowerCase(),
+          startDate: new Date(start),
+          endDate: new Date(end)
+        })
+        vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([
+          note('HOLIDAY', '2026-03-16', '2026-03-22'),
+          note('INJURED', '2026-03-17')
+        ] as any)
+
+        const { created, generate } = await run([week], { userInstructions: 'Ride on Tuesday' })
+
+        expect(dates(created)).toEqual(['2026-03-16', '2026-03-18'])
+        const prompt = generate.mock.calls[0]![0]
+        expect(prompt).toContain('- HOLIDAY, 2026-03-16 to 2026-03-22: holiday')
+        expect(prompt).toContain('- INJURED, 2026-03-17: injured')
+        vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+      })
+
       it.each([
         ['no days', []],
         ['only rest days', [restDay]]
@@ -1772,6 +1816,35 @@ describe('generateWeeklyPlan task', () => {
         completedWorkouts: [],
         date: new Date(date),
         ...values
+      })
+
+      it('names the sport and load of a session done instead of the planned one', async () => {
+        const swim = {
+          title: 'Pool swim',
+          type: 'Swim',
+          date: new Date('2026-03-17T08:00:00Z'),
+          durationSec: 1800,
+          tss: null,
+          trainingLoad: 20,
+          plannedWorkoutId: 'tuesday'
+        }
+        const { workoutRepository } =
+          await import('../../../server/utils/repositories/workoutRepository')
+        vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([swim] as any)
+
+        const tuesday = session('tuesday', '2026-03-17', { tss: 80, completedWorkouts: [swim] })
+        // Read again when the week is saved.
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([tuesday] as any)
+
+        const { prompt } = await generate([tuesday])
+
+        expect(prompt).toContain(
+          'Pool swim (Swim, 30min, 20 TSS), done instead of the planned Run "tuesday" (60min)'
+        )
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.lastCall![0].data as any
+        expect(saved.planJson.days).toContainEqual(
+          expect.objectContaining({ workoutType: 'Swim', targetTSS: 20 })
+        )
       })
 
       it('lists what was done this week once', async () => {

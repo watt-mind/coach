@@ -858,6 +858,7 @@
   "store_workout_started": "Creating workout",
   "store_workout_started_desc": "The AI is designing your workout...",
   "store_workout_start_failed_desc": "The workout could not be started. Please try again.",
+  "store_workout_sick_or_injured": "Your calendar marks today as sick or injured, so no workout is generated.",
   "store_workout_ready": "Workout ready",
   "store_workout_failed": "Workout not created",
   "store_workout_failed_desc": "The workout could not be created.",

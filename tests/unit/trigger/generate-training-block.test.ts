@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   structure: vi.fn(),
   prisma: {
     bodyMeasurementEntry: { findFirst: vi.fn() },
+    calendarNote: { findMany: vi.fn(async () => []) },
     trainingBlock: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
     report: { findFirst: vi.fn() },
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   },
   tx: {
     $queryRaw: vi.fn(),
+    calendarNote: { findMany: vi.fn(async () => []) },
     trainingBlock: { findUnique: vi.fn() },
     event: { findMany: vi.fn() },
     trainingWeek: { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
@@ -470,6 +472,27 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         data.map((row: Workout) => row.title)
       )
     ).toEqual(['Tuesday', 'Next Monday'])
+  })
+
+  it('saves no session on a sick or injured day', async () => {
+    const note = {
+      category: 'SICK',
+      title: 'Flu',
+      startDate: new Date('2026-10-12'),
+      endDate: null
+    }
+    mocks.prisma.calendarNote.findMany.mockResolvedValueOnce([note] as never)
+    mocks.tx.calendarNote.findMany.mockResolvedValueOnce([note] as never)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('- SICK, 2026-10-12: Flu')
+    expect(prompt).not.toContain('Monday (2026-10-12)')
+    const saved = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+    expect(saved.map((row: Workout) => row.date.toISOString().slice(0, 10))).not.toContain(
+      '2026-10-12'
+    )
   })
 
   it('keeps week targets that changed during the generation', async () => {

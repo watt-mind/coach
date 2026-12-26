@@ -27,6 +27,7 @@ vi.mock('../../../server/utils/gemini', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn() },
+    calendarNote: { findMany: vi.fn(async () => []) },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
     trainingAvailability: { findFirst: vi.fn() },
@@ -68,6 +69,16 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     vi.clearAllMocks()
     h.create.mockResolvedValue({ id: 'pw-1' })
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+  })
+
+  it('creates nothing on a day of injury', async () => {
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValueOnce([
+      { category: 'INJURED', title: 'Knee', startDate: new Date('2027-01-04') }
+    ] as never)
+
+    await expect(run()).resolves.toEqual({ success: false, reason: 'SICK_OR_INJURED' })
+
+    expect(h.create).not.toHaveBeenCalled()
   })
 
   it("saves the workout at the athlete's default start time", async () => {

@@ -844,6 +844,7 @@
   "store_workout_started": "正在生成训练",
   "store_workout_started_desc": "AI 正在为你设计训练...",
   "store_workout_start_failed_desc": "无法开始生成训练，请重试。",
+  "store_workout_sick_or_injured": "日历显示你今天生病或受伤，因此不会生成训练。",
   "store_workout_ready": "训练已就绪",
   "store_workout_failed": "训练生成失败",
   "store_workout_failed_desc": "无法生成训练。",
