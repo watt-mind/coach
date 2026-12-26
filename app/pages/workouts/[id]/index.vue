@@ -450,7 +450,10 @@
             v-bind="foldProps('power-curve')"
             :summary="powerCurveSummary"
           >
-            <LazyPowerCurveChart :workout-id="workout.id" />
+            <LazyPowerCurveChart
+              :workout-id="workout.id"
+              :recording-version="workout.streams?.updatedAt"
+            />
           </UiFold>
 
           <UiFold
@@ -922,6 +925,7 @@
     formatVelocity,
     getElevationUnitLabel,
     getVelocityUnitLabel,
+    isPaceSport as isPaceSportType,
     isRideWorkoutType
   } from '~/utils/metrics'
 
@@ -1739,7 +1743,10 @@
       intervals: hasIntervalSection(currentWorkout),
       advanced: shouldShowDetailedPacing(currentWorkout),
       map: shouldShowMap(currentWorkout),
-      pacing: shouldShowDetailedPacing(currentWorkout),
+      // Without a recording, the splits of the provider are all there is to analyze
+      pacing:
+        shouldShowDetailedPacing(currentWorkout) ||
+        (!currentWorkout?.streams && hasProviderSplits(currentWorkout)),
       timeline: executionMetric.value !== null,
       zones: hasZoneSection(currentWorkout),
       efficiency: hasEfficiencyMetrics(currentWorkout),
@@ -1854,9 +1861,7 @@
   const getBlocks = (metric: ChartMetric) =>
     getPlannedBlocks(workout.value?.plannedWorkout, metric, sportSettings.value)
 
-  const isPaceSport = computed(() =>
-    /run|treadmill|walk|hike|swim/i.test(workout.value?.type ?? '')
-  )
+  const isPaceSport = computed(() => isPaceSportType(workout.value?.type))
   const executionMetric = computed(() =>
     getExecutionMetric(
       workout.value?.streams?.time?.length ? workout.value.streams : null,
@@ -2472,6 +2477,14 @@
     if (!workout || !workout.streams) return false
     // Detailed pacing needs raw time-series data
     return workout.streams.heartrate || workout.streams.watts || workout.streams.velocity
+  }
+
+  function hasProviderSplits(workout: any) {
+    const splits = workout?.rawJson?.splits_metric || workout?.rawJson?.splits_standard
+    return (
+      Array.isArray(splits) &&
+      splits.some((split) => split?.distance > 0 && (split.moving_time || split.elapsed_time) > 0)
+    )
   }
 
   function hasEfficiencyMetrics(workout: any) {

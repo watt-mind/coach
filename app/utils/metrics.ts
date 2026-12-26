@@ -243,6 +243,11 @@ export function formatPace(
   return `${minutes}:${secondsLabel}${unitLabel}`
 }
 
+/** Whether the speed of a sport is read as pace. */
+export function isPaceSport(activityType: string | null | undefined): boolean {
+  return /run|treadmill|walk|hike|swim/i.test(activityType ?? '')
+}
+
 /** The pace of an activity as its sport is read: a swim per 100 m, all others as `formatPace`. */
 export function formatActivityPace(
   secondsPerKm: number | null | undefined,

@@ -110,6 +110,8 @@
     // If provided, fetches data for a specific workout
     workoutId?: string
     publicToken?: string
+    /** Changes when the recording of the workout does. */
+    recordingVersion?: string | null
 
     // If provided, fetches aggregate data for a period (Performance Page mode)
     days?: number | string
@@ -223,6 +225,9 @@
       }
     }
   }
+
+  // The streams of a workout can be replaced under the same ID
+  watch(() => props.recordingVersion, fetchPowerCurve)
 
   // Watch for prop changes to refetch
   watch(

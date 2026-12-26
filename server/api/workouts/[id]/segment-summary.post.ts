@@ -7,13 +7,17 @@ import {
   findWindowIndices
 } from '../../../utils/analytics/segment-summary'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
+import { measuredAltitude } from '../../../../shared/altitude-gaps'
 
 const segmentSummarySchema = z
   .object({
     startIndex: z.number().int().nonnegative().optional(),
     endIndex: z.number().int().nonnegative().optional(),
-    startTime: z.number().finite().nonnegative().optional(),
-    endTime: z.number().finite().nonnegative().optional()
+    // The first sample covers the time before it, so a peak can start just before 0
+    startTime: z.number().finite().optional(),
+    endTime: z.number().finite().nonnegative().optional(),
+    /** For a peak effort, which counts a pause as 0 W. */
+    pausesAsZero: z.boolean().optional()
   })
   .refine(
     (value) =>
@@ -98,10 +102,11 @@ export default defineEventHandler(async (event) => {
       cadence: Array.isArray(streams.cadence)
         ? toCanonicalCadenceStream(streams.cadence as number[], workoutRecord.type)
         : undefined,
-      altitude: Array.isArray(streams.altitude) ? streams.altitude : undefined
+      altitude: measuredAltitude(streams.altitude)
     },
     startIndex,
     endIndex,
-    window
+    window,
+    { pausesAsZero: body.pausesAsZero }
   )
 })

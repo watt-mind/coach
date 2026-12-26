@@ -307,7 +307,9 @@
     if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     if (status === 'SKIPPED_EMPTY') return `${baseClass} bg-muted text-muted`
-    if (status === 'OUTDATED') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'OUTDATED' || status === 'QUOTA_EXCEEDED') {
+      return `${baseClass} bg-warning/10 text-warning`
+    }
     return `${baseClass} bg-muted text-muted`
   }
 
@@ -318,6 +320,7 @@
     if (status === 'FAILED') return t.value('table_status_failed')
     if (status === 'SKIPPED_EMPTY') return t.value('table_status_empty')
     if (status === 'OUTDATED') return t.value('table_status_outdated')
+    if (status === 'QUOTA_EXCEEDED') return t.value('table_status_quota')
     return t.value('table_status_not_started')
   }
 

@@ -47,6 +47,8 @@
     data: (number | null)[]
     color: string
     unit?: string
+    /** Writes a value with its unit, where the number alone can't be read. */
+    format?: (value: number) => string
   }
 
   interface Props {
@@ -65,6 +67,7 @@
     fixedYAxisWidth?: number
     datasets?: ChartDataset[]
     dragMode?: 'zoom' | 'select'
+    formatValue?: (value: number) => string
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -81,6 +84,7 @@
     highlightRanges: null,
     fixedYAxisWidth: undefined,
     datasets: undefined,
+    formatValue: undefined,
     dragMode: 'zoom'
   })
 
@@ -264,6 +268,10 @@
     return name === '%' ? `${value}%` : `${value} ${name}`
   }
 
+  function formatterOf(datasetIndex: number) {
+    return props.datasets?.length ? props.datasets[datasetIndex]?.format : props.formatValue
+  }
+
   const chartOptions = computed<any>(() => {
     // Generate scale configurations for each unique unit
     const unitScales: Record<string, any> = {}
@@ -280,7 +288,9 @@
           },
           ticks: {
             maxTicksLimit: 6,
-            callback: (value: any) => withUnit(value, unit === 'default' ? '' : unit)
+            callback: (value: any) =>
+              props.datasets?.find((ds) => ds.unit === unit)?.format?.(value) ??
+              withUnit(value, unit === 'default' ? '' : unit)
           }
         }
       })
@@ -325,7 +335,9 @@
               }
               if (context.parsed.y !== null) {
                 const unit = props.datasets?.[context.datasetIndex]?.unit || props.yAxisLabel || ''
-                label += withUnit(context.parsed.y, unit)
+                label +=
+                  formatterOf(context.datasetIndex)?.(context.parsed.y) ??
+                  withUnit(context.parsed.y, unit)
               }
               return label
             }
@@ -373,7 +385,7 @@
           ticks: {
             callback: (value: any) => {
               if (props.datasets?.length) return value
-              return withUnit(value, props.yAxisLabel)
+              return props.formatValue?.(value) ?? withUnit(value, props.yAxisLabel)
             }
           },
           title: {

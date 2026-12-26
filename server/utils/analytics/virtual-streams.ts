@@ -77,6 +77,8 @@ export function calculateVirtualStream(
         const latestStart = time[i]! - VAM_WINDOW_SECONDS
         if (!(time[0]! <= latestStart)) continue
         while (time[from + 1]! <= latestStart) from++
+        // 0 is a missing sample
+        if (!altitude[i] || !altitude[from]) continue
         const diffAlt = altitude[i]! - altitude[from]!
         const diffTime = time[i]! - time[from]!
         if (diffTime > 0 && diffAlt > 0) {

@@ -3,6 +3,7 @@ import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { measuredPower } from '../../../../../shared/power-gaps'
+import { measuredAltitude } from '../../../../../shared/altitude-gaps'
 import { generateGPX, getGpxStartTime } from '../../../../utils/gpx-export'
 
 export default defineEventHandler(async (event) => {
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event) => {
       getGpxStartTime(workout.date, streams.extrasMeta?.recordsStart, workout.manuallyEditedFields),
       latlngs,
       time,
-      streams.altitude,
+      measuredAltitude(streams.altitude),
       streams.heartrate,
       measuredPower(streams),
       streams.extrasMeta?.gpsSampleIndices
