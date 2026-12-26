@@ -1,0 +1,11 @@
+{
+  "requested_title": "New coaching request",
+  "requested_message": "{name} wants to connect with you.",
+  "requested_anonymous": "An athlete wants to connect with you.",
+  "approved_title": "Coaching request approved",
+  "approved_message": "{name} accepted your coaching request.",
+  "approved_anonymous": "Your coaching request was accepted.",
+  "declined_title": "Coaching request declined",
+  "declined_message": "{name} declined your coaching request.",
+  "declined_anonymous": "Your coaching request was declined."
+}
