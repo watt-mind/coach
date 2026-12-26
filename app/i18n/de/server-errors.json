@@ -178,6 +178,7 @@
   "recommendation_threshold_changed": "Dieser Schwellenwert hat sich seit der Empfehlung geändert, daher bleibt dein aktueller Wert erhalten.",
   "recommendation_updated": "Diese Empfehlung wurde aktualisiert, nachdem du sie geöffnet hast. Sieh dir die neue Version an, bevor du sie als erledigt markierst.",
   "recommendation_profile_gone": "Das Sportprofil zu dieser Empfehlung gibt es nicht mehr, daher wurde nichts geändert.",
+  "recommendation_other_sport_power": "Dieser Wert stammt aus der Leistung einer anderen Sportart, die nicht mit deiner FTP beim Radfahren vergleichbar ist, daher wurde nichts geändert. Du kannst diese Empfehlung verwerfen.",
   "recommendation_sport_missing": "Diese Empfehlung nennt keine Sportart, daher konnte kein Workout erstellt werden.",
   "metric_key_taken": "Eine Kennzahl mit diesem Schlüssel gibt es hier bereits.",
   "time_range_too_long": "Der Zeitraum ist zu lang.",
