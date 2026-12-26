@@ -1,3 +1,4 @@
+import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
 import { getStressScore } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
@@ -18,6 +19,8 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   id: true,
   date: true,
   title: true,
+  type: true,
+  source: true,
   durationSec: true,
   distanceMeters: true,
   elevationGain: true,
@@ -121,7 +124,9 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'form (tsb)') {
     return workout.ctl == null || workout.atl == null ? null : workout.ctl - workout.atl
   }
-  if (key === 'ftp at time') return workout.ftp ?? null
+  if (key === 'ftp at time') {
+    return hasFtpOfItsSport(workout) ? (workout.ftp ?? null) : null
+  }
   if (key === 'rpe') return workout.rpe ?? null
   if (key === 'session rpe') return workout.sessionRpe ?? null
   if (key === 'feel') return workout.feel ?? null

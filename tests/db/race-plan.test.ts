@@ -104,13 +104,13 @@ describe('buildRacePlan', () => {
       const plan = await buildRacePlan(user, event, now)
       expect(plan!.prediction!.basis.durationSec).toBe(3000)
     }
-    // A missing last sample is stored as 0
+    // A missing last sample is stored as 0. The 10 km were done one sample earlier.
     await workoutStreamRepository.upsert('race', {
       time: [0, 1500, 2990, 3000],
       distance: [0, 5000, 10000, 0]
     } as any)
     const plan = await buildRacePlan(user, event, now)
-    expect(plan!.prediction!.middleSec).toBe(3000)
+    expect(plan!.prediction!.middleSec).toBe(2990)
   })
 
   it('leaves out rides, duplicates, old runs and runs of others', async () => {

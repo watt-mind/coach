@@ -2,6 +2,7 @@ import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../../utils/workout-ftp'
 import {
   findPeakEfforts,
   calculateHeartRateRecovery,
@@ -179,8 +180,8 @@ export default defineEventHandler(async (event) => {
     ? await sportSettingsRepository.getForActivityType(ownerId, workout.type || '')
     : null
   const intervalRefs = resolveIntervalRefs(workout, ownerSportSettings, workout.user)
-  // Power-model metrics are left out without an FTP
-  const calculationFtp = intervalRefs.ftp || null
+  // Power-model metrics need the threshold of the sport, and are left out without one
+  const calculationFtp = await findShownFtp(workoutRecord.userId, workoutRecord, intervalRefs.ftp)
 
   // 1. The intervals that the owner sees, without the texts of the plan and of the laps
   const { intervals, metric: detectionMetric } = resolveWorkoutIntervals(workout, intervalRefs)

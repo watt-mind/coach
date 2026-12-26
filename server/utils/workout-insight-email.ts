@@ -4,6 +4,7 @@ import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
 import { queueEmail } from './email-service'
 import { formatUserDate, getStartOfDaysAgoUTC } from './date'
+import { findShownFtp } from './workout-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
@@ -712,6 +713,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       normalizedPower: true,
       ...WORKOUT_LOAD_SELECT,
       source: true,
+      ftp: true,
       kilojoules: true,
       calories: true,
       overallScore: true,
@@ -870,6 +872,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       : undefined
 
   const sportCategory = inferSportCategory(workout.type)
+  const ftp = (await findShownFtp(workout.userId, workout, sportSettings?.ftp)) || undefined
   // The emails label this value TSS, so a TRIMP-only load is left out.
   const emailTss =
     getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined
@@ -893,7 +896,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       averageHr: workout.averageHr || undefined,
       averageWatts: workout.averageWatts || undefined,
       maxHr: workout.maxHr || undefined,
-      ftp: sportSettings?.ftp || undefined,
+      ftp,
       lthr: sportSettings?.lthr || undefined,
       userMaxHr: sportSettings?.maxHr || undefined
     })
@@ -902,7 +905,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     averageCadence,
     averageHr: workout.averageHr || undefined,
     averageWatts: workout.averageWatts || undefined,
-    sportFtp: sportSettings?.ftp || undefined,
+    sportFtp: ftp,
     sportLthr: sportSettings?.lthr || undefined,
     sportMaxHr: sportSettings?.maxHr || undefined
   })
@@ -910,7 +913,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     durationSec: workout.durationSec,
     elapsedTimeSec: workout.elapsedTimeSec,
     decouplingPct: workout.decoupling,
-    ftp: sportSettings?.ftp || undefined,
+    ftp,
     wPrime: workout.wPrime || sportSettings?.wPrime || undefined,
     wBalDepletion: workout.wBalDepletion,
     streams: workout.streams

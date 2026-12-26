@@ -14,7 +14,6 @@ import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { getEffectiveTss, type WorkoutLoad } from '../../../../shared/training-load'
-import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   averageByTime,
   calculateAerobicDecoupling,
@@ -30,6 +29,7 @@ import {
   workoutExplorerMetricLabels
 } from '../../../utils/workoutExplorer'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../utils/workout-ftp'
 
 const schema = z.object({
   analysis: z.object({
@@ -247,9 +247,7 @@ export default defineEventHandler(async (event) => {
         ownerId,
         workout.type || 'Cycling'
       )
-      const ftp = usesGeneralFtp(workout.type)
-        ? sportSettings?.ftp || null
-        : await findWorkoutFtp(ownerId, workout)
+      const ftp = await findShownFtp(ownerId, workout, sportSettings?.ftp)
 
       const bests = calculateBestPowers(slicedWatts, slicedTime, MMP_DURATIONS)
       const mmpPoints = MMP_DURATIONS.map((x, i) => ({ x, y: bests[i]! })).filter(
@@ -353,9 +351,7 @@ export default defineEventHandler(async (event) => {
         ownerId,
         workout.type || 'Cycling'
       )
-      const ftp = usesGeneralFtp(workout.type)
-        ? sportSettings?.ftp
-        : await findWorkoutFtp(ownerId, workout)
+      const ftp = await findShownFtp(ownerId, workout, sportSettings?.ftp)
       if (!ftp) {
         return {
           labels: [],
