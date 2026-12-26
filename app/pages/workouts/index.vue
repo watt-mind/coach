@@ -515,7 +515,7 @@
   } from 'chart.js'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
-  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
+  import { latestWorkoutType, useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
   import RadarChart from '~/components/RadarChart.vue'
@@ -699,11 +699,18 @@
   const selectedPeriod = ref<string | number>(30)
 
   // Filter options
+  const workoutTypeOptions = useWorkoutTypeOptions()
   const activityTypeOptions = computed(() => [
     { label: t.value('index_all_sports'), value: undefined },
     { label: t.value('index_sport_run'), value: 'Run' },
     { label: t.value('index_sport_ride'), value: 'Ride' },
     { label: t.value('index_sport_swim'), value: 'Swim' },
+    // The other sports that this athlete has recorded
+    ...workoutTypeOptions.value.filter(
+      ({ value }) =>
+        !['Ride', 'Run', 'Swim', 'Workout', 'Other'].includes(value) &&
+        allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value)
+    ),
     { label: t.value('index_other'), value: 'Other' }
   ])
 
@@ -1000,11 +1007,13 @@
     let workouts = [...allWorkouts.value]
 
     if (filterType.value) {
-      // A sport includes its variants, such as virtual rides; `Other` is all the rest
+      // Run, ride and swim include their variants, such as virtual rides; `Other` is all the rest
       workouts = workouts.filter((w) => {
         const family = sportFamily(w.type)
         const sport = family === 'Run' || family === 'Ride' || family === 'Swim' ? family : 'Other'
-        return sport === filterType.value
+        return (
+          sport === filterType.value || getCanonicalActivityType(w.type || '') === filterType.value
+        )
       })
     }
 

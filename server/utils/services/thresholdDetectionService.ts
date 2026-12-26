@@ -12,6 +12,7 @@ import { formatPromptPace } from '../ai-prompt-format'
 import { calculateHrZones, calculatePaceZones, calculatePowerZones } from '../zones'
 import { getHrStats, getPlausibleHrPeak } from '../workout-analysis-facts'
 import { calculateAge } from '../date'
+import { adaptiveSport } from '../../../shared/adaptive-sports'
 
 /**
  * Threshold pace is taken directly off the best sustained 40 minute effort (no
@@ -673,9 +674,10 @@ export const thresholdDetectionService = {
         const workoutType = (workout.type || '').toLowerCase()
         const isRun = workoutType.includes('run')
         const isBike =
-          workoutType.includes('ride') ||
-          workoutType.includes('bike') ||
-          workoutType.includes('cycle')
+          !adaptiveSport(workoutType) &&
+          (workoutType.includes('ride') ||
+            workoutType.includes('bike') ||
+            workoutType.includes('cycle'))
 
         const minDurationSec = isRun ? 40 * 60 : isBike ? 50 * 60 : 30 * 60
         const minMet = workout.durationSec >= minDurationSec

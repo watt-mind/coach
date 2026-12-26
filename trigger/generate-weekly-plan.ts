@@ -30,6 +30,12 @@ import {
 } from '../server/utils/plans/interruptions'
 import { isRestWeek } from '../shared/rest-week'
 import { namedWorkoutSport } from '../shared/workout-support-matrix'
+import {
+  DEFAULT_PLAN_SPORTS,
+  PLAN_SPORTS,
+  planSportsOf,
+  textSessionRule
+} from '../shared/plan-sports'
 import { weekFocus } from '../app/utils/week-focus'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -114,7 +120,7 @@ const weeklyPlanSchema = {
             type: 'string',
             description:
               'Type of workout: Ride, Run, Gym, Swim, or Rest. DO NOT use generic terms like "Workout" or "Active Recovery". For recovery days, use "Rest" or a light "Ride"/"Run".',
-            enum: ['Ride', 'Run', 'Gym', 'Swim', 'Rest']
+            enum: [...DEFAULT_PLAN_SPORTS, 'Rest']
           },
           timeOfDay: {
             type: 'string',
@@ -172,22 +178,7 @@ const INTENSITY_SCORES: Record<string, number> = {
   very_hard: 1
 }
 
-const PLAN_SPORTS = ['Ride', 'Run', 'Gym', 'Swim']
 const sportOf = (type?: string | null) => namedWorkoutSport(type) ?? type
-const SPORT_NAMES: Record<string, string> = {
-  ride: 'Ride',
-  run: 'Run',
-  swim: 'Swim',
-  strength: 'Gym'
-}
-
-/** The sports chosen for a training plan, or null when it names none. */
-function sportsOfPlan(activityTypes: unknown): string[] | null {
-  if (!Array.isArray(activityTypes)) return null
-  const names = activityTypes.map((type) => SPORT_NAMES[namedWorkoutSport(type) ?? ''])
-  const sports = PLAN_SPORTS.filter((sport) => names.includes(sport))
-  return sports.length > 0 ? sports : null
-}
 
 /** The schema of an answer that can only hold the given sports. */
 function planSchemaFor(sports: string[]) {
@@ -753,8 +744,8 @@ CONTEXT FROM MASTER PLAN:
           select: { block: { select: { plan: { select: { activityTypes: true } } } } }
         })
       )?.block?.plan
-  const planSports = sportsOfPlan(sportsPlan?.activityTypes)
-  const sports = planSports ?? PLAN_SPORTS
+  const planSports = planSportsOf(sportsPlan?.activityTypes)
+  const sports = planSports ?? DEFAULT_PLAN_SPORTS
   const recoveryTypes = [
     ...(planSports ? planSports.filter((sport) => sport !== 'Gym') : ['Ride', 'Run']),
     'Rest'
@@ -1011,7 +1002,7 @@ INSTRUCTIONS:
 2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
-   - USE ONLY: ${[...sports, 'Rest'].join(', ')}.${planSports ? ' The athlete chose these sports for the plan. Use another one only when the instructions of the athlete ask for it.' : ''}
+   - USE ONLY: ${[...sports, 'Rest'].join(', ')}.${planSports ? ' The athlete chose these sports for the plan. Use another one only when the instructions of the athlete ask for it.' : ''}${textSessionRule(sports)}
    - **DO NOT USE**: "Workout", "Active Recovery", or other generic types. Map recovery sessions to a light ${recoveryTypes.map((type) => `"${type}"`).join(' or ')}.
    - "Gym" means strength training.
    - Set timeOfDay only when the athlete's instructions ask for a time of day.
@@ -1075,10 +1066,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     userInstructionsChars: userInstructions?.length ?? 0
   })
 
-  const planSchema =
-    planSports && !athleteInstructions && !planInstructions
-      ? planSchemaFor(planSports)
-      : weeklyPlanSchema
+  // Instructions can ask for a sport that the plan does not have.
+  const planSchema = planSchemaFor(
+    athleteInstructions || planInstructions ? [...new Set([...sports, ...PLAN_SPORTS])] : sports
+  )
   // A run takes one unit of the allowance, so a corrective retry is not counted.
   const generatePlan = (promptText: string, counted = true) =>
     generateStructuredAnalysis(promptText, planSchema, aiSettings.aiModelPreference, {

@@ -547,6 +547,8 @@
   "sport_rest": "Rest",
   "sport_activerecovery": "Active recovery",
   "sport_recovery": "Recovery",
+  "sport_wheelchair": "Wheelchair",
+  "sport_handcycle": "Handcycle",
   "sport_note": "Note",
   "sport_other": "Other",
   "enum_note": "Note",

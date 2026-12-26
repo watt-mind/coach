@@ -1,3 +1,4 @@
+import { adaptiveSport } from './adaptive-sports'
 import { sportProfileTypes } from './ski-types'
 
 export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
@@ -18,7 +19,7 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
  */
 export function sportFamily(type?: string | null): SportFamily | null {
   const key = (type || '').toLowerCase()
-  if (key.includes('motor')) return null
+  if (key.includes('motor') || adaptiveSport(key)) return null
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
 }
 

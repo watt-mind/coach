@@ -54,6 +54,12 @@ import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
+  DEFAULT_PLAN_SPORTS,
+  PLAN_SPORTS,
+  planSportsOf,
+  textSessionRule
+} from '../shared/plan-sports'
+import {
   validateGeneratedBlockWeeks,
   resolveGeneratedWeeks,
   formatMissingWeeksFeedback,
@@ -101,7 +107,7 @@ const trainingBlockSchema = {
                   type: 'string',
                   description:
                     'Type of workout. DO NOT use generic terms like "Active Recovery" - map recovery sessions to a light "Ride"/"Run" or "Rest". "Gym" means strength training.',
-                  enum: ['Ride', 'Run', 'Swim', 'Gym', 'Rest']
+                  enum: [...DEFAULT_PLAN_SPORTS, 'Rest']
                 },
                 durationMinutes: { type: 'integer' },
                 tssEstimate: { type: 'integer' },
@@ -120,6 +126,13 @@ const trainingBlockSchema = {
     }
   },
   required: ['weeks']
+}
+
+/** The schema of an answer that can only hold the given sports. */
+function blockSchemaFor(sports: string[]) {
+  const schema = structuredClone(trainingBlockSchema)
+  schema.properties.weeks.items.properties.workouts.items.properties.type.enum = [...sports, 'Rest']
+  return schema
 }
 
 export async function runGenerateTrainingBlock(
@@ -475,8 +488,10 @@ ${multiDayEventGuidance(events)}`
     ? `- **B-RACE HANDLING**: Implement a "Mini-Taper" before these B-priority races while maintaining the overall block goal. ${bRaceTapers.join('; ')}.\n`
     : ''
 
-  const allowedTypes = (block.plan as any).activityTypes || ['Ride']
-  const allowedTypesString = Array.isArray(allowedTypes) ? allowedTypes.join(', ') : 'Ride'
+  const planSports = planSportsOf((block.plan as any).activityTypes)
+  const sports = planSports ?? ['Ride']
+  const allowedTypesString = sports.join(', ')
+  const recoveryTypes = sports.filter((sport) => sport !== 'Gym')
 
   const allowedBlockTypes = TRAINING_BLOCK_TYPES.map((t) => `- ${t.value}: ${t.description}`).join(
     '\n'
@@ -591,7 +606,7 @@ ${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS t
 - Ensure the recovery week (if applicable) has clearly reduced volume and intensity versus prior loading weeks.
 - Quantify recovery intent in your rationale (what was reduced and why).
 - For "Ride" workouts, provide realistic TSS estimates based on duration and intensity.
-- Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to a light Ride/Run or Rest.
+- Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to ${recoveryTypes.length ? `a light ${recoveryTypes.join('/')} or ` : ''}Rest.${textSessionRule(sports)}
 - Start each week on a Monday.
 - Provide a summary for each week explaining the focus and volume.
 - Explicitly connect each week focus to ${goal ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
@@ -631,7 +646,12 @@ Return valid JSON matching the schema provided.`
   const generateWeeks = async (promptText: string) => {
     const weeks = await generateStructuredAnalysis<any>(
       promptText,
-      trainingBlockSchema,
+      // Instructions can ask for a sport that the plan does not have.
+      blockSchemaFor(
+        customInstructions.trim()
+          ? [...new Set([...(planSports ?? []), ...PLAN_SPORTS])]
+          : (planSports ?? DEFAULT_PLAN_SPORTS)
+      ),
       aiSettings.aiModelPreference,
       {
         userId,

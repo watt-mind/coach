@@ -7,12 +7,14 @@ import {
   isMisfiledRecord,
   parseSportRecordType,
   sportRecordType,
-  withSportRecordTypes
+  withSportRecordTypes,
+  type RecordSport
 } from '../../../shared/personal-best-types'
+import { adaptiveSport } from '../../../shared/adaptive-sports'
 
 export interface PersonalBestCandidate {
   type: string
-  category: 'RUN' | 'CYCLE' | 'SWIM' | 'OTHER'
+  category: RecordSport | 'SWIM'
   value: number
   unit: string
   label: string
@@ -30,7 +32,9 @@ function isBetter(candidate: { value: number; unit: string }, value: number) {
   return candidate.unit === 's' ? candidate.value < value : candidate.value > value
 }
 
-export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'OTHER' {
+export function sportCategory(workoutType?: string | null): RecordSport {
+  const adaptive = adaptiveSport(workoutType)
+  if (adaptive) return adaptive === 'wheelchair' ? 'WHEELCHAIR' : 'HANDCYCLE'
   if (/horse/i.test(workoutType || '')) return 'OTHER'
   const family = sportFamily(workoutType)
   if (family === 'Ride') return 'CYCLE'
