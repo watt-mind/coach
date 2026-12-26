@@ -73,3 +73,29 @@ it('keeps an attachment until a room can take it (CW-1428)', async () => {
     attachments: [{ filename: 'knee.png' }]
   })
 })
+
+it('takes four of five files and says so (CW-1454)', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async () => ({ url: 'https://files.test/meal.png' }))
+  )
+  const wrapper = await mountSuspended(ChatInput, {
+    props: { modelValue: '', roomId: 'room-a' } as any
+  })
+  const picker = wrapper.find('input[type=file]')
+  const pick = async (names: string[]) => {
+    Object.defineProperty(picker.element, 'files', {
+      configurable: true,
+      value: names.map((name) => new File(['x'], name, { type: 'image/png' }))
+    })
+    await picker.trigger('change')
+    await flushPromises()
+  }
+
+  await pick(['1.png', '2.png', '3.png', '4.png', '5.png'])
+  await pick(['6.png'])
+
+  expect(wrapper.findAll('button[aria-label="input_remove_attachment"]')).toHaveLength(4)
+  const titles = useToast().toasts.value.map((toast) => toast.title)
+  expect(titles).toContain('input_error_too_many_files')
+})

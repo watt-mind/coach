@@ -214,6 +214,30 @@ export function isFailedToolResult(result: any) {
   return result.success === false || (!!result.error && result.success !== true)
 }
 
+/** The latest answer to an approval: a decision of the athlete, or how the approved action ended. */
+export function findApprovalAnswer(messages: any[], approvalId: string) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message?.role !== 'tool') continue
+    const parts = message.parts || (Array.isArray(message.content) ? message.content : [])
+    const answer = parts.find(
+      (part: any) =>
+        (part.type === 'tool-result' || part.type === 'tool-approval-response') &&
+        (part.toolCallId === approvalId || part.approvalId === approvalId)
+    )
+    if (answer) return answer
+  }
+  return null
+}
+
+/** Why an approved action was refused. The server accepts another approval for it. */
+export function getApprovalFailure(messages: any[], approvalId: string): string | null {
+  const answer = findApprovalAnswer(messages, approvalId)
+  if (answer?.type !== 'tool-result' || !isFailedToolResult(answer.result)) return null
+  const { error, message } = answer.result
+  return [error, message].find((text) => typeof text === 'string' && text.trim()) || ''
+}
+
 /** A saved call always has the state of a finished one, so its result has to tell how it ended. */
 export function getToolPartStatus(part: any, turnStatus?: unknown) {
   if (['error', 'output-error', 'output-denied'].includes(part?.state)) return 'error'

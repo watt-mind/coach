@@ -75,20 +75,15 @@ export default defineEventHandler(async (event) => {
     lastMessage?.role === 'tool' &&
     messageParts.some((part: any) => part?.type === 'tool-approval-response')
 
-  // The request that prepared an action already used an allowance. Approving it is checked again
-  // when the turn runs.
-  const isApproval =
-    isLastToolApprovalResponse &&
-    messageParts.every(
-      (part: any) => part?.type !== 'tool-approval-response' || part.approved !== false
-    )
   // A repeated send of a message that is already being answered costs nothing.
   const existingLastMessageTurn =
     typeof lastMessage?.id === 'string'
       ? await chatTurnService.findLatestTurnForMessage(lastMessage.id)
       : null
   const isAccepted = Boolean(existingLastMessageTurn)
-  if (!isApproval && !isAccepted) {
+  // The request that prepared an action already used an allowance. The answer to it is always
+  // stored, and the quota is checked again when the turn runs.
+  if (!isLastToolApprovalResponse && !isAccepted) {
     try {
       await checkQuota(userId, 'chat')
     } catch (error: any) {

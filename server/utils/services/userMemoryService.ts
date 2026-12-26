@@ -77,9 +77,13 @@ export function normalizeMemoryKey(input: string) {
 
 type KeyedMemory = { normalizedKey: string; content: string }
 
+// The key has no operators, but "< 200 W" and "> 200 W" say the opposite.
+const operatorsOf = (content: string) => content.match(/[<>=≤≥≠+]/g)?.join('') ?? ''
+
 /** The key holds only the start of a long memory, so equal keys are not enough for those. */
 export function isSameMemory(left: KeyedMemory, right: KeyedMemory) {
   if (left.normalizedKey !== right.normalizedKey) return false
+  if (operatorsOf(left.content) !== operatorsOf(right.content)) return false
   if (Array.from(left.normalizedKey).length < MEMORY_KEY_LENGTH) return true
   return normalizeMemoryText(left.content) === normalizeMemoryText(right.content)
 }

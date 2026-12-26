@@ -9,6 +9,8 @@
       args: any
     }
     result?: unknown
+    /** Why the approved action was refused. It can be approved again. */
+    failure?: string | null
   }
 
   const { t } = useTranslate('chat')
@@ -66,6 +68,13 @@
     () => resultText.value,
     (val) => {
       if (val) submitting.value = false
+    }
+  )
+
+  watch(
+    () => props.failure,
+    (failure) => {
+      if (failure != null) submitting.value = false
     }
   )
 
@@ -167,6 +176,10 @@
             class="text-2xs text-toned overflow-x-auto"
           ><code>{{ formatJson(toolCall.args) }}</code></pre>
         </div>
+
+        <p v-if="!resultText && failure != null" class="mb-3 text-xs text-error">
+          {{ t('approval_failed', { reason: failure }) }}
+        </p>
 
         <!-- Result State -->
         <div v-if="resultText" class="flex items-center gap-2">
