@@ -59,6 +59,9 @@ vi.mock('../../../../../server/utils/db', () => {
       update: vi.fn(async ({ data }) => Object.assign(db.user, data, { updatedAt: new Date() }))
     },
     fitFile: { deleteMany: vi.fn() },
+    workoutStream: { findMany: vi.fn(async () => []) },
+    workoutStreamV2: { findMany: vi.fn(async () => []) },
+    workoutExercise: { findMany: vi.fn(async () => []) },
     personalBest: {
       findMany: vi.fn(async ({ where }) => db.bests.filter((b) => matches(b, where))),
       findUnique: vi.fn(

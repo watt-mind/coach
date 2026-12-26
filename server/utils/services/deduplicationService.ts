@@ -10,7 +10,7 @@ import {
 import { normalizeTSS } from '../normalize-tss'
 import { hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-edits'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
-import { discardResultsOfOldLoad } from '../workout-analysis-result'
+import { discardAnalysisOfMissingData, discardResultsOfOldLoad } from '../workout-analysis-result'
 import { refusedEffortFields } from '../power-metrics'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { sportFamily } from '../../../shared/sport-family'
@@ -877,7 +877,9 @@ export const deduplicationService = {
     // Group again as if these had never been hidden.
     const affectedIds = new Set(issues.map(({ id }) => id))
     const reset = workouts.map((w) =>
-      affectedIds.has(w.id) ? { ...w, isDuplicate: false, duplicateOf: null } : w
+      affectedIds.has(w.id)
+        ? { ...w, isDuplicate: false, duplicateOf: null, storedDuplicateOf: w.duplicateOf }
+        : w
     )
     const resetById = new Map(reset.map((w) => [w.id, w]))
     const alone = new Set(affectedIds)
@@ -1859,23 +1861,35 @@ export const deduplicationService = {
     let clearedMarker: ClearedBackfillMarker | undefined
     let recordHolderId = group.bestWorkoutId
     let hasNewStreams = false
-    let isSeparated = false
+    let hasNewExercises = false
+    let isStale = false
     try {
       await retryTransactionStart(() =>
         prisma.$transaction(async (tx) => {
           await lockUser(tx, bestWorkout.userId)
 
-          // The athlete can have separated two of them since the group was computed.
+          // The athlete can have separated two of them since the group was computed, or merged one
+          // with a workout outside the group, which would leave both visible.
           const ids = [group.bestWorkoutId, ...group.toDelete]
           const separated = await tx.workout.findMany({
             where: { id: { in: ids }, separatedFromIds: { hasSome: ids } },
             select: { id: true, separatedFromIds: true }
           })
-          isSeparated = separated.some(({ id, separatedFromIds }) => {
+          isStale = separated.some(({ id, separatedFromIds }) => {
             const known = group.workouts.find((w) => w.id === id)?.separatedFromIds ?? []
             return separatedFromIds.some((other) => ids.includes(other) && !known.includes(other))
           })
-          if (isSeparated) return
+          const hidden = await tx.workout.findMany({
+            where: { id: { in: ids }, isDuplicate: true },
+            select: { id: true, duplicateOf: true }
+          })
+          for (const { id, duplicateOf } of hidden) {
+            const known = group.workouts.find((w) => w.id === id)
+            if (duplicateOf === (known?.storedDuplicateOf ?? known?.duplicateOf ?? null)) continue
+            const primaryId = await findStoredPrimary(tx, id)
+            if (primaryId && !ids.includes(primaryId)) isStale = true
+          }
+          if (isStale) return
 
           // 1. Update primary workout with merged fields and completeness score.
           //    Kept first so a deleted primary surfaces as P2025 here — see above.
@@ -1941,6 +1955,7 @@ export const deduplicationService = {
             where: { workoutId: bestWorkout.id }
           })
 
+          hasNewExercises = false
           if (existingBestExercises === 0) {
             const donorWithExercises = duplicatesList.find(
               (w) => w.exercises && w.exercises.length > 0
@@ -1953,6 +1968,7 @@ export const deduplicationService = {
                 where: { workoutId: donorWithExercises.id },
                 data: { workoutId: bestWorkout.id }
               })
+              hasNewExercises = true
             }
           }
 
@@ -1975,7 +1991,7 @@ export const deduplicationService = {
           // 6. Records of the copies move to the visible workout. A whole copy also covers the
           //    other parts, so its records are worked out again after the merge.
           //    Only now: until a copy is hidden, a running detection can still store one for it.
-          await tx.personalBest.updateMany({
+          const moved = await tx.personalBest.updateMany({
             where: { workoutId: { in: group.toDelete.filter(isDonor) } },
             data: { workoutId: recordHolderId }
           })
@@ -1984,7 +2000,7 @@ export const deduplicationService = {
             pbTypes.push(...(await pbDetectionService.removeForWorkout(bestWorkout.userId, id, tx)))
           }
           clearedMarker =
-            pbTypes.length > 0
+            pbTypes.length > 0 || moved.count > 0
               ? await pbDetectionService.clearBackfillMarker(bestWorkout.userId, tx)
               : undefined
 
@@ -2054,20 +2070,29 @@ export const deduplicationService = {
       throw error
     }
 
-    if (isSeparated) return { deletedCount: 0, keptCount: 0, skipped: true }
+    if (isStale) return { deletedCount: 0, keptCount: 0, skipped: true }
 
     // No single part completes a planned triathlon, but all of them, visible from now on, do.
     if (group.wholeCopyIds?.length && !isLinked && !autoLinkDisabledAt && !group.keepWinnerHidden) {
       await linkLegsToMultisportPlan({ ...bestWorkout, plannedWorkoutId: null })
     }
 
-    await pbDetectionService.rebuildRemoved(bestWorkout.userId, pbTypes, clearedMarker)
-    await pbDetectionService.rebuildUnsupported(bestWorkout.userId, recordHolderId)
+    const isRebuilt = await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
+    await pbDetectionService.rebuildUnsupported(
+      bestWorkout.userId,
+      recordHolderId,
+      isRebuilt ? clearedMarker : undefined
+    )
     await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 
     if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
     else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
     await discardResultsOfOldLoad(bestWorkout, correctedLoad)
+    await discardAnalysisOfMissingData(
+      measuredBefore,
+      { ...bestWorkout, ...updates },
+      hasNewStreams || hasNewExercises
+    )
 
     const loads = { ...bestWorkout, ...updates }
     if (cutShortIds.size > 0 && !loads.tss && !loads.trainingLoad) {

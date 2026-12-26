@@ -39,6 +39,44 @@ export async function discardResultsOfOldLoad(
   await discardPlanAdherence(before.id)
 }
 
+/** What the analysis reads of a workout and a merge can copy from another one, without the load. */
+const ANALYZED_FIELDS = [
+  'averageWatts',
+  'maxWatts',
+  'normalizedPower',
+  'weightedAvgWatts',
+  'intensity',
+  'averageHr',
+  'maxHr',
+  'averageCadence',
+  'averageSpeed',
+  'distanceMeters',
+  'elevationGain'
+] as const satisfies Array<keyof Workout>
+
+type AnalyzedWorkout = Parameters<typeof getStressScore>[0] &
+  Partial<Pick<Workout, (typeof ANALYZED_FIELDS)[number]>> & { id: string }
+
+/**
+ * After a merge filled in what a workout did not have: its analysis says that these measurements are
+ * missing. `isRecorded` tells that it got a recording or exercises. Call it after the transaction.
+ */
+export async function discardAnalysisOfMissingData(
+  before: AnalyzedWorkout,
+  after: AnalyzedWorkout,
+  isRecorded: boolean
+) {
+  const isSame =
+    getStressScore(before) === getStressScore(after) &&
+    ANALYZED_FIELDS.every((field) => (before[field] || null) === (after[field] || null))
+  if (isSame && !isRecorded) return
+  try {
+    await workoutRepository.markAnalysisOutdated(before.id)
+  } catch (error) {
+    console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', before.id, error)
+  }
+}
+
 /**
  * Saves the answer of the model for a workout as the run read it. If the workout got another plan,
  * a note the model saw or a basic value changed since, the answer is kept as OUTDATED: the athlete

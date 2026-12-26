@@ -108,9 +108,9 @@ describe('undo of the hidden workout repair (CW-1180)', () => {
     await prisma.personalBest.create({
       data: {
         userId,
-        type: 'POWER_1M',
-        category: 'POWER',
-        value: 300,
+        type: 'POWER_5S',
+        category: 'CYCLE',
+        value: 200,
         unit: 'W',
         workoutId: 'cycle-b',
         date: new Date('2026-11-20T08:00:00Z')

@@ -118,7 +118,7 @@ export default defineEventHandler(async (event) => {
       // 2. Hide the whole group behind it: the old primary, its other copies and anything
       // they are linked to
       const group = await findDuplicateGroup(tx, userId, [id, oldPrimaryId])
-      await hideBehind(
+      const clearedMarker = await hideBehind(
         tx,
         userId,
         id,
@@ -127,17 +127,20 @@ export default defineEventHandler(async (event) => {
       return {
         workoutToPromote,
         oldPrimaryWorkout,
-        groupDates: group.map((workout) => workout.date)
+        groupDates: group.map((workout) => workout.date),
+        clearedMarker
       }
     }, USER_LOCK_TRANSACTION)
-    const { workoutToPromote, oldPrimaryWorkout, groupDates } = promoted
+    const { workoutToPromote, oldPrimaryWorkout, groupDates, clearedMarker } = promoted
 
     await refreshCompletedDays(userId, groupDates, 'WorkoutPromote')
 
+    let isChecked = true
     await pbDetectionService.detectPBs(id).catch((error) => {
+      isChecked = false
       console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
-    await queueUnsupportedRecords(userId, id)
+    await queueUnsupportedRecords(userId, id, isChecked ? clearedMarker : undefined)
     await thresholdDetectionService.replaceHiddenRecommendations(userId, id)
 
     try {

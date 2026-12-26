@@ -104,10 +104,16 @@ describe('personal bests on ingestion', () => {
     try {
       await pbDetectionService.reconcileWorkout('user-1', 'edited')
       expect(db.records).toEqual([])
-      expect(read).toHaveBeenCalledWith(['ride'], ['time', 'watts'], { numericJson: true })
+      expect(read).toHaveBeenCalledWith(['ride'], ['time', 'watts'], {
+        numericJson: true,
+        throwOnFailure: true
+      })
       expect(detect).toHaveBeenCalledWith('edited')
       await pbDetectionService.rebuildPBs('user-1', ['RUN_5K'])
-      expect(read).toHaveBeenLastCalledWith(['edited'], ['time', 'distance'], { numericJson: true })
+      expect(read).toHaveBeenLastCalledWith(['edited'], ['time', 'distance'], {
+        numericJson: true,
+        throwOnFailure: true
+      })
     } finally {
       read.mockRestore()
       detect.mockRestore()
@@ -241,12 +247,12 @@ describe('a power series that a new import cleared or left out', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     db.workout = { userId: 'user-1', type: 'Ride', date: new Date('2024-05-01') }
-    db.records = [{ type: 'POWER_5M', value: 300, unit: 'W', workoutId: 'w1' }]
+    db.records = [{ type: 'POWER_1M', value: 300, unit: 'W', workoutId: 'w1' }]
   })
 
   it.each([
     ['works the record out again once the power is gone', [], []],
-    ['keeps the record when the stored power stays', time.map(() => 300), ['POWER_5M']]
+    ['keeps the record when the stored power stays', time.map(() => 300), ['POWER_1M']]
   ])('%s', async (_case, watts, remaining) => {
     const read = vi
       .spyOn(workoutStreamRepository, 'findByWorkoutId')
@@ -900,12 +906,41 @@ describe('full-distance running records', () => {
   })
 })
 
+describe('recordings that the database could not return', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([{ id: 'ride', type: 'Ride' }] as any)
+    db.records = []
+    db.backfilledAt = new Date('2026-01-01')
+  })
+
+  it('leave a rebuild due', async () => {
+    vi.mocked(prisma.$queryRaw).mockRejectedValueOnce(new Error('timeout'))
+    expect(await pbDetectionService.rebuildPBs('user-1', ['POWER_5S'])).toBe(false)
+    expect(db.backfilledAt).toBeNull()
+  })
+
+  it('stop a backfill, so that the job repeats it', async () => {
+    vi.mocked(prisma.$queryRaw).mockRejectedValueOnce(new Error('timeout'))
+    db.backfilledAt = null
+    await expect(pbDetectionService.backfillUserPBs('user-1')).rejects.toThrow('timeout')
+    expect(db.backfilledAt).toBeNull()
+  })
+
+  it('stop the check of a single workout', async () => {
+    vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockRejectedValueOnce(new Error('timeout'))
+    db.workout = { id: 'ride', userId: 'user-1', type: 'Ride' }
+    await expect(pbDetectionService.detectPBs('ride')).rejects.toThrow('timeout')
+  })
+})
+
 describe('records moved by a merge', () => {
   const record = (type: string, workoutId = 'w1') => ({ type, workoutId, value: 320 })
 
   beforeEach(() => {
     vi.clearAllMocks()
-    db.workout = { elevationGain: null }
+    db.workout = { type: 'Ride', elevationGain: null }
     db.records = [record('POWER_5S'), record('ELEVATION_GAIN'), record('POWER_1M', 'other')]
   })
 
@@ -933,11 +968,42 @@ describe('records moved by a merge', () => {
     expect(db.records).toHaveLength(removed ? 0 : 1)
   })
 
-  it('keeps the records that its own data can hold', async () => {
-    db.workout = { elevationGain: 500 }
+  const cleared = { backfilledAt: new Date('2026-01-01'), clearedAt: new Date('2026-02-01') }
+
+  it('gives up a power record that its own recording never reached', async () => {
+    db.records = [record('POWER_5S')]
     vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValueOnce({
       time,
       watts: time.map(() => 200)
+    } as any)
+    const { types } = await pbDetectionService.removeUnsupported('user-1', 'w1', cleared)
+    expect(types).toEqual(['POWER_5S'])
+    expect(db.records).toEqual([])
+    expect(db.backfilledAt).toBeNull()
+  })
+
+  it.each([
+    ['puts the marker back when all records stay', false],
+    ['leaves the check due when the recording cannot be read', true]
+  ])('%s', async (_case, fails) => {
+    db.backfilledAt = null
+    db.records = [record('POWER_5S')]
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const read = vi.spyOn(workoutStreamRepository, 'findByWorkoutId')
+    if (fails) read.mockRejectedValueOnce(new Error('timeout'))
+    else read.mockResolvedValueOnce({ time, watts: time.map(() => 320) } as any)
+
+    const { types } = await pbDetectionService.removeUnsupported('user-1', 'w1', cleared)
+    expect(types).toEqual([])
+    expect(db.records).toHaveLength(1)
+    expect(db.backfilledAt).toEqual(fails ? null : cleared.backfilledAt)
+  })
+
+  it('keeps the records that its own data can hold', async () => {
+    db.workout = { type: 'Ride', elevationGain: 500 }
+    vi.spyOn(workoutStreamRepository, 'findByWorkoutId').mockResolvedValueOnce({
+      time,
+      watts: time.map(() => 320)
     } as any)
     const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs')
 
