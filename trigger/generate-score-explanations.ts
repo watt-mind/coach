@@ -145,10 +145,11 @@ RECENT LOGS:
 ${nutrition
   .map((n) => {
     const totalMacros = (n.protein || 0) + (n.carbs || 0) + (n.fat || 0)
-    const proteinPct = totalMacros > 0 ? (((n.protein || 0) / totalMacros) * 100).toFixed(0) : 0
-    const carbsPct = totalMacros > 0 ? (((n.carbs || 0) / totalMacros) * 100).toFixed(0) : 0
-    const fatPct = totalMacros > 0 ? (((n.fat || 0) / totalMacros) * 100).toFixed(0) : 0
-    return `- ${formatDateUTC(n.date)}: ${knownIntake(n, 'calories') ?? 'N/A '}kcal (P:${proteinPct}% C:${carbsPct}% F:${fatPct}%) Water: ${n.waterMl ? (n.waterMl / 1000).toFixed(1) : 0}L`
+    const share = (macro: 'protein' | 'carbs' | 'fat') => {
+      const grams = knownIntake(n, macro)
+      return grams === null ? 'N/A' : `${((grams / totalMacros) * 100).toFixed(0)}%`
+    }
+    return `- ${formatDateUTC(n.date)}: ${knownIntake(n, 'calories') ?? 'N/A '}kcal (P:${share('protein')} C:${share('carbs')} F:${share('fat')}) Water: ${n.waterMl ? `${(n.waterMl / 1000).toFixed(1)}L` : 'N/A'}`
   })
   .join('\n')}
 

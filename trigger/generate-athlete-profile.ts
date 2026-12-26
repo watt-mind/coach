@@ -1,6 +1,7 @@
 import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { knownIntake } from '../shared/nutrition-intake'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
@@ -755,10 +756,10 @@ Recent sleep: ${recentWellness
       ? loggedNutrition
           .map((day) =>
             [
-              `${formatDateUTC(day.date)}: ${formatIntake(day.calories, day.caloriesGoal, 'kcal')}`,
-              `protein ${formatIntake(day.protein, day.proteinGoal, 'g')}`,
-              `carbs ${formatIntake(day.carbs, day.carbsGoal, 'g')}`,
-              `fat ${formatIntake(day.fat, day.fatGoal, 'g')}`
+              `${formatDateUTC(day.date)}: ${formatIntake(knownIntake(day, 'calories'), day.caloriesGoal, 'kcal')}`,
+              `protein ${formatIntake(knownIntake(day, 'protein'), day.proteinGoal, 'g')}`,
+              `carbs ${formatIntake(knownIntake(day, 'carbs'), day.carbsGoal, 'g')}`,
+              `fat ${formatIntake(knownIntake(day, 'fat'), day.fatGoal, 'g')}`
             ].join(', ')
           )
           .join('\n')

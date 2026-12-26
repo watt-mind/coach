@@ -40,6 +40,31 @@ export function getTssLoad(workout: WorkoutLoad): number {
   return getStressScoreUnit(workout) === 'TRIMP' ? 0 : getStressScore(workout)
 }
 
+export interface TssSummary {
+  total: number
+  /** Workouts with a TSS, a recorded 0 included. */
+  measured: number
+  /** Workouts without any load, whose stress is unknown and not zero. */
+  unmeasured: number
+}
+
+export function summarizeTss(workouts: WorkoutLoad[]): TssSummary {
+  const unmeasured = workouts.filter((workout) => getEffectiveTss(workout) === null).length
+  const trimpOnly = workouts.filter((workout) => getStressScoreUnit(workout) === 'TRIMP').length
+  return {
+    total: workouts.reduce((sum, workout) => sum + getTssLoad(workout), 0),
+    measured: workouts.length - unmeasured - trimpOnly,
+    unmeasured
+  }
+}
+
+/** A TSS total for the AI, with the workouts that it does not cover. */
+export function describeTss({ total, measured, unmeasured }: TssSummary, unit = ''): string {
+  if (unmeasured === 0) return `${Math.round(total)}${unit}`
+  const value = measured > 0 ? Math.round(total) : 'unknown'
+  return `${value}${unit} (${unmeasured} ${unmeasured === 1 ? 'workout has' : 'workouts have'} no load on record)`
+}
+
 /** The load with its unit, such as `85 TSS`, or null when there is none. */
 export function formatStressScore(workout: WorkoutLoad): string | null {
   const load = getStressScore(workout)
