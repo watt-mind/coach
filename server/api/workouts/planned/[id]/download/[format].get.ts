@@ -102,7 +102,8 @@ export default defineEventHandler(async (event) => {
     /['()*]/g,
     (c) => '%' + c.charCodeAt(0).toString(16)
   )
-  const fallback = title.replace(/[^a-z0-9]/gi, '_') + '-' + workout.id
+  const fallback =
+    title.replace(/[^a-z0-9]/gi, '_') + (/[^\p{ASCII}]/u.test(title) ? '-' + workout.id : '')
   setResponseHeader(event, 'Content-Type', contentType)
   setResponseHeader(
     event,
