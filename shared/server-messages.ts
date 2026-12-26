@@ -141,6 +141,7 @@ export const SERVER_MESSAGES = {
     'Strava could not confirm the disconnect. Please try again in a few minutes.',
   integration_not_connected: '{provider} integration not found. Please connect your account first.',
   sync_in_progress: 'A sync operation is already in progress',
+  garmin_partial_sync: 'Garmin shared only some of the requested data.',
   garmin_cooldown:
     'Garmin syncs automatically via Push — ad-hoc sync is for recovery only. Please wait {minutes} more minute(s) before syncing manually again.',
   garmin_workout_permission:

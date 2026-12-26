@@ -916,6 +916,81 @@ describe('GarminService.processBodyComp measurements', () => {
 })
 
 describe('GarminService.runIngestGarmin', () => {
+  const recovery = {
+    userId: 'user-1',
+    retryRanges: [
+      {
+        startTimestamp: 100,
+        endTimestamp: 200,
+        types: ['activities', 'dailies'] as ('activities' | 'dailies')[]
+      }
+    ]
+  }
+
+  async function mockRecovery() {
+    prismaMock.integration.findUnique.mockResolvedValue(
+      garminRow({ ingestWorkouts: true, settings: {} })
+    )
+    const api = await import('../../../../../server/utils/garmin')
+    vi.spyOn(api, 'refreshGarminIntegrationPermissions').mockImplementation(async (row) => row)
+    return {
+      activities: vi.spyOn(api, 'fetchGarminActivities').mockResolvedValue([]),
+      dailies: vi
+        .spyOn(api, 'fetchGarminDailies')
+        .mockRejectedValue(new Error('Garmin API error (403): denied'))
+    }
+  }
+
+  it.each(['pull', 'backfill'])('records a partial sync when Garmin refuses a %s', async (path) => {
+    const { dailies } = await mockRecovery()
+    if (path === 'backfill') {
+      dailies.mockRejectedValue(new Error('InvalidPullTokenException'))
+      const api = await import('../../../../../server/utils/garmin')
+      vi.spyOn(api, 'requestGarminBackfill').mockRejectedValue(
+        new Error('Garmin Backfill API error (403): denied')
+      )
+    }
+    await GarminService.runIngestGarmin(recovery)
+    expect(prismaMock.integration.update.mock.lastCall?.[0].data).toMatchObject({
+      syncStatus: 'SUCCESS',
+      lastSyncAt: expect.any(Date),
+      errorMessage: 'Garmin shared only some of the requested data.'
+    })
+  })
+
+  it.each([401, 403])(
+    'stops retries on authentication failure or total refusal (%i)',
+    async (status) => {
+      const { activities, dailies } = await mockRecovery()
+      if (status === 401)
+        dailies.mockRejectedValue(new Error('Garmin API error (401): unauthorized'))
+      else activities.mockRejectedValue(new Error('Garmin API error (403): denied'))
+      await expect(GarminService.runIngestGarmin(recovery)).rejects.toMatchObject({
+        name: 'AbortTaskRunError'
+      })
+      expect(prismaMock.integration.update.mock.lastCall?.[0].data.syncStatus).toBe('FAILED')
+    }
+  )
+
+  it.each([408, 429, 503])(
+    'retries only temporary failures (%i) and retains the partial sync note',
+    async (status) => {
+      const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
+      const { activities } = await mockRecovery()
+      activities.mockRejectedValueOnce(new Error(`Garmin API error (${status}): transient`))
+      const updateRetryPayload = vi.fn()
+      await expect(
+        executeRegisteredTask('ingest-garmin', recovery, { updateRetryPayload })
+      ).rejects.toThrow('transient')
+      const retry = updateRetryPayload.mock.calls[0]![0]
+      expect(retry.retryRanges[0].types).toEqual(['activities'])
+      await GarminService.runIngestGarmin(retry)
+      expect(prismaMock.integration.update.mock.lastCall?.[0].data.errorMessage).toBe(
+        'Garmin shared only some of the requested data.'
+      )
+    }
+  )
+
   it('retries only the activity slice that neither pull nor backfill recovered', async () => {
     const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
     prismaMock.integration.findUnique.mockResolvedValue(

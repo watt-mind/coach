@@ -123,6 +123,7 @@
   "strava_disconnect_unconfirmed": "Strava konnte das Trennen nicht bestätigen. Bitte versuche es in ein paar Minuten erneut.",
   "integration_not_connected": "{provider} ist nicht verbunden. Verbinde zuerst dein Konto.",
   "sync_in_progress": "Eine Synchronisierung läuft bereits.",
+  "garmin_partial_sync": "Garmin hat nur einen Teil der angeforderten Daten freigegeben.",
   "garmin_cooldown": "Garmin synchronisiert automatisch. Die manuelle Synchronisierung ist nur für Ausnahmefälle. Bitte warte noch {minutes} Min.",
   "garmin_workout_permission": "Garmin erlaubt Coach Watts noch nicht, Workouts in dein Konto einzutragen. Erlaube es in Garmin Connect oder verbinde Garmin unter Einstellungen, Apps neu.",
   "garmin_course_permission": "Die Garmin-Berechtigung COURSE_IMPORT fehlt. Verbinde Garmin neu und erteile sie.",

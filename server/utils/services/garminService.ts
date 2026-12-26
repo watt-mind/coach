@@ -1,3 +1,4 @@
+import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
 import type { Integration } from '@prisma/client'
 import { getCurrentTaskExecution, registerTaskHandler } from '../task-registry'
@@ -366,6 +367,15 @@ function isHistoryPermissionFailure({ error }: GarminBackfillTypeFailure): boole
 export interface GarminBackfillTypeFailure {
   type: GarminBackfillType
   error: string
+}
+
+function garminStatus(error: unknown) {
+  const response = error as { statusCode?: number; status?: number } | null
+  return (
+    response?.statusCode ??
+    response?.status ??
+    Number(/^Garmin (?:Backfill )?API error \((\d{3})\)/.exec(errorText(error))?.[1])
+  )
 }
 
 type RecoveryRange = {
@@ -1676,6 +1686,8 @@ export const GarminService = {
     endTimestamp?: number
     manualSync?: boolean
     retryRanges?: RecoveryRange[]
+    hadSuccess?: boolean
+    hadRefusal?: boolean
   }) {
     const { userId } = payload
 
@@ -1734,6 +1746,9 @@ export const GarminService = {
       const failures: string[] = []
       let backfillTriggered = false
       let historyNotShared = false
+      let hadSuccess = payload.hadSuccess ?? false
+      let hadRefusal = payload.hadRefusal ?? false
+      let unauthorized = false
 
       const enabled: GarminBackfillType[] = []
       if (wellnessEnabled) enabled.push('dailies', 'sleeps', 'hrv', 'bodyComps', 'userMetrics')
@@ -1757,23 +1772,37 @@ export const GarminService = {
         const results = await Promise.allSettled(types.map((type) => pulls[type]()))
         const restricted: GarminBackfillType[] = []
         const failed: GarminBackfillType[] = []
-        const fail = (type: GarminBackfillType, reason: string) => {
-          failed.push(type)
-          failures.push(`${type} [${from}, ${to}]: ${reason}`)
+        const fail = (type: GarminBackfillType, error: unknown) => {
+          const status = garminStatus(error)
+          if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+            hadRefusal = true
+            unauthorized ||= status === 401
+          } else {
+            failed.push(type)
+          }
+          failures.push(`${type} [${from}, ${to}]: ${errorText(error)}`)
         }
         results.forEach((result, index) => {
-          if (result.status !== 'rejected') return
+          if (result.status === 'fulfilled') {
+            hadSuccess = true
+            return
+          }
           const type = types[index]!
-          const reason = errorText(result.reason)
-          if (reason.includes('InvalidPullTokenException')) restricted.push(type)
-          else fail(type, reason)
+          if (
+            garminStatus(result.reason) !== 401 &&
+            errorText(result.reason).includes('InvalidPullTokenException')
+          )
+            restricted.push(type)
+          else fail(type, result.reason)
         })
         if (restricted.length) {
           const backfill = await this.startBackfill(userId, { ...slice, types: restricted })
           historyNotShared ||= backfill.status === 'history-not-shared'
           for (const type of restricted) {
-            if (backfill.requested.includes(type)) backfillTriggered = true
-            else if (backfill.status !== 'history-not-shared') {
+            if (backfill.requested.includes(type)) {
+              backfillTriggered = true
+              hadSuccess = true
+            } else if (backfill.status !== 'history-not-shared') {
               fail(type, backfill.failed.find((f) => f.type === type)?.error ?? backfill.status)
             }
           }
@@ -1789,10 +1818,13 @@ export const GarminService = {
       if (activities.length > 0)
         await GarminService.processActivities(userId, activities, integration)
 
+      if (unauthorized || (hadRefusal && !hadSuccess && !retryRanges.length)) {
+        throw new AbortTaskRunError(failures.join('; '))
+      }
       if (retryRanges.length) {
         const task = getCurrentTaskExecution()
         if (task?.taskId === 'ingest-garmin') {
-          await task.updateRetryPayload?.({ ...payload, retryRanges })
+          await task.updateRetryPayload?.({ ...payload, retryRanges, hadSuccess, hadRefusal })
         }
         throw new Error(failures.join('; '))
       }
@@ -1806,9 +1838,11 @@ export const GarminService = {
             ? undefined
             : await unlessHistoryNotShared(
                 integration.id,
-                backfillTriggered
-                  ? 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
-                  : null
+                hadRefusal
+                  ? 'Garmin shared only some of the requested data.'
+                  : backfillTriggered
+                    ? 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                    : null
               )
         }
       })
