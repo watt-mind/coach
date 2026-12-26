@@ -72,23 +72,23 @@ export const WITHOUT_ANALYSIS_SCORES = {
   executionConsistencyExplanation: null
 }
 
-const noteText = (notes?: string | null) => (notes ?? '').replace(/\s+/g, ' ').trim()
+/** A note as the analysis reads it: spacing changes nothing about it. */
+export const noteText = (notes?: string | null) => (notes ?? '').replace(/\s+/g, ' ').trim()
 
 /**
- * Whether new notes replace a note that the analysis of the workout, or the run working on one, has
- * read. A note that was written after the analysis changes nothing about it.
+ * Whether new notes replace a note that the stored analysis of the workout has read. A note that was
+ * written after the analysis changes nothing about it. A run that is still working compares the note
+ * it read by itself when it saves its result.
  */
 export function replacesAnalyzedNote(
   workout: {
     notes?: string | null
     notesUpdatedAt?: string | Date | null
-    aiAnalysisStatus?: string | null
     aiAnalyzedAt?: string | Date | null
   },
   notes: string | null
 ): boolean {
   if (!noteText(workout.notes) || noteText(workout.notes) === noteText(notes)) return false
-  if (workout.aiAnalysisStatus === 'PROCESSING') return true
   if (!workout.aiAnalyzedAt) return false
   return !(
     workout.notesUpdatedAt && new Date(workout.notesUpdatedAt) > new Date(workout.aiAnalyzedAt)

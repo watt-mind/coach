@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
   assertSameDayAsPlan(workout, plannedWorkout, timezone)
 
   try {
-    const isOtherPlan = await runSerializable(async (tx) => {
+    const hadOtherPlan = await runSerializable(async (tx) => {
       // Serializable isolation prevents concurrent relinks from committing a
       // reconciliation based on an obsolete link or remaining-link count.
       const [currentWorkout, currentPlan] = await Promise.all([
@@ -115,9 +115,12 @@ export default defineEventHandler(async (event) => {
       }
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
-      return currentWorkout.plannedWorkoutId !== plannedWorkoutId
+      // An analysis from before the first link says nothing about another plan
+      return Boolean(
+        currentWorkout.plannedWorkoutId && currentWorkout.plannedWorkoutId !== plannedWorkoutId
+      )
     })
-    if (isOtherPlan) await markAnalysesOutdatedByPlan([workoutId])
+    if (hadOtherPlan) await markAnalysesOutdatedByPlan([workoutId])
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {

@@ -97,9 +97,11 @@ export default defineEventHandler(async (event) => {
     notesUpdatedAt: new Date()
   })
 
-  if (replacesAnalyzedNote(workout, notes)) {
+  // An analysis can have finished since the workout was read
+  const aiAnalyzedAt = updatedWorkout.aiAnalyzedAt ?? workout.aiAnalyzedAt
+  if (replacesAnalyzedNote({ ...workout, aiAnalyzedAt }, notes)) {
     try {
-      if (await workoutRepository.markAnalysisOutdated(workoutId)) {
+      if (await workoutRepository.markAnalysisOutdated(workoutId, ['COMPLETED'])) {
         updatedWorkout.aiAnalysisStatus = 'OUTDATED'
       }
     } catch (err) {

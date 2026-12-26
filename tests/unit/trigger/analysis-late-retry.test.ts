@@ -15,6 +15,7 @@ vi.mock('../../../server/utils/db', () => {
       if (key === 'OR') return value.some(matches)
       if (key === 'userId_date') return true
       if (value?.in) return value.in.includes(db.row[key])
+      if (value?.gte) return db.row[key] >= value.gte && db.row[key] <= value.lte
       if (value?.equals) return JSON.stringify(value.equals) === JSON.stringify(db.row[key])
       return db.row[key] === value
     })
@@ -283,7 +284,7 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     })
     db.row.plannedWorkoutId = 'plan'
 
-    await expect(run(at(1))).resolves.toMatchObject({ outdated: true })
+    await expect(run(at(1))).resolves.toMatchObject({ outdated: true, skipped: true })
 
     expect(db.row).toMatchObject({ aiAnalysisStatus: 'OUTDATED', overallScore: null })
     expect(db.row.aiAnalysisJson.title).toBe('Before the change')

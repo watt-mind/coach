@@ -20,7 +20,7 @@ export const MEASURED_SELECT = {
 type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>>
 
 /** The summary and the file of one activity differ a little, and each sync can write both. */
-const SOURCE_TOLERANCE = 0.03
+export const SOURCE_TOLERANCE = 0.03
 
 function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWorkout) {
   return MEASURED_FIELDS.some((field) => {

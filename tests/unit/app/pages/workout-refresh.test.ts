@@ -46,6 +46,7 @@ const ride = (extra = {}) => ({
   ...extra
 })
 
+let unmount = () => {}
 const open = async (answer: () => unknown) => {
   vi.stubGlobal(
     '$fetch',
@@ -56,6 +57,7 @@ const open = async (answer: () => unknown) => {
     global: { stubs: { UDashboardPanel: { template: '<div><slot name="body" /></div>' } } }
   })
   await flushPromises()
+  unmount = () => wrapper.unmount()
   return wrapper.vm as any
 }
 
@@ -114,4 +116,25 @@ it('finds out that an analysis has ended when no message arrives', async () => {
 
   expect(page.isAnalyzingWorkout).toBe(false)
   expect(page.workout.aiAnalysisStatus).toBe('COMPLETED')
+})
+
+it('does not ask the server while the tab is hidden or the page is left', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const answer = vi.fn(() =>
+    ride({ aiAnalysisStatus: 'PROCESSING', updatedAt: new Date().toISOString() })
+  )
+  await open(answer)
+  answer.mockClear()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(answer).not.toHaveBeenCalled()
+
+  hidden.mockRestore()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(answer).toHaveBeenCalledTimes(1)
+
+  unmount()
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(answer).toHaveBeenCalledTimes(1)
 })

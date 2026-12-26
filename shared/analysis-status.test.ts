@@ -35,9 +35,8 @@ describe('isAnalysisInProgress', () => {
 })
 
 describe('replacesAnalyzedNote', () => {
-  it('holds while a run works on the old note, and not before any analysis', () => {
-    expect(replacesAnalyzedNote({ notes: 'a', aiAnalysisStatus: 'PROCESSING' }, 'b')).toBe(true)
-    expect(replacesAnalyzedNote({ notes: 'a', aiAnalysisStatus: 'NOT_STARTED' }, 'b')).toBe(false)
+  it('does not hold before any analysis is stored', () => {
+    expect(replacesAnalyzedNote({ notes: 'a' }, 'b')).toBe(false)
   })
 
   it('holds when an analyzed note is removed', () => {
