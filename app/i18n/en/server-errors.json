@@ -180,5 +180,11 @@
   "share_link_unknown": "Share link not found",
   "share_workout_invalid": "Workout not found or link is invalid",
   "share_chat_invalid": "Chat not found or link is invalid",
-  "share_resource_gone": "Shared resource no longer exists"
+  "share_resource_gone": "Shared resource no longer exists",
+  "name_required": "Enter your name.",
+  "weight_out_of_range": "Weight must be between 20 and 350 kg (45 and 771 lb).",
+  "height_out_of_range": "Height must be between 90 and 250 cm (3 ft and 8 ft 2 in).",
+  "body_fat_out_of_range": "Body fat must be between 0 and 80%.",
+  "wellness_values_impossible": "Some of the values cannot be right. Check weight, sleep, heart rate and blood pressure.",
+  "report_no_data": "There is nothing to analyze in this period. Choose a longer period or other data."
 }

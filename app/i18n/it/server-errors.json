@@ -180,5 +180,11 @@
   "share_link_unknown": "Link di condivisione non trovato.",
   "share_workout_invalid": "Allenamento non trovato o link non valido.",
   "share_chat_invalid": "Chat non trovata o link non valido.",
-  "share_resource_gone": "Il contenuto condiviso non esiste più."
+  "share_resource_gone": "Il contenuto condiviso non esiste più.",
+  "name_required": "Inserisci il tuo nome.",
+  "weight_out_of_range": "Il peso deve essere compreso tra 20 e 350 kg (45 e 771 lb).",
+  "height_out_of_range": "L’altezza deve essere compresa tra 90 e 250 cm (3 ft e 8 ft 2 in).",
+  "body_fat_out_of_range": "Il grasso corporeo deve essere compreso tra 0 e 80%.",
+  "wellness_values_impossible": "Alcuni valori non possono essere corretti. Controlla peso, sonno, frequenza cardiaca e pressione sanguigna.",
+  "report_no_data": "Non c’è nulla da analizzare in questo periodo. Scegli un periodo più lungo o altri dati."
 }

@@ -56,6 +56,45 @@ describe('PATCH /api/profile weight', () => {
   })
 })
 
+describe('PATCH /api/profile checks what was entered', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    findUnique.mockResolvedValue({ name: 'Ana', weight: 635, height: 180 })
+  })
+
+  it('measures the new weight before the fueling plans are recalculated', async () => {
+    await patch({ weight: 71 })
+
+    expect(recordProfileMetrics.mock.invocationCallOrder[0]).toBeLessThan(
+      updateMetrics.mock.invocationCallOrder[0]!
+    )
+  })
+
+  it.each([
+    [{ weight: 610 }, 'Weight'],
+    [{ weight: 6.1 }, 'Weight'],
+    [{ weight: 1400, weightUnits: 'Pounds' }, 'Weight'],
+    [{ height: 18 }, 'Height'],
+    [{ name: '' }, 'name'],
+    [{ name: '   ' }, 'name'],
+    [{ name: null }, 'name']
+  ])('rejects %j and saves nothing', async (body, message) => {
+    await expect(patch(body)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining(message)
+    })
+    expect(updateMetrics).not.toHaveBeenCalled()
+    expect(recordProfileMetrics).not.toHaveBeenCalled()
+  })
+
+  it('lets an old odd weight come back unchanged, and an account without a name stay so', async () => {
+    findUnique.mockResolvedValue({ name: null, weight: 635, height: 180 })
+
+    await expect(patch({ name: '', weight: 635 })).resolves.toBeUndefined()
+    expect(updateMetrics).toHaveBeenCalled()
+  })
+})
+
 describe('PATCH /api/profile sport settings', () => {
   it('rejects the edit of a deleted profile before saving anything (CW-1349)', async () => {
     vi.clearAllMocks()

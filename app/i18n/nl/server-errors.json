@@ -180,5 +180,11 @@
   "share_link_unknown": "De deellink is niet gevonden.",
   "share_workout_invalid": "Workout niet gevonden of link ongeldig.",
   "share_chat_invalid": "Chat niet gevonden of link ongeldig.",
-  "share_resource_gone": "De gedeelde inhoud bestaat niet meer."
+  "share_resource_gone": "De gedeelde inhoud bestaat niet meer.",
+  "name_required": "Vul je naam in.",
+  "weight_out_of_range": "Het gewicht moet tussen 20 en 350 kg (45 en 771 lb) liggen.",
+  "height_out_of_range": "De lengte moet tussen 90 en 250 cm (3 ft en 8 ft 2 in) liggen.",
+  "body_fat_out_of_range": "Het vetpercentage moet tussen 0 en 80% liggen.",
+  "wellness_values_impossible": "Sommige waarden kunnen niet kloppen. Controleer gewicht, slaap, hartslag en bloeddruk.",
+  "report_no_data": "Er valt in deze periode niets te analyseren. Kies een langere periode of andere gegevens."
 }

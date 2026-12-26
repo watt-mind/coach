@@ -388,7 +388,7 @@
   "today_hrv": "HRV {value} ms, di solito {usual}",
   "today_hrv_only": "HRV {value} ms",
   "today_range": "Intervallo abituale {low}–{high} ms, su {count} misurazioni",
-  "today_not_enough": "Finora {count} misurazioni. Per un intervallo abituale ne servono almeno {min}.",
+  "today_not_enough": "Finora {count, plural, one {# misurazione} other {# misurazioni}}. Per un intervallo abituale ne servono almeno {min}.",
   "today_usual": "di solito {value}",
   "today_check_in": "Fai il check-in",
   "today_empty": "Ancora nessun dato di HRV, FC a riposo o sonno. Collega un’app o fai il check-in per seguire il tuo recupero.",
@@ -403,5 +403,8 @@
   "records_count": "{count, plural, one {# giorno} other {# giorni}}",
   "records_entries": "{count, plural, one {# voce} other {# voci}}",
   "recovery_timeline_title": "Cronologia del recupero",
-  "summary_training_title": "Allenamento"
+  "summary_training_title": "Allenamento",
+  "wellness_edit_error_range": "Inserisci un valore compreso tra {min} e {max}.",
+  "wellness_edit_error_pressure": "Il valore sistolico deve essere più alto di quello diastolico.",
+  "detail_notes_title": "Note"
 }

@@ -180,5 +180,11 @@
   "share_link_unknown": "A megosztó link nem található.",
   "share_workout_invalid": "Az edzés nem található, vagy a link érvénytelen.",
   "share_chat_invalid": "A csevegés nem található, vagy a link érvénytelen.",
-  "share_resource_gone": "A megosztott tartalom már nem létezik."
+  "share_resource_gone": "A megosztott tartalom már nem létezik.",
+  "name_required": "Add meg a neved.",
+  "weight_out_of_range": "A testsúlynak 20 és 350 kg (45 és 771 lb) között kell lennie.",
+  "height_out_of_range": "A testmagasságnak 90 és 250 cm (3 ft és 8 ft 2 in) között kell lennie.",
+  "body_fat_out_of_range": "A testzsírnak 0 és 80% között kell lennie.",
+  "wellness_values_impossible": "Néhány érték nem lehet helyes. Ellenőrizd a testsúlyt, az alvást, a pulzust és a vérnyomást.",
+  "report_no_data": "Ebben az időszakban nincs mit elemezni. Válassz hosszabb időszakot vagy más adatokat."
 }

@@ -286,9 +286,9 @@
             </template>
             <div>
               <WellnessMetricRow
-                v-if="wellness.sleepHours"
+                v-if="sleepHours"
                 :label="t('detail_duration')"
-                :value="`${formatNumber(wellness.sleepHours, 1)} h`"
+                :value="`${formatNumber(sleepHours, 1)} h`"
               />
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
@@ -427,6 +427,26 @@
           </div>
         </section>
 
+        <section v-if="hasNotes" class="rounded-xl border border-default bg-default p-4 sm:p-5">
+          <h2 class="mb-2 text-base font-semibold text-highlighted">
+            {{ t('detail_notes_title') }}
+          </h2>
+          <WellnessMetricRow
+            v-if="wellness.injury"
+            :label="t('wellness_edit_injury')"
+            :value="wellness.injury"
+          />
+          <WellnessMetricRow
+            v-if="wellness.tags"
+            :label="t('wellness_edit_tags')"
+            :value="wellness.tags"
+          />
+          <div v-if="wellness.comments" class="py-2">
+            <h3 class="text-xs font-medium text-muted">{{ t('wellness_edit_comments') }}</h3>
+            <p class="mt-1 whitespace-pre-line text-sm text-default">{{ wellness.comments }}</p>
+          </div>
+        </section>
+
         <!-- 6. Raw Technical Data -->
         <div class="space-y-4">
           <JsonViewer
@@ -490,7 +510,7 @@
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
   import { formatHeight, formatTemperature } from '~/utils/metrics'
-  import { normalizeStressScore } from '~/utils/wellness'
+  import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 
   const { serverError, errorText } = useServerMessage()
@@ -569,21 +589,18 @@
     const hasStageBreakdown = Boolean(
       wellness.value?.sleepDeepSecs ||
       wellness.value?.sleepRemSecs ||
-      wellness.value?.sleepLightSecs ||
-      wellness.value?.sleepAwakeSecs
+      wellness.value?.sleepLightSecs
     )
 
-    // Fallback to generic fields
-    if (wellness.value?.sleepSecs || hasStageBreakdown) {
-      const computedAwake = hasStageBreakdown
-        ? Math.max(
-            0,
-            (wellness.value.sleepSecs || 0) -
-              ((wellness.value.sleepDeepSecs || 0) +
-                (wellness.value.sleepRemSecs || 0) +
-                (wellness.value.sleepLightSecs || 0))
-          )
-        : null
+    // Fallback to generic fields. Without stages there is nothing to show beside the duration.
+    if (hasStageBreakdown) {
+      const computedAwake = Math.max(
+        0,
+        (wellness.value.sleepSecs || 0) -
+          ((wellness.value.sleepDeepSecs || 0) +
+            (wellness.value.sleepRemSecs || 0) +
+            (wellness.value.sleepLightSecs || 0))
+      )
       return {
         totalSecs: wellness.value.sleepSecs,
         deepSecs: wellness.value.sleepDeepSecs,
@@ -595,6 +612,8 @@
 
     return null
   })
+
+  const sleepHours = computed(() => wellness.value && withSleepHours(wellness.value).sleepHours)
 
   const summaryMetrics = computed(() => {
     const w = wellness.value
@@ -629,7 +648,7 @@
 
   const hasAny = (keys: string[]) => keys.some((key) => wellness.value?.[key])
   const hasSleep = computed(
-    () => Boolean(sleepData.value) || hasAny(['sleepScore', 'sleepHours', 'sleepQuality'])
+    () => Boolean(sleepData.value || sleepHours.value) || hasAny(['sleepScore', 'sleepQuality'])
   )
   const hasSubjective = computed(() =>
     hasAny(['soreness', 'fatigue', 'stress', 'mood', 'motivation'])
@@ -637,6 +656,8 @@
   const hasBodyMetrics = computed(() =>
     hasAny(['weight', 'bodyFat', 'abdomen', 'vo2max', 'skinTemp', 'menstrualPhase'])
   )
+
+  const hasNotes = computed(() => hasAny(['injury', 'tags', 'comments']))
 
   // Fetch wellness data
   async function fetchWellness() {

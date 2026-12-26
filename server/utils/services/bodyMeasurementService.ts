@@ -1,5 +1,7 @@
 import type { BodyMeasurementEntry, Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { isOutOfRange, MEASUREMENT_RANGE_FIELDS } from '../../../shared/body-ranges'
+import { BODY_RANGE_ERRORS } from '../body-range-errors'
 import { LBS_TO_KG, roundToTwoDecimals } from '../number'
 import { clearedBodyMetrics } from '../wellness-edits'
 
@@ -91,6 +93,12 @@ function normalizeMetricUnit(value: number, unit: string, metricKey?: string) {
   }
 
   return normalized
+}
+
+/** For values the athlete types in; imports keep what the device sent. */
+function assertPossibleValue(metricKey: string, value: number) {
+  const field = MEASUREMENT_RANGE_FIELDS[metricKey]
+  if (field && isOutOfRange(field, value)) throw new MeasurementUnitError(BODY_RANGE_ERRORS[field])
 }
 
 function convertUnit(value: number, unit: string) {
@@ -223,6 +231,7 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
 
 export const bodyMeasurementService = {
   normalizeMetricUnit,
+  assertPossibleValue,
 
   async recordEntry(
     input: BodyMeasurementInput,

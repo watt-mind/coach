@@ -388,7 +388,7 @@
   "today_hrv": "VFC {value} ms, habitual {usual}",
   "today_hrv_only": "VFC {value} ms",
   "today_range": "Rango habitual {low}–{high} ms, a partir de {count} mediciones",
-  "today_not_enough": "{count} mediciones por ahora. Un rango habitual necesita al menos {min}.",
+  "today_not_enough": "{count, plural, one {# medición} other {# mediciones}} por ahora. Un rango habitual necesita al menos {min}.",
   "today_usual": "habitual {value}",
   "today_check_in": "Hacer check-in",
   "today_empty": "Aún no hay VFC, pulso en reposo ni sueño. Conecta una app o haz un check-in para seguir tu recuperación.",
@@ -403,5 +403,8 @@
   "records_count": "{count, plural, one {# día} other {# días}}",
   "records_entries": "{count, plural, one {# entrada} other {# entradas}}",
   "recovery_timeline_title": "Cronología de recuperación",
-  "summary_training_title": "Entrenamiento"
+  "summary_training_title": "Entrenamiento",
+  "wellness_edit_error_range": "Introduce un valor entre {min} y {max}.",
+  "wellness_edit_error_pressure": "El valor sistólico debe ser mayor que el diastólico.",
+  "detail_notes_title": "Notas"
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { requireAuth } from '../../utils/auth-guard'
 import {
   bodyMeasurementService,
@@ -26,8 +27,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const entry = await bodyMeasurementService
-    .recordEntry({
+  const save = () =>
+    bodyMeasurementService.recordEntry({
       userId: user.id,
       recordedAt,
       metricKey: body.metricKey,
@@ -37,12 +38,25 @@ export default defineEventHandler(async (event) => {
       notes: body.notes ?? null,
       source: 'manual_measurement'
     })
-    .catch((error) => {
-      if (error instanceof MeasurementUnitError) {
-        throw createError({ statusCode: 400, statusMessage: error.message })
-      }
-      throw error
-    })
+
+  let entry
+  try {
+    const { value } = bodyMeasurementService.normalizeMetricUnit(
+      body.value,
+      body.unit,
+      body.metricKey
+    )
+    bodyMeasurementService.assertPossibleValue(body.metricKey, value)
+    entry =
+      body.metricKey === 'weight'
+        ? await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
+        : await save()
+  } catch (error) {
+    if (error instanceof MeasurementUnitError) {
+      throw createError({ statusCode: 400, message: error.message })
+    }
+    throw error
+  }
 
   return {
     success: true,

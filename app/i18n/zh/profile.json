@@ -852,5 +852,7 @@
   "comm_retry": "重试",
   "sports_sport_profile": "运动档案",
   "trophy_half_marathon": "半程马拉松",
-  "trophy_marathon": "马拉松"
+  "trophy_marathon": "马拉松",
+  "basic_error_range": "请输入 {min} 到 {max} 之间的数值。",
+  "basic_error_name": "请填写姓名。"
 }

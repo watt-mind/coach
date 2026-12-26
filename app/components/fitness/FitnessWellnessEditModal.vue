@@ -6,7 +6,14 @@
     :ui="{ content: 'sm:max-w-3xl' }"
   >
     <template #body>
-      <UForm :id="formId" :schema="schema" :state="state" class="space-y-8" @submit="onSubmit">
+      <UForm
+        :id="formId"
+        :schema="schema"
+        :validate="findErrors"
+        :state="state"
+        class="space-y-8"
+        @submit="onSubmit"
+      >
         <section class="space-y-4">
           <h3 class="text-base font-semibold text-highlighted">
             {{ t('wellness_edit_section_metadata') }}
@@ -59,7 +66,7 @@
               name="readiness"
               :description="t('wellness_edit_readiness_help')"
             >
-              <UInput v-model="state.readiness" type="number" min="0" max="100" class="w-full">
+              <UInput v-model="state.readiness" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">%</span>
                 </template>
@@ -70,7 +77,7 @@
               name="recoveryScore"
               :description="t('wellness_edit_recovery_score_help')"
             >
-              <UInput v-model="state.recoveryScore" type="number" min="0" max="100" class="w-full">
+              <UInput v-model="state.recoveryScore" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">%</span>
                 </template>
@@ -81,7 +88,7 @@
               name="sleepHours"
               :description="t('wellness_edit_sleep_hours_help')"
             >
-              <UInput v-model="state.sleepHours" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.sleepHours" type="number" step="any" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">h</span>
                 </template>
@@ -92,7 +99,7 @@
               name="sleepScore"
               :description="t('wellness_edit_sleep_score_help')"
             >
-              <UInput v-model="state.sleepScore" type="number" min="0" max="100" class="w-full">
+              <UInput v-model="state.sleepScore" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_pts') }}</span>
                 </template>
@@ -103,7 +110,7 @@
               name="sleepQuality"
               :description="t('wellness_edit_sleep_quality_help')"
             >
-              <UInput v-model="state.sleepQuality" type="number" min="1" max="10" class="w-full">
+              <UInput v-model="state.sleepQuality" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">/10</span>
                 </template>
@@ -137,7 +144,7 @@
               name="restingHr"
               :description="t('wellness_edit_resting_hr_help')"
             >
-              <UInput v-model="state.restingHr" type="number" min="0" step="1" class="w-full">
+              <UInput v-model="state.restingHr" type="number" step="1" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">bpm</span>
                 </template>
@@ -148,7 +155,7 @@
               name="avgSleepingHr"
               :description="t('wellness_edit_sleeping_hr_help')"
             >
-              <UInput v-model="state.avgSleepingHr" type="number" min="0" step="1" class="w-full">
+              <UInput v-model="state.avgSleepingHr" type="number" step="1" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">bpm</span>
                 </template>
@@ -166,7 +173,7 @@
               </UInput>
             </UFormField>
             <UFormField label="SpO2 %" name="spO2" :description="t('wellness_edit_spo2_help')">
-              <UInput v-model="state.spO2" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.spO2" type="number" step="any" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">%</span>
                 </template>
@@ -177,7 +184,7 @@
               name="systolic"
               :description="t('wellness_edit_systolic_help')"
             >
-              <UInput v-model="state.systolic" type="number" min="0" step="1" class="w-full">
+              <UInput v-model="state.systolic" type="number" step="1" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">mmHg</span>
                 </template>
@@ -188,7 +195,7 @@
               name="diastolic"
               :description="t('wellness_edit_diastolic_help')"
             >
-              <UInput v-model="state.diastolic" type="number" min="0" step="1" class="w-full">
+              <UInput v-model="state.diastolic" type="number" step="1" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">mmHg</span>
                 </template>
@@ -208,7 +215,7 @@
               name="soreness"
               :description="t('wellness_edit_soreness_help')"
             >
-              <UInput v-model="state.soreness" type="number" min="1" max="10" class="w-full">
+              <UInput v-model="state.soreness" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">/10</span>
                 </template>
@@ -219,7 +226,7 @@
               name="fatigue"
               :description="t('wellness_edit_fatigue_help')"
             >
-              <UInput v-model="state.fatigue" type="number" min="1" max="10" class="w-full">
+              <UInput v-model="state.fatigue" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">/10</span>
                 </template>
@@ -230,7 +237,7 @@
               name="stress"
               :description="t('wellness_edit_stress_help')"
             >
-              <UInput v-model="state.stress" type="number" min="1" max="10" class="w-full">
+              <UInput v-model="state.stress" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">/10</span>
                 </template>
@@ -241,7 +248,7 @@
               name="mood"
               :description="t('wellness_edit_mood_help')"
             >
-              <UInput v-model="state.mood" type="number" min="1" max="10" class="w-full">
+              <UInput v-model="state.mood" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">/10</span>
                 </template>
@@ -252,7 +259,7 @@
               name="motivation"
               :description="t('wellness_edit_motivation_help')"
             >
-              <UInput v-model="state.motivation" type="number" min="1" max="10" class="w-full">
+              <UInput v-model="state.motivation" type="number" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">/10</span>
                 </template>
@@ -272,7 +279,7 @@
               name="weight"
               :description="t('wellness_edit_weight_help')"
             >
-              <UInput v-model="state.weight" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.weight" type="number" step="any" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">kg</span>
                 </template>
@@ -283,7 +290,7 @@
               name="bodyFat"
               :description="t('wellness_edit_body_fat_help')"
             >
-              <UInput v-model="state.bodyFat" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.bodyFat" type="number" step="any" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">%</span>
                 </template>
@@ -436,6 +443,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { readinessPercent } from '#shared/readiness'
+  import { BODY_RANGES, impossibleFields, isOutOfRange } from '#shared/body-ranges'
 
   const { errorText } = useServerMessage()
 
@@ -631,6 +639,33 @@
         ([key, value]) => value !== openedBody?.[key as keyof typeof openedBody]
       )
     )
+  }
+
+  const SCORES = ['sleepQuality', 'soreness', 'fatigue', 'stress', 'mood', 'motivation'] as const
+
+  /** Only for what was changed: an old odd value must not stop the athlete from saving the rest. */
+  function findErrors() {
+    const body = formBody()
+    const range = (name: string, { min, max }: { min: number; max: number }) => ({
+      name,
+      message: t.value('wellness_edit_error_range', { min, max })
+    })
+
+    const errors = impossibleFields(body, openedBody)
+      // Follows from the hours, which are the field of the form.
+      .filter((field) => field !== 'sleepSecs')
+      .map((field) =>
+        isOutOfRange(field, body[field as keyof typeof body])
+          ? range(field, BODY_RANGES[field])
+          : { name: field as string, message: t.value('wellness_edit_error_pressure') }
+      )
+    for (const field of SCORES) {
+      const value = body[field]
+      if (value !== null && value !== openedBody?.[field] && (value < 1 || value > 10)) {
+        errors.push(range(field, { min: 1, max: 10 }))
+      }
+    }
+    return errors
   }
 
   async function onSubmit() {

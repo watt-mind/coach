@@ -4,6 +4,10 @@ function emptyStringToNull(value: unknown) {
   return value === '' ? null : value
 }
 
+function blankToNull(value: unknown) {
+  return typeof value === 'string' ? value.trim() || null : value
+}
+
 function emptyStringToUndefined(value: unknown) {
   return value === '' ? undefined : value
 }
@@ -24,7 +28,7 @@ function isSupportedTimezone(timeZone: string) {
 
 export const profileUpdateSchema = z.object({
   // Basic Settings
-  name: z.preprocess(emptyStringToNull, z.string().min(2).nullable().optional()),
+  name: z.preprocess(blankToNull, z.string().nullable().optional()),
   nickname: z.string().max(50).nullable().optional(),
   language: z.string().optional(),
   uiLanguage: z.string().optional(),

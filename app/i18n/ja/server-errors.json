@@ -180,5 +180,11 @@
   "share_link_unknown": "共有リンクが見つかりません。",
   "share_workout_invalid": "ワークアウトが見つからないか、リンクが無効です。",
   "share_chat_invalid": "チャットが見つからないか、リンクが無効です。",
-  "share_resource_gone": "共有されたコンテンツはもう存在しません。"
+  "share_resource_gone": "共有されたコンテンツはもう存在しません。",
+  "name_required": "名前を入力してください。",
+  "weight_out_of_range": "体重は20～350 kg（45～771 lb）の範囲で入力してください。",
+  "height_out_of_range": "身長は90～250 cm（3 ft～8 ft 2 in）の範囲で入力してください。",
+  "body_fat_out_of_range": "体脂肪率は0～80%の範囲で入力してください。",
+  "wellness_values_impossible": "正しくないと思われる値があります。体重、睡眠、心拍数、血圧を確認してください。",
+  "report_no_data": "この期間には分析できるデータがありません。より長い期間か別のデータを選んでください。"
 }

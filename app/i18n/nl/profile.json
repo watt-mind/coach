@@ -852,5 +852,7 @@
   "comm_retry": "Opnieuw proberen",
   "sports_sport_profile": "Sportprofiel",
   "trophy_half_marathon": "Halve marathon",
-  "trophy_marathon": "Marathon"
+  "trophy_marathon": "Marathon",
+  "basic_error_range": "Vul een waarde tussen {min} en {max} in.",
+  "basic_error_name": "Vul je naam in."
 }

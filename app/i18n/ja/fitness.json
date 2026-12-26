@@ -388,7 +388,7 @@
   "today_hrv": "HRV {value} ms（通常 {usual}）",
   "today_hrv_only": "HRV {value} ms",
   "today_range": "通常の範囲 {low}〜{high} ms（{count}回の測定から）",
-  "today_not_enough": "現在{count}回の測定です。通常の範囲には{min}回以上が必要です。",
+  "today_not_enough": "現在{count, plural, other {#回}}の測定です。通常の範囲には{min}回以上が必要です。",
   "today_usual": "通常 {value}",
   "today_check_in": "チェックイン",
   "today_empty": "HRV・安静時心拍数・睡眠のデータがまだありません。アプリを連携するかチェックインして、回復を記録しましょう。",
@@ -403,5 +403,8 @@
   "records_count": "{count}日",
   "records_entries": "{count}件",
   "recovery_timeline_title": "回復タイムライン",
-  "summary_training_title": "トレーニング"
+  "summary_training_title": "トレーニング",
+  "wellness_edit_error_range": "{min}～{max}の範囲で入力してください。",
+  "wellness_edit_error_pressure": "収縮期の値は拡張期の値より高くなければなりません。",
+  "detail_notes_title": "メモ"
 }

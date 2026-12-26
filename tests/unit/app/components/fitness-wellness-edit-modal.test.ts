@@ -37,7 +37,7 @@ async function open(wellness: Record<string, unknown> = stored) {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     return fetchMock.mock.calls[0]![1].body
   }
-  return { wrapper, save }
+  return { wrapper, save, fetchMock }
 }
 
 describe('FitnessWellnessEditModal', () => {
@@ -47,6 +47,30 @@ describe('FitnessWellnessEditModal', () => {
 
   it('sends only what the athlete changed', async () => {
     const { wrapper, save } = await open()
+
+    await wrapper.find('textarea').setValue('Felt fine')
+
+    expect(await save()).toEqual({ comments: 'Felt fine' })
+  })
+
+  it.each([
+    ['weight', '610'],
+    ['sleepHours', '78'],
+    ['systolic', '70'],
+    ['mood', '11']
+  ])('marks an impossible %s and sends nothing', async (field, value) => {
+    const { wrapper, fetchMock } = await open({ ...stored, diastolic: 80 })
+
+    await wrapper.find(`input[name="${field}"]`).setValue(value)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('wellness_edit_error_'))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('saves the rest when old values are impossible', async () => {
+    const { wrapper, save } = await open({ ...stored, weight: 610, systolic: 80, diastolic: 120 })
 
     await wrapper.find('textarea').setValue('Felt fine')
 

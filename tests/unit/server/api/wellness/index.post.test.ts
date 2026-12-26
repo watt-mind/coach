@@ -63,6 +63,38 @@ describe('POST /api/wellness measurement attribution', () => {
     expect(recorded()).toEqual([])
   })
 
+  it('leaves an odd reading out of a device upload and keeps the rest', async () => {
+    vi.mocked(prisma.oAuthApp.findUnique).mockResolvedValue({ isOfficial: true } as any)
+
+    await upload(
+      {
+        weight: 610,
+        sleepHours: 7,
+        systolic: 80,
+        diastolic: 120,
+        rawJson: { source: 'healthkit' }
+      },
+      { authType: 'oauth', oauthAppId: 'app-1' }
+    )
+
+    const saved = vi.mocked(wellnessRepository.upsert).mock.calls[0]![2] as any
+    expect(saved).toMatchObject({ sleepHours: 7 })
+    for (const field of ['weight', 'systolic', 'diastolic']) expect(saved[field]).toBeUndefined()
+    expect(recorded()).toEqual([])
+  })
+
+  it('rejects an odd value the athlete typed, unless it is stored already', async () => {
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({ weight: 610 } as any)
+
+    await expect(upload({ sleepHours: 78 }, { authType: 'session' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+
+    await upload({ weight: 610, sleepHours: 7 }, { authType: 'session' })
+    expect(wellnessRepository.upsert).toHaveBeenCalled()
+  })
+
   it('records only the supplied metrics, including zero', async () => {
     await upload({ weight: 71, bodyFat: 0 })
 

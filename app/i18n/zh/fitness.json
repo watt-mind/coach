@@ -388,7 +388,7 @@
   "today_hrv": "HRV {value} ms，通常 {usual}",
   "today_hrv_only": "HRV {value} ms",
   "today_range": "通常范围 {low}–{high} ms，基于 {count} 次测量",
-  "today_not_enough": "目前有 {count} 次测量。至少需要 {min} 次才能得出通常范围。",
+  "today_not_enough": "目前有 {count, plural, other {# 次}}测量。至少需要 {min} 次才能得出通常范围。",
   "today_usual": "通常 {value}",
   "today_check_in": "签到",
   "today_empty": "暂无 HRV、静息心率或睡眠数据。连接应用或签到，以便跟踪你的恢复情况。",
@@ -403,5 +403,8 @@
   "records_count": "{count} 天",
   "records_entries": "{count} 条",
   "recovery_timeline_title": "恢复时间线",
-  "summary_training_title": "训练"
+  "summary_training_title": "训练",
+  "wellness_edit_error_range": "请输入 {min} 到 {max} 之间的数值。",
+  "wellness_edit_error_pressure": "收缩压必须高于舒张压。",
+  "detail_notes_title": "备注"
 }

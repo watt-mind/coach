@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { BODY_RANGES, impossibleFields } from '../../../shared/body-ranges'
+import { BODY_RANGE_ERRORS } from '../../../server/utils/body-range-errors'
+
+const LB = 0.45359237
+
+describe('impossibleFields', () => {
+  it.each([
+    [{ weight: 61, sleepHours: 7.8, systolic: 120, diastolic: 80 }, []],
+    [{ weight: null, sleepHours: undefined }, []],
+    [{ weight: 610, sleepHours: 78 }, ['weight', 'sleepHours']],
+    [{ systolic: 80, diastolic: 120 }, ['systolic', 'diastolic']]
+  ])('%j', (entry, fields) => {
+    expect(impossibleFields(entry)).toEqual(fields)
+  })
+
+  it('leaves stored values alone and compares a new pressure with the stored other half', () => {
+    const stored = { weight: 610, systolic: 80, diastolic: 120 }
+    expect(impossibleFields({ ...stored }, stored)).toEqual([])
+    expect(impossibleFields({ systolic: 90 }, stored)).toEqual(['systolic'])
+    expect(impossibleFields({ systolic: 130 }, stored)).toEqual([])
+  })
+})
+
+it('names the limits that are checked', () => {
+  const { weight, height, bodyFat } = BODY_RANGES
+  const pounds = [Math.ceil(weight.min / LB), Math.floor(weight.max / LB)]
+  expect(BODY_RANGE_ERRORS.weight).toContain(`${weight.min} and ${weight.max} kg`)
+  expect(BODY_RANGE_ERRORS.weight).toContain(`${pounds[0]} and ${pounds[1]} lb`)
+  expect(BODY_RANGE_ERRORS.height).toContain(`${height.min} and ${height.max} cm`)
+  expect(BODY_RANGE_ERRORS.bodyFat).toContain(`${bodyFat.min} and ${bodyFat.max}%`)
+})

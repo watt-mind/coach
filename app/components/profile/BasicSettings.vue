@@ -32,7 +32,7 @@
       </template>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <UFormField :label="t('basic_form_name')" name="name">
+        <UFormField :label="t('basic_form_name')" name="name" required :error="errors.name">
           <UInput
             id="profile-name-input"
             v-model="localProfile.name"
@@ -102,7 +102,11 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="space-y-4">
           <div class="grid grid-cols-[minmax(0,1fr)_10rem] gap-4">
-            <UFormField :label="t('basic_body_metrics_weight')" name="weight">
+            <UFormField
+              :label="t('basic_body_metrics_weight')"
+              name="weight"
+              :error="errors.weight"
+            >
               <UInput
                 id="profile-weight-input"
                 v-model.number="localProfile.weight"
@@ -134,7 +138,7 @@
         </div>
 
         <div class="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-4">
-          <UFormField :label="t('basic_body_metrics_height')" name="height">
+          <UFormField :label="t('basic_body_metrics_height')" name="height" :error="errors.height">
             <div v-if="localProfile.heightUnits === 'ft/in'" class="flex gap-2">
               <UInput
                 id="profile-height-ft-input"
@@ -571,7 +575,9 @@
 <script setup lang="ts">
   import { toRaw } from 'vue'
   import { countries } from '~/utils/countries'
-  import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
+  import { cmToFtIn, formatHeight, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
+  import { measurementSourceLabel } from '~/utils/measurement-source'
+  import { BODY_RANGES, isOutOfRange } from '#shared/body-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
   import { uiLanguageFormValue } from '#shared/ui-locale'
@@ -834,7 +840,10 @@
   }
 
   const dobValue = ref(toDateInputValue(props.modelValue.dob))
-  const effectiveWeightLabel = computed(() => localProfile.value.effectiveWeightSource?.label || '')
+  const effectiveWeightLabel = computed(() => {
+    const source = localProfile.value.effectiveWeightSource?.source
+    return source ? measurementSourceLabel(source, (key) => tr(key, source)) : ''
+  })
   const effectiveWeightDate = computed(() => {
     const value = localProfile.value.effectiveWeightSource?.date
     return value ? formatDateUTC(value, 'yyyy-MM-dd') : ''
@@ -1005,17 +1014,17 @@
 
   function pickBasicProfilePayload(profile: Record<string, unknown>) {
     const payload: Record<string, unknown> = {}
-    const rawProfile = toRaw(profile)
 
     for (const key of BASIC_PROFILE_FIELDS) {
-      if (key in rawProfile) {
-        payload[key] = toRaw(rawProfile[key])
+      if (key in profile) {
+        payload[key] = toRaw(profile[key])
       }
     }
 
     payload.weight = sanitizeOptionalNumber(payload.weight)
     payload.height = sanitizeOptionalNumber(payload.height)
 
+    if (typeof payload.name === 'string') payload.name = payload.name.trim()
     for (const key of ['name', 'dob', 'city', 'state', 'country'] as const) {
       if (payload[key] === '') payload[key] = null
     }
@@ -1043,11 +1052,64 @@
     { immediate: true }
   )
 
-  function saveProfile() {
+  function changedFields() {
     const current = pickBasicProfilePayload(localProfile.value)
     const changes = Object.fromEntries(
       Object.entries(current).filter(([key, value]) => value !== baseline[key])
     )
+    return { current, changes }
+  }
+
+  // Shown from the first attempt to save, and gone as soon as the value is right. An old value
+  // that was not touched never stops the rest from being saved.
+  const showErrors = ref(false)
+  const errors = computed<{ name?: string; weight?: string; height?: string }>(() =>
+    showErrors.value ? findErrors() : {}
+  )
+
+  function findErrors() {
+    const { current, changes } = changedFields()
+    const range = (min: string, max: string) =>
+      tr('basic_error_range', `Enter a value between ${min} and ${max}.`, { min, max })
+    const found: { name?: string; weight?: string; height?: string } = {}
+
+    if ('name' in changes && !changes.name) found.name = tr('basic_error_name', 'Enter your name.')
+
+    const { weight, height } = BODY_RANGES
+    if (changes.weight != null) {
+      const isPounds = current.weightUnits === 'Pounds'
+      const kg = Number(changes.weight) * (isPounds ? LBS_TO_KG : 1)
+      if (isOutOfRange('weight', kg)) {
+        found.weight = isPounds
+          ? range(
+              `${Math.ceil(weight.min / LBS_TO_KG)} lbs`,
+              `${Math.floor(weight.max / LBS_TO_KG)} lbs`
+            )
+          : range(`${weight.min} kg`, `${weight.max} kg`)
+      }
+    }
+    if (isOutOfRange('height', changes.height)) {
+      found.height =
+        current.heightUnits === 'ft/in'
+          ? range(
+              formatHeight(Math.ceil(height.min / 2.54) * 2.54, 'ft/in'),
+              formatHeight(Math.floor(height.max / 2.54) * 2.54, 'ft/in')
+            )
+          : range(`${height.min} cm`, `${height.max} cm`)
+    }
+    return found
+  }
+
+  function saveProfile() {
+    showErrors.value = true
+    const field = (['name', 'weight', 'height'] as const).find((key) => errors.value[key])
+    if (field) {
+      document.querySelector<HTMLElement>(`input[id^="profile-${field}-"]`)?.focus()
+      return
+    }
+    showErrors.value = false
+
+    const { current, changes } = changedFields()
     // A measurement is meaningless without its unit
     if ('weight' in changes) changes.weightUnits = current.weightUnits
     if ('height' in changes) changes.heightUnits = current.heightUnits

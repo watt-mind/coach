@@ -34,6 +34,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { reportDayRange } from '../server/utils/report-data'
 import { getReadinessScale } from '../server/utils/readiness-scale'
 
 /**
@@ -227,13 +228,7 @@ export const generateCustomReportTask = task({
       const timezone = await getUserTimezone(userId)
 
       // Nutrition and wellness are stored per calendar day, workouts by timestamp
-      const dayRange =
-        config.timeframeType === 'range'
-          ? { startDate: new Date(config.startDate), endDate: new Date(config.endDate) }
-          : {
-              startDate: getUserLocalDate(timezone, startDate),
-              endDate: getUserLocalDate(timezone, endDate)
-            }
+      const dayRange = reportDayRange(config, { startDate, endDate }, timezone)
 
       // Fetch data based on config
       let workouts: any[] = []
