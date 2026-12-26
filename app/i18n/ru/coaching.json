@@ -517,7 +517,6 @@
   "athlete_card_days_to": "До {title}: {count} дн.",
   "athlete_card_not_yours": "Не ваш спортсмен",
   "athlete_card_analyze": "Анализ спортсмена",
-  "athlete_card_ask_ai": "Спросить ИИ о спортсмене",
   "athlete_card_fitness_tooltip": "Тренированность: {value} CTL",
   "athlete_detail_unavailable_title": "Этот спортсмен недоступен",
   "athlete_detail_unavailable_desc": "Вы не связаны с этим спортсменом, или связь завершена.",

@@ -517,7 +517,6 @@
   "athlete_card_days_to": "{count} nap: {title}",
   "athlete_card_not_yours": "Nem a te sportolód",
   "athlete_card_analyze": "Sportoló elemzése",
-  "athlete_card_ask_ai": "Kérdezd az AI-t a sportolóról",
   "athlete_card_fitness_tooltip": "Fittség: {value} CTL",
   "athlete_detail_unavailable_title": "Ez a sportoló nem elérhető",
   "athlete_detail_unavailable_desc": "Nem vagy kapcsolatban ezzel a sportolóval, vagy a kapcsolat megszűnt.",

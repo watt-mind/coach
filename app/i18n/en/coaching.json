@@ -517,7 +517,6 @@
   "athlete_card_days_to": "{count} days to {title}",
   "athlete_card_not_yours": "Not your athlete",
   "athlete_card_analyze": "Analyze athlete",
-  "athlete_card_ask_ai": "Ask AI about athlete",
   "athlete_card_fitness_tooltip": "Fitness: {value} CTL",
   "athlete_detail_unavailable_title": "This athlete is not available",
   "athlete_detail_unavailable_desc": "You are not connected to this athlete, or the connection has ended.",

@@ -517,7 +517,6 @@
   "athlete_card_days_to": "{title}まであと{count}日",
   "athlete_card_not_yours": "担当外のアスリート",
   "athlete_card_analyze": "アスリートを分析",
-  "athlete_card_ask_ai": "このアスリートについてAIに質問",
   "athlete_card_fitness_tooltip": "フィットネス: {value} CTL",
   "athlete_detail_unavailable_title": "このアスリートは表示できません",
   "athlete_detail_unavailable_desc": "このアスリートとはつながっていないか、つながりが終了しています。",
