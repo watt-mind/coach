@@ -3,7 +3,7 @@ import {
   calculateFatigueSensitivity,
   calculateWPrimeBalance
 } from './performance-metrics'
-import { detectSurgesAndFades } from './interval-detection'
+import { detectSurgesAndFades, sampleCoverageSeconds } from './interval-detection'
 
 type StreamInsightsInput = {
   durationSec?: number | null
@@ -200,8 +200,15 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
   }
 
   if (surges.length > 0 || wPrimeDepletionPct !== null) {
+    const highIntensityFrom = input.ftp && input.ftp > 0 ? input.ftp * 1.2 : 300
+    const covered = time && time.length === watts?.length ? sampleCoverageSeconds(time) : null
     const highIntensitySeconds = watts
-      ? watts.filter((value) => value > (input.ftp && input.ftp > 0 ? input.ftp * 1.2 : 300)).length
+      ? Math.round(
+          watts.reduce(
+            (sum, value, i) => sum + (value > highIntensityFrom ? (covered?.[i] ?? 1) : 0),
+            0
+          )
+        )
       : null
     const lowAnaerobicDemand =
       surgeSecondsPct !== null &&

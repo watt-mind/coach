@@ -1,3 +1,5 @@
+import { sampleClock } from '../interval-detection'
+
 /**
  * Standard durations (seconds) used for the Mean Maximal Power (MMP) curve.
  */
@@ -93,10 +95,13 @@ export function calculateVirtualStream(
       const ftp = settings.ftp
       const wPrime = settings.w_prime
       let currentW = wPrime
+      const { seconds, pauses } = sampleClock(time.slice(0, length))
 
       for (let i = 0; i < length; i++) {
         const w = watts[i] || 0
-        const dt = i === 0 ? 0 : time[i]! - time[i - 1]!
+        const dt = i === 0 ? 0 : seconds[i]!
+        // A pause in the recording is rest: at 0 W, tau is wPrime / ftp
+        if (pauses[i]! > 0) currentW = wPrime + (currentW - wPrime) * Math.exp((-pauses[i]! * ftp) / wPrime)
 
         if (w > ftp) {
           // Depleting

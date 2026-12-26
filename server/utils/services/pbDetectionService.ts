@@ -35,7 +35,110 @@ export function sportCategory(workoutType?: string | null): 'RUN' | 'CYCLE' | 'O
   return type.includes('run') ? 'RUN' : 'OTHER'
 }
 
+const RUN_DISTANCES = [
+  { dist: 400, label: '400m', type: 'RUN_400M' },
+  { dist: 1000, label: '1km', type: 'RUN_1K' },
+  { dist: 1609, label: '1mi', type: 'RUN_1MI' },
+  { dist: 5000, label: '5km', type: 'RUN_5K' },
+  { dist: 10000, label: '10km', type: 'RUN_10K' },
+  { dist: 21097, label: 'Half Marathon', type: 'RUN_HM' },
+  { dist: 42195, label: 'Marathon', type: 'RUN_MARATHON' }
+]
+
 const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/
+
+/** GPS records a run of the full distance up to this much short. */
+const DISTANCE_TOLERANCE = 0.002
+
+/**
+ * The shortest time over exactly `target` meters, with the start or the finish between two samples.
+ * A recording that ends slightly short counts as the full distance at the pace it was run in.
+ */
+function fastestTimeOver(times: number[], distances: number[], target: number): number | null {
+  const last = distances.length - 1
+  const total = distances[last]! - distances[0]!
+  if (!(total >= target * (1 - DISTANCE_TOLERANCE)) || total <= 0) return null
+  if (total < target) {
+    // Standing before the start and after the finish is not part of the run
+    const start = distances.findLastIndex((meters) => meters === distances[0])
+    const end = distances.indexOf(distances[last]!)
+    return ((times[end]! - times[start]!) * target) / total
+  }
+
+  const timeBetween = (i: number, meters: number) =>
+    times[i]! +
+    ((meters - distances[i]!) / (distances[i + 1]! - distances[i]!)) * (times[i + 1]! - times[i]!)
+
+  // The fastest stretch starts or finishes on a sample
+  let best = Infinity
+  for (let start = 0, end = 0; start <= last; start++) {
+    const finish = distances[start]! + target
+    while (end <= last && distances[end]! < finish) end++
+    if (end > last) break
+    best = Math.min(best, timeBetween(end - 1, finish) - times[start]!)
+  }
+  for (let end = 0, start = 0; end <= last; end++) {
+    const from = distances[end]! - target
+    if (from < distances[0]!) continue
+    while (distances[start + 1]! <= from) start++
+    best = Math.min(best, times[end]! - timeBetween(start, from))
+  }
+  return best
+}
+
+/** The samples with a time and a distance, which never goes back. */
+function cleanTrack(times: number[], distances: number[]): [number[], number[]] {
+  const at: number[] = []
+  const meters: number[] = []
+  for (let i = 0; i < distances.length; i++) {
+    const time = Number(times[i] ?? NaN)
+    const distance = Number(distances[i] ?? NaN)
+    if (!Number.isFinite(time) || !Number.isFinite(distance)) continue
+    if (at.length > 0 && time <= at.at(-1)!) continue
+    at.push(time)
+    meters.push(Math.max(distance, meters.at(-1) ?? distance))
+  }
+  return [at, meters]
+}
+
+/**
+ * How records were measured before: up to 0.2% of the distance could be missing. Those stay as
+ * they are, so a check of the same recording has to recognize them.
+ */
+function isEarlierMeasurement(record: { type: string; value: number }, streams: any): boolean {
+  const target = RUN_DISTANCES.find(({ type }) => type === record.type)?.dist
+  const times = streams?.time
+  const distances = streams?.distance
+  if (!target || !Array.isArray(times) || !Array.isArray(distances)) return false
+
+  let minTime = Infinity
+  let start = 0
+  for (let end = 0; end < distances.length; end++) {
+    while (distances[end]! - distances[start]! > target) {
+      minTime = Math.min(minTime, times[end]! - times[start]!)
+      start++
+    }
+    if (distances[end]! - distances[start]! >= target * (1 - DISTANCE_TOLERANCE)) {
+      minTime = Math.min(minTime, times[end]! - times[start]!)
+    }
+  }
+  return minTime === record.value
+}
+
+/** Whether a workout no longer has the effort that its record names. */
+function isOutdatedRecord(
+  record: { type: string; value: number },
+  candidates: PersonalBestCandidate[],
+  streams: any
+): boolean {
+  const candidate = candidates.find((c) => c.type === record.type)
+  if (!candidate) return canSupport(record.type, streams)
+  return (
+    candidate.value !== record.value &&
+    !isBetter(candidate, record.value) &&
+    !isEarlierMeasurement(record, streams)
+  )
+}
 
 /** Whether the streams could hold an effort of this type, so that a missing one is really gone. */
 function canSupport(type: string, streams: any) {
@@ -373,11 +476,9 @@ export const pbDetectionService = {
       select: { type: true, value: true }
     })
     const outdated = records
-      .filter((record: { type: string; value: number }) => {
-        const candidate = candidates.find((c) => c.type === record.type)
-        if (!candidate) return canSupport(record.type, streams)
-        return candidate.value !== record.value && !isBetter(candidate, record.value)
-      })
+      .filter((record: { type: string; value: number }) =>
+        isOutdatedRecord(record, candidates, streams)
+      )
       .map((record: { type: string }) => record.type)
     if (outdated.length === 0) return
 
@@ -601,11 +702,7 @@ export const pbDetectionService = {
         const existingForWorkout = existingByWorkout.get(workout.id)
         if (existingForWorkout?.length) {
           const outdated = existingForWorkout
-            .filter((record) => {
-              const candidate = candidates.find((c) => c.type === record.type)
-              if (!candidate) return canSupport(record.type, workoutStreams)
-              return candidate.value !== record.value && !isBetter(candidate, record.value)
-            })
+            .filter((record) => isOutdatedRecord(record, candidates, workoutStreams))
             .map((record) => record.type)
           if (outdated.length > 0) outdatedByWorkout.set(workout.id, outdated)
         }
@@ -639,55 +736,13 @@ export const pbDetectionService = {
    * Find fastest time for standard distances (m)
    */
   findFastestDistanceSegments(times: number[], distances: number[]): PersonalBestCandidate[] {
-    const targets = [
-      { dist: 400, label: '400m', type: 'RUN_400M' },
-      { dist: 1000, label: '1km', type: 'RUN_1K' },
-      { dist: 1609, label: '1mi', type: 'RUN_1MI' },
-      { dist: 5000, label: '5km', type: 'RUN_5K' },
-      { dist: 10000, label: '10km', type: 'RUN_10K' },
-      { dist: 21097, label: 'Half Marathon', type: 'RUN_HM' },
-      { dist: 42195, label: 'Marathon', type: 'RUN_MARATHON' }
-    ]
-
-    const results: PersonalBestCandidate[] = []
-    const maxWorkoutDist = distances[distances.length - 1] || 0
-
-    for (const target of targets) {
-      if (maxWorkoutDist < target.dist) continue
-
-      let minTime = Infinity
-      let startPtr = 0
-
-      for (let endPtr = 0; endPtr < distances.length; endPtr++) {
-        // Move start pointer forward until distance is exactly or just under target
-        while (distances[endPtr]! - distances[startPtr]! > target.dist) {
-          const duration = times[endPtr]! - times[startPtr]!
-          if (duration < minTime) {
-            minTime = duration
-          }
-          startPtr++
-        }
-
-        // Final check for the segment ending at endPtr
-        if (distances[endPtr]! - distances[startPtr]! >= target.dist * 0.998) {
-          // 0.2% tolerance
-          const duration = times[endPtr]! - times[startPtr]!
-          if (duration < minTime) minTime = duration
-        }
-      }
-
-      if (minTime !== Infinity && minTime > 0) {
-        results.push({
-          type: target.type,
-          category: 'RUN',
-          value: minTime, // We store time (s) for pace PBs
-          unit: 's',
-          label: `Fastest ${target.label}`
-        })
-      }
-    }
-
-    return results
+    const [at, meters] = cleanTrack(times, distances)
+    return RUN_DISTANCES.flatMap(({ dist, label, type }) => {
+      const time = Math.round(fastestTimeOver(at, meters, dist) ?? 0)
+      if (!(time > 0)) return []
+      // We store time (s) for pace PBs
+      return { type, category: 'RUN' as const, value: time, unit: 's', label: `Fastest ${label}` }
+    })
   },
 
   /**

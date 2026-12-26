@@ -4,6 +4,7 @@ import {
   calculateSegmentSummary,
   findRangeIndices
 } from './segment-summary'
+import { computePowerCurveWindows } from '../power-curve'
 
 const streams = vi.hoisted(() => ({ current: {} as Record<string, number[]> }))
 vi.mock('../db', () => ({
@@ -36,9 +37,9 @@ describe('calculateSegmentMetricsFromStreams', () => {
       3
     )
 
-    expect(metrics.averageWatts).toBe(300)
-    // Each of the 21 seconds counts: 200 W for 10 s, 300 W for 10 s, then 400 W
-    expect(metrics.normalizedPower).toBe(257)
+    // From 10 to 30 s: 300 W for 10 s, then 400 W for 10 s
+    expect(metrics.averageWatts).toBe(350)
+    expect(metrics.normalizedPower).toBe(350)
     expect(metrics.distanceMeters).toBe(200)
     expect(metrics.elevationGain).toBe(25)
     expect(metrics.gradientPercent).toBe(10)
@@ -59,6 +60,32 @@ describe('calculateSegmentMetricsFromStreams', () => {
     expect(metrics.gradientPercent).toBeNull()
     expect(metrics.elevationGain).toBe(0)
     expect(metrics.vam).toBeNull()
+  })
+
+  it.each([
+    ['every second', [0, 1, 2, 3, 4, 5, 6], [0, 0, 300, 300, 300, 300, 300]],
+    ['with a peak that ends between two samples', [0, 3, 7, 11, 20], [100, 400, 380, 390, 100]]
+  ])('gives the power of a selected peak recorded %s', (_name, time, watts) => {
+    const [peak] = computePowerCurveWindows(watts, time, [5])
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time, watts },
+      time.findIndex((t) => t >= peak!.startTime),
+      time.findLastIndex((t) => t <= peak!.endTime),
+      peak
+    )
+
+    expect(Math.round(metrics.averageWatts!)).toBe(peak!.power)
+  })
+
+  it('weights by time and leaves out a pause', () => {
+    const time = [0, 1, 2, 3, 13, 23, 623, 633]
+    const metrics = calculateSegmentMetricsFromStreams(
+      { time, watts: [100, 100, 100, 100, 200, 200, 200, 200] },
+      0,
+      7
+    )
+    // The usual step is 10 s: it stands for the first sample and for the one that ends the pause
+    expect(metrics.averageWatts).toBeCloseTo((13 * 100 + 40 * 200) / 53)
   })
 
   it('leaves heart-rate sensor gaps out of the average', () => {
