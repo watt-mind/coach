@@ -668,6 +668,35 @@ describe('generate structured workout FTP handling', () => {
     expect(saved().workIntensity).toBeCloseTo(0.6, 1)
   })
 
+  it.each([
+    ['steps', { structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 900 }] } }],
+    ['duration', { durationSec: 5400 }]
+  ])('keeps the %s edited on a template while the AI worked', async (_name, edit) => {
+    const template = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      title: 'Endurance ride',
+      durationSec: 1800,
+      structuredWorkout: null,
+      user: { ftp: null }
+    }
+    vi.mocked(prisma.workoutTemplate.findUnique)
+      .mockResolvedValueOnce(template as any)
+      .mockResolvedValueOnce({ ...template, ...edit } as any)
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: false, stale: true })
+    expect(mocks.templateUpdate).not.toHaveBeenCalled()
+  })
+
+  it('keeps an edit saved between the check and the write', async () => {
+    mocks.templateUpdate.mockRejectedValue(Object.assign(new Error('gone'), { code: 'P2025' }))
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: false, stale: true })
+  })
+
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {
     returns(ride(active({ power: { value: 0.7, units: '%' } })))
 

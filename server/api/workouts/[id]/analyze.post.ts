@@ -2,6 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
+import { buildUserRunTags } from '../../../utils/trigger-run-tags'
 import { isAnalysisInProgress, isAnalysisProcessing } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
@@ -100,6 +101,7 @@ export default defineEventHandler(async (event) => {
   if (claimed.count === 0) return pending
 
   try {
+    const tags = buildUserRunTags(userId, [`workout:${id}`])
     // Trigger background job with per-user concurrency
     const handle = await dispatchTask(
       'analyze-workout',
@@ -108,11 +110,11 @@ export default defineEventHandler(async (event) => {
       },
       {
         concurrencyKey: user.id,
-        tags: [`user:${user.id}`]
+        tags
       }
     )
 
-    await publishTaskRunStartedEvent(userId, 'analyze-workout', handle)
+    await publishTaskRunStartedEvent(userId, 'analyze-workout', handle, { tags })
 
     return {
       success: true,

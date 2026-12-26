@@ -525,6 +525,7 @@
   "trigger_monitor_header": "Operazioni in background",
   "trigger_monitor_load_more": "Carica esecuzioni precedenti",
   "trigger_monitor_running": "{count} in esecuzione",
+  "trigger_monitor_stop_failed": "Impossibile interrompere l'attività. Potrebbe essere già iniziata o terminata.",
   "trigger_monitor_stop_task": "Interrompi operazione",
   "trigger_monitor_unknown_error": "Errore sconosciuto",
   "next_up_header": "Prossimo impegno",

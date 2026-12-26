@@ -4,7 +4,7 @@ import type { Job, JobsOptions } from 'bullmq'
 import { getRedisConnection, mainTaskQueue } from './queue'
 import { executeRegisteredTask, getCurrentTaskExecution, hasTaskHandler } from './task-registry'
 import { isRunFresh, safeTriggerTask } from './trigger-check'
-import { getRetryDelayMs, isAbortTaskError } from './task-retry'
+import { getRetryDelayMs, isAbortTaskError, runWithDeadline } from './task-retry'
 import taskManifest from './task-manifest.json' with { type: 'json' }
 
 export type TaskQueueDriver = 'trigger' | 'redis' | 'inline'
@@ -523,12 +523,18 @@ export async function dispatchTaskAndWait<T = unknown>(
     const parentExecution = getCurrentTaskExecution()
     for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
       try {
-        const output = await executeRegisteredTask(taskIdentifier, payload, {
-          runId: formatTaskRunId(driver, randomUUID()),
-          signal: parentExecution?.signal,
-          attemptNumber,
-          maxAttempts
-        })
+        const output = await runWithDeadline(
+          taskIdentifier,
+          definition?.maxDuration ?? 0,
+          (signal) =>
+            executeRegisteredTask(taskIdentifier, payload, {
+              runId: formatTaskRunId(driver, randomUUID()),
+              signal,
+              attemptNumber,
+              maxAttempts
+            }),
+          parentExecution?.signal
+        )
         return { ok: true, output: output as T }
       } catch (error) {
         if (
@@ -611,9 +617,7 @@ async function listRedisRunsLegacyScan(
   const redisRuns = await Promise.all(ownedJobs.map(redisJobToRun))
   return {
     jobs: ownedJobs,
-    runs: redisRuns
-      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-      .slice(0, limit)
+    runs: mergeTaskRuns(redisRuns, [], limit)
   }
 }
 
@@ -653,15 +657,20 @@ async function readIndexedUserRuns(
   return Promise.all(ownedJobs.map(redisJobToRun))
 }
 
+/** Newest first. A run still going on is kept before a finished one, however long ago it started. */
 function mergeTaskRuns(primary: TaskRunRecord[], secondary: TaskRunRecord[], limit: number) {
   const byId = new Map<string, TaskRunRecord>()
   for (const run of primary) byId.set(run.id, run)
   for (const run of secondary) {
     if (!byId.has(run.id)) byId.set(run.id, run)
   }
+  const isActive = (run: TaskRunRecord) => Number(ACTIVE_RUN_STATUSES.has(run.status))
+  const newestFirst = (a: TaskRunRecord, b: TaskRunRecord) =>
+    new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
   return Array.from(byId.values())
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+    .sort((a, b) => isActive(b) - isActive(a) || newestFirst(a, b))
     .slice(0, limit)
+    .sort(newestFirst)
 }
 
 export async function listTaskRunsForUser(userId: string, limit = 20): Promise<TaskRunRecord[]> {
@@ -677,20 +686,19 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
     let warm: boolean
     let indexedRuns: TaskRunRecord[]
     try {
-      ;[warm, indexedRuns] = await Promise.all([
+      const [isWarm, recentRuns, activeRuns] = await Promise.all([
         isUserRunIndexWarm(indexClient),
-        readIndexedUserRuns(indexClient, userId, limit)
+        readIndexedUserRuns(indexClient, userId, limit),
+        readIndexedActiveRedisRuns(indexClient, userId)
       ])
+      warm = isWarm
+      indexedRuns = [...recentRuns, ...activeRuns]
     } catch {
       const { runs: legacyRuns } = await listRedisRunsLegacyScan(userId, limit, scanLimit)
       return legacyRuns
     }
 
-    if (warm) {
-      return indexedRuns
-        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-        .slice(0, limit)
-    }
+    if (warm) return mergeTaskRuns(indexedRuns, [], limit)
 
     // While cw:user-runs-since is absent or younger than 24 h, keep scanning BullMQ so runs
     // queued by an older version or before a rollback are still visible alongside indexed runs.
@@ -835,24 +843,25 @@ async function scanActiveRedisRuns(
 
 async function readIndexedActiveRedisRuns(
   indexClient: UserRunIndexRedis,
-  taskIdentifier: string,
-  userId: string
+  userId: string,
+  taskIdentifier?: string
 ): Promise<TaskRunRecord[]> {
   const activeKey = userActiveRunsIndexKey(userId)
   const members = await indexClient.smembers(activeKey)
-  const prefix = `${taskIdentifier}\0`
-  const matchingMembers = members.filter((m) => m.startsWith(prefix))
+  const matchingMembers = taskIdentifier
+    ? members.filter((m) => m.startsWith(activeRunMember(taskIdentifier, '')))
+    : members
   if (matchingMembers.length === 0) return []
 
   const staleMembers: string[] = []
   const activeRuns: TaskRunRecord[] = []
   const checks = await Promise.all(
     matchingMembers.map(async (member) => {
-      const memberJobId = member.slice(prefix.length)
+      const [memberTask, memberJobId = ''] = member.split('\0')
       const candidate = await mainTaskQueue.getJob(memberJobId)
       if (
         !candidate ||
-        candidate.name !== taskIdentifier ||
+        candidate.name !== memberTask ||
         !redisJobTags(candidate).includes(`user:${userId}`)
       ) {
         return { member, run: null as TaskRunRecord | null }
@@ -894,7 +903,7 @@ async function listActiveRedisRuns(
   try {
     ;[warm, indexedRuns] = await Promise.all([
       isUserRunIndexWarm(indexClient),
-      readIndexedActiveRedisRuns(indexClient, taskIdentifier, userId)
+      readIndexedActiveRedisRuns(indexClient, userId, taskIdentifier)
     ])
   } catch {
     return scanActiveRedisRuns(taskIdentifier, userId)

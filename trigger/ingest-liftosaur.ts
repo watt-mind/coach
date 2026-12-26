@@ -20,7 +20,7 @@ import { bodyMeasurementService } from '../server/utils/services/bodyMeasurement
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { roundToTwoDecimals } from '../server/utils/number'
 import { userIngestionQueue } from './queues'
-import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 
 type LiftosaurMeasurementDay = {
@@ -105,7 +105,7 @@ export const ingestLiftosaurTask = task({
   id: 'ingest-liftosaur',
   queue: userIngestionQueue,
   maxDuration: 900,
-  run: withFuelingRefresh('IngestLiftosaur', async (payload: Payload): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestLiftosaur', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
     const rangeStart = new Date(startDate)
     const rangeEnd = new Date(endDate)

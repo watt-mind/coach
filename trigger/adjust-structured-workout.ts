@@ -1,4 +1,8 @@
-import { findAdjustedHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import {
+  findAdjustedHandSetLoad,
+  isTemplateSessionEdited,
+  markHandSetLoad
+} from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -762,6 +766,16 @@ export async function runAdjustStructuredWorkout(
 
     // A run takes one unit of the allowance, so only its first successful call is counted.
     let countedUsageId: string | null = null
+    const discardResult = async () => {
+      if (countedUsageId) {
+        await releaseRunUsage({
+          userId: workout.userId,
+          operation: 'adjust_structured_workout',
+          usageId: countedUsageId
+        })
+      }
+      return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
+    }
     let hasCountedCall = await hasRetriedRunUsage({
       userId: workout.userId,
       entityId: entityId!,
@@ -1561,16 +1575,7 @@ OUTPUT JSON matching the schema.`
             : {})
         }
       })
-      if (write.stale) {
-        if (countedUsageId) {
-          await releaseRunUsage({
-            userId: workout.userId,
-            operation: 'adjust_structured_workout',
-            usageId: countedUsageId
-          })
-        }
-        return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
-      }
+      if (write.stale) return discardResult()
       const updatedWorkout = await prisma.plannedWorkout.findUnique({
         where: { id: plannedWorkoutId! }
       })
@@ -1666,26 +1671,33 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: workoutTemplateId! }
       })
-      const handSetLoad = current
-        ? await findAdjustedHandSetLoad(current, canonicalStructure, [workout.userId])
-        : null
-      const updatedTemplate = await (prisma as any).workoutTemplate.update({
-        where: { id: workoutTemplateId! },
-        data: {
-          structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
-          durationSec: adjustments.durationMinutes
-            ? adjustments.durationMinutes * 60
-            : totalDuration > 0
-              ? totalDuration
-              : null,
-          tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
-          workIntensity: adjustments.intensity
-            ? getIntensityScore(adjustments.intensity)
-            : totalTSS > 0 && totalDuration > 0
-              ? parseFloat(Math.sqrt((36 * totalTSS) / totalDuration).toFixed(2))
-              : null
-        }
-      })
+      if (!current || isTemplateSessionEdited(workout, current)) return discardResult()
+      const handSetLoad = await findAdjustedHandSetLoad(current, canonicalStructure, [
+        workout.userId
+      ])
+      const updatedTemplate = await (prisma as any).workoutTemplate
+        .update({
+          where: { id: workoutTemplateId!, updatedAt: current.updatedAt },
+          data: {
+            structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
+            durationSec: adjustments.durationMinutes
+              ? adjustments.durationMinutes * 60
+              : totalDuration > 0
+                ? totalDuration
+                : null,
+            tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
+            workIntensity: adjustments.intensity
+              ? getIntensityScore(adjustments.intensity)
+              : totalTSS > 0 && totalDuration > 0
+                ? parseFloat(Math.sqrt((36 * totalTSS) / totalDuration).toFixed(2))
+                : null
+          }
+        })
+        .catch((error: any) => {
+          if (error?.code === 'P2025') return null
+          throw error
+        })
+      if (!updatedTemplate) return discardResult()
       logStage('template-updated', {
         updatedDurationSec: updatedTemplate.durationSec,
         updatedTss: updatedTemplate.tss,

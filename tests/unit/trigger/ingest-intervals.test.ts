@@ -247,4 +247,20 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const [, dates] = refreshStoredFuelingPlans.mock.calls[0]!
     expect([...new Set(dates.map((d: Date) => d.getUTCDate()))].sort()).toEqual([17, 18, 19, 20])
   })
+
+  it('refreshes them also when a later step of the sync fails', async () => {
+    const row = (durationSec: number) => ({
+      id: 'ride',
+      date: new Date('2026-01-16T00:00:00Z'),
+      durationSec
+    })
+    plannedFindMany.mockResolvedValueOnce([row(3600)]).mockResolvedValueOnce([row(7200)])
+    integrationUpdate.mockResolvedValue(INTEGRATION)
+    syncActivities.mockRejectedValue(new Error('Intervals.icu is down'))
+
+    const { runIngestIntervals } = await importTask()
+    await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow('Intervals.icu is down')
+
+    expect(refreshStoredFuelingPlans.mock.calls[0]![1]).toContainEqual(row(3600).date)
+  })
 })

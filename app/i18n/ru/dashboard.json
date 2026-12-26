@@ -525,6 +525,7 @@
   "trigger_monitor_header": "Фоновые задачи",
   "trigger_monitor_load_more": "Загрузить предыдущие запуски",
   "trigger_monitor_running": "Выполняется: {count}",
+  "trigger_monitor_stop_failed": "Не удалось остановить задачу. Возможно, она уже началась или завершилась.",
   "trigger_monitor_stop_task": "Остановить задачу",
   "trigger_monitor_unknown_error": "Неизвестная ошибка",
   "next_up_header": "Дальше по плану",

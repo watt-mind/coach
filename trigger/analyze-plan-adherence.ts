@@ -1,6 +1,7 @@
 import { formatStressScore } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
+import type { PlannedWorkout } from '@prisma/client'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { prisma } from '../server/utils/db'
@@ -17,6 +18,7 @@ import {
   formatActualIntervalsForPrompt,
   getActualIntervalsSourceForAnalysis
 } from '../server/utils/workout-analysis-facts'
+import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import {
   ANALYSIS_RESULT_STATUSES,
@@ -102,6 +104,12 @@ export const adherenceSchema = {
 
 // One budget for all in-process attempts of the call, inside the task's 300s limit (CW-613).
 const PLAN_ADHERENCE_AI_TIMEOUT_MS = 180_000
+
+/** What the comparison takes from the plan. Its other fields change with every sync. */
+function prescriptionOf(plan: PlannedWorkout) {
+  const { title, type, durationSec, tss, workIntensity, description, structuredWorkout } = plan
+  return { title, type, durationSec, tss, workIntensity, description, structuredWorkout }
+}
 
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
   const structuredPlan = formatStructuredPlanForPrompt(plan.structuredWorkout, {
@@ -340,6 +348,14 @@ export const analyzePlanAdherenceTask = task({
           timeoutMs: PLAN_ADHERENCE_AI_TIMEOUT_MS
         }
       )
+
+      const currentPlan = await prisma.plannedWorkout.findUnique({
+        where: { id: plannedWorkoutId }
+      })
+      if (currentPlan && !isDeepStrictEqual(prescriptionOf(currentPlan), prescriptionOf(plan))) {
+        // A new attempt compares with the changed plan.
+        throw new Error('The planned workout changed during the comparison')
+      }
 
       // Save results
       // Only while the activity still belongs to the analyzed plan and was not corrected since

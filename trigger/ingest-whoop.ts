@@ -24,7 +24,7 @@ import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import { IntegrationAuthError } from '../server/utils/integration-errors'
-import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -278,7 +278,7 @@ export async function runIngestWhoop(payload: IngestWhoopPayload): Promise<Inges
   }
 }
 
-const runAndRefreshFueling = withFuelingRefresh('IngestWhoop', runIngestWhoop)
+const runAndRefreshFueling = withSyncFollowUps('IngestWhoop', runIngestWhoop)
 
 registerTaskHandler('ingest-whoop', runAndRefreshFueling)
 

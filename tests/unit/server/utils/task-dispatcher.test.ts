@@ -507,6 +507,25 @@ describe('Aborted child tasks', () => {
     expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
     vi.unstubAllEnvs()
   })
+
+  it('gives an awaited child task its own time limit', async () => {
+    vi.resetAllMocks()
+    vi.useFakeTimers()
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'inline')
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    vi.mocked(executeRegisteredTask).mockImplementation(
+      (_id, _payload, context) =>
+        new Promise((_resolve, reject) =>
+          context!.signal!.addEventListener('abort', () => reject(context!.signal!.reason))
+        )
+    )
+
+    const result = dispatchTaskAndWait('ingest-withings', {}, { retry: { maxAttempts: 1 } })
+    await vi.advanceTimersByTimeAsync(900_000)
+    await expect(result).resolves.toMatchObject({ ok: false, error: { name: 'TimeoutError' } })
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
 })
 
 function createInMemoryRedisIndex() {
@@ -683,6 +702,29 @@ describe('Redis per-user run index (Finding 1)', () => {
     const u2Runs = await listTaskRunsForUser('u2', 10)
     expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
     expect(u2Runs.map((r) => r.taskIdentifier)).toEqual(['ingest-whoop'])
+  })
+
+  it('lists a run that is still going on behind many finished ones', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+    await fakeRedis.set(USER_RUNS_SINCE_KEY, String(Date.now() - USER_RUNS_INDEX_WARMUP_MS - 1000))
+    const now = Date.now()
+    const jobs = new Map<string, any>()
+    const addRun = async (id: string, timestamp: number, state: string) => {
+      const data = { options: { tags: ['user:u1'] } }
+      const getState = vi.fn().mockResolvedValue(state)
+      jobs.set(id, redisJob({ id, timestamp, processedOn: timestamp, data, getState }))
+      await recordUserRedisRun('u1', id, 'ingest-strava', timestamp, {
+        markActive: state === 'active'
+      })
+    }
+    await addRun('long', now - 3 * 60 * 60 * 1000, 'active')
+    for (let i = 0; i < 60; i++) await addRun(`done-${i}`, now - i * 1000, 'completed')
+    vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => jobs.get(String(id)))
+
+    const listed = await listTaskRunsForUser('u1', 20)
+    expect(listed).toHaveLength(20)
+    expect(listed.at(-1)).toMatchObject({ id: 'redis:long', status: 'EXECUTING' })
   })
 
   it('never leaks another user run even if a foreign job id is in the index', async () => {

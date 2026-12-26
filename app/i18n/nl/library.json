@@ -311,6 +311,7 @@
   "workout_title_fallback": "Trainingssjabloon",
   "workout_toast_generation_started": "Genereren gestart",
   "workout_toast_generation_failed": "Genereren mislukt",
+  "workout_toast_edits_kept": "Je hebt de training intussen bewerkt, dus het AI-resultaat is niet gebruikt.",
   "workout_toast_generate_failed_desc": "Trainingsstructuur genereren mislukt",
   "workout_toast_building": "De AI bouwt de trainingsstructuur.",
   "workout_toast_trigger_failed": "Genereren starten mislukt",

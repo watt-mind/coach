@@ -72,13 +72,25 @@ export const ingestGarminTask = task({
     }
 
     logger.log('Starting Garmin ingestion via Trigger.dev', { userId: payload.userId })
-    return await withFuelingRefresh('IngestGarmin', (window: typeof payload) =>
+    const result = await withFuelingRefresh('IngestGarmin', (window: typeof payload) =>
       GarminService.runIngestGarmin(window)
     )({
       ...payload,
       startDate,
       startTimestamp
     })
+
+    // The names all sync tasks use, which the follow-ups of a sync of all providers read.
+    const { counts } = result
+    return {
+      ...result,
+      counts: {
+        ...counts,
+        workouts: counts.activities,
+        wellness: counts.dailies + counts.hrv + counts.bodyComps + counts.userMetrics,
+        sleep: counts.sleeps
+      }
+    }
   }
 })
 

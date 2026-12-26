@@ -9,10 +9,8 @@ import {
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
-import { workoutRepository } from '../server/utils/repositories/workoutRepository'
-import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../server/utils/wahoo-identity'
-import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
-import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
+import { saveWahooSummary } from '../server/utils/wahoo-summary'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 import crypto from 'crypto'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -83,7 +81,7 @@ export const ingestWahooTask = task({
   id: 'ingest-wahoo',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: withFuelingRefresh('IngestWahoo', async (payload: Payload): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestWahoo', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
 
     logger.log('Starting Wahoo ingestion', { userId, startDate, endDate })
@@ -243,26 +241,9 @@ export const ingestWahooTask = task({
         }
 
         // Fallback: process with summary only (no FIT file or download failed)
-        const normalized = normalizeWahooWorkout(workout, userId)
-        await restoreWahooIdentity(userId, normalized.externalId)
-
-        const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
-          userId,
-          'wahoo',
-          normalized.externalId,
-          normalized as any,
-          (await buildWahooSummaryUpdate(userId, normalized)) as any
-        )
-
+        const { isNew } = await saveWahooSummary(userId, workout)
         if (isNew) {
           workoutsUpserted++
-        }
-
-        // Calculate stress for the summary-only workout
-        try {
-          await calculateWorkoutStress(upsertedWorkout.id, userId)
-        } catch (error) {
-          logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
         }
       }
 

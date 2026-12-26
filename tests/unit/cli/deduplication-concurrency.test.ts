@@ -84,6 +84,30 @@ it.each(['one worker', 'two workers'])(
   }
 )
 
+it('leaves a worker slot free when long imports of several athletes run', async () => {
+  const limiter = createKeyedLimiter()
+  let finish = () => {}
+  const running = new Promise<void>((resolve) => (finish = resolve))
+  registerCanonicalTaskHandler('ingest-all', () => running)
+  registerCanonicalTaskHandler('ingest-fit-file', async () => 'file')
+  const createJob = (id: string, name: string, maxDuration: number) => {
+    const data = { options: { maxDuration, tags: [`user:${id}`] } }
+    const moveToDelayed = vi.fn(async () => {})
+    return { id, name, data, opts: {}, attemptsMade: 0, timestamp: 0, moveToDelayed } as any
+  }
+  const process = (job: Job) => processMainTaskJob(job, limiter, 'token', 2)
+
+  const imports = ['a', 'b'].map((id) => process(createJob(id, 'ingest-all', 21600)))
+  await expect(process(createJob('c', 'ingest-all', 21600))).rejects.toMatchObject({
+    name: 'DelayedError'
+  })
+  await expect(process(createJob('d', 'ingest-fit-file', 600))).resolves.toBe('file')
+
+  finish()
+  await Promise.all(imports)
+  await process(createJob('c', 'ingest-all', 21600))
+})
+
 it('renews the lock while the work goes on and leaves the lock of another worker alone', async () => {
   vi.useFakeTimers()
   const { store, values } = createStore()

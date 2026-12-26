@@ -5,6 +5,7 @@ import { prisma } from '../db'
 import { shouldIngestActivities } from '../integration-settings'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { secretsMatch } from '../secret-compare'
+import { deduplicateAfterSync } from '../trigger-workout-deduplication'
 import { dispatchTask } from '../task-dispatcher'
 import { normalizeWahooWorkout } from '../wahoo'
 import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../wahoo-identity'
@@ -12,7 +13,8 @@ import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../wahoo-identity
 const SYNC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 // One run reads the whole workout list, so repeated events join the waiting run. The delay
 // must not be shorter than the key lifetime, or a run could miss an event that joined it.
-const SYNC_DELAY = '2m'
+const SYNC_DELAY_MS = 2 * 60 * 1000
+const SYNC_DELAY = `${SYNC_DELAY_MS / 1000}s`
 
 let warnedAboutMissingKey = false
 
@@ -74,7 +76,8 @@ export async function processWahooWebhookEvent(payload: any) {
         {
           userId,
           startDate: new Date(now - SYNC_WINDOW_MS).toISOString(),
-          endDate: new Date(now).toISOString()
+          // Until the run starts, so that it covers the events that joined it.
+          endDate: new Date(now + SYNC_DELAY_MS).toISOString()
         },
         {
           idempotencyKey: `wahoo-webhook:${userId}`,
@@ -129,6 +132,7 @@ export async function processWahooWebhookEvent(payload: any) {
         console.error('[WahooService] Failed to calculate the training load:', error)
       }
     })
+    await deduplicateAfterSync(integration.userId)
 
     return { handled: true, message: `Processed workout_summary ${workout_summary.id}` }
   }
