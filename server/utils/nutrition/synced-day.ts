@@ -61,7 +61,8 @@ export function withProviderSnapshot(uploaded: unknown, stored: unknown) {
     })
   )
   if (!Object.keys(snapshot).length) return uploaded
-  const metadata = typeof uploaded === 'object' && !Array.isArray(uploaded) ? uploaded : { uploaded }
+  const metadata =
+    typeof uploaded === 'object' && !Array.isArray(uploaded) ? uploaded : { uploaded }
   return { ...metadata, ...snapshot }
 }
 

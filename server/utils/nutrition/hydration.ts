@@ -288,7 +288,7 @@ const BEVERAGE_WORDS = wordPattern([
   'champagne',
   'cider',
   'cocktail',
-  'margarita',
+  'margarita'
 ])
 
 // Foods whose name mentions a drink without being one
@@ -335,7 +335,10 @@ const SOLID_FOOD_WORDS = wordPattern([
 /** Whether the name of an item, or a phrase, is about a drink. */
 export function namesDrink(text: string): boolean {
   // What a drink is made with does not make it solid: "tea with milk powder"
-  const name = text.normalize('NFC').toLowerCase().split(/ with /)[0]!
+  const name = text
+    .normalize('NFC')
+    .toLowerCase()
+    .split(/ with /)[0]!
   return !SOLID_FOOD_WORDS.test(name) && BEVERAGE_WORDS.test(name)
 }
 
