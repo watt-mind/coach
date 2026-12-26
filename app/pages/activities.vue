@@ -253,7 +253,8 @@
             >
               <!-- Desktop Grid View (hidden on mobile) -->
               <div
-                class="hidden lg:grid min-h-full grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+                class="hidden lg:grid grid-cols-[104px_repeat(7,minmax(0,1fr))] grid-rows-[max-content] gap-px bg-accented border border-default rounded-lg overflow-hidden"
+                :class="showEnergy ? '' : 'min-h-full'"
               >
                 <!-- Header Row -->
                 <div class="bg-muted p-2 text-xs font-medium text-muted border-b border-default">
@@ -297,18 +298,15 @@
                     @schedule-template="onScheduleTemplate"
                   />
 
-                  <!-- Metabolic Horizon Wave -->
-                  <div
-                    v-if="calendarSettings.showMetabolicWave"
-                    class="col-span-8 bg-muted border-t border-default"
-                  >
-                    <CalendarMetabolicWave
-                      :week="week"
-                      :week-index="weekIdx"
-                      :points="metabolicWavePoints"
-                      :loading="metabolicWaveStatus === 'pending'"
-                    />
-                  </div>
+                  <!-- Energy of the week -->
+                  <CalendarMetabolicWave
+                    v-if="showEnergy"
+                    :week="week"
+                    :points="metabolicWaveResponse?.points"
+                    :wave-days="metabolicWaveResponse?.days"
+                    :status="metabolicWaveStatus"
+                    @day-click="openDay"
+                  />
 
                   <!-- Week Spacer -->
                   <div v-if="calendarSettings.showWeekSeparator" class="col-span-8 h-2 bg-muted" />
@@ -1420,6 +1418,10 @@
     onTaskCompleted(task, () => safeRefresh())
   })
 
+  const showEnergy = computed(
+    () => nutritionEnabled.value && calendarSettings.value.showMetabolicWave
+  )
+
   // The server says what is planned and what is missed, so a new day needs a new answer.
   watch(localDay, () => safeRefresh())
 
@@ -1433,17 +1435,17 @@
   } = useAsyncData(
     'metabolic-wave',
     async () => {
-      if (!nutritionEnabled.value || !calendarSettings.value.showMetabolicWave) return null
+      if (!showEnergy.value) return null
       return requestFetch('/api/nutrition/metabolic-wave', {
         query: { ...calendarRange.value, compact: true }
       })
     },
-    { watch: [currentDate, nutritionEnabled, () => calendarSettings.value.showMetabolicWave] }
+    { watch: [currentDate, showEnergy] }
   )
 
   useActivityRealtime(async () => {
     await safeRefresh()
-    if (nutritionEnabled.value && calendarSettings.value.showMetabolicWave) {
+    if (showEnergy.value) {
       try {
         await refreshMetabolicWave()
       } catch (error) {
@@ -1451,8 +1453,6 @@
       }
     }
   })
-
-  const metabolicWavePoints = computed(() => metabolicWaveResponse.value?.points || [])
 
   // Reuse sport settings already loaded into userStore by the default layout
   if (!userStore.profile) {
