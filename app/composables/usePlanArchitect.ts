@@ -46,6 +46,9 @@ export function usePlanArchitect(planId: string) {
   // Of the stored plan that the draft is based on, so not of a response that the draft ignored
   let baseRevision: string | undefined = planResponse.value?.revision
 
+  /** The last save, when it failed without saying whether the plan was saved. */
+  let unansweredSave: any | null = null
+
   const workoutTemplates = ref<any[]>([])
   const workoutTemplateStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   async function refreshWorkoutTemplates() {
@@ -135,6 +138,7 @@ export function usePlanArchitect(planId: string) {
         draftPlan.value = normalized
         lastSavedSnapshot.value = serializePlan(normalized)
         baseRevision = value.revision
+        unansweredSave = null
       }
     },
     { immediate: true }
@@ -858,24 +862,53 @@ export function usePlanArchitect(planId: string) {
     else isPlanEditorOpen.value = false
   }
 
+  /**
+   * Saves the blocks and texts of the plan. `sent` gets the database IDs of its new items. A repeat
+   * of an unanswered save must be the same request: the server tells from it whether it saved it.
+   */
+  async function sendArchitect(sent: any, repeated = false) {
+    const body = repeated ? sent.architect : { ...sent.architect, revision: baseRevision }
+    let result: any
+    try {
+      result = await fetchAny(`/api/library/plans/${planId}/architect`, { method: 'PATCH', body })
+    } catch (error: any) {
+      const status = Number(error?.statusCode ?? error?.status) || 0
+      // Signing in again or waiting helps with these, so the first save is still open.
+      const isStillOpen = !status || [401, 429, 502, 503, 504].includes(status)
+      if (repeated) {
+        if (!isStillOpen) unansweredSave = null
+      } else if (!status || status >= 500) {
+        unansweredSave = clonePlain(body)
+      }
+      throw error
+    }
+    unansweredSave = null
+    baseRevision = result?.revision
+    applyPersistedIds(result?.idMap || {}, sent)
+    // The architecture is committed from here on, even if publication fails
+    const { revision: _revision, ...architect } = sent.architect
+    lastSavedSnapshot.value = JSON.stringify({
+      architect,
+      publication: JSON.parse(lastSavedSnapshot.value).publication
+    })
+    return result
+  }
+
   async function savePlan() {
-    if (!draftPlan.value) return
+    if (!draftPlan.value || saving.value) return
     saving.value = true
     try {
+      let result = unansweredSave
+        ? await sendArchitect({ architect: clonePlain(unansweredSave) }, true)
+        : null
       // Deep copy, so edits made while saving are never counted as saved
       const sent = JSON.parse(serializePlan(draftPlan.value))
-      const result = await fetchAny(`/api/library/plans/${planId}/architect`, {
-        method: 'PATCH',
-        body: { ...sent.architect, revision: baseRevision }
-      })
-      baseRevision = result?.revision
-      applyPersistedIds(result?.idMap || {}, sent)
-      // The architecture is committed from here on, even if publication fails
-      const previousPublication = JSON.parse(lastSavedSnapshot.value).publication
-      lastSavedSnapshot.value = JSON.stringify({
-        architect: sent.architect,
-        publication: previousPublication
-      })
+      const saved = JSON.parse(lastSavedSnapshot.value)
+      if (!result || JSON.stringify(sent.architect) !== JSON.stringify(saved.architect)) {
+        const { raceBeforeLastWeek } = result ?? {}
+        result = { raceBeforeLastWeek, ...(await sendArchitect(sent)) }
+      }
+      const previousPublication = saved.publication
       const problem = publicationProblem(sent.publication)
       if (problem) {
         isPlanEditorOpen.value = true

@@ -56,7 +56,7 @@ type PlannedSession = Partial<
 >
 
 /** The steps and exercises only: messages of the coach change nothing about the session. */
-function plannedStepsHash(structure: any) {
+export function plannedStepsHash(structure: any) {
   const { steps = null, exercises = null, blocks = null } = structure || {}
   return computeStructuredWorkoutHash({ steps, exercises, blocks })
 }
