@@ -290,13 +290,6 @@
         external: true
       },
       {
-        id: 'fitbit',
-        label: 'Fitbit',
-        description: ts.value('apps_card_fitbit_desc'),
-        logo: '/images/logos/fitbit_square.png',
-        path: '/connect-fitbit'
-      },
-      {
         id: 'yazio',
         label: 'Yazio',
         description: ts.value('apps_card_yazio_desc'),

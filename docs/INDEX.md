@@ -36,7 +36,6 @@ The data model is [`prisma/schema.prisma`](../prisma/schema.prisma).
 - WHOOP: [Overview](./03-integrations/whoop/overview.md), [AI Integration](./03-integrations/whoop/ai-integration.md)
 - Garmin: [Training API Checklist](./03-integrations/garmin/training-api-checklist.md)
 - Intervals.icu: [Profile Data](./03-integrations/intervals/profile-data.md)
-- Fitbit: [Overview](./03-integrations/fitbit/overview.md)
 - Yazio: [Overview](./03-integrations/yazio/overview.md)
 - Not built yet: [Suunto, COROS and Hammerhead](./03-integrations/pending/README.md)
 

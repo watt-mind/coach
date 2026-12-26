@@ -518,21 +518,6 @@
     }
   },
   {
-    "id": "ingest-fitbit",
-    "maxDuration": 900,
-    "retry": {
-      "maxAttempts": 1,
-      "factor": 2,
-      "minTimeoutInMs": 1000,
-      "maxTimeoutInMs": 60000,
-      "randomize": true
-    },
-    "queue": {
-      "name": "user-ingestion",
-      "concurrencyLimit": 5
-    }
-  },
-  {
     "id": "ingest-hevy",
     "maxDuration": 900,
     "queue": {

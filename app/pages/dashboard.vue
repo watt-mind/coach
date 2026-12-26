@@ -532,7 +532,6 @@
     'ingest-polar',
     'ingest-oura',
     'ingest-whoop',
-    'ingest-fitbit',
     'ingest-withings',
     'ingest-ultrahuman',
     'generate-ad-hoc-workout'

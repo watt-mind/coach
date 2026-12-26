@@ -28,7 +28,6 @@ const DATA_PROVIDERS = new Set([
   'garmin',
   'wahoo',
   'polar',
-  'fitbit',
   'oura',
   'withings',
   'yazio',
@@ -249,8 +248,9 @@ export async function resolveOnboardingStatus(
   const failedProviders = user.integrations
     .filter(
       (integration) =>
-        lost.includes(integration) ||
-        (integration.syncStatus === 'FAILED' && !syncing.includes(integration))
+        DATA_PROVIDERS.has(integration.provider) &&
+        (lost.includes(integration) ||
+          (integration.syncStatus === 'FAILED' && !syncing.includes(integration)))
     )
     .map((integration) => integration.provider)
 
@@ -348,7 +348,7 @@ export async function resolveOnboardingStatus(
     insightState,
     hasAthleteProfile: Boolean(completedProfile),
     insightPath,
-    failedProviders: failedProviders.filter((provider) => DATA_PROVIDERS.has(provider)),
+    failedProviders,
     isImporting,
     activationComplete: presentation.activationComplete,
     showFullSetupHub: presentation.showFullSetupHub,
