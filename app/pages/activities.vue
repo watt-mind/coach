@@ -1332,14 +1332,29 @@
     }
   })
 
+  const showDayPanel = ref(false)
+  const nutritionMonth = ref<string>()
+  watch(
+    showDayPanel,
+    (open) => {
+      if (open) nutritionMonth.value = calendarRange.value.startDate
+    },
+    { flush: 'sync' }
+  )
+  const includeNutrition = computed(
+    () =>
+      nutritionEnabled.value &&
+      (calendarSettings.value.showNutrition ||
+        calendarSettings.value.showFuelState ||
+        nutritionMonth.value === calendarRange.value.startDate)
+  )
   // API Fetch
   const {
     data: calendarResponse,
     status,
     refresh
   } = (useFetch as any)('/api/calendar', {
-    query: calendarRange,
-    watch: [currentDate]
+    query: computed(() => ({ ...calendarRange.value, includeNutrition: includeNutrition.value }))
   }) as any
 
   const activities = computed(() => {
@@ -1938,7 +1953,7 @@
   }
 
   // The opened day is read from the month, so that it follows every change to it.
-  const showDayPanel = ref(false)
+
   const openedDayKey = ref('')
   const calendarDays = computed(() => calendarWeeks.value.flat())
   const openedDayIndex = computed(() =>

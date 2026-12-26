@@ -94,7 +94,7 @@ vi.mock('../../../../../server/utils/nutrition/settings', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    getMetabolicStatesForRange: vi.fn()
+    getMetabolicStatesForRange: vi.fn(async () => new Map())
   }
 }))
 
@@ -146,6 +146,33 @@ describe('GET /api/calendar threshold milestones', () => {
     vi.mocked(prisma.personalBest.findMany).mockResolvedValue([] as any)
   })
 
+  it.each([{}, { includeNutrition: 'true' }])(
+    'returns nutrition for the default and enabled query %j',
+    async (query) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+        timezone: 'UTC',
+        nutritionTrackingEnabled: true
+      } as any)
+      vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+        { date: new Date('2026-03-12'), calories: 2000 }
+      ] as any)
+      const result = await (
+        await getHandler()
+      )({ query: { ...query, startDate: '2026-03-12', endDate: '2026-03-12' } } as any)
+      expect(result.nutritionByDate['2026-03-12'].calories).toBe(2000)
+    }
+  )
+  it('can omit nutrition for a tracking athlete', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      timezone: 'UTC',
+      nutritionTrackingEnabled: true
+    } as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    const result = await (await getHandler())({ query: { includeNutrition: 'false' } } as any)
+    expect(nutritionRepository.getForUser).not.toHaveBeenCalled()
+    expect(result.nutritionByDate).toEqual({})
+  })
   it.each([
     ['POWER_20M', 'CYCLE', 'POWER_20M', '20M Power (250W)'],
     ['POWER_20M', 'RUN', 'RUN_POWER_20M', 'Running 20M Power (250W)'],
