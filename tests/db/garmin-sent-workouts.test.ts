@@ -173,6 +173,35 @@ describe('workouts sent to Garmin', () => {
     expect(schedules.size).toBe(1)
   })
 
+  it('brings Garmin back when an edit is undone after it arrived only in part', async () => {
+    await change({ structuredWorkout: steps(250) })
+    failWith = 503
+    failOn = 'PUT schedule'
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ failed: 1 })
+    expect(onlyWorkout().segments[0].steps[0].targetValueLow).toBe(240)
+    failWith = 0
+    await change({ structuredWorkout: steps(200) })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(onlyWorkout().segments[0].steps[0].targetValueLow).toBe(190)
+  })
+
+  it('does not schedule twice after the athlete took the day off the calendar', async () => {
+    schedules.clear()
+    await change({ structuredWorkout: steps(250) })
+    failWith = 503
+    failOn = 'POST schedule'
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ failed: 1 })
+    expect(await prisma.garminSentWorkout.findFirst({ where: { userId } })).toMatchObject({
+      garminScheduleId: null
+    })
+    failWith = 0
+    requests = []
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(requests[0]).toBe('DELETE workout/v2')
+    expect(workouts.size).toBe(1)
+    expect(schedules.size).toBe(1)
+  })
+
   it('follows workouts that an older version sent', async () => {
     await prisma.garminSentWorkout.deleteMany({ where: { userId } })
     await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })

@@ -25,7 +25,7 @@ vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     integration: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-    garminSentWorkout: { findUnique: vi.fn(async () => null), upsert: vi.fn() }
+    garminSentWorkout: { findUnique: vi.fn(async () => null), updateMany: vi.fn(), upsert: vi.fn() }
   }
 }))
 

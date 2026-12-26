@@ -108,6 +108,17 @@ function isOtherGarminAccount(integration: Integration, sent: GarminSentWorkout)
   )
 }
 
+/**
+ * Forgets which version Garmin has. Call it before the first request that changes something there:
+ * if a later one fails, an undone edit must not look like the version that was sent before.
+ */
+async function markOutOfSync(plannedWorkoutId: string) {
+  await prisma.garminSentWorkout.updateMany({
+    where: { plannedWorkoutId },
+    data: { contentHash: '', workoutUpdatedAt: NEVER }
+  })
+}
+
 /** Takes a workout and its day out of Garmin. Either may be gone already. */
 async function deleteAtGarmin(
   integration: Integration,
@@ -137,9 +148,13 @@ export async function sendWorkoutToGarmin(
     const isElsewhere = Boolean(known && isOtherGarminAccount(integration, known))
 
     // Only ids that Garmin can know. Asking it to delete another one would fail forever.
-    let workoutId = isElsewhere ? null : toGarminWorkoutId(existing?.externalId)?.toString() || null
-    let scheduleId = workoutId ? existing?.scheduleId || null : null
+    const stored = existing?.externalId
+      ? { workoutId: existing.externalId, scheduleId: existing.scheduleId }
+      : { workoutId: known?.garminWorkoutId, scheduleId: known?.garminScheduleId }
+    let workoutId = isElsewhere ? null : toGarminWorkoutId(stored.workoutId)?.toString() || null
+    let scheduleId = workoutId ? stored.scheduleId || null : null
     if (workoutId) {
+      await markOutOfSync(workout.id)
       // Without a schedule id, an earlier request may still have put the workout on a day. A second
       // schedule would show it twice, so the workout is replaced.
       let isUsable = Boolean(scheduleId)
@@ -206,6 +221,14 @@ export async function sendWorkoutToGarmin(
           throw error
         }
         scheduleId = null
+        // Saved before the new schedule, so that a retry does not add a second one.
+        await plannedWorkoutPublishRepository.upsert(workout.id, GARMIN_TRAINING_PROVIDER, {
+          scheduleId: null
+        })
+        await prisma.garminSentWorkout.updateMany({
+          where: { plannedWorkoutId: workout.id },
+          data: { garminScheduleId: null }
+        })
       }
     }
     if (!scheduleId) {
@@ -241,6 +264,7 @@ export async function sendWorkoutToGarmin(
 }
 
 async function removeFromGarmin(integration: Integration, sent: GarminSentWorkout) {
+  await markOutOfSync(sent.plannedWorkoutId)
   await deleteAtGarmin(integration, sent.garminWorkoutId, sent.garminScheduleId)
   await prisma.plannedWorkoutPublishTarget.deleteMany({
     where: { plannedWorkoutId: sent.plannedWorkoutId, provider: GARMIN_TRAINING_PROVIDER }
@@ -368,6 +392,7 @@ export async function syncSentGarminWorkouts(now = new Date()) {
   const integrationByUser = new Map(integrations.map((item) => [item.userId, item]))
 
   const failingAthletes = new Set<string>()
+  let limitedAthletes = 0
 
   for (const sent of sentWorkouts) {
     if (Date.now() - startedAt > RUN_BUDGET_MS) break
@@ -405,7 +430,8 @@ export async function syncSentGarminWorkouts(now = new Date()) {
           error: String(error?.message || error).slice(0, 1000)
         }
       })
-      if (error?.status === 429) break
+      // One athlete can have a limit of their own. A second one means that Garmin limits the app.
+      if (error?.status === 429 && ++limitedAthletes > 1) break
       if (!WORKOUT_ERROR_STATUSES.includes(error?.status)) failingAthletes.add(sent.userId)
     }
   }
