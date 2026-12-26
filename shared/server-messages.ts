@@ -5,7 +5,6 @@
  */
 export const SERVER_MESSAGES = {
   unauthorized: 'Unauthorized',
-  support_rate_limited: 'Too many support messages sent recently. Please try again later.',
   forbidden: 'Forbidden',
   access_denied: 'Access denied',
   account_deactivated: 'Account deactivated',
@@ -229,7 +228,8 @@ export const SERVER_MESSAGES = {
   wellness_values_impossible:
     'Some of the values cannot be right. Check weight, sleep, heart rate and blood pressure.',
   report_no_data:
-    'There is nothing to analyze in this period. Choose a longer period or other data.'
+    'There is nothing to analyze in this period. Choose a longer period or other data.',
+  support_rate_limited: 'Too many support messages sent recently. Please try again later.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

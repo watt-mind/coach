@@ -9,6 +9,8 @@ import { bodyMeasurementService } from '../../utils/services/bodyMeasurementServ
 import { normalizeWellnessFields } from '../../utils/wellnessNormalization'
 import { prisma } from '../../utils/db'
 
+const FUELING_UPLOAD_DAYS = 7
+
 const wellnessUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
   hrv: z.number().optional(),
@@ -254,8 +256,11 @@ export default defineEventHandler(async (event) => {
     return record
   }
 
+  // A device's first sync sends its history day by day; old days need no new fueling plans each.
+  const isOldUpload =
+    !isAthlete && Date.now() - targetDate.getTime() > FUELING_UPLOAD_DAYS * 86_400_000
   const record =
-    data.weight === undefined
+    data.weight === undefined || isOldUpload
       ? await save()
       : await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
 

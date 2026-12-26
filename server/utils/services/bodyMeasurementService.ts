@@ -190,7 +190,8 @@ export function extractWellnessBodyMeasurements(wellness: WellnessMeasurementInp
       [{ parent: 'withings', keys: ['fatRatio'] }]
     )
 
-  if (bodyFat != null) {
+  // The raw payload still holds a reading that the entry itself had to leave out.
+  if (bodyFat != null && !isOutOfRange('bodyFat', bodyFat)) {
     measurements.push({
       metricKey: 'body_fat_pct',
       value: bodyFat,
