@@ -14,6 +14,7 @@ import {
   getStartOfDaysAgoUTC
 } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
+import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
 import { recommendationRepository } from '../server/utils/repositories/recommendationRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
@@ -520,132 +521,141 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
     dismissed_recommendation_ids
   } = response
 
-  const writer = recommendationRepository.generationWriter(activeRecommendations)
-  // 6. Process New Recommendations
-  if (new_recommendations && new_recommendations.length > 0) {
-    const recsWithIds = new_recommendations.map((rec) => ({
-      id: uuidv4(),
-      userId,
-      sourceType: rec.sourceType,
-      category: rec.category,
-      metric: rec.metric,
-      period: rec.period,
-      title: rec.title,
-      description: rec.description,
-      priority: rec.priority,
-      generatedAt: new Date(),
-      llmUsageId: usageId,
-      status: 'ACTIVE'
-    }))
+  const saved = await prisma.$transaction(async (tx) => {
+    if (
+      context?.runId &&
+      !(await auditLogRepository.claimRecommendationBatch(tx, userId, context.runId))
+    )
+      return null
+    const writer = recommendationRepository.generationWriter(activeRecommendations, tx)
+    // 6. Process New Recommendations
+    if (new_recommendations && new_recommendations.length > 0) {
+      const recsWithIds = new_recommendations.map((rec) => ({
+        id: uuidv4(),
+        userId,
+        sourceType: rec.sourceType,
+        category: rec.category,
+        metric: rec.metric,
+        period: rec.period,
+        title: rec.title,
+        description: rec.description,
+        priority: rec.priority,
+        generatedAt: new Date(),
+        llmUsageId: usageId,
+        status: 'ACTIVE'
+      }))
 
-    await writer.createMany(recsWithIds)
-    logger.log(`✅ Created ${recsWithIds.length} new recommendations`)
-  }
+      await writer.createMany(recsWithIds)
+      logger.log(`✅ Created ${recsWithIds.length} new recommendations`)
+    }
 
-  // 7. Process Updated Recommendations
-  if (updated_recommendations && updated_recommendations.length > 0) {
-    for (const update of updated_recommendations) {
-      const existing = activeRecommendations.find((r) => r.id === update.id)
-      if (!existing) continue
+    // 7. Process Updated Recommendations
+    if (updated_recommendations && updated_recommendations.length > 0) {
+      for (const update of updated_recommendations) {
+        const existing = activeRecommendations.find((r) => r.id === update.id)
+        if (!existing) continue
 
-      // Create history entry
-      const historyItem: RecommendationHistoryItem = {
-        date: new Date().toISOString(),
-        title: existing.title,
-        description: existing.description,
-        reason: update.reason_for_update
-      }
+        // Create history entry
+        const historyItem: RecommendationHistoryItem = {
+          date: new Date().toISOString(),
+          title: existing.title,
+          description: existing.description,
+          reason: update.reason_for_update
+        }
 
-      // `history` is a Json column carrying TWO different schemas, which is the
-      // whole hazard here:
-      //
-      //  - this path writes an append-only array of RecommendationHistoryItem
-      //  - `thresholdDetectionService` writes a single OBJECT
-      //    ({ oldValue, newValue, workoutId, sportName, workoutDate }) for
-      //    ACTIVE `sourceType: 'workout'` recommendations
-      //
-      // `recommendationRepository.getActive()` applies no sourceType/metric
-      // filter, so those threshold rows reach `existingRecsContext` and the LLM
-      // can name their id in `updated_recommendations` — which is exactly how
-      // the "not iterable" crash was reached.
-      //
-      // So a non-array value is NOT corruption to be discarded. Overwriting it
-      // with our array would make `athleteMetricsService` read
-      // `Number(history?.newValue)` as NaN, `applyThresholdRecommendation`
-      // return false, and the athlete's detected FTP/LTHR/MAX_HR/THRESHOLD_PACE
-      // never reach their profile — while the recommendation is still marked
-      // COMPLETED. That trades a loud crash for silent, irreversible data loss
-      // on the very rows that triggered it.
-      //
-      // Read defensively, and only WRITE `history` when the stored value is
-      // something we can legitimately append to.
-      const storedHistory = existing.history
-      const historyIsAppendable = storedHistory == null || Array.isArray(storedHistory)
-      const currentHistory: RecommendationHistoryItem[] = Array.isArray(storedHistory)
-        ? (storedHistory as unknown as RecommendationHistoryItem[])
-        : []
+        // `history` is a Json column carrying TWO different schemas, which is the
+        // whole hazard here:
+        //
+        //  - this path writes an append-only array of RecommendationHistoryItem
+        //  - `thresholdDetectionService` writes a single OBJECT
+        //    ({ oldValue, newValue, workoutId, sportName, workoutDate }) for
+        //    ACTIVE `sourceType: 'workout'` recommendations
+        //
+        // `recommendationRepository.getActive()` applies no sourceType/metric
+        // filter, so those threshold rows reach `existingRecsContext` and the LLM
+        // can name their id in `updated_recommendations` — which is exactly how
+        // the "not iterable" crash was reached.
+        //
+        // So a non-array value is NOT corruption to be discarded. Overwriting it
+        // with our array would make `athleteMetricsService` read
+        // `Number(history?.newValue)` as NaN, `applyThresholdRecommendation`
+        // return false, and the athlete's detected FTP/LTHR/MAX_HR/THRESHOLD_PACE
+        // never reach their profile — while the recommendation is still marked
+        // COMPLETED. That trades a loud crash for silent, irreversible data loss
+        // on the very rows that triggered it.
+        //
+        // Read defensively, and only WRITE `history` when the stored value is
+        // something we can legitimately append to.
+        const storedHistory = existing.history
+        const historyIsAppendable = storedHistory == null || Array.isArray(storedHistory)
+        const currentHistory: RecommendationHistoryItem[] = Array.isArray(storedHistory)
+          ? (storedHistory as unknown as RecommendationHistoryItem[])
+          : []
 
-      if (!historyIsAppendable) {
-        logger.warn('Skipping history append: stored history is not an array', {
-          recommendationId: update.id,
-          storedHistoryType: typeof storedHistory
+        if (!historyIsAppendable) {
+          logger.warn('Skipping history append: stored history is not an array', {
+            recommendationId: update.id,
+            storedHistoryType: typeof storedHistory
+          })
+        }
+
+        await writer.update(update.id, userId, {
+          ...(existing.title !== update.new_title ||
+          existing.description !== update.new_description ||
+          existing.priority !== update.new_priority
+            ? { implementationGuide: Prisma.DbNull }
+            : {}),
+          title: update.new_title,
+          description: update.new_description,
+          priority: update.new_priority,
+          ...(historyIsAppendable ? { history: [...currentHistory, historyItem] as any } : {}),
+          generatedAt: new Date(),
+          llmUsageId: usageId
         })
       }
-
-      await writer.update(update.id, userId, {
-        ...(existing.title !== update.new_title ||
-        existing.description !== update.new_description ||
-        existing.priority !== update.new_priority
-          ? { implementationGuide: Prisma.DbNull }
-          : {}),
-        title: update.new_title,
-        description: update.new_description,
-        priority: update.new_priority,
-        ...(historyIsAppendable ? { history: [...currentHistory, historyItem] as any } : {}),
-        generatedAt: new Date(),
-        llmUsageId: usageId
-      })
+      logger.log(`🔄 Updated ${updated_recommendations.length} existing recommendations`)
     }
-    logger.log(`🔄 Updated ${updated_recommendations.length} existing recommendations`)
-  }
 
-  // 8. Process Completed & Dismissed
-  const completedIds = (completed_recommendation_ids || []).filter((id) => {
-    const row = activeRecommendations.find((rec) => rec.id === id)
-    const history = row?.history
-    return (
-      row &&
-      !(
-        row.sourceType === 'workout' &&
-        history &&
-        typeof history === 'object' &&
-        'newValue' in history
+    // 8. Process Completed & Dismissed
+    const completedIds = (completed_recommendation_ids || []).filter((id) => {
+      const row = activeRecommendations.find((rec) => rec.id === id)
+      const history = row?.history
+      return (
+        row &&
+        !(
+          row.sourceType === 'workout' &&
+          history &&
+          typeof history === 'object' &&
+          'newValue' in history
+        )
       )
-    )
-  })
-  if (completedIds.length > 0) {
-    await writer.updateMany(userId, completedIds, {
-      status: 'COMPLETED',
-      completedAt: new Date()
     })
-    logger.log(`✅ Marked ${completedIds.length} as COMPLETED`)
-  }
+    if (completedIds.length > 0) {
+      await writer.updateMany(userId, completedIds, {
+        status: 'COMPLETED',
+        completedAt: new Date()
+      })
+      logger.log(`✅ Marked ${completedIds.length} as COMPLETED`)
+    }
 
-  const dismissedIds = dismissed_recommendation_ids || []
-  if (dismissedIds.length > 0) {
-    await writer.updateMany(userId, dismissedIds, {
-      status: 'DISMISSED',
-      completedAt: new Date()
-    })
-    logger.log(`🚫 Marked ${dismissedIds.length} as DISMISSED`)
-  }
+    const dismissedIds = dismissed_recommendation_ids || []
+    if (dismissedIds.length > 0) {
+      await writer.updateMany(userId, dismissedIds, {
+        status: 'DISMISSED',
+        completedAt: new Date()
+      })
+      logger.log(`🚫 Marked ${dismissedIds.length} as DISMISSED`)
+    }
+
+    return { completed: completedIds.length, dismissed: dismissedIds.length }
+  })
+  if (!saved) return { success: true, skipped: true, reason: 'ALREADY_SAVED' }
 
   // 9. DEDUPLICATION STEP
   logger.log('🕵️ Running Deduplication Check')
 
   // Fetch fresh active recommendations (including newly created ones)
-  // From here on a failure must not fail the run: everything is saved, and a retry would add another
-  // batch of recommendations.
+  // The recommendations are already saved. Deduplication is best effort.
   const freshActiveRecs = await recommendationRepository.getActive(userId).catch((error) => {
     logger.warn('Could not load recommendations for deduplication', { userId, error })
     return []
@@ -719,8 +729,7 @@ JSON object with 'ids_to_dismiss' array (string IDs). If no duplicates or only p
     success: true,
     new: new_recommendations?.length || 0,
     updated: updated_recommendations?.length || 0,
-    completed: completedIds.length,
-    dismissed: dismissedIds.length,
+    ...saved,
     userId
   }
 }

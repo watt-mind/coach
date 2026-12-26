@@ -2,6 +2,21 @@ import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 
 export const auditLogRepository = {
+  async claimRecommendationBatch(tx: Prisma.TransactionClient, userId: string, runId: string) {
+    const { count } = await tx.auditLog.createMany({
+      data: [
+        {
+          id: `recommendations:${userId}:${runId}`,
+          userId,
+          action: 'RECOMMENDATIONS_GENERATED',
+          resourceType: 'RecommendationBatch',
+          resourceId: runId
+        }
+      ],
+      skipDuplicates: true
+    })
+    return count === 1
+  },
   /**
    * Create a new audit log entry
    */

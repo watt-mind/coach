@@ -21,6 +21,9 @@ const { userFindUnique, trendFindMany, workoutFindMany, usageCount, usageFindFir
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    $transaction: vi.fn(async (run: any) =>
+      run({ auditLog: { createMany: async () => ({ count: 1 }) } })
+    ),
     recommendation: { updateMany: vi.fn() },
     user: { findUnique: userFindUnique },
     llmUsage: { count: usageCount, findFirst: usageFindFirst },
@@ -333,6 +336,44 @@ describe('runGenerateRecommendations — deduplication after the writes (CW-850)
       ['normal'],
       expect.objectContaining({ status: 'COMPLETED' })
     )
+  })
+  it('saves one batch across a failed write, a retry and replay', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { runGenerateRecommendations } = await import('../../../trigger/generate-recommendations')
+    const ids = new Set<string>()
+    const transaction = async (run: any) => {
+      const pending = new Set(ids)
+      const value = await run({
+        auditLog: {
+          createMany: async ({ data, skipDuplicates }: any) => {
+            const key = data[0].id
+            if (skipDuplicates && pending.has(key)) return { count: 0 }
+            pending.add(key)
+            return { count: 1 }
+          }
+        }
+      })
+      for (const id of pending) ids.add(id)
+      return value
+    }
+    const invoke = async () => {
+      vi.mocked(prisma.$transaction).mockImplementationOnce(transaction as any)
+      generateStructuredAnalysis
+        .mockReset()
+        .mockResolvedValueOnce({
+          new_recommendations: [{ title: 'Endurance' }],
+          dismissed_recommendation_ids: ['rec-2']
+        })
+        .mockResolvedValueOnce({ ids_to_dismiss: [] })
+      return runGenerateRecommendations({ userId: USER_ID }, { runId: 'one' })
+    }
+    updateMany.mockRejectedValueOnce(new Error('interrupted'))
+    await expect(invoke()).rejects.toThrow('interrupted')
+    expect(ids.size).toBe(0)
+    await invoke()
+    expect(ids.size).toBe(1)
+    await expect(invoke()).resolves.toMatchObject({ skipped: true })
+    expect(createMany).toHaveBeenCalledTimes(2)
   })
   it('still dismisses duplicates', async () => {
     generateStructuredAnalysis.mockResolvedValueOnce({ ids_to_dismiss: ['rec-2'] })
