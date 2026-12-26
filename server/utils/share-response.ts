@@ -1,6 +1,7 @@
 import { isAnalysisOutdated, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
+import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 
 function pickFields<T extends Record<string, unknown>>(
   source: T,
@@ -92,7 +93,7 @@ const SHARED_WORKOUT_RELATION_FIELDS = {
 } as const
 
 const hasReadings = (stream: unknown) =>
-  Array.isArray(stream) && stream.some((value) => Number(value) > 0)
+  Array.isArray(stream) && stream.some((value) => Number(value) > WHOLE_NUMBER_OFFSET)
 
 /** Allowlisted WORKOUT payload for public share links. */
 export function sanitizeSharedWorkout(record: Record<string, unknown>) {

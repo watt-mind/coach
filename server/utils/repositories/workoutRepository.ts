@@ -447,9 +447,14 @@ export const workoutRepository = {
    * recalculates the training load from `recalculateFrom`.
    */
   async delete(id: string, userId: string) {
+    let promotedId: string | undefined
     const { deleted, pbTypes, recalculateFrom } = await prisma.$transaction(async (tx) => {
       const workout = await tx.workout.findFirst({ where: { id, userId } })
-      const recalculateFrom = workout && (await promoteBestDuplicate(tx, workout))
+      const recalculateFrom =
+        workout &&
+        (await promoteBestDuplicate(tx, workout, (promoted) => {
+          promotedId = promoted
+        }))
       const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
       const deleted = await tx.workout.delete({
         where: { id, userId }
@@ -458,6 +463,11 @@ export const workoutRepository = {
       return { deleted, pbTypes, recalculateFrom }
     })
     await pbDetectionService.rebuildPBs(userId, pbTypes)
+    if (promotedId) {
+      await pbDetectionService.detectPBs(promotedId).catch((error) => {
+        console.error('[WorkoutDelete] Failed to check personal bests:', error)
+      })
+    }
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

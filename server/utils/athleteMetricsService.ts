@@ -439,18 +439,18 @@ export const athleteMetricsService = {
       )
     }
 
-    // Detections made such recommendations until CW-1406, and they can still be waiting.
-    if (
-      metric === 'FTP' &&
-      !isOwnThreshold &&
-      recommendation.status !== 'COMPLETED' &&
-      typeof history?.workoutId === 'string'
-    ) {
+    if (recommendation.status !== 'COMPLETED' && typeof history?.workoutId === 'string') {
       const workout = await client.workout.findUnique({
         where: { id: history.workoutId },
         select: { type: true }
       })
-      if (workout && !usesGeneralFtp(workout.type)) {
+      if (!workout) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation was deleted, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+      // Detections made such recommendations until CW-1406, and they can still be waiting.
+      if (metric === 'FTP' && !isOwnThreshold && !usesGeneralFtp(workout.type)) {
         throw new ThresholdConflictError(
           "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation."
         )
@@ -502,6 +502,17 @@ export const athleteMetricsService = {
       await client.user.update({
         where: { id: recommendation.userId },
         data: userUpdateData
+      })
+      // Logged like a value typed by hand, so that earlier activities keep the one from before.
+      await client.metricHistory.create({
+        data: {
+          userId: recommendation.userId,
+          type: metric,
+          value: Math.round(newValue),
+          oldValue: general,
+          source: 'MANUAL',
+          date: new Date()
+        }
       })
     }
 
