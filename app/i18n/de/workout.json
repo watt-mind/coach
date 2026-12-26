@@ -544,6 +544,7 @@
   "editor_error_title_required": "Titel ist erforderlich",
   "editor_error_type_required": "Aktivitätstyp ist erforderlich",
   "editor_error_date_required": "Datum ist erforderlich",
+  "editor_error_negative": "Gib 0 oder mehr ein",
   "editor_estimate": "Schätzen",
   "editor_estimate_basis": "Basierend auf der Dauer ({type}).",
   "editor_intervals_tags": "Intervals-Tags",

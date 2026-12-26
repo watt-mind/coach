@@ -780,10 +780,10 @@ export const workoutTools = (
         .nullable()
         .optional()
         .describe('Workout description. Use null to clear.'),
-      duration_seconds: z.number().optional().describe('Duration in seconds'),
-      distance_meters: z.number().nullable().optional().describe('Distance in meters'),
-      training_load: z.number().nullable().optional().describe('Training load value'),
-      tss: z.number().nullable().optional().describe('Training Stress Score'),
+      duration_seconds: z.number().min(0).optional().describe('Duration in seconds'),
+      distance_meters: z.number().min(0).nullable().optional().describe('Distance in meters'),
+      training_load: z.number().min(0).nullable().optional().describe('Training load value'),
+      tss: z.number().min(0).nullable().optional().describe('Training Stress Score'),
       rpe: z.number().int().min(1).max(10).optional().describe('Rate of perceived exertion (1-10)'),
       feel: z
         .number()
@@ -931,8 +931,8 @@ export const workoutTools = (
       duration_seconds: z.number().int().positive().describe('Duration in seconds'),
       type: z.string().optional().describe('Sport type (Ride, Run, Swim, WeightTraining, etc.)'),
       description: z.string().optional().describe('Optional workout description'),
-      distance_meters: z.number().optional().describe('Distance in meters'),
-      tss: z.number().optional().describe('Training Stress Score'),
+      distance_meters: z.number().min(0).optional().describe('Distance in meters'),
+      tss: z.number().min(0).optional().describe('Training Stress Score'),
       rpe: z.number().int().min(1).max(10).optional().describe('Rate of perceived exertion (1-10)'),
       planned_workout_id: z
         .string()
@@ -967,7 +967,7 @@ export const workoutTools = (
           }
         }
 
-        const workout = await workoutRepository.create({
+        const data = {
           userId,
           externalId: `manual-${randomUUID()}`,
           source: 'manual',
@@ -981,22 +981,13 @@ export const workoutTools = (
           rpe: rpe ?? null,
           sessionRpe: getSessionRpe(rpe, duration_seconds),
           plannedWorkoutId: planned_workout_id || null
-        })
+        }
+        const workout = await workoutRepository.create(data, { completePlanned: true })
 
         try {
           await calculateWorkoutStress(workout.id, userId)
         } catch (error) {
           console.error('Error calculating workout stress metrics:', error)
-        }
-
-        if (planned_workout_id) {
-          await prisma.plannedWorkout.update({
-            where: { id: planned_workout_id, userId },
-            data: {
-              completed: true,
-              completionStatus: 'COMPLETED'
-            }
-          })
         }
 
         try {

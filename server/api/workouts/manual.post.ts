@@ -72,6 +72,21 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const durationSec = parseInt(body.durationSec)
+  const isGiven = (value: unknown) => value !== undefined && value !== null && value !== ''
+  const isNegative = (value: unknown) => isGiven(value) && !(Number(value) >= 0)
+  if (!(durationSec > 0) || isNegative(body.distanceMeters) || isNegative(body.tss)) {
+    throw createError({
+      statusCode: 400,
+      message: 'Duration, distance and load must not be negative'
+    })
+  }
+  // 0 stands for no rating.
+  const rpe = isGiven(body.rpe) ? Number(body.rpe) : 0
+  if (!Number.isInteger(rpe) || rpe < 0 || rpe > 10) {
+    throw createError({ statusCode: 400, message: 'RPE must be a whole number from 1 to 10' })
+  }
+
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
   if (body.plannedWorkoutId) {
@@ -91,24 +106,30 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const date = parseWorkoutInstant(body.date, await getUserTimezone(userId))
+  if (Number.isNaN(date.getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+
   try {
     // Create a manual workout entry
-    const workout = await workoutRepository.create({
+    const data = {
       userId,
       externalId: `manual-${Date.now()}`, // Unique ID for manual entries
       source: 'manual',
       title: body.title,
       description: body.description || null,
       type: body.type || 'Activity',
-      date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
-      durationSec: parseInt(body.durationSec),
+      date,
+      durationSec,
       distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
       // An entered 0 is a load of 0, not a missing one.
       tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
-      rpe: body.rpe ? parseInt(body.rpe) : null,
-      sessionRpe: getSessionRpe(body.rpe ? parseInt(body.rpe) : null, parseInt(body.durationSec)),
+      rpe: rpe || null,
+      sessionRpe: getSessionRpe(rpe, durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
-    })
+    }
+    const workout = await workoutRepository.create(data, { completePlanned: true })
 
     // Calculate CTL/ATL for the new workout
     try {
@@ -118,20 +139,6 @@ export default defineEventHandler(async (event) => {
     } catch (error) {
       console.error('Error calculating workout stress metrics:', error)
       // Don't fail the request if stress calculation fails
-    }
-
-    // If linked to a planned workout, mark it as completed
-    if (body.plannedWorkoutId) {
-      await prisma.plannedWorkout.update({
-        where: {
-          id: body.plannedWorkoutId,
-          userId
-        },
-        data: {
-          completed: true,
-          completionStatus: 'COMPLETED'
-        }
-      })
     }
 
     // REACTIVE: New completed/manual workouts must refresh same-day fueling targets.

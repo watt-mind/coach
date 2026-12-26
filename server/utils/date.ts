@@ -447,11 +447,13 @@ export function getUserLocalDate(timezone: string = 'UTC', date: Date = new Date
 
 /**
  * Parse the date of a completed workout, which is stored as an instant. A calendar date
- * (YYYY-MM-DD) has no time, so it becomes noon of that day in the user's timezone.
+ * (YYYY-MM-DD) has no time, so it becomes noon of that day in the user's timezone. A time
+ * without an offset is the user's clock time; with one it stays as it is.
  */
 export function parseWorkoutInstant(value: string, timezone: string): Date {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? fromZonedTime(`${value}T12:00:00`, timezone)
+  if (ISO_DATE_RE.test(value)) return fromZonedTime(`${value}T12:00:00`, timezone)
+  return NAIVE_LOCAL_DATETIME_RE.test(value)
+    ? (parseDateTimeInTimezone(value, timezone) ?? new Date(Number.NaN))
     : new Date(value)
 }
 
