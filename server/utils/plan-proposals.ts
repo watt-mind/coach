@@ -400,7 +400,6 @@ async function setSkipped(
 const KEEP_LOCAL = { publishLocal: false }
 
 class OutdatedProposal extends Error {
-  readonly statusCode = 409
   constructor() {
     super(STALE.message)
   }
@@ -571,7 +570,7 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
       error instanceof OutdatedProposal ? 'EXPIRED' : 'OPEN',
       null
     )
-    throw error
+    throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
   const after = await prisma.plannedWorkout.findMany({
     where,
@@ -598,7 +597,7 @@ async function undoProposal(userId: string, proposal: PlanProposal) {
     )
   } catch (error) {
     await claim({ ...proposal, status: 'UNDONE' }, 'ACCEPTED', proposal.answeredAt)
-    throw error
+    throw error instanceof OutdatedProposal ? createError(STALE) : error
   }
 }
 

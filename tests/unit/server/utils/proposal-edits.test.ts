@@ -1,3 +1,4 @@
+import { H3Error } from 'h3'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { answerPlanProposal } from '../../../../server/utils/plan-proposals'
 const db = vi.hoisted(() => ({
@@ -49,7 +50,9 @@ it.each(['before', 'during'])('keeps an edit %s proposal acceptance', async (whe
   const changed = { ...original, tss: 90 }
   if (when === 'before') db.plannedWorkout.findMany.mockResolvedValue([changed])
   else db.plannedWorkout.findFirst.mockResolvedValueOnce(original).mockResolvedValue(changed)
-  await expect(answerPlanProposal('u', 'UTC', 'proposal', 'accept')).rejects.toMatchObject({
+  const attempt = answerPlanProposal('u', 'UTC', 'proposal', 'accept')
+  await expect(attempt).rejects.toBeInstanceOf(H3Error)
+  await expect(attempt).rejects.toMatchObject({
     statusCode: 409
   })
   expect(db.plannedWorkout.update).not.toHaveBeenCalled()
@@ -80,4 +83,22 @@ it('restores a previously empty load on undo', async () => {
     durationSec: 3600,
     tss: null
   })
+})
+
+it('returns a stale conflict when a concurrent change prevents undo', async () => {
+  db.planProposal.findFirst.mockResolvedValue({
+    ...proposal,
+    status: 'ACCEPTED',
+    answeredAt: new Date(),
+    changes: [{ action: 'SKIP', workoutId: 'p', date }]
+  })
+  db.plannedWorkout.findMany.mockResolvedValue([{ ...original, completionStatus: 'SKIPPED' }])
+  db.plannedWorkout.updateMany.mockResolvedValue({ count: 0 })
+  const attempt = answerPlanProposal('u', 'UTC', 'proposal', 'undo')
+  await expect(attempt).rejects.toBeInstanceOf(H3Error)
+  await expect(attempt).rejects.toMatchObject({
+    statusCode: 409,
+    message: expect.stringContaining('plan has changed')
+  })
+  expect(db.plannedWorkout.updateMany).toHaveBeenCalledOnce()
 })
