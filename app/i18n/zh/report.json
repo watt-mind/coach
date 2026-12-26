@@ -1,4 +1,5 @@
 {
+  "list_load_more": "加载更多报告",
   "nutrition_averages": "每日平均营养摄入量",
   "nutrition_fiber": "膳食纤维 {value} 克",
   "nutrition_calorie_goal": "达到热量目标的 {value}%",

@@ -1,4 +1,5 @@
 {
+  "list_load_more": "レポートをさらに読み込む",
   "nutrition_averages": "1日あたりの平均栄養摂取量",
   "nutrition_fiber": "食物繊維 {value} g",
   "nutrition_calorie_goal": "目標カロリーの{value}%",
