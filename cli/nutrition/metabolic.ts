@@ -4,20 +4,13 @@ import Table from 'cli-table3'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { startOfDay, endOfDay } from 'date-fns'
-import { toZonedTime, fromZonedTime, format } from 'date-fns-tz'
+import {
+  formatDateUTC,
+  getTimestampDateKey,
+  getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC
+} from '../../server/utils/date'
 import { calculateEnergyTimeline } from '../../server/utils/nutrition-domain'
-
-function formatDateUTC(date: Date): string {
-  return format(date, 'yyyy-MM-dd', { timeZone: 'UTC' })
-}
-
-function getDayRangeUTC(timezone: string, date: Date) {
-  const zonedDate = toZonedTime(date, timezone)
-  const rangeStart = fromZonedTime(startOfDay(zonedDate), timezone)
-  const rangeEnd = fromZonedTime(endOfDay(zonedDate), timezone)
-  return { rangeStart, rangeEnd }
-}
 
 const metabolicCommand = new Command('metabolic')
   .description('Debug the metabolic engine for a user and date')
@@ -56,8 +49,7 @@ const metabolicCommand = new Command('metabolic')
       }
 
       const timezone = user.timezone || 'UTC'
-      const targetDate = dateStr ? new Date(`${dateStr}T00:00:00Z`) : new Date()
-      const targetDateKey = dateStr || format(toZonedTime(new Date(), timezone), 'yyyy-MM-dd')
+      const targetDateKey = dateStr || getTimestampDateKey(new Date(), timezone)
       const targetDateUtc = new Date(`${targetDateKey}T00:00:00Z`)
 
       const yesterdayUtc = new Date(targetDateUtc)
@@ -69,7 +61,8 @@ const metabolicCommand = new Command('metabolic')
         prisma.nutrition.findFirst({ where: { userId: user.id, date: yesterdayUtc } })
       ])
 
-      const { rangeStart, rangeEnd } = getDayRangeUTC(timezone, targetDateUtc)
+      const rangeStart = getStartOfLocalDateUTC(timezone, targetDateKey)
+      const rangeEnd = getEndOfLocalDateUTC(timezone, targetDateKey)
 
       const [completedWorkouts, plannedWorkouts] = await Promise.all([
         prisma.workout.findMany({
@@ -83,7 +76,7 @@ const metabolicCommand = new Command('metabolic')
         prisma.plannedWorkout.findMany({
           where: {
             userId: user.id,
-            date: { gte: rangeStart, lte: rangeEnd }
+            date: targetDateUtc
           },
           orderBy: { date: 'asc' }
         })
