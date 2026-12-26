@@ -461,7 +461,9 @@
 
     const avgRecent = recent.reduce((sum, w) => sum + w.hrv, 0) / recent.length
     // Use first 7 days as baseline if available, else first point
-    const baselineDays = recent.slice(0, 7)
+    const baselineDays = recent
+      .toSorted((a, b) => +new Date(a.date) - +new Date(b.date))
+      .slice(0, 7)
     const avgBaseline = baselineDays.reduce((sum, w) => sum + w.hrv, 0) / baselineDays.length
 
     if (avgBaseline === 0) return 0
