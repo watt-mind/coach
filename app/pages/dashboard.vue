@@ -417,13 +417,13 @@
       checkinStore.fetchToday(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
+    await performanceScoresCard.value?.refresh()
   }
 
   async function handleIngestAllComplete(run: {
     output?: { success?: boolean; failedCount?: number; results?: any[] }
   }) {
     await handleIngestTaskComplete()
-    await performanceScoresCard.value?.refresh()
 
     // Require an explicit success flag — missing output must not look like a full sync.
     const failedCount = Number(run.output?.failedCount || 0)

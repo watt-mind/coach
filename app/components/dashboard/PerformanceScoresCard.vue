@@ -252,7 +252,7 @@
   )
 
   watch(
-    [isOnboarded, needsPmc, trainingLoadDisplayMode],
+    [isOnboarded, needsPmc, trainingLoadDisplayMode, hasProvidedPmc],
     ([onboarded, shouldFetchPmc]) => {
       if (!hasProvidedPmc.value && onboarded && shouldFetchPmc) {
         void refreshPmc()
