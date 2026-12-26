@@ -11,6 +11,7 @@ const questionSchema = z.object({
 
 const bodySchema = z.object({
   questions: z.array(questionSchema),
+  expectedQuestions: z.array(z.record(z.any())).optional(),
   userNotes: z.string().trim().max(1000).nullable().optional()
 })
 
@@ -33,10 +34,24 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Forbidden' })
   }
 
-  return dailyCheckinRepository.update(id, {
-    questions: body.questions,
-    // An omitted note is left alone, an empty one clears the saved note
-    userNotes: body.userNotes === undefined ? undefined : body.userNotes || null,
-    status: 'COMPLETED'
-  })
+  try {
+    return await dailyCheckinRepository.update(
+      id,
+      {
+        questions: body.questions,
+        // An omitted note is left alone, an empty one clears the saved note
+        userNotes: body.userNotes === undefined ? undefined : body.userNotes || null,
+        status: 'COMPLETED'
+      },
+      body.expectedQuestions ?? checkin.questions
+    )
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'P2025') throw error
+    const current = await dailyCheckinRepository.findById(id)
+    if (!current) throw createError({ statusCode: 404, message: 'Check-in not found' })
+    throw createError({
+      statusCode: 409,
+      data: { questions: current.questions, status: current.status }
+    })
+  }
 })

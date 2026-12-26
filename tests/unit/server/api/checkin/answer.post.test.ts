@@ -99,3 +99,27 @@ it.each(['stale page', 'write retry'])(
     expect(update).toHaveBeenCalledTimes(phase === 'write retry' ? 1 : 0)
   }
 )
+
+it('returns current questions if another device answered before removal', async () => {
+  vi.stubGlobal('getRouterParam', () => 'c1')
+  vi.stubGlobal('createError', (error: any) => error)
+  const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const questions = [{ id: 'a', text: 'Ready?', answer: 'YES' }]
+  vi.mocked(repo.findById).mockResolvedValue({
+    id: 'c1',
+    userId: 'user-1',
+    questions,
+    status: 'COMPLETED'
+  } as any)
+  update.mockRejectedValueOnce({ code: 'P2025' })
+  await expect(
+    handler({
+      body: { questions: [], expectedQuestions: [{ ...questions[0], answer: null }] }
+    } as any)
+  ).rejects.toMatchObject({ statusCode: 409, data: { questions } })
+  expect(update).toHaveBeenLastCalledWith('c1', expect.anything(), [
+    { ...questions[0], answer: null }
+  ])
+})
