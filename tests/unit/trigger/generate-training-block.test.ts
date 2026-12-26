@@ -683,6 +683,41 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
   })
 
+  it('accepts no sessions on the last days before a Monday', async () => {
+    vi.setSystemTime(new Date('2026-10-18T08:00:00Z'))
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        { weekNumber: 1, workouts: [] },
+        { weekNumber: 2, workouts: [workout(1, 'Next Monday')] }
+      ]
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(createdWorkouts().map((w) => w.title)).toEqual(['Next Monday'])
+  })
+
+  it.each([
+    ['PENDING', 60],
+    ['COMPLETED', 40]
+  ])('counts a locked session of a past day that is %s', async (completionStatus, minutes) => {
+    vi.setSystemTime(new Date('2026-10-13T08:00:00Z'))
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 90
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    Object.assign(anchor, { completionStatus })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
+    expect(tuesday!.durationSec).toBe(minutes * 60)
+  })
+
   it('leaves room for a locked session in the volume of the week', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].volumeTargetMinutes = 90

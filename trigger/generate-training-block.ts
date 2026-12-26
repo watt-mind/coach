@@ -12,7 +12,11 @@ import {
 } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
+import {
+  createStartTimePicker,
+  hasTimeSlots,
+  isMarkedUnavailable
+} from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -237,7 +241,9 @@ export async function runGenerateTrainingBlock(
           type: true,
           durationSec: true,
           startTime: true,
-          tss: true
+          tss: true,
+          completed: true,
+          completionStatus: true
         }
       })
     : []
@@ -632,7 +638,9 @@ Return valid JSON matching the schema provided.`
     const lastDay = formatDateUTC(schedule.endDate)
     const locked = anchoredWorkouts.filter((w) => {
       const day = formatDateUTC(w.date)
-      return w.type !== 'Rest' && day >= firstDay && day <= lastDay
+      if (w.type === 'Rest' || day < firstDay || day > lastDay) return false
+      // One that was missed on a past day adds nothing to the week.
+      return w.date >= userLocalToday || w.completed || w.completionStatus === 'COMPLETED'
     })
     return {
       weekNumber: schedule.weekNumber,
@@ -642,7 +650,12 @@ Return valid JSON matching the schema provided.`
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
       lockedMinutes: Math.round(locked.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 60),
       lockedTss: locked.reduce((sum, w) => sum + (w.tss || 0), 0),
-      allowsRest: schedule.validDays.filter(isFree).length < 7 || Boolean(customInstructions.trim())
+      allowsRest:
+        schedule.validDays.filter(isFree).length < 7 ||
+        Boolean(customInstructions.trim()) ||
+        freeDays.every((d) =>
+          isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === d.getUTCDay()))
+        )
     }
   })
 
@@ -660,8 +673,15 @@ Return valid JSON matching the schema provided.`
     const feedback = formatMissingWeeksFeedback(generated.missing, weekSchedules.length)
     generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
     isRetried = true
-    if (generated.missing.length > 0) {
-      throw new Error(`AI returned no usable entry for week ${generated.missing.join(', ')}`)
+    // A week that may be one of rest can also stay empty: one such week, as the last days before a
+    // Monday, must not cost the athlete the whole block.
+    const unusable = generated.missing.filter(
+      (number) =>
+        !weekTargets.find((target) => target.weekNumber === number)?.allowsRest ||
+        !generated.weeks.some((week) => week.weekNumber === number)
+    )
+    if (unusable.length > 0) {
+      throw new Error(`AI returned no usable entry for week ${unusable.join(', ')}`)
     }
   }
   let generatedWeeks = generated.weeks

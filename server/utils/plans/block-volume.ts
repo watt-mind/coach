@@ -90,13 +90,18 @@ export function weekScheduledTss(week: GeneratedBlockWeek, target: WeekVolumeTar
     .reduce((sum, w) => sum + (w.tssEstimate || 0), target.lockedTss || 0)
 }
 
+/** Whether the locked sessions alone come to the week's target. */
+export function isCoveredByLocked(target: WeekVolumeTarget): boolean {
+  const { volumeTargetMinutes, tssTarget, lockedMinutes, lockedTss } = target
+  if (volumeTargetMinutes) return (lockedMinutes || 0) * VOLUME_TOLERANCE >= volumeTargetMinutes
+  return Boolean(tssTarget) && (lockedTss || 0) * VOLUME_TOLERANCE >= tssTarget!
+}
+
 /** Whether a week that should have training got none, so that it can't replace what is planned. */
 export function lacksSessions(week: GeneratedBlockWeek, target: WeekVolumeTarget): boolean {
   const { volumeTargetMinutes, tssTarget, allowedDaysOfWeek, allowsRest } = target
-  const isCovered = volumeTargetMinutes
-    ? (target.lockedMinutes || 0) * VOLUME_TOLERANCE >= volumeTargetMinutes
-    : (target.lockedTss || 0) * VOLUME_TOLERANCE >= (tssTarget || 0)
-  if (isCovered || allowedDaysOfWeek?.length === 0) return false
+  const hasTarget = Boolean(volumeTargetMinutes || tssTarget)
+  if (!hasTarget || isCoveredByLocked(target) || allowedDaysOfWeek?.length === 0) return false
   return !(week.workouts || []).some(
     (w) =>
       countsForWeek(w, target) ||

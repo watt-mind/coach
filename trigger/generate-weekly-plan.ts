@@ -14,7 +14,7 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker } from '../server/utils/start-time-slots'
+import { createStartTimePicker, isMarkedUnavailable } from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
 import { namedWorkoutSport } from '../shared/workout-support-matrix'
 import { weekFocus } from '../app/utils/week-focus'
@@ -66,6 +66,7 @@ import {
   validateGeneratedBlockWeeks,
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
+  isCoveredByLocked,
   lacksSessions,
   type GeneratedBlockWeek,
   type WeekVolumeTarget
@@ -230,7 +231,7 @@ async function checkAthleteInstructions(params: {
     .map((d) =>
       d.workoutType === 'Rest'
         ? `- ${d.date}: Rest`
-        : `- ${d.date}: ${d.workoutType}, ${d.durationMinutes} min, ${d.timeOfDay || 'any time'}, intensity ${d.intensity || 'not set'}, "${d.title}"`
+        : `- ${d.date}: ${d.workoutType}, ${d.durationMinutes} min, ${d.timeOfDay || 'any time'}, intensity ${d.intensity || 'not set'}, "${d.title}"${d.isLocked ? ' (LOCKED)' : ''}`
     )
     .join('\n')
 
@@ -240,7 +241,7 @@ async function checkAthleteInstructions(params: {
       setsLoad?: unknown
       requestedSports?: unknown
     }>(
-      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show.
+      `Check whether this training week follows the athlete's instructions. Compare dates, weekdays, sports, durations and intensity exactly. Report only clear violations, and ignore instructions that this data cannot show. A LOCKED session cannot be changed: count it, but never report it as a violation.
 
 ATHLETE INSTRUCTIONS:
 "${params.userInstructions}"
@@ -1065,8 +1066,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const lockedSessions = lockedDays.filter((d) => d.workoutType !== 'Rest')
   const lockedMinutes = lockedSessions.reduce((sum, d) => sum + d.durationMinutes, 0)
   const lockedTss = Math.round(lockedSessions.reduce((sum, d) => sum + (d.targetTSS ?? 0), 0))
+  const freeDaysOfWeek = plannedDays
+    .filter((date) => !anchoredDays.has(date) && !restDays.includes(date) && !eventDays.has(date))
+    .map((date) => new Date(date).getUTCDay())
   const allowsRest =
-    hasPastDays || raceDays.length > 0 || Boolean(athleteInstructions) || Boolean(planInstructions)
+    hasPastDays ||
+    raceDays.length > 0 ||
+    Boolean(athleteInstructions) ||
+    Boolean(planInstructions) ||
+    freeDaysOfWeek.every((day) =>
+      isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === day))
+    )
   // Older volume changes left the stored TSS target behind. The limit is never below what the week's
   // volume usually brings, so that such a target can't shrink a correct week.
   const toWeekTargets = (minutes: number | null, tss: number | null): WeekVolumeTarget[] => [
@@ -1074,6 +1084,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       weekNumber: 1,
       volumeTargetMinutes: minutes,
       tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR)),
+      allowedDaysOfWeek: freeDaysOfWeek,
       lockedMinutes,
       lockedTss,
       allowsRest
@@ -1097,6 +1108,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     newDays = days
     ;(plan as any).days = [...lockedDays, ...days].sort((a, b) => a.date.localeCompare(b.date))
   }
+  const hasAnswer = Array.isArray(plan?.days) && plan.days.length > 0
   setNewDays(newDaysOf(plan))
   const clampDays = (targets: WeekVolumeTarget[]) => {
     const { weeks, adjustments } = clampGeneratedBlockWeeks([daysToBlockWeek(newDays)], targets)
@@ -1119,7 +1131,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     userId,
     userInstructions: athleteInstructions,
     calendar,
-    days: (plan as any).days
+    days: (plan as any).days.map((d: any) => ({ ...d, isLocked: lockedDays.includes(d) }))
   })
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
   if (instructionCheck.setsLoad) {
@@ -1127,16 +1139,19 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     weekTargets[0]!.tssTarget = null
   }
 
+  // The plan's own instructions can have asked for another sport, and nothing checks them.
   const isOffPlan = (d: any) =>
     planSports !== null &&
+    !planInstructions &&
     d.workoutType !== 'Rest' &&
     !planSports.includes(d.workoutType) &&
     !instructionCheck.requestedSports.includes(d.workoutType)
+  const hasSessions = () => newDays.some((d) => d.workoutType !== 'Rest')
   const isEmpty = (days: any[]) =>
     !isWeekOff && lacksSessions(daysToBlockWeek(days), weekTargets[0]!)
 
   // Locked sessions alone can take the whole budget, so that nothing new fits in.
-  let isFilledByLocked = false
+  let isFilledByLocked = hasAnswer && isCoveredByLocked(weekTargets[0]!) && !hasSessions()
   let volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
   if (
     volumeViolations.length > 0 ||
@@ -1175,16 +1190,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       plan = retryPlan
       setNewDays(retryDays)
     }
-    // Only the athlete's own words could have asked for another sport, and those of the plan are not
-    // checked.
-    if (!planInstructions) setNewDays(newDays.filter((d) => !isOffPlan(d)))
+    setNewDays(newDays.filter((d) => !isOffPlan(d)))
     volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
 
     if (volumeViolations.length > 0) {
       logger.warn('Retry still over budget - clamped generated week deterministically', {
         adjustmentCount: clampDays(weekTargets)
       })
-      isFilledByLocked = !newDays.some((d) => d.workoutType !== 'Rest')
+      isFilledByLocked = !hasSessions()
     }
   }
 

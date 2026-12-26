@@ -60,6 +60,15 @@ export function hasTimeSlots(availability: DayAvailability[]): boolean {
   return availability.some((day) => slotIntervals(day.slots).length > 0)
 }
 
+/** Whether the athlete marked the day as one without training. A day without a record is not. */
+export function isMarkedUnavailable(
+  day: { slots?: unknown; morning?: boolean; afternoon?: boolean; evening?: boolean } | undefined
+): boolean {
+  if (!day) return false
+  const hasSlots = Array.isArray(day.slots) && day.slots.length > 0
+  return !hasSlots && !day.morning && !day.afternoon && !day.evening
+}
+
 function allowsType(slot: Slot, type: string | null | undefined): boolean {
   if (slot.types.length === 0 || !type) return true
   const sport = namedWorkoutSport(type)

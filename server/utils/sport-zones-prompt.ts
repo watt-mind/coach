@@ -2,8 +2,11 @@ import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { formatPromptPace } from './ai-prompt-format'
 import { usesGeneralFtp } from './workout-ftp'
 
-/** Pace zones are stored in m/s, and the last one can end far above any athlete's speed. */
-const OPEN_ENDED_MPS = 20
+/**
+ * Pace zones are stored in m/s, and the last one can end far above any athlete's speed: Intervals.icu
+ * gives it 999% of the threshold.
+ */
+const OPEN_ENDED_MPS = { swim: 3, run: 12 }
 
 function paceFormatter(sport: string, distanceUnits?: string | null) {
   return (metresPerSecond: number) =>
@@ -35,13 +38,14 @@ export function formatSportZones(
   }
 
   const usesPace = sport === 'run' || sport === 'swim'
+  const openEnded = sport === 'swim' ? OPEN_ENDED_MPS.swim : OPEN_ENDED_MPS.run
   const pace = paceFormatter(sport, distanceUnits)
   if (usesPace && Array.isArray(profile?.paceZones) && profile.paceZones.length > 0) {
     text += '*Pace Zones:*\n'
     for (const z of profile.paceZones) {
       const range = !(z.min > 0)
         ? `slower than ${pace(z.max)}`
-        : z.max >= OPEN_ENDED_MPS
+        : !(z.max > 0 && z.max < openEnded)
           ? `faster than ${pace(z.min)}`
           : `${pace(z.min)} to ${pace(z.max)}`
       text += `- ${z.name}: ${range}\n`
