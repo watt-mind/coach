@@ -83,7 +83,10 @@ describe('workoutTools', () => {
       vi.setSystemTime(new Date('2026-03-08T12:00:00Z'))
       vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
 
-      await tools.get_recent_workouts.execute!({ days: 7 }, {} as any)
+      await workoutTools(userId, 'Africa/Abidjan', {} as any).get_recent_workouts.execute!(
+        { days: 7 },
+        {} as any
+      )
 
       expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where).toEqual({
         date: {
@@ -91,6 +94,19 @@ describe('workoutTools', () => {
           lte: new Date('2026-03-08T23:59:59.999Z')
         }
       })
+      vi.useRealTimers()
+    })
+
+    it('lists what an athlete without a time zone logged for a day that began elsewhere', async () => {
+      vi.useFakeTimers()
+      // The 9th in Auckland. Its date alone is stored as noon in UTC.
+      vi.setSystemTime(new Date('2026-03-08T20:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.get_recent_workouts.execute!({}, {} as any)
+
+      const { lte } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.where!.date as any
+      expect(lte).toEqual(new Date('2026-03-09T23:59:59.999Z'))
       vi.useRealTimers()
     })
 

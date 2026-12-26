@@ -19,6 +19,7 @@ import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
+import { hasPlanEnded } from '../plans/ended-plan'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
@@ -2125,6 +2126,17 @@ export const planningTools = (
       // Map AI operations to the replan-structure format
       const localBlocks = JSON.parse(JSON.stringify(plan.blocks))
 
+      const unknown = operations.find(
+        ({ type, block_id }) =>
+          type !== 'ADD' && !plan.blocks.some((block: any) => block.id === block_id)
+      )
+      if (unknown) {
+        return {
+          success: false,
+          error: `This plan has no block with the ID ${unknown.block_id ?? '(missing)'}. Nothing was saved. Read the plan again, then make the change on its current blocks.`
+        }
+      }
+
       for (const op of operations) {
         if (op.type === 'DELETE' && op.block_id) {
           const idx = localBlocks.findIndex((b: any) => b.id === op.block_id)
@@ -2175,7 +2187,8 @@ export const planningTools = (
             .join(' -> ')
         }
       } catch (e: any) {
-        if (e.statusCode === 409) {
+        // The other conflict, a plan that has ended, stays however often the plan is read
+        if (e.statusCode === 409 && !hasPlanEnded(plan.status)) {
           return {
             success: false,
             error:

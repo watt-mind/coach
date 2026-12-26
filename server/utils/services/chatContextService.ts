@@ -17,6 +17,7 @@ import {
   formatDateUTC,
   daysUntilStoredDay,
   getEndOfDayUTC,
+  getEndOfLocalDateUTC,
   getStartOfDaysAgoUTC
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -27,6 +28,7 @@ import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
+import { getLastBegunDay } from '../planned-workout-completion'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { formatReadiness } from '../../../shared/readiness'
@@ -145,6 +147,7 @@ export async function buildAthleteContext(
   const userTimezone = userProfile?.timezone || 'UTC'
   const nutritionTrackingEnabled = userProfile?.nutritionTrackingEnabled !== false
   const todayDate = getUserLocalDate(userTimezone)
+  const lastBegunDay = getLastBegunDay(userTimezone)
   const currentGoals = filterGoalsForContext(
     sortGoalsByPriority(activeGoals),
     userTimezone,
@@ -185,7 +188,7 @@ export async function buildAthleteContext(
       : Promise.resolve(null),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(userTimezone, 6),
-      endDate: getEndOfDayUTC(userTimezone),
+      endDate: getEndOfLocalDateUTC(userTimezone, formatDateUTC(lastBegunDay)),
       orderBy: { date: 'desc' },
       select: {
         id: true,
@@ -210,7 +213,7 @@ export async function buildAthleteContext(
     nutritionTrackingEnabled
       ? nutritionRepository.getForUser(userId, {
           startDate: firstRecentDay,
-          endDate: todayDate,
+          endDate: lastBegunDay,
           orderBy: { date: 'desc' },
           select: {
             id: true,
