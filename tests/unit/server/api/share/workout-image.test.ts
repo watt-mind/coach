@@ -73,6 +73,32 @@ describe('GET /api/share/workouts/[token]/image', () => {
     vi.clearAllMocks()
   })
 
+  it.each([null, { latlng: null, heartrate: [] }])(
+    'does not cache a missing series read %j',
+    async (streams) => {
+      const handler = await getHandler()
+      prismaMock.shareToken.findUnique.mockResolvedValue({
+        resourceType: 'WORKOUT',
+        user: {},
+        resourceId: 'w',
+        userId: 'owner'
+      })
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w' } as any)
+      vi.mocked(getCachedWorkoutImage).mockResolvedValue(null)
+      vi.mocked(attachStreamToWorkout)
+        .mockResolvedValueOnce({ id: 'w', streams: { id: 's' } } as any)
+        .mockResolvedValueOnce({ id: 'w', streams } as any)
+      vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(Buffer.from('fallback'))
+      await handler({ params: { token: 'link' } } as any)
+      expect(imageGenerator.generateWorkoutImage).toHaveBeenCalledOnce()
+      expect(setCachedWorkoutImage).not.toHaveBeenCalled()
+      expect(setResponseHeaderMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'Cache-Control',
+        'no-store'
+      )
+    }
+  )
   it('returns a png buffer and sets headers for workouts with gps data', async () => {
     const handler = await getHandler()
     const pngBuffer = Buffer.from('png-binary')
@@ -96,6 +122,20 @@ describe('GET /api/share/workouts/[token]/image', () => {
         ]
       }
     } as any)
+    vi.mocked(attachStreamToWorkout)
+      .mockImplementationOnce(async (workout) => ({ ...workout, streams: { id: 's' } }) as any)
+      .mockImplementationOnce(
+        async (workout) =>
+          ({
+            ...workout,
+            streams: {
+              latlng: [
+                [47.5, 19.04],
+                [47.5005, 19.041]
+              ]
+            }
+          }) as any
+      )
     vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(pngBuffer)
 
     const result = await handler({ params: { token: 'share-123' } } as any)

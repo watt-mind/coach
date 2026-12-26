@@ -109,11 +109,21 @@ export default defineEventHandler(async (event) => {
       style,
       ratio
     })
-    await setCachedWorkoutImage(cacheKey, pngBuffer)
+    const cacheable =
+      !workout.streams ||
+      renderWorkout.streams?.latlng?.length ||
+      renderWorkout.streams?.heartrate?.length
+    if (cacheable) {
+      await setCachedWorkoutImage(cacheKey, pngBuffer)
+    }
 
     // Computed after generation, which takes time off the link's remaining validity
     setResponseHeader(event, 'Content-Type', 'image/png')
-    setResponseHeader(event, 'Cache-Control', shareImageCacheControl(shareToken.expiresAt))
+    setResponseHeader(
+      event,
+      'Cache-Control',
+      cacheable ? shareImageCacheControl(shareToken.expiresAt) : 'no-store'
+    )
     setResponseHeader(event, 'X-Share-Image-Cache', 'miss')
 
     return pngBuffer
