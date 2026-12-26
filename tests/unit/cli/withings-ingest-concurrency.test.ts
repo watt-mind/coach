@@ -24,6 +24,7 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
   updateWebhookStatus: vi.fn()
 }))
 vi.mock('../../../server/utils/queue', () => ({
+  getRedisConnection: () => ({ status: 'connecting', set: async () => 'OK', eval: async () => 1 }),
   mainTaskQueue: { add },
   webhookQueue: {},
   pingQueue: {},

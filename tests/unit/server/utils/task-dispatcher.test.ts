@@ -897,3 +897,41 @@ describe('Redis per-user run index (Finding 1)', () => {
     )
   })
 })
+
+it.each(['redis', 'inline'])(
+  'limits awaited Withings children inside %s parents without queueing behind them',
+  async (driver) => {
+    vi.resetAllMocks()
+    vi.stubEnv('TASK_QUEUE_DRIVER', driver)
+    const locks = new Set<string>()
+    vi.mocked(getRedisConnection).mockReturnValue({
+      set: async (key: string) => {
+        if (locks.has(key)) return null
+        locks.add(key)
+        return 'OK'
+      },
+      eval: async (_script: string, _n: number, key: string) => locks.delete(key)
+    } as any)
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    vi.mocked(getCurrentTaskExecution).mockReturnValue({ taskId: 'ingest-all' })
+    let active = 0,
+      peak = 0
+    vi.mocked(executeRegisteredTask).mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      active--
+      return 'done'
+    })
+    try {
+      const results = await Promise.all(
+        [1, 2, 3].map((userId) => dispatchTaskAndWait('ingest-withings', { userId }))
+      )
+      expect(peak).toBe(2)
+      expect(results.every((result) => result.ok)).toBe(true)
+      expect(locks.size).toBe(0)
+      expect(mainTaskQueue.add).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  }
+)

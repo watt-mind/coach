@@ -29,7 +29,7 @@ import {
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
 import { webhookQueue, pingQueue, streamsQueue, mainTaskQueue } from '../../server/utils/queue'
-import { executeRegisteredTask, getRegisteredTaskIds } from '../../server/utils/task-registry'
+import { getRegisteredTaskIds } from '../../server/utils/task-registry'
 import {
   ensureTaskHandlersRegistered,
   getLoadedTaskDefinitions,
@@ -40,6 +40,7 @@ import { formatErrorMessage } from '../../server/utils/log-format'
 import { shouldReportIntegrationErrorToSentry } from '../../server/utils/integration-errors'
 import {
   dispatchTask,
+  executeLocalTask,
   formatTaskRunId,
   getRedisBackoff,
   getTaskDriver,
@@ -1233,7 +1234,7 @@ export async function processMainTaskJob(
       // BullMQ replays a stalled run without incrementing attemptsMade. Preserve its retry budget.
       const replays = taskId === 'analyze-workout' ? Number(job.stalledCounter || 0) : 0
       return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
-        executeRegisteredTask(taskId, payload, {
+        executeLocalTask('redis', taskId, payload, {
           runId,
           signal,
           attemptNumber: job.attemptsMade + 1 + replays,
