@@ -159,6 +159,9 @@ export function validateStrengthStructuredWorkout(rawStructure: any, normalizedS
 
   for (const block of blocks) {
     const steps = Array.isArray(block?.steps) ? block.steps : []
+    // A timed warm-up or cool-down says how long it lasts without amounts for its sets.
+    const isTimedBlock =
+      (block?.type === 'warmup' || block?.type === 'cooldown') && Number(block?.durationSec) > 0
     for (const step of steps) {
       stepCount += 1
       if (!Array.isArray(step?.setRows) || step.setRows.length === 0) {
@@ -170,6 +173,14 @@ export function validateStrengthStructuredWorkout(rawStructure: any, normalizedS
 
       if (hasMeaningfulSetRows(step)) {
         meaningfulStepCount += 1
+      }
+
+      // Without it the duration estimate would make up repetitions.
+      if (!isTimedBlock && step.setRows.some((row: any) => !normalizeText(row?.value))) {
+        return {
+          valid: false,
+          reason: `exercise "${step?.name || 'Unnamed exercise'}" has a set without repetitions, duration or distance`
+        }
       }
 
       if (
@@ -368,9 +379,17 @@ Return JSON only.`
   return candidates.find((candidate) => candidate.id === result.matchedId) || null
 }
 
-export function applyMatchedLibraryDefaultsToStrengthStep(step: any, libraryExercise: any) {
+export function applyMatchedLibraryDefaultsToStrengthStep(
+  step: any,
+  libraryExercise: any,
+  { isWarmup = false } = {}
+) {
   const existingRows = Array.isArray(step?.setRows) ? step.setRows : []
-  const starterRows = buildLibraryStarterRows(libraryExercise)
+  // The saved weight of an exercise is its working weight, not one to warm up with.
+  const dropsWeight = isWarmup && normalizeText(libraryExercise?.loadMode).startsWith('weight')
+  const starterRows = buildLibraryStarterRows(libraryExercise).map((row, index) =>
+    dropsWeight ? { ...row, loadValue: normalizeText(existingRows[index]?.loadValue) } : row
+  )
   const useLibraryStructure = isWeakStrengthStep(step)
 
   return {
@@ -477,7 +496,11 @@ export async function applyStrengthLibraryDefaultsToWorkout(params: {
 
       if (matchedExercise) {
         matchedCount += 1
-        nextSteps.push(applyMatchedLibraryDefaultsToStrengthStep(step, matchedExercise))
+        nextSteps.push(
+          applyMatchedLibraryDefaultsToStrengthStep(step, matchedExercise, {
+            isWarmup: block?.type === 'warmup'
+          })
+        )
       } else {
         nextSteps.push(step)
       }

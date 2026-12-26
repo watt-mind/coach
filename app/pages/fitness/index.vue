@@ -529,7 +529,8 @@
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
       // The usual range and the averages need their whole window, also when a shorter period is shown.
-      const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 30)
+      // A 30-day average of readiness reads estimates that each have 30 days of their own.
+      const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 60)
       const baselineStart = new Date(startDate)
       baselineStart.setUTCDate(startDate.getUTCDate() - windowDays)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
@@ -911,10 +912,10 @@
     // 30d Rolling Average (Baseline)
     if (settings.show30dAvg || settings.showStdDev) {
       const windows = trailingDayWindows(data, dates, 30).slice(from)
-      const avgData = windows.map((window) => {
-        const sum = window.reduce((acc, curr) => acc + curr, 0)
-        return sum / window.length
-      })
+      const readings = windows.map((window) => window.filter((value) => value != null))
+      const avgData = readings.map((values) =>
+        values.length ? values.reduce((acc, curr) => acc + curr, 0) / values.length : null
+      )
 
       if (settings.show30dAvg) {
         datasets.push({
@@ -934,14 +935,18 @@
 
       // 1 Standard Deviation Band
       if (settings.showStdDev) {
-        const stdDevData = windows.map((window) => {
-          const mean = window.reduce((a, b) => a + b, 0) / window.length
-          const variance = window.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / window.length
+        const stdDevData = readings.map((values, i) => {
+          const mean = avgData[i] ?? 0
+          const variance = values.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / values.length
           return Math.sqrt(variance)
         })
 
-        const upperBand = avgData.map((avg, i) => avg + (stdDevData[i] || 0))
-        const lowerBand = avgData.map((avg, i) => Math.max(0, avg - (stdDevData[i] || 0)))
+        const upperBand = avgData.map((avg, i) =>
+          avg === null ? null : avg + (stdDevData[i] || 0)
+        )
+        const lowerBand = avgData.map((avg, i) =>
+          avg === null ? null : Math.max(0, avg - (stdDevData[i] || 0))
+        )
 
         datasets.push({
           type: 'line',

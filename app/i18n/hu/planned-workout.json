@@ -452,6 +452,7 @@
   "editor_no_more_title": "Nincs több mutató",
   "editor_no_more_desc": "A gyakorlatban már minden elérhető mutató szerepel.",
   "editor_notes_placeholder": "Utasítások, technikai tanácsok, helyettesítések...",
+  "editor_block_name_required": "A(z) {number}. blokk ({block}) egyik gyakorlatának nincs neve. Nevezd el vagy töröld.",
   "editor_name_required": "A könyvtárba mentéshez gyakorlatnév szükséges",
   "editor_pick_or_create": "Válassz meglévő gyakorlatot, vagy hozz létre újat.",
   "editor_parameters": "Paraméterek",

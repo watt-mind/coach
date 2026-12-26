@@ -21,6 +21,7 @@ import {
 } from '../../../utils/library-access'
 import { normalizeStructuredStrengthWorkout } from '../../../utils/strength-exercise-library'
 import { adaptStructuredWorkout } from '../../../../shared/structured-workout-contract'
+import { normalizeWorkoutSport } from '../../../../shared/workout-support-matrix'
 
 // The editor sends the whole template back, and these columns can be empty.
 const workoutTemplateUpdateSchema = z.object({
@@ -81,6 +82,13 @@ export default defineEventHandler(async (event) => {
     if (!folder) {
       throw createError({ statusCode: 404, message: 'Folder not found' })
     }
+  }
+
+  // Where the type has intervals, its steps count, and exercises left from another sport do not.
+  const sport = normalizeWorkoutSport(data.type ?? existing.type)
+  if (['ride', 'run', 'swim'].includes(sport) && data.structuredWorkout?.steps?.length) {
+    const { blocks: _blocks, exercises: _exercises, ...intervals } = data.structuredWorkout
+    data.structuredWorkout = intervals
   }
 
   if (Array.isArray(data.structuredWorkout?.exercises)) {

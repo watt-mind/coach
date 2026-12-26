@@ -22,6 +22,7 @@ import {
 
 const db = vi.hoisted(() => ({ workouts: [] as any[], bulkUpdates: 0 }))
 const redis = vi.hoisted(() => new Set<string>())
+const tasks = vi.hoisted(() => ({ driver: 'redis' }))
 
 vi.mock('../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
@@ -92,7 +93,7 @@ vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => (
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(),
-  getTaskDriver: () => 'redis'
+  getTaskDriver: () => tasks.driver
 }))
 vi.mock('../../../../server/utils/queue', () => ({
   getRedisConnection: () => ({
@@ -152,6 +153,7 @@ describe('calculate-workout-stress', () => {
     db.workouts = []
     db.bulkUpdates = 0
     redis.clear()
+    tasks.driver = 'redis'
   })
 
   it('derives no load from power when no FTP is known (CW-1160)', async () => {
@@ -557,6 +559,24 @@ describe('calculate-workout-stress', () => {
       expect(loads('new-6')).toEqual(afterDays(base, [0, 0, 40, 40, 40]))
       expect(loads('old')).toEqual(afterDays(base, [0, 0, 40, 40, 40, 0, 0, 0, 60]))
       expect(loads('base')).toEqual(base)
+    })
+
+    it('are recalculated from the day in the job without Redis', async () => {
+      tasks.driver = 'trigger'
+      add('base', '2026-02-28', 50, { ...base, updatedAt: long })
+      add('old', '2026-03-10', 60, { ...stale, updatedAt: long })
+
+      await scheduleStressRecalculation('user-1', new Date('2026-03-02T00:00:00.000Z'))
+
+      // The key names the month, so that a later request of it cannot ask for an earlier day
+      const from = '2026-03-01T00:00:00.000Z'
+      expect(dispatchTask).toHaveBeenCalledWith(
+        'recalculate-training-load',
+        { userId: 'user-1', from },
+        { debounce: { key: 'user-1:2026-03', delaySec: 120 } }
+      )
+      expect(await recalculateStressAfterRecentChanges('user-1', new Date(from))).toBe(1)
+      expect(loads('old')).toEqual(afterDays(base, [0, 0, 0, 0, 0, 0, 0, 0, 0, 60]))
     })
 
     it('are recalculated from the earliest change, however late the job runs', async () => {

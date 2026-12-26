@@ -277,6 +277,25 @@ describe('POST /api/nutrition/:id/log', () => {
       } as any)
     ).rejects.toMatchObject({ statusCode: 409 })
   })
+  it('answers with the items as saved, and keeps a chosen meal (CW-1460)', async () => {
+    const entryId = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    const result: any = await (
+      await getHandler()
+    )({
+      params: { id: '2026-07-21' },
+      body: { query: 'ate a banana', mealType: 'breakfast', mealChosen: true, entryId }
+    } as any)
+
+    const saved: any = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
+    expect(result.itemsAdded).toEqual(saved.breakfast)
+    expect(result.itemsAdded).toMatchObject([
+      { id: `${entryId}-1`, source: 'ai', mealChosen: true }
+    ])
+  })
+
   describe.each(['create', 'update'] as const)('%s beverage logs', (mode) => {
     it.each([
       { name: 'Sports drink', calories: 160, protein: 0, carbs: 40, fat: 0 },
@@ -755,11 +774,18 @@ describe('POST /api/nutrition/:id/log', () => {
   })
 
   it.each([
-    ['the chosen meal wins over a guessed one', true, false, 'dinner'],
-    ['a meal named in the text wins over the chosen one', true, true, 'breakfast'],
-    ['a guessed meal wins over a default one', false, false, 'breakfast'],
-    ['a guessed meal wins for clients that do not say who chose', undefined, false, 'breakfast']
-  ])('%s', async (_, mealChosen, mealStated, meal) => {
+    ['the chosen meal wins over a guessed one', true, false, 'dinner', true],
+    ['a meal named in the text wins over the chosen one', true, true, 'breakfast', true],
+    ['a meal named in the text counts as chosen (CW-1460)', false, true, 'breakfast', true],
+    ['a guessed meal wins over a default one', false, false, 'breakfast', undefined],
+    [
+      'a guessed meal wins for clients that do not say who chose',
+      undefined,
+      false,
+      'breakfast',
+      undefined
+    ]
+  ])('%s', async (_, mealChosen, mealStated, meal, isChosen) => {
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({
       items: [
         { name: 'Oatmeal', calories: 300, mealType: 'breakfast', mealStated, logged_at: '08:00' }
@@ -778,6 +804,7 @@ describe('POST /api/nutrition/:id/log', () => {
     const data = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
     expect(data[meal]).toHaveLength(1)
     expect(data[meal][0]).not.toHaveProperty('mealStated')
+    expect(data[meal][0].mealChosen).toBe(isChosen)
   })
 
   it('reads and saves an entry that is sent again only once (CW-1428)', async () => {

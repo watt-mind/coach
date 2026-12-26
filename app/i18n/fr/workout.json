@@ -1104,6 +1104,7 @@
   "template_title_required": "Titre obligatoire",
   "template_type": "Type",
   "template_category": "Catégorie",
+  "template_confirm_drop_structure": "Changer de sport supprime la structure actuelle de la séance. Continuer ?",
   "template_category_placeholder": "p. ex. Seuil, VO2max",
   "template_cancel": "Annuler",
   "template_created": "Modèle créé",

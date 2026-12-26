@@ -15,43 +15,44 @@ export const toPositiveInt = (value: unknown): number | undefined => {
 // This is only used to avoid treating distance as "reps" (which explodes duration).
 const ASSUMED_DISTANCE_SPEED_MPS = 1.5
 
+const parseMmSsToSeconds = (text: string): number | null => {
+  const parts = text
+    .trim()
+    .split(':')
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (parts.length < 2 || parts.length > 3) return null
+  const nums = parts.map((p) => Number(p))
+  if (nums.some((n) => !Number.isFinite(n) || n < 0)) return null
+  if (parts.length === 2) {
+    const mm = nums[0] ?? 0
+    const ss = nums[1] ?? 0
+    return Math.round(mm * 60 + ss)
+  }
+  const hh = nums[0] ?? 0
+  const mm = nums[1] ?? 0
+  const ss = nums[2] ?? 0
+  return Math.round(hh * 3600 + mm * 60 + ss)
+}
+
+const parseSeconds = (raw: any, fallbackSeconds: number) => {
+  const restText = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(',', '.')
+  if (!restText) return fallbackSeconds
+  const mmss = parseMmSsToSeconds(restText)
+  if (mmss !== null) return mmss
+  // The unit follows the number: "30 s max" is no time in minutes.
+  if (/^[\d.]+(\s*[-–]\s*[\d.]+)?\s*m(?!s)/.test(restText)) {
+    return (parseFloat(restText) || 0) * 60
+  }
+  const seconds = parseFloat(restText)
+  return Number.isFinite(seconds) ? seconds : fallbackSeconds
+}
+
 /** Seconds that the sets of a strength exercise take, in the editor and when saving. */
 export function estimateStrengthExerciseDurationSec(exercise: any) {
-  const parseMmSsToSeconds = (text: string): number | null => {
-    const parts = text
-      .trim()
-      .split(':')
-      .map((p) => p.trim())
-      .filter(Boolean)
-    if (parts.length < 2 || parts.length > 3) return null
-    const nums = parts.map((p) => Number(p))
-    if (nums.some((n) => !Number.isFinite(n) || n < 0)) return null
-    if (parts.length === 2) {
-      const mm = nums[0] ?? 0
-      const ss = nums[1] ?? 0
-      return Math.round(mm * 60 + ss)
-    }
-    const hh = nums[0] ?? 0
-    const mm = nums[1] ?? 0
-    const ss = nums[2] ?? 0
-    return Math.round(hh * 3600 + mm * 60 + ss)
-  }
-
-  const parseRestSeconds = (raw: any, fallbackSeconds: number) => {
-    const restText = String(raw ?? '')
-      .trim()
-      .toLowerCase()
-      .replace(',', '.')
-    if (!restText) return fallbackSeconds
-    const mmss = parseMmSsToSeconds(restText)
-    if (mmss !== null) return mmss
-    if (restText.includes('m') && !restText.includes('ms')) {
-      return (parseFloat(restText) || 0) * 60
-    }
-    const seconds = parseFloat(restText)
-    return Number.isFinite(seconds) ? seconds : fallbackSeconds
-  }
-
   const distanceToMeters = (value: any, prescriptionMode: any): number | null => {
     const text = typeof value === 'string' ? value : String(value || '')
     const match = text.match(/(\d+(\.\d+)?)/)
@@ -73,10 +74,7 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     const isDistanceMode = prescriptionMode.startsWith('distance_')
     for (const row of exercise.setRows) {
       if (isDurationMode) {
-        const duration = toPositiveInt(row?.value)
-        if (duration) {
-          total += duration
-        }
+        total += parseSeconds(row?.value, 0)
       } else if (isDistanceMode) {
         const meters = distanceToMeters(row?.value, prescriptionMode)
         if (meters) {
@@ -99,7 +97,7 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
         total += reps * repDurationSec
       }
 
-      const restDurationSec = parseRestSeconds(
+      const restDurationSec = parseSeconds(
         [row?.restOverride, exercise?.defaultRest].find((rest) => String(rest ?? '').trim()),
         isDurationMode ? 0 : 90
       )
@@ -113,11 +111,11 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
     String(exercise?.prescriptionType || exercise?.prescriptionMode || '').trim() === 'duration'
   ) {
     const sets = toPositiveInt(exercise?.sets) || 1
-    const duration = toPositiveInt(exercise?.value) || toPositiveInt(exercise?.duration) || 0
+    const duration = parseSeconds(exercise?.value, 0) || parseSeconds(exercise?.duration, 0)
     if (duration > 0) return duration * sets
   }
 
-  const explicitDuration = toPositiveInt(exercise?.duration)
+  const explicitDuration = parseSeconds(exercise?.duration, 0)
   if (explicitDuration) return explicitDuration
 
   const sets = toPositiveInt(exercise?.sets) || 1
@@ -149,7 +147,7 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   const repDurationSec = 5
   const workDurationSec = sets * reps * (perSide ? 2 : 1) * repDurationSec
 
-  const restDurationSec = parseRestSeconds(exercise?.rest, 90)
+  const restDurationSec = parseSeconds(exercise?.rest, 90)
 
   const meters = distanceToMeters(
     exercise?.value || exercise?.reps,
@@ -158,4 +156,16 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   if (meters) return Math.round(sets * (meters / ASSUMED_DISTANCE_SPEED_MPS + restDurationSec))
 
   return Math.round(workDurationSec + sets * restDurationSec)
+}
+
+/**
+ * Seconds of a block: the time of its sets, or the duration it states where that is longer, such
+ * as for a warm-up without exercises.
+ */
+export function estimateStrengthBlockDurationSec(block: any) {
+  let setsSec = 0
+  for (const step of block?.steps || []) {
+    if (step?.setRows?.length) setsSec += estimateStrengthExerciseDurationSec(step)
+  }
+  return Math.max(toPositiveInt(block?.durationSec) || 0, setsSec)
 }

@@ -8,7 +8,10 @@ import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { calculateAge, formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
-import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
+import {
+  applyMeasurementCorrections,
+  getLatestEditedMeasurement
+} from '../../utils/services/bodyMeasurementService'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 import { normalizeStressScore } from '../../utils/wellness'
 
@@ -108,7 +111,6 @@ export default defineEventHandler(async (event) => {
           OR: [
             { restingHr: { not: null } },
             { hrv: { not: null } },
-            { sleepScore: { not: null } },
             { recoveryScore: { not: null } },
             { hoursSlept: { not: null } },
             { spO2: { not: null } },
@@ -313,10 +315,13 @@ export default defineEventHandler(async (event) => {
     const recentWeight = effectiveWeight.value
     let bodyFatDays = latestBodyFatWellness ? [latestBodyFatWellness] : []
     let recentBodyFat: number | null = null
+    let bodyFatDate: Date | null = null
     // A reading deleted in Measurements leaves its day without one: then the one before counts
     while (bodyFatDays.length > 0) {
       const measured = await applyMeasurementCorrections(user.id, bodyFatDays)
-      recentBodyFat = measured.find((day) => day.bodyFat != null)?.bodyFat ?? null
+      const shown = measured.find((day) => day.bodyFat != null)
+      recentBodyFat = shown?.bodyFat ?? null
+      bodyFatDate = shown?.date ?? null
       const oldest = bodyFatDays.at(-1)!
       if (recentBodyFat !== null || oldest.bodyFat == null) break
       bodyFatDays = await prisma.wellness.findMany({
@@ -325,6 +330,16 @@ export default defineEventHandler(async (event) => {
         take: 100,
         select: { id: true, date: true, bodyFat: true }
       })
+    }
+
+    // A reading moved to a later day in Measurements counts, whatever that day's record holds
+    const edited = await getLatestEditedMeasurement(user.id, 'body_fat_pct', latestAllowedDate)
+    if (
+      edited &&
+      (!bodyFatDate ||
+        formatDateUTC(edited.recordedAt, 'yyyy-MM-dd') > formatDateUTC(bodyFatDate, 'yyyy-MM-dd'))
+    ) {
+      recentBodyFat = edited.value
     }
 
     const dailyMetricSleepData = latestSleepDailyMetric

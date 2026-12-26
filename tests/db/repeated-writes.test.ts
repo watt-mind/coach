@@ -169,3 +169,23 @@ it('clears a measurement that was moved to the cleared day', async () => {
 
   expect(await shown()).toEqual([null])
 })
+
+it('takes over a new day of the race when the creation of its goal is sent again (CW-1460)', async () => {
+  const id = '3f1c7f0e-6a63-4b0e-9d0c-2f8a5b1f7c12'
+  const send = (title: string, date: string) =>
+    createGoal({ body: { id, type: 'EVENT', title, eventData: { title, date } } })
+  const read = () => prisma.goal.findUnique({ where: { id }, include: { events: true } })
+
+  await send('Race', '2099-05-01T00:00:00.000Z')
+  await send('Moved', '2099-05-08T00:00:00.000Z')
+  const moved = {
+    title: 'Moved',
+    targetDate: new Date('2099-05-08'),
+    events: [{ title: 'Moved', date: new Date('2099-05-08') }]
+  }
+  expect(await read()).toMatchObject(moved)
+
+  await prisma.goal.update({ where: { id }, data: { priority: 'HIGH' } })
+  await send('Race', '2099-05-01T00:00:00.000Z')
+  expect(await read()).toMatchObject({ ...moved, priority: 'HIGH' })
+})

@@ -388,7 +388,12 @@ const GYM_DISTANCE_UNITS: Array<[RegExp, string]> = [
 
 /** Reads "8 reps", "8/side reps", "45 s", "1 min", "1:30" or "30 m". Seconds are the time unit. */
 function parseGymAmount(text: string): GymAmount | null {
-  const amount = text.trim()
+  // Published texts can hold a distance with a second unit, such as "30 m m".
+  const amount = text
+    .trim()
+    .replace(/^(\d[\d.,\s–-]*[a-z]+)\s+(?:m|km|ft|yd|miles)$/i, (_text, distance: string) =>
+      distance.replace(/,/g, '.')
+    )
 
   const reps = amount.match(/^(.+?)\s+reps\b/i)?.[1]
   if (reps) {

@@ -1,6 +1,7 @@
 import {
   applyStrengthSummaryPatch,
-  flattenStrengthBlocksToExercises
+  flattenStrengthBlocksToExercises,
+  normalizeStructuredStrengthWorkout
 } from '../strength-exercise-library'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
@@ -523,7 +524,13 @@ const buildStructuredWorkoutSchema = (steps: z.ZodType<any>) =>
       exercises: z
         .array(z.record(z.string(), z.unknown()))
         .optional()
-        .describe('Strength workouts only. Never put endurance intervals here.')
+        .describe('Strength workouts only. Never put endurance intervals here.'),
+      blocks: z
+        .array(z.record(z.string(), z.unknown()))
+        .optional()
+        .describe(
+          'Strength workouts only, in place of exercises: { type, title, durationSec, steps: [{ name, prescriptionMode, loadMode, setRows: [{ value, loadValue, restOverride }] }] }.'
+        )
     })
     .passthrough()
     .refine(
@@ -532,10 +539,11 @@ const buildStructuredWorkoutSchema = (steps: z.ZodType<any>) =>
         value.coachInstructions !== undefined ||
         value.messages !== undefined ||
         value.steps !== undefined ||
-        value.exercises !== undefined,
+        value.exercises !== undefined ||
+        value.blocks !== undefined,
       {
         message:
-          'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises'
+          'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises, blocks'
       }
     )
 
@@ -553,9 +561,31 @@ function getMisplacedIntervalsError(structure: Record<string, unknown>, workoutT
   const sport = normalizeWorkoutSport(String(workoutType || ''))
   if (!['ride', 'run', 'swim'].includes(sport)) return null
   if (Array.isArray(structure.steps) && structure.steps.length > 0) return null
-  if (!Array.isArray(structure.exercises) || structure.exercises.length === 0) return null
+  const hasStrengthEntries = [structure.exercises, structure.blocks].some(
+    (entries) => Array.isArray(entries) && entries.length > 0
+  )
+  if (!hasStrengthEntries) return null
 
   return 'Nothing was saved: this workout needs its intervals in structured_workout.steps, not in exercises. Call the tool again with steps, and use reps with nested steps for repeats.'
+}
+
+/** Strength blocks sent by the chat get the ids, set rows and exercise list of the editor's. */
+function completeStrengthBlocks(
+  structure: any,
+  workoutType: unknown
+): { structure: any; error?: undefined } | { error: string } {
+  if (!Array.isArray(structure?.blocks) || !structure.blocks.length) return { structure }
+  // Completed blocks replace the steps, which are what counts in a session with intervals.
+  const sport = normalizeWorkoutSport(String(workoutType || ''))
+  if (['ride', 'run', 'swim'].includes(sport) && structure.steps?.length) {
+    const { blocks: _blocks, exercises: _exercises, ...intervals } = structure
+    return { structure: intervals }
+  }
+  try {
+    return { structure: normalizeStructuredStrengthWorkout(structure) }
+  } catch (error: any) {
+    return { error: `Nothing was saved: ${error.message}` }
+  }
 }
 
 /** Turns steps from the chat into the structure to save, with what its load is calculated from. */
@@ -639,7 +669,9 @@ async function buildNewWorkoutStructure(
     where: { id: userId },
     select: { ftp: true, lthr: true, maxHr: true }
   })
-  const prepared = await prepareStructure(userId, structure, { type, durationSec, user })
+  const strength = completeStrengthBlocks(structure, type)
+  if (strength.error !== undefined) return refuse(strength.error)
+  const prepared = await prepareStructure(userId, strength.structure, { type, durationSec, user })
   if (prepared.refused) return { refused: prepared.refused }
   const { canonical, refs, fallbackOrder, preservePlannedDuration } = prepared
   try {
@@ -1400,7 +1432,11 @@ export const planningTools = (
           error: structureGenerationInFlightError
         })
       }
-      const prepared = await prepareStructure(userId, structured_workout, existing, rebase_zones)
+      const strength = completeStrengthBlocks(structured_workout, existing.type)
+      if (strength.error !== undefined) {
+        return refuseWrite({ success: false, error: strength.error })
+      }
+      const prepared = await prepareStructure(userId, strength.structure, existing, rebase_zones)
       if (prepared.refused) return refuseWrite(prepared.refused)
       const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 

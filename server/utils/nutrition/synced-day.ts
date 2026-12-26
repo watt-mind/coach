@@ -46,6 +46,16 @@ export function withoutReplacedFoods<T extends Day>(
   return { ...incoming, ...kept, ...totals }
 }
 
+type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>
+
+/** What `rawJson.independentTotals` remembers, as the floor can't be read off a day above it. */
+interface IndependentTotals {
+  kept: Totals
+  /** The day total minus its items, and the food not from the provider, when saved. */
+  surplus: Totals
+  own: Totals
+}
+
 /**
  * Stored totals that came neither from the items of the day nor from this provider's last sync, such
  * as an upload of totals only. The same food may be in both, so they are a floor for the new totals.
@@ -54,15 +64,18 @@ export function keepIndependentTotals(
   totals: Day,
   {
     stored,
+    merged,
     lastSync,
     isSynced
   }: {
     stored: Day
+    /** The meals of the day after this sync. */
+    merged: Day
     /** The provider's last import of the day, as normalized then. */
     lastSync: Day | null
     isSynced: (item: any) => boolean
   }
-): Partial<Record<(typeof NUTRIENTS)[number], number>> {
+): { kept: Totals; record: IndependentTotals | null } {
   // A provider's day figures can exceed its items. Without its last import that can't be told apart
   // from other totals, and deleted food would stay counted.
   const isUnexplained = itemsOf(stored).some((item) => {
@@ -70,19 +83,50 @@ export function keepIndependentTotals(
     if (isSynced(item)) return !lastSync
     return item?.source === 'yazio' || item?.source === 'fitbit'
   })
-  if (isUnexplained) return {}
+  if (isUnexplained) return { kept: {}, record: null }
 
+  const ownOf = (day: Day) =>
+    recalculateNutritionTotals(
+      Object.fromEntries(
+        MEALS.map((meal) => [
+          meal,
+          (Array.isArray(day[meal]) ? day[meal] : []).filter(
+            (item: any) => isImportReplaced(item) || !isSynced(item)
+          )
+        ])
+      )
+    )
   const ofItems = recalculateNutritionTotals(stored)
   const ofLastItems = recalculateNutritionTotals(lastSync ?? {})
-  const kept: Partial<Record<(typeof NUTRIENTS)[number], number>> = {}
+  const ofMergedItems = recalculateNutritionTotals(merged)
+  const own = ownOf(stored)
+  const mergedOwn = ownOf(merged)
+  const last: IndependentTotals | undefined = stored.rawJson?.independentTotals
+  const kept: Totals = {}
+  const record: IndependentTotals = { kept: {}, surplus: {}, own: {} }
 
   for (const key of NUTRIENTS) {
     const beyondItems = Math.max(0, Number(lastSync?.[key] ?? 0) - ofLastItems[key])
     const total = Number(stored[key] ?? 0)
+    let independent: number | undefined
     // One more than the known food can be rounding
-    if (total > ofItems[key] + beyondItems + 1 && total > Number(totals[key] ?? 0)) {
-      kept[key] = total
+    if (total > ofItems[key] + beyondItems + 1) {
+      independent = total
+    } else if (
+      last?.kept[key] !== undefined &&
+      // Edits of items leave this as it was; another total written since then replaces the floor
+      Math.abs(total - ofItems[key] - (last.surplus[key] ?? 0)) <= 1
+    ) {
+      independent = last.kept[key]! + own[key] - (last.own[key] ?? 0)
     }
+    if (independent === undefined || !(independent > 0)) continue
+
+    const incoming = Number(totals[key] ?? 0)
+    if (independent > incoming) kept[key] = independent
+    record.kept[key] = independent
+    record.surplus[key] = Math.max(independent, incoming) - ofMergedItems[key]
+    record.own[key] = mergedOwn[key]
   }
-  return kept
+
+  return { kept, record: Object.keys(record.kept).length ? record : null }
 }

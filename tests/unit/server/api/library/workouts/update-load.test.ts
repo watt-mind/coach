@@ -82,6 +82,19 @@ describe('the load of a library session after an edit', () => {
     })
   })
 
+  it('keeps the intervals of a ride that still carries exercises of a gym session', async () => {
+    const written = await save(64, {
+      structuredWorkout: {
+        ...ride(1800),
+        blocks: [{ title: 'Main', steps: [{ name: 'Squat', setRows: [{ value: '5' }] }] }],
+        exercises: [{ name: 'Squat' }]
+      }
+    })
+    expect(written.structuredWorkout.steps).toHaveLength(1)
+    expect(written.structuredWorkout.blocks).toBeUndefined()
+    expect(written.structuredWorkout.exercises).toBeUndefined()
+  })
+
   it('stays when it was entered by hand', async () => {
     const written = await save(90, { structuredWorkout: ride(1800), tss: 90 })
     expect(written.tss).toBe(90)

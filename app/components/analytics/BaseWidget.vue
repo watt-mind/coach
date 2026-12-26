@@ -258,29 +258,25 @@
     return Boolean(dataset?.overlayMeta)
   }
 
-  async function fetchWellnessEventOverlays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!resolveOverlayTypeIds('wellnessEvents').length) {
-      wellnessEvents.value = []
-      return
-    }
-
-    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') {
-      wellnessEvents.value = []
-      return
-    }
+  async function fetchWellnessEventOverlays(timeRange: {
+    startDate?: string
+    endDate?: string
+  }): Promise<WellnessOverlayEvent[]> {
+    if (!resolveOverlayTypeIds('wellnessEvents').length) return []
+    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') return []
 
     try {
       const { startDate, endDate } = timeRange
       const items: WellnessOverlayEvent[] = await ($fetch as any)('/api/recovery-context', {
         query: { startDate, endDate }
       })
-      wellnessEvents.value = withEventDays(
+      return withEventDays(
         // A check-in every day would cover the whole chart.
         withRecoveryLabels(items.filter(({ kind }) => kind !== 'daily_checkin')),
         (item) => recoveryItemDay(item, timezone.value)
       )
     } catch {
-      wellnessEvents.value = []
+      return []
     }
   }
 
@@ -741,8 +737,9 @@
           : null
       if (requestId !== activeRequestId.value) return
 
-      await fetchWellnessEventOverlays(timeRange)
+      const overlayEvents = await fetchWellnessEventOverlays(timeRange)
       if (requestId !== activeRequestId.value) return
+      wellnessEvents.value = overlayEvents
 
       if ((!response?.datasets || response.datasets.length === 0) && response?.unsupportedReason) {
         if (import.meta.dev) {

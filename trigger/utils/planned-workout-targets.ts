@@ -201,21 +201,24 @@ function extractTopLevelSteps(structuredWorkout: unknown): AnyRecord[] {
 }
 
 /** Strength plans keep their exercises in blocks and have no steps of their own. */
+/** A block with exercises, or a timed or annotated one without, such as a warm-up. */
+const hasBlockContent = (block: any) =>
+  Boolean(block?.steps?.length || block?.durationSec > 0 || block?.notes)
+
 export function isStrengthStructure(structuredWorkout: any): boolean {
   return Boolean(
-    structuredWorkout?.blocks?.some((block: any) => block?.steps?.length) ||
-    structuredWorkout?.exercises?.length
+    structuredWorkout?.blocks?.some(hasBlockContent) || structuredWorkout?.exercises?.length
   )
 }
 
 /** Adds kilograms to weights in pounds, so that plan and execution compare in one unit. */
 function withKilograms(text: string): string {
   return text.replace(
-    /(-?\d+(?:\.\d+)?)(\s*-\s*(\d+(?:\.\d+)?))?\s*(?:lbs?|pounds?)(\/side)?(?![a-z])/gi,
+    /(-?\d+(?:[.,]\d+)?)(\s*-\s*(\d+(?:[.,]\d+)?))?\s*(?:lbs?|pounds?)(\/side)?(?![a-z])/gi,
     (weight, from, _rest, to, perSide = '') => {
       const kilograms = [from, to]
         .filter((value) => value !== undefined)
-        .map((value) => signedKilograms(Number(value), 'lb'))
+        .map((value) => signedKilograms(Number(value.replace(',', '.')), 'lb'))
       return `${weight} (${kilograms.join('-')} kg${perSide})`
     }
   )
@@ -228,8 +231,11 @@ function signedKilograms(weight: number, unit: string): number | null {
 }
 
 function formatStrengthPlan(structuredWorkout: any): string {
-  const blocks = (structuredWorkout.blocks || []).filter((block: any) => block?.steps?.length)
-  if (!blocks.length) return withKilograms(formatStrengthWorkoutText(structuredWorkout))
+  const blocks = (structuredWorkout.blocks || []).filter(hasBlockContent)
+  const hasBlockExercises = blocks.some((block: any) => block.steps?.length)
+  if (!blocks.length || (!hasBlockExercises && structuredWorkout.exercises?.length)) {
+    return withKilograms(formatStrengthWorkoutText(structuredWorkout))
+  }
   return blocks
     .map((block: any) => {
       const isGrouped = block.type === 'superset' || block.type === 'circuit'
@@ -241,7 +247,7 @@ function formatStrengthPlan(structuredWorkout: any): string {
       ].filter(Boolean)
       const exercises = formatStrengthWorkoutText({ exercises: block.steps })
       const note = block.notes ? `Note: ${block.notes}\n` : ''
-      return `${title.join(' | ')}\n${note}${withKilograms(exercises)}`
+      return `${title.join(' | ')}\n${note}${withKilograms(exercises)}`.trimEnd()
     })
     .join('\n\n')
 }

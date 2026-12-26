@@ -790,7 +790,7 @@ describe('food and targets around midnight', () => {
       dinner: [snack]
     }
     for (const day of [DAY, EVE, DAY]) await reconcile(day)
-    expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual([null, 'bagel'])
+    expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual(['bagel', null])
   })
 
   it('credits it to a meal that a draft makes for a day without a record', async () => {

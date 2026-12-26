@@ -3,7 +3,7 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
-import { strengthSessionTss } from '../../shared/strength-load'
+import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
@@ -617,16 +617,21 @@ export function computeStrengthExerciseMetrics(
   return { durationSec, tss, workIntensity }
 }
 
-/** Whether a structure is one of the strength editor, also when it has no exercises yet. */
-export function isStrengthRoutine(structuredWorkout: any): boolean {
-  if (structuredWorkout?.steps?.length) return false
-  return Array.isArray(structuredWorkout?.exercises) || Array.isArray(structuredWorkout?.blocks)
-}
+export { isStrengthRoutine }
 
 /** Blocks hold every set; the flat exercises next to them only have a summary. */
 export function collectStrengthExercises(structuredWorkout: any) {
   if (Array.isArray(structuredWorkout?.blocks) && structuredWorkout.blocks.length > 0) {
-    return structuredWorkout.blocks.flatMap((block: any) => block?.steps || [])
+    return structuredWorkout.blocks.flatMap((block: any) => {
+      const steps: any[] = block?.steps || []
+      // What a block states beyond the time of its sets counts like a timed exercise.
+      const setsSec = steps.reduce(
+        (sum, step) => sum + estimateStrengthExerciseDurationSec(step),
+        0
+      )
+      const extraSec = (toPositiveInt(block?.durationSec) || 0) - setsSec
+      return extraSec > 0 ? [...steps, { duration: extraSec }] : steps
+    })
   }
 
   return structuredWorkout?.exercises || []

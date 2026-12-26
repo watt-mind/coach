@@ -26,9 +26,17 @@ vi.mock('../../../../../server/utils/db', () => ({
           where.type ? !where.type.in.includes(r.type) : r.workoutId !== where.workoutId
         )
       }),
-      findUnique: vi.fn(async ({ where }: any) =>
-        db.records.find((r) => r.type === where.userId_type.type)
-      ),
+      // A row as it was read, like Prisma: later writes do not change it
+      findUnique: vi.fn(async ({ where }: any) => {
+        const found = db.records.find((r) => r.type === where.userId_type.type)
+        return found && { ...found }
+      }),
+      update: vi.fn(async ({ where, data }: any) => {
+        Object.assign(
+          db.records.find((r) => r.type === where.userId_type.type),
+          data
+        )
+      }),
       upsert: vi.fn(async ({ where, create, update }: any) => {
         const record = db.records.find((r) => r.type === where.userId_type.type)
         if (record) Object.assign(record, update)
@@ -446,7 +454,8 @@ describe('records that an earlier version measured over a shorter distance', () 
       )
 
     expect(await process(2001)).toBe(false)
-    expect(db.records[0]).toMatchObject({ value: 1996, workoutId: 'old' })
+    expect(db.records[0]).toMatchObject({ value: 2000, workoutId: 'old' })
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
 
     expect(await process(1998)).toBe(true)
     expect(db.records[0]).toMatchObject({ value: 1998, workoutId: 'new' })
@@ -486,7 +495,8 @@ describe('records that an earlier version measured over a shorter distance', () 
       )
 
     expect(await process(1430)).toBe(false)
-    expect(db.records[0]).toMatchObject({ workoutId: 'old' })
+    expect(db.records[0]).toMatchObject({ value: 1429, workoutId: 'old' })
+    expect(prisma.metricHistory.create).not.toHaveBeenCalled()
     expect(await process(1428)).toBe(true)
     expect(db.records[0]).toMatchObject({ value: 1428, workoutId: 'new' })
     find.mockRestore()

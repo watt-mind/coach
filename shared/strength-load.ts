@@ -6,3 +6,9 @@ export function strengthSessionTss(durationSec: number | null | undefined) {
   const hours = Number(durationSec || 0) / 3600
   return hours > 0 ? Math.round(hours * STRENGTH_TSS_PER_HOUR) : 0
 }
+
+/** Whether a structure is one of the strength editor, also when it has no exercises yet. */
+export function isStrengthRoutine(structuredWorkout: any): boolean {
+  if (structuredWorkout?.steps?.length) return false
+  return Array.isArray(structuredWorkout?.exercises) || Array.isArray(structuredWorkout?.blocks)
+}

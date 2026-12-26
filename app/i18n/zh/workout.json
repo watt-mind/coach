@@ -1104,6 +1104,7 @@
   "template_title_required": "需要标题",
   "template_type": "类型",
   "template_category": "类别",
+  "template_confirm_drop_structure": "更改运动类型会删除当前的训练结构。要继续吗？",
   "template_category_placeholder": "例如 阈值、VO2max",
   "template_cancel": "取消",
   "template_created": "模板已创建",

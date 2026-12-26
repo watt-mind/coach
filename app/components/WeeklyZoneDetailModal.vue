@@ -359,7 +359,8 @@
         props.userZones.hrZones
       )
       if (hr) {
-        hasHrData = true
+        // Zero samples give zones without any time in them
+        hasHrData ||= hr.some((duration) => duration > 0)
         hr.forEach((duration, index) => (hrZoneTimes[index] += duration))
       }
 
@@ -371,7 +372,7 @@
         props.userZones.powerZones
       )
       if (power) {
-        hasPowerData = true
+        hasPowerData ||= power.some((duration) => duration > 0)
         power.forEach((duration, index) => (powerZoneTimes[index] += duration))
       }
     })

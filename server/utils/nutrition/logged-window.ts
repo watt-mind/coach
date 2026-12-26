@@ -69,11 +69,19 @@ export function slotOfLoggedItem(windows: any[], item: any) {
 }
 
 /**
- * The one window that a logged item counts for: the session it was eaten around, else the slot of
- * its meal, else the window that was open.
+ * The one window that a logged item counts for, for the state of the planned meals and for the
+ * progress: a slot of the meal the athlete explicitly chose, else the session it was eaten around,
+ * else the slot of its meal, else the window that was open.
  */
-export function creditedWindowOfItem(windows: any[], item: any) {
-  const timed = creditedWindow(windows, item.at)
+export function creditedWindowOfItem(
+  windows: any[],
+  item: any,
+  /** Also those of the days before and after, for a session around midnight. */
+  nearbyWindows: any[] = windows
+) {
+  const slot = slotOfLoggedItem(windows, item)
+  if (item.mealChosen && slot && slotFit(slot, item) >= 2) return slot
+  const timed = creditedWindow(nearbyWindows, item.at)
   if (timed && timed.type !== 'DAILY_BASE') return timed
-  return slotOfLoggedItem(windows, item) ?? timed
+  return slot ?? creditedWindow(windows, item.at)
 }

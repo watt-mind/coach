@@ -57,3 +57,23 @@ it('renders ordinary intervals without constructing strength blocks', async () =
   })
   expect(normalizeStrengthBlocks).not.toHaveBeenCalled()
 })
+
+it('gives a carry and a hold of the same length the same share of a strength chart', async () => {
+  const block = (prescriptionMode: string, value: string) => ({
+    type: 'single_exercise',
+    steps: [{ name: 'Lift', prescriptionMode, defaultRest: '0s', setRows: [{ value }] }]
+  })
+  const wrapper = await mountSuspended(MiniWorkoutChart, {
+    props: {
+      workout: {
+        type: 'WeightTraining',
+        structuredWorkout: {
+          blocks: [block('distance_meters', '150'), block('duration', '100')]
+        }
+      }
+    },
+    shallow: true
+  })
+
+  expect((wrapper.vm as any).strengthSegments.map((s: any) => s.widthPct)).toEqual([50, 50])
+})

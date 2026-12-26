@@ -740,6 +740,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { sportFamily } from '#shared/sport-family'
 
   import PlanArchitectTimelineChart from '~/components/plans/PlanArchitectTimelineChart.vue'
   import PlanArchitectWorkoutDrawer from '~/components/plans/PlanArchitectWorkoutDrawer.vue'
@@ -950,7 +951,9 @@
     if (f.includes('NOTE')) return 'Notes'
     if (f.includes('RUN')) return 'Run'
     if (f.includes('RIDE') || f.includes('BIKE') || f.includes('CYCLE')) return 'Ride'
-    if (f.includes('GYM') || f.includes('STRENGTH')) return 'Gym'
+    if (sportFamily(w.type) === 'Strength' || f.includes('GYM') || f.includes('STRENGTH')) {
+      return 'Gym'
+    }
     if (f.includes('REST') || f.includes('RECOVERY')) return 'Rest/Recovery'
     return 'Other'
   }

@@ -452,6 +452,7 @@
   "editor_no_more_title": "Plus d'indicateurs",
   "editor_no_more_desc": "Cet exercice a déjà tous les indicateurs disponibles.",
   "editor_notes_placeholder": "Consignes, repères techniques, alternatives...",
+  "editor_block_name_required": "Un exercice du bloc {number} ({block}) n’a pas de nom. Nommez-le ou supprimez-le.",
   "editor_name_required": "Le nom de l'exercice est requis avant l'enregistrement dans la bibliothèque",
   "editor_pick_or_create": "Choisissez un exercice existant ou créez-en un nouveau.",
   "editor_parameters": "Paramètres",

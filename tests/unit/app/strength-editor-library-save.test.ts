@@ -48,6 +48,24 @@ describe('saving a step over its saved exercise', () => {
   })
 })
 
+it('refuses to save an exercise whose name was cleared, and drops an empty one', async () => {
+  const mount = async (step: any) => {
+    const editor = await mountSuspended(StrengthExercisesEditor, {
+      shallow: true,
+      props: {
+        structuredWorkout: { blocks: [{ type: 'single_exercise', steps: [step] }] }
+      } as any
+    })
+    return editor.vm as any
+  }
+
+  const nameless = await mount({ name: '', setRows: [{ value: '5' }] })
+  expect(() => nameless.buildStructuredWorkoutPayload()).toThrow('has no name')
+
+  const empty = await mount({ name: '', setRows: [{}] })
+  expect(empty.buildStructuredWorkoutPayload().blocks).toEqual([])
+})
+
 it('keeps the seconds of a planned duration when it is saved again', async () => {
   const editor = await mountSuspended(StrengthExercisesEditor, {
     shallow: true,
