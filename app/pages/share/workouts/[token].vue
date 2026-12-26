@@ -593,7 +593,10 @@
 
     // Cadence metrics
     const cadence = (value: number) =>
-      formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+      formatCadenceWithUnit(
+        toCanonicalCadence(value, isRunningCadenceFamily(w.type), w.source),
+        w.type
+      )
     if (w.averageCadence)
       metrics.push({ key: 'avgCad', label: 'Average Cadence', value: cadence(w.averageCadence) })
     if (w.maxCadence)
