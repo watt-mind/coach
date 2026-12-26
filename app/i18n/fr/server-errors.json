@@ -180,6 +180,7 @@
   "recommendation_threshold_changed": "Ce seuil a changé depuis la création de la recommandation, votre valeur actuelle a donc été conservée.",
   "recommendation_updated": "Cette recommandation a été mise à jour après que vous l’avez ouverte. Vérifiez la nouvelle version avant de la marquer comme terminée.",
   "recommendation_profile_gone": "Le profil sportif de cette recommandation n’existe plus, rien n’a donc été modifié.",
+  "recommendation_other_sport_power": "Cette valeur vient de la puissance d’un autre sport, qui n’est pas comparable à votre FTP à vélo, rien n’a donc été modifié. Vous pouvez ignorer cette recommandation.",
   "recommendation_sport_missing": "Cette recommandation n’indique pas de sport, la séance n’a donc pas pu être créée.",
   "metric_key_taken": "Une métrique avec cette clé existe déjà ici.",
   "time_range_too_long": "La période est trop longue.",
