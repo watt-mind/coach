@@ -67,7 +67,7 @@
       "description": "より深い分析と最大の利用枠",
       "feature_1": "提案は1日20回まで",
       "feature_2": "Supporterの全機能",
-      "feature_3": "コーチとのチャットは最大の利用枠",
+      "feature_3": "過負荷のアラート",
       "feature_4": "詳しい練習分析"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "提案は1日5回まで",
       "feature_2": "自動同期",
       "feature_3": "すべての練習を分析",
-      "feature_4": "チャットの利用枠がアップ"
+      "feature_4": "週間サマリー"
     }
   },
   "upgrade_modal": {
