@@ -170,14 +170,14 @@ export const ingestWahooTask = task({
         }
 
         const normalized = normalizeWahooWorkout(workout, userId)
-        await restoreWahooIdentity(userId, normalized.externalId)
+        const stored = await restoreWahooIdentity(userId, normalized.externalId)
 
         const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
           userId,
           'wahoo',
           normalized.externalId,
           normalized as any,
-          (await buildWahooSummaryUpdate(userId, normalized)) as any
+          (await buildWahooSummaryUpdate(userId, normalized, Boolean(stored?.fitFile))) as any
         )
 
         if (isNew) {

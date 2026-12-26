@@ -311,6 +311,34 @@ describe('Wahoo FIT ownership', () => {
     expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
   })
 
+  it('leaves measurements from a linked file intact when the summary is repeated', async () => {
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      id: 'summary-b',
+      fitFile: { id: 'file-b' }
+    } as any)
+    vi.mocked(normalizeWahooWorkout).mockReturnValueOnce({
+      externalId: '42',
+      title: 'Ride',
+      durationSec: 3600,
+      distanceMeters: 30000,
+      averageWatts: 180,
+      normalizedPower: 190
+    } as any)
+    await (ingestWahooTask as any).run(payload)
+    const update = vi.mocked(workoutRepository.upsert).mock.calls[0]![4]
+    expect({
+      ...{ durationSec: 3500, distanceMeters: 29900, averageWatts: 200, normalizedPower: 210 },
+      ...update
+    }).toEqual({
+      externalId: '42',
+      title: 'Ride',
+      durationSec: 3500,
+      distanceMeters: 29900,
+      averageWatts: 200,
+      normalizedPower: 210
+    })
+  })
+
   it('does not reapply whole-race totals or a transition start to the first leg', async () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'leg2' } as any)
     vi.mocked(normalizeWahooWorkout).mockReturnValueOnce({
