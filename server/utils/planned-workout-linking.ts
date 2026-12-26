@@ -309,6 +309,9 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
 /** Between the end of one leg and the start of the next: transitions, and stops that a leg leaves out. */
 const MAX_LEG_GAP_MS = 60 * 60 * 1000
 
+const isRaceSport = (type?: string | null) =>
+  ['Swim', 'Ride', 'Run'].includes(sportFamily(type) ?? '')
+
 type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
 
 /** The activities of different sports done one after the other, of which this one is a part. */
@@ -346,10 +349,17 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
           gte: new Date(workout.date.getTime() - 2 * dayMs),
           lte: new Date(workout.date.getTime() + dayMs)
         },
-        OR: [{ completed: false }, COMPLETED_WITHOUT_RECORDING],
         ...NOT_SKIPPED
       },
-      select: { id: true, title: true, type: true, category: true, date: true, completed: true }
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        category: true,
+        date: true,
+        completed: true,
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
+      }
     })
   ).filter(
     ({ type, title }) =>
@@ -361,9 +371,14 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   const legs = findLegsAround(workout.id, nearby)
   const isSettled = (w: { autoLinkDisabledAt: Date | null; plannedWorkoutId: string | null }) =>
     Boolean(w.autoLinkDisabledAt || w.plannedWorkoutId)
+  // Two sports complete a duathlon or brick, so another leg can arrive after that and joins them.
+  const linkedPlanIds = new Set(legs.flatMap((leg) => leg.plannedWorkoutId ?? []))
+  const isLaterLeg = linkedPlanIds.size === 1 && isRaceSport(workout.type)
+  const newLegs = isLaterLeg ? legs.filter(({ id }) => id === workout.id) : legs
   if (
     legs.length < 2 ||
-    legs.some((leg) => isSettled(leg) || deduplicationService.hasCopy(nearby, leg.id, isSettled))
+    legs.some((leg) => leg.autoLinkDisabledAt) ||
+    newLegs.some((leg) => isSettled(leg) || deduplicationService.hasCopy(nearby, leg.id, isSettled))
   ) {
     return null
   }
@@ -371,6 +386,8 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   const timezone = await getUserTimezone(workout.userId)
   const sports = new Set(legs.map((leg) => sportFamily(leg.type)))
   const plan = plans.find((candidate) => {
+    if (isLaterLeg) return linkedPlanIds.has(candidate.id)
+    if (candidate.completed && candidate.completedWorkouts.length > 0) return false
     if (!isOnPlanDay(legs[0]!, candidate, timezone)) return false
     const name = `${candidate.type} ${candidate.title}`
     const isTriathlon = /triathlon/i.test(name) && !/duathlon|aquathlon|aquabike|relay/i.test(name)
@@ -380,7 +397,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   })
   if (!plan) return null
 
-  const legIds = legs.map(({ id }) => id)
+  const legIds = newLegs.map(({ id }) => id)
   const linked = await runSerializable(async (tx) => {
     const free = {
       id: { in: legIds },
@@ -400,12 +417,16 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
         id: plan.id,
         userId: workout.userId,
         date: plan.date,
-        ...(plan.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),
+        ...(isLaterLeg
+          ? { completedWorkouts: { some: { isDuplicate: false } } }
+          : plan.completed
+            ? COMPLETED_WITHOUT_RECORDING
+            : { completed: false }),
         ...NOT_SKIPPED
       },
       data: {
         completed: true,
-        ...(plan.completed && { completedManually: true }),
+        ...(plan.completed && !isLaterLeg && { completedManually: true }),
         completionStatus: 'COMPLETED'
       }
     })

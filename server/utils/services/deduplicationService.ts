@@ -123,16 +123,21 @@ function isGarminParent(workout: any, activityId: string): boolean {
 
 /**
  * Whether the parts that arrived cover the whole that Garmin sent. Without a leg there is a gap: at
- * the start, where none belongs, or one longer than any transition.
+ * the start, where none belongs, or one longer than any transition. Durations leave out pauses, so a
+ * gap is only a missing leg when the durations of the others do not add up to the whole either.
  */
 function coverGarminParent(legs: any[], parent: any): boolean {
   if (!(parent.durationSec > 0)) return true
   const startOf = (w: any) => new Date(w.date).getTime() / 1000
   const start = startOf(parent)
   const maxGap = Math.max(10 * 60, parent.durationSec * 0.1)
+  if (startOf(legs[0]) - start > 5 * 60) return false
+  const recorded = legs.reduce((sum, leg) => sum + (leg.durationSec || 0), 0)
+  if (parent.durationSec - recorded <= maxGap) return true
+
   let coveredUntil = start
-  for (const [index, leg] of legs.entries()) {
-    if (startOf(leg) - coveredUntil > (index === 0 ? 5 * 60 : maxGap)) return false
+  for (const leg of legs) {
+    if (startOf(leg) - coveredUntil > maxGap) return false
     coveredUntil = Math.max(coveredUntil, startOf(leg) + (leg.durationSec || 0))
   }
   return start + parent.durationSec - coveredUntil <= maxGap

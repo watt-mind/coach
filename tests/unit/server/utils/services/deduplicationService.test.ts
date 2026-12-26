@@ -2041,6 +2041,12 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
         expect(runs).toBeLessThan(4)
       })
 
+      it('shows the parts when a long pause leaves a gap between them', async () => {
+        const [swim, ride] = legs()
+        const rows = [race(), swim!, ride!, part(3, 'Run', 121 + 40, 58)]
+        expect((await runUntilStable(rows)).visible).toEqual(['part-1', 'part-2', 'part-3'])
+      })
+
       it('leaves a whole alone that was hidden behind its first part before', async () => {
         const [swim, ride] = legs()
         const rows = [race({ isDuplicate: true, duplicateOf: 'part-1' }), swim!, ride!]

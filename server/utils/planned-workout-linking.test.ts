@@ -917,8 +917,9 @@ describe('planned workout linking', () => {
     /** Stores the activities one by one and links each, as an import does. */
     async function importAll(plan: ReturnType<typeof race>, activities: ReturnType<typeof leg>[]) {
       const stored: typeof activities = []
-      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async () =>
-        plan.completed ? [] : [{ ...plan }]) as any)
+      const linked = () => stored.filter(({ plannedWorkoutId }) => plannedWorkoutId === plan.id)
+      vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+        plan.completed && where.OR ? [] : [{ ...plan, completedWorkouts: linked() }]) as any)
       vi.mocked(prisma.workout.findFirst).mockImplementation(
         (async ({ where }: any) => stored.find(({ id }) => id === where.id) ?? null) as any
       )
@@ -976,6 +977,13 @@ describe('planned workout linking', () => {
     it('completes a brick session with two sports', async () => {
       const plan = race({ title: 'Brick: bike and run', type: 'Other', category: 'WORKOUT' })
       expect((await importAll(plan, [bike(), run()])).sort()).toEqual(['2', '3'])
+    })
+
+    it('adds the last run of a duathlon that two legs completed before', async () => {
+      const legs = [leg('1', 'Running', 0, 20), leg('2', 'Cycling', 22, 60)]
+      const plan = race({ title: 'Duathlon', type: 'Duathlon' })
+      const activities = [...legs, leg('3', 'Running', 84, 20), leg('4', 'Walking', 105, 10)]
+      expect(await importAll(plan, activities)).toEqual(['1', '2', '3'])
     })
 
     it('matches one recording of the whole with the triathlon', async () => {
