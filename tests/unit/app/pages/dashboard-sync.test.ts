@@ -580,6 +580,15 @@ describe('Dashboard nutrition refresh', () => {
     vi.useRealTimers()
   })
 
+  it('refreshes nutrition after a plan change', async () => {
+    const proposal = defineComponent({ emits: ['changed'], template: '<div />' })
+    const wrapper = await mountPage({ DashboardPlanProposalCard: proposal })
+    wrapper.getComponent(proposal).vm.$emit('changed')
+    await flushPromises()
+    expect(reads).toHaveLength(2)
+    for (const read of reads) read.resolve({ waterMl: 250 })
+    wrapper.unmount()
+  })
   it('keeps only the latest nutrition, feed and settings when refreshes overlap', async () => {
     const wrapper = await mountPage()
     try {
