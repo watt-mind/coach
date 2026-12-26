@@ -218,17 +218,11 @@ export const analyzePlanAdherenceTask = task({
   ) => {
     const { workoutId, plannedWorkoutId } = payload
 
-    const [linkedWorkout, plan] = await Promise.all([
-      prisma.workout.findUnique({
-        where: { id: workoutId },
-        select: { plannedWorkoutId: true }
-      }),
-      prisma.plannedWorkout.findUnique({
-        where: { id: plannedWorkoutId }
-      })
-    ])
-
-    if (!linkedWorkout || !plan) throw new AbortTaskRunError('Workout or Plan not found')
+    const linkedWorkout = await prisma.workout.findUnique({
+      where: { id: workoutId },
+      select: { plannedWorkoutId: true }
+    })
+    if (!linkedWorkout) throw new AbortTaskRunError('Workout or Plan not found')
     if (linkedWorkout.plannedWorkoutId !== plannedWorkoutId) {
       logger.log('Activity no longer belongs to the plan', { workoutId, plannedWorkoutId })
       return SUPERSEDED_RUN_RESULT
@@ -274,21 +268,24 @@ export const analyzePlanAdherenceTask = task({
         select: { id: true }
       })
     }
-    // A correction of the activity deletes the record, and a later run creates another one. This run
+    // A correction of the activity or the plan deletes the record, and a later run creates another one. This run
     // only writes to its own, so it cannot bring back a result for the old values.
     const recordId = record.id
 
     try {
       // Read after the record exists, so that a correction is either read here or deletes the record.
-      const workoutRecord = await prisma.workout.findUnique({
-        where: { id: workoutId },
-        include: {
-          user: {
-            select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+      const [workoutRecord, plan] = await Promise.all([
+        prisma.workout.findUnique({
+          where: { id: workoutId },
+          include: {
+            user: {
+              select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+            }
           }
-        }
-      })
-      if (!workoutRecord) throw new AbortTaskRunError('Workout or Plan not found')
+        }),
+        prisma.plannedWorkout.findUnique({ where: { id: plannedWorkoutId } })
+      ])
+      if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
       const workout = await attachStreamToWorkout(workoutRecord)
 
       // Fetch Sport Specific Settings
@@ -383,7 +380,7 @@ export const analyzePlanAdherenceTask = task({
         })
         if (isDiscarded) {
           throw new AbortTaskRunError(
-            'The activity changed during the analysis. Start the comparison again.'
+            'The activity or its plan changed during the analysis. Start the comparison again.'
           )
         }
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })

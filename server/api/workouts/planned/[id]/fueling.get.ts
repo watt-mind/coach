@@ -4,6 +4,7 @@ import { getUserNutritionSettings } from '../../../../utils/nutrition/settings'
 import { calculateFuelingStrategy } from '../../../../utils/nutrition-domain'
 import { getUserTimezone } from '../../../../utils/date'
 import { bodyMetricResolver } from '../../../../utils/services/bodyMetricResolver'
+import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import { metabolicService } from '../../../../utils/services/metabolicService'
 
 defineRouteMeta({
@@ -53,6 +54,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Planned workout not found' })
   }
 
+  if (workout.completionStatus === 'SKIPPED' || hasNoDuration(workout)) {
+    return { workoutId, fuelingPlan: null }
+  }
+
   const profile = metabolicService.buildFuelingProfile(
     settings,
     effectiveWeight.value || 75,
@@ -62,8 +67,19 @@ export default defineEventHandler(async (event) => {
 
   const fuelingPlan = calculateFuelingStrategy(profile, context)
 
+  // The same targets as on the nutrition page, which depend on the other sessions of the day. A
+  // session that its day no longer counts, such as a missed one, has only its own.
+  const { plan } = await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
+    persist: false
+  })
+  const dayPlan = plan as unknown as typeof fuelingPlan | null
+  const windows = dayPlan?.windows?.filter(
+    (window) =>
+      window.plannedWorkoutId === workoutId || window.plannedWorkoutIds?.includes(workoutId)
+  )
+
   return {
     workoutId,
-    fuelingPlan
+    fuelingPlan: windows?.length ? { ...dayPlan, windows, notes: fuelingPlan.notes } : fuelingPlan
   }
 })

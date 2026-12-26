@@ -536,5 +536,12 @@
   "modal_value_side": "{value}/côté",
   "view_more": "Plus d’actions",
   "steps_default_new": "Nouvelle étape",
-  "steps_default_interval": "Intervalle"
+  "steps_default_interval": "Intervalle",
+  "detail_skipped": "Ignoré",
+  "detail_conflict_changed": "La séance a changé depuis que vous l’avez ouverte. Vérifiez la version actuelle et choisissez à nouveau.",
+  "detail_job_replaced": "La séance a changé entre-temps",
+  "detail_job_replaced_desc": "Le résultat n’a pas été enregistré, car il reposait sur une ancienne version de la séance.",
+  "detail_garmin_no_exercises": "Les séances composées d’une liste d’exercices ne peuvent pas être envoyées à Garmin.",
+  "modal_undo_done": "Marquer comme non fait",
+  "modal_undo_done_failed": "Impossible de marquer la séance comme non faite"
 }

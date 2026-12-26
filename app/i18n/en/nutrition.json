@@ -698,5 +698,7 @@
   "fueling_suggestion_light_generic": "A little is enough: a small carb snack.",
   "prep_carbs": "{grams} g carbs",
   "prep_protein": "{grams} g protein",
-  "explanation_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days."
+  "explanation_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days.",
+  "rule_volume": "{hours} h of endurance training\n→ fuel state {state}",
+  "selected_rule_volume_desc": "A long day needs more carbohydrate, also when it is not intense."
 }

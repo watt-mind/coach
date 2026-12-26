@@ -121,6 +121,21 @@ describe('plan adherence after a relink', () => {
   })
 })
 
+describe('plan adherence of a plan that is changed during the analysis', () => {
+  it('reads the plan after its record exists, so that a change is seen or deletes it', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+
+    await (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+
+    const order = (mock: any) => vi.mocked(mock).mock.invocationCallOrder[0]!
+    expect(prisma.plannedWorkout.findUnique).toHaveBeenCalledTimes(1)
+    expect(order(prisma.plannedWorkout.findUnique)).toBeGreaterThan(
+      order(prisma.planAdherence.upsert)
+    )
+  })
+})
+
 describe('plan adherence of an activity that is corrected during the analysis', () => {
   const run = () =>
     (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })

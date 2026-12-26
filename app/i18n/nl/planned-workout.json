@@ -536,5 +536,12 @@
   "modal_value_side": "{value}/kant",
   "view_more": "Meer acties",
   "steps_default_new": "Nieuwe stap",
-  "steps_default_interval": "Interval"
+  "steps_default_interval": "Interval",
+  "detail_skipped": "Overgeslagen",
+  "detail_conflict_changed": "De workout is gewijzigd sinds je hem hebt geopend. Bekijk de huidige versie en kies opnieuw.",
+  "detail_job_replaced": "Workout is intussen gewijzigd",
+  "detail_job_replaced_desc": "Het resultaat is niet opgeslagen, omdat het op een oudere versie van de workout was gebaseerd.",
+  "detail_garmin_no_exercises": "Workouts met een lijst oefeningen kunnen niet naar Garmin worden gestuurd.",
+  "modal_undo_done": "Markeren als niet gedaan",
+  "modal_undo_done_failed": "Workout kon niet als niet gedaan worden gemarkeerd"
 }

@@ -151,6 +151,8 @@
   "step_pace_unresolved": "No se puede calcular el ritmo del paso {step}. Vuelve a definirlo o añade tu ritmo umbral en los ajustes del deporte.",
   "step_out_of_range": "El paso {step} tiene una longitud o un ritmo fuera del rango posible. Corrígelo y guarda.",
   "link_same_day": "Para vincularlos, el entrenamiento y el planificado deben ser del mismo día.",
+  "planned_future_done": "No se puede marcar como hecho un entrenamiento de un día futuro.",
+  "planned_reopen_refused": "Solo se puede reabrir un entrenamiento que marcaste como hecho sin una actividad.",
   "workout_rescheduled": "Este entrenamiento se ha reprogramado entretanto. Comprueba el nuevo horario e inténtalo de nuevo.",
   "not_a_duplicate": "Este entrenamiento no es un duplicado y no se puede promover.",
   "segment_too_short": "El segmento seleccionado es demasiado corto.",

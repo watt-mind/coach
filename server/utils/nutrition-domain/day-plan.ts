@@ -2,7 +2,12 @@ import { slugifySlot } from '../../../shared/window-keys'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
 import { namesExcludedFood } from '../nutrition/dietary-constraints'
 import { calculateDailyCalorieBreakdown, calculateMacroTargetCalories } from './energy'
-import type { FuelingProfile, SerializedFuelingPlan, SerializedFuelingWindow } from './types'
+import type {
+  FuelingProfile,
+  FuelStateRule,
+  SerializedFuelingPlan,
+  SerializedFuelingWindow
+} from './types'
 
 /**
  * Day-level fueling window builder.
@@ -230,7 +235,7 @@ export function clusterIntoSessionBlocks(workouts: NormalizedWorkout[]): Session
 export function resolveDayFuelState(
   profile: FuelingProfile,
   workouts: NormalizedWorkout[]
-): { state: number; carbRange: { min: number; max: number } } {
+): { state: number; carbRange: { min: number; max: number }; rule?: FuelStateRule } {
   const carbRanges = {
     1: { min: profile.fuelState1Min ?? 2.5, max: profile.fuelState1Max ?? 4.0 },
     2: { min: profile.fuelState2Min ?? 4.5, max: profile.fuelState2Max ?? 6.5 },
@@ -261,10 +266,14 @@ export function resolveDayFuelState(
   const enduranceHours = workouts
     .filter((w) => w.sportClass === 'ENDURANCE')
     .reduce((sum, w) => sum + w.durationHours, 0)
-  if (enduranceHours >= 4) state = Math.max(state, 3)
-  else if (enduranceHours >= 2.5) state = Math.max(state, 2)
+  const volumeState = enduranceHours >= 4 ? 3 : enduranceHours >= 2.5 ? 2 : 1
+  const rule: FuelStateRule =
+    volumeState > state
+      ? { basis: 'volume', value: enduranceHours }
+      : { basis: 'intensity', value: weightedIntensity }
+  state = Math.max(state, volumeState)
 
-  return { state, carbRange: carbRanges[state as 1 | 2 | 3] }
+  return { state, carbRange: carbRanges[state as 1 | 2 | 3], rule }
 }
 
 /** Everything in the athlete's settings that scales carbohydrate up or down. */
@@ -447,7 +456,7 @@ export function buildDayFuelingPlan(
   const mealProteinCap = profile.weight * MEAL_PROTEIN_CAP_PER_KG
 
   // --- 1. DAILY MACRO TARGETS (computed once, from the whole day) ---
-  const { state, carbRange } = resolveDayFuelState(profile, workouts)
+  const { state, carbRange, rule } = resolveDayFuelState(profile, workouts)
   const dailyCarbs = Math.round(dailyCarbTarget(profile, carbRange, carbAdjustment))
   const dailyProtein = dailyProteinTarget(profile)
   const dailyFat = dailyFatTarget(profile)
@@ -749,6 +758,7 @@ export function buildDayFuelingPlan(
       activityCalories: breakdown.activityCalories,
       adjustmentCalories: breakdown.adjustmentCalories,
       fuelState: state,
+      ...(rule && { fuelStateRule: rule }),
       trainingHours: Number(workouts.reduce((sum, w) => sum + w.durationHours, 0).toFixed(3)),
       workoutCalories: breakdown.workouts.map((w) => ({
         title: w.title,

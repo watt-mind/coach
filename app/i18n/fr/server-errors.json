@@ -151,6 +151,8 @@
   "step_pace_unresolved": "L’allure de l’étape {step} ne peut pas être calculée. Définis-la à nouveau ou ajoute ton allure au seuil dans les réglages du sport.",
   "step_out_of_range": "L’étape {step} a une longueur ou une allure hors de la plage possible. Corrige-la, puis enregistre.",
   "link_same_day": "La séance et la séance planifiée doivent être le même jour pour être liées.",
+  "planned_future_done": "Une séance prévue un jour à venir ne peut pas être marquée comme faite.",
+  "planned_reopen_refused": "Seule une séance marquée comme faite sans activité peut être rouverte.",
   "workout_rescheduled": "Cette séance a été reprogrammée entre-temps. Vérifiez le nouvel horaire et réessayez.",
   "not_a_duplicate": "Cette séance n’est pas un doublon et ne peut pas être promue.",
   "segment_too_short": "Le segment sélectionné est trop court.",

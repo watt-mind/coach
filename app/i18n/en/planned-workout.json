@@ -536,5 +536,12 @@
   "modal_value_side": "{value}/side",
   "view_more": "More actions",
   "steps_default_new": "New Step",
-  "steps_default_interval": "Interval"
+  "steps_default_interval": "Interval",
+  "detail_skipped": "Skipped",
+  "detail_conflict_changed": "The workout has changed since you opened it. Check the current version and choose again.",
+  "detail_job_replaced": "Workout changed in the meantime",
+  "detail_job_replaced_desc": "The result was not saved because it was based on an older version of the workout.",
+  "detail_garmin_no_exercises": "Workouts with a list of exercises cannot be sent to Garmin.",
+  "modal_undo_done": "Mark as not done",
+  "modal_undo_done_failed": "Failed to mark the workout as not done"
 }

@@ -698,5 +698,7 @@
   "fueling_suggestion_light_generic": "軽めで十分です。炭水化物の軽い補食を。",
   "prep_carbs": "炭水化物 {grams} g",
   "prep_protein": "たんぱく質 {grams} g",
-  "explanation_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。"
+  "explanation_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。",
+  "rule_volume": "持久系トレーニング {hours} 時間\n→ 補給状態 {state}",
+  "selected_rule_volume_desc": "長時間の日は、強度が高くなくてもより多くの糖質が必要です。"
 }

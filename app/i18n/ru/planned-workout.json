@@ -536,5 +536,12 @@
   "modal_value_side": "{value}/сторона",
   "view_more": "Другие действия",
   "steps_default_new": "Новый отрезок",
-  "steps_default_interval": "Интервал"
+  "steps_default_interval": "Интервал",
+  "detail_skipped": "Пропущено",
+  "detail_conflict_changed": "Тренировка изменилась после того, как вы её открыли. Проверьте текущую версию и выберите ещё раз.",
+  "detail_job_replaced": "Тренировка тем временем изменилась",
+  "detail_job_replaced_desc": "Результат не сохранён, так как он основан на более старой версии тренировки.",
+  "detail_garmin_no_exercises": "Тренировки со списком упражнений нельзя отправить в Garmin.",
+  "modal_undo_done": "Отметить как невыполненную",
+  "modal_undo_done_failed": "Не удалось отметить тренировку как невыполненную"
 }

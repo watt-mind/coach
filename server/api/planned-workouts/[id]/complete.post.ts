@@ -10,7 +10,7 @@ import {
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
-import { getUserTimezone } from '../../../utils/date'
+import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
 
 defineRouteMeta({
@@ -128,6 +128,12 @@ export default defineEventHandler(async (event) => {
         })
       }
     } else {
+      if (plannedWorkout.date > getUserLocalDate(await getUserTimezone(userId))) {
+        throw createError({
+          statusCode: 400,
+          message: 'A workout on a future day cannot be marked as done.'
+        })
+      }
       updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
         completed: true,
         completionStatus: 'COMPLETED'
