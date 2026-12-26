@@ -616,6 +616,14 @@
     emitUpdate()
   }
 
+  type StepTimes = { durationSeconds?: number; duration?: number }
+  /** The distance typed last with the times it got, and the length before the typing. */
+  let typedDistance: {
+    distance: number
+    times: StepTimes
+    from: { distance: number; times: StepTimes }
+  } | null = null
+
   function emitUpdate() {
     const updatedStep = { ...props.step }
     updatedStep.name = localName.value
@@ -645,12 +653,26 @@
     if (isDistanceStep.value && distance > 0 && distance !== oldDistance) {
       updatedStep.distance = distance
       updatedStep.prescribedBy = 'distance'
-      // The time of the step is an estimate, which stays at the same speed.
-      for (const field of ['durationSeconds', 'duration']) {
-        if (updatedStep[field]) {
-          updatedStep[field] = Math.round((updatedStep[field] * distance) / oldDistance)
-        }
+      // The time of the step is an estimate, which stays at the same speed. Every key press comes
+      // here, so it is counted from where the typing began: "3000" passes through 3 and 30, and
+      // their rounded times would add up to a wrong one.
+      const stepTimes = {
+        durationSeconds: props.step.durationSeconds,
+        duration: props.step.duration
       }
+      const isStillTyping =
+        typedDistance?.distance === oldDistance &&
+        typedDistance.times.durationSeconds === stepTimes.durationSeconds &&
+        typedDistance.times.duration === stepTimes.duration
+      const from = isStillTyping ? typedDistance!.from : { distance: oldDistance, times: stepTimes }
+      const times = { ...stepTimes }
+      for (const field of ['durationSeconds', 'duration'] as const) {
+        const seconds = from.times[field]
+        if (!seconds || !from.distance) continue
+        times[field] = Math.max(1, Math.round((seconds * distance) / from.distance))
+        updatedStep[field] = times[field]
+      }
+      typedDistance = { distance, times, from }
       localDurationMin.value = toDurationMin(
         updatedStep.durationSeconds || updatedStep.duration || 0
       )

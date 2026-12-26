@@ -146,7 +146,7 @@ describe('after a FIT import', () => {
 
     expect(
       vi.mocked(linkWorkoutToMatchingPlannedWorkout).mock.calls.map(([workout]) => workout.type)
-    ).toEqual(['Running', 'Cycling'])
+    ).toEqual(['Run', 'Ride'])
   })
 
   it('starts workout deduplication', async () => {

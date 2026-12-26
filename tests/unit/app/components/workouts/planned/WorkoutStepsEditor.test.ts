@@ -341,6 +341,34 @@ describe('what a step row shows', () => {
     expect(saved).toMatchObject({ distance: 800, prescribedBy: 'distance' })
   })
 
+  it.each([
+    [1000, 240, ['3', '30', '300', '3000'], 720],
+    [1000, 240, ['1', '15', '150', '1500'], 360],
+    [400, 480, ['', '1', '12', '120', '1200'], 1440]
+  ])('keeps the speed of a %s m step in %s s while typing %o', async (m, seconds, keys, result) => {
+    const wrapper = mountEditor({
+      steps: [
+        {
+          type: 'Active',
+          name: 'Main',
+          distance: m,
+          durationSeconds: seconds,
+          heartRate: { value: 0.8, units: 'LTHR' },
+          primaryTarget: 'heartRate'
+        }
+      ],
+      preference: 'hr',
+      workoutType: 'Swim',
+      sportSettings: { lthr: 160 }
+    })
+    const distance = wrapper
+      .findAll('input')
+      .find((i) => i.attributes('aria-label')?.includes('Distance'))!
+    for (const key of keys) await distance.setValue(key)
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ distance: Number(keys.at(-1)), durationSeconds: result })
+  })
+
   it('carries seconds over to the next minute', () => {
     const wrapper = mountEditor({
       steps: [{ type: 'Active', name: 'Run', durationSeconds: 60, pace }],

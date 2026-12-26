@@ -6,6 +6,7 @@ import ChatMessageContent from '../../../app/components/chat/ChatMessageContent.
 
 vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 mockNuxtImport('useAuth', () => () => ({ data: { value: { user: {} } } }) as any)
+mockNuxtImport('useUserStore', () => () => ({ profile: null }) as any)
 
 describe('ChatMessageContent', () => {
   it('skips whitespace-only text parts instead of showing the unknown-part fallback', () => {
