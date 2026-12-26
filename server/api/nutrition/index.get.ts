@@ -119,6 +119,9 @@ export default defineEventHandler(async (event) => {
         adherenceScore: true,
         hydrationScore: true,
         fuelingPlan: true,
+        // The mobile app fills its day notes editor from this list.
+        notes: true,
+        notesUpdatedAt: true,
         isManualLock: true,
         sourcePrecedence: true,
         startingGlycogenPercentage: true,
