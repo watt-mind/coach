@@ -12,7 +12,9 @@ const goal = { type: 'CONSISTENCY', metric: 'Workouts', status: 'ACTIVE' }
 it("adds up the workouts of the athlete's own week", async () => {
   getForUser.mockResolvedValue([
     { durationSec: 5400, tss: 80 },
-    { durationSec: 1800, tss: null, trainingLoad: 20 }
+    { durationSec: 1800, tss: null, trainingLoad: 20 },
+    // Counted, but its load is no TSS
+    { durationSec: 3600, tss: null, trimp: 60 }
   ])
   // Still Sunday in Los Angeles
   const week = await loadGoalWeek(
@@ -22,7 +24,7 @@ it("adds up the workouts of the athlete's own week", async () => {
     new Date('2026-12-28T05:00:00Z')
   )
 
-  expect(week).toEqual({ hours: 2, workouts: 2, tss: 100 })
+  expect(week).toEqual({ hours: 3, workouts: 3, tss: 100 })
   expect(getForUser).toHaveBeenCalledWith(
     'u',
     expect.objectContaining({

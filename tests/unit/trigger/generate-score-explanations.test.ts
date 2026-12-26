@@ -228,6 +228,22 @@ describe('generate-score-explanations (CW-850)', () => {
     expect((generateScoreExplanationsTask as any).maxDuration).toBeGreaterThan(8 * 240)
   })
 
+  it('averages the nutrition days that the pages average (CW-1466)', async () => {
+    const day = { date: new Date('2026-12-20'), calories: 2000 }
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      { ...day, overallScore: 8, qualityScore: 8 },
+      { ...day, overallScore: null, qualityScore: 2 }
+    ] as any)
+
+    await run()
+
+    const prompt = vi
+      .mocked(generateStructuredAnalysis)
+      .mock.calls.map((call) => call[0])
+      .find((text) => text.includes('kcal'))!
+    expect(prompt).toContain('Quality: 8.0/10')
+  })
+
   it('averages each score over the workouts that have it', async () => {
     const day = { date: new Date('2026-12-20'), durationSec: 3600, overallScore: 8 }
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([

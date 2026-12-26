@@ -4,7 +4,7 @@ import {
   type GoalWeek,
   type WeeklyMetric
 } from '../../shared/goal-current-value'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { getTssLoad, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { bucketOf } from './analytics/chart-buckets'
 import { getEndOfDayUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { prisma } from './db'
@@ -37,7 +37,7 @@ export async function loadGoalWeek(
   return {
     hours: sum((workout) => (workout.durationSec || 0) / 3600),
     workouts: workouts.length,
-    tss: sum(getStressScore)
+    tss: sum(getTssLoad)
   } satisfies Record<WeeklyMetric, number>
 }
 

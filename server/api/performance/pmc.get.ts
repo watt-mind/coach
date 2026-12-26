@@ -61,7 +61,11 @@ defineRouteMeta({
                       atl: { type: 'number' },
                       tsb: { type: 'number' },
                       tss: { type: 'number' },
-                      workoutCount: { type: 'integer' }
+                      workoutCount: {
+                        type: 'integer',
+                        description:
+                          'Workouts that tss covers: those with TRIMP alone are left out.'
+                      }
                     }
                   }
                 },
@@ -173,7 +177,10 @@ export default defineEventHandler(async (event) => {
     { timezone, exactProviderLoads, ...(preloadedRows ? { rows: preloadedRows } : {}) }
   )
 
-  const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + m.tss, 0)
+  // CTL and ATL follow every load, but what is labelled TSS leaves out TRIMP.
+  const tssOf = (day: PMCMetrics) => day.tss - (day.trimpLoad ?? 0)
+  const tssWorkoutsOf = (day: PMCMetrics) => (day.workoutCount ?? 0) - (day.trimpWorkoutCount ?? 0)
+  const weeklyTSS = allDays.slice(-7).reduce((sum, m) => sum + tssOf(m), 0)
   const metrics = allDays.filter((m) => m.date >= startDate)
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.
@@ -183,8 +190,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Calculate average TSS (per workout in the period)
-  const totalTSS = metrics.reduce((sum, m) => sum + m.tss, 0)
-  const workoutCount = metrics.reduce((sum, m) => sum + (m.workoutCount ?? 0), 0)
+  const totalTSS = metrics.reduce((sum, m) => sum + tssOf(m), 0)
+  const workoutCount = metrics.reduce((sum, m) => sum + tssWorkoutsOf(m), 0)
   const avgTSS = workoutCount > 0 ? totalTSS / workoutCount : 0
 
   // Format data for chart
@@ -193,8 +200,8 @@ export default defineEventHandler(async (event) => {
     ctl: m.ctl,
     atl: m.atl,
     tsb: m.tsb,
-    tss: m.tss,
-    workoutCount: m.workoutCount ?? 0
+    tss: tssOf(m),
+    workoutCount: tssWorkoutsOf(m)
   }))
 
   return {

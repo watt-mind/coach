@@ -6,7 +6,7 @@ import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-da
 import { formatUserDate } from '../date'
 import { rangeBuckets } from '../analytics/chart-buckets'
 import { wellnessFieldSql, wellnessTableSql } from '../analytics/wellness-values'
-import { getEffectiveTss } from '../../../shared/training-load'
+import { getStressScoreFields } from '../../../shared/training-load'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -199,8 +199,8 @@ function toSeriesValue(
   return normalizeNumber(value) ?? (aggregation === 'sum' || aggregation === 'count' ? 0 : null)
 }
 
-/** `getStressScore` in SQL, but null for a workout without any load. */
-const STRESS_SCORE_SQL = `COALESCE("tss", ${['trainingLoad', 'hrLoad', 'trimp']
+/** `getTssLoad` in SQL, but null for a workout without a TSS; TRIMP is a field of its own. */
+const STRESS_SCORE_SQL = `COALESCE("tss", ${['trainingLoad', 'hrLoad']
   .map((field) => `CASE WHEN "${field}" > 0 THEN "${field}" END`)
   .join(', ')})`
 
@@ -687,7 +687,7 @@ export const analyticsRepository = {
       })
     }
 
-    if (field === 'tss') return getEffectiveTss(workout)
+    if (field === 'tss') return getStressScoreFields(workout).tss
 
     const value = normalizeNumber((workout as any)[field])
     // Stored in joules, shown in kJ.
