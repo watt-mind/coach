@@ -9,7 +9,8 @@ import { z } from 'zod/v3'
 import {
   getEntryTimeOnDay,
   getUserTimezone,
-  buildZonedDateTimeFromUtcDate
+  buildZonedDateTimeFromUtcDate,
+  parseCalendarDate
 } from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
@@ -131,7 +132,10 @@ export default defineEventHandler(async (event) => {
   let nutrition: any
   let dateStr: string | undefined = /^\d{4}-\d{2}-\d{2}$/.test(id!) ? id! : undefined
   if (dateStr) {
-    const dateObj = new Date(`${id}T00:00:00Z`)
+    const dateObj = parseCalendarDate(id!)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
+    }
     nutrition = await nutritionRepository.getByDate(userId, dateObj)
   } else {
     nutrition = await nutritionRepository.getById(id!, userId)

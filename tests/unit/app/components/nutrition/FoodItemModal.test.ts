@@ -58,6 +58,11 @@ describe('FoodItemModal', () => {
     })
   })
 
+  it('opens an imported item that has only a product name', async () => {
+    const vm = await openEditor({ ...rice, name: undefined, product_name: 'Banana' })
+    expect(vm.state.name).toBe('Banana')
+  })
+
   it('refuses an amount of zero or less, but not an old item without one (CW-1391)', async () => {
     const vm = await openEditor({ ...rice, amount: 100, unit: 'g' })
     for (const amount of [0, -5, '']) {

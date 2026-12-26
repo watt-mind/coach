@@ -1,5 +1,5 @@
-import { findVolumes, volumeOfUnit } from '../../../shared/food-portion'
-import { MEAL_LINKED_WATER_ML, namesDrink, wordPattern } from './hydration'
+import { findVolumes, parseQuantity, volumeOfUnit } from '../../../shared/food-portion'
+import { inferContainerMl, MEAL_LINKED_WATER_ML, namesDrink, wordPattern } from './hydration'
 
 type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
 
@@ -25,14 +25,18 @@ function isBeverage(item: Record<string, any>): boolean {
 
 function parseFluidMlFromQuantity(quantity: string, beverage: boolean): number {
   const [volume] = findVolumes(quantity)
-  return !volume || (volume.onlyForDrinks && !beverage) ? 0 : volume.ml
+  if (volume) return volume.onlyForDrinks && !beverage ? 0 : volume.ml
+  const portion = beverage ? parseQuantity(quantity) : null
+  return portion ? portion.amount * inferContainerMl(portion.unit) : 0
 }
 
 function parseFluidMlFromAmountAndUnit(item: Record<string, any>): number {
   const amount = toNumber(item.amount)
-  const volume = volumeOfUnit(String(item.unit || ''))
+  const unit = String(item.unit || '')
+  const volume = volumeOfUnit(unit)
 
-  if (!amount || !volume) return 0
+  if (!amount) return 0
+  if (!volume) return isBeverage(item) ? amount * inferContainerMl(unit) : 0
   return volume.onlyForDrinks && !isBeverage(item) ? 0 : amount * volume.ml
 }
 
@@ -117,6 +121,13 @@ export function isHydrationLikeItem(item: Record<string, any>): boolean {
   return item.entryType === 'HYDRATION' || getItemHydrationContributionMl(item) > 0
 }
 
+/** Food from an app that logs water itself. */
+const isImported = (item: any) => item?.source === 'yazio' || item?.source === 'fitbit'
+
+/** Whether some water is assumed with this item: food logged here that holds no fluid itself. */
+export const hasAssumedWater = (item: any) =>
+  item?.entryType !== 'HYDRATION' && !isImported(item) && !isHydrationLikeItem(item || {})
+
 export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   calories: number
   protein: number
@@ -155,7 +166,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
     }
   }
 
-  // Some water is assumed with every meal that has food. The drinks of that meal take its place as
+  // Some water is assumed with every meal that has food logged here. The drinks of that meal take its place as
   // far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
   // on its own always comes on top.
   const drinksWithMeals = MEAL_KEYS.flatMap((meal) => (nutrition[meal] as any[]) || []).filter(
@@ -165,7 +176,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
     const items = ((nutrition[meal] as any[]) || []).filter(
       (item) => item?.entryType !== 'HYDRATION'
     )
-    if (items.every((item) => isHydrationLikeItem(item || {}))) continue
+    if (!items.some(hasAssumedWater)) continue
 
     const ofMeal = [...items, ...drinksWithMeals.filter((item) => item.withMeal === meal)]
     if (ofMeal.some(isCoveredBySetTotal)) continue
@@ -210,11 +221,13 @@ export function recalculateTotalsAfterItemChange(
 ): ReturnType<typeof recalculateNutritionTotals> {
   const before = recalculateNutritionTotals(stored)
   const totals = recalculateNutritionTotals({ ...stored, ...mealChanges })
+  // Int columns: stored rounded, so their rounding is no surplus
+  before.calories = Math.round(before.calories)
+  before.waterMl = Math.round(before.waterMl)
 
   for (const key of Object.keys(totals) as Array<keyof typeof totals>) {
     totals[key] += Math.max(0, toNumber(stored[key]) - before[key])
   }
-  // Int columns
   totals.calories = Math.round(totals.calories)
   totals.waterMl = Math.round(totals.waterMl)
 

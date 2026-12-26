@@ -261,6 +261,7 @@
         currentItemId.value = props.initialData.id
         state.value = {
           ...props.initialData,
+          name: props.initialData.name || props.initialData.product_name || '',
           // Food logged in the chat has its portion in the quantity text only
           ...portionOf(props.initialData),
           // Water logged before it had a portion holds its volume only
