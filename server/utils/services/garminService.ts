@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import type { Integration } from '@prisma/client'
-import { registerTaskHandler } from '../task-registry'
+import { getCurrentTaskExecution, registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { normalizeTSS } from '../normalize-tss'
@@ -368,6 +368,12 @@ export interface GarminBackfillTypeFailure {
   error: string
 }
 
+type RecoveryRange = {
+  startTimestamp: number
+  endTimestamp: number
+  types: GarminBackfillType[]
+}
+
 export interface GarminBackfillResult {
   status: GarminBackfillStatus
   /** Types Garmin accepted a backfill request for (409 "already requested" counts as accepted). */
@@ -660,7 +666,7 @@ export const GarminService = {
    * Trigger task fails the run on `no-integration` / `failed` so an incomplete backfill
    * can no longer be reported to the platform as a success.
    */
-  async startBackfill(userId: string): Promise<GarminBackfillResult> {
+  async startBackfill(userId: string, range?: RecoveryRange): Promise<GarminBackfillResult> {
     const integration = await prisma.integration.findUnique({
       where: { userId_provider: { userId, provider: 'garmin' } }
     })
@@ -675,7 +681,7 @@ export const GarminService = {
 
     // Request backfill for core + thin wellness extras (bodyComps / userMetrics).
     // Other Health types stay out of scope.
-    const types: GarminBackfillType[] = [
+    const types: GarminBackfillType[] = range?.types ?? [
       'activities',
       'dailies',
       'sleeps',
@@ -689,7 +695,12 @@ export const GarminService = {
 
     for (const type of types) {
       try {
-        await requestGarminBackfill(integration, type, thirtyDaysAgo, now)
+        await requestGarminBackfill(
+          integration,
+          type,
+          range?.startTimestamp ?? thirtyDaysAgo,
+          range?.endTimestamp ?? now
+        )
         requested.push(type)
         console.log(`[GarminService] Backfill requested for ${type}`)
       } catch (error) {
@@ -1664,6 +1675,7 @@ export const GarminService = {
     startTimestamp?: number
     endTimestamp?: number
     manualSync?: boolean
+    retryRanges?: RecoveryRange[]
   }) {
     const { userId } = payload
 
@@ -1718,29 +1730,55 @@ export const GarminService = {
       const bodyComps: Awaited<ReturnType<typeof fetchGarminBodyComps>> = []
       const userMetrics: Awaited<ReturnType<typeof fetchGarminUserMetrics>> = []
       const activities: Awaited<ReturnType<typeof fetchGarminActivities>> = []
-      const results: PromiseSettledResult<unknown>[] = []
+      const retryRanges: RecoveryRange[] = []
+      const failures: string[] = []
+      let backfillTriggered = false
+      let historyNotShared = false
 
-      for (const slice of timeSlices) {
+      const enabled: GarminBackfillType[] = []
+      if (wellnessEnabled) enabled.push('dailies', 'sleeps', 'hrv', 'bodyComps', 'userMetrics')
+      if (workoutsEnabled) enabled.push('activities')
+
+      for (const slice of payload.retryRanges ??
+        timeSlices.map((range) => ({ ...range, types: enabled }))) {
         const { startTimestamp: from, endTimestamp: to } = slice
         const collect = async <T>(items: T[], request: Promise<T[]>) => {
           items.push(...(await request))
         }
-        // Only requests that are really made may count as successful ones below.
-        const requests: Promise<void>[] = []
-        if (wellnessEnabled) {
-          requests.push(
-            collect(dailies, fetchGarminDailies(integration, from, to)),
-            collect(sleeps, fetchGarminSleeps(integration, from, to)),
-            collect(hrv, fetchGarminHRV(integration, from, to)),
-            collect(bodyComps, fetchGarminBodyComps(integration, from, to)),
-            collect(userMetrics, fetchGarminUserMetrics(integration, from, to))
-          )
+        const pulls = {
+          dailies: () => collect(dailies, fetchGarminDailies(integration, from, to)),
+          sleeps: () => collect(sleeps, fetchGarminSleeps(integration, from, to)),
+          hrv: () => collect(hrv, fetchGarminHRV(integration, from, to)),
+          bodyComps: () => collect(bodyComps, fetchGarminBodyComps(integration, from, to)),
+          userMetrics: () => collect(userMetrics, fetchGarminUserMetrics(integration, from, to)),
+          activities: () => collect(activities, fetchGarminActivities(integration, from, to))
         }
-        if (workoutsEnabled) {
-          requests.push(collect(activities, fetchGarminActivities(integration, from, to)))
+        const types = slice.types.filter((type) => enabled.includes(type))
+        const results = await Promise.allSettled(types.map((type) => pulls[type]()))
+        const restricted: GarminBackfillType[] = []
+        const failed: GarminBackfillType[] = []
+        const fail = (type: GarminBackfillType, reason: string) => {
+          failed.push(type)
+          failures.push(`${type} [${from}, ${to}]: ${reason}`)
         }
-
-        results.push(...(await Promise.allSettled(requests)))
+        results.forEach((result, index) => {
+          if (result.status !== 'rejected') return
+          const type = types[index]!
+          const reason = errorText(result.reason)
+          if (reason.includes('InvalidPullTokenException')) restricted.push(type)
+          else fail(type, reason)
+        })
+        if (restricted.length) {
+          const backfill = await this.startBackfill(userId, { ...slice, types: restricted })
+          historyNotShared ||= backfill.status === 'history-not-shared'
+          for (const type of restricted) {
+            if (backfill.requested.includes(type)) backfillTriggered = true
+            else if (backfill.status !== 'history-not-shared') {
+              fail(type, backfill.failed.find((f) => f.type === type)?.error ?? backfill.status)
+            }
+          }
+        }
+        if (failed.length) retryRanges.push({ ...slice, types: failed })
       }
 
       if (dailies.length > 0) await GarminService.processWellness(userId, dailies)
@@ -1751,60 +1789,12 @@ export const GarminService = {
       if (activities.length > 0)
         await GarminService.processActivities(userId, activities, integration)
 
-      if (results.length > 0 && results.every((r) => r.status === 'rejected')) {
-        const firstFailure = results.find(
-          (r): r is PromiseRejectedResult => r.status === 'rejected'
-        )
-        const failureMessage =
-          firstFailure?.reason instanceof Error
-            ? firstFailure.reason.message
-            : String(firstFailure?.reason || 'All Garmin API requests failed')
-
-        const isPullTokenError = results.some(
-          (r) =>
-            r.status === 'rejected' &&
-            String(r.reason instanceof Error ? r.reason.message : r.reason || '').includes(
-              'InvalidPullTokenException'
-            )
-        )
-
-        if (isPullTokenError) {
-          console.log(
-            `[GarminService] Direct REST pull restricted by Garmin for user ${userId}. Initiating asynchronous backfill...`
-          )
-          const backfill = await this.startBackfill(userId)
-          const historyNotShared = backfill.status === 'history-not-shared'
-
-          await prisma.integration.update({
-            where: { id: integration.id },
-            data: {
-              syncStatus: 'SUCCESS',
-              lastSyncAt: new Date(),
-              // `undefined` keeps the explanation `startBackfill` just wrote.
-              errorMessage: historyNotShared
-                ? undefined
-                : await unlessHistoryNotShared(
-                    integration.id,
-                    'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
-                  )
-            }
-          })
-
-          return {
-            success: true,
-            backfillTriggered: !historyNotShared,
-            counts: {
-              dailies: 0,
-              sleeps: 0,
-              hrv: 0,
-              bodyComps: 0,
-              userMetrics: 0,
-              activities: 0
-            }
-          }
+      if (retryRanges.length) {
+        const task = getCurrentTaskExecution()
+        if (task?.taskId === 'ingest-garmin') {
+          await task.updateRetryPayload?.({ ...payload, retryRanges })
         }
-
-        throw new Error(failureMessage)
+        throw new Error(failures.join('; '))
       }
 
       await prisma.integration.update({
@@ -1812,17 +1802,20 @@ export const GarminService = {
         data: {
           syncStatus: 'SUCCESS',
           lastSyncAt: new Date(),
-          errorMessage: await unlessHistoryNotShared(
-            integration.id,
-            results.some((r) => r.status === 'rejected')
-              ? 'Some data types failed to sync. Check logs for details.'
-              : null
-          )
+          errorMessage: historyNotShared
+            ? undefined
+            : await unlessHistoryNotShared(
+                integration.id,
+                backfillTriggered
+                  ? 'Direct pull restricted by Garmin Health API. Asynchronous backfill requested via webhooks.'
+                  : null
+              )
         }
       })
 
       return {
         success: true,
+        backfillTriggered,
         counts: {
           dailies: dailies.length,
           sleeps: sleeps.length,

@@ -899,6 +899,46 @@ describe('GarminService.processBodyComp measurements', () => {
 })
 
 describe('GarminService.runIngestGarmin', () => {
+  it('retries only the activity slice that neither pull nor backfill recovered', async () => {
+    const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
+    prismaMock.integration.findUnique.mockResolvedValue(
+      garminRow({ ingestWorkouts: true, settings: {} })
+    )
+    const api = await import('../../../../../server/utils/garmin')
+    vi.spyOn(api, 'refreshGarminIntegrationPermissions').mockImplementation(async (row) => row)
+    for (const key of [
+      'fetchGarminDailies',
+      'fetchGarminSleeps',
+      'fetchGarminHRV',
+      'fetchGarminBodyComps',
+      'fetchGarminUserMetrics'
+    ] as const) {
+      vi.spyOn(api, key).mockResolvedValue([])
+    }
+    const activities = vi
+      .spyOn(api, 'fetchGarminActivities')
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('InvalidPullTokenException'))
+      .mockResolvedValue([])
+    const backfill = vi
+      .spyOn(api, 'requestGarminBackfill')
+      .mockRejectedValue(new Error('unavailable'))
+    const updateRetryPayload = vi.fn()
+    const payload = { userId: 'user-1', startTimestamp: 100, endTimestamp: 100000 }
+    await expect(
+      executeRegisteredTask('ingest-garmin', payload, { updateRetryPayload })
+    ).rejects.toThrow('activities [86500, 100000]: unavailable')
+    expect(backfill).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'activities', 86500, 100000)
+    expect(prismaMock.integration.update.mock.lastCall?.[0].data.syncStatus).toBe('FAILED')
+    const retry = updateRetryPayload.mock.calls[0]![0]
+    expect(retry.retryRanges).toEqual([
+      { startTimestamp: 86500, endTimestamp: 100000, types: ['activities'] }
+    ])
+    await GarminService.runIngestGarmin(retry)
+    expect(activities).toHaveBeenCalledTimes(3)
+    expect(api.fetchGarminDailies).toHaveBeenCalledTimes(2)
+  })
+
   it('triggers backfill when direct REST pulls fail with InvalidPullTokenException', async () => {
     prismaMock.integration.findUnique.mockResolvedValue({
       id: 'int-123',
@@ -942,7 +982,11 @@ describe('GarminService.runIngestGarmin', () => {
 
     expect(result.success).toBe(true)
     expect(result.backfillTriggered).toBe(true)
-    expect(startBackfillSpy).toHaveBeenCalledWith('user-123')
+    expect(startBackfillSpy).toHaveBeenCalledWith('user-123', {
+      startTimestamp: expect.any(Number),
+      endTimestamp: expect.any(Number),
+      types: ['dailies', 'sleeps', 'hrv', 'bodyComps', 'userMetrics', 'activities']
+    })
     expect(prismaMock.integration.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'int-123' },

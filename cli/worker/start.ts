@@ -1228,6 +1228,7 @@ export async function processMainTaskJob(
           executeRegisteredTask(taskId, payload, {
             runId,
             signal,
+            updateRetryPayload: (payload) => job.updateData({ ...job.data, payload }),
             attemptNumber: job.attemptsMade + 1,
             maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
           })
