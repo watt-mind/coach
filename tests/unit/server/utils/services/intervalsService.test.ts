@@ -874,6 +874,23 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     expect(normalizeTSS).toHaveBeenCalledTimes(count)
   })
 
+  it('refreshes fitness after replacing a duration estimate with recorded power', async () => {
+    mockStreams(Array(3600).fill(130), Array(3600).fill(200))
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue({
+      type: 'Ride',
+      tss: 36,
+      tssEstimate: 36,
+      averageWatts: 200,
+      maxWatts: 200,
+      normalizedPower: 200
+    } as any)
+    vi.mocked(normalizeTSS).mockResolvedValueOnce({ tss: 100 } as any)
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+    expect(workoutStreamRepository.upsert).toHaveBeenCalledBefore(vi.mocked(normalizeTSS))
+    expect(normalizeTSS).toHaveBeenCalledBefore(vi.mocked(calculateWorkoutStress))
+    expect(calculateWorkoutStress).toHaveBeenCalledWith(workoutId, userId)
+  })
+
   it('publishes a workout update once the streams are stored', async () => {
     mockStoredWorkoutType('Run')
     mockStreams([130, 150], [100, 200])

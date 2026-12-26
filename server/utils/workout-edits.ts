@@ -52,13 +52,19 @@ export function hasEditedTss(workout: {
 
 /**
  * Whether the TSS is only the rough estimate from duration and heart rate, which any other value
- * beats. A TSS from elsewhere differs from the estimate, so writers don't have to reset anything.
+ * beats. A later provider value can coincide with the old estimate.
  */
 export function isEstimatedTSS(workout: {
   tss?: number | null
   tssEstimate?: number | null
+  trainingLoad?: number | null
+  source?: string
+  rawJson?: unknown
 }): boolean {
-  return Boolean(workout.tss) && workout.tss === workout.tssEstimate
+  if (!workout.tss || workout.tss !== workout.tssEstimate) return false
+  if (workout.trainingLoad === workout.tss) return false
+  const raw = workout.rawJson as Record<string, unknown> | null
+  return !(workout.source === 'intervals' && raw?.tss === workout.tss)
 }
 
 /** The stored values that `keepManualEdits` needs to keep the session-RPE load in step. */
