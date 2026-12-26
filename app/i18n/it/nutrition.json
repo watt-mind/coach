@@ -524,6 +524,9 @@
   "item_muscle_desc": "Raccomandazione standard per atleti di endurance a supporto del recupero muscolare.",
   "item_weight": "Peso dell'atleta",
   "item_weight_desc": "Il tuo peso attuale usato per il calcolo proporzionale.",
+  "assumed_weight_note": "Il tuo peso non è ancora noto, quindi questi obiettivi presumono {weight} kg.",
+  "assumed_weight_link": "Inserisci il tuo peso nel profilo",
+  "item_weight_assumed_desc": "Peso presunto, finché non inserisci il tuo.",
   "item_recovery_alloc": "Quota recupero allenamento",
   "item_recovery_alloc_desc": "Proteine distribuite intorno alle finestre di allenamento.",
   "item_meal_alloc": "Quota pasti base",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "Basta poco: un piccolo spuntino con carboidrati.",
   "prep_carbs": "{grams} g di carboidrati",
   "prep_protein": "{grams} g di proteine",
-  "explanation_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni."
+  "explanation_period_unavailable": "Le analisi IA dettagliate sono disponibili per gli ultimi 7, 14, 30 o 90 giorni.",
+  "rule_volume": "{hours} h di allenamento di resistenza\n→ Stato energetico {state}",
+  "selected_rule_volume_desc": "Una giornata lunga richiede più carboidrati, anche se non è intensa."
 }

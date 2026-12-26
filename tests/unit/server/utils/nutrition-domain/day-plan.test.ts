@@ -98,21 +98,23 @@ describe('resolveDayFuelState', () => {
   })
 
   it('promotes long endurance days on volume alone', () => {
-    const { state } = resolveDayFuelState(
+    const { state, rule } = resolveDayFuelState(
       profile,
       normalize([workout({ durationSec: 5 * 3600, workIntensity: 0.6 })])
     )
 
     expect(state).toBe(3)
+    expect(rule).toEqual({ basis: 'volume', value: 5 })
   })
 
   it('uses state 3 for a genuinely hard endurance day', () => {
-    const { state } = resolveDayFuelState(
+    const { state, rule } = resolveDayFuelState(
       profile,
       normalize([workout({ durationSec: 2 * 3600, workIntensity: 0.95 })])
     )
 
     expect(state).toBe(3)
+    expect(rule).toEqual({ basis: 'intensity', value: 0.95 })
   })
 })
 

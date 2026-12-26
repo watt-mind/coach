@@ -157,3 +157,28 @@ it('saves a changed weekly volume but ignores an emptied field (CW-1196)', async
     expect.objectContaining({ body: { volumeTargetMinutes: 360 } })
   )
 })
+
+it('shows a week of a new plan before its workouts are loaded (CW-1413)', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const week = {
+    id: 'week-1',
+    weekNumber: 1,
+    startDate: '2026-03-16T00:00:00Z',
+    endDate: '2026-03-22T00:00:00Z',
+    volumeTargetMinutes: 450,
+    tssTarget: 300
+  }
+  const block = {
+    id: 'block-1',
+    name: 'Base',
+    type: 'BASE',
+    durationWeeks: 1,
+    startDate: '2026-03-16T00:00:00Z',
+    weeks: [week]
+  }
+  const wrapper = await mountSuspended(PlanDashboard, {
+    shallow: true,
+    props: { plan: { id: 'plan-1', blocks: [block] } as any }
+  })
+  expect(wrapper.text()).toContain('No workouts')
+})

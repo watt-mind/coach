@@ -28,7 +28,9 @@ describe('getSyncStart', () => {
     ['oura', '2025-12-30'],
     ['wahoo', '2025-12-30'],
     ['hevy', '2025-12-30'],
-    ['liftosaur', '2025-12-30']
+    ['liftosaur', '2025-12-30'],
+    ['polar', '2025-12-30'],
+    ['rouvy', '2026-02-28']
   ])('keeps the first window of %s until a sync has succeeded', (provider, expected) => {
     expect(start({ provider, lastSyncAt: null })).toEqual(day(expected))
     expect(start({ provider, lastSyncAt: new Date() })).toEqual(requested)

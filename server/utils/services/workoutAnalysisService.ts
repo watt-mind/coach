@@ -29,6 +29,7 @@ import {
   getStartableAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../analysis-run'
+import { bodyMetricResolver } from './bodyMetricResolver'
 
 // NOTE: the payload/prompt builders now live in ./workout-analysis-prompt so this
 // service and the Trigger.dev task (trigger/analyze-workout.ts) cannot drift apart
@@ -165,6 +166,7 @@ export async function runWorkoutAnalysis(
         }
       })
     ])
+    if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(workout.userId)).value
 
     // A copy that deduplication has hidden gets no analysis of its own
     if (source === 'AUTOMATIC' && workout.isDuplicate) {

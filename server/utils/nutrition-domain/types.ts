@@ -213,6 +213,8 @@ export interface SerializedFuelingPlan {
     activityCalories: number
     adjustmentCalories: number
     fuelState: number
+    /** What decided the fuel state. Plans stored by earlier releases do not have it. */
+    fuelStateRule?: FuelStateRule
     /**
      * Total planned training time for the day. Carried explicitly because intra-workout windows are
      * only emitted for sessions that need in-session fuel, so they cannot be summed to recover it.
@@ -226,3 +228,6 @@ export interface SerializedFuelingPlan {
   }
   notes: string[]
 }
+
+/** The day's intensity weighted by duration and sport, or else its hours of endurance training. */
+export type FuelStateRule = { basis: 'intensity' | 'volume'; value: number }

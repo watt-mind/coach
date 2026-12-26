@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { computeStructuredWorkoutMetrics } from './structured-workout-persistence'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
@@ -10,6 +11,27 @@ export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
   if (!structure || typeof structure !== 'object') return structure
   const { isLoadHandSet: _previous, ...rest } = structure as Record<string, unknown>
   return isHandSet ? { ...rest, isLoadHandSet: true } : rest
+}
+
+type TemplateSession = {
+  type: string
+  durationSec?: number | null
+  workIntensity?: number | null
+  structuredWorkout?: unknown
+}
+
+/**
+ * Whether the session of a template was edited between two reads. A load set by hand, a new title or
+ * folder do not count: AI results leave those as they are.
+ */
+export function isTemplateSessionEdited(before: TemplateSession, now: TemplateSession) {
+  const session = (template: TemplateSession) => [
+    template.type,
+    template.durationSec ?? null,
+    template.workIntensity ?? null,
+    markHandSetLoad(template.structuredWorkout, false) ?? null
+  ]
+  return !isDeepStrictEqual(session(before), session(now))
 }
 
 type Targeting = Parameters<typeof computeStructuredWorkoutMetrics>[1]

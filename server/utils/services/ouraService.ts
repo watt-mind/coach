@@ -18,6 +18,7 @@ import { shouldIngestActivities, shouldIngestWellness } from '../integration-set
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
+import { deduplicateAfterSync } from '../trigger-workout-deduplication'
 import { normalizeTSS } from '../normalize-tss'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
@@ -151,6 +152,7 @@ export const OuraService = {
           }
         }
       }
+      if (workouts.length > 0) await deduplicateAfterSync(userId)
     }
   },
 

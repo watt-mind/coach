@@ -28,12 +28,14 @@ vi.mock('@tolgee/vue', async () => {
 // while a structure generation/adjustment run is already in flight.
 const activeRuns = ref<any[]>([])
 const completed: Record<string, (run: any) => Promise<void>> = {}
+const failed: Record<string, { handler: (run: any) => void; statuses?: string[] }> = {}
 
 mockNuxtImport('useRoute', () => () => ({ params: { id: 'workout-1' }, query: {} }))
-const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
+const { addToast, refreshNeighbors } = vi.hoisted(() => ({
+  addToast: vi.fn(),
+  refreshNeighbors: vi.fn()
+}))
 mockNuxtImport('useToast', () => () => ({ add: addToast }))
-const { showQuotaPaywall } = vi.hoisted(() => ({ showQuotaPaywall: vi.fn() }))
-mockNuxtImport('useQuotaPaywall', () => () => ({ showQuotaPaywall }))
 mockNuxtImport('useFormat', () => () => ({
   formatDateUTC: (_date: unknown, formatStr?: string) => formatStr || '',
   getUserLocalDate: () => new Date('2026-07-31T00:00:00.000Z'),
@@ -43,7 +45,7 @@ mockNuxtImport('usePlannedWorkoutNeighbors', () => () => ({
   previousWorkout: ref(null),
   nextWorkout: ref(null),
   neighborsPending: ref(false),
-  refreshNeighbors: vi.fn()
+  refreshNeighbors
 }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({
@@ -51,7 +53,9 @@ mockNuxtImport('useUserRunsState', () => () => ({
   onTaskCompleted: (task: string, handler: (run: any) => Promise<void>) => {
     completed[task] = handler
   },
-  onTaskFailed: vi.fn()
+  onTaskFailed: (task: string, handler: (run: any) => void, options?: any) => {
+    failed[task] = { handler, statuses: options?.statuses }
+  }
 }))
 mockNuxtImport('useUpgradeModal', () => () => ({
   isOpen: ref(false),
@@ -359,67 +363,6 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       expect(patches()).toHaveLength(2)
     })
 
-    it.each(['generate-workout-messages', 'adjust-structured-workout'])(
-      'reports unsuccessful %s output',
-      async (taskIdentifier) => {
-        respond({ [url]: () => structured(4) })
-        await mountState()
-        addToast.mockClear()
-        showQuotaPaywall.mockClear()
-        await completed[taskIdentifier]!({
-          taskIdentifier,
-          tags: [`planned-workout:${WORKOUT_ID}`],
-          output: { success: false, reason: 'QUOTA_EXCEEDED' }
-        })
-        if (taskIdentifier === 'adjust-structured-workout') {
-          expect(showQuotaPaywall).toHaveBeenCalledWith(
-            expect.objectContaining({
-              operation: 'generate_structured_workout',
-              reason: 'quota_exceeded',
-              title: 'Usage limit reached'
-            })
-          )
-          expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
-        } else {
-          expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
-        }
-        expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
-      }
-    )
-
-    it('ignores a replaced adjustment while its replacement is running', async () => {
-      respond({ [url]: () => structured(4) })
-      const page = await mountState()
-      page.adjusting = true
-      addToast.mockClear()
-      await completed['adjust-structured-workout']!({
-        taskIdentifier: 'adjust-structured-workout',
-        tags: [`planned-workout:${WORKOUT_ID}`],
-        output: { success: false, stale: true }
-      })
-      expect(page.adjusting).toBe(true)
-      expect(addToast).not.toHaveBeenCalled()
-    })
-
-    it('uses the free-tier warning for an adjustment beyond four weeks', async () => {
-      respond({ [url]: () => structured(4) })
-      const page = await mountState()
-      page.adjusting = true
-      addToast.mockClear()
-      await completed['adjust-structured-workout']!({
-        taskIdentifier: 'adjust-structured-workout',
-        tags: [`planned-workout:${WORKOUT_ID}`],
-        output: { success: false, reason: 'FREE_TIER_LIMIT', message: 'English worker text' }
-      })
-      expect(page.adjusting).toBe(false)
-      expect(addToast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          color: 'warning',
-          description: expect.stringContaining('4 weeks')
-        })
-      )
-    })
-
     it('keeps open edits when messages are ready or the fueling strategy changes', async () => {
       let revision = 4
       respond({
@@ -502,6 +445,205 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
       resolveFueling({ settings: { carbTarget: 60 }, fuelingPlan: { windows: [] } })
       await flushPromises()
+    })
+  })
+
+  describe('what the page says about the workout (CW-1414)', () => {
+    const url = `/api/workouts/planned/${WORKOUT_ID}`
+    const run = (output: any) => ({ id: 'run', tags: [`planned-workout:${WORKOUT_ID}`], output })
+    let workout: any
+    let isInFlight: boolean
+    let requests: Record<string, (options?: any) => unknown>
+
+    beforeEach(() => {
+      addToast.mockClear()
+      refreshNeighbors.mockClear()
+      isInFlight = false
+      workout = {
+        structureRevision: 4,
+        remoteStructureHash: 'remote-1',
+        structuredWorkout: { steps: [{ name: 'Old', durationSeconds: 600 }] }
+      }
+      requests = {}
+      fetchMock.mockImplementation(async (path: string, options?: any) => {
+        if (requests[path]) return requests[path](options)
+        if (path === url) {
+          return {
+            ...buildWorkoutResponse({ structureGenerationInFlight: isInFlight }),
+            workout: { ...buildWorkoutResponse().workout, ...workout }
+          }
+        }
+        throw new Error(`Unhandled fetch in test: ${path}`)
+      })
+    })
+    const open = async () => {
+      const wrapper = await mountPage()
+      return { wrapper, page: proxyRefs((wrapper as any).setupState) as any }
+    }
+    const labels = (page: any) => page.secondaryMenuItems.flat().map((item: any) => item.label)
+
+    it('brings the adjust dialog back with what was typed', async () => {
+      const { page } = await open()
+      page.openAdjustModal()
+      page.adjustForm.feedback = 'Shorter please'
+      page.sportSettings = { targetPolicy: { primaryMetric: 'power' } }
+      await page.submitAdjustment()
+      expect([page.showAdjustModal, page.showGenerationWarningModal]).toEqual([false, true])
+
+      page.leaveGenerationWarning()
+      expect([page.showAdjustModal, page.showGenerationWarningModal]).toEqual([true, false])
+      expect(page.adjustForm.feedback).toBe('Shorter please')
+
+      // The server refuses it after the warning was confirmed.
+      await page.submitAdjustment()
+      await page.confirmStructureAction()
+      expect(page.showAdjustModal).toBe(true)
+      expect(page.adjustForm.feedback).toBe('Shorter please')
+    })
+
+    it('resolves the conflict it shows, and reloads one that changed', async () => {
+      const bodies: any[] = []
+      requests[`${url}/conflict`] = ({ body }) => {
+        bodies.push(body)
+        workout.structureRevision = 5
+        throw Object.assign(new Error('409'), { data: { data: { code: 'structure_changed' } } })
+      }
+      const { page } = await open()
+      await Promise.all([
+        page.resolveStructureConflict('keep_local'),
+        page.resolveStructureConflict('accept_remote')
+      ])
+
+      expect(bodies).toEqual([
+        { resolution: 'keep_local', structureRevision: 4, remoteStructureHash: 'remote-1' }
+      ])
+      expect(page.workout.structureRevision).toBe(5)
+      expect(addToast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ description: expect.stringContaining('has changed since') })
+      )
+      expect(page.resolvingConflict).toBe(false)
+    })
+
+    it('waits for new steps although the old ones are there', async () => {
+      isInFlight = true
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+      try {
+        const { page } = await open()
+        page.adjusting = true
+        page.startStructurePolling()
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(page.adjusting).toBe(true)
+
+        isInFlight = false
+        workout.structuredWorkout = { steps: [{ name: 'New' }] }
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(page.adjusting).toBe(false)
+        expect(page.workout.structuredWorkout.steps[0].name).toBe('New')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it.each([
+      [{ success: true }, 'success'],
+      [{ success: false, stale: true }, 'info'],
+      [{ success: false, reason: 'FREE_TIER_LIMIT' }, 'warning'],
+      [{ success: false }, 'error']
+    ])('reports an adjustment that ended with %o', async (output, color) => {
+      await open()
+      await completed['adjust-structured-workout']!({
+        ...run(output),
+        taskIdentifier: 'adjust-structured-workout'
+      })
+      expect(addToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ color }))
+    })
+
+    it('explains the free plan limit in the language of the athlete', async () => {
+      await open()
+      await completed['adjust-structured-workout']!({
+        ...run({ success: false, reason: 'FREE_TIER_LIMIT', message: 'English worker text' }),
+        taskIdentifier: 'adjust-structured-workout'
+      })
+      expect(addToast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ description: expect.stringContaining('4 weeks') })
+      )
+    })
+
+    it('ends the wait for messages that failed', async () => {
+      const { page } = await open()
+      page.generatingMessages = true
+      const { handler, statuses } = failed['generate-workout-messages']!
+      handler(run(null))
+      expect(statuses).toContain('TIMED_OUT')
+      expect(page.generatingMessages).toBe(false)
+
+      await completed['generate-workout-messages']!(run({ success: false }))
+      expect(addToast.mock.calls.map(([toast]) => toast.color)).toEqual(['error', 'error'])
+    })
+
+    it('says that Intervals.icu still has to get the new steps', async () => {
+      requests[`${url}/structure`] = () => ({ success: true, syncStatus: 'pending' })
+      const { page } = await open()
+      await page.handleSaveStructure([])
+      expect(addToast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ color: 'warning' })
+      )
+    })
+
+    it('loads the workout and its neighbours again after a move', async () => {
+      requests[`/api/planned-workouts/${WORKOUT_ID}`] = () => ({ workout: { date: '2026-08-01' } })
+      const { page } = await open()
+      workout.trainingWeekId = 'next-week'
+      await page.submitTime()
+      expect(page.workout.trainingWeekId).toBe('next-week')
+      expect(refreshNeighbors).toHaveBeenCalled()
+    })
+
+    it('offers no files or watch for a list of exercises', async () => {
+      requests['/api/integrations/status'] = () => ({ integrations: [{ provider: 'garmin' }] })
+      const { page } = await open()
+      expect([page.garminOffered, page.canExport('fit')]).toEqual([true, true])
+
+      page.workout.structuredWorkout = { exercises: [{ name: 'Squat', sets: 3, reps: '5' }] }
+      expect([page.garminOffered, page.canExport('fit'), page.canExport('zwo')]).toEqual([
+        false,
+        false,
+        false
+      ])
+      expect(labels(page)).not.toContain('Download')
+      expect(page.isStrengthWorkout).toBe(true)
+    })
+
+    it('shows a skipped workout as skipped, without fueling', async () => {
+      workout.completionStatus = 'SKIPPED'
+      const { wrapper, page } = await open()
+      page.dayNutrition = { fuelingPlan: { windows: [{ id: 'day' }] } }
+      expect(wrapper.text()).toContain('Skipped')
+      expect(page.fuelingPlan).toBeNull()
+    })
+
+    it('shows a note without status, numbers or steps', async () => {
+      Object.assign(workout, { type: 'Note', description: 'Travel day', structuredWorkout: null })
+      const { wrapper, page } = await open()
+      expect(wrapper.text()).toContain('Travel day')
+      expect(wrapper.text()).not.toMatch(/Planned|Build structure|TSS/)
+      expect(labels(page)).toContain('Delete')
+    })
+
+    it('links the activities of a done workout and can unlink them', async () => {
+      Object.assign(workout, { completed: true, completedWorkouts: [{ id: 'a1', title: 'Ride' }] })
+      requests['/api/workouts/a1/unlink'] = () => {
+        workout.completedWorkouts = []
+        return {}
+      }
+      const { wrapper, page } = await open()
+      expect(wrapper.html()).toContain('/workouts/a1')
+      expect(labels(page)).not.toContain('Mark as not done')
+
+      page.activityToUnlink = 'a1'
+      await page.unlinkActivity()
+      expect(page.linkedActivities).toEqual([])
+      expect(labels(page)).toContain('Mark as not done')
     })
   })
 })

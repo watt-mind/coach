@@ -51,7 +51,7 @@ export async function ingestStravaStreamsForWorkout(payload: {
     }
 
     streamsUnavailable = true
-    logger.warn('Strava streams unavailable for activity; storing empty stream record', {
+    logger.warn('Strava streams unavailable for activity', {
       workoutId: payload.workoutId,
       activityId: payload.activityId,
       error: error.message
@@ -109,23 +109,29 @@ export async function ingestStravaStreamsForWorkout(payload: {
     }
   }
 
-  const workoutStream = await workoutStreamRepository.upsert(payload.workoutId, {
-    time: timeData,
-    distance: distanceData,
-    velocity: velocityData,
-    heartrate: heartrateData,
-    cadence: cadenceData,
-    watts: wattsData,
-    altitude: altitudeData,
-    latlng: latlngData,
-    grade: gradeData,
-    moving: movingData,
-    lapSplits,
-    paceVariability,
-    avgPacePerKm,
-    pacingStrategy,
-    surges
-  })
+  // An empty record only marks a workout without a recording; it must not replace one.
+  const hasRecording = Object.values(streams).some((stream) => stream?.data?.length > 0)
+  const keepsStored =
+    !hasRecording && (await workoutStreamRepository.existsByWorkoutId(payload.workoutId))
+  const workoutStream = keepsStored
+    ? null
+    : await workoutStreamRepository.upsert(payload.workoutId, {
+        time: timeData,
+        distance: distanceData,
+        velocity: velocityData,
+        heartrate: heartrateData,
+        cadence: cadenceData,
+        watts: wattsData,
+        altitude: altitudeData,
+        latlng: latlngData,
+        grade: gradeData,
+        moving: movingData,
+        lapSplits,
+        paceVariability,
+        avgPacePerKm,
+        pacingStrategy,
+        surges
+      })
 
   if (!payload.skipStressRecalc) {
     try {
@@ -158,7 +164,7 @@ export async function ingestStravaStreamsForWorkout(payload: {
 
   return {
     workoutId: payload.workoutId,
-    streamId: workoutStream.id,
+    streamId: workoutStream?.id ?? null,
     metrics: {
       dataPoints: timeData.length,
       laps: lapSplits?.length || 0,

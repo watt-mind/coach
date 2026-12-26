@@ -392,6 +392,7 @@
     toThresholdShare,
     type TargetMetric
   } from '~/utils/workout-target-share'
+  import { findZoneIndex, getStepZones } from '~/utils/step-zones'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
   import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
@@ -746,34 +747,16 @@
   const usedZones = computed(() => zoneDistribution.value.filter((zone) => zone.duration > 0))
 
   const zoneDistribution = computed(() => {
-    // Default zones if settings are missing
-    let distribution = [
-      // Z1: Emerald Green (Recovery)
-      { name: 'Z1', min: 0, max: 0.55, duration: 0, color: ZONE_COLORS[0] },
-      // Z2: Royal Blue (Endurance)
-      { name: 'Z2', min: 0.55, max: 0.75, duration: 0, color: ZONE_COLORS[1] },
-      // Z3: Amber/Gold (Tempo)
-      { name: 'Z3', min: 0.75, max: 0.9, duration: 0, color: ZONE_COLORS[2] },
-      // Z4: Deep Orange (Threshold)
-      { name: 'Z4', min: 0.9, max: 1.05, duration: 0, color: ZONE_COLORS[3] },
-      // Z5: Bright Red (VO2 Max)
-      { name: 'Z5', min: 1.05, max: 1.2, duration: 0, color: ZONE_COLORS[4] },
-      // Z6: Electric Purple (Anaerobic)
-      { name: 'Z6', min: 1.2, max: 9.99, duration: 0, color: ZONE_COLORS[5] }
-    ]
-
-    // Use sport specific Power zones if available
-    if (effectiveSportSettings.value?.powerZones?.length && effectiveSportSettings.value.ftp) {
-      const ftp = effectiveSportSettings.value.ftp
-      distribution = effectiveSportSettings.value.powerZones.map((z: any, i: number) => ({
-        name: `Z${i + 1}`,
-        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
-        min: z.min / ftp,
-        max: z.max / ftp,
-        duration: 0,
-        color: ZONE_COLORS[i] || chartColors.gray
-      }))
-    }
+    const distribution = getStepZones(
+      chartPreference.value,
+      effectiveSportSettings.value,
+      props.userFtp
+    ).map((zone, index) => ({
+      ...zone,
+      longName: zone.longName || t.value('chart_zone_number', { number: index + 1 }),
+      duration: 0,
+      color: ZONE_COLORS[index] || chartColors.gray
+    }))
 
     if (!normalizedSteps.value.length || isAbsoluteScale.value) return distribution
 
@@ -785,7 +768,7 @@
       const zone =
         typeof planned === 'number'
           ? distribution[Math.min(planned, distribution.length) - 1]
-          : distribution.find((z) => power <= z.max) || distribution[distribution.length - 1]
+          : distribution[findZoneIndex(power, distribution)]
       if (zone) zone.duration += duration
     })
 
@@ -1086,7 +1069,7 @@
       return `${zone.longName || zone.name}: ${formatDuration(zone.duration)}`
     }
     const percent = Math.round((zone.duration / totalDuration.value) * 100)
-    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value('chart_power')})`
+    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value(`chart_${chartPreference.value}`)})`
   }
 
   /** The zone a step is planned in, or the one its intensity falls into. */
@@ -1096,7 +1079,7 @@
     if (typeof planned === 'number') return zones[Math.min(planned, zones.length) - 1]
     const intensity = getStepIntensity(step)
     if (isAbsoluteScale.value || !intensity) return undefined
-    return zones.find((zone) => intensity <= zone.max) || zones[zones.length - 1]
+    return zones[findZoneIndex(intensity, zones)]
   }
 
   const absUnit = computed(() => {
@@ -1170,6 +1153,11 @@
     }
     if (typeof target.originalValue === 'number' && target.originalUnits) {
       return `${Math.round(target.originalValue)} ${target.originalUnits}`
+    }
+    // An imported speed is no share of the threshold
+    if (String(target.units || '').toLowerCase() === 'm/s') {
+      const speeds = target.range ? [target.range.start, target.range.end] : [target.value || 0]
+      return `${speeds.map((speed: number) => formatNumber(speed, 2)).join('-')} m/s`
     }
     if (target.range) {
       return `${Math.round(target.range.start * 100)}-${Math.round(

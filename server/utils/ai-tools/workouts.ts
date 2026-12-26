@@ -15,6 +15,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
+import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -169,7 +170,11 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
       : null,
     streams: streams
       ? {
-          avgPacePerKm: streams.avgPacePerKm,
+          // Over the moving time, as the workout page has it. The stored one can include stops.
+          avgPacePerKm:
+            streams.avgPacePerKm && workout.durationSec && workout.distanceMeters
+              ? workout.durationSec / 60 / (workout.distanceMeters / 1000)
+              : streams.avgPacePerKm,
           paceVariability: streams.paceVariability,
           hrZoneTimes: streams.hrZoneTimes,
           powerZoneTimes: streams.powerZoneTimes,
@@ -178,6 +183,14 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
         }
       : null
   }
+}
+
+async function withCurrentZoneTimes(userId: string, workout: Record<string, any>) {
+  const stream = workout.streams
+  if (!stream?.heartrate?.length && !stream?.watts?.length) return workout
+
+  const settings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
+  return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings) } }
 }
 
 // A zero average is an unmeasured channel, not a figure to quote
@@ -399,7 +412,7 @@ export const workoutTools = (
         const workout = await attachStreamToWorkout(workoutRecord)
 
         return {
-          ...toCompletedDetails(workout, timezone),
+          ...toCompletedDetails(await withCurrentZoneTimes(userId, workout), timezone),
           ...(await resolveDetailIntervals(userId, workout))
         }
       } catch (error: any) {

@@ -1457,7 +1457,7 @@
       }
       // Clear query params
       router.replace({ query: {} })
-    } else if (workoutId || recommendationId || initialMessage) {
+    } else if (workoutId || recommendationId || initialMessage || route.query.new) {
       // Create new chat
       await createNewChat()
 

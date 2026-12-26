@@ -10,6 +10,8 @@ export const FIRST_IMPORT_DAYS: Record<string, number> = {
   withings: 90,
   oura: 90,
   wahoo: 90,
+  polar: 90,
+  rouvy: 30,
   hevy: 90,
   liftosaur: 90
 }

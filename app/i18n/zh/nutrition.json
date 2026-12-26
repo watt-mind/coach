@@ -524,6 +524,9 @@
   "item_muscle_desc": "支持修复的耐力运动员标准建议。",
   "item_weight": "运动员体重",
   "item_weight_desc": "用于按体重计算的当前体重。",
+  "assumed_weight_note": "尚不知道你的体重，因此这些目标按 {weight} 公斤估算。",
+  "assumed_weight_link": "在个人资料中填写体重",
+  "item_weight_assumed_desc": "假定体重，填写你自己的体重后更新。",
   "item_recovery_alloc": "训练恢复分配",
   "item_recovery_alloc_desc": "围绕训练时段分配的蛋白质。",
   "item_meal_alloc": "基础餐分配",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "少量即可：一份小的碳水零食。",
   "prep_carbs": "{grams} 克碳水",
   "prep_protein": "{grams} 克蛋白质",
-  "explanation_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。"
+  "explanation_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。",
+  "rule_volume": "{hours} 小时耐力训练\n→ 补给状态 {state}",
+  "selected_rule_volume_desc": "长时间训练日即使强度不高，也需要更多碳水。"
 }

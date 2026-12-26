@@ -486,7 +486,8 @@ export async function calculatePMCForDateRange(
     const day = getUserLocalDate(timezone, workout.date).getTime()
     const load = getStressScore(workout)
     dailyTSS.set(day, (dailyTSS.get(day) || 0) + load)
-    if (load > 0) dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
+    // A session without load is still a session in the average per workout
+    dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
     const loads = exactLoads ? exactLoads.get(workout.id) : workout
     if (day >= firstDay.getTime() && loads && hasRealLoads(loads)) {
       storedLoads.set(day, { ctl: loads.ctl, atl: loads.atl })

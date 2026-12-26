@@ -298,7 +298,7 @@
         </ul>
 
         <div
-          v-if="selectedWeek.workouts.length === 0"
+          v-if="!selectedWeek.workouts?.length"
           aria-live="polite"
           class="border-t border-default px-4 py-8 text-center text-muted"
         >
@@ -825,9 +825,10 @@
   const weekLoad = computed(() => {
     const week = selectedWeek.value
     const { tss, seconds, targetSeconds } = weekTotals.value
+    const formatVolume = (value: number) => (value ? formatDuration(value) : '0m')
     const volume = t.value('dashboard_planned_of_target', {
-      planned: formatDuration(seconds),
-      target: formatDuration(targetSeconds)
+      planned: formatVolume(seconds),
+      target: formatVolume(targetSeconds)
     })
     const load = tss
       ? t.value('dashboard_tss_of_target', {

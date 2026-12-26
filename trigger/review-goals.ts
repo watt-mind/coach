@@ -4,6 +4,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -255,7 +256,8 @@ export const reviewGoalsTask = task({
       const aiSettings = await getUserAiSettings(userId)
       const now = new Date()
       const todayEnd = getEndOfDayUTC(timezone, now)
-      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+      // Today is the last of the 30 days.
+      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
 
       logger.log('Fetching athlete data and goals for review', {
         timezone,
@@ -390,12 +392,6 @@ export const reviewGoalsTask = task({
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
           : 0
 
-      const avgRecovery =
-        recentWellness.length > 0
-          ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) /
-            recentWellness.length
-          : null
-
       const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
         weight: user?.weight,
         weightSourceMode: user?.weightSourceMode,
@@ -490,7 +486,7 @@ RECENT TRAINING (Last 30 days):
 - Total workouts: ${recentWorkouts.length}
 - Total TSS: ${totalTSS.toFixed(0)}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
-- Average Recovery Score: ${avgRecovery ? avgRecovery.toFixed(0) + '%' : 'N/A'}
+- Average Recovery Score: ${formatAverageRecovery(recentWellness)}
 
 CURRENT ACTIVE GOALS TO REVIEW:
 ${goalsForReview}

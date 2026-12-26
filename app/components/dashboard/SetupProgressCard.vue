@@ -33,6 +33,10 @@
           />
         </div>
         <p class="pl-7 text-sm text-muted">{{ description }}</p>
+        <p v-if="failedNames" class="pl-7 text-sm text-muted" data-testid="partial-import">
+          <UIcon name="i-ph-warning-bold" class="mr-1 size-4 align-[-0.15em] text-error" />
+          {{ t('setup_progress_partial_failed', { providers: failedNames }) }}
+        </p>
         <p
           v-if="status.workoutCount > 0 || status.wellnessCount > 0"
           class="pl-7 text-xs text-muted"
@@ -58,6 +62,18 @@
           @click="action.run"
         >
           {{ t(action.label) }}
+        </UButton>
+        <UButton
+          v-if="failedNames"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          block
+          icon="i-ph-arrows-clockwise-bold"
+          class="sm:w-auto"
+          @click="emit('sync')"
+        >
+          {{ t('setup_progress_retry_sync') }}
         </UButton>
         <UButton
           v-if="link"
@@ -88,6 +104,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import type { OnboardingStatus } from '#shared/onboarding-status'
+  import { getSourceName } from '~/utils/workout-source'
 
   const props = defineProps<{
     status: OnboardingStatus | null
@@ -135,6 +152,13 @@
 
   const headline = computed(() => t.value(`${TEXT_KEYS[step.value]}_title`))
   const description = computed(() => t.value(`${TEXT_KEYS[step.value]}_desc`))
+
+  /** Without any data the card as a whole already says that the import failed. */
+  const failedNames = computed(() =>
+    step.value === 'import_failed'
+      ? ''
+      : (props.status?.failedProviders ?? []).map(getSourceName).join(', ')
+  )
 
   const coachingStore = useCoachingStore()
 

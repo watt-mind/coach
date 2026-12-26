@@ -5,6 +5,11 @@ import { getEndOfDayUTC, getUserLocalDate } from '../../../server/utils/date'
 import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@trigger.dev/sdk/v3')>()
   return {
@@ -41,6 +46,7 @@ vi.mock('../../../server/utils/db', () => ({
     },
 
     report: { findFirst: vi.fn() },
+    bodyMeasurementEntry: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     trainingAvailability: { findMany: vi.fn(), findFirst: vi.fn() },
     workout: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -194,7 +200,7 @@ describe('generateWeeklyPlan task', () => {
       const answer = async () => {
         const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
         vi.mocked(generateStructuredAnalysis).mockResolvedValue({
-          days: compliantDays,
+          days: structuredClone(compliantDays),
           weekSummary: 'ok',
           totalTSS: 100
         } as any)
@@ -222,6 +228,28 @@ describe('generateWeeklyPlan task', () => {
         await expect(run()).resolves.toMatchObject({ success: true, workoutCount: 0 })
 
         expect(created()).toEqual([])
+      })
+
+      it('keeps to targets that were lowered during the generation', async () => {
+        await answer()
+        vi.mocked(prisma.trainingWeek.findUnique)
+          .mockResolvedValueOnce(trainingWeek as any)
+          .mockResolvedValueOnce({
+            ...trainingWeek,
+            volumeTargetMinutes: 120,
+            tssTarget: 100
+          } as any)
+
+        await expect(run()).resolves.toMatchObject({ success: true })
+
+        const minutes = created().reduce((sum, w) => sum + w.durationSec / 60, 0)
+        expect(minutes).toBeGreaterThan(0)
+        expect(minutes).toBeLessThanOrEqual(120 * 1.2)
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0].data as any
+        expect(saved.totalDuration).toBe(minutes * 60)
+        expect(saved.planJson.days.map((d: any) => d.durationMinutes * 60)).toEqual(
+          created().map((w) => w.durationSec)
+        )
       })
 
       it('gives the model the focus the athlete chose and that it is a recovery week', async () => {
@@ -668,6 +696,22 @@ describe('generateWeeklyPlan task', () => {
 
       const none = await promptFor([{ recoveryScore: null }])
       expect(none).toContain('Average recovery score: N/A (no data)')
+    })
+
+    it('looks back 14 and 30 days with today included (CW-1413)', async () => {
+      vi.setSystemTime(new Date('2026-03-16T12:00:00Z'))
+      const { workoutRepository } =
+        await import('../../../server/utils/repositories/workoutRepository')
+      const { generateTrainingContext } = await import('../../../server/utils/training-metrics')
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...user, timezone: 'UTC' } as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const firstDay = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate
+      expect(firstDay).toEqual(new Date('2026-03-03T00:00:00Z'))
+      expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
+        new Date('2026-02-15T00:00:00Z')
+      )
     })
 
     it('leaves one schedule when two runs for the same week overlap (CW-955)', async () => {

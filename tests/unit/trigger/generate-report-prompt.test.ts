@@ -42,6 +42,7 @@ vi.mock('../../../server/utils/db', () => {
       report,
       reportTemplate: { findFirst: vi.fn(async () => null) },
       reportNutrition: { createMany: linkDays },
+      bodyMeasurementEntry: { findFirst: vi.fn(async () => null) },
       goal: { findMany: vi.fn(async () => []) },
       $transaction: (run: (client: unknown) => unknown) =>
         run({ report, reportNutrition: { createMany: linkDays } })
