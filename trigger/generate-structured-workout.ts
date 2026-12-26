@@ -982,7 +982,7 @@ export async function runGenerateStructuredWorkout(
     const warmupTime = sportSettings?.warmupTime ?? 10
     const cooldownTime = sportSettings?.cooldownTime ?? 10
     const existingStructureSummary = preserveExistingStructure
-      ? formatCurrentPrescription(workout.structuredWorkout)
+      ? formatCurrentPrescription(workout.structuredWorkout, workout.type)
       : ''
     const zoneDefinitions = buildCompactZoneDefinitions({
       workoutType: workout.type || '',

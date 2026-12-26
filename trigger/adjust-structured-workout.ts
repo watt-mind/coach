@@ -1,4 +1,4 @@
-import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import { findAdjustedHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -909,8 +909,8 @@ export async function runAdjustStructuredWorkout(
       contextProfile === 'rich' ? buildConciseWorkoutSummary(recentWorkouts, timezone) : ''
     const hasCurrentSteps = hasRenderableStructure(workout.structuredWorkout)
     const currentPrescription = hasCurrentSteps
-      ? `CURRENT PRESCRIPTION (change only what the request needs and keep everything else exactly as written: lengths, repeats, targets and their units, cadence, loads, rests and names; this takes precedence over the sport rules):
-${formatCurrentPrescription(workout.structuredWorkout)}`
+      ? `CURRENT PRESCRIPTION (change only what the request needs and keep everything else exactly as written: lengths, repeats, targets and their units, cadence, loads, rests and names; this takes precedence over the sport rules). A request for another effort, duration or sport needs every step that it affects to change, such as easier targets or fewer repeats:
+${formatCurrentPrescription(workout.structuredWorkout, workout.type)}`
       : ''
     const sharedAdjustHeader = `ORIGINAL WORKOUT:
 - Title: ${workout.title}
@@ -1505,7 +1505,11 @@ OUTPUT JSON matching the schema.`
       })
       const handSetLoad =
         current && hasRenderableStructure(current.structuredWorkout)
-          ? await findHandSetLoad({ ...current, type: current.type || '' }, [workout.userId])
+          ? await findAdjustedHandSetLoad(
+              { ...current, type: current.type || '' },
+              canonicalStructure,
+              [workout.userId]
+            )
           : null
       const write = await writeCanonicalPlannedWorkoutStructure({
         plannedWorkoutId: plannedWorkoutId!,
@@ -1634,7 +1638,9 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: workoutTemplateId! }
       })
-      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
+      const handSetLoad = current
+        ? await findAdjustedHandSetLoad(current, canonicalStructure, [workout.userId])
+        : null
       const updatedTemplate = await (prisma as any).workoutTemplate.update({
         where: { id: workoutTemplateId! },
         data: {

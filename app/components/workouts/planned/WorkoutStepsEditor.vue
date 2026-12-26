@@ -184,6 +184,7 @@
   import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
   import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
+  import { expandWallRests } from '#shared/planned-wall-rests'
 
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
@@ -193,6 +194,7 @@
     cleanDraftSteps,
     createDraftStep,
     rescaleSteps,
+    settleDraftLengths,
     toDurationMin,
     nestDraftStep
   } from '~/utils/workout-step-draft'
@@ -305,7 +307,9 @@
     const previousMetric = activeMetric.value
     activeMetric.value = newMetric
     targetPolicyChangeNotice.value = notice
-    editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
+    editedSteps.value = settleLengths(
+      migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
+    )
     if (previousMetric !== newMetric && !notice) {
       targetPolicyChangeNotice.value = t.value('steps_policy_changed', {
         from: t.value(`steps_metric_upper_${previousMetric}`),
@@ -448,7 +452,13 @@
     })
   }
 
-  editedSteps.value = initializeSteps(props.steps)
+  const settleLengths = (steps: any[]) =>
+    settleDraftLengths(steps, {
+      thresholdPace: props.sportSettings?.thresholdPace,
+      workoutType: props.workoutType
+    })
+
+  editedSteps.value = settleLengths(initializeSteps(props.steps))
 
   const draftText = () => JSON.stringify(cleanDraftSteps(editedSteps.value))
   const initialDraft = draftText()
@@ -468,7 +478,7 @@
         durationFactor.value = 1
         appliedFactor = 1
       }
-      editedSteps.value = initializeSteps(newSteps)
+      editedSteps.value = settleLengths(initializeSteps(newSteps))
     }
   )
 
@@ -571,7 +581,8 @@
         return acc + seconds * reps
       }, 0)
     }
-    return calc(editedSteps.value)
+    const { thresholdPace } = props.sportSettings || {}
+    return calc(expandWallRests(editedSteps.value, { thresholdPace }))
   })
 
   // Watch editedSteps and emit updated structure for live preview
@@ -591,7 +602,7 @@
   }
 
   function updateStep(idx: number, updatedStep: any) {
-    editedSteps.value[idx] = updatedStep
+    editedSteps.value[idx] = settleLengths([updatedStep])[0]
   }
 
   function createNewStep(name = t.value('steps_default_new'), durationSeconds = 300, share = 0.7) {

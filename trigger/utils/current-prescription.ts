@@ -1,4 +1,5 @@
 import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { paceToMps } from '../../shared/structured-workout-contract'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { formatStrengthWorkoutText } from '../../server/utils/strength-exercise-library'
@@ -106,20 +107,27 @@ function formatCadence(step: any): string | null {
   return value > 0 ? `cadence ${value}` : null
 }
 
-function formatStep(step: any, withNames: boolean): string {
+type FormatOptions = { withNames: boolean; workoutType?: string | null }
+
+/** Only the length that was planned: the other one is an estimate, which an adjustment changes. */
+function formatPlannedLength(step: any, workoutType?: string | null): string {
+  const seconds = Number(step.durationSeconds || step.duration) || 0
+  const { type, value } = prescribedStepLength(step, workoutType)
+  if (type === 'open') return 'no set length'
+  if (type === 'time') return formatLength(value)
+  return `${Math.round(value)} m${seconds > 0 ? ` (about ${formatLength(seconds)})` : ''}`
+}
+
+function formatStep(step: any, { withNames, workoutType }: FormatOptions): string {
   const isContainer = Array.isArray(step.steps) && step.steps.length > 0
   const reps = plannedStepReps(step)
   const name = withNames && step.name ? `"${oneLine(step.name)}"` : null
   const head = [reps > 1 ? `${reps}x` : null, step.type || (isContainer ? 'Set' : 'Step'), name]
     .filter(Boolean)
     .join(' ')
-  if (isContainer) return `${head}:`
-
-  const seconds = Number(step.durationSeconds || step.duration) || 0
-  const distance = Number(step.distance) || 0
-  const length = [seconds > 0 && formatLength(seconds), distance > 0 && `${Math.round(distance)} m`]
-    .filter(Boolean)
-    .join(', ')
+  if (isContainer) {
+    return `${head}${step.restSeconds > 0 ? ` | rest ${step.restSeconds}s after each round` : ''}:`
+  }
 
   const metrics: Metric[] = ['power', 'heartRate', 'pace', 'rpe']
   if (metrics.includes(step.primaryTarget)) {
@@ -128,7 +136,7 @@ function formatStep(step: any, withNames: boolean): string {
 
   return [
     head,
-    length || 'no set length',
+    formatPlannedLength(step, workoutType),
     ...metrics.map((metric) => formatTarget(step, metric)),
     formatCadence(step),
     step.stroke && oneLine(step.stroke),
@@ -175,13 +183,13 @@ function collapseRepeats(chunks: string[][]): string[] {
   return lines
 }
 
-function formatSteps(steps: any[], withNames: boolean): string[] {
+function formatSteps(steps: any[], options: FormatOptions): string[] {
   return collapseRepeats(
     steps
       .filter((step) => step && typeof step === 'object')
       .map((step) => [
-        `- ${formatStep(step, withNames)}`,
-        ...(Array.isArray(step.steps) ? indent(formatSteps(step.steps, withNames)) : [])
+        `- ${formatStep(step, options)}`,
+        ...(Array.isArray(step.steps) ? indent(formatSteps(step.steps, options)) : [])
       ])
   )
 }
@@ -220,14 +228,17 @@ function capLines(lines: string[], maxChars: number) {
 }
 
 /** Everything a stored workout prescribes, compact enough to be part of a prompt. */
-export function formatCurrentPrescription(structure: any): string {
+export function formatCurrentPrescription(structure: any, workoutType?: string | null): string {
   if (!structure || typeof structure !== 'object') return 'None.'
 
   const build = (withNames: boolean) => {
     const hasExercises = structure.blocks?.length || structure.exercises?.length
     const lines = hasExercises
       ? formatStrength(structure)
-      : formatSteps(Array.isArray(structure.steps) ? structure.steps : [], withNames)
+      : formatSteps(Array.isArray(structure.steps) ? structure.steps : [], {
+          withNames,
+          workoutType
+        })
     const description = oneLine(structure.description)
     return [...(description ? [`Overall description: ${description}`] : []), ...lines]
   }

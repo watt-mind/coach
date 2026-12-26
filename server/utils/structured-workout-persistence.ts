@@ -764,7 +764,8 @@ export function computeStructuredWorkoutDurationSec(
       ftp: 0,
       lthr: 0,
       maxHr: 0,
-      thresholdPace: 0
+      // Swim steps without a target are timed by the threshold captured with the structure.
+      thresholdPace: Number(structuredWorkout?.zoneProfileSnapshot?.pace?.thresholdMps || 0)
     },
     fallbackOrder: ['power', 'heartRate', 'pace', 'rpe'],
     workoutType

@@ -36,6 +36,27 @@ describe('formatCurrentPrescription', () => {
     expect(text).toContain('- Active | 100 m | Free | rest 20s')
   })
 
+  it('tells the planned length from the estimated one, and keeps the rest of a set', () => {
+    const text = formatCurrentPrescription(
+      {
+        steps: [
+          { type: 'Warmup', durationSeconds: 600, distance: 1873, prescribedBy: 'time' },
+          {
+            reps: 4,
+            restSeconds: 30,
+            steps: [
+              { type: 'Active', durationSeconds: 96, distance: 400, prescribedBy: 'distance' }
+            ]
+          }
+        ]
+      },
+      'Run'
+    )
+    expect(text).toBe(
+      '- Warmup | 10m\n- 4x Set | rest 30s after each round:\n  - Active | 400 m (about 1m36s)'
+    )
+  })
+
   it('writes strength exercises with sets, reps, load and rest', () => {
     const text = formatCurrentPrescription({
       blocks: [

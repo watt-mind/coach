@@ -147,6 +147,8 @@
   "export_ride_only": "ROUVY, ZWO, MRC et ERG n’acceptent que les séances de vélo. Utilisez FIT ou Intervals.icu pour cet entraînement.",
   "export_garmin_strength": "Les séances de renforcement ne peuvent pas encore être envoyées à Garmin. Publiez-les plutôt sur Intervals.icu.",
   "export_open_step_power": "L’étape « {step} » n’a pas de cible de puissance, ce que les fichiers MRC et ERG ne peuvent pas exprimer. Utilisez FIT ou ZWO.",
+  "step_pace_unresolved": "L’allure de l’étape {step} ne peut pas être calculée. Définis-la à nouveau ou ajoute ton allure au seuil dans les réglages du sport.",
+  "step_out_of_range": "L’étape {step} a une longueur ou une allure hors de la plage possible. Corrige-la, puis enregistre.",
   "link_same_day": "La séance et la séance planifiée doivent être le même jour pour être liées.",
   "not_a_duplicate": "Cette séance n’est pas un doublon et ne peut pas être promue.",
   "segment_too_short": "Le segment sélectionné est trop court.",

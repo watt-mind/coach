@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { normalizeStructuredWorkoutForPersistence } from './structured-workout-persistence'
@@ -9,6 +10,7 @@ import {
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
 import { validateCanonicalSemantics } from '../../shared/workout-canonical-validation'
+import { nameStepsOutOfRange, unresolvedPaceMessage } from './step-issue-message'
 
 /**
  * The thresholds and zones that the targets of a template refer to: those captured with the
@@ -35,14 +37,6 @@ export async function resolveTemplateSportSettings(
 ) {
   const settings = await sportSettingsRepository.getForActivityType(userId, workoutType)
   return mergeTemplateSettings(settings, (structure as any)?.zoneProfileSnapshot)
-}
-
-function refuseUnresolved(diagnostics: unknown[]): never {
-  throw createError({
-    statusCode: 422,
-    message: 'Structure has unresolved targets. Declare target units before saving.',
-    data: { diagnostics }
-  })
 }
 
 function assertNoIssues(issues: Array<{ message: string }>) {
@@ -95,14 +89,34 @@ export async function prepareTemplateSteps(
     forceReadapt: true,
     zoneProfileSnapshot: createZoneProfileSnapshot(refs)
   })
-  if (!canonical || canonical.diagnostics?.length) refuseUnresolved(canonical?.diagnostics || [])
+  // A copy of a saved workout is no edit: what is imperfect in it stays, marked as unresolved.
+  const isEdit = options.normalize !== false
+  if (!canonical || (isEdit && canonical.diagnostics?.length)) {
+    const diagnostics = canonical?.diagnostics || []
+    throw createError({
+      statusCode: 422,
+      message: unresolvedPaceMessage(canonical, diagnostics),
+      data: { diagnostics }
+    })
+  }
   assertNoIssues([
     ...validateStructuredWorkoutLimits(canonical),
-    ...validateCanonicalSemantics(canonical)
+    ...(isEdit
+      ? nameStepsOutOfRange(canonical, validateCanonicalSemantics(canonical, workoutType))
+      : [])
   ])
   // The canonical fields replace their old values; the description and coach texts stay.
   const { diagnostics: _diagnostics, ...kept } = normalized
   return { ...kept, ...canonical }
+}
+
+/** Whether two structures have the same steps, apart from the ids that the editor and charts add. */
+export function hasSameSteps(first: any, second: any): boolean {
+  const comparable = (structure: any) =>
+    JSON.parse(
+      JSON.stringify(structure?.steps ?? null, (key, value) => (key === 'uid' ? undefined : value))
+    )
+  return isDeepStrictEqual(comparable(first), comparable(second))
 }
 
 export function hasTemplateSteps(structure: any): boolean {
