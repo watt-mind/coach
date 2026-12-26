@@ -237,10 +237,15 @@ export const sportSettingsRepository = {
     prismaOverride?: any,
     options?: { createDefault?: boolean }
   ) {
-    return findSportProfile<any>(
+    return this.forActivityType(
       await this.getByUserId(userId, prismaOverride, options),
       activityType
     )
+  },
+
+  /** The profile for a sport out of settings that are already loaded. */
+  forActivityType(allSettings: any[], activityType: string) {
+    return findSportProfile<any>(allSettings, activityType)
   },
 
   /**

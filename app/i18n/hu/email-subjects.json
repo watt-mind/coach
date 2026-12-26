@@ -1,0 +1,15 @@
+{
+  "SubscriptionStarted": "Üdvözlünk a Coach Watts {value} csomagban!",
+  "CoachInvite": "{value} meghívott a Coach Watts platformra",
+  "TeamInvite": "Csatlakozz a(z) {value} csapathoz a Coach Watts platformon",
+  "WorkoutReceived": "Edzés rögzítve – {value}",
+  "WorkoutAnalysisReady": "Elkészült az edzés elemzése – {value}",
+  "ThresholdUpdateDetected": "Új küszöbértéket észleltünk – {value}",
+  "DailyRecommendation": "Mai edzésajánlás – {value}",
+  "decision_proceed": "Folytatás a terv szerint",
+  "decision_modify": "Edzés módosítása",
+  "decision_reduce": "Intenzitás csökkentése",
+  "decision_rest": "Pihenőnap",
+  "decision_optional": "Választható edzés",
+  "threshold_pace": "Küszöbtempó"
+}

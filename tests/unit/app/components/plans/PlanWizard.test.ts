@@ -34,6 +34,20 @@ describe('PlanWizard defaults for a new athlete', () => {
     vi.unstubAllGlobals()
   })
 
+  it('adds whole UTC weeks across the spring clock change', async () => {
+    const vm = await mountWizard(null)
+    vm.selectGoal({ id: 'goal' })
+    vm.startDate = '2026-03-02'
+    vm.durationWeeks = 6
+    await vm.initializePlan()
+    expect(globalThis.$fetch).toHaveBeenCalledWith(
+      '/api/plans/initialize',
+      expect.objectContaining({
+        body: expect.objectContaining({ endDate: '2026-04-13T00:00:00.000Z' })
+      })
+    )
+  })
+
   it.each([
     [{ age: 52 }, 3],
     [{ age: 30 }, 4],

@@ -1389,7 +1389,7 @@
       } else {
         // Use filtered duration
         const weeks = filteredBlocks.value.reduce((acc: number, b: any) => acc + b.durationWeeks, 0)
-        end.setDate(end.getDate() + weeks * 7)
+        end.setUTCDate(end.getUTCDate() + weeks * 7)
       }
 
       const workouts: any[] = await ($fetch as any)('/api/planned-workouts', {
@@ -1464,7 +1464,7 @@
     } else {
       // Default to 12 weeks if no event date
       const d = getUserLocalDate()
-      d.setDate(d.getDate() + 84)
+      d.setUTCDate(d.getUTCDate() + 84)
       endDate.value = d.toISOString().split('T')[0] || ''
       isEventBased.value = false
     }
@@ -1651,10 +1651,9 @@
     // Calculate end date if duration mode
     let finalEndDate = endDate.value
     if (!isEventBased.value) {
-      const d = new Date(startDate.value + 'T00:00:00')
-      d.setDate(d.getDate() + durationWeeks.value * 7)
-      // Adjust to end of that day
-      finalEndDate = d.toISOString().split('T')[0] + 'T23:59:59'
+      const d = new Date(startDate.value)
+      d.setUTCDate(d.getUTCDate() + durationWeeks.value * 7)
+      finalEndDate = d.toISOString()
     } else if (finalEndDate) {
       // Event days are stored as UTC days, so the browser's time zone must not shift them.
       finalEndDate = finalEndDate.split('T')[0] + 'T00:00:00.000Z'

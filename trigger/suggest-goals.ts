@@ -17,7 +17,6 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
-import { LBS_TO_KG } from '../server/utils/number'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -354,11 +353,6 @@ Planning Context: ${profile?.planning_context?.current_focus || 'N/A'}`
         weightSourceMode: user?.weightSourceMode,
         weightUnits: user?.weightUnits
       })
-      const effectiveWeightDisplay =
-        effectiveWeight.value && user.weightUnits === 'Pounds'
-          ? effectiveWeight.value / LBS_TO_KG
-          : effectiveWeight.value
-
       // Build comprehensive prompt
       const prompt = `You are a **${aiSettings.aiPersona}** expert endurance sports coach analyzing an athlete's data to suggest personalized, achievable goals.
 Adapt your suggestions and rationale to match your **${aiSettings.aiPersona}** persona.
@@ -409,6 +403,7 @@ For each suggested goal, provide:
 - Clear, specific title and description
 - Strong rationale explaining WHY this goal makes sense for THIS athlete RIGHT NOW
 - Realistic target values and dates
+- For weight goals use metric weight_kg and return currentValue and targetValue in kilograms, even when writing the title and description in pounds.
 - Prerequisites and success indicators
 - Difficulty assessment
 

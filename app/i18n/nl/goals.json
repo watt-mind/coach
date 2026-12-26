@@ -224,5 +224,6 @@
   "metric_pace_10k": "10km-tempo (min/km)",
   "metric_vo2max": "VO2 Max",
   "metric_workouts": "Trainingen",
-  "card_running": "Bezig"
+  "card_running": "Bezig",
+  "wizard_save_failed": "Doel opslaan mislukt"
 }

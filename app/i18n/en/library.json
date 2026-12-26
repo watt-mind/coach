@@ -518,5 +518,6 @@
   "plans_empty_team": "Plans that a coach shares with your team appear here.",
   "plans_empty_public": "No public plans are available right now.",
   "plans_empty_past": "Plans you finish or stop appear here.",
-  "plans_load_failed": "Training plans could not be loaded."
+  "plans_load_failed": "Training plans could not be loaded.",
+  "plans_import_to_library": "Import to library"
 }

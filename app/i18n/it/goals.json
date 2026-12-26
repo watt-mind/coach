@@ -224,5 +224,6 @@
   "metric_pace_10k": "Passo 10 km (min/km)",
   "metric_vo2max": "VO2 Max",
   "metric_workouts": "Allenamenti",
-  "card_running": "In corso"
+  "card_running": "In corso",
+  "wizard_save_failed": "Impossibile salvare l’obiettivo"
 }

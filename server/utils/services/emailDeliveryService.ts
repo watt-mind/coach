@@ -442,7 +442,7 @@ export const EmailDeliveryService = {
       ? `${baseUrl}/unsubscribe?token=${unsubToken}`
       : `${baseUrl}/profile/settings?tab=communication`
     const userLang = user?.uiLanguage || 'en'
-    const finalSubject = resolveEmailSubject(templateKey, userLang, subject)
+    const finalSubject = resolveEmailSubject(templateKey, userLang, subject, props)
 
     let utmQuery = ''
     if (template) {

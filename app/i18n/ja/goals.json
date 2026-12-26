@@ -224,5 +224,6 @@
   "metric_pace_10k": "10kmペース (min/km)",
   "metric_vo2max": "VO2 Max",
   "metric_workouts": "ワークアウト",
-  "card_running": "開催中"
+  "card_running": "開催中",
+  "wizard_save_failed": "目標を保存できませんでした"
 }
