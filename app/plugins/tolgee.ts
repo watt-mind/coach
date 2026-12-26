@@ -182,6 +182,10 @@ export default defineNuxtPlugin(async (nuxtApp) => {
 
       // Watch for user language preference changes
       const userStore = useUserStore()
+      const coaching = useCoachingStore()
+      const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
+        readonly: true
+      })
       // Skip the first sync when ?lang= already chose the locale for this visit
       let skipUserLangSync = Boolean(langFromAddress)
 
@@ -193,6 +197,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
           () => userStore.profile?.language
         ],
         ([userUiLang, profileUiLang, userLang, profileLang]) => {
+          if (coaching.isCoachingMode || impersonation.value?.impersonatedUserId) return
           if (skipUserLangSync) {
             skipUserLangSync = false
             return
