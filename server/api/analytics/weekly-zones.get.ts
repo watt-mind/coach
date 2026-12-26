@@ -16,7 +16,7 @@ import {
   getEndOfDayUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { findSportProfile } from '../../../shared/sport-family'
+import { findSportProfile, sportTypeFilter } from '../../../shared/sport-family'
 
 defineRouteMeta({
   openAPI: {
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
       startDate: allTime ? undefined : startDate,
       endDate,
       tags,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         id: true,
         date: true,

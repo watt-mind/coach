@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../shared/sport-family'
 import { Command } from 'commander'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
@@ -477,7 +478,7 @@ backfillReportTemplatesCommand
               {
                 entity: 'workout',
                 key: 'workouts',
-                filter: { type: ['Ride', 'VirtualRide', 'Cycling'] },
+                filter: { type: expandSportTypes(['Ride', 'Cycling']) },
                 limit: 3,
                 orderBy: { date: 'desc' }
               },
@@ -503,7 +504,7 @@ backfillReportTemplatesCommand
               {
                 entity: 'workout',
                 key: 'workouts',
-                filter: { type: ['Ride', 'VirtualRide', 'Cycling'] },
+                filter: { type: expandSportTypes(['Ride', 'Cycling']) },
                 limit: 3,
                 orderBy: { date: 'desc' }
               },

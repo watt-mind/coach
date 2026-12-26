@@ -1,3 +1,4 @@
+import { sportTypeFilter } from '../../../shared/sport-family'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -48,7 +49,7 @@ export default defineEventHandler(async (event) => {
       startDate: startOfCurrentMonthUtc,
       endDate: endOfCurrentMonthUtc,
       includeDuplicates: false,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         date: true,
         ...WORKOUT_LOAD_SELECT,
@@ -61,7 +62,7 @@ export default defineEventHandler(async (event) => {
       startDate: startOfLastMonthUtc,
       endDate: endOfLastMonthUtc,
       includeDuplicates: false,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         date: true,
         ...WORKOUT_LOAD_SELECT,
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
           gte: startOfCurrentMonth,
           lte: endOfCurrentMonth
         },
-        type: sport ? sport : undefined,
+        type: sportTypeFilter(sport)?.type,
         // Races count: once ridden they are in the completed totals too.
         ...PLANNED_LOAD_WHERE
       },

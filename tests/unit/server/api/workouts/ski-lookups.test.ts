@@ -30,7 +30,9 @@ beforeAll(() => {
 describe('activity lookups of a skiing type (CW-1189)', () => {
   it.each([
     ['NordicSki', ['NordicSki', 'Ski']],
-    ['Ride', ['Ride']]
+    ['Ride', ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide']],
+    ['GravelRide', ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide']],
+    ['TrailRun', ['Run', 'TrailRun', 'VirtualRun']]
   ])('reads the metric history of %s', async (type, types) => {
     mocks.workout.mockResolvedValue({ id: 'id-1', userId: 'athlete', type, date: new Date() })
     const { default: handler } =
@@ -41,6 +43,15 @@ describe('activity lookups of a skiing type (CW-1189)', () => {
     expect(mocks.workouts.mock.lastCall![0].where.type).toEqual({ in: types })
   })
 
+  it('expands only plain sport profiles', async () => {
+    mocks.profile.mockResolvedValue({ id: 'id-1', types: ['Run', 'GravelRide'] })
+    const { default: handler } =
+      await import('../../../../../server/api/profile/sport-settings/[id]/detect-from-workouts.post')
+    await handler(event)
+    expect(mocks.workouts.mock.lastCall![0].where.type).toEqual({
+      in: ['Run', 'TrailRun', 'VirtualRun', 'GravelRide']
+    })
+  })
   it('detects the thresholds of a ski profile from older Ski workouts too', async () => {
     mocks.profile.mockResolvedValue({ id: 'id-1', types: ['NordicSki', 'RollerSki'] })
     const { default: handler } =

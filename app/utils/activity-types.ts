@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../shared/sport-family'
 export const WORKOUT_ICONS: Record<string, string> = {
   Ride: 'i-material-symbols-directions-bike-rounded',
   VirtualRide: 'i-material-symbols-directions-bike-rounded',
@@ -68,8 +69,8 @@ const FALLBACK_ICON = 'i-material-symbols-exercise-rounded'
 export type WorkoutTone = 'ride' | 'run' | 'water' | 'strength' | 'outdoor' | 'mind' | 'neutral'
 
 const WORKOUT_TONES: Record<Exclude<WorkoutTone, 'neutral'>, string[]> = {
-  ride: ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'],
-  run: ['Run', 'VirtualRun', 'TrailRun', 'HIIT'],
+  ride: expandSportTypes(['Ride']),
+  run: expandSportTypes(['Run', 'HIIT']),
   water: [
     'Swim',
     'Rowing',

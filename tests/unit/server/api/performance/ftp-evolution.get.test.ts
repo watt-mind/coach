@@ -267,7 +267,11 @@ describe('FTP stream storage compatibility', () => {
 
     expect(workoutRepository.getForUser).toHaveBeenCalledWith(
       'user',
-      expect.objectContaining({ where: { type: 'Ride' } })
+      expect.objectContaining({
+        where: {
+          type: { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] }
+        }
+      })
     )
   })
 })

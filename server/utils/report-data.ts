@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../shared/sport-family'
 import { getUserLocalDate } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -39,7 +40,7 @@ export async function hasReportData(
     const workouts = await workoutRepository.getForUser(userId, {
       startDate: isCount ? undefined : dateRangeStart,
       endDate: dateRangeEnd,
-      where: workoutTypes?.length ? { type: { in: workoutTypes } } : undefined,
+      where: workoutTypes?.length ? { type: { in: expandSportTypes(workoutTypes) } } : undefined,
       select: { id: true },
       limit: 1
     })

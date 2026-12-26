@@ -206,7 +206,9 @@ describe('GET /api/stats/monthly-comparison', () => {
         startDate: new Date('2026-11-01T07:00:00Z'),
         endDate: new Date('2026-12-01T07:59:59.999Z'),
         includeDuplicates: false,
-        where: { type: 'Ride' }
+        where: {
+          type: { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] }
+        }
       })
     )
     expect(workoutRepositoryMock.getForUser).toHaveBeenNthCalledWith(
@@ -221,7 +223,7 @@ describe('GET /api/stats/monthly-comparison', () => {
       expect.objectContaining({
         where: {
           userId: 'athlete-2',
-          type: 'Ride',
+          type: { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] },
           date: {
             gte: new Date('2026-11-01T00:00:00Z'),
             lte: new Date('2026-11-30T00:00:00Z')

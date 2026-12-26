@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../../../../shared/sport-family'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
 import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
@@ -168,7 +169,7 @@ export default defineEventHandler(async (event) => {
       isDuplicate: false,
       date: { gte: fromDate },
       ...(workoutTypeFilter
-        ? { type: { in: [...new Set(sportSetting.types.flatMap(recordedActivityTypes))] } }
+        ? { type: { in: expandSportTypes(sportSetting.types.flatMap(recordedActivityTypes)) } }
         : {})
     },
     orderBy: { date: 'desc' },

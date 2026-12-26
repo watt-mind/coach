@@ -1,3 +1,4 @@
+import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
 import { getStressScore } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
@@ -209,11 +210,15 @@ export default defineEventHandler(async (event) => {
     return { metricKey, activityType: null, points: [] }
   }
 
+  // History is implicit: older Strava recordings used the plain type.
+  const family = sportFamily(workout.type)
+  const variants = family ? expandSportTypes([family]) : []
+  const types = variants.includes(workout.type) ? variants : recordedActivityTypes(workout.type)
   const candidateRecords = await prisma.workout.findMany({
     where: {
       userId: workout.userId,
       isDuplicate: false,
-      type: { in: recordedActivityTypes(workout.type) },
+      type: { in: types },
       id: { not: workout.id },
       date: { lt: workout.date }
     },

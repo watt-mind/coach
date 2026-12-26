@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../shared/sport-family'
 import { knownIntake } from '../shared/nutrition-intake'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -253,7 +254,7 @@ export const generateCustomReportTask = task({
           startDate: isCount ? undefined : startDate,
           endDate,
           orderBy: { date: 'desc' },
-          where: filterByType ? { type: { in: config.workoutTypes } } : undefined,
+          where: filterByType ? { type: { in: expandSportTypes(config.workoutTypes) } } : undefined,
           limit: isCount ? config.count : undefined
         })
       }
