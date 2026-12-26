@@ -84,6 +84,20 @@ describe('MCP retries with an idempotency key', () => {
       expect(execute).toHaveBeenCalledTimes(2)
     }
   )
+  it('keeps recovery data in both representations of a tool error', async () => {
+    const failure = {
+      success: false,
+      error: 'changed',
+      structure_revision: 3,
+      matches: [{ id: 'plan' }],
+      job: { id: 'job' }
+    }
+    execute.mockResolvedValueOnce(failure)
+    const result = await call()
+    expect(result.isError).toBe(true)
+    expect(result.structuredContent).toEqual(failure)
+    expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(failure) }])
+  })
   it('returns the original result without running the tool again', async () => {
     const result = { success: true, workout_id: 'workout-1', run_id: 'run-1' }
     execute.mockResolvedValue(result)

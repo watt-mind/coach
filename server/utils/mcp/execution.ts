@@ -4,7 +4,7 @@ import { getUserAiSettings } from '../ai-user-settings'
 import { getToolsWithContext } from '../ai-tools'
 import { isToolAllowedByPolicy, MCP_TOOL_POLICY_BY_NAME } from './tool-manifest'
 import type { getEnabledMcpPhases } from './tool-manifest'
-import { mapExecutionError, McpClientError, mcpErrorResult, mcpSuccessResult } from './errors'
+import { mapExecutionError, McpClientError, mcpSuccessResult } from './errors'
 import type { McpAuthContext, McpToolCallResult } from './types'
 import { assertQuotaAllowed } from '../quotas/http'
 import { isQuotaExceededError } from '../quotas/engine'
@@ -247,9 +247,8 @@ export async function executeMcpTool(
     // A returned refusal is retryable. An exception or timeout may have happened after a write.
     const outcome = result as { error?: unknown; success?: boolean; message?: string } | null
     const refused = Boolean(outcome?.error) || outcome?.success === false
-    const response = refused
-      ? mcpErrorResult(String(outcome?.error || outcome?.message || 'Tool failed'))
-      : mcpSuccessResult(result)
+    const response = mcpSuccessResult(result)
+    if (refused) response.isError = true
 
     await prisma.mcpToolExecution.update({
       where: { id: audit.id },
