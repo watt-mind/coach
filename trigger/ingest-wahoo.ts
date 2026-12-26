@@ -169,6 +169,28 @@ export const ingestWahooTask = task({
           continue
         }
 
+        const normalized = normalizeWahooWorkout(workout, userId)
+        await restoreWahooIdentity(userId, normalized.externalId)
+
+        const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
+          userId,
+          'wahoo',
+          normalized.externalId,
+          normalized as any,
+          (await buildWahooSummaryUpdate(userId, normalized)) as any
+        )
+
+        if (isNew) {
+          workoutsUpserted++
+        }
+
+        // Calculate stress for the summary-only workout
+        try {
+          await calculateWorkoutStress(upsertedWorkout.id, userId)
+        } catch (error) {
+          logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
+        }
+
         // Check if we should process the FIT file
         if (workout.workout_summary?.file?.url) {
           logger.log(`Found FIT file for Wahoo workout ${workout.id}, downloading...`)
@@ -222,7 +244,7 @@ export const ingestWahooTask = task({
                 fitFileId: fitFile.id,
                 activityName: workout.workout_summary.name || workout.name || undefined,
                 source: 'wahoo',
-                externalId: String(workout.id),
+                externalId: normalized.externalId,
                 rawJson: workout
               },
               {
@@ -232,37 +254,12 @@ export const ingestWahooTask = task({
             )
 
             fitFilesTriggered++
-            workoutsUpserted++ // Count it as upserted since we triggered the process
-            continue // Skip the basic normalization if we have a FIT file
           } catch (error) {
             logger.error(
-              `Failed to process FIT file for workout ${workout.id}, falling back to summary`,
+              `Failed to process FIT file for workout ${workout.id}, keeping stored summary`,
               { error }
             )
           }
-        }
-
-        // Fallback: process with summary only (no FIT file or download failed)
-        const normalized = normalizeWahooWorkout(workout, userId)
-        await restoreWahooIdentity(userId, normalized.externalId)
-
-        const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
-          userId,
-          'wahoo',
-          normalized.externalId,
-          normalized as any,
-          (await buildWahooSummaryUpdate(userId, normalized)) as any
-        )
-
-        if (isNew) {
-          workoutsUpserted++
-        }
-
-        // Calculate stress for the summary-only workout
-        try {
-          await calculateWorkoutStress(upsertedWorkout.id, userId)
-        } catch (error) {
-          logger.error(`Failed to calculate workout stress for ${upsertedWorkout.id}:`, { error })
         }
       }
 

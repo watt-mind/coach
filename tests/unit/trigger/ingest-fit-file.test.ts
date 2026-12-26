@@ -577,6 +577,24 @@ describe('multisession FIT files', () => {
     }
   )
 
+  it('keeps the Wahoo summary after an unreadable file and reuses it for the first leg', async () => {
+    db.workouts = [
+      { id: 'summary', source: 'wahoo', externalId: '42', durationSec: 420, distanceMeters: 2410 }
+    ]
+    const payload = { source: 'wahoo', externalId: '42', rawJson: { id: 42, workout_type_id: 0 } }
+    vi.mocked(parseFitFile).mockResolvedValueOnce(fit([], []))
+    await expect(run(payload)).resolves.toMatchObject({ success: false })
+    expect(db.workouts).toMatchObject([{ id: 'summary', durationSec: 420 }])
+    for (let i = 0; i < 2; i++) {
+      vi.mocked(parseFitFile).mockResolvedValueOnce(fit(all, recordsOf(all, true)))
+      await expect(run(payload)).resolves.toMatchObject({ workoutId: 'summary' })
+      expect(db.workouts).toHaveLength(3)
+      expect(db.workouts[0]).toMatchObject({ id: 'summary', type: 'Swimming', durationSec: 100 })
+      expect(db.workouts.reduce((sum, row) => sum + row.distanceMeters, 0)).toBe(2400)
+      expect(db.streams.size).toBe(3)
+    }
+  })
+
   it.each([undefined, '42'])('updates the same workouts on a second run (id %s)', async (id) => {
     vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, true)))
 

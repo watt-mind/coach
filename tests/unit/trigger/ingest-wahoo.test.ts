@@ -158,6 +158,11 @@ describe('Wahoo FIT ownership', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(normalizeWahooWorkout).mockReturnValue({ externalId: '42' } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({
+      isNew: true,
+      record: { id: 'summary-b' }
+    } as any)
     files = [{ ...foreignFile, fileData: Buffer.from(bytes) }]
     vi.mocked(prisma.integration.findUnique).mockResolvedValue({
       id: 'integration-b',
@@ -226,7 +231,25 @@ describe('Wahoo FIT ownership', () => {
     ])
     expect(prisma.fitFile.update).not.toHaveBeenCalled()
     expectDispatch()
-    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(workoutRepository.upsert).toHaveBeenCalledExactlyOnceWith(
+      'user-b',
+      'wahoo',
+      '42',
+      { externalId: '42' },
+      { externalId: '42' }
+    )
+    expect(workoutRepository.upsert).toHaveBeenCalledBefore(vi.mocked(dispatchTask))
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('summary-b', 'user-b')
+  })
+
+  it('counts no additional workout when enriching an existing summary or first leg', async () => {
+    vi.mocked(workoutRepository.upsert).mockResolvedValue({
+      isNew: false,
+      record: { id: 'w' }
+    } as any)
+    const result = await (ingestWahooTask as any).run(payload)
+    expect(result.counts).toEqual({ workouts: 0, fitFiles: 1 })
+    expectDispatch()
   })
 
   it('reuses B’s file on retry even when A’s matching hash appears first', async () => {
@@ -268,6 +291,24 @@ describe('Wahoo FIT ownership', () => {
     ] as any)
     await (ingestWahooTask as any).run(payload)
     expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
+  })
+
+  it('does not reapply whole-race totals or a transition start to the first leg', async () => {
+    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({ id: 'leg2' } as any)
+    vi.mocked(normalizeWahooWorkout).mockReturnValueOnce({
+      externalId: '42',
+      date: new Date(workout.starts),
+      title: 'Race',
+      durationSec: 3600,
+      tss: 80,
+      calories: 500,
+      type: 'Other'
+    } as any)
+    await (ingestWahooTask as any).run(payload)
+    expect(vi.mocked(workoutRepository.upsert).mock.calls[0]![4]).toEqual({
+      externalId: '42',
+      title: 'Race'
+    })
   })
 
   it('drops nulls and an unknown sport from a summary update', async () => {
