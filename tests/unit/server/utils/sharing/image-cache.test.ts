@@ -71,14 +71,12 @@ it('renders and caches distance and pace in the owner’s units', async () => {
     distanceUnits: 'Miles'
   }
   const options = { style: 'map', variant: 'default', ratio: 'story' } as const
-  expect
-    .soft(buildWorkoutImageCacheKey({ ...options, workout }))
-    .not.toBe(
-      buildWorkoutImageCacheKey({
-        ...options,
-        workout: { ...workout, distanceUnits: 'Kilometers' }
-      })
-    )
+  expect.soft(buildWorkoutImageCacheKey({ ...options, workout })).not.toBe(
+    buildWorkoutImageCacheKey({
+      ...options,
+      workout: { ...workout, distanceUnits: 'Kilometers' }
+    })
+  )
   for (const averageSpeed of [null, 1609.344 / 480]) {
     expect(imageGenerator.prepareImageData({ ...workout, averageSpeed })).toMatchObject({
       heroValue: '1.0',
