@@ -146,10 +146,11 @@ function prescriptionOf(plan: PlannedWorkout) {
  * Takes the comparison record for a new run. The lock on the activity makes a relink or a second
  * run wait, so a result of the plan it belongs to now is never removed.
  */
-function claimComparison(
-  payload: { workoutId: string; plannedWorkoutId: string; requestedAt?: string },
-  isRetry: boolean
-) {
+function claimComparison(payload: {
+  workoutId: string
+  plannedWorkoutId: string
+  requestedAt?: string
+}) {
   const { workoutId, plannedWorkoutId, requestedAt } = payload
   return prisma.$transaction(async (tx) => {
     const [link] = await tx.$queryRaw<Array<{ plannedWorkoutId: string | null }>>`
@@ -170,7 +171,7 @@ function claimComparison(
       ) {
         return { done: { success: true, workoutId } }
       }
-      if (!isRetry && isAnalysisProcessing(current.analysisStatus, current.updatedAt)) {
+      if (isAnalysisProcessing(current.analysisStatus, current.updatedAt)) {
         return { done: SUPERSEDED_RUN_RESULT }
       }
     }
@@ -392,7 +393,7 @@ export const analyzePlanAdherenceTask = task({
         return SUPERSEDED_RUN_RESULT
       }
 
-      const claim = await claimComparison(payload, isRetryAttempt(context))
+      const claim = await claimComparison(payload)
       if (!claim.record) {
         logger.log('Plan adherence analysis is not needed anymore', { workoutId, plannedWorkoutId })
         return claim.done

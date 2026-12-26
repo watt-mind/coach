@@ -256,6 +256,14 @@ export default defineEventHandler(async (event) => {
       // Two saves at the same time take turns; the second one sees the plan of the first. Nor may a
       // workout be completed or moved between the look at it and its update.
       await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${id} FOR UPDATE`
+      // Runs before the workouts, the lock order of the structure generation: otherwise a deadlock.
+      await tx.$queryRaw`
+        SELECT run."id" FROM "WorkoutStructureGenerationRun" run
+        JOIN "PlannedWorkout" workout ON workout."id" = run."plannedWorkoutId"
+        JOIN "TrainingWeek" week ON week."id" = workout."trainingWeekId"
+        JOIN "TrainingBlock" block ON block."id" = week."blockId"
+        WHERE block."trainingPlanId" = ${id} AND run."status" IN ('PENDING', 'RUNNING')
+        ORDER BY run."id" FOR UPDATE OF run`
       await tx.$queryRaw`
         SELECT workout."id" FROM "PlannedWorkout" workout
         JOIN "TrainingWeek" week ON week."id" = workout."trainingWeekId"
@@ -616,6 +624,19 @@ export default defineEventHandler(async (event) => {
                   modifiedLocally: true // Explicitly set if updating
                 }
               })
+              if (structureChanged && stored.syncStatus === 'PENDING') {
+                // The queue drops a publication of an older revision, also the first one.
+                await tx.syncQueue.updateMany({
+                  where: {
+                    userId: planOwnerId,
+                    entityType: 'planned_workout',
+                    entityId: woData.id,
+                    operation: { in: ['CREATE', 'UPDATE'] },
+                    status: 'PENDING'
+                  },
+                  data: { structureRevision: stored.structureRevision + 1 }
+                })
+              }
             } else {
               const workoutDate = isActivePlan
                 ? templateWorkoutDate(weekStartDate, woData.dayIndex)

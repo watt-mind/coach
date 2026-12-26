@@ -314,3 +314,116 @@ it('waits for a workout that is being completed before it moves the week (CW-144
 
   expect(await calendar()).toEqual([['ride', 0]])
 })
+
+describe('new steps from the plan editor (CW-1446)', () => {
+  const week = { weekNumber: 1, volumeTargetMinutes: 60, tssTarget: 50 }
+  const block = {
+    id: 'pss-block',
+    order: 1,
+    name: 'Base',
+    type: 'BASE',
+    primaryFocus: 'AEROBIC_ENDURANCE',
+    durationWeeks: 1
+  }
+  const steps = [{ type: 'Active', durationSeconds: 1800, power: { value: 0.8, units: '%' } }]
+  const save = async () => {
+    const handler = (await import('../../server/api/library/plans/[id]/architect.patch'))
+      .default as any
+    const workout = {
+      id: 'steps',
+      dayIndex: (today.getUTCDay() + 6) % 7,
+      weekIndex: 1,
+      title: 'steps',
+      type: 'Ride',
+      durationSec: 1800,
+      tss: 0,
+      category: 'Workout',
+      structuredWorkout: { steps }
+    }
+    return handler({
+      id: 'plan-scheduling-steps',
+      body: { blocks: [{ ...block, weeks: [{ ...week, id: 'pss-week', workouts: [workout] }] }] }
+    })
+  }
+
+  beforeEach(async () => {
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
+    const dates = { startDate: today, endDate: inDays(6) }
+    await prisma.trainingPlan.create({
+      data: {
+        id: 'plan-scheduling-steps',
+        userId,
+        startDate: today,
+        blocks: {
+          create: {
+            ...block,
+            startDate: today,
+            weeks: { create: { ...week, id: 'pss-week', ...dates } }
+          }
+        }
+      }
+    })
+    await prisma.plannedWorkout.create({
+      data: planned('steps', 0, { trainingWeekId: 'pss-week', syncStatus: 'PENDING' })
+    })
+  })
+
+  it('keep the queued first publication of the workout', async () => {
+    const read = () => prisma.plannedWorkout.findUniqueOrThrow({ where: { id: 'steps' } })
+    const before = await read()
+    await prisma.syncQueue.create({
+      data: {
+        userId,
+        entityType: 'planned_workout',
+        entityId: 'steps',
+        operation: 'CREATE',
+        structureRevision: before.structureRevision,
+        payload: {},
+        status: 'PENDING'
+      }
+    })
+
+    await save()
+
+    const { structureRevision } = await read()
+    expect(structureRevision).toBe(before.structureRevision + 1)
+    expect(await prisma.syncQueue.findMany({ where: { userId } })).toMatchObject([
+      { operation: 'CREATE', status: 'PENDING', structureRevision }
+    ])
+  })
+
+  it('wait for a generation that starts, without a deadlock', async () => {
+    const run = await prisma.workoutStructureGenerationRun.create({
+      data: {
+        plannedWorkoutId: 'steps',
+        userId,
+        mode: 'generate',
+        generationRevision: 0,
+        idempotencyKey: 'plan-scheduling-steps-run'
+      }
+    })
+
+    let saved: Promise<unknown> | undefined
+    // In the order of `beginStructureGenerationRun`
+    await prisma.$transaction(async (tx) => {
+      await tx.workoutStructureGenerationRun.update({
+        where: { id: run.id },
+        data: { status: 'SUPERSEDED' }
+      })
+      saved = save()
+      saved.catch(() => {})
+      await vi.waitFor(async () => {
+        const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        expect(waiting).toBeGreaterThan(0)
+      }, 4000)
+      await tx.plannedWorkout.update({
+        where: { id: 'steps' },
+        data: { generationRevision: { increment: 1 } }
+      })
+    })
+
+    expect(await saved).toMatchObject({ success: true })
+  })
+})

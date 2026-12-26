@@ -350,6 +350,22 @@ describe('plan adherence that is asked for twice', () => {
     expect(prisma.planAdherence.upsert).not.toHaveBeenCalled()
   })
 
+  it('leaves the record to a run that took it while a retry was about to', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.planAdherence.updateManyAndReturn).mockResolvedValueOnce([])
+    vi.mocked(prisma.planAdherence.findUnique).mockResolvedValueOnce(null)
+    stored({ analysisStatus: 'PROCESSING' })
+
+    await expect(
+      (analyzePlanAdherenceTask as any).run(
+        { workoutId: 'w1', plannedWorkoutId: 'p1', requestedAt },
+        { ctx: { attempt: { number: 2 }, run: {} } }
+      )
+    ).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(generate).not.toHaveBeenCalled()
+  })
+
   it('compares again when the result is older than the request', async () => {
     vi.clearAllMocks()
     generate.mockResolvedValue({ summary: 'ok' })

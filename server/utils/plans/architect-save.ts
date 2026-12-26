@@ -159,6 +159,9 @@ export async function isPlanAlreadySaved(
   const raceIds =
     plan.isTemplate === false ? await findRaceIds(client, userId, elsewhere) : new Set<string>()
 
+  // Only new weeks move the others
+  const mayShiftWeeks = request.blocks.some((block) => block.weeks.some((week) => week.tempId))
+
   for (const { workout, weekId } of sent) {
     const stored = storedWorkouts.get(workout.id ?? '')
     if (!stored) return false
@@ -166,6 +169,7 @@ export async function isPlanAlreadySaved(
     // These keep their day when the weeks move, and so end up in the week that has it then.
     const isDone = plan.isTemplate === false && isCompletedInPlan(stored)
     const isRace =
+      mayShiftWeeks &&
       plan.isTemplate === false &&
       (raceIds.has(stored.externalId) || RACE_CATEGORIES.includes(stored.category ?? ''))
     const week = weeks.get(isDone || isRace ? stored.week.id : (weekId ?? ''))

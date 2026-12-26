@@ -59,7 +59,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     event: { findMany: vi.fn(async (): Promise<any> => []) },
-    syncQueue: { createMany: vi.fn() },
+    syncQueue: { createMany: vi.fn(), updateMany: vi.fn() },
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
@@ -1113,6 +1113,40 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
       plan.blocks[0].weeks[0].workouts = []
 
       await expect(saveSeen(seen)).rejects.toMatchObject({ statusCode: 409 })
+    })
+
+    it('does not call a race moved that is still in its old week (CW-1446)', async () => {
+      plan.blocks[0].weeks[0].workouts = [workout('w1', '2027-01-06', { category: 'RACE_A' })]
+      const race = { ...sentWorkout, id: 'w1', dayIndex: 2, category: 'RACE_A' }
+      const sent = (raceWeek: number) => {
+        const blocks = unchanged()
+        blocks[0]!.weeks[0]!.workouts = []
+        blocks[0]!.weeks[raceWeek]!.workouts.push(race as any)
+        return blocks
+      }
+      // Another tab saved everything of this request but the move of the race.
+      for (const [blockIndex, { weeks, ...fields }] of (sent(0) as any[]).entries()) {
+        Object.assign(plan.blocks[blockIndex], fields)
+        for (const [weekIndex, { workouts, ...values }] of weeks.entries()) {
+          const storedWeek = plan.blocks[blockIndex].weeks[weekIndex]
+          Object.assign(storedWeek, values)
+          for (const value of workouts) {
+            Object.assign(
+              storedWeek.workouts.find((entry: any) => entry.id === value.id),
+              value
+            )
+          }
+        }
+      }
+      const saveOlder = async (blocks: any[]) =>
+        (await getHandler())({
+          params: { id: 'plan-1' },
+          body: { revision: 'older', blocks }
+        } as any)
+
+      expect(await saveOlder(sent(0))).toMatchObject({ success: true })
+      await expect(saveOlder(sent(1))).rejects.toMatchObject({ statusCode: 409 })
+      nothingWritten()
     })
 
     it('checks again once it has the lock', async () => {
