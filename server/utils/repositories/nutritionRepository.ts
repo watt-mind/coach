@@ -1,23 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import { Prisma } from '@prisma/client'
+import { INTAKE_FIELDS } from '../../../shared/nutrition-intake'
+import { isAnalysisInProgress } from '../../../shared/analysis-status'
 
 /** Sentinel returned by `updateWithVersionCheck` when the row changed since it was read. */
 export const CONCURRENT_UPDATE_CONFLICT = Symbol('CONCURRENT_UPDATE_CONFLICT')
-
-const INTAKE_FIELDS = [
-  'breakfast',
-  'lunch',
-  'dinner',
-  'snacks',
-  'calories',
-  'protein',
-  'carbs',
-  'fat',
-  'fiber',
-  'sugar',
-  'waterMl'
-] as const
 
 /** An analysis and its scores describe the intake they were made from. */
 const CLEARED_ANALYSIS = {
@@ -182,6 +170,8 @@ export const nutritionRepository = {
           { aiAnalysisStatus: null },
           { aiAnalysisStatus: 'NOT_STARTED' },
           { aiAnalysisStatus: 'PENDING' },
+          // Its run may have died; the claim leaves out the ones that are still working
+          { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
           { aiAnalysisStatus: 'QUOTA_EXCEEDED' }
         ]
@@ -189,12 +179,35 @@ export const nutritionRepository = {
       select: {
         id: true,
         date: true,
-        aiAnalysisStatus: true
+        aiAnalysisStatus: true,
+        updatedAt: true
       },
       orderBy: {
         date: 'desc'
       }
     })
+  },
+
+  /**
+   * Marks an entry as PENDING, so that several requests queue one job. Returns false when its
+   * analysis is in progress or another request claimed it first. An analysis that has been quiet
+   * for long has lost its job and can be claimed again.
+   */
+  async claimAnalysis(entry: {
+    id: string
+    aiAnalysisStatus: string | null
+    updatedAt: Date
+  }): Promise<boolean> {
+    const { id, aiAnalysisStatus, updatedAt } = entry
+    if (isAnalysisInProgress(aiAnalysisStatus, updatedAt)) return false
+
+    const isInterrupted = aiAnalysisStatus === 'PENDING' || aiAnalysisStatus === 'PROCESSING'
+    const { count } = await prisma.nutrition.updateMany({
+      // Of two restarts of an interrupted analysis, only the first still finds this time
+      where: { id, aiAnalysisStatus, ...(isInterrupted ? { updatedAt } : {}) },
+      data: { aiAnalysisStatus: 'PENDING' }
+    })
+    return count > 0
   },
 
   /**

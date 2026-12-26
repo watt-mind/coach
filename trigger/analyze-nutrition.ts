@@ -15,7 +15,9 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { releaseRunUsage } from '../server/utils/quotas/run-usage'
 import { holdsNutrients } from '../server/utils/nutrition/totals'
+import { hasLoggedIntake, INTAKE_FIELDS, knownIntake } from '../shared/nutrition-intake'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
@@ -278,9 +280,9 @@ const nutritionAnalysisSchema = {
 const RESULT_STATUSES = ANALYSIS_RESULT_STATUSES.filter((status) => status !== 'NOT_STARTED')
 
 const intakeRevision = (nutrition: any) =>
-  JSON.stringify(
-    ['breakfast', 'lunch', 'dinner', 'snacks', 'waterMl', 'calories'].map((key) => nutrition[key])
-  )
+  JSON.stringify(INTAKE_FIELDS.map((key) => nutrition[key]))
+
+const OPERATION = 'nutrition_analysis'
 
 export async function runAnalyzeNutrition(
   payload: { nutritionId: string; source?: 'AUTOMATIC' },
@@ -289,6 +291,17 @@ export async function runAnalyzeNutrition(
   const { nutritionId } = payload
 
   logger.log('Starting nutrition analysis', { nutritionId })
+
+  // An edit during the run resets the status, which must then stay as it is
+  const endWithStatus = (aiAnalysisStatus: string) =>
+    nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], { aiAnalysisStatus })
+
+  // An attempt that ends without a saved analysis takes nothing from the allowance
+  let usage: { userId: string; usageId: string } | undefined
+  const releaseUsage = async () => {
+    if (usage) await releaseRunUsage({ ...usage, operation: OPERATION })
+    usage = undefined
+  }
 
   try {
     // Only a later attempt of the same job may continue what is PROCESSING. Another queued job finds
@@ -316,9 +329,7 @@ export async function runAnalyzeNutrition(
 
     if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(nutrition.userId))) {
       logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
-      await nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], {
-        aiAnalysisStatus: 'NOT_STARTED'
-      })
+      await endWithStatus('NOT_STARTED')
       return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
     }
 
@@ -332,14 +343,13 @@ export async function runAnalyzeNutrition(
         date: nutrition.date,
         today
       })
-      await nutritionRepository.updateStatus(nutritionId, 'NOT_STARTED')
+      await endWithStatus('NOT_STARTED')
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
     // 2. Check for data presence (nutrition, water, notes)
     const hasNutritionData =
-      (nutrition.calories || 0) > 0 ||
-      (nutrition.waterMl || 0) > 0 ||
+      hasLoggedIntake(nutrition) ||
       (nutrition.breakfast && (nutrition.breakfast as any[]).length > 0) ||
       (nutrition.lunch && (nutrition.lunch as any[]).length > 0) ||
       (nutrition.dinner && (nutrition.dinner as any[]).length > 0) ||
@@ -366,21 +376,21 @@ export async function runAnalyzeNutrition(
           date: nutrition.date
         })
         // Use a specific status for empty days so they don't keep getting picked up
-        await nutritionRepository.updateStatus(nutritionId, 'SKIPPED_EMPTY')
+        await endWithStatus('SKIPPED_EMPTY')
         return { success: true, skipped: true, reason: 'EMPTY_DAY' }
       }
     }
 
     // Check Quota
     try {
-      await checkQuota(nutrition.userId, 'nutrition_analysis')
+      await checkQuota(nutrition.userId, OPERATION)
     } catch (quotaError: any) {
       if (quotaError.statusCode === 429) {
         logger.warn('Nutrition analysis quota exceeded', {
           userId: nutrition.userId,
           nutritionId
         })
-        await nutritionRepository.updateStatus(nutritionId, 'QUOTA_EXCEEDED')
+        await endWithStatus('QUOTA_EXCEEDED')
         return { success: false, reason: 'QUOTA_EXCEEDED' }
       }
       throw quotaError
@@ -405,7 +415,7 @@ export async function runAnalyzeNutrition(
         nutritionId,
         userId: nutrition.userId
       })
-      await nutritionRepository.updateStatus(nutritionId, 'NOT_STARTED')
+      await endWithStatus('NOT_STARTED')
       return {
         success: true,
         skipped: true,
@@ -439,9 +449,12 @@ export async function runAnalyzeNutrition(
       aiSettings.aiModelPreference,
       {
         userId: nutrition.userId,
-        operation: 'nutrition_analysis',
+        operation: OPERATION,
         entityType: 'Nutrition',
-        entityId: nutrition.id
+        entityId: nutrition.id,
+        onUsageLogged: (usageId) => {
+          usage = { userId: nutrition.userId, usageId }
+        }
       }
     )
 
@@ -463,6 +476,7 @@ export async function runAnalyzeNutrition(
     const current = await nutritionRepository.getByIdInternal(nutritionId)
     if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
       logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
+      await releaseUsage()
       return SUPERSEDED_RUN_RESULT
     }
 
@@ -487,9 +501,11 @@ export async function runAnalyzeNutrition(
     })
     if (!saved) {
       logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
+      await releaseUsage()
       return SUPERSEDED_RUN_RESULT
     }
 
+    usage = undefined
     logger.log('Analysis saved to database')
 
     return {
@@ -500,6 +516,7 @@ export async function runAnalyzeNutrition(
     }
   } catch (error) {
     logger.error('Error analyzing nutrition', { error, nutritionId })
+    await releaseUsage()
 
     if (nutritionId) {
       await nutritionRepository
@@ -553,6 +570,24 @@ function buildNutritionAnalysisData(nutrition: any) {
   return data
 }
 
+/** The portion of a logged item, in the words of the app or import that logged it. */
+function describePortion(item: any): string {
+  const quantity = String(item.quantity ?? '').trim()
+  if (!(Number(item.amount) > 0)) {
+    return quantity || (Number(item.water_ml) > 0 ? `${item.water_ml} ml` : '')
+  }
+  if (item.unit) return `${item.amount} ${item.unit}`
+  // Yazio counts the servings of a product apart; its amount is their weight
+  if (item.product_id) {
+    const servings =
+      item.serving && item.serving_quantity ? `${item.serving_quantity} x ${item.serving}, ` : ''
+    return `${servings}${item.amount} g`
+  }
+  if (item.serving) return `${item.amount} ${item.serving}`
+  if (item.type === 'recipe_portion') return `${item.amount} servings`
+  return quantity || `${item.amount} g`
+}
+
 function buildNutritionAnalysisPrompt(
   nutritionData: any,
   timezone: string,
@@ -562,6 +597,11 @@ function buildNutritionAnalysisPrompt(
 ): string {
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
+  }
+
+  const formatMacro = (field: 'protein' | 'carbs' | 'fat') => {
+    const value = knownIntake(nutritionData, field)
+    return value === null ? 'Not tracked' : `${formatMetric(value, 0)}g`
   }
 
   const dateStr = formatDateUTC(nutritionData.date, 'yyyy-MM-dd')
@@ -577,9 +617,9 @@ ${formatAthleteIdentity(athlete)}
 
 ### Daily Totals
 - **Calories**: ${nutritionData.calories || 'Not tracked'}${nutritionData.calories_goal ? ` / ${nutritionData.calories_goal} kcal goal` : ''}
-- **Protein**: ${nutritionData.protein ? formatMetric(nutritionData.protein, 0) + 'g' : 'Not tracked'}${nutritionData.protein_goal ? ` / ${formatMetric(nutritionData.protein_goal, 0)}g goal` : ''}
-- **Carbohydrates**: ${nutritionData.carbs ? formatMetric(nutritionData.carbs, 0) + 'g' : 'Not tracked'}${nutritionData.carbs_goal ? ` / ${formatMetric(nutritionData.carbs_goal, 0)}g goal` : ''}
-- **Fat**: ${nutritionData.fat ? formatMetric(nutritionData.fat, 0) + 'g' : 'Not tracked'}${nutritionData.fat_goal ? ` / ${formatMetric(nutritionData.fat_goal, 0)}g goal` : ''}
+- **Protein**: ${formatMacro('protein')}${nutritionData.protein_goal ? ` / ${formatMetric(nutritionData.protein_goal, 0)}g goal` : ''}
+- **Carbohydrates**: ${formatMacro('carbs')}${nutritionData.carbs_goal ? ` / ${formatMetric(nutritionData.carbs_goal, 0)}g goal` : ''}
+- **Fat**: ${formatMacro('fat')}${nutritionData.fat_goal ? ` / ${formatMetric(nutritionData.fat_goal, 0)}g goal` : ''}
 `
 
   if (nutritionData.fiber) {
@@ -621,7 +661,7 @@ ${formatAthleteIdentity(athlete)}
       // List items with their macros
       mealItems.forEach((item: any, index: number) => {
         const itemName = item.product_name || item.name || 'Unknown item'
-        const itemAmount = item.amount ? `${item.amount}${item.serving ? item.serving : 'g'}` : ''
+        const itemAmount = describePortion(item)
 
         prompt += `  ${index + 1}. ${itemName}`
         if (itemAmount) prompt += ` (${itemAmount})`
