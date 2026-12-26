@@ -7,16 +7,13 @@ import { transferredPlanEdits } from './workout-edits'
 type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'>
 
 export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
-  const plannedWorkoutId = survivor.plannedWorkoutId || previous.plannedWorkoutId
-  const manual = Boolean(
-    plannedWorkoutId &&
-    [survivor, previous].some(
-      (copy) =>
-        copy.plannedWorkoutId === plannedWorkoutId &&
-        copy.manuallyEditedFields?.includes('plannedWorkoutId')
-    )
-  )
-  return { plannedWorkoutId, ...transferredPlanEdits(survivor.manuallyEditedFields, manual) }
+  const manualPlan = (copy: PlanLink) =>
+    copy.manuallyEditedFields?.includes('plannedWorkoutId') ? copy.plannedWorkoutId : null
+  const manualId = manualPlan(previous) ?? manualPlan(survivor)
+  return {
+    plannedWorkoutId: manualId ?? survivor.plannedWorkoutId ?? previous.plannedWorkoutId,
+    ...transferredPlanEdits(survivor.manuallyEditedFields, Boolean(manualId))
+  }
 }
 
 /**

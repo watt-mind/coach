@@ -204,6 +204,16 @@ describe('Strava activity deletion duplicate promotion', () => {
     expect(row('strength').isDuplicate).toBe(false)
   })
 
+  it('promotes the visible manual choice ahead of an old link on the hidden copy', async () => {
+    row('primary').manuallyEditedFields = ['plannedWorkoutId', 'description']
+    state.rows.push(copy('survivor', { plannedWorkoutId: 'old', manuallyEditedFields: ['title'] }))
+    await remove()
+    expect(row('survivor')).toMatchObject({
+      plannedWorkoutId: 'plan',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
+  })
+
   it('preserves an existing survivor planned link', async () => {
     state.rows.push(copy('survivor', { plannedWorkoutId: 'existing-plan' }))
     await remove()
