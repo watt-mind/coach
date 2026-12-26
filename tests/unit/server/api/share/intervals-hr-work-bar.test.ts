@@ -179,3 +179,28 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     expect(result).not.toHaveProperty('audit')
   })
 })
+
+describe('shared activity without a threshold of its sport (CW-1406)', () => {
+  it.each([
+    ['Run', null],
+    ['Ride', 250]
+  ])('shows for a %s the threshold %s', async (type, ftp) => {
+    vi.clearAllMocks()
+    getForActivityType.mockResolvedValue({ ftp: 250, isDefault: true })
+    shareTokenFindUnique.mockResolvedValue({ resourceType: 'WORKOUT', resourceId: 'workout-1' })
+    const watts = TIME.map(() => 300)
+    workoutFindUnique.mockResolvedValue({
+      ...makeWorkout({ ftp: 250 }),
+      type,
+      __streams: { time: TIME, watts }
+    })
+    const event = { context: { params: { token: 'share-token' } } } as any
+
+    const intervals = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+    const curve = await import('../../../../../server/api/share/workouts/[token]/power-curve.get')
+
+    expect((await intervals.default(event)).advanced!.ftpUsed).toBe(ftp)
+    expect((await curve.default(event)).summary!.currentFTP).toBe(ftp)
+    if (type === 'Run') expect(getForActivityType).toHaveBeenCalledWith('owner-1', 'Run')
+  })
+})

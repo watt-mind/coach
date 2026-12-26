@@ -2,6 +2,7 @@ import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../../utils/workout-ftp'
 import { analyzeWorkoutIntervals } from '../../../../utils/workout-interval-analysis'
 
 defineRouteMeta({
@@ -107,10 +108,18 @@ export default defineEventHandler(async (event) => {
     ownerId ? sportSettingsRepository.getForActivityType(ownerId, workoutRecord.type || '') : null
   ])
 
+  const owner = workoutRecord.user
+  const shownFtp = await findShownFtp(
+    ownerId,
+    workoutRecord,
+    workoutRecord.ftp || sportSettings?.ftp || owner?.ftp
+  )
+
   const { audit: _audit, ...analysis } = analyzeWorkoutIntervals(
     workout,
     sportSettings,
-    workoutRecord.user ?? {}
+    owner ?? {},
+    { shownFtp }
   )
   return {
     ...analysis,

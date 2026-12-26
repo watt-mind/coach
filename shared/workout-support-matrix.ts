@@ -300,6 +300,15 @@ export function isRideOnlyExportType(type?: string | null): boolean {
   return sport === null || sport === 'ride'
 }
 
+/**
+ * Whether the FTP stored with a workout is one of its sport. Intervals.icu sends that one; on
+ * other workouts that aren't rides it is the cycling FTP that an earlier calculation used.
+ */
+export function hasFtpOfItsSport(workout: { type?: string | null; source?: string | null }) {
+  const sport = namedWorkoutSport(workout.type)
+  return sport === null || sport === 'ride' || workout.source === 'intervals'
+}
+
 const hasStepLength = (step: any) =>
   [step?.durationSeconds, step?.duration, step?.distance].some((value) => Number(value) > 0)
 

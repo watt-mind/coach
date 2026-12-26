@@ -319,6 +319,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
   import { hasPowerSummary } from '#shared/power-use'
+  import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
@@ -667,7 +668,7 @@
     // Training status
     if (w.ctl) metrics.push({ key: 'ctl', label: 'CTL (Fitness)', value: formatNumber(w.ctl, 1) })
     if (w.atl) metrics.push({ key: 'atl', label: 'ATL (Fatigue)', value: formatNumber(w.atl, 1) })
-    if (w.ftp && hasPowerSummary(w))
+    if (w.ftp && hasPowerSummary(w) && hasFtpOfItsSport(w))
       metrics.push({ key: 'ftp', label: 'FTP at Time', value: `${w.ftp} W` })
 
     // Subjective metrics

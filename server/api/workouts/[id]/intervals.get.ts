@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../utils/workout-ftp'
 import { analyzeWorkoutIntervals } from '../../../utils/workout-interval-analysis'
 
 defineRouteMeta({
@@ -103,6 +104,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       userId: true,
       type: true,
+      source: true,
       date: true,
       ftp: true,
       maxHr: true,
@@ -137,7 +139,13 @@ export default defineEventHandler(async (event) => {
     sportSettingsRepository.getForActivityType(user.id, workoutRecord.type || '')
   ])
 
-  const analysis = analyzeWorkoutIntervals(workout, sportSettings, user, { isDebug })
+  const shownFtp = await findShownFtp(
+    user.id,
+    workoutRecord,
+    workoutRecord.ftp || sportSettings?.ftp || user.ftp
+  )
+
+  const analysis = analyzeWorkoutIntervals(workout, sportSettings, user, { shownFtp, isDebug })
   if (query.includeSeries !== 'false' || !analysis.advanced) return analysis
   const { wPrime, efDecay } = analysis.advanced
   return {

@@ -25,6 +25,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   LOAD_HISTORY_DAYS,
   calculateTSB,
@@ -1010,6 +1011,7 @@ async function buildPowerDurationChart(
       userId: true,
       date: true,
       type: true,
+      source: true,
       durationSec: true,
       ftp: true,
       averageWatts: true,
@@ -1121,10 +1123,22 @@ async function buildPowerDurationChart(
   if (mode === 'time-above-threshold') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
     const totals = new Map<string, number>()
+    // Workouts of a sport share its threshold, so it is looked up once per athlete and sport.
+    const ownThresholds = new Map<string, Promise<number | null>>()
+    const thresholdOf = async (workout: (typeof workouts)[number]) => {
+      if (usesGeneralFtp(workout.type) || (workout.source === 'intervals' && workout.ftp)) {
+        return Number(workout.ftp || userProfiles.get(workout.userId)?.ftp || 0)
+      }
+      const key = `${workout.userId}:${workout.type}`
+      if (!ownThresholds.has(key)) {
+        ownThresholds.set(key, findWorkoutFtp(workout.userId, { ...workout, ftp: null }))
+      }
+      return Number((await ownThresholds.get(key)) || 0)
+    }
 
     for (const workout of workouts) {
       let seconds = 0
-      const ftp = Number(workout.ftp || userProfiles.get(workout.userId)?.ftp || 0)
+      const ftp = await thresholdOf(workout)
       const watts = (workout.streams?.watts as number[] | undefined) || []
       const time = (workout.streams?.time as number[] | undefined) || []
 
@@ -1135,7 +1149,11 @@ async function buildPowerDurationChart(
           if (delta <= 0) continue
           if (Number(watts[index] || 0) >= ftp) seconds += delta
         }
-      } else if (Number(workout.intensity || 0) >= 1) {
+      } else if (
+        // With power, the stored intensity of another sport can come from the cycling threshold.
+        (usesGeneralFtp(workout.type) || watts.length <= 1) &&
+        Number(workout.intensity || 0) >= 1
+      ) {
         seconds += Number(workout.durationSec || 0)
       }
 

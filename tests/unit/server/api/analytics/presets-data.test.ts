@@ -255,6 +255,20 @@ describe('analytics presets data', () => {
   })
 
   it.each([
+    ['no threshold of its own', { ftp: 250, isDefault: true }, 0],
+    ['a running threshold', { ftp: 280, isDefault: false, source: 'intervals' }, 0.5]
+  ])('measures a run with %s not against the cycling one (CW-1406)', async (_, profile, hours) => {
+    mocks.runSettings.mockResolvedValue(profile)
+    // An intensity above 1 is left over from a calculation with the cycling threshold
+    mocks.workouts.mockResolvedValue([workout('run', { type: 'Run', ftp: 250, intensity: 1.2 })])
+    mocks.streams.set('run', { time: seconds, watts: seconds.map((i) => (i < 1800 ? 300 : 260)) })
+
+    const chart = await run('power-duration', { mode: 'time-above-threshold' })
+
+    expect(chart.datasets[0].data).toEqual([hours])
+  })
+
+  it.each([
     ['weekly-power-zones', 'watts', 'powerZones', [1, 0]],
     ['weekly-hr-zones', 'heartrate', 'hrZones', [0.5, 0]],
     ['weekly-pace-zones', 'velocity', 'paceZones', [0.5, 0]]

@@ -32,12 +32,14 @@ type Thresholds = { ftp?: number | null; lthr?: number | null; maxHr?: number | 
  * The intervals of a workout with everything the page draws from them. The athlete's own page and
  * the shared one both use it, so that a link shows the same intervals as its owner sees.
  * `workout` needs its streams, its `rawJson` and its planned workout; `athlete` is its owner.
+ * What is measured against the threshold needs the one of the sport, `shownFtp`. Intervals are found
+ * with the same value as in the analysis, whatever the sport is.
  */
 export function analyzeWorkoutIntervals(
   workout: any,
   sportSettings: any,
   athlete: Thresholds,
-  { isDebug = false }: { isDebug?: boolean } = {}
+  { shownFtp, isDebug = false }: { shownFtp: number | null; isDebug?: boolean }
 ) {
   // Check if workout has stream data
   if (!workout.streams) {
@@ -221,13 +223,12 @@ export function analyzeWorkoutIntervals(
   const coasting = hasWatts
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
-  const surges =
-    hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
+  const surges = hasWatts && shownFtp ? detectSurgesAndFades(time, wattsStream!, shownFtp) : []
 
   let wPrime = null
-  if (hasWatts && calculationFtp) {
+  if (hasWatts && shownFtp) {
     try {
-      wPrime = calculateWPrimeBalance(wattsStream!, time, calculationFtp, 20000)
+      wPrime = calculateWPrimeBalance(wattsStream!, time, shownFtp, 20000)
     } catch {
       // Calculation optional
     }
@@ -243,9 +244,9 @@ export function analyzeWorkoutIntervals(
   }
 
   let quadrants = null
-  if (hasWatts && hasCadence && calculationFtp) {
+  if (hasWatts && hasCadence && shownFtp) {
     try {
-      quadrants = calculateQuadrantAnalysis(wattsStream!, cadenceStream!, calculationFtp)
+      quadrants = calculateQuadrantAnalysis(wattsStream!, cadenceStream!, shownFtp)
     } catch {
       // Calculation optional
     }
@@ -409,7 +410,7 @@ export function analyzeWorkoutIntervals(
       wPrime,
       efDecay,
       quadrants,
-      ftpUsed: calculationFtp,
+      ftpUsed: shownFtp,
       fatigueSensitivity,
       powerStability,
       paceStability,
