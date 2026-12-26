@@ -137,7 +137,7 @@
               :sport-settings="sportSettings"
               @remove="removeStep(index)"
               @update:step="updateStep(index, $event)"
-              @add-nested="addNestedStep(step)"
+              @add-nested="addNestedStep(index)"
               @add-after="addStepAfter(index)"
               @move="reorderSteps(moveItem(editedSteps, index, $event))"
             />
@@ -193,7 +193,8 @@
     cleanDraftSteps,
     createDraftStep,
     rescaleSteps,
-    toDurationMin
+    toDurationMin,
+    nestDraftStep
   } from '~/utils/workout-step-draft'
   import WorkoutStepRow from './WorkoutStepRow.vue'
 
@@ -493,6 +494,11 @@
         if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
         return news
       }
+      // A set has no target of its own, only its steps have.
+      if (news.steps?.length) {
+        news.steps = migrateStepsToMetric(news.steps, metric, from)
+        return news
+      }
       if (news._intensityStartPct === undefined) Object.assign(news, readIntensity(s, from))
 
       // We use the values of the intensity inputs to build the new target object
@@ -607,13 +613,12 @@
     editedSteps.value.splice(idx + 1, 0, createNewStep())
   }
 
-  function addNestedStep(parent: any) {
-    if (!parent.steps) parent.steps = []
-    if (!parent.reps) {
-      const reps = plannedStepReps(parent)
-      parent.reps = reps > 1 ? reps : 2
-    }
-    parent.steps.push(createNewStep(t.value('steps_default_interval'), 60, 1))
+  function addNestedStep(index: number) {
+    editedSteps.value[index] = nestDraftStep(
+      editedSteps.value[index],
+      createNewStep(t.value('steps_default_interval'), 60, 1),
+      generateUid()
+    )
   }
 
   function reorderSteps(reordered: any[]) {

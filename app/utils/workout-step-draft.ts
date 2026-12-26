@@ -1,3 +1,4 @@
+import { plannedStepReps } from '#shared/planned-step-traversal'
 import type { StepMetric } from '~/utils/step-target-units'
 
 type Step = Record<string, any>
@@ -43,6 +44,36 @@ export function cleanDraftSteps(steps: Step[]): Step[] {
     if (rest.steps) rest.steps = cleanDraftSteps(rest.steps)
     return rest
   })
+}
+
+/** What gives a step a length or a target of its own. */
+const EFFORT_FIELDS = [
+  'durationSeconds',
+  'duration',
+  'distance',
+  'power',
+  'heartRate',
+  'pace',
+  'rpe'
+] as const
+
+/**
+ * Adds a step inside another. A single step becomes a set of its own effort and the new step, done
+ * once unless it already had repeats. The set keeps no length or target.
+ */
+export function nestDraftStep(parent: Step, child: Step, uid: string): Step {
+  if (parent.steps?.length) return { ...parent, steps: [...parent.steps, child] }
+
+  const { reps: _reps, repeat: _repeat, intervals: _intervals, steps: _steps, ...effort } = parent
+  const hasEffort = EFFORT_FIELDS.some((field) => effort[field])
+  return {
+    uid: parent.uid,
+    type: parent.type,
+    name: parent.name,
+    reps: plannedStepReps(parent),
+    _durationMin: 0,
+    steps: hasEffort ? [{ ...effort, uid }, child] : [child]
+  }
 }
 
 /** A new step with one flat target, given as a share of the athlete's threshold. */

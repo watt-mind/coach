@@ -188,9 +188,83 @@ describe('WorkoutStepsEditor nested heart rate steps', () => {
     await nextTick()
 
     const [first, second] = (await save(wrapper))[2].steps
-    const added = event === 'add-after' ? second : first.steps[0]
+    const added = event === 'add-after' ? second : first.steps[1]
     expect(added).toMatchObject({ heartRate: { units: 'LTHR' }, primaryTarget: 'heartRate' })
     expect(added).not.toHaveProperty('hr')
+  })
+})
+
+describe('adding a nested step', () => {
+  const single = {
+    type: 'Active',
+    name: 'Tempo',
+    durationSeconds: 600,
+    duration: 600,
+    distance: 3000,
+    cadence: 92,
+    power: { value: 0.75, units: '%' }
+  }
+  const added = { durationSeconds: 60, power: { value: 1, units: '%' } }
+  const rows = (wrapper: ReturnType<typeof mountEditor>) =>
+    wrapper.findAllComponents(WorkoutStepRow)
+
+  it('keeps the effort of the step as the first of the set, done once', async () => {
+    const wrapper = mountEditor({ steps: [single] })
+    rows(wrapper)[0]!.vm.$emit('add-nested')
+    await nextTick()
+
+    const [set] = await save(wrapper)
+    expect(set).toEqual({
+      uid: expect.any(String),
+      type: 'Active',
+      name: 'Tempo',
+      reps: 1,
+      steps: [expect.objectContaining(single), expect.objectContaining(added)]
+    })
+    expect(set.steps[0].uid).not.toBe(set.uid)
+    expect(set.steps[0]).not.toHaveProperty('reps')
+  })
+
+  it('leaves the repeats of a step on the set, at every depth', async () => {
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Outer', reps: 2, steps: [{ ...single, repeat: 3 }] }]
+    })
+    rows(wrapper)[1]!.vm.$emit('add-nested')
+    await nextTick()
+
+    const [outer] = await save(wrapper)
+    expect(outer.reps).toBe(2)
+    expect(outer.steps).toHaveLength(1)
+    const [set] = outer.steps
+    expect(set).toMatchObject({ reps: 3, name: 'Tempo' })
+    for (const field of ['durationSeconds', 'distance', 'power', 'cadence', 'repeat']) {
+      expect(set).not.toHaveProperty(field)
+    }
+    expect(set.steps).toEqual([expect.objectContaining(single), expect.objectContaining(added)])
+  })
+
+  it('gives the set no target when the metric changes', async () => {
+    const wrapper = mountEditor({ steps: [single] })
+    rows(wrapper)[0]!.vm.$emit('add-nested')
+    await nextTick()
+    ;(wrapper.vm as any).applyMetricChange('hr', '')
+
+    const [set] = await save(wrapper)
+    expect(set).not.toHaveProperty('heartRate')
+    expect(set.steps[0].heartRate).toMatchObject({ value: 0.75, units: 'LTHR' })
+  })
+
+  it('removes the set together with its last step', async () => {
+    const wrapper = mountEditor({
+      steps: [
+        { type: 'Active', name: 'Outer', reps: 2, steps: [{ name: 'Set', steps: [single] }] },
+        { ...single, name: 'After' }
+      ]
+    })
+    rows(wrapper)[2]!.vm.$emit('remove')
+    await nextTick()
+
+    expect((await save(wrapper)).map((saved: any) => saved.name)).toEqual(['After'])
   })
 })
 

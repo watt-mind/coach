@@ -50,13 +50,22 @@ function converterStep(step: any): any {
   return result
 }
 
+function hasUnresolvedTargetOnly(steps: any[] | undefined): boolean {
+  return (steps || []).some((step) =>
+    step?.steps?.length
+      ? hasUnresolvedTargetOnly(step.steps)
+      : Boolean(step?.pace?.unresolved) && !step.power && !step.heartRate && !step.rpe
+  )
+}
+
 export function canonicalizeForProvider(
   structure: unknown,
   options: { source?: StructureSource; zoneProfileSnapshot?: ZoneProfileSnapshot } = {}
 ): CanonicalStructuredWorkout {
   const canonical = adaptStructuredWorkout(structure, options)
   if (!canonical) throw createError({ statusCode: 400, message: 'Invalid structured workout' })
-  if ((canonical.diagnostics || []).length > 0) {
+  // Stored steps can hold an unresolved pace without diagnostics, which a provider would fill in.
+  if ((canonical.diagnostics || []).length > 0 || hasUnresolvedTargetOnly(canonical.steps)) {
     throw createError({
       statusCode: 422,
       message: 'Workout has unresolved targets and cannot be exported.',

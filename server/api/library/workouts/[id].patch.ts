@@ -5,6 +5,8 @@ import {
   computeStrengthExerciseMetrics
 } from '../../../utils/structured-workout-persistence'
 import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
+import { hasTemplateSteps, prepareTemplateSteps } from '../../../utils/template-structure'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -95,7 +97,20 @@ export default defineEventHandler(async (event) => {
       })
     }
   }
-  if (data.structuredWorkout) {
+  // Only edited steps are normalized: a changed title must not rewrite, or refuse, stored ones.
+  const editsSteps =
+    hasTemplateSteps(data.structuredWorkout) &&
+    !isDeepStrictEqual(data.structuredWorkout.steps, (existing.structuredWorkout as any)?.steps)
+  if (editsSteps) {
+    const type = data.type ?? existing.type
+    data.structuredWorkout = await prepareTemplateSteps(data.structuredWorkout, {
+      ownerUserId,
+      workoutType: type,
+      previous: existing.structuredWorkout,
+      // Thresholds captured for another sport do not apply.
+      capturedFrom: type === existing.type ? existing.structuredWorkout : undefined
+    })
+  } else if (data.structuredWorkout) {
     const canonical = adaptStructuredWorkout(data.structuredWorkout, {
       source: 'TEMPLATE',
       zoneProfileSnapshot: (existing.structuredWorkout as any)?.zoneProfileSnapshot

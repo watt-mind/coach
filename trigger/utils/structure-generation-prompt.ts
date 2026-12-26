@@ -257,8 +257,11 @@ export function buildLegacyStructureInstructions(params: {
   }
 
   if (params.mode === 'adjust') {
+    const structureLine = params.preserveExistingStructure
+      ? `Return the whole adjusted structure, matching ${durationMinutes} minutes.`
+      : `Create a NEW structure matching ${durationMinutes} minutes.`
     return `INSTRUCTIONS:
-- Create a NEW structure matching ${durationMinutes} minutes.
+- ${structureLine}
 - Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps between active work intervals.
 - Respect feedback; preserve objective unless explicitly changed.
 - In-session steps only. coachInstructions: what changed and why.`
