@@ -1,6 +1,10 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 
+/** A day with an indoor slot cannot be outdoor only. */
+const allowsOutdoorOnly = (slots: unknown) =>
+  !(Array.isArray(slots) && slots.some((slot) => slot?.indoorOnly))
+
 export const availabilityRepository = {
   /**
    * Get all availability records for a user, ordered by day of week (0=Sunday)
@@ -48,7 +52,7 @@ export const availabilityRepository = {
         evening: item.evening ?? false,
         preferredTypes: item.preferredTypes || null,
         indoorOnly: item.indoorOnly ?? false,
-        outdoorOnly: item.outdoorOnly ?? false,
+        outdoorOnly: allowsOutdoorOnly(item.slots) && (item.outdoorOnly ?? false),
         gymAccess: item.gymAccess ?? false,
         bikeAccess: item.bikeAccess ?? false,
         slots: item.slots || null,
@@ -77,7 +81,8 @@ export const availabilityRepository = {
         dayOfWeek,
         ...data
       },
-      update: data
+      // New slots can contradict a restriction of the day that they don't name.
+      update: allowsOutdoorOnly(data.slots) ? data : { ...data, outdoorOnly: false }
     })
   },
 
