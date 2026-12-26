@@ -1,4 +1,3 @@
-import { createError, defineEventHandler, getQuery } from 'h3'
 import { prisma } from '../../../utils/db'
 import { getServerSession } from '../../../utils/session'
 

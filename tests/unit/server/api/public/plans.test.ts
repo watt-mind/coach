@@ -30,7 +30,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findFirst
     },
     shareToken: {
-      findUnique
+      findUnique,
+      findMany: async () => []
     }
   }
 }))

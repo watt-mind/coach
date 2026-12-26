@@ -39,7 +39,7 @@ function applyMcpCorsHeaders(event: any) {
   setHeader(
     event,
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Idempotency-Key'
+    'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Idempotency-Key, Mcp-Method, Mcp-Name, Last-Event-ID'
   )
   setHeader(event, 'Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate')
 }

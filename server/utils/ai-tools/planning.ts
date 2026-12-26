@@ -1451,7 +1451,7 @@ export const planningTools = (
         changes,
         {
           publishLocal: false,
-          restartGeneration: canGenerateStructure && !shouldRegenerateStructure
+          restartGeneration: !shouldRegenerateStructure
         }
       )
 

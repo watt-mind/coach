@@ -151,6 +151,7 @@ export const summaryTools = (
       }
       if (!canReadWellness) notPermitted.push('wellness')
       if (!canReadTrainingLoad) notPermitted.push('training_load')
+      else if (!canReadWorkouts) notPermitted.push('training_load.as_of_workout')
 
       return {
         date: dateStr,

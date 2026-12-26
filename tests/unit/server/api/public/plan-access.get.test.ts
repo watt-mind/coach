@@ -13,12 +13,12 @@ const { prismaMock } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('h3', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('h3')>()
-  return {
-    ...actual,
-    getRouterParam: vi.fn((event: any) => event?.params?.token)
-  }
+vi.hoisted(() => {
+  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('createError', (err: any) =>
+    Object.assign(new Error(err.statusMessage || err.message), err)
+  )
+  vi.stubGlobal('getRouterParam', (event: any) => event?.params?.token)
 })
 
 vi.mock('../../../../../server/utils/db', () => ({

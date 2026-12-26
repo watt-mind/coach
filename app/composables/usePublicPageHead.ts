@@ -1,4 +1,5 @@
 import { useTolgee } from '@tolgee/vue'
+import { LOCALE_COOKIE_NAME, normalizeUiLocale } from '#shared/ui-locale'
 import {
   isLocalizedPublicPath,
   publicPathAlternates,
@@ -17,6 +18,8 @@ export function usePublicPageHead() {
   const config = useRuntimeConfig()
   const requestUrl = useRequestURL()
   const origin = String(config.public.siteUrl || requestUrl.origin).replace(/\/$/, '')
+
+  const localeCookie = useCookie(LOCALE_COOKIE_NAME, { readonly: true })
 
   const page = computed(() => splitLocalePath(route.path))
 
@@ -48,13 +51,10 @@ export function usePublicPageHead() {
     (next, prev) => {
       if (next.locale && next.locale !== tolgee.value.getLanguage()) {
         void tolgee.value.changeLanguage(next.locale)
-      } else if (
-        !next.locale &&
-        prev?.locale &&
-        isLocalizedPublicPath(next.path) &&
-        tolgee.value.getLanguage() !== 'en'
-      ) {
-        void tolgee.value.changeLanguage('en')
+      } else if (!next.locale && prev?.locale && isLocalizedPublicPath(next.path)) {
+        // The address without a language shows the stored one, as when it is loaded anew.
+        const language = normalizeUiLocale(localeCookie.value) ?? 'en'
+        if (language !== tolgee.value.getLanguage()) void tolgee.value.changeLanguage(language)
       }
     }
   )

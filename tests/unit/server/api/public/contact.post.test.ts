@@ -10,14 +10,14 @@ const { sendEmailMock, prismaMock } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('h3', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('h3')>()
-  return {
-    ...actual,
-    readBody: vi.fn((event: any) => Promise.resolve(event?.body)),
-    getHeader: vi.fn((event: any, name: string) => event?.headers?.[name] || undefined),
-    getRequestIP: vi.fn(() => '203.0.113.10')
-  }
+vi.hoisted(() => {
+  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+  vi.stubGlobal('createError', (err: any) =>
+    Object.assign(new Error(err.statusMessage || err.message), err)
+  )
+  vi.stubGlobal('readBody', async (event: any) => event?.body)
+  vi.stubGlobal('getHeader', (event: any, name: string) => event?.headers?.[name])
+  vi.stubGlobal('getRequestIP', () => '203.0.113.10')
 })
 
 vi.mock('../../../../../server/utils/email', () => ({

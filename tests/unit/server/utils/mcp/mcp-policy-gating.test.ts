@@ -179,7 +179,7 @@ describe('MCP-only policy gating (Findings 11 & 28)', () => {
       'user-1',
       'pw-1',
       expect.any(Object),
-      { publishLocal: false, restartGeneration: false }
+      { publishLocal: false, restartGeneration: true }
     )
     expect(mocks.enqueueStructureGeneration).not.toHaveBeenCalled()
   })

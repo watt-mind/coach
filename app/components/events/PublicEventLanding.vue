@@ -56,7 +56,7 @@
 
   if (import.meta.server && !event.value) {
     const reqEvent = useRequestEvent()
-    if (reqEvent) setResponseStatus(reqEvent, fetchError.value?.statusCode ?? 404)
+    if (reqEvent) setResponseStatus(reqEvent, (fetchError.value as any)?.statusCode ?? 404)
   }
 
   const locationLabel = computed(() => {

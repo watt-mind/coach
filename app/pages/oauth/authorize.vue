@@ -185,9 +185,12 @@
     /\b(workout|health|nutrition):write\b/.test(String(query.scope || ''))
   )
 
+  // Only the MCP address gets no default scope from the server.
+  const mcpResource = `${String(useRuntimeConfig().public.siteUrl).replace(/\/$/, '')}/mcp`
+
   const parsedScopes = computed(() => {
     const rawScope = String(query.scope || '').trim()
-    const defaultScope = query.resource ? '' : 'profile:read'
+    const defaultScope = query.resource === mcpResource ? '' : 'profile:read'
     const scopes = (rawScope || defaultScope).split(/[\s,]+/).filter(Boolean)
     return scopes.map((s: string) => {
       const scope = scopeMap[s]

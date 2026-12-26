@@ -1,4 +1,3 @@
-import { createError, defineEventHandler, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { buildPublicPlanDetail } from '../../../../utils/public-plan-response'
 import { resolveShareTokenAccessMode } from '../../../../utils/public-plans'
