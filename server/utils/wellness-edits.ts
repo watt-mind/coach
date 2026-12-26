@@ -104,7 +104,7 @@ export const SLEEP_DETAILS = [
 ]
 
 /** Two durations this close come from the same recording. */
-const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
+export const SAME_NIGHT_TOLERANCE_SECS = 10 * 60
 
 /** Sources that pass on what another app or device recorded. */
 function isForwarder(source: string) {

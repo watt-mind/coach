@@ -1,5 +1,22 @@
-import { athleteEditedFields } from './wellness-edits'
+import { athleteEditedFields, sleepSource, SAME_NIGHT_TOLERANCE_SECS } from './wellness-edits'
 import { readinessOutOf } from '../../shared/readiness'
+
+export function ownedWhoopSleep(wellness: Record<string, any>) {
+  const sleep = wellness.rawJson?.sleep
+  if (!sleep) return undefined
+  const owner = sleepSource(wellness.history)
+  if (owner !== 'whoop' && owner !== 'unknown') return undefined
+  const stages = sleep.score?.stage_summary
+  if (stages && wellness.sleepSecs != null) {
+    const asleep =
+      (stages.total_light_sleep_time_milli ?? 0) +
+      (stages.total_rem_sleep_time_milli ?? 0) +
+      (stages.total_slow_wave_sleep_time_milli ?? 0)
+    if (asleep && Math.abs(asleep / 1000 - wellness.sleepSecs) > SAME_NIGHT_TOLERANCE_SECS)
+      return undefined
+  }
+  return sleep
+}
 
 export function getMoodLabel(score: number | null | undefined): string {
   if (score === null || score === undefined || score === 0) return 'N/A'
@@ -363,7 +380,7 @@ export function getWellnessAnalysisInputs(wellness: any): string {
     // The same number reads as out of 10 or out of 100, depending on who wrote it.
     wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),
-    raw?.sleep?.score,
+    ownedWhoopSleep(wellness)?.score,
     raw?.sportInfo?.[0],
     raw?.rampRate,
     raw?.recovery?.score?.skin_temp_celsius,

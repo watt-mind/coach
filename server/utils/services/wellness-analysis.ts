@@ -12,6 +12,7 @@ import { checkQuota } from '../quotas/engine'
 import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from '../task-retry'
 import { formatPromptTemperature, formatPromptWeight } from '../ai-prompt-format'
 import {
+  ownedWhoopSleep,
   getMoodLabel,
   getStressLabel,
   getFatigueLabel,
@@ -310,7 +311,7 @@ export async function analyzeWellness(
 
     // 1. Sleep Metrics (Handle root level or nested structure)
     let sleepDetails = ''
-    const sleepObj = rawData?.sleep?.score ? rawData.sleep : rawData?.sleep ? rawData.sleep : null
+    const sleepObj = ownedWhoopSleep(wellness)
 
     if (sleepObj?.score) {
       const s = sleepObj.score
