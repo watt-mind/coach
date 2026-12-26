@@ -16,6 +16,11 @@ const idsIn = (metadata: Prisma.JsonValue | null, keys: string[]) => {
     .filter((id): id is string => typeof id === 'string')
 }
 
+const isApprovalAnswer = (metadata: Prisma.JsonValue | null) => {
+  const parts = getJsonObject(metadata)?.toolResponse
+  return Array.isArray(parts) && parts.some((part: any) => part?.type === 'tool-approval-response')
+}
+
 /**
  * Which messages after an edited one stay. The answer to an earlier question can be saved later
  * than the edited message, when that one was sent while the answer was still being written. The
@@ -33,6 +38,8 @@ export function findKeptMessages(editedMessageId: string, laterMessages: LaterMe
       if (isKept(turn.userMessageId)) keptIds.add(id)
     } else if (senderId === 'system_tool') {
       const answered = idsIn(metadata, ['toolResponse'])
+      // Rooms from before turns have results of ordinary tool calls that belong to no turn.
+      if (!turn && !isApprovalAnswer(metadata)) continue
       const draft = laterMessages.find(
         (message) =>
           message.senderId === 'ai_agent' &&

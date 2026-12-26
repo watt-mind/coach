@@ -424,5 +424,20 @@ describe('PATCH /api/chat/messages/:id answers to an earlier question (CW-1437)'
     expect(tx.chatTurn.deleteMany.mock.calls[0]![0].where.id).toEqual({
       notIn: ['turn-1', 'turn-a1']
     })
+    // The new history ends at the edited message, so the note has to name what approval-1 saved.
+    const [query] = tx.chatTurnToolExecution.findMany.mock.calls[0] as any[]
+    expect(query.where.turn.OR).toContainEqual({ id: { in: ['turn-a1'] } })
+  })
+
+  it('removes tool results from before turns with the answer they belong to', async () => {
+    const result = { toolResponse: [{ type: 'tool-result', toolCallId: 'call-1', result: {} }] }
+    const denial = { toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-0' }] }
+    const deleted = await edit([
+      later('answer-2', 'ai_agent', null, { toolCalls: [{ toolCallId: 'call-1' }] }),
+      later('result-2', 'system_tool', null, result),
+      later('denial-1', 'system_tool', null, denial)
+    ])
+
+    expect(deleted).toEqual(['answer-2', 'result-2'])
   })
 })

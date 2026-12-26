@@ -180,12 +180,21 @@ export default defineEventHandler(async (event) => {
       })
       const staleSummaryMetadata = await dropStaleSummary(tx, room?.metadata, message)
 
+      // Approvals that stay are later than the edited message, so its new history leaves them out.
+      const keptApprovalTurnIds = laterTurns
+        .filter(({ userMessageId }) => keptIds.has(userMessageId))
+        .map(({ id }) => id)
+
       // What the discarded answers saved stays saved, so the new answer has to know about it. The
       // same goes for earlier attempts of a retried message: the new turn starts another lineage.
       nextMetadata = keepChanges(
         nextMetadata,
         await findKeptChanges(tx, {
-          OR: [discardedTurns, ...(message.turn ? [{ lineageId: message.turn.lineageId }] : [])]
+          OR: [
+            discardedTurns,
+            ...(message.turn ? [{ lineageId: message.turn.lineageId }] : []),
+            ...(keptApprovalTurnIds.length > 0 ? [{ id: { in: keptApprovalTurnIds } }] : [])
+          ]
         }),
         removed
       )

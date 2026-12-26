@@ -55,7 +55,15 @@ describe('CW-193: direct time questions must not silently drop to a tool-less re
       ['German', 'Wie spät ist es?'],
       ['Spanish', '¿Qué hora es?'],
       ['French', 'Quelle heure est-il?'],
-      ['Hungarian', 'Hány óra van?']
+      ['Hungarian', 'Hány óra van?'],
+      ['Hungarian', 'Mennyi az idő?'],
+      ['Italian', 'Che ore sono?'],
+      ['Italian', 'Che ora è?'],
+      ['Dutch', 'Hoe laat is het?'],
+      ['Russian', 'Который час?'],
+      ['Russian', 'Сколько сейчас времени?'],
+      ['Japanese', '今何時ですか？'],
+      ['Chinese', '现在几点了？']
     ])('detects the %s phrasing "%s" as a direct time question', (_language, text) => {
       expect(looksLikeDirectTimeQuestion(text)).toBe(true)
     })
