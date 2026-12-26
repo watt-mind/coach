@@ -112,6 +112,8 @@
   "page_toast_merge_failed_description": "Workouts konnten nicht zusammengeführt werden.",
   "page_toast_rescheduled_title": "Workout verschoben",
   "page_toast_rescheduled_description": "Workout auf {date} verschoben.",
+  "page_toast_note_rescheduled_title": "Notiz verschoben",
+  "page_toast_note_rescheduled_description": "Notiz auf den {date} verschoben.",
   "page_toast_reschedule_failed_title": "Verschieben fehlgeschlagen",
   "page_toast_reschedule_failed_description": "Workout konnte nicht verschoben werden.",
   "page_toast_saved_title": "In Bibliothek gespeichert",

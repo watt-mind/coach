@@ -404,7 +404,11 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { coachDefaultBullet, coachDefaultText } from '~/utils/coachDefaultText'
+  import {
+    coachDefaultBullet,
+    coachDefaultText,
+    isDefaultAccountStep
+  } from '~/utils/coachDefaultText'
   import {
     collectDraftProfileUrls,
     formatPublicPresenceApiError,
@@ -829,11 +833,14 @@
   }
 
   const steps = computed(() =>
-    (startExperience.value?.startPage?.steps || []).map((step: any) => ({
-      id: step.id,
-      title: defaultText(step.id, 'title', step.title),
-      description: defaultText(step.id, 'description', step.description)
-    }))
+    (startExperience.value?.startPage?.steps || [])
+      // A signed-in visitor has an account already
+      .filter((step: any) => !session.value || !isDefaultAccountStep(step))
+      .map((step: any) => ({
+        id: step.id,
+        title: defaultText(step.id, 'title', step.title),
+        description: defaultText(step.id, 'description', step.description)
+      }))
   )
   const formFields = computed(() => startExperience.value?.startPage?.form?.fields || [])
 

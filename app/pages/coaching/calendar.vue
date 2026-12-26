@@ -1246,12 +1246,14 @@
     athleteId,
     workoutId,
     date,
-    sourceDate
+    sourceDate,
+    isNote
   }: {
     athleteId: string
     workoutId: string
     date: Date
     sourceDate?: string
+    isNote?: boolean
   }) {
     try {
       await $fetch<any, string & {}>(
@@ -1265,7 +1267,10 @@
         }
       )
       await refreshAffectedPanel(athleteId)
-      toast.add({ title: t.value('calendar_toast_moved'), color: 'success' })
+      toast.add({
+        title: t.value(isNote ? 'calendar_toast_note_moved' : 'calendar_toast_moved'),
+        color: 'success'
+      })
     } catch (error: any) {
       toast.add({
         title: t.value('calendar_toast_move_failed'),

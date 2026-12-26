@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "Kopiëren mislukt",
   "calendar_toast_copy_failed_desc": "Kon de training niet naar deze atleet kopiëren.",
   "calendar_toast_moved": "Training verplaatst",
+  "calendar_toast_note_moved": "Notitie verplaatst",
   "calendar_toast_move_failed": "Verplaatsen mislukt",
   "calendar_toast_move_failed_desc": "Kon de training niet verplaatsen.",
   "calendar_day_compare": "Aan vergelijking toevoegen",

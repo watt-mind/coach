@@ -499,6 +499,13 @@
     return suffix ? `${rounded} ${suffix}` : t.value('load_value', { value: rounded })
   }
 
+  /** The one load of a workout: TRIMP keeps its own unit. */
+  function stressScoreText(workout: Parameters<typeof getStressScore>[0]) {
+    return getStressScoreUnit(workout) === 'TRIMP'
+      ? formatStressScore(workout)
+      : formatLoad(getStressScore(workout))
+  }
+
   function formatAlignmentLabel(value: string) {
     if (value === 'elapsed_time') return t.value('elapsed_time')
     if (value === 'distance') return t.value('distance')
@@ -853,10 +860,7 @@
                         <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                        <span v-if="workout.tss != null">{{ formatLoad(workout.tss, 'TSS') }}</span>
-                        <span v-if="workout.trainingLoad != null">{{
-                          formatLoad(workout.trainingLoad)
-                        }}</span>
+                        <span v-if="getStressScore(workout)">{{ stressScoreText(workout) }}</span>
                       </div>
                     </div>
                     <UButton
@@ -1044,11 +1048,7 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span v-if="getStressScore(workout)">{{
-                            getStressScoreUnit(workout) === 'TRIMP'
-                              ? formatStressScore(workout)
-                              : t('load_value', { value: formatNumber(getStressScore(workout)) })
-                          }}</span>
+                          <span v-if="getStressScore(workout)">{{ stressScoreText(workout) }}</span>
                         </div>
                       </div>
                       <UBadge

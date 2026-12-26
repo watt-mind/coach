@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "コピーに失敗しました",
   "calendar_toast_copy_failed_desc": "このアスリートにワークアウトをコピーできませんでした。",
   "calendar_toast_moved": "ワークアウトを移動しました",
+  "calendar_toast_note_moved": "メモを移動しました",
   "calendar_toast_move_failed": "移動に失敗しました",
   "calendar_toast_move_failed_desc": "ワークアウトを移動できませんでした。",
   "calendar_day_compare": "比較に追加",

@@ -37,6 +37,7 @@
   "fallback_desc": "Crea un plan de entrenamiento o pregunta al entrenador ahora. Puedes conectar una aplicación en cualquier momento.",
   "fallback_upload_fit": "Subir un archivo FIT",
   "fallback_connect_later": "Conectar más tarde",
+  "setup_status_load_failed": "No se pudo cargar el progreso de la configuración.",
   "setup_progress_connect_title": "Termina de conectar tus datos",
   "setup_progress_connect_desc": "Conecta una aplicación de entrenamiento para desbloquear el entrenamiento personalizado.",
   "setup_progress_importing_title": "Importación en curso",

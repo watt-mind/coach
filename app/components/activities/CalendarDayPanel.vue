@@ -270,9 +270,10 @@
   const { t: tStatus } = useTranslate('a11y')
   const { milestoneTitle } = useMilestoneText()
   const { formatLocalizedDate } = useLocalizedDate()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const { dayKey: todayKey, timezone } = useAthleteDay()
   const { durationText, distanceText, loadText, startText, startSortKey, isDone, statusKey } =
-    useCalendarActivity()
+    useCalendarActivity(timezone)
 
   const title = computed(() =>
     props.day
@@ -285,7 +286,6 @@
       : ''
   )
 
-  const todayKey = computed(() => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'))
   const dayKey = computed(() => (props.day ? formatDateUTC(props.day.date, 'yyyy-MM-dd') : ''))
   /** What is done is logged; a day to come only has plans. */
   const isFutureDay = computed(() => dayKey.value > todayKey.value)

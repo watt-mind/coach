@@ -600,6 +600,7 @@
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
+  import { toStreamReadings } from '#shared/stream-readings'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
   definePageMeta({
@@ -979,7 +980,11 @@
         error.value = null
         workout.value = {
           ...newWorkout,
-          streams: markRaw(newStreams)
+          streams: markRaw(
+            newStreams.heartrate
+              ? { ...newStreams, heartrate: toStreamReadings(newStreams.heartrate, 'heartrate') }
+              : newStreams
+          )
         }
 
         if (newStreams.lapSplits) {

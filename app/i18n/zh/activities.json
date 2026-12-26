@@ -112,6 +112,8 @@
   "page_toast_merge_failed_description": "无法合并训练。",
   "page_toast_rescheduled_title": "训练已改期",
   "page_toast_rescheduled_description": "训练已移至 {date}。",
+  "page_toast_note_rescheduled_title": "备注已改期",
+  "page_toast_note_rescheduled_description": "备注已移至 {date}。",
   "page_toast_reschedule_failed_title": "改期失败",
   "page_toast_reschedule_failed_description": "无法移动训练。",
   "page_toast_saved_title": "已保存到训练库",

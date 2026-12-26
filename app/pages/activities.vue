@@ -287,6 +287,7 @@
                     :date="day.date"
                     :activities="day.activities"
                     :is-other-month="day.isOtherMonth"
+                    :is-today="isTodayDate(day.date)"
                     :settings="calendarSettings"
                     @day-click="openDay"
                     @activity-click="openActivity"
@@ -1115,8 +1116,6 @@
   const integrationStore = useIntegrationStore()
   const comparisonStore = useWorkoutComparisonStore()
   const userStore = useUserStore()
-  const route = useRoute()
-  const router = useRouter()
   const toast = useToast()
   const nutritionEnabled = computed(
     () =>
@@ -1129,8 +1128,9 @@
   )
 
   const showCalendarSettingsModal = ref(false)
-  const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
-  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates()
+  const { formatDateUTC } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
+  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates(timezone)
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -1300,18 +1300,7 @@
     return [items]
   })
 
-  function parseCalendarDate(dateParam: unknown) {
-    if (typeof dateParam !== 'string') return null
-
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateParam)
-    if (!match) return null
-
-    const [, year, month, day] = match
-    const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
-    return formatDateUTC(parsed, 'yyyy-MM-dd') === dateParam ? parsed : null
-  }
-
-  const currentDate = ref(parseCalendarDate(route.query.date) || getUserLocalDate())
+  const currentDate = useCalendarDate(localDay)
   const viewMode = ref<'calendar' | 'list'>('calendar')
   const mobileDraggingActivity = ref<{ id: string; source: string; date: string | Date } | null>(
     null
@@ -1653,7 +1642,7 @@
     formatLocalizedDate(currentDate.value, { month: 'short', year: 'numeric', timeZone: 'UTC' })
   )
 
-  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, getUserLocalDate()))
+  const isCurrentMonth = computed(() => isSameCalendarMonth(currentDate.value, localDay.value))
   const lastAutoScrolledMonthKey = ref<string | null>(null)
 
   // Navigation
@@ -1666,7 +1655,7 @@
   }
 
   function goToToday() {
-    currentDate.value = getUserLocalDate()
+    currentDate.value = localDay.value
   }
 
   async function scrollMobileTodayIntoView() {
@@ -1695,36 +1684,9 @@
     lastAutoScrolledMonthKey.value = monthKey
   }
 
-  watch(
-    () => route.query.date,
-    (dateParam) => {
-      const parsed = parseCalendarDate(dateParam)
-      if (!parsed) return
-
-      if (formatDateUTC(parsed, 'yyyy-MM-dd') === formatDateUTC(currentDate.value, 'yyyy-MM-dd')) {
-        return
-      }
-
-      currentDate.value = parsed
-    }
-  )
-
-  watch(
-    currentDate,
-    (date) => {
-      lastAutoScrolledMonthKey.value = null
-      const dateKey = formatDateUTC(date, 'yyyy-MM-dd')
-      if (route.query.date === dateKey) return
-
-      router.replace({
-        query: {
-          ...route.query,
-          date: dateKey
-        }
-      })
-    },
-    { immediate: true }
-  )
+  watch(currentDate, () => {
+    lastAutoScrolledMonthKey.value = null
+  })
 
   watch(
     [status, orderedCalendarWeeksWithSummary, isCurrentMonth],
@@ -1735,7 +1697,7 @@
   )
 
   function isTodayDate(date: Date) {
-    return formatDateUTC(date, 'yyyy-MM-dd') === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    return date.getTime() === localDay.value.getTime()
   }
 
   // Helpers
@@ -1744,10 +1706,10 @@
   }
 
   function isPastDate(date: Date) {
-    return formatDateUTC(date, 'yyyy-MM-dd') < formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+    return date.getTime() < localDay.value.getTime()
   }
 
-  const calendarText = useCalendarActivity()
+  const calendarText = useCalendarActivity(timezone)
 
   function mobileFacts(activity: CalendarActivity) {
     return [
@@ -1761,7 +1723,7 @@
   }
 
   function isCurrentWeek(date: Date) {
-    return isSameCalendarWeek(date, getUserLocalDate())
+    return isSameCalendarWeek(date, localDay.value)
   }
 
   function getFormStatusText(tsb: number | null): string {
@@ -2170,7 +2132,7 @@
     activity,
     date
   }: {
-    activity: { id: string; source: string; date?: string | Date }
+    activity: { id: string; source: string; status?: string; date?: string | Date }
     date: Date
   }) {
     const toast = useToast()
@@ -2190,11 +2152,20 @@
       // Refresh data
       await refresh()
 
+      // A calendar note is stored as a planned workout, but is not called one
+      const isNote = activity.status === 'note'
       toast.add({
-        title: t.value('page_toast_rescheduled_title'),
+        title: t.value(
+          isNote ? 'page_toast_note_rescheduled_title' : 'page_toast_rescheduled_title'
+        ),
         description: pendingKey
           ? tPlanned.value(pendingKey)
-          : t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
+          : t.value(
+              isNote
+                ? 'page_toast_note_rescheduled_description'
+                : 'page_toast_rescheduled_description',
+              { date: formatDayMonth(date) }
+            ),
         color: pendingKey ? 'warning' : 'success'
       })
     } catch (error: any) {
@@ -2360,7 +2331,7 @@
 
   function getQuickScheduleStartDate() {
     if (libraryDay.value) return libraryDay.value
-    const today = getUserLocalDate()
+    const today = localDay.value
     return currentDate.value > today ? currentDate.value : today
   }
 
@@ -2759,7 +2730,7 @@
 
   const unlinkedPlannedWorkouts = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
-    const today = getDateKey(getUserLocalDate())
+    const today = getDateKey(localDay.value)
     return list.filter(
       (a) =>
         a.source === 'planned' &&

@@ -284,6 +284,7 @@
       JSON.stringify({
         type: 'planned-workout',
         athleteId: props.athleteId,
+        isNote: activity.status === 'note',
         workoutId: activity.id,
         date: activity.date
       })

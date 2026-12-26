@@ -112,6 +112,7 @@
 <script setup lang="ts">
   import { sampleTimeline } from './workouts/detail/sampleTimeline'
   import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
+  import { toStreamReadings } from '#shared/stream-readings'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -356,7 +357,10 @@
           ? sampleTimeline(props.recording)
           : await $fetch<any, string & {}>(endpoint)
       if (request !== latestRequest) return
-      streamData.value = data
+      // 0 bpm is a dropout of the sensor, not a reading
+      streamData.value = data?.heartrate
+        ? { ...data, heartrate: toStreamReadings(data.heartrate, 'heartrate') }
+        : data
 
       // Auto-select appropriate metrics:
       // 1. If HR exists, select it (most important for most workouts)

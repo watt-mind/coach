@@ -16,7 +16,6 @@ export function useOnboardingStatus() {
   })
 
   async function refresh() {
-    // Today shows a skeleton while this is set, so a later look must not blank the page.
     isLoading.value = status.value === null
     try {
       status.value = (await ($fetch as any)('/api/user/onboarding-status', {

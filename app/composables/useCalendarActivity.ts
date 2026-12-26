@@ -44,9 +44,9 @@ export function getFuelStateKey(state: number | null) {
 }
 
 /** How a calendar entry is put into words, the same in the month and in the opened day. */
-export function useCalendarActivity() {
-  const { formatDate, formatTime } = useFormat()
+export function useCalendarActivity(zone = useAthleteDay().timezone) {
   const userStore = useUserStore()
+  const { formatDate, formatTime } = useFormat(zone)
 
   function durationText(activity: CalendarActivity): string {
     const seconds = activity.duration || activity.plannedDuration
@@ -109,8 +109,8 @@ export function useCalendarActivity() {
   }
 }
 
-export function useCalendarListDates() {
-  const { timezone, getUserDateFromLocal, formatTime } = useFormat()
+export function useCalendarListDates(zone?: Ref<string>) {
+  const { timezone, getUserDateFromLocal, formatTime } = useFormat(zone)
   const { formatLocalizedDate } = useLocalizedDate()
 
   function getActivityTimestamp(activity: CalendarActivity) {

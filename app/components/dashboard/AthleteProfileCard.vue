@@ -657,7 +657,7 @@
       <div v-if="showHydrationSection" :class="profileModuleStaticClass">
         <DashboardHydrationQuickCard
           :nutrition="todayNutrition"
-          :date="todayNutritionDate"
+          :date="dayKey"
           :loading="loadingNutrition"
           embedded
           embedded-plain
@@ -749,7 +749,7 @@
   const profileCountry = computed(() =>
     countries.find((c) => c.code === userStore.profile?.country)
   )
-  const { formatDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { checkProfileStale, checkWellnessStale } = useDataStatus()
 
@@ -804,6 +804,7 @@
 
   const props = defineProps<{
     todayNutrition?: any
+    today?: string
     events?: any[] | null
     pmcData?: any
     pmcLoading?: boolean
@@ -1009,11 +1010,13 @@
   const localUpcomingEvents = ref<any[]>([])
   const hasProvidedEvents = computed(() => props.events !== undefined)
   const { today: localToday } = useLocalDay()
+  const dayKey = computed(() => props.today ?? localToday.value)
+  const athleteDay = computed(() => new Date(dayKey.value))
   const filterUpcomingEvents = (events: any[]) =>
     events
       .filter(
         (event: any) =>
-          !Number.isNaN(new Date(event?.date).getTime()) && eventLastDay(event) >= localToday.value
+          !Number.isNaN(new Date(event?.date).getTime()) && eventLastDay(event) >= dayKey.value
       )
       .slice(0, 3)
   const upcomingEvents = computed(() => {
@@ -1031,7 +1034,6 @@
       userStore.profile?.nutritionTrackingEnabled !== false &&
       userStore.user?.nutritionTrackingEnabled !== false
   )
-  const todayNutritionDate = computed(() => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'))
 
   const wKgHistory = computed(() => {
     if (!ftpHistory.value.length || !weightHistory.value.length) return []
@@ -1086,7 +1088,7 @@
     const shouldFetchEvents = needsUpcomingEvents.value && !hasProvidedEvents.value
     localPmcLoading.value = shouldFetchPmc
     try {
-      const today = getUserLocalDate()
+      const today = athleteDay.value
       // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
       const start = new Date(today.getTime() - 7 * 86_400_000)
 
@@ -1152,9 +1154,7 @@
 
     loadingNutrition.value = true
     try {
-      localTodayNutrition.value = await ($fetch as any)(
-        `/api/nutrition/${todayNutritionDate.value}`
-      )
+      localTodayNutrition.value = await ($fetch as any)(`/api/nutrition/${dayKey.value}`)
     } catch (error: any) {
       if (error?.statusCode !== 404) {
         console.error('Failed to load athlete profile hydration data:', error)
@@ -1248,6 +1248,7 @@
   const historyFetchKey = computed(() =>
     isOnboarded.value
       ? [
+          dayKey.value,
           trainingLoadDisplayMode.value,
           integrationStore.intervalsConnected,
           integrationStore.whoopConnected,
@@ -1285,7 +1286,7 @@
 
   function formatWellnessDate(dateStr: string): string {
     const date = new Date(dateStr)
-    const today = getUserLocalDate()
+    const today = athleteDay.value
     const yesterday = new Date(today.getTime() - 86_400_000)
 
     const dStr = formatDateUTC(date, 'yyyy-MM-dd')
@@ -1303,17 +1304,14 @@
   }
 
   function isToday(dateStr: string): boolean {
-    return (
-      formatDateUTC(new Date(dateStr), 'yyyy-MM-dd') ===
-      formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    )
+    return formatDateUTC(new Date(dateStr), 'yyyy-MM-dd') === dayKey.value
   }
 
   function formatDaysUntilEvent(event: any): string {
     if (Number.isNaN(new Date(event.date).getTime())) return ''
-    if (isMultiDayEventRunning(event, localToday.value)) return tEvents.value('table_running')
+    if (isMultiDayEventRunning(event, dayKey.value)) return tEvents.value('table_running')
 
-    const days = calendarDaysBetween(localToday.value, event.date)
+    const days = calendarDaysBetween(dayKey.value, event.date)
     if (days <= 0) return t.value('athlete_profile_date_today_title')
     return t.value('athlete_profile_days_until', { count: days })
   }
