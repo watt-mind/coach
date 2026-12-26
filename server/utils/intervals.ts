@@ -698,7 +698,12 @@ export async function fetchIntervalsActivity(
     console.error(
       `[Intervals Sync] ❌ Error fetching activity ${activityId}: ${excerptUpstreamBody(errorText)}`
     )
-    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
+    throw Object.assign(
+      new Error(`Intervals API error: ${response.status} ${response.statusText}`),
+      {
+        status: response.status
+      }
+    )
   }
 
   const activity = await response.json()
@@ -1985,9 +1990,22 @@ export function normalizeIntervalsWellness(
   }
 }
 
+function hasGpsPoints(data: unknown) {
+  return (
+    Array.isArray(data) &&
+    data.some((point) => Array.isArray(point) && point[0] != null && point[1] != null)
+  )
+}
+
+function pairGpsSamples(lat: number[], lon: number[]) {
+  return lat.map((value, i): [number, number] | null =>
+    value != null && lon[i] != null ? [value, lon[i]!] : null
+  )
+}
+
 interface IntervalsStream {
   type: string
-  data: number[] | [number, number][] | boolean[]
+  data: number[] | Array<[number, number] | null> | boolean[]
 }
 
 /**
@@ -2024,14 +2042,7 @@ export async function fetchIntervalsActivityStreams(
       if (item.type && item.data) {
         // Special handling for latlng
         if (item.type === 'latlng') {
-          // Validate structure: must be array of arrays [[lat, lng], ...]
-          // Intervals sometimes returns a flat array of latitudes labeled as 'latlng' (bug?)
-          if (Array.isArray(item.data) && item.data.length > 0) {
-            const firstPoint = item.data[0]
-            if (Array.isArray(firstPoint) && firstPoint.length >= 2) {
-              streams.latlng = { type: 'latlng', data: item.data }
-            }
-          }
+          if (hasGpsPoints(item.data)) streams.latlng = { type: 'latlng', data: item.data }
         } else {
           streams[item.type] = { type: item.type, data: item.data }
         }
@@ -2042,14 +2053,7 @@ export async function fetchIntervalsActivityStreams(
     if (!streams.latlng && streams.lat && streams.lon) {
       const lat = streams.lat.data as number[]
       const lon = streams.lon.data as number[]
-      const latlng: [number, number][] = []
-      for (let i = 0; i < lat.length; i++) {
-        const la = lat[i]
-        const lo = lon[i]
-        if (la !== undefined && lo !== undefined) {
-          latlng.push([la, lo])
-        }
-      }
+      const latlng = pairGpsSamples(lat, lon)
       streams.latlng = { type: 'latlng', data: latlng }
     }
 
@@ -2076,11 +2080,10 @@ export async function fetchIntervalsActivityStreams(
     if (data.watts) streams.watts = { type: 'watts', data: data.watts }
     if (data.altitude || data.alt)
       streams.altitude = { type: 'altitude', data: data.altitude || data.alt }
-    if (data.lat && data.lon) {
-      const latlng: [number, number][] = []
-      for (let i = 0; i < data.lat.length; i++) {
-        latlng.push([data.lat[i], data.lon[i]])
-      }
+    if (hasGpsPoints(data.latlng)) {
+      streams.latlng = { type: 'latlng', data: data.latlng }
+    } else if (data.lat && data.lon) {
+      const latlng = pairGpsSamples(data.lat, data.lon)
       streams.latlng = { type: 'latlng', data: latlng }
     }
     if (data.grade) streams.grade = { type: 'grade', data: data.grade }
@@ -2089,13 +2092,7 @@ export async function fetchIntervalsActivityStreams(
 
   // Fallback: If latlng is missing or invalid (scalars), try the /map endpoint
   // Intervals.icu sometimes separates high-res map data or provides it only via /map for certain activity types
-  const hasValidMap =
-    streams.latlng &&
-    Array.isArray(streams.latlng.data) &&
-    streams.latlng.data.length > 0 &&
-    Array.isArray((streams.latlng.data as any[])[0])
-
-  if (!hasValidMap) {
+  if (!hasGpsPoints(streams.latlng?.data)) {
     try {
       const mapUrl = `https://intervals.icu/api/v1/activity/${activityId}/map`
       // console.log(`[Intervals Sync] Fetching map fallback: ${mapUrl}`)

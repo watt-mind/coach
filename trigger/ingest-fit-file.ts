@@ -461,7 +461,28 @@ export async function runIngestFitFile(payload: {
         workoutData.source,
         workoutData.externalId,
         { ...workoutData, rawJson: rawJson || null },
-        { ...updateData, ...load, rawJson: rawJson || null }
+        {
+          ...updateData,
+          ...load,
+          ...(source === 'wahoo' &&
+            parts.length > 1 &&
+            index === 0 && {
+              distanceMeters: workoutData.distanceMeters ?? null,
+              averageWatts: workoutData.averageWatts ?? null,
+              normalizedPower: workoutData.normalizedPower ?? null,
+              averageHr: workoutData.averageHr ?? null,
+              averageCadence: workoutData.averageCadence ?? null,
+              averageSpeed: workoutData.averageSpeed ?? null,
+              tss: workoutData.tss ?? null,
+              elapsedTimeSec: null,
+              kilojoules: null,
+              weightedAvgWatts: null,
+              tssEstimate: null,
+              intensity: null,
+              hrLoad: null
+            }),
+          rawJson: rawJson || null
+        }
       )
 
       logger.log(`Upserted workout: ${upsertedWorkout.id}`)

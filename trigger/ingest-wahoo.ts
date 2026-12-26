@@ -74,7 +74,7 @@ export async function fetchAllWahooWorkouts(
 type Payload = {
   userId: string
   startDate: string
-  endDate: string
+  endDate?: string
 }
 
 export const ingestWahooTask = task({
@@ -82,7 +82,7 @@ export const ingestWahooTask = task({
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
   run: withSyncFollowUps('IngestWahoo', async (payload: Payload): Promise<IngestionResult> => {
-    const { userId, startDate, endDate } = payload
+    const { userId, startDate, endDate = new Date().toISOString() } = payload
 
     logger.log('Starting Wahoo ingestion', { userId, startDate, endDate })
 
@@ -167,6 +167,12 @@ export const ingestWahooTask = task({
           continue
         }
 
+        // The FIT file adds the details later; until then, or without it, the summary stands.
+        const { isNew, externalId } = await saveWahooSummary(userId, workout)
+        if (isNew) {
+          workoutsUpserted++
+        }
+
         // Check if we should process the FIT file
         if (workout.workout_summary?.file?.url) {
           logger.log(`Found FIT file for Wahoo workout ${workout.id}, downloading...`)
@@ -220,7 +226,7 @@ export const ingestWahooTask = task({
                 fitFileId: fitFile.id,
                 activityName: workout.workout_summary.name || workout.name || undefined,
                 source: 'wahoo',
-                externalId: String(workout.id),
+                externalId,
                 rawJson: workout
               },
               {
@@ -230,20 +236,12 @@ export const ingestWahooTask = task({
             )
 
             fitFilesTriggered++
-            workoutsUpserted++ // Count it as upserted since we triggered the process
-            continue // Skip the basic normalization if we have a FIT file
           } catch (error) {
             logger.error(
-              `Failed to process FIT file for workout ${workout.id}, falling back to summary`,
+              `Failed to process FIT file for workout ${workout.id}, keeping stored summary`,
               { error }
             )
           }
-        }
-
-        // Fallback: process with summary only (no FIT file or download failed)
-        const { isNew } = await saveWahooSummary(userId, workout)
-        if (isNew) {
-          workoutsUpserted++
         }
       }
 

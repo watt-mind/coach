@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
     const updatedPlannedWorkout = await plannedWorkoutRepository.update(
       plannedWorkoutId,
       user.id,
-      { completed: false, completionStatus: 'SKIPPED' },
+      { completed: false, completedManually: null, completionStatus: 'SKIPPED' },
       async (_current, tx) => {
         const recorded = await tx.workout.count({ where: { plannedWorkoutId, isDuplicate: false } })
         if (recorded === 0) return

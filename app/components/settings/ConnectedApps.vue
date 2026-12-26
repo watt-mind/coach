@@ -52,12 +52,17 @@
             v-if="
               service.id === 'garmin' &&
               garminConnected &&
-              garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE
+              (garminErrorMessage === GARMIN_HISTORY_NOT_SHARED_MESSAGE ||
+                garminErrorMessage === SERVER_MESSAGES.garmin_partial_sync)
             "
             color="warning"
             variant="subtle"
             icon="i-ph-warning-bold"
-            :description="garminErrorMessage"
+            :description="
+              garminErrorMessage === SERVER_MESSAGES.garmin_partial_sync
+                ? $t({ key: 'garmin_partial_sync', ns: 'server-errors' })
+                : garminErrorMessage
+            "
           />
 
           <div class="ml-auto flex shrink-0 items-center justify-end gap-2">
@@ -478,6 +483,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { SERVER_MESSAGES } from '#shared/server-messages'
   import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '#shared/garmin'
   import type { IntegrationStatus } from '~/utils/integrations'
   type ProviderSettingOption =

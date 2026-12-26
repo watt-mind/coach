@@ -286,6 +286,34 @@ it('has no power zones without an FTP (CW-1160)', async () => {
   expect(response.zoneLabels.hr).not.toEqual([])
 })
 
+it('uses the Ride profile for both labels and time in zones of a Cycling recording', async () => {
+  mocks.query = { weeks: '12', sport: 'Cycling' }
+  mocks.settings.mockResolvedValue([
+    { isDefault: true, powerZones: zones, hrZones: zones },
+    {
+      isDefault: false,
+      types: ['Ride'],
+      ftp: 210,
+      powerZones: [
+        { name: 'Recovery', min: 0, max: 90 },
+        { name: 'Endurance', min: 91, max: 180 }
+      ],
+      hrZones: [
+        { name: 'Low', min: 0, max: 110 },
+        { name: 'Tempo', min: 111, max: 150 }
+      ]
+    }
+  ])
+  mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Cycling' }])
+  const result = await handler(event)
+  expect(result.zoneLabels).toEqual({ power: ['Recovery', 'Endurance'], hr: ['Low', 'Tempo'] })
+  const week = result.weeks.at(-1)!
+  expect(week.powerZones[0]).toBe(0)
+  expect(week.hrZones[0]).toBe(0)
+  expect(week.powerZones[1]).toBeCloseTo(0.1)
+  expect(week.hrZones[1]).toBeCloseTo(0.1)
+})
+
 describe('weekly zones of a skiing type (CW-1189)', () => {
   it('uses the ski profile for the general type Ski', async () => {
     const skiZones = [{ name: 'Ski easy', min: 0, max: 300 }]

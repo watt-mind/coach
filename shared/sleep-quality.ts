@@ -9,3 +9,9 @@ export function isSleepEfficiency(value: number) {
 export function formatSleepQuality(value: number) {
   return isSleepEfficiency(value) ? `${value}%` : `${value}/10`
 }
+
+/** Ratings are out of ten. Older Fitbit imports stored efficiency percentages. */
+export function sleepQualityPercent(quality: number | null | undefined): number | null {
+  if (quality == null) return null
+  return isSleepEfficiency(quality) ? quality : quality * 10
+}

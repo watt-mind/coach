@@ -647,6 +647,62 @@ describe('multisession FIT files', () => {
     }
   )
 
+  it('keeps the Wahoo summary after an unreadable file and reuses it for the first leg', async () => {
+    db.workouts = [
+      {
+        id: 'summary',
+        source: 'wahoo',
+        externalId: '42',
+        durationSec: 420,
+        distanceMeters: 2410,
+        averageWatts: 190,
+        normalizedPower: 201,
+        tss: 95,
+        kilojoules: 900,
+        elapsedTimeSec: 440,
+        weightedAvgWatts: 194,
+        tssEstimate: 70,
+        intensity: 0.8,
+        hrLoad: 63,
+        averageHr: 144,
+        averageCadence: 86,
+        averageSpeed: 7
+      }
+    ]
+    const payload = {
+      source: 'wahoo',
+      externalId: '42',
+      rawJson: { id: 42, workout_type_id: 0, minutes: 7 }
+    }
+    vi.mocked(parseFitFile).mockResolvedValueOnce(fit([], []))
+    await expect(run(payload)).resolves.toMatchObject({ success: true, workoutId: 'summary' })
+    expect(db.workouts).toMatchObject([{ id: 'summary', durationSec: 420 }])
+    for (let i = 0; i < 2; i++) {
+      vi.mocked(parseFitFile).mockResolvedValueOnce(fit(all, recordsOf(all, true)))
+      await expect(run(payload)).resolves.toMatchObject({ workoutId: 'summary' })
+      expect(db.workouts).toHaveLength(3)
+      expect(db.workouts[0]).toMatchObject({
+        id: 'summary',
+        type: 'Swim',
+        durationSec: 100,
+        averageWatts: null,
+        normalizedPower: null,
+        tss: null,
+        kilojoules: null,
+        elapsedTimeSec: null,
+        weightedAvgWatts: null,
+        tssEstimate: null,
+        intensity: null,
+        hrLoad: null,
+        averageHr: 104,
+        averageCadence: null,
+        averageSpeed: null
+      })
+      expect(db.workouts.reduce((sum, row) => sum + row.distanceMeters, 0)).toBe(2400)
+      expect(db.streams.size).toBe(3)
+    }
+  })
+
   it.each([undefined, '42'])('updates the same workouts on a second run (id %s)', async (id) => {
     vi.mocked(parseFitFile).mockResolvedValue(fit(all, recordsOf(all, true)))
 

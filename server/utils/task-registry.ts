@@ -6,6 +6,7 @@ export interface TaskExecutionContext {
   attemptNumber?: number
   maxAttempts?: number
   isRestart?: boolean
+  updateRetryPayload?: (payload: unknown) => Promise<void>
 }
 
 export type TaskHandler<T = any> = (payload: T, context?: TaskExecutionContext) => Promise<any>
@@ -13,6 +14,7 @@ export type TaskHandler<T = any> = (payload: T, context?: TaskExecutionContext) 
 const registry = new Map<string, TaskHandler>()
 const executionStorage = new AsyncLocalStorage<{
   taskId: string
+  updateRetryPayload?: TaskExecutionContext['updateRetryPayload']
   runId?: string
   signal?: AbortSignal
 }>()
@@ -54,8 +56,7 @@ export function hasTaskHandler(taskId: string): boolean {
   return registry.has(taskId)
 }
 
-export function getCurrentTaskExecution():
-  { taskId: string; runId?: string; signal?: AbortSignal } | undefined {
+export function getCurrentTaskExecution() {
   return executionStorage.getStore()
 }
 
@@ -73,7 +74,12 @@ export async function executeRegisteredTask(
   }
   context?.signal?.throwIfAborted()
   const result = await executionStorage.run(
-    { taskId, runId: context?.runId, signal: context?.signal },
+    {
+      taskId,
+      runId: context?.runId,
+      signal: context?.signal,
+      updateRetryPayload: context?.updateRetryPayload
+    },
     () => handler(payload, context)
   )
   // A handler that ran past its deadline did not succeed, even when it ignored the signal.

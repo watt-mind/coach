@@ -174,6 +174,35 @@ describe('recommendTodayActivityTask', () => {
     generateStructuredAnalysis.mockRejectedValue(new Error('Gemini unavailable'))
   })
 
+  it.each([
+    [10, 'no'],
+    [7, 'yes'],
+    [92, 'no'],
+    [69, 'yes']
+  ] as const)(
+    'compares Fitbit quality %i on the alert percentage scale',
+    async (sleepQuality, poorSleep) => {
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
+        id: 'w',
+        lastSource: 'fitbit',
+        sleepQuality,
+        sleepHours: 8
+      } as any)
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await expect(
+        (recommendTodayActivityTask as any).run({
+          userId: 'user-1',
+          date: new Date('2026-03-10T00:00:00.000Z'),
+          recommendationId: 'rec-1'
+        })
+      ).rejects.toThrow('Gemini unavailable')
+      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${poorSleep}`)
+    }
+  )
+
   it('skips an automatic run after the AI permission was withdrawn', async () => {
     const { prisma } = await import('../../../server/utils/db')
     vi.mocked(prisma.user.findUnique).mockResolvedValue({

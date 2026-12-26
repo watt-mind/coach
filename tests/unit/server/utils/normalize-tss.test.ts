@@ -13,7 +13,13 @@ const state = vi.hoisted(() => ({
   datedFtp: null as number | null,
   altitude: 0,
   time: null as number[] | null,
-  profile: null as { lthr?: number; maxHr?: number; ftp?: number; types?: string[] } | null,
+  profile: null as {
+    lthr?: number
+    maxHr?: number
+    restingHr?: number
+    ftp?: number
+    types?: string[]
+  } | null,
   extrasMeta: null as object | null,
   loads: {} as {
     type?: string
