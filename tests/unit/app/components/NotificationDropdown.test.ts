@@ -92,6 +92,31 @@ describe('NotificationDropdown handleNotificationClick (CW-53)', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps the newest page and refreshes it on focus', async () => {
+    const store = useNotificationStore()
+    const late = createDeferred()
+    fetchMock.mockReturnValueOnce(late.promise)
+    const prior = store.fetchNotifications(2)
+    await store.fetchNotifications(3)
+    late.resolve({ notifications: [], total: 0, unreadCount: 0 })
+    await prior
+    expect(store.unreadCount).toBe(1)
+    fetchMock.mockResolvedValueOnce({ notifications: [], total: 0, unreadCount: 0 })
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(store.unreadCount).toBe(0)
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/notifications', {
+      query: { page: 3, limit: 20 }
+    })
+  })
+  it('keeps arrivals after the server marked all read', async () => {
+    const store = useNotificationStore()
+    const read = store.markAllAsRead()
+    store.addNotification({ ...NOTIFICATION })
+    markReadDeferred.resolve({})
+    await read
+    expect(store.unreadCount).toBe(1)
+  })
   it('clears the unread badge immediately and only navigates after markAsRead resolves', async () => {
     const wrapper = await mountDropdown()
     const store = useNotificationStore()
