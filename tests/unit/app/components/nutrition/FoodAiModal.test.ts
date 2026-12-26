@@ -71,4 +71,29 @@ describe('FoodAiModal', () => {
       mealChosen: true
     })
   })
+
+  it('leaves a dialog opened again alone when the earlier entry is logged', async () => {
+    let answer: (value: unknown) => void = () => {}
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    )
+    const wrapper = await mountSuspended(FoodAiModal, {
+      props: { open: false, date: '2026-07-21' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.query = 'a banana'
+    const sending = vm.onLog()
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    vm.query = 'an apple'
+    answer({ success: true })
+    await sending
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(wrapper.emitted('updated')).toHaveLength(1)
+  })
 })
