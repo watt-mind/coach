@@ -96,12 +96,12 @@ const alsoRejected: Record<string, string> = {
 
 const alsoAccepted: Record<string, string> = {
   TREE_NUTS: 'Genussreis|栗かぼちゃ',
-  MILK: "Reis|Eiswürfel|crema de arroz|crème de riz|Cream of rice|оливковое масло|масло оливковое|маслины|lait d'amande|beurre d'arachide|thé glacé|スプリングロール|エネルギーバー|乳化剂",
+  MILK: "There is room for a light meal|Reis|Eiswürfel|crema de arroz|crème de riz|Cream of rice|оливковое масло|масло оливковое|маслины|lait d'amande|beurre d'arachide|thé glacé|スプリングロール|エネルギーバー|乳化剂",
   EGGS: 'tortitas de arroz|高蛋白早餐|рисовые вафли|eifreie Nudeln',
   WHEAT:
     'tortilla de maíz|semoule de maïs|рисовые хлебцы|Pan-Asian Rice Bowl|パイナップル|ナンプラー|餅',
   SOY: 'Room-temperature water|おからだ',
-  FISH: 'ブリーチーズ|Protein bar|carottes râpées',
+  FISH: 'réserves basses|ブリーチーズ|Protein bar|carottes râpées',
   SHELLFISH: 'スイカ|やわらかに煮た大根|貝割れ大根|贝果|蟹味菇',
   LEGUMES: '土豆',
   PALEO: 'アップルスライス',
