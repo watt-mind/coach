@@ -190,6 +190,11 @@ describe('check-in stream context', () => {
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
     // Sessions that are done or skipped no longer count towards the projected load.
     const planned = vi.mocked(prisma.plannedWorkout.findMany).mock.calls.map(([arg]) => arg!.where)
+    expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ completionStatus: { not: 'SKIPPED' } })
+      })
+    )
     expect(planned).toHaveLength(2)
     for (const where of planned) {
       expect(where).toMatchObject({

@@ -311,7 +311,7 @@ export async function runGenerateDailyCheckin(
       openWorkouts
     ] = await Promise.all([
       prisma.plannedWorkout.findFirst({
-        where: { userId, date: today },
+        where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE },
         orderBy: { createdAt: 'desc' }
       }),
 
