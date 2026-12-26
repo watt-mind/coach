@@ -1858,6 +1858,41 @@ describe('changes from the chat (CW-1411)', () => {
       }
     )
 
+    it.each(['patch_planned_workout_structure', 'set_planned_workout_structure'])(
+      'rolls back %s before allowing a retry on a lost revision',
+      async (name) => {
+        const rollback = vi.fn()
+        const transaction = vi.spyOn(prisma, '$transaction').mockImplementationOnce((async (
+          run: any
+        ) => {
+          try {
+            return await run(prisma)
+          } catch (error) {
+            rollback()
+            throw error
+          }
+        }) as any)
+        try {
+          vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({
+            stale: true
+          } as any)
+          const result = await tools[name].execute(
+            {
+              workout_id: 'pw-1',
+              structure_revision: 4,
+              operations,
+              structured_workout: { steps }
+            },
+            call
+          )
+          expect(result).toMatchObject({ structure_changed: true, structure_revision: 4 })
+          expect(rollback).toHaveBeenCalledOnce()
+          expect(isWriteRefusal(result)).toBe(true)
+        } finally {
+          transaction.mockRestore()
+        }
+      }
+    )
     it('refuses when the steps change while they are saved', async () => {
       vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ stale: true } as any)
       const result = await tools.patch_planned_workout_structure.execute(

@@ -128,7 +128,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
         roomId: chatRoomId || null
       })
 
-      return {
+      const response = {
         success: result.status === 'archived',
         status: result.status,
         matches: result.matches.map((memory) => ({
@@ -137,6 +137,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
           scope: memory.scope
         }))
       }
+      return response.success ? response : refuseWrite(response)
     }
   }),
 

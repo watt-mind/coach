@@ -111,7 +111,9 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
   const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
     select: structureEditWorkoutSelect
   })
-  return workout ? buildStructureChangedResult(workout) : { error: 'Planned workout not found' }
+  return refuseWrite(
+    workout ? buildStructureChangedResult(workout) : { error: 'Planned workout not found' }
+  )
 }
 
 /** Refuses a move that was prepared for another day than the one the workout is on now. */
@@ -750,6 +752,36 @@ const requiredInChat = <T extends z.ZodTypeAny>(
   schema: T
 ) => (mcpContext ? schema.optional() : schema) as z.ZodOptional<T>
 
+class StructureChanged extends Error {}
+
+async function saveStructureEdit(
+  options: Parameters<typeof writeCanonicalPlannedWorkoutStructure>[0],
+  replaceGeneration?: { userId: string; revision: number }
+) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (replaceGeneration) {
+        const { count } = await tx.plannedWorkout.updateMany({
+          where: {
+            id: options.plannedWorkoutId,
+            userId: replaceGeneration.userId,
+            structureRevision: replaceGeneration.revision
+          },
+          data: { generationRevision: { increment: 1 } }
+        })
+        if (!count) return null
+      }
+      const write = await writeCanonicalPlannedWorkoutStructure({ ...options, tx })
+      // Superseding a generation happens before the revision check. Roll it back on conflict.
+      if (write.stale) throw new StructureChanged()
+      return write
+    })
+  } catch (error) {
+    if (error instanceof StructureChanged) return { stale: true as const, workout: undefined }
+    throw error
+  }
+}
+
 async function finishStructureEdit(
   userId: string,
   workout_id: string,
@@ -1256,18 +1288,8 @@ export const planningTools = (
       if (prepared.refused) return refuseWrite(prepared.refused)
       const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
-      const write = await prisma.$transaction(async (tx) => {
-        if (replacesGeneration) {
-          // Takes the workout from the job in one step. Whoever saved first wins, so only one of
-          // the two publishes it. A refused structure rolls this back, and the job goes on.
-          const { count } = await tx.plannedWorkout.updateMany({
-            where: { id: workout_id, userId, structureRevision: existing.structureRevision },
-            data: { generationRevision: { increment: 1 } }
-          })
-          if (count === 0) return null
-        }
-
-        return writeCanonicalPlannedWorkoutStructure({
+      const write = await saveStructureEdit(
+        {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
           structure: canonical,
@@ -1279,10 +1301,10 @@ export const planningTools = (
           preservePlannedDuration,
           ...(structure_revision !== undefined && {
             expectedStructureRevision: structure_revision
-          }),
-          tx
-        })
-      })
+          })
+        },
+        replacesGeneration ? { userId, revision: existing.structureRevision } : undefined
+      )
       if (!write) {
         return refuseWrite({
           success: false,
@@ -1370,7 +1392,7 @@ export const planningTools = (
         const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
         writing = true
-        const write = await writeCanonicalPlannedWorkoutStructure({
+        const write = await saveStructureEdit({
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
           structure: canonical,
@@ -1382,7 +1404,7 @@ export const planningTools = (
           preservePlannedDuration,
           expectedStructureRevision: existing.structureRevision
         })
-        if (write.stale) return await readStructureChangedResult(userId, workout_id)
+        if (!write || write.stale) return await readStructureChangedResult(userId, workout_id)
         const { updated, sync } = await finishStructureEdit(
           userId,
           workout_id,
@@ -2018,15 +2040,7 @@ export const planningTools = (
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id }) => {
       const result = await publishPlannedWorkoutToIntervals(userId, workout_id)
-      if (!result.success) {
-        return {
-          success: false,
-          code: result.code,
-          error: result.error,
-          ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
-          ...(result.settings_staleness ? { settings_staleness: result.settings_staleness } : {})
-        }
-      }
+      if (!result.success) return result
 
       return {
         success: true,

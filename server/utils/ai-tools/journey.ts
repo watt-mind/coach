@@ -27,9 +27,10 @@ function parseEventTime(value: string, timezone: string, day: Date) {
   )
 }
 
-const invalidEventTime = (value: string) => ({
-  error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
-})
+const invalidEventTime = (value: string) =>
+  refuseWrite({
+    error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
+  })
 
 /** A retried or repeated call for an event without a time arrives within this. */
 const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000

@@ -816,9 +816,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         ({ logged_at }) => logged_at && !passedTime(logged_at, dateUtc, timezone)
       )
       if (unreadable) {
-        return {
+        return refuseWrite({
           error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
-        }
+        })
       }
       if (updates.some(isEmptyPortion)) return refuseWrite({ error: EMPTY_PORTION_MESSAGE })
 

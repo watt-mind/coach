@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { journeyTools } from '../../../../../server/utils/ai-tools/journey'
 import {
@@ -302,7 +303,17 @@ describe('journeyTools', () => {
     })
 
     it('saves nothing for a time it cannot read', async () => {
-      await expect(record('this morning')).resolves.toMatchObject({
+      const invalid = await record('this morning')
+      expect(isWriteRefusal(invalid)).toBe(true)
+      expect(
+        isWriteRefusal(
+          await tools.update_wellness_event.execute!(
+            { id: 'e1', timestamp: 'this morning' },
+            options
+          )
+        )
+      ).toBe(true)
+      expect(invalid).toMatchObject({
         error: expect.stringContaining('not a time')
       })
       expect(journeyService.recordEvent).not.toHaveBeenCalled()

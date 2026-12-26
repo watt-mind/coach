@@ -703,7 +703,9 @@ describe('log_hydration_intake SET', () => {
         updates: [{ item_id: id, logged_at: time }]
       })
 
-    expect(await move('around noon')).toMatchObject({ error: expect.stringContaining('HH:mm') })
+    const refused = await move('around noon')
+    expect(isWriteRefusal(refused)).toBe(true)
+    expect(refused).toMatchObject({ error: expect.stringContaining('HH:mm') })
     expect(row.snacks[0].logged_at).toBe(logged_at)
     await move('12:00')
     expect(row.snacks[0].logged_at).not.toBe(logged_at)

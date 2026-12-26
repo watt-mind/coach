@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../../../../server/utils/intervals-sync'
 import { Prisma } from '@prisma/client'
@@ -226,7 +227,9 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
 
   it('refuses an older recommendation under the day lock before changing the plan', async () => {
     vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValueOnce({ id: 'newer' } as any)
-    expect(await acceptActivityRecommendation('user-1', 'rec-1')).toMatchObject({
+    const refusal = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(isWriteRefusal(refusal)).toBe(true)
+    expect(refusal).toMatchObject({
       code: 'conflict'
     })
     expect(prisma.$executeRaw).toHaveBeenCalledBefore(
@@ -286,7 +289,8 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
       }
     }) as any)
 
-    await expect(acceptActivityRecommendation('user-1', 'rec-1')).resolves.toMatchObject({
+    const conflict = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(conflict).toMatchObject({
       code: 'conflict',
       error: expect.stringContaining('changed after')
     })
@@ -296,6 +300,7 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
       updatedAt: UPDATED_AT
     })
     expect(rolledBack).toHaveBeenCalled()
+    expect(isWriteRefusal(conflict)).toBe(true)
     expect(enqueuePlannedWorkoutStructureGeneration).not.toHaveBeenCalled()
   })
 })

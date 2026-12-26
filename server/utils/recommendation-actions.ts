@@ -1,3 +1,4 @@
+import { refuseWrite } from './ai-tools/write-refusal'
 import type { PlannedWorkout } from '@prisma/client'
 import { getUserLocalDate } from './date'
 import { prisma } from './db'
@@ -26,6 +27,10 @@ import { recommendationRepository } from './repositories/recommendationRepositor
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
 import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+
+function refuseRecommendation(result: { error: string; code?: 'not_found' | 'conflict' }) {
+  return refuseWrite(result)
+}
 
 class WorkoutChangedError extends Error {}
 class RecommendationChangedError extends Error {}
@@ -59,11 +64,11 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   })
 
   if (!recommendation || recommendation.userId !== userId) {
-    return { error: 'Recommendation not found', code: 'not_found' }
+    return refuseRecommendation({ error: 'Recommendation not found', code: 'not_found' })
   }
 
   if (recommendation.userAccepted) {
-    return { error: 'Recommendation already accepted' }
+    return refuseRecommendation({ error: 'Recommendation already accepted' })
   }
 
   const analysis = recommendation.analysisJson as any
@@ -71,7 +76,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const targetSnapshot = analysis?.guardrails?.targetPlannedWorkout
 
   if (!modifications) {
-    return { error: 'No suggested modifications found' }
+    return refuseRecommendation({ error: 'No suggested modifications found' })
   }
 
   // Recommendations created before the planned-workout relation was persisted
@@ -92,10 +97,10 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   )
 
   if (!targetWorkout && !workoutFields.type) {
-    return {
+    return refuseRecommendation({
       error: 'This recommendation does not name a sport, so no workout could be created.',
       code: 'conflict'
-    }
+    })
   }
 
   const changes = {
@@ -215,11 +220,11 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     })
   } catch (error) {
     if (error instanceof RecommendationChangedError)
-      return { error: error.message, code: 'conflict' }
+      return refuseRecommendation({ error: error.message, code: 'conflict' })
     if (!(error instanceof WorkoutChangedError)) throw error
-    return { error: TARGET_WORKOUT_CHANGED_MESSAGE, code: 'conflict' }
+    return refuseRecommendation({ error: TARGET_WORKOUT_CHANGED_MESSAGE, code: 'conflict' })
   }
-  if (!updatedWorkout) return { error: 'Recommendation already accepted' }
+  if (!updatedWorkout) return refuseRecommendation({ error: 'Recommendation already accepted' })
   const targetPlannedWorkoutId = updatedWorkout.id
   const acceptedWorkout = updatedWorkout
 
@@ -330,7 +335,7 @@ export async function dismissRecommendation(
 ) {
   if (source === 'activity') {
     const rec = await activityRecommendationRepository.findById(recommendationId, userId)
-    if (!rec) return { error: 'Recommendation not found' }
+    if (!rec) return refuseRecommendation({ error: 'Recommendation not found' })
 
     await activityRecommendationRepository.update(recommendationId, userId, {
       status: 'DISMISSED',
@@ -345,7 +350,7 @@ export async function dismissRecommendation(
   }
 
   const rec = await recommendationRepository.findById(recommendationId, userId)
-  if (!rec) return { error: 'Recommendation not found' }
+  if (!rec) return refuseRecommendation({ error: 'Recommendation not found' })
 
   await recommendationRepository.update(recommendationId, userId, {
     status: 'DISMISSED'
@@ -397,7 +402,8 @@ export async function completeProfileRecommendation(
       }
       return true
     })
-    if (!found) return { error: 'Recommendation not found', code: 'not_found' }
+    if (!found)
+      return refuseRecommendation({ error: 'Recommendation not found', code: 'not_found' })
   } catch (error) {
     if (
       !(error instanceof ThresholdConflictError) &&
@@ -405,7 +411,7 @@ export async function completeProfileRecommendation(
     ) {
       throw error
     }
-    return { error: error.message, code: 'conflict' }
+    return refuseRecommendation({ error: error.message, code: 'conflict' })
   }
 
   // After the commit, because the plans are calculated from the stored FTP.
