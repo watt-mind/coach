@@ -895,5 +895,19 @@
   "today_also": "Aussi aujourd’hui",
   "today_see_result": "Voir le résultat",
   "today_skipped": "Ignoré",
-  "today_workout_load_failed": "Impossible de charger la séance d'aujourd'hui."
+  "today_workout_load_failed": "Impossible de charger la séance d'aujourd'hui.",
+  "proposal_title_missed": "Déplacer une séance manquée ?",
+  "proposal_reason_missed": "Vous avez manqué une séance importante et elle tient encore dans la semaine sans ajouter de charge.",
+  "proposal_title_unwell": "Lever le pied le temps de récupérer ?",
+  "proposal_reason_unwell": "Vous avez signalé une maladie ou une blessure. Cela vous donne quelques jours de repos et une reprise plus douce.",
+  "proposal_title_low_week": "Reprendre votre plan en douceur ?",
+  "proposal_reason_low_week": "Vous vous êtes beaucoup moins entraîné que prévu la semaine dernière. Des séances plus courtes évitent un saut trop important sur les 7 prochains jours.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date} : passer",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Modifier mon plan",
+  "proposal_dismiss": "Laisser tel quel",
+  "proposal_accepted_title": "Votre plan a été modifié",
+  "proposal_undo": "Annuler",
+  "proposal_failed": "Votre plan n’a pas pu être modifié"
 }

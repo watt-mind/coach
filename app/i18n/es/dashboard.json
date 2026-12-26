@@ -895,5 +895,19 @@
   "today_also": "También hoy",
   "today_see_result": "Ver cómo fue",
   "today_skipped": "Omitido",
-  "today_workout_load_failed": "No se pudo cargar el entrenamiento de hoy."
+  "today_workout_load_failed": "No se pudo cargar el entrenamiento de hoy.",
+  "proposal_title_missed": "¿Mover una sesión perdida?",
+  "proposal_reason_missed": "Te perdiste una sesión importante y esta semana aún cabe sin añadir carga.",
+  "proposal_title_unwell": "¿Bajar el ritmo mientras te recuperas?",
+  "proposal_reason_unwell": "Registraste una enfermedad o lesión. Así tienes unos días libres y una vuelta más suave.",
+  "proposal_title_low_week": "¿Volver al plan poco a poco?",
+  "proposal_reason_low_week": "La última semana entrenaste mucho menos de lo previsto. Con sesiones más cortas, los próximos 7 días no serán un salto demasiado grande.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: omitir",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Cambiar mi plan",
+  "proposal_dismiss": "Dejarlo como está",
+  "proposal_accepted_title": "Tu plan ha cambiado",
+  "proposal_undo": "Deshacer",
+  "proposal_failed": "No se pudo cambiar tu plan"
 }

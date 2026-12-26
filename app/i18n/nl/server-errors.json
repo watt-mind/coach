@@ -8,6 +8,7 @@
   "workout_not_found": "Workout niet gevonden.",
   "planned_workout_not_found": "Geplande workout niet gevonden.",
   "plan_not_found": "Plan niet gevonden.",
+  "plan_proposal_stale": "Je plan is intussen veranderd, dus dit voorstel past niet meer.",
   "folder_not_found": "Map niet gevonden.",
   "template_not_found": "Workoutsjabloon niet gevonden.",
   "chat_room_not_found": "Deze chat bestaat niet of je hebt geen toegang.",

@@ -177,6 +177,7 @@ async function loadTriggerModules() {
     import('../../trigger/sync-garmin-workouts'),
     import('../../trigger/trial-ending-reminder'),
     import('../../trigger/weekly-summary'),
+    import('../../trigger/plan-proposals'),
     import('../../trigger/proactive-alerts')
   ])
 

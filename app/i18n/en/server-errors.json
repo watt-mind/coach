@@ -8,6 +8,7 @@
   "workout_not_found": "Workout not found",
   "planned_workout_not_found": "Planned workout not found",
   "plan_not_found": "Plan not found",
+  "plan_proposal_stale": "Your plan has changed in the meantime, so this suggestion no longer fits.",
   "folder_not_found": "Folder not found",
   "template_not_found": "Workout template not found",
   "chat_room_not_found": "Room not found or access denied",

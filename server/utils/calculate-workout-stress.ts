@@ -28,7 +28,8 @@ import {
   coversWorkoutWithPower,
   isImplausibleLoad,
   missingPowerValues,
-  powerPerSecond
+  powerPerSecond,
+  refusedEffortFields
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
@@ -317,7 +318,11 @@ async function ensureStressScore(
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
   const trimp =
-    workout.trimp && !isImplausibleLoad(workout.trimp, workout.durationSec) ? workout.trimp : 0
+    workout.trimp &&
+    !isImplausibleLoad(workout.trimp, workout.durationSec) &&
+    refusedEffortFields(workout).length === 0
+      ? workout.trimp
+      : 0
   // An estimate from before the streams arrived gives way to a better source
   let tss = isEstimatedTSS(workout) ? 0 : (workout.tss ?? trimp)
   if (verboseWorkoutStressLogs) {
