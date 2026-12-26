@@ -1,6 +1,6 @@
 import { sportProfileTypes } from './ski-types'
 
-export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing'
+export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Gym'
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
@@ -8,7 +8,8 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],
-  [/row/, 'Rowing']
+  [/row/, 'Rowing'],
+  [/^(gym|weighttraining)$/, 'Gym']
 ]
 
 /**
