@@ -339,8 +339,11 @@ export const generateWeeklyReportTask = task({
 CURRENT GOALS (for context):
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
-    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
+    // Counted from the day of the report, like its data.
+    const daysTo = (date: Date | null) =>
+      date ? daysUntilStoredDay(new Date(date), timezone, requestedAt) : null
+    const daysToTarget = daysTo(g.targetDate)
+    const daysToEvent = daysTo(g.eventDate)
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += ` - ${g.description}`

@@ -15,7 +15,7 @@ import {
   type RaceEffort,
   type RacePlan
 } from '../../shared/race-plan'
-import { getUserLocalDate, getUserTimezone } from './date'
+import { getEndOfDayUTC, getUserLocalDate, getUserTimezone } from './date'
 import { prisma } from './db'
 import { getUserNutritionSettings } from './nutrition/settings'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -35,13 +35,15 @@ const GPS_NOISE_M = 100
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The fastest stretches of the runs of the last weeks, and the longest of these runs. */
-async function recentRunEfforts(userId: string, now: Date) {
+async function recentRunEfforts(userId: string, now: Date, timezone: string) {
+  // A run entered without a time sits at noon of its day, also before noon.
+  const until = getEndOfDayUTC(timezone, now)
   const workouts = await prisma.workout.findMany({
     where: {
       userId,
       isDuplicate: false,
       type: { contains: 'run', mode: 'insensitive' },
-      date: { gte: new Date(now.getTime() - RACE_EFFORT_WINDOW_DAYS * DAY_MS), lte: now },
+      date: { gte: new Date(now.getTime() - RACE_EFFORT_WINDOW_DAYS * DAY_MS), lte: until },
       distanceMeters: { gte: MIN_EFFORT_M }
     },
     orderBy: { date: 'desc' },
@@ -117,7 +119,8 @@ export async function buildRacePlan(
   now = new Date()
 ): Promise<RacePlan | null> {
   const sport = raceSport(event)
-  const today = getUserLocalDate(user.timezone || (await getUserTimezone(user.id)), now)
+  const timezone = user.timezone || (await getUserTimezone(user.id))
+  const today = getUserLocalDate(timezone, now)
   const isMultiDay = Boolean(event.endDate && event.endDate > event.date)
   if (!sport || isMultiDay || event.date < today) return null
 
@@ -142,7 +145,7 @@ export async function buildRacePlan(
   const distanceM = raceDistance(race)
   if (sport === 'RUN' && !plan.noPrediction && distanceM) {
     const [{ efforts, longestRunM }, settings] = await Promise.all([
-      recentRunEfforts(user.id, now),
+      recentRunEfforts(user.id, now, timezone),
       sportSettingsRepository.getForActivityType(user.id, 'Run', undefined, {
         createDefault: false
       })

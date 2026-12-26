@@ -5,6 +5,7 @@ import { getServerSession } from '../../utils/session'
 import { subDays } from 'date-fns'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import {
+  getEndOfDayUTC,
   getStartOfYearUTC,
   getTimestampDateKey,
   getUserLocalDate,
@@ -90,7 +91,8 @@ export default defineEventHandler(async (event) => {
   const [workouts, wellness] = await Promise.all([
     workoutRepository.getForUser(userId, {
       startDate,
-      endDate: now,
+      // A workout entered without a time sits at noon of its day, also before noon.
+      endDate: getEndOfDayUTC(timezone, now),
       tags,
       includeDuplicates: false,
       select: {

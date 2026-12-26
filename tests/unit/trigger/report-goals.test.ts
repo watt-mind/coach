@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { generateWeeklyReportTask } from '../../../trigger/generate-weekly-report'
 import { fetchReportContext } from '../../../server/utils/report-engine'
+import { prisma } from '../../../server/utils/db'
 
 const { generate, user, goals } = vi.hoisted(() => ({
   generate: vi.fn(),
@@ -43,7 +44,7 @@ vi.mock('../../../server/utils/db', () => ({
     calendarNote: { findMany: notes },
     plannedWorkout: { findMany: planned },
     planProposal: { findMany: async () => [] },
-    report: { update: vi.fn(), findUnique: async () => null },
+    report: { update: vi.fn(), findUnique: vi.fn(async () => null) },
     user: { findUnique: async () => ({ ...user }) },
     goal: { findMany: async () => goals }
   }
@@ -146,4 +147,20 @@ it('gives the weekly summary what became of the planned sessions', async () => {
   expect(prompt).toContain('- 2026-12-23: Sick run (Run) - NOT DONE, excused by illness or injury')
   expect(prompt).toContain('- SICK, 2026-12-23: Flu')
   expect(scores.required).toContain('consistency')
+})
+
+it('counts the days to a goal from the day of the report', async () => {
+  vi.useFakeTimers()
+  // Requested on the deadline, run after midnight
+  vi.setSystemTime(new Date('2027-01-01T00:00:30Z'))
+  vi.mocked(prisma.report.findUnique).mockResolvedValueOnce({
+    dateRangeEnd: new Date('2026-12-31T23:59:00Z')
+  } as any)
+  generate.mockClear()
+  generate.mockRejectedValueOnce(new Error('stop after the prompt'))
+
+  await (generateWeeklyReportTask as any).run({ userId: 'u', reportId: 'r' }).catch(() => {})
+  vi.useRealTimers()
+
+  expect(generate.mock.calls[0]![0]).toContain('| 0 days to target')
 })

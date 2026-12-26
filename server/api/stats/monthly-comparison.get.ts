@@ -1,5 +1,5 @@
 import { sportTypeFilter } from '../../../shared/sport-family'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { getTssLoad, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import {
@@ -107,7 +107,7 @@ export default defineEventHandler(async (event) => {
         isPlanned ? formatDateUTC(w.date, 'd') : formatUserDate(w.date, timezone, 'd')
       )
       if (daily[localDay]) {
-        daily[localDay].tss += getStressScore(w)
+        daily[localDay].tss += getTssLoad(w)
         daily[localDay].duration += (w.durationSec || 0) / 3600
         daily[localDay].distance += (w.distanceMeters || 0) / 1000
         if (!isPlanned) {
