@@ -106,6 +106,8 @@
     () =>
       props.disabled || uploadingCount.value > 0 || isTranscribing.value || isOpeningWebcam.value
   )
+  // Without a room nobody takes the message, but it can be written already.
+  const sendDisabled = computed(() => composerDisabled.value || !props.roomId)
   const hasTextContent = computed(() => !!props.modelValue.trim())
   const hasAttachmentOnlyMessage = computed(
     () => !hasTextContent.value && attachments.value.length > 0
@@ -754,7 +756,7 @@
 
     const text = props.modelValue
     if (!text.trim() && attachments.value.length === 0) return
-    if (composerDisabled.value) return
+    if (sendDisabled.value) return
 
     emit(
       'submit',
@@ -950,10 +952,10 @@
         <UChatPromptSubmit
           v-if="hasAttachmentOnlyMessage"
           class="ml-1"
-          :disabled="composerDisabled"
+          :disabled="sendDisabled"
           :on-click="handleSubmit"
         />
-        <UChatPromptSubmit v-else-if="!showInlineMic" class="ml-1" :disabled="composerDisabled" />
+        <UChatPromptSubmit v-else-if="!showInlineMic" class="ml-1" :disabled="sendDisabled" />
       </UChatPrompt>
     </UContainer>
   </div>

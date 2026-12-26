@@ -5,6 +5,73 @@ export function clearChatOutgoingQueue() {
   sessionStorage.removeItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY)
 }
 
+type StoredChatOutgoing = {
+  id: string
+  /** Whose message it is. It must never go out under another account of the same browser. */
+  accountId: string
+  createdAt: Date
+  sending?: boolean
+}
+type ChatOutgoingByRoom<T> = Record<string, T[]>
+
+function readStoredQueue(): ChatOutgoingByRoom<any> {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY) || '{}') || {}
+  } catch {
+    return {}
+  }
+}
+
+function writeStoredQueue(queue: ChatOutgoingByRoom<any>) {
+  try {
+    sessionStorage.setItem(CHAT_OUTGOING_QUEUE_STORAGE_KEY, JSON.stringify(queue))
+  } catch (error) {
+    // Full or blocked storage must not stop the message itself.
+    console.warn('[Chat] Could not keep the unsent messages:', error)
+  }
+}
+
+export function loadChatOutgoingQueue<T extends StoredChatOutgoing>(
+  accountId: string
+): ChatOutgoingByRoom<T> {
+  if (!import.meta.client || !accountId) return {}
+  return Object.fromEntries(
+    Object.entries(readStoredQueue()).map(([roomId, messages]) => [
+      roomId,
+      messages
+        .filter((message) => message.accountId === accountId)
+        // The page that was sending it is gone.
+        .map(({ sending: _sending, ...message }) => ({
+          ...message,
+          createdAt: new Date(message.createdAt)
+        }))
+    ])
+  )
+}
+
+export function storeChatOutgoingQueue<T extends StoredChatOutgoing>(queue: ChatOutgoingByRoom<T>) {
+  if (import.meta.client) writeStoredQueue(queue)
+}
+
+/** For a message that arrived after its page was left, when nothing else updates the storage. */
+export function removeStoredChatOutgoing(id: string) {
+  if (!import.meta.client) return
+  writeStoredQueue(
+    Object.fromEntries(
+      Object.entries(readStoredQueue()).map(([roomId, messages]) => [
+        roomId,
+        messages.filter((message) => message.id !== id)
+      ])
+    )
+  )
+}
+
+const MAX_UNATTENDED_AGE_MS = 60 * 60 * 1000
+
+/** Too old to go out by itself: the athlete may not remember it, or want it any more. */
+export const isStaleChatOutgoing = (message: { createdAt: Date }) =>
+  Date.now() - message.createdAt.getTime() > MAX_UNATTENDED_AGE_MS
+
 const MAX_AUTOMATIC_RETRIES = 3
 
 /** A refused message fails the same way every time, unlike one that never reached the server. */
