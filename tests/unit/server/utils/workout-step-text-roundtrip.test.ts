@@ -15,7 +15,13 @@ const unread = (text: string, workoutType: string) =>
   WorkoutParser.findUnreadIntervalLines(text, { workoutType })
 
 const profile = { ftp: 250, lthr: 170, maxHr: 190 }
-const sportOf = (type: string) => ({ ...profile, thresholdPace: type === 'Swim' ? 1 : 4 })
+const sportOf = (type: string) => ({
+  ...profile,
+  thresholdPace: type === 'Swim' ? 1 : 4,
+  hrZones: [],
+  powerZones: [],
+  paceZones: []
+})
 
 /** What the editor stores for a text. */
 function save(type: string, text: string, previous: unknown = null) {
