@@ -42,6 +42,7 @@ vi.mock('../../../../../server/utils/db', () => {
   }
   const client: any = {
     fitFile: { deleteMany: vi.fn() },
+    $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     workout: {
       findFirst: vi.fn(byId),

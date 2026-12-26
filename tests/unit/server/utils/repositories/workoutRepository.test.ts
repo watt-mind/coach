@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
+    $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn()
   }

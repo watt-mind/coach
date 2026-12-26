@@ -1847,20 +1847,10 @@ export const deduplicationService = {
             }
           }
 
-          // 5. Records of the copies move to the visible workout. A whole copy also covers the
-          //    other parts, so its records are worked out again after the merge.
           const visibleId = group.keepWinnerHidden && (await findStoredPrimary(tx, bestWorkout.id))
           recordHolderId = visibleId || bestWorkout.id
-          await tx.personalBest.updateMany({
-            where: { workoutId: { in: group.toDelete.filter(isDonor) } },
-            data: { workoutId: recordHolderId }
-          })
-          pbTypes = []
-          for (const id of group.wholeCopyIds ?? []) {
-            pbTypes.push(...(await pbDetectionService.removeForWorkout(bestWorkout.userId, id, tx)))
-          }
 
-          // 6. Mark duplicates with both boolean and explicit link
+          // 5. Mark duplicates with both boolean and explicit link
           for (const id of group.toDelete) {
             await tx.workout.update({
               where: { id },
@@ -1871,6 +1861,18 @@ export const deduplicationService = {
                 autoLinkDisabledAt: isLinked ? null : autoLinkDisabledAt
               }
             })
+          }
+
+          // 6. Records of the copies move to the visible workout. A whole copy also covers the
+          //    other parts, so its records are worked out again after the merge.
+          //    Only now: until a copy is hidden, a running detection can still store one for it.
+          await tx.personalBest.updateMany({
+            where: { workoutId: { in: group.toDelete.filter(isDonor) } },
+            data: { workoutId: recordHolderId }
+          })
+          pbTypes = []
+          for (const id of group.wholeCopyIds ?? []) {
+            pbTypes.push(...(await pbDetectionService.removeForWorkout(bestWorkout.userId, id, tx)))
           }
 
           // 7. Parts that were hidden behind a whole copy count again
