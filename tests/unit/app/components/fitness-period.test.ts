@@ -31,3 +31,14 @@ it('compares descending HRV data with the oldest week', async () => {
   }))
   expect(vm.hrvTrend).toBe(25)
 })
+
+it('keeps the newest period when a slow request finishes last', async () => {
+  const { vm, requests } = await page()
+  vm.selectedPeriod = 90
+  await nextTick()
+  requests.at(-1)!([{ hrv: 60 }])
+  await flushPromises()
+  requests[0]!([{ hrv: 40 }])
+  await flushPromises()
+  expect(vm.allWellness[0].hrv).toBe(60)
+})

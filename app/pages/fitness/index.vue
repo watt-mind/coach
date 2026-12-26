@@ -512,7 +512,9 @@
   }
 
   // Fetch wellness for the selected period (API accepts startDate/endDate)
+  let latestRequest = 0
   async function fetchWellness() {
+    const request = ++latestRequest
     loading.value = true
     // The signed-in cookie is not forwarded here on the server, so load in the browser.
     if (import.meta.server) return
@@ -530,8 +532,9 @@
         }
       })
 
-      allWellness.value = wellness
+      if (request === latestRequest) allWellness.value = wellness
     } catch (error) {
+      if (request !== latestRequest) return
       console.error('Error fetching wellness:', error)
       toast.add({
         title: t.value('status_error_title'),
@@ -539,7 +542,7 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
