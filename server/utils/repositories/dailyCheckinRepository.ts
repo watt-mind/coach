@@ -74,9 +74,18 @@ export const dailyCheckinRepository = {
     })
   },
 
-  async update(id: string, data: Prisma.DailyCheckinUpdateInput) {
+  async update(
+    id: string,
+    data: Prisma.DailyCheckinUpdateInput,
+    unchangedQuestions?: Prisma.JsonValue
+  ) {
     return prisma.dailyCheckin.update({
-      where: { id },
+      where: {
+        id,
+        ...(unchangedQuestions
+          ? { questions: { equals: unchangedQuestions as Prisma.InputJsonValue } }
+          : {})
+      },
       data
     })
   },

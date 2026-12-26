@@ -49,6 +49,20 @@ describe('DailyCheckinModal notes', () => {
     userNotes: 'Saved note'
   }
 
+  it('sends only changed answers from a previously answered check-in', async () => {
+    const { vm, sentBody } = await openWith(
+      {
+        ...checkin,
+        status: 'COMPLETED',
+        questions: [...checkin.questions, { id: 'b', answer: 'YES' }]
+      },
+      null,
+      2
+    )
+    vm.answers.b = 'NO'
+    expect((await sentBody()).answers).toEqual({ b: 'NO' })
+  })
+
   it('shows the saved note while regenerating and does not send it back unedited', async () => {
     const { vm, sentBody } = await openWith(checkin)
 

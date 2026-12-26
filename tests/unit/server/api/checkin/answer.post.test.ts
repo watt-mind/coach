@@ -31,3 +31,31 @@ describe('POST /api/checkin/answer', () => {
     expect(update.mock.calls[0]![1].userNotes).toBe(expected)
   })
 })
+
+it('reapplies the changed answer after another question was saved', async () => {
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const current = (answer: string) =>
+    ({
+      id: 'c1',
+      userId: 'user-1',
+      questions: [
+        { id: 'a', answer },
+        { id: 'b', answer: 'YES' }
+      ]
+    }) as any
+  vi.mocked(repo.findById)
+    .mockResolvedValueOnce(current('YES'))
+    .mockResolvedValueOnce(current('NO'))
+  update
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'P2025' })
+    .mockImplementationOnce((_, data) => data)
+  const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+  const result = await handler({ body: { checkinId: 'c1', answers: { b: 'NO' } } } as any)
+  expect(result.questions).toEqual([
+    { id: 'a', answer: 'NO' },
+    { id: 'b', answer: 'NO' }
+  ])
+  expect(update.mock.calls[0]![2]).toEqual(current('YES').questions)
+})

@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
 import { dailyCheckinRepository } from '../../utils/repositories/dailyCheckinRepository'
 
@@ -13,30 +12,38 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing checkinId or answers' })
   }
 
-  const checkin = await dailyCheckinRepository.findById(checkinId)
+  for (let attempt = 1; ; attempt++) {
+    const checkin = await dailyCheckinRepository.findById(checkinId)
 
-  if (!checkin) {
-    throw createError({ statusCode: 404, message: 'Check-in not found' })
-  }
-
-  if (checkin.userId !== user.id) {
-    throw createError({ statusCode: 403, message: 'Forbidden' })
-  }
-
-  // Update the JSON questions with answers
-  const questions = checkin.questions as any[]
-  const updatedQuestions = questions.map((q) => {
-    if (answers[q.id]) {
-      return { ...q, answer: answers[q.id] }
+    if (!checkin) {
+      throw createError({ statusCode: 404, message: 'Check-in not found' })
     }
-    return q
-  })
 
-  const updatedCheckin = await dailyCheckinRepository.update(checkinId, {
-    questions: updatedQuestions,
-    // An omitted note is left alone, an empty one clears the saved note
-    userNotes: userNotes === undefined ? undefined : userNotes || null
-  })
+    if (checkin.userId !== user.id) {
+      throw createError({ statusCode: 403, message: 'Forbidden' })
+    }
 
-  return updatedCheckin
+    // Update the JSON questions with answers
+    const questions = checkin.questions as any[]
+    const updatedQuestions = questions.map((q) => {
+      if (answers[q.id]) {
+        return { ...q, answer: answers[q.id] }
+      }
+      return q
+    })
+
+    try {
+      return await dailyCheckinRepository.update(
+        checkinId,
+        {
+          questions: updatedQuestions,
+          // An omitted note is left alone, an empty one clears the saved note
+          userNotes: userNotes === undefined ? undefined : userNotes || null
+        },
+        checkin.questions
+      )
+    } catch (error) {
+      if (attempt >= 5 || (error as { code?: string }).code !== 'P2025') throw error
+    }
+  }
 })

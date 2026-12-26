@@ -654,7 +654,7 @@
       const filteredAnswers: Record<string, string> = {}
       localQuestions.value.forEach((q) => {
         const answer = answers.value[q.id]
-        if (answer) {
+        if (answer && answer !== q.answer) {
           filteredAnswers[q.id] = answer
         }
       })
