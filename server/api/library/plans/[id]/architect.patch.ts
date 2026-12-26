@@ -16,6 +16,7 @@ import {
   queueMovedPlannedWorkouts,
   processQueuedRemovals
 } from '../../../../utils/planned-workout-service'
+import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
@@ -309,12 +310,14 @@ export default defineEventHandler(async (event) => {
   const profiles = hasStructures ? await sportSettingsRepository.getByUserId(planOwnerId) : []
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
+  let movedDates: Date[] = []
   const result = await prisma.$transaction(
     async (tx) => {
       // Client temp ID -> database ID, so the editor can keep referring to new rows
       const idMap: Record<string, string> = {}
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
+      movedDates = []
       // Workouts of shifted weeks that keep their day, and so may belong to another week now
       const keptInPlaceIds: string[] = []
       const shiftedEventIds = [...previousSlots.values()]
@@ -484,14 +487,21 @@ export default defineEventHandler(async (event) => {
                 !RACE_CATEGORIES.includes(previous!.category ?? '') &&
                 !raceIds.has(previous!.externalId)
               if (isInShiftedWeek && !moved && !shifts) keptInPlaceIds.push(woData.id)
-              if (moved || shifts) movedIds.push(woData.id)
+              const newDate = moved
+                ? templateWorkoutDate(weekStartDate, woData.dayIndex)
+                : shifts
+                  ? addUtcDays(new Date(previous!.date), shiftDays)
+                  : null
+              if (newDate) {
+                movedIds.push(woData.id)
+                movedDates.push(new Date(previous!.date), newDate)
+              }
               await tx.plannedWorkout.update({
                 where: { id: woData.id },
                 data: {
                   trainingWeekId:
                     keepsSlot && keptIds.has(previous!.weekId) ? previous!.weekId : weekId,
-                  ...(moved ? { date: templateWorkoutDate(weekStartDate, woData.dayIndex) } : {}),
-                  ...(shifts ? { date: addUtcDays(new Date(previous!.date), shiftDays) } : {}),
+                  ...(newDate ? { date: newDate } : {}),
                   ...(keepsSlot ? {} : { dayIndex: woData.dayIndex, weekIndex: woData.weekIndex }),
                   title: woData.title,
                   description: woData.description,
@@ -576,5 +586,6 @@ export default defineEventHandler(async (event) => {
   )
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
+  await refreshStoredFuelingPlans(planOwnerId, movedDates, 'PlanArchitect')
   return result
 })

@@ -76,6 +76,11 @@ vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', (
   }
 }))
 
+const refreshFueling = vi.hoisted(() => vi.fn())
+vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshStoredFuelingPlans: refreshFueling
+}))
+
 const { markMoved, queueMoved } = vi.hoisted(() => ({ markMoved: vi.fn(), queueMoved: vi.fn() }))
 vi.mock('../../../../../../server/utils/planned-workout-service', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/planned-workout-service')>()),
@@ -1005,6 +1010,11 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     expect(written(prisma.trainingPlan, 'plan-1').targetDate).toEqual(day('2027-01-31'))
     expect(markMoved).toHaveBeenCalledWith(prisma, 'coach-1', { id: { in: ['w2', 'w3'] } })
     expect(queueMoved).toHaveBeenCalledWith('coach-1', ['w2'])
+    expect(refreshFueling).toHaveBeenCalledWith(
+      'coach-1',
+      ['2027-01-11', '2027-01-18', '2027-01-18', '2027-01-25'].map(day),
+      'PlanArchitect'
+    )
     expect(result).not.toHaveProperty('raceBeforeLastWeek')
   })
 

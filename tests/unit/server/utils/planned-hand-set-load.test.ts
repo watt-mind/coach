@@ -31,13 +31,20 @@ const refs = {
 }
 
 /** Edits an hour at 80% FTP, which comes to 64 TSS. */
-async function edit(tss: number, next: unknown, options = {}, previous: unknown = ride(3600)) {
+async function edit(
+  tss: number,
+  next: unknown,
+  options = {},
+  previous: unknown = ride(3600),
+  rawJson: unknown = {}
+) {
   h.findUnique.mockResolvedValue({
     type: 'Ride',
     durationSec: 3600,
     tss,
     workIntensity: 0.8,
-    structuredWorkout: previous
+    structuredWorkout: previous,
+    rawJson
   })
   await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: 'pw-1',
@@ -70,6 +77,12 @@ describe('the load of a planned session after an edit of its steps', () => {
     const zone = { value: 2, units: 'power_zone' }
     expect(await edit(64, ride(1800, 'Z2', zone), {}, ride(3600, 'Z2', zone))).toBe(32)
     expect(await edit(42, ride(1800, 'Z2', zone), {}, ride(3600, 'Z2', zone))).toBe(32)
+  })
+
+  it('follows the steps when Intervals.icu calculated it', async () => {
+    const event = { id: 1, icu_training_load: 67 }
+    expect(await edit(67, ride(1800), {}, ride(3600), event)).toBe(32)
+    expect(await edit(85, ride(1800), {}, ride(3600), event)).toBe(85)
   })
 
   it('is calculated when asked for, and when there were no steps before', async () => {

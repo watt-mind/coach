@@ -80,14 +80,22 @@ export const WorkoutParser = {
   /**
    * The numbers, from 1, of the lines that look like an interval but give no step with a length.
    * `knownText` is free text that was there before, which stays free text whatever it looks like.
+   * With `savesFreeText`, so does a line that takes the place of a known one.
    */
   findUnreadIntervalLines(
     text: string,
-    options?: { workoutType?: string | null; knownText?: string | null }
+    options?: { workoutType?: string | null; knownText?: string | null; savesFreeText?: boolean }
   ): number[] {
     const known = new Set((options?.knownText || '').split('\n').map((line) => line.trim()))
+    const lines = text.split('\n')
+    const current = new Set(lines.map((line) => line.trim()))
+    let replaceable = options?.savesFreeText
+      ? [...known].filter(
+          (line) => !line.startsWith('-') && !current.has(line) && looksLikeInterval(line)
+        ).length
+      : 0
     let isPreamble = true
-    return text.split('\n').flatMap((line, index) => {
+    return lines.flatMap((line, index) => {
       const trimmed = line.trim()
       if (!trimmed || SECTION_HEADER.test(trimmed)) return []
       if (REPEAT_LINE.test(trimmed)) {
@@ -99,7 +107,8 @@ export const WorkoutParser = {
         const step = this.parseStepLine(trimmed.substring(1).trim(), 'Active', options)
         if (step.durationSeconds || step.distance) return []
       } else if (isPreamble && known.has(trimmed)) return []
-      return looksLikeInterval(trimmed) ? [index + 1] : []
+      if (!looksLikeInterval(trimmed)) return []
+      return isPreamble && replaceable-- > 0 ? [] : [index + 1]
     })
   },
 

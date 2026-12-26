@@ -165,13 +165,13 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
 
   describe('the text editor', () => {
     const opened = 'Bring water\n\n- 1h 60%'
-    const patchText = async (text: string, extra = {}) => {
+    const patchText = async (text: string, extra = {}, description = 'Bring water') => {
       vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
         id: 'workout-1',
         userId: 'user-1',
         type: 'Ride',
         durationSec: 3600,
-        description: 'Bring water',
+        description,
         syncStatus: 'LOCAL_ONLY',
         structuredWorkout: {
           steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.6, units: '%' } }],
@@ -198,6 +198,12 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       await patchText('Bring two bottles\n\n- 30m 60%')
       expect(written().extra.description).toBe('Bring two bottles')
       expect(written().structure.messages).toEqual([{ timestamp: 1350, text: 'Push' }])
+    })
+
+    it('saves a changed description that names a duration', async () => {
+      const openedText = '60 min easy\n\n- 1h 60%'
+      await patchText('75 min easy\n\n- 1h 60%', { openedText }, '60 min easy')
+      expect(written().extra.description).toBe('75 min easy')
     })
 
     it('leaves the description alone for clients that do not send the opened text', async () => {

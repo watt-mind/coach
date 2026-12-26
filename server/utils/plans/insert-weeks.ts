@@ -54,6 +54,8 @@ export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>
     let blockStart =
       block.startDate ?? (weeks.some((week) => week.isNew) ? later(cursor, firstFreeDay) : cursor)
 
+    const firstOwnStart = addUtcDays(blockStart, Math.max(0, (weeks[0]?.weekNumber ?? 1) - 1) * 7)
+
     weeks.forEach((week, index) => {
       const ownStart = addUtcDays(blockStart, Math.max(0, week.weekNumber - 1) * 7)
       let start = week.dates?.start ?? ownStart
@@ -71,6 +73,11 @@ export function placePlanWeeks<W extends PlannedWeek, B extends PlannedBlock<W>>
       weekSlots.set(week, { start, end, shiftDays })
       cursor = later(cursor, addUtcDays(end, 1))
     })
+    // A new first week that had to move forward takes the block along.
+    if (weeks[0]?.isNew && weekSlots.get(weeks[0])!.start > firstOwnStart) {
+      const starts = weeks.map((week) => weekSlots.get(week)!.start.getTime())
+      blockStart = new Date(Math.min(...starts))
+    }
     if (weeks.length === 0) {
       cursor = later(cursor, addUtcDays(blockStart, Math.max(0, block.durationWeeks) * 7))
     }

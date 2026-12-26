@@ -130,7 +130,8 @@ export default defineEventHandler(async (event) => {
   if (typeof text === 'string' && !Array.isArray(providedSteps)) {
     const unreadLines = WorkoutParser.findUnreadIntervalLines(text, {
       workoutType: workout.type || '',
-      knownText: workout.description
+      knownText: workout.description,
+      savesFreeText: typeof openedText === 'string'
     })
     if (unreadLines.length) {
       throw createError({

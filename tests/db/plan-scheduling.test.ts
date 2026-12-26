@@ -72,8 +72,20 @@ describe('replacing the calendar with a library plan (CW-1425)', () => {
         planned('past', -1),
         planned('done', 1, { completed: true, completionStatus: 'COMPLETED' }),
         planned('published', 1, { externalId: '101' }),
-        planned('imported', 2, { externalId: '102', managedBy: 'USER' })
+        planned('imported', 2, { externalId: '102', managedBy: 'USER' }),
+        planned('race', 3, { externalId: '103', managedBy: 'USER', category: 'RACE_A' }),
+        planned('listed race', 4, { externalId: '104', managedBy: 'USER' })
       ]
+    })
+    await prisma.event.create({
+      data: {
+        userId,
+        source: 'intervals',
+        externalId: '104',
+        title: 'listed race',
+        type: 'Ride',
+        date: inDays(4)
+      }
     })
   })
 
@@ -84,7 +96,7 @@ describe('replacing the calendar with a library plan (CW-1425)', () => {
 
     expect(result).toEqual({ deletedCount: 2, createdCount: 3 })
     expect((await calendar()).map(([title]) => title).sort()).toEqual(
-      ['done', 'new-1', 'new-2', 'new-3', 'past'].sort()
+      ['done', 'listed race', 'new-1', 'new-2', 'new-3', 'past', 'race'].sort()
     )
     const queue = await prisma.syncQueue.findMany({ where: { userId } })
     expect(queue.filter((item) => item.operation === 'CREATE')).toHaveLength(3)

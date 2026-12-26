@@ -52,6 +52,23 @@ describe('lines of the text editor that cannot be read', () => {
   })
 })
 
+describe('a description line that looks like an interval', () => {
+  const options = { knownText: 'Bring water\n60 min easy', savesFreeText: true }
+
+  it('can be changed where the description is saved', () => {
+    expect(unread('Bring water\n75 min easy\n\n- 10m 60%', options)).toEqual([])
+    expect(
+      unread('Bring water\n75 min easy\n\n- 10m 60%', { ...options, savesFreeText: false })
+    ).toEqual([2])
+  })
+
+  it('does not hide a step that lacks its dash', () => {
+    expect(unread('Bring water\n60 min easy\n20m 90%\n- 10m 60%', options)).toEqual([3])
+    expect(unread('Bring water\n75 min easy\n20m 90%\n- 10m 60%', options)).toEqual([3])
+    expect(unread('Bring water\n- 10m 60%\n20m 90%', options)).toEqual([3])
+  })
+})
+
 describe('the description edited in the text editor', () => {
   const steps = 'Warmup\n- 10m 60%\n\nMain Set\n4x\n  - 5m 90%\n'
   const edit = (description: string | null, opened: string, text: string) =>

@@ -14,6 +14,7 @@ import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
+import { RACE_CATEGORIES } from './planned-sessions'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
   deletePlannedWorkoutsAndQueueRemovals,
@@ -253,7 +254,8 @@ export async function preparePlannedWorkoutForUser(
 }
 
 /**
- * Puts prepared workouts on the calendar, in place of the open ones from the day `replaceFrom` on.
+ * Puts prepared workouts on the calendar, in place of the open ones from the day `replaceFrom` on,
+ * other than races.
  * Either all of it is saved or nothing. Intervals.icu gets the changes through the sync queue.
  */
 export async function schedulePreparedPlannedWorkouts(
@@ -273,7 +275,20 @@ export async function schedulePreparedPlannedWorkouts(
       let removedDates: Date[] = []
       let queued = published.length
       if (replaceFrom) {
-        const replaced = { userId, date: { gte: replaceFrom }, ...NOT_COMPLETED }
+        // A race is no session of a plan. Deleting it on Intervals.icu would also cost its goal.
+        const races = await tx.event.findMany({
+          where: { userId, source: 'intervals', externalId: { not: null } },
+          select: { externalId: true }
+        })
+        const replaced = {
+          userId,
+          date: { gte: replaceFrom },
+          externalId: { notIn: races.map((race) => race.externalId!) },
+          AND: [
+            NOT_COMPLETED,
+            { OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }] }
+          ]
+        } satisfies Prisma.PlannedWorkoutWhereInput
         const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, tx)
         removedDates = (
           await tx.plannedWorkout.findMany({ where: replaced, select: { date: true } })

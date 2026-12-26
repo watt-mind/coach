@@ -992,7 +992,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
       distanceMeters: true,
       durationSec: true,
       tss: true,
-      workIntensity: true
+      workIntensity: true,
+      rawJson: true
     }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }

@@ -102,11 +102,16 @@ type LoadedSession = {
   workIntensity?: number | null
   durationSec?: number | null
   structuredWorkout?: unknown
+  /** The event on Intervals.icu, for a planned workout. */
+  rawJson?: unknown
 }
 
 function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   const { tss, workIntensity, durationSec, structuredWorkout } = session
   if (!tss) return null
+  // Intervals.icu calculates this one from the steps, in its own way.
+  const remoteLoad = Number((session.rawJson as any)?.icu_training_load)
+  if (remoteLoad > 0 && Math.abs(remoteLoad - tss) <= 0.1) return null
   const structure = structuredWorkout as any
   // The AI jobs rate strength work at 40 TSS per hour of their own duration estimate, which the
   // metrics of the steps need not come to.
