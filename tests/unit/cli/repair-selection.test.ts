@@ -89,3 +89,51 @@ it('excludes manual and unusable power before limiting the update', async () => 
   expect(candidates.values).toEqual([1])
   expect(parts.join('?')).toContain('ANY(w."manuallyEditedFields")')
 })
+
+it.each([planned, parsing])(
+  'protects edited plans and updates only available fields in $name',
+  async (command) => {
+    const plan = {
+      id: 'p',
+      externalId: '42',
+      userId: 'u',
+      durationSec: null,
+      distanceMeters: 5000,
+      tss: 77,
+      workIntensity: 0.7,
+      structuredWorkout: { steps: [{ duration: 15 }] },
+      rawJson: { id: 42, start_date_local: '2026-03-08T10:00:00', duration: 1800 }
+    }
+    db.plans.mockResolvedValueOnce([plan])
+    await command.parseAsync([], { from: 'user' })
+    expect(db.update.mock.calls[0]![0].data).toStrictEqual({ durationSec: 1800 })
+    const guard = { modifiedLocally: false, syncConflict: false }
+    expect(db.plans.mock.calls[0]![0].where).toMatchObject(guard)
+    expect(db.update.mock.calls[0]![0].where).toMatchObject(guard)
+  }
+)
+
+it('fills distance without replacing a saved structure, intensity or TSS', async () => {
+  db.plans.mockResolvedValueOnce([
+    {
+      id: 'p',
+      externalId: '42',
+      userId: 'u',
+      durationSec: null,
+      distanceMeters: null,
+      tss: 77,
+      workIntensity: 0.7,
+      structuredWorkout: { steps: [{ duration: 15 }] },
+      rawJson: {
+        id: 42,
+        start_date_local: '2026-03-08T10:00:00',
+        distance: 5000,
+        tss: 60,
+        icu_intensity: 50,
+        steps: [{ duration: 120 }]
+      }
+    }
+  ])
+  await planned.parseAsync([], { from: 'user' })
+  expect(db.update.mock.calls[0]![0].data).toStrictEqual({ distanceMeters: 5000 })
+})
