@@ -6,12 +6,13 @@ const prismaMocks = vi.hoisted(() => ({
   userMemoryCreate: vi.fn(),
   userMemoryUpdate: vi.fn(),
   userMemoryUpdateMany: vi.fn(),
-  chatRoomFindFirst: vi.fn()
+  chatRoomFindFirst: vi.fn(),
+  executeRaw: vi.fn()
 }))
 
 vi.mock('../db', () => {
   const prisma: any = {
-    $executeRaw: vi.fn(),
+    $executeRaw: prismaMocks.executeRaw,
     $transaction: vi.fn(async (run: any) => run(prisma)),
     userMemory: {
       findMany: prismaMocks.userMemoryFindMany,
@@ -148,7 +149,7 @@ describe('userMemoryService prompt composition', () => {
           lastConfirmedAt: null
         }
       ])
-    prismaMocks.userMemoryUpdateMany.mockResolvedValue({ count: 3 })
+    prismaMocks.executeRaw.mockClear()
 
     const result = await userMemoryService.composePromptMemoryBlock({
       userId: 'user_1',
@@ -161,7 +162,8 @@ describe('userMemoryService prompt composition', () => {
     expect(result.globalBlock).toContain('User prefers morning workouts.')
     expect(result.roomBlock).toContain('## This Chat Memory')
     expect(result.roomBlock).toContain('This chat is focused on marathon tapering.')
-    expect(prismaMocks.userMemoryUpdateMany).toHaveBeenCalled()
+    expect(prismaMocks.executeRaw).toHaveBeenCalledOnce()
+    expect(prismaMocks.executeRaw.mock.lastCall![2]).toEqual(['global_2', 'global_1', 'room_1'])
   })
 
   it('expires a TEMPORARY memory that is used daily but never reconfirmed (CW-1018)', async () => {
@@ -177,10 +179,11 @@ describe('userMemoryService prompt composition', () => {
       lastUsedAt: null as Date | null
     }
     prismaMocks.userMemoryFindMany.mockImplementation(async () => [{ ...row }])
-    // Like Prisma's @updatedAt: every write advances it unless a value is given.
-    prismaMocks.userMemoryUpdateMany.mockImplementation(async ({ data }: any) => {
-      Object.assign(row, { updatedAt: new Date() }, data)
-      return { count: 1 }
+    // Raw SQL changes only the columns it names, unlike Prisma's @updatedAt.
+    prismaMocks.executeRaw.mockImplementation(async (sql: TemplateStringsArray, usedAt: Date) => {
+      expect(sql.join('?')).not.toContain('updatedAt')
+      row.lastUsedAt = usedAt
+      return 1
     })
 
     vi.useFakeTimers()

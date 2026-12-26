@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 
 /** How many samples of each kind a recording holds. Zeros fill the time without a reading. */
 type RecordingSize = { heartRate: number; power: number; track: number; time: number }
+/** Of a workout without a stored recording. */
 const NO_RECORDING: RecordingSize = { heartRate: 0, power: 0, track: 0, time: 0 }
 const sizeOf = (workout: any): RecordingSize => workout.recording ?? NO_RECORDING
 
@@ -28,15 +29,12 @@ export const isEditedUpload = (workout: any) =>
     workout.feedbackText
   )
 
-/** Adds `recording` to the repeated uploads, which the choice between them needs. */
+/** Adds `recording` to the workouts with these ids, which the choice between copies needs. */
 export async function attachRecordingSizes<T extends { id: string }>(
   prisma: Pick<PrismaClient, '$queryRaw'>,
-  workouts: T[]
+  workouts: T[],
+  ids: string[]
 ): Promise<(T & { recording?: RecordingSize })[]> {
-  const uploads = workouts.filter((w) => (w as any).source === 'fit_file')
-  const counts = new Map<string, number>()
-  for (const w of uploads) counts.set(keyOf(w), (counts.get(keyOf(w)) ?? 0) + 1)
-  const ids = uploads.filter((w) => counts.get(keyOf(w))! > 1).map(({ id }) => id)
   if (ids.length === 0) return workouts
 
   const sizes = new Map<string, RecordingSize>(ids.map((id) => [id, NO_RECORDING]))
@@ -72,5 +70,44 @@ export function coversRecording(kept: any, copy: any): boolean {
   const [keptSize, copySize] = [sizeOf(kept), sizeOf(copy)]
   return (['heartRate', 'power', 'track'] as const).every(
     (series) => keptSize[series] >= copySize[series] * 0.9
+  )
+}
+
+/** The one with the fullest recording, if possible with the track, or none without recordings. */
+export function findFullestRecording<T>(workouts: T[]): T | undefined {
+  const recorded = workouts
+    .filter((w) => countSamples(w) > 0)
+    .sort((a, b) => countSamples(b) - countSamples(a))
+  const [fullest] = recorded
+  return recorded.find((w) => sizeOf(w).track > 1 && coversRecording(w, fullest)) ?? fullest
+}
+
+/** Groups the copies, and reads the sizes of the recordings only where a merge is due. */
+export async function groupByRecording<
+  T extends { id: string },
+  G extends { workouts: { id: string }[] }
+>(
+  prisma: Pick<PrismaClient, '$queryRaw'>,
+  workouts: T[],
+  findGroups: (workouts: T[]) => G[]
+): Promise<G[]> {
+  const groups = findGroups(workouts)
+  if (groups.length === 0) return groups
+  const ids = groups.flatMap((group) => group.workouts.map((w) => w.id))
+  return findGroups(await attachRecordingSizes(prisma, workouts, ids))
+}
+
+/**
+ * Whether a copy from another source has a clearly fuller recording: all of what `first` recorded,
+ * and a track that `first` lacks or more than twice the samples. A merge moves the recording to a
+ * workout that has none stored, so nothing is lost there.
+ */
+export function hasClearlyMore(copy: any, first: any): boolean {
+  return (
+    Boolean(first.recording) &&
+    first.recording !== NO_RECORDING &&
+    coversRecording(copy, first) &&
+    ((sizeOf(copy).track > 1 && sizeOf(first).track <= 1) ||
+      countSamples(copy) > countSamples(first) * 2)
   )
 }

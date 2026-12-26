@@ -162,6 +162,7 @@ async function loadTriggerModules() {
     import('../../trigger/poll-ultrahuman'),
     import('../../trigger/process-resend-webhook'),
     import('../../trigger/process-sync-queue'),
+    import('../../trigger/rebuild-personal-bests'),
     import('../../trigger/recalculate-training-load'),
     import('../../trigger/recommend-nutrition-meal'),
     import('../../trigger/recommend-today-activity'),

@@ -36,6 +36,13 @@ vi.mock('../../../../../server/utils/date', () => ({
 }))
 
 vi.mock('../../../../../server/utils/training-stress', () => ({
+  addDays: (date: Date, days: number) => {
+    const d = new Date(date)
+    d.setUTCDate(d.getUTCDate() + days)
+    return d
+  },
+  LOAD_HISTORY_DAYS: 180,
+  loadRowsForRange: vi.fn(),
   calculatePMCForDateRange: vi.fn(),
   getInitialPMCValues: vi.fn(),
   getCurrentFitnessSummary: vi.fn(),

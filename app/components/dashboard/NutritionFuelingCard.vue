@@ -137,6 +137,8 @@
 
   const props = defineProps<{
     nutrition: any
+    activeFeed?: any
+    loadingFeed?: boolean
     workouts?: any[]
     settings?: any
     weight?: number
@@ -168,22 +170,28 @@
   )
 
   // The same answer as on the nutrition page, asked again whenever the day changes.
-  const feed = ref<any>(null)
-  const loadingFeed = ref(true)
+  const localFeed = ref<any>(null)
+  const localLoadingFeed = ref(true)
+  const hasProvidedFeed = computed(() => props.activeFeed !== undefined)
+  const feed = computed(() => (hasProvidedFeed.value ? props.activeFeed : localFeed.value))
+  const loadingFeed = computed(() =>
+    hasProvidedFeed.value ? Boolean(props.loadingFeed) : localLoadingFeed.value
+  )
 
   async function loadFeed() {
-    loadingFeed.value = true
+    localLoadingFeed.value = true
     try {
-      feed.value = await ($fetch as any)('/api/nutrition/active-feed')
+      localFeed.value = await ($fetch as any)('/api/nutrition/active-feed')
     } catch (error) {
       console.error('Failed to load the next fueling window:', error)
-      feed.value = null
+      localFeed.value = null
     } finally {
-      loadingFeed.value = false
+      localLoadingFeed.value = false
     }
   }
 
   onMounted(() => {
+    if (hasProvidedFeed.value) return
     watch(
       () => props.nutrition,
       (nutrition) => {

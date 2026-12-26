@@ -438,6 +438,7 @@ model AuditLog {
   @@index([userId])
   @@index([action])
   @@index([createdAt])
+  @@index([userId, action, createdAt(sort: Desc)])
 }
 
 model ShareToken {
@@ -602,6 +603,7 @@ model Event {
   @@unique([userId, source, externalId])
   @@index([userId])
   @@index([date])
+  @@index([userId, date])
 }
 
 model Account {
@@ -1720,6 +1722,7 @@ model Recommendation {
   @@index([generatedAt])
   @@index([status])
   @@index([isPinned])
+  @@index([userId, status, generatedAt(sort: Desc)])
 }
 
 model DailyCheckin {
@@ -1846,6 +1849,8 @@ model ChatTurn {
 
   @@index([roomId, createdAt])
   @@index([userId, createdAt])
+  @@index([userMessageId, createdAt])
+  @@index([status, createdAt])
   @@index([status, lastHeartbeatAt])
   @@index([lineageId, createdAt])
 }
@@ -2524,6 +2529,7 @@ model MetricHistory {
   @@index([userId])
   @@index([type])
   @@index([date])
+  @@index([userId, date])
   @@index([workoutId])
 }
 

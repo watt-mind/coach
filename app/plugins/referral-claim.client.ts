@@ -15,11 +15,23 @@ export default defineNuxtPlugin(() => {
     return userId ? `cw_referral_claim_checked_${userId}` : null
   }
 
+  const getSessionStorage = () => {
+    if (typeof window === 'undefined') return null
+    try {
+      return window.sessionStorage
+    } catch {
+      return null
+    }
+  }
+
   async function tryClaim() {
     if (status.value !== 'authenticated' || claimed.value || inFlight.value) return
 
     const storageKey = getStorageKey()
-    if (storageKey && readClaimFlag(storageKey)) {
+    if (
+      storageKey &&
+      (readClaimFlag(storageKey) || readClaimFlag(storageKey, getSessionStorage()))
+    ) {
       claimed.value = true
       return
     }
@@ -28,9 +40,12 @@ export default defineNuxtPlugin(() => {
     try {
       const { status: result } = await ($fetch as any)('/api/referrals/claim', { method: 'POST' })
       claimed.value = true
-      // Without a referral so far, a friend's link can still bring one later.
-      if (storageKey && result !== 'ignored') {
-        writeClaimFlag(storageKey)
+      if (storageKey) {
+        if (result !== 'ignored') {
+          writeClaimFlag(storageKey)
+        } else {
+          writeClaimFlag(storageKey, getSessionStorage())
+        }
       }
     } catch {
       // Leave claimed false so logout/re-auth or /join?via= can retry.
@@ -60,6 +75,7 @@ export default defineNuxtPlugin(() => {
       const storageKey = getStorageKey()
       if (storageKey) {
         clearClaimFlag(storageKey)
+        clearClaimFlag(storageKey, getSessionStorage())
       }
       claimed.value = false
       void tryClaim()

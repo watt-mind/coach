@@ -285,9 +285,20 @@
     return modes
   })
 
-  // Fetch splits if workoutId is provided
+  watch(
+    () => props.streams?.lapSplits,
+    (splits) => {
+      if (Array.isArray(splits)) {
+        lapSplits.value = splits
+      }
+    },
+    { immediate: true }
+  )
+
+  // Fetch splits only when the parent did not already supply stream splits
   if (props.workoutId) {
     onMounted(async () => {
+      if (Array.isArray(props.streams?.lapSplits)) return
       try {
         const data = await ($fetch as any)(`/api/workouts/${props.workoutId}/streams`)
         if (data?.lapSplits) {
@@ -588,14 +599,25 @@
     return `${mins}:${secs.toString().padStart(2, '0')}`
   }
 
+  let fitBoundsTimer: ReturnType<typeof setTimeout> | null = null
+
   watch(
     () => props.coordinates,
     () => {
-      setTimeout(() => {
+      if (fitBoundsTimer) clearTimeout(fitBoundsTimer)
+      fitBoundsTimer = setTimeout(() => {
+        fitBoundsTimer = null
         fitBounds()
       }, 100)
     }
   )
+
+  onBeforeUnmount(() => {
+    if (fitBoundsTimer) {
+      clearTimeout(fitBoundsTimer)
+      fitBoundsTimer = null
+    }
+  })
 </script>
 
 <style scoped>

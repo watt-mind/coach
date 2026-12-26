@@ -358,6 +358,7 @@
     workoutId: string
     publicToken?: string
     activityType?: string | null
+    streamData?: any
   }>()
 
   const emit = defineEmits(['open-metric'])
@@ -398,14 +399,24 @@
     time: number[]
   }
 
+  const hasInitialStreamData = Boolean(
+    props.streamData &&
+    (Array.isArray(props.streamData.lapSplits) || props.streamData.pacingStrategy)
+  )
+
   const {
     data: streamsData,
-    pending: loading,
+    pending: fetchPending,
     error: fetchError
   } = await useFetch<PacingStreams, Error, string & {}>(endpoint, {
-    lazy: true
+    lazy: true,
+    immediate: !hasInitialStreamData,
+    watch: hasInitialStreamData ? false : [endpoint]
   })
-  const streams = streamsData as Ref<PacingStreams | null>
+  const streams = computed(
+    () => (props.streamData as PacingStreams | null) ?? (streamsData.value as PacingStreams | null)
+  )
+  const loading = computed(() => !props.streamData && fetchPending.value)
 
   const error = computed(() => {
     if (fetchError.value) {

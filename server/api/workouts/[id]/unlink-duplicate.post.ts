@@ -1,7 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
-import { pbDetectionService } from '../../../utils/services/pbDetectionService'
+import { dispatchTask } from '../../../utils/task-dispatcher'
 
 defineRouteMeta({
   openAPI: {
@@ -101,11 +101,21 @@ export default defineEventHandler(async (event) => {
     })
 
     // The merge gave this workout's records to the primary.
-    if (workout.duplicateOf) {
-      await pbDetectionService.reconcileWorkout(userId, workout.duplicateOf)
-    }
-    await pbDetectionService.detectPBs(workoutId).catch((error) => {
-      console.error('[WorkoutUnlink] Failed to check personal bests:', error)
+    await dispatchTask(
+      'rebuild-personal-bests',
+      {
+        userId,
+        mode: 'reconcile',
+        reconcileWorkoutId: workout.duplicateOf || undefined,
+        detectWorkoutId: workoutId
+      },
+      { concurrencyKey: userId, tags: [`user:${userId}`] }
+    ).catch(async (error) => {
+      console.error('[WorkoutUnlink] Failed to enqueue personal best reconciliation:', error)
+      // The next visit of the records then rebuilds them all.
+      await prisma.user
+        .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
+        .catch(() => {})
     })
 
     await recalculateStressAfterDate(userId, workout.date)

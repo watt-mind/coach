@@ -13,6 +13,9 @@ import {
   compareRepeatedUploads,
   countSamples,
   coversRecording,
+  findFullestRecording,
+  hasClearlyMore,
+  isEditedUpload,
   isRepeatedUpload
 } from '../repeated-uploads'
 import { pbDetectionService } from './pbDetectionService'
@@ -237,6 +240,30 @@ function preferBestUpload(copies: any[], isCandidate: (copy: any) => boolean) {
     .filter((copy) => copy === fullest || coversRecording(copy, fullest))
     .sort(compareRepeatedUploads)
   if (best !== first) copies.unshift(...copies.splice(copies.indexOf(best), 1))
+}
+
+/** Moves the copy with the fullest recording to the front, if the first one has clearly less. */
+function preferFullRecording(copies: any[], isCandidate: (copy: any) => boolean) {
+  const [first] = copies
+  // A sync writes exercises to the workout that they came with
+  if (isEditedUpload(first) || first.exercises?.length > 0) return
+  // Without distances, isCutShort can't tell
+  const isShorter = (copy: any) =>
+    !(first.distanceMeters > 0 && copy.distanceMeters > 0) &&
+    first.durationSec > copy.durationSec * CUT_SHORT_FACTOR
+  const [best] = copies
+    .filter(
+      (copy) =>
+        copy !== first &&
+        copy.source !== 'manual' &&
+        !isBrokenRecord(copy) &&
+        !isCutShort(copy, first) &&
+        !isShorter(copy) &&
+        hasClearlyMore(copy, first) &&
+        isCandidate(copy)
+    )
+    .sort(compareRepeatedUploads)
+  if (best) copies.unshift(...copies.splice(copies.indexOf(best), 1))
 }
 
 /**
@@ -560,11 +587,13 @@ export const deduplicationService = {
             (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
           )
           const groupIds = new Set(scoredWorkouts.map((w) => w.id))
-          const firstId = scoredWorkouts[0].id
-          preferBestUpload(scoredWorkouts, (w) => {
+          // Neither one that was merged elsewhere, nor one that was merged into the first
+          const isFree = (w: any) => {
             const primaryId = findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id
-            return !primaryId || (groupIds.has(primaryId) && primaryId !== firstId)
-          })
+            return !primaryId || (groupIds.has(primaryId) && primaryId !== scoredWorkouts[0].id)
+          }
+          preferBestUpload(scoredWorkouts, isFree)
+          preferFullRecording(scoredWorkouts, isFree)
         }
 
         const bestWorkout = scoredWorkouts[0]
@@ -1382,6 +1411,9 @@ export const deduplicationService = {
       group.workouts.filter((w) => isDonor(w.id) && isCutShort(w, bestWorkout)).map((w) => w.id)
     )
     const isStreamDonor = (id: string) => isDonor(id) && !cutShortIds.has(id)
+    const fullestDonor = findFullestRecording(
+      group.workouts.filter((w) => group.toDelete.includes(w.id) && isStreamDonor(w.id))
+    )
     // The winner has another source, so old WHOOP energy has to be converted before it is copied.
     const duplicatesList = group.workouts
       .filter((w) => w.id !== group.bestWorkoutId && isDonor(w.id))
@@ -1597,10 +1629,11 @@ export const deduplicationService = {
             select: { id: true }
           })
           if (!existingBestStreamV2) {
-            const donorV2 = await tx.workoutStreamV2.findFirst({
-              where: { workoutId: { in: group.toDelete.filter(isStreamDonor) } },
-              select: { id: true }
-            })
+            const findDonor = (workoutId: string | { in: string[] }) =>
+              tx.workoutStreamV2.findFirst({ where: { workoutId }, select: { id: true } })
+            const donorV2 =
+              (fullestDonor && (await findDonor(fullestDonor.id))) ||
+              (await findDonor({ in: group.toDelete.filter(isStreamDonor) }))
             if (donorV2) {
               await tx.workoutStreamV2.update({
                 where: { id: donorV2.id },

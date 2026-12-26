@@ -91,10 +91,6 @@ export async function buildAthleteContext(
         recoveryCapacityExplanation: true,
         nutritionComplianceExplanation: true,
         trainingConsistencyExplanation: true,
-        currentFitnessExplanationJson: true,
-        recoveryCapacityExplanationJson: true,
-        nutritionComplianceExplanationJson: true,
-        trainingConsistencyExplanationJson: true,
         profileLastUpdated: true
       }
     }),
@@ -451,30 +447,18 @@ export async function buildAthleteContext(
       athleteContext += `- **Current Scores**: ${scores.join(', ')}\n`
     }
 
-    // Add detailed explanations with JSON insights
+    // Add detailed written explanations
     if (userProfile.currentFitnessExplanation) {
       athleteContext += `\n### Fitness Insights\n${userProfile.currentFitnessExplanation}\n`
-      if (userProfile.currentFitnessExplanationJson) {
-        athleteContext += `\n**Structured Insights**: ${JSON.stringify(userProfile.currentFitnessExplanationJson)}\n`
-      }
     }
     if (userProfile.recoveryCapacityExplanation) {
       athleteContext += `\n### Recovery Insights\n${userProfile.recoveryCapacityExplanation}\n`
-      if (userProfile.recoveryCapacityExplanationJson) {
-        athleteContext += `\n**Structured Insights**: ${JSON.stringify(userProfile.recoveryCapacityExplanationJson)}\n`
-      }
     }
     if (nutritionTrackingEnabled && userProfile.nutritionComplianceExplanation) {
       athleteContext += `\n### Nutrition Insights\n${userProfile.nutritionComplianceExplanation}\n`
-      if (userProfile.nutritionComplianceExplanationJson) {
-        athleteContext += `\n**Structured Insights**: ${JSON.stringify(userProfile.nutritionComplianceExplanationJson)}\n`
-      }
     }
     if (userProfile.trainingConsistencyExplanation) {
       athleteContext += `\n### Training Consistency Insights\n${userProfile.trainingConsistencyExplanation}\n`
-      if (userProfile.trainingConsistencyExplanationJson) {
-        athleteContext += `\n**Structured Insights**: ${JSON.stringify(userProfile.trainingConsistencyExplanationJson)}\n`
-      }
     }
 
     if (userProfile.profileLastUpdated) {
@@ -573,7 +557,11 @@ export async function buildAthleteContext(
         athleteContext += '\n'
 
         if (nutrition.aiAnalysisJson) {
-          athleteContext += `  - AI Analysis: ${JSON.stringify(nutrition.aiAnalysisJson)}\n`
+          const analysis = nutrition.aiAnalysisJson as any
+          const summary = analysis.executive_summary || analysis.quick_take || analysis.summary
+          if (summary) {
+            athleteContext += `  - Key Insight: ${summary}\n`
+          }
         }
       }
     } else {

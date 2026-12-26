@@ -44,7 +44,8 @@ import {
   getTaskDriver,
   markUserRedisRunInactive,
   recordUserRedisRun,
-  redisBackoffStrategy
+  redisBackoffStrategy,
+  touchUserRunIndex
 } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { isAbortTaskError } from '../../server/utils/task-retry'
@@ -1811,6 +1812,7 @@ export const startCommand = new Command('start')
     mainTaskWorker.on('ready', () => {
       console.log(chalk.green.bold('🚀 Main Task Worker listening on "mainTaskQueue"'))
       console.log(chalk.white(`   Concurrency: ${chalk.yellow(taskConcurrency)}`))
+      void touchUserRunIndex(connection as any).catch(() => {})
     })
 
     mainTaskWorker.on('failed', handleMainTaskFailure)
@@ -1825,6 +1827,7 @@ export const startCommand = new Command('start')
     // Stats Reporter
     const statsInterval = setInterval(async () => {
       try {
+        void touchUserRunIndex(connection as any).catch(() => {})
         const counts = await webhookQueue.getJobCounts(
           'waiting',
           'active',

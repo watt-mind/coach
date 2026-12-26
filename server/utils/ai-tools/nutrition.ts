@@ -882,7 +882,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           .list(userId, {
             startDate: dateUtc,
             endDate: dateUtc,
-            limit: 1
+            limit: 1,
+            select: { id: true }
           })
           .then((list) => list[0])
 
@@ -948,22 +949,43 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     execute: async ({ days_ahead }) => {
       const days = Math.min(14, Math.max(1, days_ahead))
       const today = getUserLocalDate(timezone)
-      const settings = await getUserNutritionSettings(userId)
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { weight: true, ftp: true }
-      })
+      const [settings, user] = await Promise.all([
+        getUserNutritionSettings(userId),
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+        })
+      ])
       const weight = user?.weight || 75
+
+      const endDate = new Date(today)
+      endDate.setUTCDate(today.getUTCDate() + days - 1)
+      const waveStartDate = new Date(today)
+      waveStartDate.setUTCDate(today.getUTCDate() - 3)
+
+      const sharedPreloaded = {
+        timezone,
+        settings,
+        user
+      }
+
+      const [plansByDate, { currentHydrationDebtMl }] = await Promise.all([
+        metabolicService.calculateFuelingPlansForRange(userId, today, endDate, {
+          persist: false,
+          preloaded: sharedPreloaded
+        }),
+        metabolicService.getWaveRange(userId, waveStartDate, today, sharedPreloaded)
+      ])
 
       const strategy = []
       for (let i = 0; i < days; i++) {
         const date = new Date(today)
         date.setUTCDate(today.getUTCDate() + i)
+        const dateKey = formatDateUTC(date)
 
-        const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, date, {
-          persist: false
-        })
-        const plan = dayPlan.plan as any
+        const dayPlan = plansByDate.get(dateKey)
+        const plan = dayPlan?.plan as any
+        if (!plan?.dailyTotals) continue
         const totals = plan.dailyTotals
 
         let state = 1
@@ -971,22 +993,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         else if (totals.carbs / weight >= settings.fuelState2Min) state = 2
 
         strategy.push({
-          date: formatDateUTC(date),
+          date: dateKey,
           state: state === 3 ? 'Performance' : state === 2 ? 'Steady' : 'Eco',
           carbsTarget: Math.round(totals.carbs),
           isRest: !plan.windows.some((w: any) => w.type !== 'DAILY_BASE'),
           notes: plan.notes
         })
       }
-
-      // Calculate persistent hydration debt
-      const startDate = new Date(today)
-      startDate.setUTCDate(today.getUTCDate() - 3)
-      const { currentHydrationDebtMl } = await metabolicService.getWaveRange(
-        userId,
-        startDate,
-        today
-      )
 
       return {
         strategy,
@@ -1026,13 +1039,25 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       }
 
       // Use canonical chain + timeline path to keep AI tool output aligned with UI/API.
-      const metabolicState = await metabolicService.getMetabolicStateForDate(userId, dateUtc)
+      const preloadedWindow = await metabolicService.preloadMetabolicStateWindow(
+        userId,
+        dateUtc,
+        undefined,
+        simTime
+      )
+      const metabolicState = await metabolicService.getMetabolicStateForDate(
+        userId,
+        dateUtc,
+        0,
+        preloadedWindow
+      )
       const timelineResult = await metabolicService.getDailyTimeline(
         userId,
         dateUtc,
         metabolicState.startingGlycogen,
         metabolicState.startingFluid,
-        simTime
+        simTime,
+        preloadedWindow
       )
       const glycogenState = timelineResult.liveStatus
       const energyTimeline = timelineResult.points
@@ -1114,10 +1139,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
-      const result = await mealRecommendationService.getRecommendations(userId, targetDate, {
+      const result = (await mealRecommendationService.getRecommendations(userId, targetDate, {
         scope: 'MEAL',
         windowType: window_type
-      })
+      })) as any
+      if (result && typeof result === 'object') {
+        const { recommendations: _duplicate, options, ...rest } = result
+        return {
+          ...rest,
+          ...(Array.isArray(options) ? { options: options.slice(0, 5) } : {})
+        }
+      }
       return result
     }
   }),
