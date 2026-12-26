@@ -130,6 +130,11 @@ vi.mock('../../../server/utils/services/wellnessEventService', () => ({
   formatWellnessEventsForPrompt: vi.fn(() => '')
 }))
 
+const nutritionSettings = vi.hoisted(() => ({ value: null as object | null }))
+vi.mock('../../../server/utils/repositories/nutritionSettingsRepository', () => ({
+  nutritionSettingsRepository: { getByUserId: vi.fn(async () => nutritionSettings.value) }
+}))
+
 vi.mock('../../../server/utils/gemini', () => ({
   generateStructuredAnalysis,
   buildWorkoutSummary: vi.fn(() => '')
@@ -202,6 +207,22 @@ describe('recommendTodayActivityTask', () => {
       expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${poorSleep}`)
     }
   )
+
+  it.each([
+    [null, 'like Casein or Cottage Cheese'],
+    [{ foodAllergies: ['MILK'] }, 'from a source that fits the dietary restrictions']
+  ])('asks for bedtime protein within the restrictions %j', async (settings, examples) => {
+    nutritionSettings.value = settings
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any)
+      .run({ userId: 'user-1', date: new Date('2026-03-10T00:00:00.000Z') })
+      .catch(() => {})
+    nutritionSettings.value = null
+
+    const prompt = generateStructuredAnalysis.mock.lastCall![0] as string
+    expect(prompt).toContain(examples)
+    expect(prompt.includes('Allergies: MILK')).toBe(Boolean(settings))
+  })
 
   it('skips an automatic run after the AI permission was withdrawn', async () => {
     const { prisma } = await import('../../../server/utils/db')

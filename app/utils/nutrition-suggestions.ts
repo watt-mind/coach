@@ -122,3 +122,14 @@ export function fuelingSuggestionKey(targetCarbs: number, constraints: DietaryCo
 
   return conflicted ? suggestion.generic : suggestion.named
 }
+
+/** Exclusions that rule out gels, as in the screening of recommendations. */
+const GEL_CONFLICTS = ['NO_REFINED_SUGAR', 'NO_PROCESSED_FOODS']
+
+/** Whether gels can be named. Unknown constraints are not evidence that they can. */
+export function allowsGels(constraints: DietaryConstraints): boolean {
+  if (constraints === null || constraints === undefined) return false
+  return !flattenConstraints(constraints).some(
+    (value) => GEL_CONFLICTS.includes(value) || value === 'GEL' || value === 'GELS'
+  )
+}

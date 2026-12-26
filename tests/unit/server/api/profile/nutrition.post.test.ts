@@ -185,4 +185,11 @@ describe('POST /api/profile/nutrition relational validation', () => {
 
     expect(err.message).toMatch(/Hard day carb maximum/)
   })
+
+  it('checks a first save against the defaults the record gets', async () => {
+    const err = await postExpectingError({ ...VALID, fuelState1Max: 2.8 })
+
+    expect(err.statusCode).toBe(400)
+    expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
+  })
 })

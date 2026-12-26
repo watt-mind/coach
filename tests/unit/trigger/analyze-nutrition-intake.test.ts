@@ -18,6 +18,11 @@ vi.mock('../../../server/utils/db', () => ({
     user: { findUnique: vi.fn(async () => ({ language: 'English' })) }
   }
 }))
+vi.mock('../../../server/utils/services/metabolicService', () => ({
+  metabolicService: {
+    calculateFuelingPlanForDate: vi.fn(async () => ({ plan: { dailyTotals: { fluid: 3200 } } }))
+  }
+}))
 vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: mocks.generate }))
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: mocks.checkQuota }))
 vi.mock('../../../server/utils/quotas/run-usage', () => ({ releaseRunUsage: mocks.releaseUsage }))
@@ -96,6 +101,18 @@ describe('nutrition analysis and the intake it describes', () => {
     expect(await promptWith([water, { ...water, name: 'Sports drink', carbs: 30 }])).toContain(
       '**Total Meals Logged**: 1 meals with 1 food items'
     )
+  })
+
+  it.each([
+    [{ dailyTotals: { fluid: 6000 } }, '3.0L / 6.0L goal of this day'],
+    [null, '3.0L / 3.2L goal of this day']
+  ])('measures the water against the goal of the day (plan %j)', async (fuelingPlan, line) => {
+    mocks.row.waterMl = 3000
+    mocks.row.fuelingPlan = fuelingPlan
+
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+
+    expect(mocks.generate.mock.lastCall![0]).toContain(line)
   })
 
   it('does not save over an entry that was reset meanwhile', async () => {
