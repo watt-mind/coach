@@ -25,6 +25,7 @@ import {
   resolveIntervalRefs
 } from '../server/utils/workout-analysis-facts'
 import { isDeepStrictEqual } from 'node:util'
+import { v5 as uuidv5 } from 'uuid'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import {
   ANALYSIS_RESULT_STATUSES,
@@ -144,6 +145,21 @@ function prescriptionOf(plan: PlannedWorkout) {
 }
 
 /**
+ * The record that a request claims. Its other attempts compute the same id, and so tell their record
+ * from that of a later request. Without a time, the requests cannot be told apart.
+ */
+function recordIdOf(payload: {
+  workoutId: string
+  plannedWorkoutId: string
+  requestedAt?: string
+}) {
+  const { workoutId, plannedWorkoutId, requestedAt } = payload
+  if (!requestedAt) return undefined
+  const name = JSON.stringify(['plan-adherence', workoutId, plannedWorkoutId, requestedAt])
+  return uuidv5(name, uuidv5.URL)
+}
+
+/**
  * Takes the comparison record for a new run. The lock on the activity makes a relink or a second
  * run wait, so a result of the plan it belongs to now is never removed.
  */
@@ -182,15 +198,18 @@ function claimComparison(payload: {
       where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
     })
 
+    const id = recordIdOf(payload)
     // Create/Update initial adherence record
     const record = await tx.planAdherence.upsert({
       where: { workoutId },
       create: {
+        id,
         workoutId,
         plannedWorkoutId,
         analysisStatus: 'PROCESSING'
       },
       update: {
+        id,
         analysisStatus: 'PROCESSING'
       },
       select: { id: true }
@@ -379,6 +398,7 @@ export const analyzePlanAdherenceTask = task({
     let [record] = isRetryAttempt(context)
       ? await prisma.planAdherence.updateManyAndReturn({
           where: {
+            id: recordIdOf(payload),
             workoutId,
             plannedWorkoutId,
             analysisStatus: { in: getOwnedAnalysisStatuses(context) }

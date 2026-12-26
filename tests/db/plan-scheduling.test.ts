@@ -8,6 +8,10 @@ import {
   schedulePreparedPlannedWorkouts
 } from '../../server/utils/planned-workout-service'
 import { readPlanRevision } from '../../server/utils/plans/plan-revision'
+import {
+  beginStructureGenerationRun,
+  supersedeActiveStructureGenerationRuns
+} from '../../server/utils/structure-generation-run'
 import { trainingPlanRepository } from '../../server/utils/repositories/trainingPlanRepository'
 import { getServerSession } from '../../server/utils/session'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
@@ -493,6 +497,56 @@ describe('new steps from the plan editor (CW-1446)', () => {
     expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
     await save(longer, revision)
     expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+
+    // The new run was saved, but its request ended before the job was started (CW-1476).
+    const [, job, options] = vi.mocked(dispatchTask).mock.lastCall as any
+    vi.mocked(dispatchTask).mockClear()
+    await save(longer, revision)
+    expect(dispatchTask).not.toHaveBeenCalled()
+    await prisma.workoutStructureGenerationRun.updateMany({
+      where: { plannedWorkoutId: 'steps', status: 'PENDING' },
+      data: { triggerRunId: null }
+    })
+    await save(longer, revision)
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'generate-structured-workout',
+      { ...job, requestedAt: expect.any(String) },
+      options
+    )
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+  })
+
+  it('leave a generation alone that was requested after the save (CW-1476)', async () => {
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'task-run' } as any)
+    const begin = () =>
+      beginStructureGenerationRun({
+        plannedWorkoutId: 'steps',
+        userId,
+        mode: 'generate',
+        source: 'api'
+      })
+    const { runId } = await begin()
+    await supersedeActiveStructureGenerationRuns('steps')
+    const restart = (structureRevision: number) =>
+      beginStructureGenerationRun({
+        plannedWorkoutId: 'steps',
+        userId,
+        mode: 'generate',
+        source: 'api',
+        restartOf: { runId, structureRevision }
+      })
+
+    // The steps were written since
+    expect(await restart(7)).toBeNull()
+
+    const newer = await begin()
+    expect(await restart(0)).toBeNull()
+    expect(
+      await prisma.workoutStructureGenerationRun.findUniqueOrThrow({ where: { id: newer.runId } })
+    ).toMatchObject({ status: 'PENDING' })
+
+    await prisma.workoutStructureGenerationRun.delete({ where: { id: newer.runId } })
+    expect(await restart(0)).toMatchObject({ generationRevision: newer.generationRevision + 1 })
   })
 
   describe('and the comparison with the plan (CW-1460)', () => {
@@ -649,22 +703,26 @@ describe('dates and generated weeks of a plan (CW-1450)', () => {
     expect(await dates(id)).toEqual(before)
   })
 
-  it('clears an ended plan but keeps its races, without the plan', async () => {
+  it('clears an ended plan but keeps its races with an event, without the plan', async () => {
     const plan = await createPlan('ACTIVE')
     const trainingWeekId = plan.blocks[0]!.weeks[0]!.id
     await prisma.plannedWorkout.createMany({
       data: [
         planned('ride', 1, { trainingWeekId, managedBy: 'COACH_WATTS' }),
-        planned('race', 2, { trainingWeekId, managedBy: 'COACH_WATTS', category: 'RACE_A' })
+        planned('race', 2, { trainingWeekId, externalId: '900', category: 'RACE_A' }),
+        planned('copied race', 3, { trainingWeekId, category: 'RACE_A' })
       ]
+    })
+    await prisma.event.create({
+      data: { userId, source: 'intervals', externalId: '900', title: 'race', date: inDays(2) }
     })
 
     await expect(
       prisma.$transaction((tx) => clearFuturePlanWorkouts(tx, userId, plan.id, today))
-    ).resolves.toMatchObject({ deletedWorkouts: 1 })
+    ).resolves.toMatchObject({ deletedWorkouts: 2 })
 
     const left = await prisma.plannedWorkout.findMany({ where: { userId } })
-    expect(left.map((w) => [w.category, w.trainingWeekId])).toEqual([['RACE_A', null]])
+    expect(left.map((w) => [w.title, w.trainingWeekId])).toEqual([['race', null]])
   })
 
   it('ends the generated weeks of the plan that do not name it, and no others', async () => {

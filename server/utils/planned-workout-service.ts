@@ -1073,6 +1073,7 @@ export async function updatePlannedWorkoutForUser(
       await restartStructureGeneration({
         userId,
         plannedWorkoutId: workoutId,
+        structureRevision: updated.structureRevision,
         ...structureEdit.restart
       })
     }

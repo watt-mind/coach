@@ -75,19 +75,34 @@ export function isReplanned(before: PlannedSession, written: Record<string, any>
 /**
  * Discards comparisons together with the update of their planned workouts, so that an interrupted
  * request leaves none behind. Call it last in the transaction. It skips a comparison that another
- * transaction holds, as waiting for it could end in a deadlock: call `discardAdherenceIfReplanned`
- * after the commit as well.
+ * transaction holds, as waiting for it could end in a deadlock: pass the returned ids to
+ * `discardAdherenceRecords` after the commit.
  */
 export async function discardReplannedAdherence(
   tx: Prisma.TransactionClient,
   plannedWorkoutIds: string[]
-) {
-  if (plannedWorkoutIds.length === 0) return
+): Promise<string[]> {
+  if (plannedWorkoutIds.length === 0) return []
   await tx.$queryRaw`
     DELETE FROM "PlanAdherence" WHERE "id" IN (
       SELECT "id" FROM "PlanAdherence" WHERE "plannedWorkoutId" = ANY(${plannedWorkoutIds})
       FOR UPDATE SKIP LOCKED
     ) RETURNING "id"`
+  const skipped = await tx.planAdherence.findMany({
+    where: { plannedWorkoutId: { in: plannedWorkoutIds } },
+    select: { id: true }
+  })
+  return skipped.map(({ id }) => id)
+}
+
+/** By their ids, as comparisons with the new version of the plan can have started since. */
+export async function discardAdherenceRecords(ids: string[]) {
+  if (ids.length === 0) return
+  try {
+    await prisma.planAdherence.deleteMany({ where: { id: { in: ids } } })
+  } catch (error) {
+    console.error('[PlanAdherence] Failed to discard outdated comparisons', { ids, error })
+  }
 }
 
 /**

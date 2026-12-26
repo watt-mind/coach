@@ -110,4 +110,29 @@ describe('next to another save (CW-1460)', () => {
     )
     expect(workout.aiAnalysisStatus).toBe('OUTDATED')
   })
+
+  it('lets the later request win, whichever is saved first (CW-1476)', async () => {
+    const fromLaterRequest = { ...newer, notesUpdatedAt: new Date(Date.now() + 60_000) }
+    repository.getById.mockResolvedValueOnce(analyzed).mockResolvedValueOnce(fromLaterRequest)
+    repository.update.mockRejectedValueOnce(changed)
+
+    expect(await (handler as any)({ body: { notes: 'Felt good' } })).toMatchObject({
+      workout: { notes: 'Very hard' }
+    })
+    expect(repository.update).toHaveBeenCalledOnce()
+  })
+
+  it('dates a note with the arrival of its request (CW-1476)', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-02T08:00:00Z'), toFake: ['Date'] })
+    repository.getById.mockImplementationOnce(async () => {
+      vi.setSystemTime(new Date('2026-03-02T08:00:05Z'))
+      return analyzed
+    })
+    await (handler as any)({ body: { notes: 'Fresh legs' } })
+    vi.useRealTimers()
+
+    expect(repository.update.mock.lastCall![1].notesUpdatedAt).toEqual(
+      new Date('2026-03-02T08:00:00Z')
+    )
+  })
 })
