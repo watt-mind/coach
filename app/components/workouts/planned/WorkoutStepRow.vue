@@ -386,7 +386,7 @@
   import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
   import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
-  import { createDraftStep } from '~/utils/workout-step-draft'
+  import { createDraftStep, nestDraftStep } from '~/utils/workout-step-draft'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
@@ -690,6 +690,8 @@
     const updatedStep = { ...props.step }
     updatedStep.steps = [...props.step.steps]
     updatedStep.steps.splice(idx, 1)
+    // Without steps the set has nothing to do, and would be saved as a step with no length.
+    if (!updatedStep.steps.length) return emit('remove')
     emit('update:step', updatedStep)
     emit('update:duration')
   }
@@ -706,22 +708,12 @@
   }
 
   function addNestedToChild(child: any) {
-    const updatedChild = { ...child }
-    if (!updatedChild.steps) updatedChild.steps = []
-    if (!updatedChild.reps) {
-      const reps = plannedStepReps(child)
-      updatedChild.reps = reps > 1 ? reps : 2
-    }
-
-    updatedChild.steps = [
-      ...updatedChild.steps,
-      createStep(t.value('steps_default_interval'), 60, 1)
-    ]
-
     const idx = props.step.steps.findIndex((s: any) => s.uid === child.uid)
-    if (idx !== -1) {
-      updateChildStep(idx, updatedChild)
-    }
+    if (idx === -1) return
+    updateChildStep(
+      idx,
+      nestDraftStep(child, createStep(t.value('steps_default_interval'), 60, 1), safeRandomUUID())
+    )
   }
 
   function addStepAfterNested(idx: number) {

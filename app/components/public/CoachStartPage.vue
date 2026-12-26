@@ -350,7 +350,6 @@
     validateCoachStartPageDraft
   } from '~/utils/publicPresenceValidation'
   import { toSafeLinkUrl } from '../../../shared/safe-url'
-  import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
   import PublicClosingBand from './PublicClosingBand.vue'
   import PublicCoachProof from './PublicCoachProof.vue'
   import PublicFaqList from './PublicFaqList.vue'
@@ -361,6 +360,9 @@
   import PublicPageSection from './PublicPageSection.vue'
   import PublicRichText from './PublicRichText.vue'
   import PublicStepList from './PublicStepList.vue'
+  const CoachStartPageEditorRail = defineAsyncComponent(
+    () => import('./CoachStartPageEditorRail.vue')
+  )
 
   const { serverError, serverText } = useServerMessage()
 

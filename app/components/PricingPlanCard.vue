@@ -64,7 +64,8 @@
         :color="plan.popular || highlight ? 'primary' : 'neutral'"
         :variant="plan.popular || highlight ? 'solid' : 'outline'"
         block
-        :disabled="isCurrentPlan || (!subscriptionsEnabled && plan.key !== 'free')"
+        :loading="loading"
+        :disabled="loading || isCurrentPlan || (!subscriptionsEnabled && plan.key !== 'free')"
         @click="
           () => {
             void $emit('select', plan)
@@ -96,6 +97,7 @@
     compact?: boolean
     showPopular?: boolean
     highlight?: boolean
+    loading?: boolean
     currency?: SupportedCurrency
     interval?: BillingInterval
   }
@@ -104,6 +106,7 @@
     compact: false,
     showPopular: true,
     highlight: false,
+    loading: false,
     currency: undefined,
     interval: 'monthly'
   })

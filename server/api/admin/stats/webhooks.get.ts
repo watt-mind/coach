@@ -1,6 +1,7 @@
 import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { getStartOfDaysAgoUTC, getStartOfDayUTC } from '../../../utils/date'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -58,12 +59,9 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // 5. Hourly Comparison (Today vs 3-Day Avg)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  const threeDaysAgo = new Date(today)
-  threeDaysAgo.setDate(threeDaysAgo.getDate() - 3)
+  // 5. Hourly Comparison (Today vs 3-Day Avg, UTC)
+  const today = getStartOfDayUTC('UTC')
+  const threeDaysAgo = getStartOfDaysAgoUTC('UTC', 3)
 
   const hourlyRaw = await prisma.$queryRaw<{ hour: Date; count: bigint }[]>`
     SELECT date_trunc('hour', "createdAt") as hour, COUNT(*) as count
@@ -77,7 +75,7 @@ export default defineEventHandler(async (event) => {
 
   hourlyRaw.forEach((row) => {
     const d = new Date(row.hour)
-    const hour = d.getHours()
+    const hour = d.getUTCHours()
     const count = Number(row.count)
 
     if (d >= today) {

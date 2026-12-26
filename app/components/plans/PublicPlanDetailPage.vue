@@ -297,12 +297,19 @@
     if (!type) return ''
     return mappedLabel(`wizard_block_type_${type.toLowerCase()}`, enumLabel(type))
   }
-  const slug = computed(
-    () => (props.overrideSlug || route.params.planSlug || route.params.slug) as string
+  const slug = computed(() =>
+    String(props.overrideSlug || route.params.planSlug || route.params.slug || '')
   )
 
-  const { data, pending } = await useFetch(() => `/api/public/plans/${slug.value}`)
+  const { data, pending, error } = await useFetch(() => `/api/public/plans/${slug.value}`, {
+    watch: [slug]
+  })
   const plan = computed(() => (data.value as any)?.plan)
+
+  if (import.meta.server && !plan.value) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
+  }
 
   const expandedBlockIds = ref<string[]>([])
   const selectedWeekIdMap = ref<Record<string, string>>({})

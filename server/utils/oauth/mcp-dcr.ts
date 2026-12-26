@@ -98,7 +98,8 @@ export async function findOrCreateCursorMcpApp(options: {
       ownerId: options.ownerId,
       name: CURSOR_MCP_APP_NAME,
       redirectUris: [...CURSOR_MCP_REDIRECT_URIS],
-      homepageUrl: 'https://cursor.com'
+      homepageUrl: 'https://cursor.com',
+      registrationType: 'dcr'
     }))
 
   return { ...app, redirectUris }

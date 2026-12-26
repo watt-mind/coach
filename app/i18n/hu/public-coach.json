@@ -428,6 +428,8 @@
   "pp_weekly_average_short": "Heti átlag",
   "pp_longest_workout_short": "Leghosszabb edzés",
   "pp_access_note": "Privát linked van a teljes tervhez.",
+  "pp_access_note_preview": "Privát linked van a terv előnézetéhez.",
+  "pp_access_preview_empty": "Ebben az előnézetben még nincsenek mintahetek. Kérj az edzőtől linket a teljes tervhez.",
   "pp_owner_view": "Így látják az oldaladat a látogatók.",
   "pp_hours_by_week": "Edzésórák hetente"
 }

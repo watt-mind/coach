@@ -90,6 +90,23 @@ describe('buildPublicPlanDetail', () => {
       { id: 'week-1', weekNumber: 1, tssTarget: 300, workouts: [shown] }
     ])
   })
+
+  it.each(['PRIVATE', 'TEAM'] as const)(
+    'returns only sample weeks for %s plans in preview mode',
+    (visibility) => {
+      const withSamples: any = { ...makePlan('RESTRICTED', ['week-2']), visibility }
+      const detail = buildPublicPlanDetail(withSamples, 'preview')
+      expect(detail.fullAccess).toBe(false)
+      expect(detail.previewMode).toBe(true)
+      expect(detail.blocks.flatMap((b: any) => b.weeks.map((w: any) => w.id))).toEqual(['week-2'])
+
+      const withoutSamples: any = { ...makePlan('RESTRICTED', []), visibility }
+      const emptyPreview = buildPublicPlanDetail(withoutSamples, 'preview')
+      expect(emptyPreview.id).toBe('plan-1')
+      expect(emptyPreview.name).toBe('Plan')
+      expect(emptyPreview.blocks).toEqual([])
+    }
+  )
 })
 
 describe('getPublicAuthorSummary', () => {

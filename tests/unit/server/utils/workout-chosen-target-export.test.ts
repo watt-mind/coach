@@ -132,7 +132,7 @@ describe('a metric chosen by hand', () => {
       targetValueHigh: 3.8
     })
     const text = send('intervals', 'Run', saved)
-    expect(text).toContain('3.60-3.80 m/s')
+    expect(text).toContain('90-95% Pace')
     expect(text).not.toMatch(/LTHR| HR/)
   })
 
@@ -231,8 +231,9 @@ describe('length of a step with a time and a distance', () => {
 
   it.each([
     ['an estimated distance', 'Run', 600, 1873, ['time', 600000, 'TIME', 600]],
-    ['a round distance', 'Run', 600, 1850, ['distance', 185000, 'DISTANCE', 1850]],
-    ['a mile', 'Run', 420, 1609, ['distance', 160900, 'DISTANCE', 1609]],
+    ['a round estimate', 'Run', 600, 2000, ['time', 600000, 'TIME', 600]],
+    ['a round distance', 'Run', 385, 1850, ['distance', 185000, 'DISTANCE', 1850]],
+    ['a mile', 'Run', 210, 1609, ['distance', 160900, 'DISTANCE', 1609]],
     ['an estimated time', 'Run', 271, 1013, ['distance', 101300, 'DISTANCE', 1013]],
     ['pool lengths', 'Swim', 90, 75, ['distance', 7500, 'DISTANCE', 75]],
     ['no length', 'Run', undefined, undefined, ['open', undefined, 'OPEN', undefined]]

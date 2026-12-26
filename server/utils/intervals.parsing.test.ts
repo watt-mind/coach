@@ -317,4 +317,10 @@ describe('Intervals.icu Parsing Logic', () => {
       expect(result.structuredWorkout!.steps[0].type).toBe('Active')
     })
   })
+
+  it('keeps an imported distance step by distance when its estimated time is a round one', () => {
+    const event = createEvent([{ distance: 2000, duration: 600 }, { duration: 600 }], 'Run')
+    const { steps } = normalizeIntervalsPlannedWorkout(event as any, 'user-1').structuredWorkout!
+    expect(steps.map((step: any) => step.prescribedBy)).toEqual(['distance', undefined])
+  })
 })

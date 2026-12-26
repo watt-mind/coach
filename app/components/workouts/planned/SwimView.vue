@@ -58,6 +58,7 @@
           :user-ftp="userFtp"
           :sport-settings="sportSettings"
           :workout-type="workout.type"
+          :is-import="isIntervalsImport(workout.structuredWorkout)"
           :saving="saving"
           @save="$emit('save', $event)"
           @cancel="activeTab = 'view'"
@@ -71,6 +72,8 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { plannedStepReps } from '#shared/planned-step-traversal'
+  import { isIntervalsImport } from '#shared/planned-step-distance'
+  import { expandWallRests } from '#shared/planned-wall-rests'
   import { formatCompactDuration } from '~/utils/duration'
   import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
@@ -104,5 +107,11 @@
     })
   }
 
-  const viewRows = computed(() => listRows(props.workout.structuredWorkout?.steps || []))
+  const viewRows = computed(() =>
+    listRows(
+      expandWallRests(props.workout.structuredWorkout?.steps, {
+        thresholdPace: props.sportSettings?.thresholdPace
+      })
+    )
+  )
 </script>

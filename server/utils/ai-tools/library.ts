@@ -2,7 +2,11 @@ import { z } from 'zod/v3'
 import { prisma } from '../db'
 import type { AiSettings } from '../ai-user-settings'
 import { getLibraryOwnerScope, groupLibraryItemsByOwner } from '../library-access'
-import { adaptStructuredWorkout } from '../../../shared/structured-workout-contract'
+import {
+  adaptStructuredWorkout,
+  isCanonicalStructuredWorkout
+} from '../../../shared/structured-workout-contract'
+import { hasTemplateSteps, prepareTemplateSteps } from '../template-structure'
 
 export const libraryTools = (
   userId: string,
@@ -29,9 +33,16 @@ export const libraryTools = (
         const ownerUserId =
           args.ownerScope === 'athlete' || actorUserId === userId ? userId : actorUserId
         const { ownerScope, ...templateData } = args
-        const canonical = adaptStructuredWorkout(templateData.structuredWorkout, {
-          source: 'TEMPLATE'
-        })
+        const structure = templateData.structuredWorkout
+        // Throws for unresolved targets, which the catch below reports.
+        const canonical = hasTemplateSteps(structure)
+          ? await prepareTemplateSteps(structure, {
+              ownerUserId,
+              workoutType: templateData.type,
+              capturedFrom: structure,
+              normalize: !isCanonicalStructuredWorkout(structure)
+            })
+          : adaptStructuredWorkout(structure, { source: 'TEMPLATE' })
         if (!canonical || canonical.diagnostics?.length) {
           return {
             success: false,

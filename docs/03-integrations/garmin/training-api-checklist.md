@@ -42,7 +42,7 @@ Athlete-facing docs (`content/documentation/.../garmin.md`) cover ingest only. T
 | -------------------------- | ----------------------------------- | ------------------------------------------------------------ |
 | `RUNNING` (incl. TrailRun) | `PACE` (m/s) → HR → power → cadence | **Omit** (V2 docs only guarantee secondary for cycling/swim) |
 | `CYCLING`                  | `POWER` → HR → cadence → pace       | Allowed (e.g. cadence as `secondaryTargetValueLow`/`High`)   |
-| `LAP_SWIMMING`             | Pace → HR → …                       | Allowed                                                      |
+| `LAP_SWIMMING`             | Always `OPEN`                       | **Omit**; pace, HR and RPE go into the step `description`    |
 
 - [ ] Relative power/HR converted with athlete FTP / LTHR (or defaults) before send.
 - [ ] Distance steps use `durationType: DISTANCE` + `durationValueType: METER`.

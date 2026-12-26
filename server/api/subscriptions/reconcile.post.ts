@@ -6,6 +6,12 @@ import { auditLogRepository } from '../../utils/repositories/auditLogRepository'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:write'])
+  if (event.context?.session?.user?.isCoaching) {
+    throw createError({
+      statusCode: 403,
+      message: 'Billing is not available while acting as an athlete'
+    })
+  }
   await reconcileRevenueCatSubscriber(user.id, undefined, { keepMissing: true })
   await auditLogRepository.log({
     userId: user.id,

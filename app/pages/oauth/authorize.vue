@@ -66,7 +66,7 @@
         <p class="break-all text-sm text-default">{{ query.resource }}</p>
       </div>
 
-      <div class="border-t border-default pt-4">
+      <div v-if="parsedScopes.length" class="border-t border-default pt-4">
         <h2 class="text-sm font-semibold text-highlighted">{{ t('oauth_will_be_able') }}</h2>
         <ul class="mt-3 space-y-3">
           <li v-for="scope in parsedScopes" :key="scope.id" class="flex items-start gap-3">
@@ -185,10 +185,13 @@
     /\b(workout|health|nutrition):write\b/.test(String(query.scope || ''))
   )
 
+  // Only the MCP address gets no default scope from the server.
+  const mcpResource = `${String(useRuntimeConfig().public.siteUrl).replace(/\/$/, '')}/mcp`
+
   const parsedScopes = computed(() => {
-    const scopes = String(query.scope || 'profile:read')
-      .split(/[\s,]+/)
-      .filter(Boolean)
+    const rawScope = String(query.scope || '').trim()
+    const defaultScope = query.resource === mcpResource ? '' : 'profile:read'
+    const scopes = (rawScope || defaultScope).split(/[\s,]+/).filter(Boolean)
     return scopes.map((s: string) => {
       const scope = scopeMap[s]
       if (!scope) {

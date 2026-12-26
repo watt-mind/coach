@@ -401,6 +401,7 @@ model McpToolExecution {
 
   @@index([userId, createdAt])
   @@index([appId, createdAt])
+  @@index([createdAt])
   @@index([requestId])
   @@index([tokenId])
 }
@@ -1743,6 +1744,7 @@ model DailyCheckin {
 
   @@unique([userId, date])
   @@index([userId, date])
+  @@index([date])
 }
 
 model ChatRoom {
@@ -1820,6 +1822,7 @@ model ChatMessage {
   @@index([roomId, createdAt])
   @@index([roomId, updatedAt(sort: Desc)])
   @@index([turnId])
+  @@index([createdAt])
 }
 
 model ChatTurn {
@@ -2113,6 +2116,7 @@ model WebhookLog {
   createdAt    DateTime  @default(now())
 
   @@index([provider, eventType])
+  @@index([provider, createdAt])
   @@index([createdAt])
   @@index([status, createdAt])
 }
@@ -2491,6 +2495,7 @@ model EmailDelivery {
   @@index([eventKey, createdAt])
   @@index([status, createdAt])
   @@index([toEmail, createdAt])
+  @@index([createdAt])
 }
 
 model EmailSuppression {

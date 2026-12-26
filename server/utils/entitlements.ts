@@ -1,5 +1,5 @@
 import type { SubscriptionStatus, SubscriptionTier, User } from '@prisma/client'
-import { resolveEffectiveTier } from '../../shared/effective-tier'
+import { resolveEffectiveTier, type EffectiveTierInput } from '../../shared/effective-tier'
 
 export interface UserEntitlements {
   tier: 'FREE' | 'SUPPORTER' | 'PRO'
@@ -15,6 +15,29 @@ export type EntitlementUser = Pick<
   'subscriptionTier' | 'subscriptionStatus' | 'subscriptionPeriodEnd' | 'trialEndsAt'
 > & {
   promotionalGrantTier?: SubscriptionTier | null
+}
+
+/**
+ * True only when STRIPE_SECRET_KEY is genuinely absent on the web server (self-hosted mode).
+ * Background workers have no Nuxt runtime config, and a hosted one may run without the key: a
+ * missing key there says nothing, so the stored plan counts.
+ */
+export function isStripeBillingDisabled(): boolean {
+  if (typeof useRuntimeConfig !== 'function') return false
+  try {
+    const { stripeSecretKey } = useRuntimeConfig()
+    return typeof stripeSecretKey === 'string' && !stripeSecretKey.trim()
+  } catch {
+    return false
+  }
+}
+
+/** Resolve effective tier, granting PRO when Stripe billing is not configured. */
+export function resolveConfiguredEffectiveTier(input: EffectiveTierInput): SubscriptionTier {
+  if (isStripeBillingDisabled()) {
+    return 'PRO'
+  }
+  return resolveEffectiveTier(input)
 }
 
 function entitlementsFromTier(effectiveTier: SubscriptionTier): UserEntitlements {
@@ -36,21 +59,7 @@ function entitlementsFromTier(effectiveTier: SubscriptionTier): UserEntitlements
  * 2. Status is CANCELED/PAST_DUE/NONE but current time is before periodEnd
  */
 export function getUserEntitlements(user: EntitlementUser): UserEntitlements {
-  const config = useRuntimeConfig()
-
-  // If Stripe is not configured (self-hosted mode), everyone is PRO
-  if (!config.stripeSecretKey) {
-    return {
-      tier: 'PRO',
-      autoSync: true,
-      autoAnalysis: true,
-      aiModel: 'pro',
-      priorityProcessing: true,
-      proactivity: true
-    }
-  }
-
-  const effectiveTier = resolveEffectiveTier({
+  const effectiveTier = resolveConfiguredEffectiveTier({
     subscriptionTier: user.subscriptionTier,
     subscriptionStatus: user.subscriptionStatus as SubscriptionStatus,
     subscriptionPeriodEnd: user.subscriptionPeriodEnd,

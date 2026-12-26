@@ -329,9 +329,18 @@
 
   async function deleteMessage(id: string) {
     if (!confirm('Are you sure?')) return
-    await $fetch<any, string & {}>(`/api/admin/system-messages/${id}`, { method: 'DELETE' })
-    refresh()
-    toast.add({ title: 'Message deleted' })
+    try {
+      await $fetch<any, string & {}>(`/api/admin/system-messages/${id}`, { method: 'DELETE' })
+      refresh()
+      toast.add({ title: 'Message deleted', color: 'success' })
+    } catch (e: any) {
+      console.error(e)
+      toast.add({
+        title: 'Error deleting message',
+        description: e?.data?.message || e?.message || 'Failed to delete message',
+        color: 'error'
+      })
+    }
   }
 
   function getTypeColor(type: string) {

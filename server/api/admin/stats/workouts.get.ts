@@ -2,6 +2,17 @@ import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 
+interface WorkoutSummaryRow {
+  total_all: bigint
+  duplicates: bigint
+  total_workouts: bigint
+  total_distance: number
+  total_duration: number
+  total_tss: number
+  total_kj: number
+  analyzed: bigint
+}
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -9,17 +20,47 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   }
 
-  const thirtyDaysAgo = new Date()
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+  const now = new Date()
+  const thirtyDaysAgo = new Date(now)
+  thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30)
 
-  // 1. Workouts by Day and Type
-  const workoutsByDayRaw = await prisma.$queryRaw<{ date: string; type: string; count: bigint }[]>`
-    SELECT DATE("date") as date, "type", COUNT(*) as count
-    FROM "Workout"
-    WHERE "date" >= ${thirtyDaysAgo}
-    GROUP BY DATE("date"), "type"
-    ORDER BY date ASC
-  `
+  const [workoutsByDayRaw, workoutsByType, workoutsBySource, summaryRows] = await Promise.all([
+    // 1. Canonical Workouts by Day and Type (last 30 days, bounded by now)
+    prisma.$queryRaw<{ date: string; type: string | null; count: bigint }[]>`
+      SELECT DATE("date") as date, "type", COUNT(*) as count
+      FROM "Workout"
+      WHERE "isDuplicate" = false
+        AND "date" >= ${thirtyDaysAgo}
+        AND "date" <= ${now}
+      GROUP BY DATE("date"), "type"
+      ORDER BY date ASC
+    `,
+    // 2. Canonical Workouts by Type
+    prisma.workout.groupBy({
+      by: ['type'],
+      where: { isDuplicate: false },
+      _count: { id: true }
+    }),
+    // 3. Canonical Workouts by Source
+    prisma.workout.groupBy({
+      by: ['source'],
+      where: { isDuplicate: false },
+      _count: { id: true }
+    }),
+    // 4. Single-pass Duplicate, Global Aggregate, and AI Coverage summary
+    prisma.$queryRaw<WorkoutSummaryRow[]>`
+      SELECT
+        COUNT(*)::bigint AS total_all,
+        COUNT(*) FILTER (WHERE "isDuplicate" = true)::bigint AS duplicates,
+        COUNT(*) FILTER (WHERE "isDuplicate" = false)::bigint AS total_workouts,
+        COALESCE(SUM("distanceMeters") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_distance,
+        COALESCE(SUM("durationSec") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_duration,
+        COALESCE(SUM("tss") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_tss,
+        COALESCE(SUM("kilojoules") FILTER (WHERE "isDuplicate" = false), 0)::double precision AS total_kj,
+        COUNT(*) FILTER (WHERE "isDuplicate" = false AND "aiAnalysisStatus" = 'COMPLETED')::bigint AS analyzed
+      FROM "Workout"
+    `
+  ])
 
   const workoutsByDay = workoutsByDayRaw.map((row) => ({
     date: new Date(row.date).toISOString().split('T')[0],
@@ -27,43 +68,15 @@ export default defineEventHandler(async (event) => {
     count: Number(row.count)
   }))
 
-  // 2. Workouts by Type
-  const workoutsByType = await prisma.workout.groupBy({
-    by: ['type'],
-    _count: { id: true }
-  })
-
-  // 3. Workouts by Source
-  const workoutsBySource = await prisma.workout.groupBy({
-    by: ['source'],
-    _count: { id: true }
-  })
-
-  // 4. Duplicate Stats
-  const duplicateStats = await prisma.workout.groupBy({
-    by: ['isDuplicate'],
-    _count: { id: true }
-  })
-
-  // 5. Global Aggregates (All time or last 30 days? Let's do All Time for "Big Numbers")
-  const globalStats = await prisma.workout.aggregate({
-    _sum: {
-      distanceMeters: true,
-      durationSec: true,
-      tss: true,
-      kilojoules: true
-    },
-    _count: {
-      id: true
-    }
-  })
-
-  // 6. AI Analysis Coverage
-  const aiAnalysisCount = await prisma.workout.count({
-    where: {
-      aiAnalysisStatus: 'COMPLETED'
-    }
-  })
+  const summary = summaryRows[0]
+  const totalAll = Number(summary?.total_all || 0)
+  const duplicateCount = Number(summary?.duplicates || 0)
+  const totalWorkouts = Number(summary?.total_workouts || 0)
+  const totalDistanceMeters = Number(summary?.total_distance || 0)
+  const totalDurationSec = Number(summary?.total_duration || 0)
+  const totalTss = Number(summary?.total_tss || 0)
+  const totalKj = Number(summary?.total_kj || 0)
+  const aiAnalysisCount = Number(summary?.analyzed || 0)
 
   return {
     workoutsByDay,
@@ -74,20 +87,20 @@ export default defineEventHandler(async (event) => {
       .map((s) => ({ source: s.source, count: s._count.id }))
       .sort((a, b) => b.count - a.count),
     duplicates: {
-      total: duplicateStats.reduce((acc, curr) => acc + curr._count.id, 0),
-      duplicates: duplicateStats.find((d) => d.isDuplicate)?._count.id || 0
+      total: totalAll,
+      duplicates: duplicateCount
     },
     global: {
-      totalWorkouts: globalStats._count.id,
-      totalDistanceKm: (globalStats._sum.distanceMeters || 0) / 1000,
-      totalDurationHours: (globalStats._sum.durationSec || 0) / 3600,
-      totalTss: globalStats._sum.tss || 0,
-      totalKj: globalStats._sum.kilojoules || 0
+      totalWorkouts,
+      totalDistanceKm: totalDistanceMeters / 1000,
+      totalDurationHours: totalDurationSec / 3600,
+      totalTss,
+      totalKj
     },
     aiCoverage: {
-      total: globalStats._count.id,
+      total: totalWorkouts,
       analyzed: aiAnalysisCount,
-      percentage: globalStats._count.id > 0 ? (aiAnalysisCount / globalStats._count.id) * 100 : 0
+      percentage: totalWorkouts > 0 ? (aiAnalysisCount / totalWorkouts) * 100 : 0
     }
   }
 })

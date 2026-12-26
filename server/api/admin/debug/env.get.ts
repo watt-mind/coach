@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    instructions: systemInfo,
+    system: systemInfo,
     env: safeEnv,
     runtimeConfig: {
       public: safePublicConfig,

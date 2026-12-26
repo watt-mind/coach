@@ -103,6 +103,24 @@ describe('POST /api/stripe/change-plan', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it('rejects plan changes with 503 when subscriptionsEnabled is false', async () => {
+    const prevConfig = (globalThis as any).useRuntimeConfig
+    vi.stubGlobal('useRuntimeConfig', () => ({
+      public: {
+        subscriptionsEnabled: false,
+        stripeProAnnualPriceId: 'price_new',
+        stripeProMonthlyPriceId: 'price_monthly'
+      }
+    }))
+    try {
+      await expect(changePlan()).rejects.toMatchObject({ statusCode: 503 })
+      expect(retrieve).not.toHaveBeenCalled()
+      expect(update).not.toHaveBeenCalled()
+    } finally {
+      vi.stubGlobal('useRuntimeConfig', prevConfig)
+    }
+  })
+
   it('calculates the change for the moment of the confirmed amount, and refuses an outdated one', async () => {
     const now = Math.floor(Date.now() / 1000)
     const item = (start: number) => ({

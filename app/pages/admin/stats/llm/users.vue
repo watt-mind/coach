@@ -77,7 +77,11 @@
     return {
       labels: stats.value.dailyActiveUsers.map((d) =>
         d.date
-          ? new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          ? new Date(d.date).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              timeZone: 'UTC'
+            })
           : ''
       ),
       datasets: [

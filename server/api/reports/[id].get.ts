@@ -128,8 +128,14 @@ export default defineEventHandler(async (event) => {
     }
   })
 
+  const accessibleTemplate =
+    report.template && (report.template.isSystem || report.template.userId === user.id)
+      ? report.template
+      : null
+
   return {
     ...report,
+    template: accessibleTemplate,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,
     feedbackText: llmUsage?.feedbackText

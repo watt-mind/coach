@@ -749,7 +749,8 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
         timezone: true,
         aiAutoAnalyzeWorkouts: true,
         aiConsentGranted: true,
-        distanceUnits: true
+        distanceUnits: true,
+        deactivatedAt: true
       }
     }),
     prisma.emailPreference.findUnique({
@@ -769,6 +770,15 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       reason: 'user_not_found'
     })
     return { queued: false, reason: 'user_not_found' }
+  }
+
+  if (user.deactivatedAt) {
+    logWorkoutInsightSkip({
+      ...logContext,
+      userId: workout.userId,
+      reason: 'user_deactivated'
+    })
+    return { queued: false, reason: 'user_deactivated' }
   }
 
   // Without stored preferences nobody has seen this email's setting, so it stays off until then
@@ -1121,7 +1131,7 @@ export async function queueThresholdUpdateEmail(options: {
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true }
+      select: { name: true, deactivatedAt: true }
     }),
     prisma.emailPreference.findUnique({
       where: {
@@ -1134,6 +1144,7 @@ export async function queueThresholdUpdateEmail(options: {
   ])
 
   if (!workout || !user) return { queued: false, reason: 'workout_or_user_not_found' }
+  if (user.deactivatedAt) return { queued: false, reason: 'user_deactivated' }
 
   // Check preferences
   if (pref?.globalUnsubscribe || pref?.thresholdUpdates === false) {

@@ -1,4 +1,12 @@
-import { z } from 'zod'
+import {
+  appendHeader,
+  createError,
+  defineEventHandler,
+  readBody,
+  sendStream,
+  setHeader,
+  setResponseStatus
+} from 'h3'
 import {
   bearerAuthChallengeResponse,
   createMcpHandler,
@@ -25,6 +33,17 @@ function getMcpHandler(config: ReturnType<typeof useRuntimeConfig>) {
   return cachedHandler
 }
 
+function applyMcpCorsHeaders(event: any) {
+  setHeader(event, 'Access-Control-Allow-Origin', '*')
+  setHeader(event, 'Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+  setHeader(
+    event,
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Idempotency-Key, Mcp-Method, Mcp-Name, Last-Event-ID'
+  )
+  setHeader(event, 'Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate')
+}
+
 async function sendWebResponse(event: any, response: Response) {
   setResponseStatus(event, response.status, response.statusText)
   response.headers.forEach((value, key) => {
@@ -46,7 +65,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Not found' })
   }
 
+  applyMcpCorsHeaders(event)
+
   const method = event.method.toUpperCase()
+  if (method === 'OPTIONS') {
+    setResponseStatus(event, 204)
+    return null
+  }
+
   if (!['GET', 'POST', 'DELETE'].includes(method)) {
     throw createError({ statusCode: 405, message: 'Method Not Allowed' })
   }

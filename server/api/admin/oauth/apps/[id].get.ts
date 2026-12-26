@@ -1,4 +1,4 @@
-import { defineEventHandler, createError, getRouterParam } from 'h3'
+import { defineEventHandler, createError, getQuery, getRouterParam } from 'h3'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 
@@ -10,6 +10,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const id = getRouterParam(event, 'id')
+  const query = getQuery(event)
+  const page = Math.max(1, parseInt(query.page as string) || 1)
+  const limit = Math.max(1, Math.min(100, parseInt(query.limit as string) || 50))
+  const skip = (page - 1) * limit
 
   const app = await prisma.oAuthApp.findUnique({
     where: { id },
@@ -50,7 +54,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'OAuth Application not found' })
   }
 
-  // Get users who have authorized this app (Consents)
+  // Get paginated users who have authorized this app (Consents)
   const consents = await prisma.oAuthConsent.findMany({
     where: { appId: id },
     include: {
@@ -65,36 +69,44 @@ export default defineEventHandler(async (event) => {
         }
       }
     },
-    orderBy: { createdAt: 'desc' }
+    orderBy: { createdAt: 'desc' },
+    skip,
+    take: limit
   })
 
-  // Enhance users with latest token activity if available
-  const usersWithActivity = await Promise.all(
-    consents.map(async (consent) => {
-      const latestToken = await prisma.oAuthToken.findFirst({
-        where: { appId: id, userId: consent.userId },
-        orderBy: { lastUsedAt: 'desc' },
-        select: {
-          lastUsedAt: true,
-          lastIp: true
-        }
-      })
+  const userIds = consents.map((c) => c.userId)
+  const latestTokens = userIds.length
+    ? await prisma.$queryRaw<{ userId: string; lastUsedAt: Date | null; lastIp: string | null }[]>`
+        SELECT DISTINCT ON ("userId") "userId", "lastUsedAt", "lastIp"
+        FROM "OAuthToken"
+        WHERE "appId" = ${id}
+          AND "userId" = ANY(${userIds})
+        ORDER BY "userId", "lastUsedAt" DESC NULLS LAST
+      `
+    : []
 
-      // Get some basic LLM usage stats for this user if they used it via this app?
-      // Actually, LlmUsage doesn't have appId yet.
-      // But we can show total LLM usage of these users generally or just their app activity.
+  const tokenByUserId = new Map(latestTokens.map((t) => [t.userId, t]))
 
-      return {
-        ...consent.user,
-        authorizedAt: consent.createdAt,
-        lastUsedAt: latestToken?.lastUsedAt,
-        lastIp: latestToken?.lastIp
-      }
-    })
-  )
+  const usersWithActivity = consents.map((consent) => {
+    const latestToken = tokenByUserId.get(consent.userId)
+    return {
+      ...consent.user,
+      authorizedAt: consent.createdAt,
+      lastUsedAt: latestToken?.lastUsedAt,
+      lastIp: latestToken?.lastIp
+    }
+  })
+
+  const total = app._count.consents
 
   return {
     app,
-    users: usersWithActivity
+    users: usersWithActivity,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
   }
 })

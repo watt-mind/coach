@@ -1,4 +1,5 @@
 import type Stripe from 'stripe'
+import type { SubscriptionTier } from '@prisma/client'
 import { isProviderSubscriptionEntitled } from '../../../shared/provider-subscriptions'
 import { prisma } from '../../utils/db'
 import { stripe } from '../../utils/stripe'
@@ -11,7 +12,7 @@ import {
   STRIPE_REFUNDED_STATUS,
   upsertProviderSubscription
 } from '../../utils/provider-subscriptions'
-import { keepOldStripePlan } from '../../utils/old-stripe-plan'
+import { isUnknownToStripe, keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
 import {
@@ -265,6 +266,33 @@ async function recheckRefundedSubscriptions(userId: string) {
 }
 
 /**
+ * Resolve the Coach Watts tier for a Stripe invoice, or null when the invoice belongs to
+ * another application or a non-subscription charge on the shared Stripe account.
+ */
+async function resolveInvoiceCoachWattsTier(
+  invoice: Stripe.Invoice,
+  userId: string
+): Promise<SubscriptionTier | null> {
+  const subRef = invoice.parent?.subscription_details?.subscription ?? (invoice as any).subscription
+  const subscriptionId = typeof subRef === 'string' ? subRef : subRef?.id
+  if (!subscriptionId) return null
+
+  const recorded = await prisma.providerSubscription.findUnique({
+    where: { provider_externalId: { provider: 'STRIPE', externalId: subscriptionId } },
+    select: { userId: true, tier: true }
+  })
+  if (recorded) return recorded.userId === userId ? recorded.tier : null
+
+  try {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+    return resolveStripePlanTier(stripe, subscription, useRuntimeConfig())
+  } catch (error) {
+    if (isUnknownToStripe(error)) return null
+    throw error
+  }
+}
+
+/**
  * Handle checkout session completed (initial subscription)
  */
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session, eventAt: Date) {
@@ -393,6 +421,13 @@ export default defineEventHandler(async (event) => {
             where: { stripeCustomerId: failedInvoice.customer as string }
           })
           if (user) {
+            const invoiceTier = await resolveInvoiceCoachWattsTier(failedInvoice, user.id)
+            if (!invoiceTier) {
+              console.log(
+                `Ignoring Stripe invoice.payment_failed ${failedInvoice.id} not matching a Coach Watts plan`
+              )
+              break
+            }
             const amountFormatted = failedInvoice.amount_due
               ? `${(failedInvoice.amount_due / 100).toFixed(2)} ${failedInvoice.currency?.toUpperCase() || ''}`
               : undefined
@@ -406,7 +441,7 @@ export default defineEventHandler(async (event) => {
                 subject: 'Action Required: Payment failed for your Coach Watts subscription',
                 props: {
                   name: user.name || 'Athlete',
-                  tier: user.subscriptionTier,
+                  tier: invoiceTier,
                   amount: amountFormatted
                 }
               })
@@ -427,6 +462,13 @@ export default defineEventHandler(async (event) => {
             where: { stripeCustomerId: successInvoice.customer as string }
           })
           if (user) {
+            const invoiceTier = await resolveInvoiceCoachWattsTier(successInvoice, user.id)
+            if (!invoiceTier) {
+              console.log(
+                `Ignoring Stripe invoice.payment_succeeded ${successInvoice.id} not matching a Coach Watts plan`
+              )
+              break
+            }
             const amountFormatted = successInvoice.amount_paid
               ? `${(successInvoice.amount_paid / 100).toFixed(2)} ${successInvoice.currency?.toUpperCase() || ''}`
               : undefined
@@ -440,7 +482,7 @@ export default defineEventHandler(async (event) => {
                 subject: 'Receipt for your Coach Watts subscription payment',
                 props: {
                   name: user.name || 'Athlete',
-                  tier: user.subscriptionTier,
+                  tier: invoiceTier,
                   amount: amountFormatted
                 }
               })
