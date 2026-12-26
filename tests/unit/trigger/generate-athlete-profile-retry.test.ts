@@ -6,6 +6,7 @@ import {
 } from '../../../trigger/generate-athlete-profile'
 import { getUserTimezone } from '../../../server/utils/date'
 import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
+import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../../../server/utils/repositories/wellnessRepository'
 import { generateTrainingContext } from '../../../server/utils/training-metrics'
 import { getCheckinHistoryContext } from '../../../server/utils/services/checkin-service'
@@ -36,6 +37,7 @@ vi.mock('../../../server/utils/db', () => {
   }
   return {
     prisma: {
+      $queryRaw: vi.fn(async () => []),
       report,
       user: { findUnique: mocks.findUser, updateMany: mocks.userUpdate },
       plannedWorkout: empty,
@@ -123,6 +125,34 @@ describe('athlete profile generation retry (CW-1052)', () => {
     const prompt = mocks.generate.mock.calls[0]![0]
     expect(prompt).toContain('- Name: Alex Example\n- Nickname: Lex\n')
     expect(prompt).toContain('use only "Lex"')
+  })
+
+  it('leaves out the conclusions of an outdated workout analysis', async () => {
+    const workout = { date: new Date(), type: 'Ride', durationSec: 3600 }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      {
+        ...workout,
+        id: 'w1',
+        aiAnalysisStatus: 'OUTDATED',
+        aiAnalysisJson: { executive_summary: 'A 2 hour ride' }
+      },
+      {
+        ...workout,
+        id: 'w2',
+        aiAnalysisStatus: 'COMPLETED',
+        aiAnalysisJson: { executive_summary: 'A calm hour' }
+      }
+    ] as any)
+    mocks.generate.mockResolvedValueOnce({ athlete_scores: {} })
+
+    await run()
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('A calm hour')
+    expect(prompt).not.toContain('A 2 hour ride')
+    expect(vi.mocked(workoutRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
+      aiAnalysisStatus: true
+    })
   })
 
   it('reads check-ins up to the local day of the athlete (CW-1361)', async () => {

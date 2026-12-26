@@ -1,3 +1,4 @@
+import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
@@ -572,6 +573,7 @@ export async function runGenerateAthleteProfile(
             ...WORKOUT_LOAD_SELECT,
             calories: true,
             averageWatts: true,
+            ...ANALYSIS_STATE_SELECT,
             aiAnalysisJson: true
           }
         })
@@ -695,7 +697,7 @@ export async function runGenerateAthleteProfile(
 
     // Build workout insights from AI analysis
     const workoutInsights = recentWorkouts
-      .filter((w) => w.aiAnalysisJson)
+      .filter((w) => w.aiAnalysisJson && !isAnalysisOutdated(w))
       .map((w) => {
         const analysis = w.aiAnalysisJson as any
         return `${formatUserDate(w.date, timezone)}: ${w.title} - ${analysis.quick_take || analysis.executive_summary || 'Analysis available'}`

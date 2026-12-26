@@ -48,6 +48,21 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **Average Cadence**: 88 rpm')
   })
 
+  it('leaves out what an outdated analysis says about a workout', () => {
+    const workout = {
+      date: new Date('2026-03-10T10:00:00Z'),
+      durationSec: 3600,
+      type: 'Ride',
+      aiAnalysisJson: { strengths: ['Steady two hour ride'], scores: { overall: 8 } }
+    }
+    const summary = (state: object) => buildWorkoutSummary([{ ...workout, ...state }], 'UTC')
+
+    expect(summary({ aiAnalysisStatus: 'COMPLETED', overallScore: 8 })).toContain('two hour ride')
+    expect(summary({ aiAnalysisStatus: 'OUTDATED' })).not.toContain('two hour ride')
+    // A new attempt failed after the edit
+    expect(summary({ aiAnalysisStatus: 'FAILED' })).not.toContain('two hour ride')
+  })
+
   it('formats workout summaries correctly in buildWorkoutSummary', () => {
     const mockWorkouts = [
       {
