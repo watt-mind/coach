@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../utils/workout-ftp'
 import {
   type Interval,
   findPeakEfforts,
@@ -128,6 +129,7 @@ export default defineEventHandler(async (event) => {
       id: true,
       userId: true,
       type: true,
+      source: true,
       date: true,
       ftp: true,
       maxHr: true,
@@ -207,7 +209,10 @@ export default defineEventHandler(async (event) => {
   const hasHr = !!(hrStream && hrStream.length > 0)
   const hasCadence = !!(cadenceStream && cadenceStream.length > 0)
 
+  // Intervals are found with the same value as in the analysis, whatever the sport is.
   const calculationFtp = workout.ftp || sportSettings?.ftp || user?.ftp || null
+  // What is measured against the threshold needs the one of the sport.
+  const shownFtp = await findShownFtp(user.id, workoutRecord, calculationFtp)
   // Threshold pace is stored in m/s (same convention as calculatePaceZones), so it can be
   // handed to the detection engine directly as the pace work/recovery reference.
   const calculationThresholdPace = Number(sportSettings?.thresholdPace || 0) || undefined
@@ -345,13 +350,12 @@ export default defineEventHandler(async (event) => {
   const coasting = hasWatts
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
-  const surges =
-    hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
+  const surges = hasWatts && shownFtp ? detectSurgesAndFades(time, wattsStream!, shownFtp) : []
 
   let wPrime = null
-  if (hasWatts && calculationFtp) {
+  if (hasWatts && shownFtp) {
     try {
-      wPrime = calculateWPrimeBalance(wattsStream!, time, calculationFtp, 20000)
+      wPrime = calculateWPrimeBalance(wattsStream!, time, shownFtp, 20000)
     } catch {
       // Calculation optional
     }
@@ -367,9 +371,9 @@ export default defineEventHandler(async (event) => {
   }
 
   let quadrants = null
-  if (hasWatts && hasCadence && calculationFtp) {
+  if (hasWatts && hasCadence && shownFtp) {
     try {
-      quadrants = calculateQuadrantAnalysis(wattsStream!, cadenceStream!, calculationFtp)
+      quadrants = calculateQuadrantAnalysis(wattsStream!, cadenceStream!, shownFtp)
     } catch {
       // Calculation optional
     }
@@ -537,7 +541,7 @@ export default defineEventHandler(async (event) => {
       efDecay:
         query.includeSeries === 'false' && efDecay ? { ...efDecay, efStream: undefined } : efDecay,
       quadrants,
-      ftpUsed: calculationFtp,
+      ftpUsed: shownFtp,
       fatigueSensitivity,
       powerStability,
       paceStability,

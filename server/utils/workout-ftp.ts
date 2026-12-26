@@ -43,3 +43,21 @@ export async function findWorkoutFtp(
   const general = await sportSettingsRepository.getDefault(userId)
   return profile.ftp > (general?.ftp ?? 0) ? profile.ftp : null
 }
+
+/**
+ * The threshold power to show with a workout, and to calculate what is left above it. `general` is
+ * the value that is used for a ride. Null for a workout of another sport without its own threshold.
+ */
+export async function findShownFtp(
+  userId: string,
+  workout: { date: Date; type?: string | null; source?: string | null; ftp?: number | null },
+  general: number | null | undefined
+): Promise<number | null> {
+  if (usesGeneralFtp(workout.type)) return general || null
+  return findWorkoutFtp(userId, {
+    date: workout.date,
+    type: workout.type ?? null,
+    source: workout.source ?? '',
+    ftp: workout.ftp ?? null
+  })
+}

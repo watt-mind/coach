@@ -2,6 +2,7 @@ import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../../utils/workout-ftp'
 import {
   type Interval,
   detectIntervals,
@@ -259,9 +260,13 @@ export default defineEventHandler(async (event) => {
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
 
-  // Try to use workout-specific FTP if available, else user profile FTP
+  // The threshold of the sport: the workout's own if available, else that of the profile
   // Power-model metrics are left out when both are missing
-  const calculationFtp = workout.ftp || (workout as any).user?.ftp || null
+  const calculationFtp = await findShownFtp(
+    workoutRecord.userId,
+    workoutRecord,
+    workout.ftp || (workout as any).user?.ftp
+  )
 
   const surges =
     hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
