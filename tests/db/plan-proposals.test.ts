@@ -176,6 +176,25 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toBeNull()
   })
 
+  it('sends a push only to an app that can show the suggestion (CW-1400)', async () => {
+    const userId = await athlete('push')
+    await planned(userId, '2026-06-09')
+    await prisma.mobilePushDevice.createMany({
+      data: ['0.1.2', '0.1.3'].map((appVersion) => ({
+        userId,
+        token: `${userId}-${appVersion}`,
+        platform: 'ios',
+        appVersion
+      }))
+    })
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ data: [] }))
+    await tick()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(send.mock.calls[0]![1]!.body))).toMatchObject([
+      { to: `${userId}-0.1.3`, data: { type: 'COACH_MESSAGE', path: '/today' } }
+    ])
+  })
+
   it('gives days off and shorter sessions when ill, and can restore all of it', async () => {
     const userId = await athlete('ill')
     await planned(userId, '2026-06-11')

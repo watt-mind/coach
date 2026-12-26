@@ -10,6 +10,8 @@ export type ExpoPushPayload = {
   type: ExpoPushEventType
   path?: string
   notificationId?: string
+  /** Leaves out devices with an older app, which cannot show what the push is about. */
+  minAppVersion?: string
   extra?: Record<string, string | number | boolean | null>
 }
 
@@ -39,6 +41,9 @@ function buildExpoPushHeaders(): Record<string, string> {
   return headers
 }
 
+const isAtLeast = (version: string | null, minimum: string) =>
+  Boolean(version && version.localeCompare(minimum, 'en', { numeric: true }) >= 0)
+
 function tokenSuffix(token: string | undefined): string | undefined {
   if (!token || token.length < 8) return undefined
   return token.slice(-8)
@@ -63,10 +68,14 @@ export async function sendExpoPushToUser(userId: string, payload: ExpoPushPayloa
       return
     }
 
-    const devices = await prisma.mobilePushDevice.findMany({
+    const { minAppVersion } = payload
+    const registered = await prisma.mobilePushDevice.findMany({
       where: { userId },
-      select: { id: true, token: true }
+      select: { id: true, token: true, appVersion: true }
     })
+    const devices = minAppVersion
+      ? registered.filter(({ appVersion }) => isAtLeast(appVersion, minAppVersion))
+      : registered
 
     if (devices.length === 0) {
       return
