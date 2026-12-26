@@ -85,6 +85,8 @@ export type GenerateDailyCheckinPayload = {
   userId: string
   date?: Date | string
   checkinId?: string
+  expectedQuestions?: Prisma.JsonValue
+  /** Compatibility with regeneration jobs queued before question snapshots. */
   expectedUpdatedAt?: string
   source?: DailyCheckinSource
   force?: boolean
@@ -242,18 +244,15 @@ export async function runGenerateDailyCheckin(
       ) {
         return SUPERSEDED_RUN_RESULT
       }
+      const expected =
+        payload.expectedQuestions ??
+        (payload.expectedUpdatedAt ? new Date(payload.expectedUpdatedAt) : null)
       const claimed = isRetryAttempt(context)
         ? await dailyCheckinRepository.findById(checkinId)
-        : payload.expectedUpdatedAt
-          ? await dailyCheckinRepository.claimRegeneration(
-              checkinId,
-              new Date(payload.expectedUpdatedAt)
-            )
+        : expected
+          ? await dailyCheckinRepository.claimRegeneration(checkinId, expected)
           : await dailyCheckinRepository.update(checkinId, { status: 'PROCESSING' })
-      if (
-        (isRetryAttempt(context) || payload.expectedUpdatedAt) &&
-        claimed?.status !== 'PROCESSING'
-      ) {
+      if ((isRetryAttempt(context) || expected) && claimed?.status !== 'PROCESSING') {
         return SUPERSEDED_RUN_RESULT
       }
       previousQuestions = claimed?.questions ?? []

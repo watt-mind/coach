@@ -46,7 +46,13 @@ export default defineEventHandler(async (event) => {
       checkinId: checkin?.id, // Pass ID if it exists, otherwise task handles it
       source: 'user',
       // Asked for again: the worker may replace an existing check-in.
-      ...(checkin ? { force: true, expectedUpdatedAt: checkin.updatedAt.toISOString() } : {})
+      ...(checkin
+        ? {
+            force: true,
+            expectedUpdatedAt: checkin.updatedAt.toISOString(),
+            expectedQuestions: checkin.questions
+          }
+        : {})
     },
     {
       idempotencyKey,

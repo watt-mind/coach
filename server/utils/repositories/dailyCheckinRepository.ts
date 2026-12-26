@@ -90,9 +90,12 @@ export const dailyCheckinRepository = {
     })
   },
 
-  async claimRegeneration(id: string, updatedAt: Date) {
+  async claimRegeneration(id: string, expected: Date | Prisma.JsonValue) {
     const claimed = await prisma.dailyCheckin.updateManyAndReturn({
-      where: { id, updatedAt },
+      where:
+        expected instanceof Date
+          ? { id, updatedAt: expected }
+          : { id, questions: { equals: expected as Prisma.InputJsonValue } },
       data: { status: 'PROCESSING' },
       select: { questions: true, status: true }
     })
