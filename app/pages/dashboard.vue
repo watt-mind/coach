@@ -74,10 +74,13 @@
       <div>
         <ClientOnly>
           <template #fallback>
-            <DashboardTodaySkeleton />
+            <DashboardTodaySkeleton :summary="scheduledWorkout" />
           </template>
 
-          <DashboardTodaySkeleton v-if="isLoading || onboardingStatusLoading" />
+          <DashboardTodaySkeleton
+            v-if="isLoading || onboardingStatusLoading"
+            :summary="scheduledWorkout"
+          />
 
           <!-- Onboarding View (New User) -->
           <div
@@ -318,6 +321,7 @@
 </template>
 
 <script setup lang="ts">
+  import { fetchDashboardToday, scheduledWorkoutSummary } from '~/utils/dashboard-today'
   import { useTranslate } from '@tolgee/vue'
   import { useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
@@ -356,6 +360,7 @@
   const integrationStore = useIntegrationStore()
   const {
     status: onboardingStatus,
+    connectLater,
     isLoading: onboardingStatusLoading,
     activationComplete,
     showFullSetupHub,
@@ -369,6 +374,28 @@
   const { missingFields } = storeToRefs(userStore)
 
   const recommendationStore = useRecommendationStore()
+
+  const isFirstPage = useNuxtApp().isHydrating
+  if (import.meta.server) {
+    const data = await fetchDashboardToday(useRequestFetch(), connectLater.value)
+    if (data) {
+      onboardingStatus.value = data.status
+      recommendationStore.setTodayWorkouts(data.workouts)
+      recommendationStore.todayRecommendation = data.recommendation
+    }
+  }
+  const hasInitialToday =
+    (import.meta.server || isFirstPage) &&
+    recommendationStore.workoutsLoaded &&
+    Boolean(onboardingStatus.value)
+  const scheduledWorkout = computed(() =>
+    hasInitialToday && activationComplete.value && !showFullSetupHub.value
+      ? scheduledWorkoutSummary(
+          recommendationStore.todayWorkouts,
+          recommendationStore.todayRecommendation
+        )
+      : null
+  )
 
   const activityStore = useActivityStore()
   const checkinStore = useCheckinStore()
@@ -534,15 +561,15 @@
     }
   }
 
-  async function loadDashboardWidgets() {
+  async function loadDashboardWidgets(reuseToday = false) {
     if (!showsToday.value || hasLoadedDashboardWidgets.value) {
       return
     }
 
     hasLoadedDashboardWidgets.value = true
     await Promise.all([
-      recommendationStore.fetchTodayRecommendation(),
-      recommendationStore.fetchTodayWorkout(),
+      !reuseToday && recommendationStore.fetchTodayRecommendation(),
+      !reuseToday && recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       fetchDashboardEvents(),
@@ -647,10 +674,7 @@
     }
   }
 
-  useSetupProgress({ onImported: handleIngestTaskComplete })
-
-  // The layout loads the profile on the server for every first page, not only for this one
-  const isFirstPage = useNuxtApp().isHydrating
+  if (import.meta.client) useSetupProgress({ onImported: handleIngestTaskComplete })
 
   // Initial data fetch
   onMounted(async () => {
@@ -665,9 +689,9 @@
         // A profile cached before this visit misses what was added or deleted since,
         // but a profile just hydrated by SSR for this visit does not need a second fetch.
         userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
-        refreshOnboardingStatus()
+        !hasInitialToday && refreshOnboardingStatus()
       ])
-      void loadDashboardWidgets()
+      void loadDashboardWidgets(hasInitialToday)
     } finally {
       isLoading.value = false
     }

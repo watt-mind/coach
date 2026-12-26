@@ -18,22 +18,27 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
+  function setTodayWorkouts(data: any[]) {
+    todayWorkouts.value = data.slice().sort((a: any, b: any) => {
+      const getTime = (workout: any) => {
+        if (workout.startTime) return workout.startTime
+        // For completed workouts, extract time from date
+        const date = new Date(workout.date)
+        const h = date.getUTCHours().toString().padStart(2, '0')
+        const m = date.getUTCMinutes().toString().padStart(2, '0')
+        return `${h}:${m}`
+      }
+      return getTime(a).localeCompare(getTime(b))
+    })
+    workoutsFailed.value = false
+    workoutsLoaded.value = true
+  }
+
   async function fetchTodayWorkout() {
     loadingWorkout.value = true
     try {
       const data = (await ($fetch as any)('/api/workouts/planned/today')) as any[]
-      todayWorkouts.value = (data || []).sort((a: any, b: any) => {
-        const getTime = (workout: any) => {
-          if (workout.startTime) return workout.startTime
-          // For completed workouts, extract time from date
-          const date = new Date(workout.date)
-          const h = date.getUTCHours().toString().padStart(2, '0')
-          const m = date.getUTCMinutes().toString().padStart(2, '0')
-          return `${h}:${m}`
-        }
-        return getTime(a).localeCompare(getTime(b))
-      })
-      workoutsFailed.value = false
+      setTodayWorkouts(data || [])
     } catch (error) {
       // What was loaded before stays; a failure must not read as "nothing planned"
       console.error('Failed to fetch today workouts:', error)
@@ -242,6 +247,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     generating,
     generatingAdHoc,
     fetchTodayRecommendation,
+    setTodayWorkouts,
     fetchTodayWorkout,
     generateTodayRecommendation,
     generateAdHocWorkout,
