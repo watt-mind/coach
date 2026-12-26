@@ -411,6 +411,7 @@
   ] = (await Promise.all([
     (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
+        includeEstimates: false,
         months:
           selectedPeriod.value === 'YTD'
             ? 'YTD'
