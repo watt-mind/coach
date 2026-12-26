@@ -22,15 +22,15 @@ const NO_ROOM_RESULT = {
 export const memoryTools = (userId: string, chatRoomId?: string) => ({
   list_memories: tool({
     description:
-      'List saved memories for the user. Use this to review, inspect, or confirm what is remembered across chats or in the current room.',
+      'List saved memories for the user: those for all chats and those of the current room. Use this to review, inspect, or confirm what is remembered.',
     inputSchema: z.object({
       scope: memoryScopeSchema.optional().describe('Filter to GLOBAL or ROOM memories.')
     }),
     execute: async ({ scope }) => {
       const memories = await userMemoryService.listMemories({
         userId,
-        ...(scope ? { scope } : {}),
-        ...(scope === 'ROOM' ? { roomId: chatRoomId || null } : {})
+        visibleInRoom: chatRoomId || null,
+        ...(scope ? { scope } : {})
       })
 
       return {

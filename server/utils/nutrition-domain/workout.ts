@@ -2,6 +2,8 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 
 /** The hour a session without a start time is simulated at. */
 export const DEFAULT_WORKOUT_START_HOUR = 10
+/** The same as HH:mm, for services that need a time. Never saved as the time of the workout. */
+export const DEFAULT_WORKOUT_START_TIME = `${DEFAULT_WORKOUT_START_HOUR}:00`
 
 export function getWorkoutDate(workout: any, timezone: string): number {
   const d = new Date(workout.date)

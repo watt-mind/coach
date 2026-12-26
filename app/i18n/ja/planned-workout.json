@@ -220,6 +220,8 @@
   "detail_toast_deleted": "ワークアウトを削除しました",
   "detail_toast_deleted_desc": "予定ワークアウトを削除しました。",
   "toast_removal_pending_desc": "Coach Wattsから削除しました。まもなくIntervals.icuからも削除されます。",
+  "toast_schedule_pending_desc": "Coach Wattsに保存しました。変更は自動的にIntervals.icuへ送信されます。",
+  "toast_schedule_conflict_desc": "Coach Wattsに保存しました。変更をIntervals.icuへ送信するには、同期の競合を解決してください。",
   "detail_toast_delete_failed": "削除に失敗しました",
   "detail_toast_delete_failed_desc": "ワークアウトを削除できませんでした",
   "detail_toast_published": "公開しました",

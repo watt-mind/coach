@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   wellness: vi.fn(),
   readinessHistory: vi.fn(),
   runSettings: vi.fn(),
+  settings: vi.fn(),
   streams: new Map<string, Record<string, number[]>>()
 }))
 vi.mock('h3', async (original) => ({
@@ -36,7 +37,7 @@ vi.mock('../../../../../server/utils/training-stress', async (original) => ({
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
-    getDefault: async () => ({ ftp: 250, thresholdPace: 8 }),
+    getDefault: mocks.settings,
     getForActivityType: mocks.runSettings
   }
 }))
@@ -78,6 +79,7 @@ describe('analytics presets data', () => {
     mocks.workouts.mockResolvedValue([])
     mocks.wellness.mockResolvedValue([])
     mocks.runSettings.mockResolvedValue({ thresholdPace: 3 })
+    mocks.settings.mockResolvedValue({ ftp: 250, thresholdPace: 8 })
   })
 
   it('leaves no gap between a rolling block and the one before it', async () => {
@@ -105,7 +107,8 @@ describe('analytics presets data', () => {
     const best = Object.fromEntries(chart.datasets[0].data.map((p: any) => [p.x, p.y]))
     expect(best[300]).toBeLessThan(20)
     expect(best[60]).toBeLessThan(20)
-    expect(best[1200]).toBe(0)
+    // Longer than the activity, so there is no best
+    expect(best).not.toHaveProperty('1200')
   })
 
   it('builds weekly pace zones from runs and the running threshold', async () => {
@@ -239,4 +242,86 @@ describe('analytics presets data', () => {
       expect(hours).toBeCloseTo(1, 1)
     }
   )
+
+  const seconds = Array.from({ length: 3600 }, (_, i) => i)
+
+  it('takes the time above threshold from the power, not from the stored joules', async () => {
+    mocks.workouts.mockResolvedValue([workout('ride', { workAboveFtp: 30000 })])
+    mocks.streams.set('ride', { time: seconds, watts: seconds.map((i) => (i < 1800 ? 300 : 100)) })
+
+    const chart = await run('power-duration', { mode: 'time-above-threshold' })
+
+    expect(chart.datasets[0].data).toEqual([0.5])
+  })
+
+  it.each([
+    ['weekly-power-zones', 'watts', 'powerZones', [1, 0]],
+    ['weekly-hr-zones', 'heartrate', 'hrZones', [0.5, 0]],
+    ['weekly-pace-zones', 'velocity', 'paceZones', [0.5, 0]]
+  ])(
+    'uses own boundaries in %s and counts only coasting at zero',
+    async (mode, series, key, hours) => {
+      const zones = {
+        [key]: [
+          { name: 'Own low', min: 0, max: 280 },
+          { name: 'Own high', min: 281, max: 400 }
+        ]
+      }
+      mocks.settings.mockResolvedValue(zones)
+      mocks.runSettings.mockResolvedValue(zones)
+      mocks.workouts.mockResolvedValue([workout('ride')])
+      mocks.streams.set('ride', {
+        time: seconds,
+        [series]: seconds.map((i) => (i < 1800 ? 270 : 0))
+      })
+
+      const chart = await run('power-duration', { mode })
+
+      expect(chart.datasets.map((set: any) => [set.label, set.data[0]])).toEqual([
+        ['Own low', hours[0]],
+        ['Own high', hours[1]]
+      ])
+    }
+  )
+
+  it('does not count a missing power sample as coasting', async () => {
+    mocks.workouts.mockResolvedValue([workout('ride')])
+    mocks.streams.set('ride', { time: seconds, watts: seconds.map(() => null) as any })
+
+    const chart = await run('power-duration', { mode: 'weekly-power-zones' })
+
+    expect(chart.datasets.every((set: any) => set.data[0] === 0)).toBe(true)
+  })
+
+  it('invents no threshold pace', async () => {
+    mocks.runSettings.mockResolvedValue({ thresholdPace: null })
+
+    const chart = await run('power-duration', { mode: 'weekly-pace-zones' })
+
+    expect(chart).toMatchObject({ datasets: [], unsupportedReason: expect.any(String) })
+  })
+
+  it('leaves a week without power empty', async () => {
+    mocks.workouts.mockResolvedValue([workout('ride')])
+    mocks.streams.set('ride', { time: seconds, watts: seconds.map(() => 200) })
+
+    const chart = await run(
+      'power-duration',
+      { mode: 'peak-power-trend' },
+      { startDate: '2026-10-26T00:00:00.000Z', endDate: '2026-11-08T23:59:59.999Z' }
+    )
+
+    expect(chart.datasets[0].data).toEqual([null, 200])
+  })
+
+  it('weights the decoupling of a day by the length of its sessions', async () => {
+    mocks.workouts.mockResolvedValue([
+      workout('long', { decoupling: 8, durationSec: 5400 }),
+      workout('short', { decoupling: 4, durationSec: 1800 })
+    ])
+
+    const chart = await run('compliance', { mode: 'aerobic-decoupling' })
+
+    expect(chart.datasets[0].data).toEqual([7])
+  })
 })

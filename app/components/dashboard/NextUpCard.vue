@@ -7,7 +7,7 @@
       </UButton>
     </div>
 
-    <div v-if="loading" class="mt-3 space-y-3">
+    <div v-if="loading && !workouts.length" class="mt-3 space-y-3">
       <USkeleton v-for="i in 3" :key="i" class="h-10 w-full" />
     </div>
 
@@ -85,7 +85,11 @@
   const { trackWidgetClick } = useAnalytics()
 
   const DAY_MS = 86_400_000
-  const today = computed(() => getUserLocalDate().toISOString().slice(0, 10))
+  const { day: localDay } = useLocalDay()
+  const today = computed(() => {
+    void localDay.value
+    return getUserLocalDate().toISOString().slice(0, 10)
+  })
   const dayOf = (date: string) => new Date(date).toISOString().slice(0, 10)
 
   // Today's own workout is already the headline of the page.

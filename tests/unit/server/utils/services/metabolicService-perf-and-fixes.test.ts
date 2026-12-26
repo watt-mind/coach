@@ -483,6 +483,56 @@ describe('metabolicService fixes and batching parity', () => {
     expect(batched).toEqual(oneByOne)
   })
 
+  it('leaves out a preloaded session whose activity took place on another day', async () => {
+    const session = {
+      id: 'p-13',
+      title: 'Long Ride',
+      type: 'Ride',
+      date: new Date('2026-02-13T00:00:00.000Z'),
+      durationSec: 14400,
+      workIntensity: 0.8,
+      completed: true,
+      completionStatus: 'COMPLETED'
+    }
+    const activity = {
+      id: 'w-14',
+      type: 'Ride',
+      date: new Date('2026-02-14T10:00:00.000Z'),
+      durationSec: 14400,
+      intensity: 0.8,
+      plannedWorkoutId: 'p-13'
+    }
+    const day = new Date('2026-02-13T00:00:00.000Z')
+    const read = async (plannedWorkouts: any[]) => {
+      const preloaded = {
+        timezone: 'UTC',
+        settings: baseSettings,
+        user: { weight: 70, weightSourceMode: 'MANUAL', ftp: 250, dashboardSettings: null },
+        weightKg: 70,
+        nutrition: [],
+        workouts: [activity],
+        plannedWorkouts
+      }
+      return {
+        plans: await metabolicService.calculateFuelingPlansForRange(userId, day, day, {
+          persist: false,
+          preloaded
+        }),
+        states: await metabolicService.getMetabolicStatesForRange(
+          userId,
+          day,
+          new Date('2026-02-15T00:00:00.000Z'),
+          preloaded
+        )
+      }
+    }
+
+    const withSession = await read([session])
+    const without = await read([])
+    expect(withSession.plans).toEqual(without.plans)
+    expect(withSession.states).toEqual(without.states)
+  })
+
   it('produces identical daily timeline, wave points, and range fueling plans with preloaded windows', async () => {
     const nutritionRows = [
       {

@@ -80,6 +80,7 @@
                 icon="i-ph-caret-left-bold"
                 color="neutral"
                 variant="ghost"
+                class="max-sm:size-11 max-sm:justify-center"
                 @click="navigateDate(-1)"
               />
               <UButton
@@ -87,6 +88,7 @@
                 icon="i-ph-caret-right-bold"
                 color="neutral"
                 variant="ghost"
+                class="max-sm:size-11 max-sm:justify-center"
                 @click="navigateDate(1)"
               />
             </div>
@@ -543,9 +545,9 @@
     })
   }
 
-  function openItemModal(window: { type: string; meals?: string[] }) {
+  function openItemModal(window: { type: string; meals?: string[]; startTime?: Date }) {
     modalMode.value = 'add'
-    modalInitialData.value = { mealType: mealTypeForWindow(window) }
+    modalInitialData.value = { mealType: mealTypeForWindow(window), slotStart: window.startTime }
     showItemModal.value = true
   }
 

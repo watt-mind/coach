@@ -220,6 +220,8 @@
   "detail_toast_deleted": "Workout gelöscht",
   "detail_toast_deleted_desc": "Das geplante Workout wurde entfernt.",
   "toast_removal_pending_desc": "Aus Coach Watts entfernt. Die Entfernung aus Intervals.icu folgt in Kürze.",
+  "toast_schedule_pending_desc": "In Coach Watts gespeichert. Die Änderung wird automatisch an Intervals.icu gesendet.",
+  "toast_schedule_conflict_desc": "In Coach Watts gespeichert. Löse den Synchronisierungskonflikt, um die Änderung an Intervals.icu zu senden.",
   "detail_toast_delete_failed": "Löschen fehlgeschlagen",
   "detail_toast_delete_failed_desc": "Workout konnte nicht gelöscht werden",
   "detail_toast_published": "Veröffentlicht",

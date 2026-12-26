@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "BMRを計算しました",
   "nutrition_toast_missing_data_desc": "基本設定で体重、身長、生年月日、性別が設定されていることを確認してください。",
   "nutrition_toast_missing_data_title": "プロフィール情報が不足しています",
+  "nutrition_toast_quick_add_range": "ボトルサイズはそれぞれ50〜2000 mlにしてください。",
   "nutrition_toast_save_failed_title": "栄養設定を保存できませんでした",
   "nutrition_toast_saved_desc": "栄養の設定を更新しました。",
   "nutrition_toast_saved_title": "栄養設定を保存しました",

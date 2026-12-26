@@ -58,7 +58,12 @@ export default defineEventHandler(async (event) => {
     effectiveWeight.value || 75,
     user.ftp || 0
   )
-  const [context] = metabolicService.resolveDayWorkoutContexts([], [workout], timezone)
+  // The strategy of the session itself, which a skipped one has as well
+  const [context] = metabolicService.resolveDayWorkoutContexts(
+    [],
+    [{ ...workout, completionStatus: 'PENDING' }],
+    timezone
+  )
 
   const fuelingPlan = calculateFuelingStrategy(profile, context)
 

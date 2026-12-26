@@ -5,6 +5,7 @@ import { subDays } from 'date-fns'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { sportTypeFilter } from '../../../shared/sport-family'
 
 defineRouteMeta({
   openAPI: {
@@ -100,7 +101,7 @@ export default defineEventHandler(async (event) => {
       endDate: now,
       tags,
       includeDuplicates: false,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         date: true,
         durationSec: true,
@@ -115,7 +116,7 @@ export default defineEventHandler(async (event) => {
     workoutRepository.count(userId, {
       endDate: subDays(now, 28),
       tags,
-      where: sport ? { type: sport } : undefined
+      where: sportTypeFilter(sport)
     })
   ])
 

@@ -7,6 +7,7 @@ import {
   getBestPowersByWorkout,
   POWER_CURVE_DURATIONS as DURATIONS
 } from '../../utils/analytics/workout-best-powers'
+import { sportTypeFilter } from '../../../shared/sport-family'
 
 // Reviewed in CW-656 and kept the same for every duration.
 // 30 days: aerobic power falls measurably within 4 weeks without training
@@ -125,7 +126,7 @@ export default defineEventHandler(async (event) => {
     endDate: now,
     tags,
     includeDuplicates: false,
-    where: sport ? { type: sport } : undefined,
+    where: sportTypeFilter(sport),
     select: workoutSelect
   })
   const currentWorkouts = allTimeWorkouts.filter(

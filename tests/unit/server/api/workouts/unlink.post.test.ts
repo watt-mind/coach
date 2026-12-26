@@ -57,6 +57,7 @@ vi.mock('../../../../../server/utils/db', () => {
     personalBest: { updateMany: vi.fn() },
     planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
+      findFirst: vi.fn(async () => ({ ...db.planned, date: new Date('2026-03-28') })),
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
       findUnique: vi.fn(async () => db.planned),
       update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),
@@ -97,7 +98,8 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 
 vi.mock('../../../../../server/utils/date', () => ({
   getUserTimezone: vi.fn(async () => 'UTC'),
-  formatUserDate: vi.fn((date: Date) => date.toISOString().slice(0, 10))
+  formatUserDate: vi.fn((date: Date) => date.toISOString().slice(0, 10)),
+  formatDateUTC: vi.fn((date: Date) => date.toISOString().slice(0, 10))
 }))
 
 vi.mock('../../../../../server/utils/activity-realtime', () => ({

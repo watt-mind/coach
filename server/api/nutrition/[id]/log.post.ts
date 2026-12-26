@@ -9,8 +9,7 @@ import { z } from 'zod/v3'
 import {
   getEntryTimeOnDay,
   getUserTimezone,
-  buildZonedDateTimeFromUtcDate,
-  formatUserDate
+  buildZonedDateTimeFromUtcDate
 } from '../../../utils/date'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
@@ -22,36 +21,7 @@ import {
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
 } from '../../../utils/nutrition/totals'
-import { pickMealScheduledTime } from '../../../utils/nutrition/meal-pattern'
-
-/** How far from its scheduled time a meal logged now still counts as eaten now. */
-const EATEN_NOW_WINDOW_MINUTES = 120
-
-const minutesOfDay = (time: string) => {
-  const [hours = 0, minutes = 0] = time.split(':').map(Number)
-  return hours * 60 + minutes
-}
-
-/**
- * The time of an entry that states none. A snack, or a meal logged around its usual time today, was
- * eaten about now. Anything else, such as breakfast logged in the evening, keeps the schedule.
- */
-function pickUnstatedMealTime(params: {
-  mealType: 'breakfast' | 'lunch' | 'dinner' | 'snacks'
-  mealPattern: unknown
-  dateStr: string
-  timezone: string
-}) {
-  const scheduled = pickMealScheduledTime(params.mealType, params.mealPattern)
-  const now = new Date()
-  if (formatUserDate(now, params.timezone) !== params.dateStr) return scheduled
-
-  const localTime = formatUserDate(now, params.timezone, 'HH:mm')
-  const distance = Math.abs(minutesOfDay(localTime) - minutesOfDay(scheduled))
-  return params.mealType === 'snacks' || distance <= EATEN_NOW_WINDOW_MINUTES
-    ? localTime
-    : scheduled
-}
+import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 
 /** How far apart a drink and a meal of one entry can be, when both times are stated. */
 const DRUNK_WITH_MEAL_MS = 60 * 60 * 1000

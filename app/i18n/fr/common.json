@@ -565,6 +565,8 @@
   "error_page_home": "Aller à la page d'accueil",
   "share_link_failed": "Impossible de créer le lien de partage. Veuillez réessayer.",
   "quick_capture_error_desc": "Impossible de joindre le coach. Veuillez réessayer.",
+  "quick_capture_needs_approval": "Le coach a besoin de votre accord pour terminer.",
+  "quick_capture_review_approval": "Vérifier et approuver",
   "please_try_again": "Veuillez réessayer.",
   "common_cancel": "Annuler",
   "common_close": "Fermer",

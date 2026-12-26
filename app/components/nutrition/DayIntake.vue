@@ -20,6 +20,17 @@
   )
   const isFluidLogged = computed(() => (props.nutrition?.waterMl || 0) > 0)
 
+  // Solid food brings some assumed water, which the fluids total then includes
+  const includesMealWater = computed(
+    () =>
+      isFluidLogged.value &&
+      ['breakfast', 'lunch', 'dinner', 'snacks'].some((meal) =>
+        props.nutrition?.[meal]?.some(
+          (item: any) => item?.entryType !== 'HYDRATION' && !(item?.fluidMl > 0)
+        )
+      )
+  )
+
   const MACROS = [
     { key: 'calories', label: 'Calories', unit: 'kcal' },
     { key: 'carbs', label: 'Carbs', unit: 'g' },
@@ -130,6 +141,10 @@
         </span>
       </button>
     </div>
+
+    <p v-if="includesMealWater" class="mt-2 text-xs text-muted">
+      {{ t('intake_fluids_meal_water') }}
+    </p>
 
     <NutritionMacroExplainModal
       v-if="selectedMacro"

@@ -565,6 +565,8 @@
   "error_page_home": "На главную",
   "share_link_failed": "Не удалось создать ссылку для доступа. Попробуйте ещё раз.",
   "quick_capture_error_desc": "Не удалось связаться с тренером. Попробуйте ещё раз.",
+  "quick_capture_needs_approval": "Тренеру нужно ваше подтверждение, чтобы завершить это.",
+  "quick_capture_review_approval": "Проверить и подтвердить",
   "please_try_again": "Попробуйте ещё раз.",
   "common_cancel": "Отмена",
   "common_close": "Закрыть",
