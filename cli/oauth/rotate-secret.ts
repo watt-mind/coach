@@ -33,6 +33,7 @@ const rotateSecretCommand = new Command('rotate-secret')
       console.log(chalk.red('IMPORTANT: Copy the secret now, it will not be shown again.'))
       console.log(chalk.gray('--------------------------------------------------\n'))
     } catch (error) {
+      process.exitCode = 1
       console.error(chalk.red('Failed to rotate client secret:'), error)
     } finally {
       await close()

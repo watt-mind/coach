@@ -1,3 +1,4 @@
+import { athleteEditedFields } from '../../server/utils/wellness-edits'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import { PrismaClient, Prisma } from '@prisma/client'
@@ -58,7 +59,8 @@ backfillWellnessScoresCommand
         const user = await prisma.user.findUnique({ where: { email: options.user } })
         if (!user) {
           console.error(chalk.red(`User not found: ${options.user}`))
-          process.exit(1)
+          process.exitCode = 1
+          return
         }
         where.userId = user.id
         console.log(chalk.green(`Filtering for user: ${user.name || user.email} (${user.id})`))
@@ -134,7 +136,7 @@ backfillWellnessScoresCommand
             ) {
               // Match Intervals sync's 60 prior recorded days, even for a single --id.
               const earlier = await prisma.wellness.findMany({
-                where: { userId: entry.userId, date: { lt: entry.date }, lastSource: 'intervals' },
+                where: { userId: entry.userId, date: { lt: entry.date } },
                 orderBy: { date: 'desc' },
                 take: 60,
                 select: { rawJson: true }
@@ -174,7 +176,9 @@ backfillWellnessScoresCommand
             'recoveryScore'
           ]
 
+          const edited = athleteEditedFields(entry.history, entry)
           for (const field of fields) {
+            if (edited.has(field)) continue
             const value = normalized[field]
             if (!Number.isFinite(value)) continue
             const newVal = Math.round(value)
@@ -236,6 +240,7 @@ backfillWellnessScoresCommand
         console.log(chalk.cyan('\nRun without --dry-run to apply changes.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()

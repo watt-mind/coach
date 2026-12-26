@@ -69,27 +69,17 @@ const backfillMetricsCommand = new Command('metrics')
             const tss = readIntervalsLoad(raw, 'icu_training_load') ?? readIntervalsLoad(raw, 'tss')
             if (tss !== null) updates.tss = tss
 
-            // HR Load
-
-            // HR Load
-            if (raw.hr_load !== undefined) updates.hrLoad = raw.hr_load
-
-            // Work > FTP (Joules)
-            if (raw.icu_joules_above_ftp !== undefined)
-              updates.workAboveFtp = raw.icu_joules_above_ftp
-
-            // W' Bal Depletion (Joules)
-            if (raw.icu_max_wbal_depletion !== undefined)
-              updates.wBalDepletion = raw.icu_max_wbal_depletion
-
-            // W' (Joules)
-            if (raw.icu_pm_w_prime !== undefined) updates.wPrime = raw.icu_pm_w_prime
-            // Fallback to rolling if static is missing?
-            if (updates.wPrime === undefined && raw.icu_rolling_w_prime)
-              updates.wPrime = Math.round(raw.icu_rolling_w_prime)
-
-            // Carbs (g)
-            if (raw.carbs_used !== undefined) updates.carbsUsed = raw.carbs_used
+            if (raw.hr_load != null) updates.hrLoad = raw.hr_load
+            const integers = {
+              workAboveFtp: raw.icu_joules_above_ftp,
+              wBalDepletion: raw.icu_max_wbal_depletion,
+              wPrime: raw.icu_pm_w_prime ?? raw.icu_rolling_w_prime,
+              carbsUsed: raw.carbs_used
+            }
+            for (const [field, value] of Object.entries(integers)) {
+              if (typeof value === 'number' && Number.isFinite(value))
+                updates[field] = Math.round(value)
+            }
           }
 
           updates = keepManualEdits(updates, workout)

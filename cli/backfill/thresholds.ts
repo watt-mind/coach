@@ -105,6 +105,7 @@ backfillThresholdsCommand
 
               return count
             } catch (err) {
+              process.exitCode = 1
               console.error(chalk.red(`\n[Error] Workout ${workout.id}:`), err)
               return 0
             }
@@ -133,6 +134,7 @@ backfillThresholdsCommand
       console.log(`Workouts Processed:  ${processedCount}`)
       console.log(`Thresholds Detected: ${thresholdsDetectedCount}`)
     } catch (error: any) {
+      process.exitCode = 1
       console.error(chalk.red('\nFatal Error:'), error)
     } finally {
       await close()
@@ -170,8 +172,9 @@ async function processPool<T, R>(
             next()
           })
           .catch((err) => {
+            process.exitCode = 1
+            console.error(err)
             active--
-            // Error already logged in task wrapper
             next()
           })
       }

@@ -7,7 +7,7 @@ import pg from 'pg'
 const backfillMaxWattsCommand = new Command('max-watts')
 
 backfillMaxWattsCommand
-  .description('Backfill maxWatts field from rawJson and averageWatts')
+  .description('Backfill maxWatts from recorded power peaks')
   .option('--prod', 'Use production database')
   .option('--dry-run', 'Run without saving changes', false)
   .option('--user <email>', 'Filter by user email')
@@ -49,8 +49,7 @@ backfillMaxWattsCommand
               NULLIF(("rawJson"->>'max_watts')::float, 0),
               NULLIF(("rawJson"->>'icu_pm_p_max')::float, 0),
               NULLIF(("rawJson"->>'icu_rolling_p_max')::float, 0),
-              NULLIF(("rawJson"->>'p_max')::float, 0),
-              "averageWatts"
+              NULLIF(("rawJson"->>'p_max')::float, 0)
             ) AS watts
           FROM "Workout"
           WHERE ("maxWatts" IS NULL OR "maxWatts" = 0)
@@ -78,6 +77,7 @@ backfillMaxWattsCommand
       console.log('\n' + chalk.bold('Summary:'))
       console.log(`Updated: ${chalk.green(result)} records.`)
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e)
     } finally {
       await prisma.$disconnect()

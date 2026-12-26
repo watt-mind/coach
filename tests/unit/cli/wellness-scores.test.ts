@@ -1,3 +1,4 @@
+import oura from '../../../cli/backfill/wellness-oura'
 import { expect, it, vi } from 'vitest'
 import scores from '../../../cli/backfill/wellness-scores'
 
@@ -5,7 +6,7 @@ const db = vi.hoisted(() => ({ findMany: vi.fn(), update: vi.fn() }))
 vi.mock('@prisma/client', async (original) => ({
   ...(await original<typeof import('@prisma/client')>()),
   PrismaClient: class {
-    wellness = { ...db, count: async () => 5 }
+    wellness = { ...db, findFirst: vi.fn(), count: async () => 5 }
     $disconnect = vi.fn()
   }
 }))
@@ -48,5 +49,53 @@ it('only repairs supported rows using their own scales and earlier raw observati
     ['b', 5, 50],
     ['c', 7, 73],
     ['d', 8, 83]
+  ])
+})
+
+it.each([scores, oura])(
+  'respects athlete corrections while filling unedited Oura scores',
+  async (command) => {
+    vi.stubEnv('DATABASE_URL', 'mock')
+    vi.clearAllMocks()
+    db.findMany.mockResolvedValueOnce([
+      {
+        id: 'edited',
+        userId: 'u',
+        date: new Date('2026-01-03'),
+        lastSource: 'oura',
+        rawJson: { dailyReadiness: { score: 83 } },
+        readiness: 2,
+        history: [{ source: 'manual_edit', changedFields: ['readiness'] }]
+      }
+    ])
+    await command.parseAsync([], { from: 'user' })
+    expect(db.update).toHaveBeenCalledOnce()
+    const data = db.update.mock.calls[0]![0].data
+    expect(data).not.toHaveProperty('readiness')
+    expect(data.recoveryScore).toBe(83)
+  }
+)
+it('includes earlier raw readiness when another provider wrote last', async () => {
+  vi.stubEnv('DATABASE_URL', 'mock')
+  vi.clearAllMocks()
+  db.findMany
+    .mockResolvedValueOnce([
+      {
+        id: 'current',
+        userId: 'u',
+        date: new Date('2026-01-03'),
+        lastSource: 'intervals',
+        rawJson: { readiness: 7, mood: 1 },
+        user: { integrations: [{ settings: { readinessScale: 'HRV4TRAINING' } }] },
+        history: [{ athleteEntry: true, changes: { mood: { new: 3 } } }],
+        mood: 3
+      }
+    ])
+    .mockImplementationOnce(async ({ where }) =>
+      where.lastSource ? [] : [{ rawJson: { readiness: 8 } }, { rawJson: { readiness: 6 } }]
+    )
+  await scores.parseAsync([], { from: 'user' })
+  expect(db.update.mock.calls.map(([args]) => args.data)).toEqual([
+    { readiness: 51, recoveryScore: 51 }
   ])
 })

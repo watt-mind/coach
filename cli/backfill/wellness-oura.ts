@@ -1,3 +1,4 @@
+import { athleteEditedFields } from '../../server/utils/wellness-edits'
 import { Prisma } from '@prisma/client'
 import { openCliDatabase } from '../database'
 import { Command } from 'commander'
@@ -29,6 +30,7 @@ backfillOuraCommand
         await handleSoftBackfill(prisma, options)
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('Error:'), e.message || e)
     } finally {
       await close()
@@ -114,49 +116,27 @@ async function handleSoftBackfill(prisma: any, options: any) {
 
     if (!normalized) continue
 
-    const updateData: any = {
-      lastSource: 'oura'
+    const edited = athleteEditedFields(entry.history, entry)
+    const updateData: Record<string, unknown> = {}
+    for (const field of [
+      'hrv',
+      'restingHr',
+      'spO2',
+      'stress',
+      'vo2max',
+      'weight',
+      'readiness',
+      'recoveryScore',
+      'sleepDeepSecs',
+      'sleepRemSecs',
+      'sleepLightSecs',
+      'sleepAwakeSecs'
+    ] as const) {
+      const value = normalized[field]
+      if (!edited.has(field) && value != null && value !== entry[field]) updateData[field] = value
     }
 
-    // Only set fields that are present in the normalized Oura data
-
-    // to avoid nulling out valid data from other sources (like Intervals)
-
-    if (normalized.hrv !== null) updateData.hrv = normalized.hrv
-
-    if (normalized.restingHr !== null) updateData.restingHr = normalized.restingHr
-
-    if (normalized.spO2 !== null) updateData.spO2 = normalized.spO2
-
-    if (normalized.stress !== null) updateData.stress = normalized.stress
-
-    if (normalized.vo2max !== null) updateData.vo2max = normalized.vo2max
-
-    if (normalized.weight !== null) updateData.weight = normalized.weight
-
-    if (normalized.readiness !== null) updateData.readiness = normalized.readiness
-
-    if (normalized.recoveryScore !== null) updateData.recoveryScore = normalized.recoveryScore
-
-    if (normalized.sleepDeepSecs !== null) updateData.sleepDeepSecs = normalized.sleepDeepSecs
-
-    if (normalized.sleepRemSecs !== null) updateData.sleepRemSecs = normalized.sleepRemSecs
-
-    if (normalized.sleepLightSecs !== null) updateData.sleepLightSecs = normalized.sleepLightSecs
-
-    if (normalized.sleepAwakeSecs !== null) updateData.sleepAwakeSecs = normalized.sleepAwakeSecs
-
-    // Only update if something changed (and we're not just setting lastSource)
-
-    const hasActualChanges = Object.entries(updateData).some(([key, val]) => {
-      if (key === 'lastSource') return false
-
-      const currentVal = (entry as any)[key]
-
-      return currentVal !== val
-    })
-
-    if (hasActualChanges || entry.lastSource !== 'oura') {
+    if (Object.keys(updateData).length) {
       if (dryRun) {
         if (updatedCount < 10) {
           console.log(
@@ -164,13 +144,14 @@ async function handleSoftBackfill(prisma: any, options: any) {
               `[DRY RUN] Would update ${entry.date.toISOString().split('T')[0]} (${entry.id})`
             )
           )
-          console.log(chalk.gray(`  HRV: ${entry.hrv} -> ${normalized.hrv}`))
-          console.log(chalk.gray(`  RHR: ${entry.restingHr} -> ${normalized.restingHr}`))
+          for (const [field, value] of Object.entries(updateData)) {
+            console.log(chalk.gray(`  ${field}: ${entry[field]} -> ${value}`))
+          }
         }
       } else {
         await prisma.wellness.update({
           where: { id: entry.id },
-          data: updateData
+          data: { ...updateData, lastSource: 'oura' }
         })
       }
       updatedCount++
@@ -187,7 +168,8 @@ async function handleHardBackfill(prisma: any, options: any) {
     chalk.blue(`Starting HARD backfill (fetching from Oura API for last ${days} days)...`)
   )
   if (dryRun) {
-    console.log(
+    process.exitCode = 1
+    console.error(
       chalk.red('Error: Hard backfill does not support dry-run as it calls APIs and upserts.')
     )
     return
@@ -215,6 +197,7 @@ async function handleHardBackfill(prisma: any, options: any) {
       try {
         await OuraService.syncDay(integration.userId, date)
       } catch (e: any) {
+        process.exitCode = 1
         console.error(
           chalk.red(`\n  Error syncing date ${date.toISOString().split('T')[0]}: ${e.message}`)
         )

@@ -5,7 +5,7 @@ import { workoutStreamRepository } from '../../server/utils/repositories/workout
 import { parseFitFile, extractFitExtrasMeta } from '../../server/utils/fit'
 
 const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
-  .description('Backfill WorkoutStream.extrasMeta from stored FitFile binaries')
+  .description('Backfill extrasMeta on existing workout streams from stored FitFile binaries')
   .option('--prod', 'Use production database')
   .option('--dry-run', 'Run without writing updates', false)
   .option('--all', 'Recompute even when extrasMeta already exists', false)
@@ -42,14 +42,14 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
           ...(userId ? { userId } : {}),
           workoutId: { not: null }
         },
-        include: {
+        select: {
+          id: true,
+          workoutId: true,
+          fileData: true,
           workout: {
             select: {
-              id: true,
-              source: true,
-              title: true,
-              streamsV2: { select: { extrasMeta: true } },
-              streams: { select: { extrasMeta: true } }
+              streamsV2: { select: { id: true, extrasMeta: true } },
+              streams: { select: { id: true, extrasMeta: true } }
             }
           }
         },
@@ -64,6 +64,10 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
 
       console.log(chalk.gray(`Found ${fitFiles.length} FitFile records to evaluate.`))
 
+      const streams = await workoutStreamRepository.findManyByWorkoutIds(
+        fitFiles.flatMap((file) => (file.workoutId ? [file.workoutId] : [])),
+        { fields: [] }
+      )
       let scanned = 0
       let updated = 0
       let skipped = 0
@@ -72,15 +76,14 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
       for (const fitFile of fitFiles) {
         scanned++
         const workoutId = fitFile.workoutId
-        const hasExtrasMeta =
-          fitFile.workout?.streamsV2?.extrasMeta ?? fitFile.workout?.streams?.extrasMeta
-
-        if (!workoutId) {
+        const stream = workoutId && streams.get(workoutId)
+        if (!stream || !fitFile.workout) {
           skipped++
           continue
         }
-
-        if (!includeAll && hasExtrasMeta) {
+        const isV2 = stream.id === fitFile.workout.streamsV2?.id
+        const row = isV2 ? fitFile.workout.streamsV2 : fitFile.workout.streams
+        if (!row || row.id !== stream.id || (!includeAll && row.extrasMeta != null)) {
           skipped++
           continue
         }
@@ -92,16 +95,23 @@ const backfillFitExtrasMetaCommand = new Command('fit-extras-meta')
           if (isDryRun) {
             console.log(
               chalk.green(
-                `[DRY RUN] Would upsert extrasMeta for workout ${workoutId} from FitFile ${fitFile.id}`
+                `[DRY RUN] Would update extrasMeta for workout ${workoutId} from FitFile ${fitFile.id}`
               )
             )
           } else {
-            await workoutStreamRepository.upsert(workoutId, { extrasMeta })
+            const args = {
+              where: { id: row.id, workoutId: stream.workoutId },
+              data: { extrasMeta },
+              select: { id: true }
+            } as const
+            if (isV2) await prisma.workoutStreamV2.update(args)
+            else await prisma.workoutStream.update(args)
             if (updated % 25 === 0) process.stdout.write('.')
           }
 
           updated++
         } catch (error: any) {
+          process.exitCode = 1
           failed++
           console.error(
             chalk.red(
