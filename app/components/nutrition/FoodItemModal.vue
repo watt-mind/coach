@@ -253,9 +253,13 @@
   // The day the dialog was opened for. The page behind it moves on at midnight.
   let openedDay = { nutritionId: props.nutritionId, date: props.date }
   const itemsUrl = () => `/api/nutrition/${openedDay.nutritionId || openedDay.date}/items`
+  // Counts the openings, so that a late answer leaves the dialog opened after it alone
+  let session = 0
 
   watch(isOpen, (newValue) => {
     if (newValue) {
+      session++
+      loading.value = false
       replaced.value = false
       unanswered = null
       openedDay = { nutritionId: props.nutritionId, date: props.date }
@@ -317,6 +321,15 @@
 
   async function onSubmit() {
     loading.value = true
+    const submitted = session
+    const isSameDialog = () => session === submitted
+    // The form belongs to the next entry once the dialog is opened again
+    const editing = isEditing.value
+    const mealType = state.value.mealType
+    const itemId = currentItemId.value
+    const opened = openedItem.value
+    const wasReplaced = replaced.value
+    let lost = unanswered
     try {
       const { getUserDateFromLocal } = useFormat()
       const payload = { ...state.value }
@@ -337,19 +350,17 @@
       }
 
       const url = itemsUrl()
-      const save = (action: 'add' | 'update', sent: any = openedItem.value) =>
+      const save = (action: 'add' | 'update', sent: any = opened) =>
         $fetch<any, string & {}>(url, {
           method: 'PATCH',
           body: {
             action,
-            mealType: state.value.mealType,
+            mealType,
             item: {
               ...payload,
-              ...(typeof currentItemId.value === 'string' && currentItemId.value.length > 0
-                ? { id: currentItemId.value }
-                : {}),
+              ...(typeof itemId === 'string' && itemId.length > 0 ? { id: itemId } : {}),
               // Left empty, the server chose the time when it saved the food
-              ...(action === 'update' && !openedItem.value && !payload.logged_at
+              ...(action === 'update' && !opened && !payload.logged_at
                 ? { logged_at: undefined }
                 : {})
             },
@@ -359,28 +370,29 @@
                   original: sent,
                   nutrientsMatchAmount: true,
                   originalMealType: sent.meal || sent.mealType,
-                  ...(replaced.value ? { replaced: true } : {})
+                  ...(wasReplaced ? { replaced: true } : {})
                 }
               : {})
           }
         })
-      if (isEditing.value) await save('update')
+      if (editing) await save('update')
       else {
-        const sending = { ...payload, mealType: state.value.mealType }
+        const sending = { ...payload, mealType }
         await save('add').catch((error) => {
           // An earlier try was saved after all, and the form or the stored food changed since
-          if (error?.data?.data?.exists) return save('update', unanswered ?? sending)
-          if (!(error?.statusCode < 500)) unanswered ??= sending
+          if (error?.data?.data?.exists) return save('update', lost ?? sending)
+          if (!(error?.statusCode < 500)) lost ??= sending
+          if (isSameDialog()) unanswered = lost
           throw error
         })
       }
-      isOpen.value = false
+      if (isSameDialog()) isOpen.value = false
       emit('updated')
     } catch (e) {
       console.error('Save error:', e)
       // The stored items changed, so the open one no longer points at what it showed
       if ((e as any)?.data?.data?.reload) {
-        isOpen.value = false
+        if (isSameDialog()) isOpen.value = false
         emit('updated')
       }
       toast.add({
@@ -389,13 +401,15 @@
         color: 'error'
       })
     } finally {
-      loading.value = false
+      if (isSameDialog()) loading.value = false
     }
   }
 
   async function onDelete() {
     if (!confirm(t.value('delete_item_confirm'))) return
     const original = props.initialData || {}
+    const submitted = session
+    const isSameDialog = () => session === submitted
     loading.value = true
     try {
       await $fetch<any, string & {}>(itemsUrl(), {
@@ -409,7 +423,7 @@
             : { item: { name: original.name, calories: original.calories } })
         }
       })
-      isOpen.value = false
+      if (isSameDialog()) isOpen.value = false
       emit('updated')
     } catch (e) {
       console.error('Delete error:', e)
@@ -419,10 +433,10 @@
         color: 'error'
       })
       // The entry is gone or was moved elsewhere, so reload the list behind the dialog
-      if ((e as any)?.data?.data?.reload) isOpen.value = false
+      if ((e as any)?.data?.data?.reload && isSameDialog()) isOpen.value = false
       if ((e as any)?.statusCode === 404 || (e as any)?.data?.data?.reload) emit('updated')
     } finally {
-      loading.value = false
+      if (isSameDialog()) loading.value = false
     }
   }
 </script>

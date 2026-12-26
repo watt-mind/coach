@@ -10,7 +10,8 @@ import NotificationDropdown from '../../../../app/components/NotificationDropdow
 import { useNotificationStore } from '../../../../app/stores/notifications'
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: computed(() => (key: string) => key) })
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
 const { navigateToMock } = vi.hoisted(() => ({ navigateToMock: vi.fn() }))

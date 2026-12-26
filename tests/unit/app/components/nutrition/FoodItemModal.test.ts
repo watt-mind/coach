@@ -223,4 +223,28 @@ describe('FoodItemModal', () => {
       originalMealType: 'breakfast'
     })
   })
+
+  it('leaves a dialog opened again alone when the earlier save is answered', async () => {
+    let answer: () => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)))
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', mode: 'add' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.state.name = 'Porridge'
+    const saving = vm.onSubmit()
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    vm.state.name = 'Banana'
+    answer()
+    await saving
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(wrapper.emitted('updated')).toHaveLength(1)
+    expect(vm.state.name).toBe('Banana')
+    expect(vm.loading).toBe(false)
+  })
 })

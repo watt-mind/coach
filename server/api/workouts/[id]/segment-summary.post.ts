@@ -102,7 +102,8 @@ export default defineEventHandler(async (event) => {
       cadence: Array.isArray(streams.cadence)
         ? toCanonicalCadenceStream(streams.cadence as number[], workoutRecord.type)
         : undefined,
-      altitude: measuredAltitude(streams.altitude)
+      altitude: measuredAltitude(streams.altitude),
+      extrasMeta: streams.extrasMeta
     },
     startIndex,
     endIndex,
