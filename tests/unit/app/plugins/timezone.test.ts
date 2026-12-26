@@ -68,3 +68,21 @@ it.each(['coach', 'admin'])(
     }
   }
 )
+
+it('does not replace a detected zone after losing the save response', async () => {
+  const { default: plugin } = await import('../../../../app/plugins/timezone.client')
+  const save = vi.fn().mockRejectedValueOnce(new Error('lost response'))
+  vi.stubGlobal('$fetch', save)
+  const hooks: Record<string, () => Promise<void>> = {}
+  try {
+    await (plugin as any)({
+      hook: (name: string, fn: () => Promise<void>) => {
+        hooks[name] = fn
+      }
+    })
+    await hooks['app:mounted']!()
+    expect(save).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
