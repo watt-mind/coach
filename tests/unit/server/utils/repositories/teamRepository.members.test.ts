@@ -11,6 +11,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     $queryRaw: vi.fn(async () => []),
     athleteGroup: { findMany: vi.fn() },
     coachingRelationship: { findMany: vi.fn(async () => [{ athleteId: 'coached' }]) },
+    user: { findUnique: vi.fn(async ({ where }: any) => ({ email: `${where.id}@Example.com` })) },
     teamInvite: { updateMany: vi.fn(async () => ({ count: 1 })) },
     athleteGroupMember: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     teamMember: {
@@ -101,7 +102,11 @@ describe('open staff invites when somebody loses a role', () => {
         teamId: 't',
         status: 'PENDING',
         role: { in: ['COACH', 'ADMIN', 'OWNER'] },
-        OR: [{ email: null }, { invitedById: 'admin' }]
+        OR: [
+          { invitedById: 'admin' },
+          { email: null, role: { in: ['COACH', 'ADMIN'] } },
+          { email: 'admin@example.com' }
+        ]
       }
     ])
   })

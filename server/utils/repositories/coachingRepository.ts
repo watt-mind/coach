@@ -596,19 +596,22 @@ export const coachingRepository = {
         })
         await withdrawPendingConsent(tx, coachId, athleteId, relationship?.createdAt ?? new Date())
       }
-      if (removed.count > 0 && leaveTeams) {
+      if (removed.count > 0) {
         const team = { members: { some: { userId: coachId, ...ACTIVE_STAFF } } }
+        const asAthlete = { members: { some: { userId: athleteId, role: 'ATHLETE' as const } } }
+        // Coaches can put their athletes into groups of teams that these never joined.
+        const notJoined = { members: { none: { userId: athleteId } } }
         await tx.athleteGroupMember.deleteMany({
           where: {
             athleteId,
             group: {
-              team: {
-                AND: [team, { members: { some: { userId: athleteId, role: 'ATHLETE' } } }]
-              }
+              team: { AND: [team, { OR: leaveTeams ? [notJoined, asAthlete] : [notJoined] }] }
             }
           }
         })
-        await tx.teamMember.deleteMany({ where: { userId: athleteId, role: 'ATHLETE', team } })
+        if (leaveTeams) {
+          await tx.teamMember.deleteMany({ where: { userId: athleteId, role: 'ATHLETE', team } })
+        }
       }
 
       return removed

@@ -37,12 +37,14 @@ const db = vi.hoisted(() => {
     deleteMany: async () => ({ count: 0 })
   }
 
+  const user = { findUnique: async () => null }
   const teamInvite = { updateMany: async () => ({ count: 0 }) }
 
   const prisma = {
     teamMember,
     athleteGroupMember,
     teamInvite,
+    user,
     $transaction: async (callbackOrArray: any) => {
       if (Array.isArray(callbackOrArray)) {
         return Promise.all(callbackOrArray)
@@ -56,7 +58,13 @@ const db = vi.hoisted(() => {
         return []
       }
       try {
-        return await callbackOrArray({ teamMember, athleteGroupMember, teamInvite, $queryRaw })
+        return await callbackOrArray({
+          teamMember,
+          athleteGroupMember,
+          teamInvite,
+          user,
+          $queryRaw
+        })
       } finally {
         release()
       }

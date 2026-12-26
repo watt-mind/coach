@@ -5,7 +5,10 @@ import { coachingRepository } from '../../server/utils/repositories/coachingRepo
 const users = ['coach', 'athlete', 'other-coach'].map((name) => `remove-coach-${name}`)
 const [coach, athlete, otherCoach] = users as [string, string, string]
 
-/** `club`: the coach is staff; `other`: only another coach is; `course`: both are athletes. */
+/**
+ * `club`: the coach is staff; `other`: only another coach is; `course`: both are athletes;
+ * `squad`: the coach is staff and put the athlete into a group, without a membership.
+ */
 beforeEach(async () => {
   await prisma.user.deleteMany({ where: { id: { in: users } } })
   await prisma.user.createMany({
@@ -15,7 +18,8 @@ beforeEach(async () => {
   const roles = {
     club: { [coach]: 'COACH', [athlete]: 'ATHLETE' },
     other: { [athlete]: 'ATHLETE' },
-    course: { [coach]: 'ATHLETE', [athlete]: 'ATHLETE' }
+    course: { [coach]: 'ATHLETE', [athlete]: 'ATHLETE' },
+    squad: { [coach]: 'COACH' }
   } as const
   for (const [name, members] of Object.entries(roles)) {
     await prisma.team.create({

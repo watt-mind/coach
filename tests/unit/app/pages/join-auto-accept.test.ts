@@ -101,7 +101,11 @@ describe('join invite auto-accept (CW-947)', () => {
     const wrapper = await mountPage()
     expect(postInvite).not.toHaveBeenCalled()
 
-    // The request of another code doesn't count either.
+    // Neither does a request from long ago, or one for another code.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 60 * 60 * 1000 })
+    rememberPendingJoin('abc123')
+    vi.useRealTimers()
+    expect(takePendingJoin('abc123')).toBe(false)
     rememberPendingJoin('other')
     const second = await mountPage()
     expect(postInvite).not.toHaveBeenCalled()
