@@ -14,8 +14,11 @@ export const recalculateTrainingLoadTask = task({
     maxTimeoutInMs: 1_800_000,
     randomize: true
   },
-  run: async ({ userId }: { userId: string }) => {
-    const workoutCount = await recalculateStressAfterRecentChanges(userId)
+  run: async ({ userId, from }: { userId: string; from?: string }) => {
+    const workoutCount = await recalculateStressAfterRecentChanges(
+      userId,
+      from ? new Date(from) : undefined
+    )
     logger.log('Recalculated training load', { userId, workoutCount })
     return { success: true, workoutCount }
   }

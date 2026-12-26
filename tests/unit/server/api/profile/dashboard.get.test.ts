@@ -18,7 +18,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     wellness: { findFirst: vi.fn(), findMany: vi.fn() },
-    bodyMeasurementEntry: { findMany: vi.fn() },
+    bodyMeasurementEntry: { findMany: vi.fn(), findFirst: vi.fn() },
     dailyMetric: { findFirst: vi.fn() },
     report: { count: vi.fn() },
     integration: { findMany: vi.fn(), findUnique: vi.fn() },
@@ -261,6 +261,31 @@ describe('GET /api/profile/dashboard', () => {
     for (const [query] of vi.mocked(prisma.wellness.findFirst).mock.calls) {
       expect((query as any).where.date.lte).toEqual(new Date('2026-07-21T00:00:00.000Z'))
     }
+  })
+
+  it('shows a body fat reading that was moved to a day without one', async () => {
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValueOnce({
+      recordedAt: new Date('2026-07-21T00:00:00.000Z'),
+      value: 18
+    } as any)
+
+    const result: any = await (await getHandler())({} as any)
+
+    expect(result.profile.recentBodyFat).toBe(18)
+  })
+
+  it('takes no daily metric that only has a sleep score', async () => {
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+
+    await (
+      await getHandler()
+    )({} as any)
+
+    const [query] = vi.mocked(prisma.dailyMetric.findFirst).mock.calls[0] as any
+    expect(query.where.OR).not.toContainEqual({ sleepScore: { not: null } })
   })
 
   it('shows the body fat before one that was deleted in Measurements', async () => {

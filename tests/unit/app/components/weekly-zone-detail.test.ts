@@ -87,6 +87,20 @@ it('shows a sport with other zones in the zones of the rows', async () => {
   expect(bar('Hard')?.textContent).toContain('20m')
 })
 
+it('shows power when the heart rate channel only holds zeros', async () => {
+  const modal = await openWeek()
+  await modal.setProps({
+    streamsLoading: false,
+    userZones: {
+      hrZones: [{ name: 'Aerobic', min: 90, max: 150 }],
+      powerZones: [{ name: 'Easy', min: 0, max: 300 }]
+    },
+    streams: [{ workoutId: 'a', time: [0, 600], heartrate: [0, 0], watts: [200, 200] }]
+  })
+  expect(modal.text()).toContain('Easy')
+  expect(modal.text()).not.toContain('Aerobic')
+})
+
 it('offers a retry instead of empty zone bars after a failed request', async () => {
   const modal = await openWeek()
   await modal.setProps({ streamsLoading: false, streamsError: true })
