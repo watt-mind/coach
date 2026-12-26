@@ -9,6 +9,7 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 mockNuxtImport('useFormat', () => () => ({
+  timezone: { value: 'UTC' },
   getUserLocalDate: () => new Date('2026-07-31T00:00:00Z'),
   formatDateUTC: (date: string | Date) => new Date(date).toISOString().slice(0, 10),
   formatDate: String

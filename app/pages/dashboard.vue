@@ -343,7 +343,7 @@
   const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
 
-  const { formatDate, timezone } = useFormat()
+  const { formatDate } = useFormat()
 
   definePageMeta({
     middleware: 'auth'
@@ -373,9 +373,7 @@
     startFirstInsight
   } = useOnboardingStatus()
   const userStore = useUserStore()
-  const athleteZone = computed<string>(() => userStore.profile?.timezone || timezone.value)
-  const localDay = useLocalDay(athleteZone)
-  const dayKey = computed(() => localDay.value.toISOString().slice(0, 10))
+  const { timezone: athleteZone, localDay, dayKey, actingAs } = useAthleteDay()
   const todayLabel = computed(() => {
     return formatLocalizedDate(localDay.value, {
       weekday: 'long',
@@ -391,10 +389,6 @@
   const isFirstPage = useNuxtApp().isHydrating
   const render = useState<DashboardRender | null>('dashboard-render', () => null)
   const { data: session } = useAuth()
-  const coaching = useCoachingStore()
-  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
-    readonly: true
-  })
   if (import.meta.server) {
     useResponseHeader('Cache-Control').value = 'private, no-store'
     const profile = userStore.profile
@@ -761,11 +755,10 @@
     try {
       // Hydrate the original placeholder exactly, then validate it before showing the live cards.
       const account = session.value?.user
-      const override = impersonation.value?.impersonatedUserId || coaching.actingAsUserId
       const current = dashboardRender(
         account?.id,
-        override || account?.id,
-        override ? userStore.profile?.timezone : account?.timezone
+        actingAs.value || account?.id,
+        actingAs.value ? athleteZone.value : account?.timezone
       )
       const reuseToday = hasInitialToday.value && canReuseDashboard(render.value, current)
       if (isFirstPage && !matchesDashboard(render.value, current)) {

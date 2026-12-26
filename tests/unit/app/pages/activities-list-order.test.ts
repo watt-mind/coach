@@ -69,3 +69,28 @@ describe('activity list order', () => {
     expect(await listedIds(activities)).toEqual(['run', 'ride'])
   })
 })
+
+it('opens and groups the calendar on the coached athlete’s day', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-07-31T12:00:00Z'))
+  session.value = { user: { id: 'coach', timezone: 'UTC' } }
+  useCoachingStore().actingAsUserId = 'athlete'
+  useUserStore().profile = { id: 'athlete', timezone: 'Pacific/Kiritimati' }
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  try {
+    const wrapper = await mountSuspended(ActivitiesPage, { shallow: true })
+    const page = wrapper.vm as any
+    expect(page.currentDate.toISOString().slice(0, 10)).toBe('2026-08-01')
+    expect(page.isTodayDate(new Date('2026-08-01'))).toBe(true)
+    const ride = { source: 'completed', date: '2026-07-31T11:00:00Z' }
+    expect(page.formatActivityDateForList(ride)).toContain('Aug 01')
+    expect(
+      page.getActivityTimestamp({ source: 'planned', date: '2026-08-01', startTime: '01:00' })
+    ).toBe(Date.parse(ride.date))
+    wrapper.unmount()
+  } finally {
+    useCoachingStore().actingAsUserId = null
+    useUserStore().profile = null
+    vi.useRealTimers()
+  }
+})

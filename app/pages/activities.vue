@@ -1114,9 +1114,9 @@
   )
 
   const showCalendarSettingsModal = ref(false)
-  const { formatDate, formatDateUTC, timezone } = useFormat()
-  const localDay = useLocalDay(timezone)
-  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates()
+  const { formatDateUTC } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
+  const { getActivityTimestamp, formatActivityDateForList } = useCalendarListDates(timezone)
   const { onTaskCompleted } = useUserRunsState()
 
   function isWorkoutInComparison(workoutId: string) {
@@ -1686,7 +1686,7 @@
     return date.getTime() < localDay.value.getTime()
   }
 
-  const calendarText = useCalendarActivity()
+  const calendarText = useCalendarActivity(timezone)
 
   function mobileFacts(activity: CalendarActivity) {
     return [

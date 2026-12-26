@@ -259,9 +259,10 @@
   const { t: tStatus } = useTranslate('a11y')
   const { milestoneTitle } = useMilestoneText()
   const { formatLocalizedDate } = useLocalizedDate()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const { dayKey, timezone } = useAthleteDay()
   const { durationText, distanceText, loadText, startText, startSortKey, isDone, statusKey } =
-    useCalendarActivity()
+    useCalendarActivity(timezone)
 
   const title = computed(() =>
     props.day
@@ -357,8 +358,8 @@
 
   const nutritionBarClass = computed(() => {
     // A day that isn't over yet has no verdict.
-    const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    if (!props.day || formatDateUTC(props.day.date, 'yyyy-MM-dd') >= today) return 'bg-data-gray'
+    if (!props.day || formatDateUTC(props.day.date, 'yyyy-MM-dd') >= dayKey.value)
+      return 'bg-data-gray'
     const share = nutrition.value?.share ?? 0
     if (share >= 0.9 && share <= 1.1) return 'bg-data-green'
     if (share >= 0.8 && share <= 1.2) return 'bg-data-amber'
