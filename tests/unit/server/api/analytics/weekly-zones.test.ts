@@ -112,7 +112,17 @@ describe('weekly zones local-day upper bound', () => {
           expect.objectContaining({
             endDate: new Date(end!),
             where: {
-              type: { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] }
+              type: {
+                in: [
+                  'Ride',
+                  'VirtualRide',
+                  'GravelRide',
+                  'MountainBikeRide',
+                  'EBikeRide',
+                  'EMountainBikeRide',
+                  'TrackRide'
+                ]
+              }
             },
             tags: ['tempo'],
             select: { id: true, date: true, ftp: true, type: true }

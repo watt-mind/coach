@@ -120,7 +120,7 @@ describe('analytics presets data', () => {
     await run('power-duration', { mode: 'weekly-pace-zones' })
 
     expect(mocks.workouts.mock.calls[0]![0].where.type).toEqual({
-      in: ['Run', 'VirtualRun', 'TrailRun']
+      in: ['Run', 'TrailRun', 'VirtualRun']
     })
     expect(mocks.runSettings).toHaveBeenCalledWith('a', 'Run')
   })

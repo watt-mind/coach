@@ -1,3 +1,4 @@
+import { SPORT_TYPE_GROUPS } from '../../../../shared/sport-family'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
@@ -56,8 +57,6 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
-
-const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun']
 
 const CHART_COLORS = [
   'blue',
@@ -1001,7 +1000,7 @@ async function buildPowerDurationChart(
   const workoutRecords = await prisma.workout.findMany({
     where: {
       ...workoutRangeWhere(zones, startDate, endDate),
-      ...(mode === 'weekly-pace-zones' && { type: { in: RUNNING_TYPES } }),
+      ...(mode === 'weekly-pace-zones' && { type: { in: SPORT_TYPE_GROUPS.Run } }),
       isDuplicate: false
     },
     select: {

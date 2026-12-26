@@ -269,7 +269,17 @@ describe('FTP stream storage compatibility', () => {
       'user',
       expect.objectContaining({
         where: {
-          type: { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] }
+          type: {
+            in: [
+              'Ride',
+              'VirtualRide',
+              'GravelRide',
+              'MountainBikeRide',
+              'EBikeRide',
+              'EMountainBikeRide',
+              'TrackRide'
+            ]
+          }
         }
       })
     )

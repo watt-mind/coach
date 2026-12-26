@@ -1,3 +1,4 @@
+import { sportTypeFilter } from '../../../../shared/sport-family'
 import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
@@ -56,7 +57,7 @@ export default defineEventHandler(async (event) => {
     where: {
       userId: { in: selectedAthleteIds },
       isDuplicate: false,
-      ...(filters.type ? { type: filters.type } : {}),
+      ...sportTypeFilter(filters.type),
       ...(filters.source ? { source: filters.source } : {}),
       ...(filters.startDate || filters.endDate
         ? {

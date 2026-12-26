@@ -93,7 +93,20 @@ it('projects display, filter, load and action fields including Garmin device att
 })
 
 it.each([
-  ['Ride', { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] }],
+  [
+    'Ride',
+    {
+      in: [
+        'Ride',
+        'VirtualRide',
+        'GravelRide',
+        'MountainBikeRide',
+        'EBikeRide',
+        'EMountainBikeRide',
+        'TrackRide'
+      ]
+    }
+  ],
   ['VirtualRide', 'VirtualRide'],
   ['Run', { in: ['Run', 'TrailRun', 'VirtualRun'] }],
   ['TrailRun', 'TrailRun']

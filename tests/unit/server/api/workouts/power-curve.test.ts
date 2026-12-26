@@ -323,7 +323,17 @@ describe('GET /api/workouts/power-curve', () => {
 
     const { where } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1] as any
     expect(where).toEqual({
-      type: { in: ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'] }
+      type: {
+        in: [
+          'Ride',
+          'VirtualRide',
+          'GravelRide',
+          'MountainBikeRide',
+          'EBikeRide',
+          'EMountainBikeRide',
+          'TrackRide'
+        ]
+      }
     })
   })
 })

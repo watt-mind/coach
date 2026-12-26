@@ -61,24 +61,24 @@ export function findSportProfile<
 }
 
 /** Plain sport filters include recordings saved under more specific types. */
-const variants = [
-  'Ride',
-  'VirtualRide',
-  'GravelRide',
-  'MountainBikeRide',
-  'EBikeRide',
-  'Run',
-  'TrailRun',
-  'VirtualRun'
-]
+export const SPORT_TYPE_GROUPS = {
+  Ride: [
+    'Ride',
+    'VirtualRide',
+    'GravelRide',
+    'MountainBikeRide',
+    'EBikeRide',
+    'EMountainBikeRide',
+    'TrackRide'
+  ],
+  Run: ['Run', 'TrailRun', 'VirtualRun']
+}
 
 export function expandSportTypes(types: string[]): string[] {
   return [
     ...new Set(
       types.flatMap((type) =>
-        type === 'Ride' || type === 'Run'
-          ? variants.filter((variant) => sportFamily(variant) === type)
-          : [type]
+        type === 'Ride' || type === 'Run' ? SPORT_TYPE_GROUPS[type] : [type]
       )
     )
   ]

@@ -35,8 +35,30 @@ beforeAll(() => {
 describe('activity lookups of a skiing type (CW-1189)', () => {
   it.each([
     ['NordicSki', ['NordicSki', 'Ski']],
-    ['Ride', ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide']],
-    ['GravelRide', ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide']],
+    [
+      'Ride',
+      [
+        'Ride',
+        'VirtualRide',
+        'GravelRide',
+        'MountainBikeRide',
+        'EBikeRide',
+        'EMountainBikeRide',
+        'TrackRide'
+      ]
+    ],
+    [
+      'GravelRide',
+      [
+        'Ride',
+        'VirtualRide',
+        'GravelRide',
+        'MountainBikeRide',
+        'EBikeRide',
+        'EMountainBikeRide',
+        'TrackRide'
+      ]
+    ],
     ['TrailRun', ['Run', 'TrailRun', 'VirtualRun']]
   ])('reads the metric history of %s', async (type, types) => {
     mocks.workout.mockResolvedValue({ id: 'id-1', userId: 'athlete', type, date: new Date() })
