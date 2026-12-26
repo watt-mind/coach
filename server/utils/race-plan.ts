@@ -1,5 +1,6 @@
 import type { Event } from '@prisma/client'
 import {
+  DEFAULT_SWEAT_RATE_LPH,
   MIN_EFFORT_M,
   RACE_EFFORT_WINDOW_DAYS,
   noPredictionReason,
@@ -180,7 +181,7 @@ export async function buildRacePlan(
       seconds: plan.target.seconds,
       weightKg: weight.value,
       carbLimitPerHour: settings.currentCarbMax,
-      sweatRateLph: settings.sweatRate || 0.8,
+      sweatRateLph: settings.sweatRate || DEFAULT_SWEAT_RATE_LPH,
       sodiumMgPerLiter: settings.sodiumTarget
     })
   }

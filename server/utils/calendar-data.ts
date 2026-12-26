@@ -222,6 +222,7 @@ export async function getCalendarDataForUser(
             distanceMeters: true,
             tss: true,
             type: true,
+            category: true,
             fuelingStrategy: true,
             startTime: true,
             structuredWorkout: true

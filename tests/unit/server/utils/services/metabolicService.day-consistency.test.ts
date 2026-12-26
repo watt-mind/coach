@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { raceLoadingCarbs } from '../../../../../shared/race-plan'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
@@ -286,6 +287,41 @@ describe('carb loading for a big day (CW-1391)', () => {
 
     vi.setSystemTime(EVENING)
     expect((await planFor(DAY)).dailyTotals.carbs).toBe(plan.dailyTotals.carbs)
+  })
+
+  it('loads for a race that fits into its own day, and says the same as the race plan', async () => {
+    const meals = ['07:00', '11:00', '15:00', '19:00']
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({
+      bmr: 1600,
+      currentCarbMax: 60,
+      mealPattern: meals.map((time, index) => ({ name: `Meal ${index}`, time }))
+    } as any)
+    const half = { ...race, type: 'Run', durationSec: 2 * 3600, category: 'RACE_A' }
+    const plain = await planFor(DAY)
+    storePlanned({ ...half, category: null })
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(plain.dailyTotals.carbs)
+
+    storePlanned(half)
+    const plan = await planFor(DAY)
+    expect(plan.dailyTotals.carbs).toBe(raceLoadingCarbs(2 * 3600, 70)!.low)
+    expect(carbsOf(plan.windows)).toBe(plan.dailyTotals.carbs)
+    expect(plan.dailyTotals.protein).toBe(plain.dailyTotals.protein)
+
+    storePlanned({ ...half, date: new Date('2026-07-24T00:00:00Z') })
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(plain.dailyTotals.carbs)
+  })
+
+  it('shows the energy that the meals of a rest day add up to', async () => {
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({
+      bmr: 900,
+      activityLevel: 'ACTIVE',
+      targetAdjustmentPercent: -15
+    } as any)
+    const { calories, carbs, protein, fat } = (await planFor(DAY)).dailyTotals
+    const eaten = carbs * 4 + protein * 4 + fat * 9
+    expect(eaten).toBeGreaterThan(900 * 1.55 * 0.85)
+    expect(calories).toBe(eaten)
+    expect(calories).toBeLessThanOrEqual(900 * 1.55)
   })
 
   it('leaves a day alone when what follows fits into its own meals', async () => {
