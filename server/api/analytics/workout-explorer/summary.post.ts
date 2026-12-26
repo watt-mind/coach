@@ -14,10 +14,13 @@ import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import {
+  averageByTime,
   calculateAerobicDecoupling,
   calculateCoastingStats,
   calculateHeartRateRecovery,
-  detectSurgesAndFades
+  detectSurgesAndFades,
+  halfTimeIndex,
+  sampleCoverageSeconds
 } from '../../../utils/interval-detection'
 import {
   allowedWorkoutExplorerSummaryMetrics,
@@ -65,12 +68,6 @@ function toNumberArray(stream: unknown): number[] {
 
 function sliceStream(stream: number[], startIdx: number, endIdx: number) {
   return stream.slice(startIdx, endIdx + 1)
-}
-
-function average(values: number[]) {
-  const valid = values.filter((value) => Number.isFinite(value))
-  if (valid.length === 0) return null
-  return valid.reduce((sum, value) => sum + value, 0) / valid.length
 }
 
 function clampScore(value: number) {
@@ -291,7 +288,8 @@ export default defineEventHandler(async (event) => {
     }
 
     if (advancedMode === 'half_split_power_hr') {
-      const midpoint = Math.floor(slicedTime.length / 2)
+      const seconds = sampleCoverageSeconds(slicedTime)
+      const midpoint = halfTimeIndex(seconds)
       if (midpoint < 1) {
         return {
           labels: [],
@@ -300,10 +298,14 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      const firstPower = average(slicedWatts.slice(0, midpoint))
-      const secondPower = average(slicedWatts.slice(midpoint))
-      const firstHr = average(slicedHr.slice(0, midpoint))
-      const secondHr = average(slicedHr.slice(midpoint))
+      const firstHalf = (values: number[]) =>
+        averageByTime(values.slice(0, midpoint), seconds.slice(0, midpoint))
+      const secondHalf = (values: number[]) =>
+        averageByTime(values.slice(midpoint), seconds.slice(midpoint))
+      const firstPower = firstHalf(slicedWatts)
+      const secondPower = secondHalf(slicedWatts)
+      const firstHr = firstHalf(slicedHr)
+      const secondHr = secondHalf(slicedHr)
       const splitDecoupling = calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr)
 
       return {
@@ -427,7 +429,8 @@ export default defineEventHandler(async (event) => {
       )
     )
     const punchScore = clampScore(
-      (workout.workAboveFtp || 0) / 20 +
+      // Stored in joules; 20 kJ, about what an athlete has above FTP, fills the score.
+      (workout.workAboveFtp || 0) / 200 +
         ((workout.normalizedPower || 0) / Math.max(1, workout.averageWatts || 1) - 1) * 120
     )
     const recoveryScore = clampScore((hrRecovery?.drops || 0) * 2.5)

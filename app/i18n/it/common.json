@@ -565,6 +565,8 @@
   "error_page_home": "Vai alla pagina iniziale",
   "share_link_failed": "Impossibile creare il link di condivisione. Riprova.",
   "quick_capture_error_desc": "Impossibile connettersi al coach. Riprova.",
+  "quick_capture_needs_approval": "Il coach ha bisogno della tua approvazione per completare l'operazione.",
+  "quick_capture_review_approval": "Controlla e approva",
   "please_try_again": "Riprova.",
   "common_cancel": "Annulla",
   "common_close": "Chiudi",

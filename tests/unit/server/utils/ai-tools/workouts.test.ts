@@ -756,6 +756,18 @@ describe('workoutTools', () => {
   })
 
   describe('update_workout', () => {
+    it('takes the feel on the 1 to 5 scale of the app (CW-1411)', async () => {
+      const { inputSchema, execute } = tools.update_workout as any
+      expect(inputSchema.safeParse({ workout_id: 'w1', feel: 5 }).success).toBe(true)
+      expect(inputSchema.safeParse({ workout_id: 'w1', feel: 6 }).success).toBe(false)
+
+      // An approval from before the change
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w1', userId } as any)
+      vi.mocked(workoutRepository.update).mockResolvedValue({ id: 'w1', date: new Date() } as any)
+      await execute({ workout_id: 'w1', feel: 8 }, { toolCallId: '1', messages: [] })
+      expect(vi.mocked(workoutRepository.update).mock.lastCall![1]).toMatchObject({ feel: 4 })
+    })
+
     it('protects corrected values from the next sync and marks the analysis outdated', async () => {
       const stored = {
         id: 'w1',
@@ -772,14 +784,14 @@ describe('workoutTools', () => {
       )
 
       const result = await tools.update_workout.execute(
-        { workout_id: 'w1', distance_meters: 42000, duration_seconds: 3600, feel: 7 },
+        { workout_id: 'w1', distance_meters: 42000, duration_seconds: 3600, feel: 4 },
         { toolCallId: '1', messages: [], context: {} }
       )
 
       expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
         distanceMeters: 42000,
         durationSec: 3600,
-        feel: 7,
+        feel: 4,
         manuallyEditedFields: ['title', 'distanceMeters', 'feel']
       })
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')

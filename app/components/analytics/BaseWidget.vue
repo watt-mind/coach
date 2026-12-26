@@ -3,14 +3,20 @@
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
-  import type { AnalyticsOverlayOption, AnalyticsOverlayType } from '~/utils/analytics-presets'
+  import { resolveChartOverlays, type AnalyticsOverlayType } from '~/utils/analytics-presets'
+  import {
+    alignPreviousPeriod,
+    resolveAnalyticsTimeRange,
+    resolvePreviousTimeRange
+  } from '~/utils/analytics-time-range'
   import type { WellnessOverlayEvent } from '~/utils/wellness-events'
   import ChartRenderer from './ChartRenderer.vue'
   import HeatmapGrid from './HeatmapGrid.vue'
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
 
-  const { errorText } = useServerMessage()
+  const { errorText, serverText } = useServerMessage()
+  const { getUserLocalDate } = useFormat()
 
   interface WidgetDataset {
     label: string
@@ -169,22 +175,7 @@
   const isDensityHeatmap = computed(() => visualType.value === 'density-heatmap')
   const isMap = computed(() => visualType.value === 'map' || visualType.value === 'map-heatmap')
 
-  const overlayDefinitions = computed<AnalyticsOverlayOption[]>(
-    () => props.config.availableOverlays || []
-  )
-
-  const activeOverlayIds = computed<string[]>(() => {
-    const configured = Array.isArray(props.config.overlaySettings?.active)
-      ? props.config.overlaySettings.active
-      : null
-
-    if (configured) return configured
-    return props.config.defaultOverlays || []
-  })
-
-  const activeOverlays = computed(() =>
-    overlayDefinitions.value.filter((overlay) => activeOverlayIds.value.includes(overlay.id))
-  )
+  const activeOverlays = computed(() => resolveChartOverlays(props.config))
 
   const axisUnits = computed(() => {
     const primaryMetricUnit = props.config.metrics?.[0]?.field
@@ -242,26 +233,11 @@
   }
 
   function resolveTimeRange() {
-    return resolveAnalyticsTimeRange(props.config.timeRange)
+    return resolveAnalyticsTimeRange(props.config.timeRange, getUserLocalDate())
   }
 
   function resolveOverlayTypeIds(type: AnalyticsOverlayType) {
     return activeOverlays.value.filter((overlay) => overlay.type === type)
-  }
-
-  function resolvePreviousTimeRange(current: { startDate?: string; endDate?: string }) {
-    if (!current.startDate || !current.endDate) return null
-
-    const start = new Date(current.startDate)
-    const end = new Date(current.endDate)
-    const span = end.getTime() - start.getTime()
-    const previousEnd = new Date(start.getTime() - 1)
-    const previousStart = new Date(previousEnd.getTime() - span)
-
-    return {
-      startDate: previousStart.toISOString(),
-      endDate: previousEnd.toISOString()
-    }
   }
 
   function normalizeNumericSeries(data: any[]) {
@@ -773,7 +749,7 @@
             presetId: props.config?.explorerPresetId
           })
         }
-        error.value = response.unsupportedReason
+        error.value = serverText(response.unsupportedReason)
         chartData.value = null
         lastFetchedConfig.value = currentConfigStr
         return
@@ -791,6 +767,19 @@
           })
         }
         return
+      }
+
+      if (previousRange && previousResponse?.datasets) {
+        const { labels } = previousResponse
+        previousResponse.datasets = previousResponse.datasets.map((dataset) => ({
+          ...dataset,
+          data: alignPreviousPeriod(
+            dataset.data,
+            { labels, startDate: previousRange.startDate },
+            { labels: response.labels, startDate: timeRange.startDate },
+            props.config.grouping
+          )
+        }))
       }
 
       const { labels, datasets } = buildChart(response, previousResponse)

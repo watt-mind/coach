@@ -1046,12 +1046,9 @@
 
     return weightHistory.value
       .map((w) => {
-        const date = new Date(w.date)
-        const f = ftpHistory.value
-          .filter((entry) => new Date(entry.date) <= date)
-          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0]
-
-        const ftp = f ? f.ftp : ftpHistory.value[0]?.ftp || 0
+        // Weights are calendar days; `day` is the athlete's local date of the FTP.
+        const day = String(w.date).slice(0, 10)
+        const ftp = ftpHistory.value.findLast((entry) => entry.day <= day)?.ftp
         if (!ftp || !w.weight) return null
         return ftp / w.weight
       })
@@ -1244,8 +1241,15 @@
       return wellnessHistory.value.map((d: any) => d.respiration).filter((v: any) => v != null)
     if (key === 'skinTemp')
       return wellnessHistory.value.map((d: any) => d.skinTemp).filter((v: any) => v != null)
-    if (key === 'vo2max')
-      return wellnessHistory.value.map((d: any) => d.vo2max).filter((v: any) => v != null)
+    if (key === 'vo2max') {
+      // The reading shown is that of the latest wellness day; it is compared with the days before.
+      const latest = userStore.profile?.latestWellnessDate
+      const currentDay = latest ? new Date(latest).toISOString().slice(0, 10) : null
+      return wellnessHistory.value
+        .filter((d: any) => d.date !== currentDay)
+        .map((d: any) => d.vo2max)
+        .filter((v: any) => v != null)
+    }
     return []
   }
 
@@ -1317,11 +1321,9 @@
     const eventDate = new Date(dateStr)
     if (Number.isNaN(eventDate.getTime())) return ''
 
-    const today = getUserLocalDate()
-    today.setHours(0, 0, 0, 0)
-    eventDate.setHours(0, 0, 0, 0)
-
-    const dayDiff = Math.ceil((eventDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+    // Whole UTC days: a local day can have 23 or 25 hours
+    const day = (date: Date) => Date.parse(date.toISOString().slice(0, 10))
+    const dayDiff = (day(eventDate) - day(getUserLocalDate())) / 86_400_000
     if (dayDiff <= 0) return t.value('athlete_profile_date_today_title')
     return t.value('athlete_profile_days_until', { count: dayDiff })
   }

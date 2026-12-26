@@ -517,5 +517,6 @@
   "plans_empty_team": "教练与团队共享的计划会显示在这里。",
   "plans_empty_public": "目前没有公开计划。",
   "plans_empty_past": "你完成或停止的计划会显示在这里。",
-  "plans_load_failed": "无法加载训练计划。"
+  "plans_load_failed": "无法加载训练计划。",
+  "plans_import_to_library": "导入到资料库"
 }

@@ -119,6 +119,7 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
     }
     const [data] = vi.mocked(nutritionRepository.create).mock.calls[0]! as any
     expect(data.snacks[0].logged_at).toBe(loggedAt)
+    expect(data.snacks[0]).toMatchObject({ amount: 300, unit: 'ml' })
   })
 
   it('keeps a synced water total that has no items behind it (CW-1271)', async () => {

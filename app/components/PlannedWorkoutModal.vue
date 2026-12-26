@@ -791,6 +791,8 @@
     type StrengthBlockType,
     type StrengthSetRow
   } from '~/utils/strengthWorkout'
+  import { createLatestRequest } from '~/utils/latest-request'
+  import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
   import {
     getStructuredWorkoutPayload,
@@ -868,6 +870,8 @@
     date: '',
     startTime: ''
   })
+  /** The schedule that the form was opened with. */
+  const seenSchedule = { date: '', startTime: '' }
 
   const fuelingStrategies = computed(() => [
     { label: t.value('modal_fuel_standard'), value: 'STANDARD' },
@@ -1043,18 +1047,21 @@
     resetManualWorkout()
   }
 
+  const workoutChoices = createLatestRequest(() => props.plannedWorkout?.id)
+
   async function fetchAvailableWorkouts() {
     if (!props.plannedWorkout) return
 
+    const isLatest = workoutChoices.begin()
     loadingWorkouts.value = true
     try {
       const date = new Date(props.plannedWorkout.date).toISOString().split('T')[0]
       const response = await $fetch<any[], string & {}>(`/api/workouts/by-date?date=${date}`)
-      availableWorkouts.value = response
+      if (isLatest()) availableWorkouts.value = response
     } catch (error) {
       console.error('Error fetching workouts:', error)
     } finally {
-      loadingWorkouts.value = false
+      if (isLatest()) loadingWorkouts.value = false
     }
   }
 
@@ -1204,6 +1211,7 @@
       ? formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
       : ''
     timeForm.startTime = props.plannedWorkout?.startTime || ''
+    Object.assign(seenSchedule, timeForm)
     showTimeModal.value = true
   }
 
@@ -1212,10 +1220,16 @@
     updatingTime.value = true
     const id = props.plannedWorkout.id
     try {
-      await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+      const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
-        body: { date: timeForm.date, startTime: timeForm.startTime }
+        body: {
+          date: timeForm.date,
+          startTime: timeForm.startTime,
+          sourceDate: seenSchedule.date || undefined,
+          sourceStartTime: seenSchedule.startTime
+        }
       })
+      const pendingKey = pendingSyncTextKey(response)
 
       // Update local state (since plannedWorkout is a prop, we need to notify parent or have a local copy)
       // The parent activities.vue refreshes on 'completed' emit, but that's a bit heavy.
@@ -1223,8 +1237,8 @@
       // Many other actions here call emit('completed', id) to trigger a parent refresh.
       toast.add({
         title: t.value('detail_toast_schedule_updated'),
-        description: t.value('detail_toast_schedule_updated_desc'),
-        color: 'success'
+        description: t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
+        color: pendingKey ? 'warning' : 'success'
       })
       if (props.plannedWorkout?.id === id) showTimeModal.value = false
       emit('completed', id) // Refresh parent data
@@ -1234,6 +1248,11 @@
         description: serverError(error) || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
+      // The view is out of date, so another try from it would fail as well.
+      if (error?.statusCode === 409) {
+        emit('completed', id)
+        closeModalFor(id)
+      }
     } finally {
       updatingTime.value = false
     }

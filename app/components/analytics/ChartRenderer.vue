@@ -332,7 +332,10 @@
                 return `${pointLabel}${formatUnitValue(xValue, props.axisUnits.x)} / ${formatUnitValue(yValue, props.axisUnits.y)}`
               }
 
-              return `${context.dataset.label}: ${formatUnitValue(isHorizontal ? context.parsed?.x : context.parsed?.y, datasetUnit || props.axisUnits.y)}`
+              // Horizontal bars have their value on x and the position of the category on y.
+              const value = isHorizontal ? context.parsed?.x : context.parsed?.y
+              const axisUnit = isHorizontal ? props.axisUnits.x : props.axisUnits.y
+              return `${context.dataset.label}: ${formatUnitValue(value, datasetUnit || axisUnit)}`
             }
           }
         },
@@ -478,7 +481,7 @@
             },
       interaction: {
         mode: isScatter ? ('nearest' as const) : ('index' as const),
-        axis: isScatter ? ('xy' as const) : ('x' as const),
+        axis: isScatter ? ('xy' as const) : isHorizontal ? ('y' as const) : ('x' as const),
         intersect: isScatter
       }
     } as any

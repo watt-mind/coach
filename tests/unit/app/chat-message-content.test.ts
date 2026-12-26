@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import ChatMessageContent from '../../../app/components/chat/ChatMessageContent.vue'
 
 vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
+mockNuxtImport('useAuth', () => () => ({ data: { value: { user: {} } } }) as any)
 
 describe('ChatMessageContent', () => {
   it('skips whitespace-only text parts instead of showing the unknown-part fallback', () => {
@@ -139,6 +141,51 @@ describe('ChatMessageContent', () => {
 
       expect(wrapper.text()).toContain('Declined')
       expect(wrapper.text()).not.toContain('Approved')
+    })
+  })
+
+  describe('tool calls of a reloaded chat (CW-1411)', () => {
+    const mountCall = (part: any, props: any = {}) =>
+      mount(ChatMessageContent, {
+        props: {
+          message: {
+            id: 'm',
+            role: 'assistant',
+            metadata: { turnStatus: 'COMPLETED' },
+            parts: [
+              {
+                type: 'tool-log_hydration_intake',
+                toolCallId: 'c',
+                state: 'output-available',
+                ...part
+              }
+            ]
+          },
+          ...props
+        },
+        global: { stubs: { UIcon: true, UBadge: { template: '<b><slot /></b>' } } }
+      })
+
+    it.each([
+      ['refused', { output: { success: false } }, 'error'],
+      ['failed', { output: { error: 'Not found' } }, 'error'],
+      ['threw, saved without a result', {}, 'error'],
+      ['succeeded', { output: { message: 'Logged 500ml.' } }, 'success']
+    ])('marks a call that %s', (_label, part, badge) => {
+      expect(mountCall(part).find('b').text()).toBe(badge)
+    })
+
+    it('marks a planned workout that could not be created', () => {
+      const wrapper = mountCall({
+        type: 'tool-create_planned_workout',
+        input: { date: '2026-01-12', title: 'Ride' }
+      })
+      expect(wrapper.find('b').text()).toBe('error')
+    })
+
+    it('shows no card for a request where approvals are not offered', () => {
+      const wrapper = mountCall({ state: 'approval-requested' }, { showApprovals: false })
+      expect(wrapper.text()).toBe('')
     })
   })
 })

@@ -42,6 +42,7 @@ const getHandler = async () => (await import('../../../../../server/api/goals/[i
 const ownedGoal = {
   id: 'goal-1',
   userId: 'attacker-1',
+  title: 'Race weight',
   events: []
 }
 
@@ -50,6 +51,48 @@ describe('PATCH /api/goals/:id event IDOR', () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
     vi.mocked(prisma.goal.findUnique).mockResolvedValue(ownedGoal as any)
+  })
+
+  it('allows editing a goal whose event was already deleted', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({ ...ownedGoal, type: 'EVENT' } as any)
+    await expect(
+      (await getHandler())({
+        context: { params: { id: 'goal-1' } },
+        body: { title: 'Edited', eventIds: [] }
+      } as any)
+    ).resolves.toMatchObject({ success: true })
+    expect(prisma.goal.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ title: 'Edited' }) })
+    )
+  })
+  it('rejects an empty title', async () => {
+    await expect(
+      (await getHandler())({ context: { params: { id: 'goal-1' } }, body: { title: ' ' } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
+  it('rejects turning a goal into an event goal without an event', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      type: 'PERFORMANCE',
+      events: []
+    } as any)
+    await expect(
+      (await getHandler())({
+        context: { params: { id: 'goal-1' } },
+        body: { type: 'EVENT', eventIds: [] }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
+  it('rejects removing the last event from an event goal', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      type: 'EVENT',
+      events: [{ id: 'race' }]
+    } as any)
+    await expect(
+      (await getHandler())({ context: { params: { id: 'goal-1' } }, body: { eventIds: [] } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
   })
 
   it('rejects foreign eventIds and never updates the goal', async () => {

@@ -198,6 +198,17 @@ export default defineEventHandler(async (event) => {
   const requestedEventIds: string[] | null =
     eventIds && Array.isArray(eventIds) ? eventIds : eventId ? [eventId] : null
 
+  if (
+    (body.type ?? existingGoal.type) === 'EVENT' &&
+    (existingGoal.type !== 'EVENT' || existingGoal.events.length > 0) &&
+    requestedEventIds?.length === 0
+  ) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Event driven goals must have at least one event attached.'
+    })
+  }
+
   if (requestedEventIds) {
     // Prevent IDOR: only the caller's events may be linked to their goal
     const uniqueEventIds = [...new Set(requestedEventIds)]

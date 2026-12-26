@@ -67,6 +67,14 @@ describe('profileTools', () => {
     })
   })
 
+  it('promises no new FTP or zones for a profile report (CW-1411)', async () => {
+    const tool = tools.generate_athlete_profile as any
+    const result = await tool.execute({}, { toolCallId: '1', messages: [], context: {} })
+
+    expect(tool.description).toContain('does not change the FTP')
+    expect(result.message).toContain('not the FTP or the zones')
+  })
+
   describe('get_user_profile', () => {
     it('should return user profile data when user exists', async () => {
       const mockUser = {

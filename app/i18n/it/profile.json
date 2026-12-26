@@ -433,6 +433,7 @@
   "nutrition_toast_bmr_calc_title": "BMR calcolato",
   "nutrition_toast_missing_data_desc": "Assicurati che peso, altezza, data di nascita e sesso siano impostati nelle Impostazioni di base.",
   "nutrition_toast_missing_data_title": "Dati profilo mancanti",
+  "nutrition_toast_quick_add_range": "Ogni formato di borraccia deve essere compreso tra 50 e 2000 ml.",
   "nutrition_toast_save_failed_title": "Salvataggio impostazioni nutrizione non riuscito",
   "nutrition_toast_saved_desc": "Le impostazioni nutrizionali sono state aggiornate.",
   "nutrition_toast_saved_title": "Impostazioni nutrizione salvate",

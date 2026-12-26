@@ -36,6 +36,7 @@ async function listedIds(activities: any[]) {
     )
   )
   const wrapper = await mountSuspended(ActivitiesPage, { shallow: true })
+  ;(wrapper.vm as any).currentDate = new Date('2026-12-10')
   await flushPromises()
   return (wrapper.vm as any).sortedActivities.map((a: any) => a.id)
 }
@@ -52,6 +53,22 @@ describe('activity list order', () => {
     ])
 
     expect(ids).toEqual(['morning', 'goal', 'untimed', 'evening'])
+  })
+
+  it('lists only the chosen month, although the answer has whole weeks', async () => {
+    const ids = await listedIds([
+      { id: 'november', source: 'planned', type: 'Run', date: '2026-11-30T00:00:00.000Z' },
+      {
+        id: 'note',
+        source: 'note',
+        type: 'Note',
+        date: '2026-11-29T00:00:00.000Z',
+        endDate: '2026-12-02T00:00:00.000Z'
+      },
+      { id: 'last', source: 'planned', type: 'Run', date: '2026-12-31T00:00:00.000Z' },
+      { id: 'january', source: 'planned', type: 'Run', date: '2027-01-01T00:00:00.000Z' }
+    ])
+    expect(ids).toEqual(['last', 'note'])
   })
 
   it('sorts a planned workout by its scheduled time', async () => {

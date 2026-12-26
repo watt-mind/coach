@@ -104,6 +104,40 @@ const rolling30d: AnalyticsOverlayOption = {
   description: 'Highlight longer trend direction.'
 }
 
+const rolling4w: AnalyticsOverlayOption = {
+  id: 'rolling-4w',
+  label: '4 week avg',
+  type: 'rollingAverage',
+  window: 4,
+  description: 'Smooth week-to-week swings.'
+}
+
+const rolling12w: AnalyticsOverlayOption = {
+  id: 'rolling-12w',
+  label: '12 week avg',
+  type: 'rollingAverage',
+  window: 12,
+  description: 'Show the direction over a whole training block.'
+}
+
+/** The averages over days that weekly charts were saved with, which counted that many weeks. */
+const WEEKLY_OVERLAYS: Record<string, AnalyticsOverlayOption> = {
+  'rolling-7d': rolling4w,
+  'rolling-30d': rolling12w
+}
+
+/** The overlays that a chart shows, also for charts saved with the averages of daily charts. */
+export function resolveChartOverlays(config: AnalyticsPresetConfig): AnalyticsOverlayOption[] {
+  const isWeekly = config.grouping === 'weekly' || config.presetOptions?.mode === 'session-density'
+  const active: string[] = Array.isArray(config.overlaySettings?.active)
+    ? config.overlaySettings.active
+    : config.defaultOverlays || []
+
+  return ((config.availableOverlays || []) as AnalyticsOverlayOption[])
+    .filter((overlay) => active.includes(overlay.id))
+    .map((overlay) => (isWeekly && WEEKLY_OVERLAYS[overlay.id]) || overlay)
+}
+
 const baselineBand: AnalyticsOverlayOption = {
   id: 'baseline-band',
   label: 'Baseline band',
@@ -278,8 +312,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     flagship: true,
     insightCopy:
       'This is the anchor trend for monitoring weekly stress. Sudden jumps matter more than isolated big weeks.',
-    defaultOverlays: ['rolling-7d'],
-    availableOverlays: [rolling7d, rolling30d, squadAverage],
+    defaultOverlays: ['rolling-4w'],
+    availableOverlays: [rolling4w, rolling12w, squadAverage],
     supportsCompareOverlay: true,
     compareOverlayMode: 'squadAverage'
   }),
@@ -299,8 +333,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     units: { y: 'duration' },
     insightCopy:
       'Use volume alongside load to separate longer easy weeks from shorter high-intensity blocks.',
-    defaultOverlays: ['rolling-7d'],
-    availableOverlays: [rolling7d, rolling30d, squadAverage],
+    defaultOverlays: ['rolling-4w'],
+    availableOverlays: [rolling4w, rolling12w, squadAverage],
     supportsCompareOverlay: true,
     compareOverlayMode: 'squadAverage'
   }),
@@ -332,8 +366,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     },
     insightCopy:
       'When load rises faster than volume, intensity is doing more of the work. When both rise together, overall training demand is climbing.',
-    defaultOverlays: ['rolling-7d'],
-    availableOverlays: [rolling7d, previousPeriod]
+    defaultOverlays: ['rolling-4w'],
+    availableOverlays: [rolling4w, previousPeriod]
   }),
   queryPreset({
     id: 'system-recovery-trajectory',
@@ -824,8 +858,8 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     units: { y: 'sessions' },
     insightCopy:
       'Use this to see whether consistency is coming from more training days or just larger single days.',
-    defaultOverlays: ['rolling-30d'],
-    availableOverlays: [rolling30d]
+    defaultOverlays: ['rolling-4w'],
+    availableOverlays: [rolling4w, rolling12w]
   }),
   endpointPreset({
     id: 'system-discipline-mix',
@@ -1244,7 +1278,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     insightCopy:
       'Use this when you want to know whether an athlete is sitting above, below, or right on the load pattern of the squad.',
     defaultOverlays: ['squad-average'],
-    availableOverlays: [rolling7d, squadAverage],
+    availableOverlays: [rolling4w, squadAverage],
     supportsCompareOverlay: true,
     compareOverlayMode: 'squadAverage'
   }),

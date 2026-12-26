@@ -58,6 +58,7 @@ describe('analytics query by athlete days', () => {
       dashboardSettings: { trainingLoad: { displayMode: 'intervals' } }
     })
     mocks.users.mockResolvedValue([{ id: 'u1', timezone: 'America/Los_Angeles' }])
+    mocks.queryRaw.mockResolvedValue([])
     mocks.initial.mockResolvedValue({ ctl: 40, atl: 50 })
     mocks.days.mockResolvedValue([day('2026-11-08', 70), day('2026-11-09', 80)])
   })
@@ -96,6 +97,73 @@ describe('analytics query by athlete days', () => {
     expect(sql.values).toContain('America/Los_Angeles')
     expect(sql.values).toContainEqual(new Date('2026-11-08T08:00:00.000Z'))
     expect(sql.values).toContainEqual(new Date('2026-11-10T07:59:59.999Z'))
+  })
+
+  it('joins the calculated fitness with stored wellness values by day', async () => {
+    mocks.queryRaw.mockResolvedValue([
+      { bucket: new Date('2026-11-09T00:00:00Z'), metric_0: 71.5 }
+    ] as any)
+
+    const chart = await analyticsRepository.query('u1', options('wellness', ['weight', 'ctl']))
+
+    expect(lastSql().sql).not.toContain('"ctl"')
+    expect(chart.labels).toEqual(['2026-11-08', '2026-11-09'])
+    expect(chart.datasets.map((dataset) => dataset.data)).toEqual([
+      [null, 71.5],
+      [70, 80]
+    ])
+  })
+
+  it('has every week of the range, with sums at zero and measurements empty', async () => {
+    mocks.queryRaw.mockResolvedValue([
+      { bucket: new Date('2026-10-26T00:00:00Z'), metric_0: 80, metric_1: 140 },
+      { bucket: new Date('2026-11-16T00:00:00Z'), metric_0: 0, metric_1: null }
+    ] as any)
+    const query = options('workouts', ['tss', 'averageHr'], 'weekly')
+    query.metrics[0]!.aggregation = 'sum'
+    query.timeRange = {
+      startDate: new Date('2026-10-21T00:00:00.000Z'),
+      endDate: new Date('2026-11-18T23:59:59.999Z')
+    }
+
+    const chart = await analyticsRepository.query('u1', query)
+
+    expect(chart.labels).toEqual([
+      '2026-10-19',
+      '2026-10-26',
+      '2026-11-02',
+      '2026-11-09',
+      '2026-11-16'
+    ])
+    expect(chart.datasets.map((dataset) => dataset.data)).toEqual([
+      [0, 80, 0, 0, 0],
+      [null, 140, null, null, null]
+    ])
+  })
+
+  it('starts a range over many years at the first data', async () => {
+    mocks.queryRaw.mockResolvedValue([
+      { bucket: new Date('2026-09-01T00:00:00Z'), metric_0: 5 }
+    ] as any)
+    const query = options('workouts', ['averageHr'], 'monthly')
+    query.timeRange.startDate = new Date('2000-01-01T00:00:00.000Z')
+
+    const chart = await analyticsRepository.query('u1', query)
+
+    expect(chart.labels).toEqual(['2026-09-01', '2026-10-01', '2026-11-01'])
+  })
+
+  it('sums the shared load of a workout, and work above threshold in kJ', async () => {
+    await analyticsRepository.query('u1', options('workouts', ['tss', 'workAboveFtp']))
+
+    expect(lastSql().sql).toContain(
+      'COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END, ' +
+        'CASE WHEN "hrLoad" > 0 THEN "hrLoad" END, CASE WHEN "trimp" > 0 THEN "trimp" END)'
+    )
+    expect(lastSql().sql).toContain('("workAboveFtp" / 1000.0)')
+    expect(
+      analyticsRepository.readWorkoutMetricValue({ workAboveFtp: 30000 } as any, 'workAboveFtp')
+    ).toBe(30)
   })
 
   const lastSql = () => mocks.queryRaw.mock.calls[0]![0] as { sql: string; values: unknown[] }

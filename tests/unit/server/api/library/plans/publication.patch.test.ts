@@ -54,6 +54,21 @@ describe('plan publication team authorization', () => {
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.trainingPlan.update).mockResolvedValue(plan)
   })
+  it('shares a team draft without public marketing fields', async () => {
+    plan.publicDescription = null
+    plan.primarySport = null
+    plan.skillLevel = null
+    vi.mocked(prisma.teamMember.findFirst).mockResolvedValue({ role: 'ATHLETE' } as any)
+    await expect(
+      handler({ visibility: 'TEAM', teamId: 'team', accessState: 'PRIVATE' })
+    ).resolves.toMatchObject({ success: true })
+  })
+  it('rejects private access for a public listing', async () => {
+    await expect(handler({ visibility: 'PUBLIC', accessState: 'PRIVATE' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    noWrites()
+  })
   it.each(['missing', 'INACTIVE', 'different-team', 'unknown-team'])(
     'rejects %s membership before writes',
     async (membership) => {
@@ -199,13 +214,35 @@ describe('plan publication team authorization', () => {
     })
     noWrites()
   })
+  it('keeps the texts of an older public plan with private access editable', async () => {
+    Object.assign(plan, { visibility: 'PUBLIC', accessState: 'PRIVATE' })
+    const texts = { publicDescription: 'New text', visibility: 'PUBLIC', accessState: 'PRIVATE' }
+    await expect(handler(texts)).resolves.toMatchObject({ success: true })
+    await expect(handler({ ...texts, accessState: 'FREE', slug: '' })).resolves.toBeTruthy()
+    plan.primarySport = null
+    await expect(handler({ accessState: 'FREE' })).rejects.toMatchObject({ statusCode: 400 })
+  })
+  it('lets a coach share their own template while acting, as a member of their own team', async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'athlete', originalUserId: 'owner', isCoaching: true }
+    } as any)
+    vi.mocked(prisma.teamMember.findFirst).mockResolvedValue({ role: 'COACH' } as any)
+    await expect(handler({ visibility: 'TEAM', teamId: 'team' })).resolves.toBeTruthy()
+    expect(vi.mocked(prisma.trainingPlan.findFirst).mock.calls[0]![0]!.where).toEqual({
+      id: 'plan',
+      userId: { in: ['owner', 'athlete'] }
+    })
+    expect(vi.mocked(prisma.teamMember.findFirst).mock.calls[0]![0]!.where).toMatchObject({
+      userId: 'owner'
+    })
+  })
   it('denies nonowners', async () => {
     plan = null
     await expect(handler({ visibility: 'TEAM', teamId: 'target' })).rejects.toMatchObject({
       statusCode: 404
     })
     expect(prisma.trainingPlan.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'plan', userId: 'owner' } })
+      expect.objectContaining({ where: { id: 'plan', userId: { in: ['owner'] } } })
     )
     noWrites()
   })

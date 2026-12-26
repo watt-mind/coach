@@ -433,6 +433,7 @@
   "nutrition_toast_bmr_calc_title": "MB calculé",
   "nutrition_toast_missing_data_desc": "Veuillez vous assurer que le poids, la taille, la date de naissance et le sexe sont renseignés dans les Paramètres de base.",
   "nutrition_toast_missing_data_title": "Données de profil manquantes",
+  "nutrition_toast_quick_add_range": "Chaque taille de bouteille doit être comprise entre 50 et 2000 ml.",
   "nutrition_toast_save_failed_title": "Échec de l'enregistrement des paramètres de nutrition",
   "nutrition_toast_saved_desc": "Vos paramètres de nutrition ont été mis à jour.",
   "nutrition_toast_saved_title": "Paramètres de nutrition enregistrés",

@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "加载说明失败，请重试。",
   "ftp_evolution_title": "FTP 演进",
   "ftp_no_data": "暂无进展数据",
+  "ftp_not_set": "尚未设置 FTP。图表显示根据骑行记录估算的数值。",
   "ftp_current": "当前",
   "ftp_dataset_configured": "设定 FTP (W)",
   "ftp_dataset_estimated": "估算 FTP (W)",

@@ -67,6 +67,18 @@ describe('useRecommendationStore Pinia Store', () => {
     expect(tasks.toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
   })
 
+  it('stops waiting when a workout generation is cancelled or times out', async () => {
+    tasks.toast = vi.fn()
+    const store = useRecommendationStore()
+    store.generatingAdHoc = true
+    const failed = tasks.failed.get('generate-ad-hoc-workout')!
+
+    await (failed.handler as (run: unknown) => unknown)({})
+
+    expect(failed.options?.statuses).toEqual(expect.arrayContaining(['TIMED_OUT', 'CANCELED']))
+    expect(store.generatingAdHoc).toBe(false)
+  })
+
   it('says so when the steps of an accepted workout could not be created (CW-1327)', async () => {
     vi.stubGlobal(
       '$fetch',

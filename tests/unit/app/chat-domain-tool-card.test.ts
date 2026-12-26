@@ -101,4 +101,34 @@ describe('ChatDomainToolCard', () => {
       'Jan 11'
     )
   })
+
+  it('shows the workouts of a generated plan and its rest days (CW-1411)', async () => {
+    const text = await expandedText('get_current_plan', {
+      plan: {
+        days: [
+          {
+            date: '2026-01-12',
+            dayOfWeek: 1,
+            workoutType: 'Ride',
+            title: 'Threshold 3x10',
+            durationMinutes: 90,
+            targetTSS: 85
+          },
+          {
+            date: '2026-01-13',
+            dayOfWeek: 2,
+            workoutType: 'Rest',
+            title: 'Rest day',
+            targetTSS: 0
+          },
+          // The shape of older plans.
+          { day: 'Wednesday', date: '2026-01-14', workouts: [{ title: 'Easy run' }], tss: 40 }
+        ]
+      }
+    })
+
+    expect(text).toMatch(/2026-01-12 ?1 workout ?1h 30m ?TSS 85 ?Threshold 3x10/)
+    expect(text).toMatch(/2026-01-13 ?Rest \/ open ?Rest day/)
+    expect(text).toMatch(/Wednesday ?2026-01-14 ?1 workout ?TSS 40 ?Easy run/)
+  })
 })

@@ -293,6 +293,68 @@ describe('updatePlannedWorkoutForUser publishing', () => {
   })
 })
 
+describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
+  const stored = {
+    id: 'w1',
+    externalId: 'x',
+    syncStatus: 'LOCAL_ONLY',
+    date: new Date('2026-12-30T00:00:00.000Z'),
+    startTime: '07:00'
+  }
+  const edit = async (body: object, atSave: object = {}) => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue(null)
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+    vi.mocked(plannedWorkoutRepository.update).mockImplementation(
+      async (_id, _user, data, assertCurrent) => {
+        assertCurrent?.({ ...stored, ...atSave })
+        return { ...stored, ...data } as any
+      }
+    )
+    return updatePlannedWorkoutForUser('user-1', 'w1', body)
+  }
+
+  it.each([
+    { date: '2026-12-28', startTime: '09:00', sourceDate: '2026-12-28' },
+    { date: '2026-12-31', startTime: '06:00', sourceDate: '2026-12-30', sourceStartTime: '06:00' }
+  ])('refuses %j before it writes anything', async (body) => {
+    await expect(edit(body)).rejects.toMatchObject({ statusCode: 409 })
+    expect(plannedWorkoutRepository.update).not.toHaveBeenCalled()
+  })
+
+  it('refuses a change that another one overtakes before the save', async () => {
+    const moved = { date: new Date('2026-12-31T00:00:00.000Z') }
+    await expect(
+      edit({ date: '2026-12-29', sourceDate: '2026-12-30' }, moved)
+    ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it.each([
+    { date: '2026-12-28', sourceDate: '2026-12-30', sourceStartTime: '07:00' },
+    { date: '2026-12-28' }
+  ])('saves %j', async (body) => {
+    await expect(edit(body)).resolves.toMatchObject({
+      workout: { date: new Date('2026-12-28T00:00:00.000Z') }
+    })
+  })
+
+  it('saves a cleared start time as none', async () => {
+    await edit({ startTime: '' })
+    expect(vi.mocked(plannedWorkoutRepository.update).mock.calls[0]![2]).toMatchObject({
+      startTime: null
+    })
+  })
+
+  it('waits for nothing without a connection to Intervals.icu', async () => {
+    vi.mocked(syncPlannedWorkoutToIntervals).mockResolvedValue({ success: true, synced: false })
+    const published = { ...stored, externalId: '55', syncStatus: 'SYNCED' }
+    await edit({})
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(published as any)
+    const result = await updatePlannedWorkoutForUser('user-1', 'w1', { startTime: '08:00' })
+    expect(result.syncStatus).toBe('local')
+  })
+})
+
 describe('updatePlannedWorkoutForUser with publishLocal off (CW-1270)', () => {
   const edit = async (workout: object, integration: object | null = { settings: {} }) => {
     vi.clearAllMocks()

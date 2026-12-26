@@ -43,6 +43,19 @@ describe('CW-193: get_current_time must reflect the athlete configured timezone'
     expect(result.time_of_day).not.toBe('afternoon')
   })
 
+  it('does not count a skipped workout as running (CW-1411)', async () => {
+    const workout = { id: 'pw-1', title: 'Ride', date: new Date('2026-02-11'), startTime: '09:00' }
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      where.completionStatus?.not === 'SKIPPED' ? [] : [workout]) as any)
+
+    const result: any = await timeTools(userId, 'America/New_York').get_current_time.execute({}, {
+      toolCallId: '1',
+      messages: []
+    } as any)
+
+    expect(result.active_workout).toBeNull()
+  })
+
   it('returns a different local clock for a different configured timezone', async () => {
     const tools = timeTools(userId, 'Asia/Tokyo')
     const result: any = await tools.get_current_time.execute({}, {

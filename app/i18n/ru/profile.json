@@ -433,6 +433,7 @@
   "nutrition_toast_bmr_calc_title": "BMR рассчитан",
   "nutrition_toast_missing_data_desc": "Пожалуйста, убедитесь, что в основных настройках указаны вес, рост, дата рождения и пол.",
   "nutrition_toast_missing_data_title": "Не хватает данных профиля",
+  "nutrition_toast_quick_add_range": "Объём каждой бутылки должен быть от 50 до 2000 мл.",
   "nutrition_toast_save_failed_title": "Не удалось сохранить настройки питания",
   "nutrition_toast_saved_desc": "Настройки питания обновлены.",
   "nutrition_toast_saved_title": "Настройки питания сохранены",

@@ -558,9 +558,32 @@ async function structureFieldsAfterEdit(
 }
 
 /**
+ * Throws when the workout is no longer scheduled as `sourceDate` and `sourceStartTime` say, the
+ * schedule that the athlete saw. Callers that send neither are not checked.
+ */
+function assertScheduleSeen(
+  body: { sourceDate?: string; sourceStartTime?: string | null },
+  current: { date: Date; startTime?: string | null }
+) {
+  const isMoved =
+    body.sourceDate &&
+    normalizePlannedWorkoutDate(body.sourceDate).getTime() !== current.date.getTime()
+  const hasOtherTime =
+    body.sourceStartTime !== undefined &&
+    (body.sourceStartTime || null) !== (current.startTime || null)
+  if (isMoved || hasOtherTime) {
+    throw createError({
+      statusCode: 409,
+      message: 'This workout was rescheduled in the meantime. Check its new time and try again.'
+    })
+  }
+}
+
+/**
  * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
  * that was never published stays in Coach Watts only. With `restartGeneration: false`, the caller
- * itself starts a generation after the update.
+ * itself starts a generation after the update. With `sourceDate` or `sourceStartTime` in the body,
+ * a workout that was rescheduled since is refused.
  */
 export async function updatePlannedWorkoutForUser(
   userId: string,
@@ -574,6 +597,10 @@ export async function updatePlannedWorkoutForUser(
   if (!existing) {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
+
+  // Before anything is saved, and again together with the update.
+  const checksSchedule = Boolean(body.sourceDate) || body.sourceStartTime !== undefined
+  if (checksSchedule) assertScheduleSeen(body, existing)
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
@@ -645,7 +672,7 @@ export async function updatePlannedWorkoutForUser(
         })
       : { fields: {} }
 
-  const updated = (await plannedWorkoutRepository.update(workoutId, userId, {
+  const changes: Prisma.PlannedWorkoutUpdateInput = {
     ...structureEdit.fields,
     ...(forcedDate && { date: forcedDate }),
     ...(leftDate && reopenIfSkipped(existing)),
@@ -653,7 +680,7 @@ export async function updatePlannedWorkoutForUser(
     ...(body.title && { title: body.title }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.type && { type: body.type }),
-    ...(body.startTime !== undefined && { startTime: body.startTime }),
+    ...(body.startTime !== undefined && { startTime: body.startTime || null }),
     ...(body.durationSec && !body.structuredWorkout && { durationSec: body.durationSec }),
     ...(body.duration_minutes &&
       !body.structuredWorkout && { durationSec: body.duration_minutes * 60 }),
@@ -665,7 +692,12 @@ export async function updatePlannedWorkoutForUser(
     ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
-  })) as any
+  }
+  const updated: any = checksSchedule
+    ? await plannedWorkoutRepository.update(workoutId, userId, changes, (current) =>
+        assertScheduleSeen(body, current)
+      )
+    : await plannedWorkoutRepository.update(workoutId, userId, changes)
 
   try {
     const newDate = forcedDate || updated.date
@@ -683,7 +715,8 @@ export async function updatePlannedWorkoutForUser(
       return {
         success: true,
         workout: finalWorkout,
-        syncStatus: syncResult.synced ? 'synced' : 'pending',
+        // Without a connection there is nothing to wait for.
+        syncStatus: syncResult.synced ? 'synced' : syncSettings.integration ? 'pending' : 'local',
         message: syncResult.message || 'Workout updated successfully'
       }
     }
@@ -837,7 +870,7 @@ export async function movePlannedWorkoutForUser(
     ) {
       throw createError({
         statusCode: 409,
-        message: 'The workout has been moved in the meantime.'
+        message: 'This workout was rescheduled in the meantime. Check its new time and try again.'
       })
     }
     if (swapId) {

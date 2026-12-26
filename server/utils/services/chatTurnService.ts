@@ -2,7 +2,11 @@ import type { Prisma } from '@prisma/client'
 import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
-import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
+import { buildKeptChangesNote, findKeptAdditions } from '../chat/kept-changes'
+import {
+  dropRetriedAttempts,
+  shouldExcludeAssistantMessageFromHistory
+} from '../chat/message-state'
 import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { getToolResultError } from '../chat/tool-execution'
 import { resolveSavedChange } from '../chat/uncertain-changes'
@@ -733,7 +737,7 @@ class ChatTurnService {
       )
       .sort((a, b) => position(a) - position(b))
 
-    const stableMessages = orderedMessages.filter((message) => {
+    const finishedMessages = orderedMessages.filter((message) => {
       if (message.id === lastMessageId) {
         return true
       }
@@ -749,11 +753,22 @@ class ChatTurnService {
       return !isActiveChatTurnStatus(message.turn.status)
     })
 
+    const stableMessages = dropRetriedAttempts(finishedMessages)
     const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit), client)
-    return truncateMessages(
-      expandStoredChatMessages([...stableMessages.slice(0, -limit), ...recentMessages]),
-      limit
-    )
+    const messages = [...stableMessages.slice(0, -limit), ...recentMessages]
+    const history = expandStoredChatMessages(messages).map((expanded, index) => {
+      const storedMetadata = messages[index]!.metadata
+      const note = expanded.role === 'user' && buildKeptChangesNote(storedMetadata)
+      return note
+        ? {
+            ...expanded,
+            parts: [...(expanded.parts || []), { type: 'text', text: note }],
+            // The turn executor asks the athlete before these tools add another entry.
+            metadata: { ...expanded.metadata, keptAdditions: findKeptAdditions(storedMetadata) }
+          }
+        : expanded
+    })
+    return truncateMessages(history, limit)
   }
 
   private async recoverTurn(

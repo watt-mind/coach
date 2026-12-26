@@ -176,23 +176,38 @@
   )
 
   // Auto-save changes
-  const saveSettings = useDebounceFn(async () => {
+  let unsaved = false
+
+  async function persist() {
+    if (!unsaved) return
+    unsaved = false
     // Merge with existing dashboard settings to avoid overwriting other widgets
     const currentDashboardSettings = userStore.user?.dashboardSettings || {}
 
-    await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
-      activityCalendar: settings.value
-    })
-  }, 500)
+    await userStore
+      .updateDashboardSettings({
+        ...currentDashboardSettings,
+        activityCalendar: settings.value
+      })
+      // The store tells the athlete and puts the old settings back
+      .catch(() => {})
+  }
+
+  const saveSettings = useDebounceFn(persist, 500)
 
   watch(
     settings,
     () => {
+      unsaved = true
       saveSettings()
     },
     { deep: true }
   )
+
+  // Reopening reads the store, so it must have the change by then
+  watch(isOpen, (open) => {
+    if (!open) void persist()
+  })
 
   function resetDefaults() {
     settings.value = resolveCalendarSettings()

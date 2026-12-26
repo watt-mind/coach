@@ -4,6 +4,7 @@ import { teamRepository } from './teamRepository'
 import { LOAD_FIELDS, queryLoadSeries } from '../analytics/pmc-series'
 import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-days'
 import { formatUserDate } from '../date'
+import { rangeBuckets } from '../analytics/chart-buckets'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -194,6 +195,11 @@ function toSeriesValue(
   return normalizeNumber(value) ?? (aggregation === 'sum' || aggregation === 'count' ? 0 : null)
 }
 
+/** `getStressScore` in SQL, but null for a workout without any load. */
+const STRESS_SCORE_SQL = `COALESCE("tss", ${['trainingLoad', 'hrLoad', 'trimp']
+  .map((field) => `CASE WHEN "${field}" > 0 THEN "${field}" END`)
+  .join(', ')})`
+
 /** SQL for a numeric field of a source; only allowlisted and owned custom fields get through. */
 function toFieldExpression(
   field: string,
@@ -222,6 +228,11 @@ function toFieldExpression(
 
   // The form is not stored; it follows from fitness and fatigue.
   if (field === 'tsb') return Prisma.raw('("ctl" - "atl")')
+  // Stored in joules, shown in kJ.
+  if (field === 'workAboveFtp') return Prisma.raw('("workAboveFtp" / 1000.0)')
+  if (source === 'workouts' && field === 'tss' && usage === 'metric') {
+    return Prisma.raw(STRESS_SCORE_SQL)
+  }
 
   return Prisma.raw(`"${field}"`)
 }
@@ -282,24 +293,100 @@ export const analyticsRepository = {
     }
 
     if (options.scope.target === 'athletes' && userIds.length > 1) {
-      return await this.queryAthleteComparison(userId, userIds, options)
+      return await this.fillEmptyBuckets(
+        await this.queryAthleteComparison(userId, userIds, options),
+        userIds,
+        options
+      )
     }
 
-    // The athlete's own fitness chart shows the same loads as the Performance page.
-    const ownLoads =
+    // The athlete's own fitness shows the same loads as the Performance page.
+    const isOwnLoad = (metric: AnalyticsQueryOptions['metrics'][number]) =>
       options.scope.target === 'self' &&
       options.source === 'wellness' &&
       !options.filters?.length &&
-      options.metrics.every(
-        (metric) =>
-          metric.aggregation !== 'count' &&
-          (LOAD_FIELDS as readonly string[]).includes(metric.field)
-      )
+      metric.aggregation !== 'count' &&
+      (LOAD_FIELDS as readonly string[]).includes(metric.field)
 
-    const results = ownLoads
-      ? await queryLoadSeries(userId, options)
-      : ((await this.executeAggregatedQuery(userId, userIds, options)) as any[])
-    return this.formatChartData(results, options)
+    if (options.metrics.some(isOwnLoad)) {
+      if (options.metrics.every(isOwnLoad)) {
+        return this.formatChartData(await queryLoadSeries(userId, options), options)
+      }
+      const results = await this.queryLoadsWithStoredMetrics(userId, options, isOwnLoad)
+      return await this.fillEmptyBuckets(this.formatChartData(results, options), userIds, options)
+    }
+
+    const results = (await this.executeAggregatedQuery(userId, userIds, options)) as any[]
+    return await this.fillEmptyBuckets(this.formatChartData(results, options), userIds, options)
+  },
+
+  /** Calculated loads and stored wellness values in one set of rows, joined by bucket. */
+  async queryLoadsWithStoredMetrics(
+    userId: string,
+    options: AnalyticsQueryOptions,
+    isOwnLoad: (metric: AnalyticsQueryOptions['metrics'][number]) => boolean
+  ) {
+    const loads = options.metrics.filter(isOwnLoad)
+    const stored = options.metrics.filter((metric) => !isOwnLoad(metric))
+    const [loadRows, storedRows] = await Promise.all([
+      queryLoadSeries(userId, { ...options, metrics: loads }) as Promise<any[]>,
+      this.executeAggregatedQuery(userId, [userId], { ...options, metrics: stored }) as Promise<
+        any[]
+      >
+    ])
+
+    const merged = new Map<string, Record<string, unknown>>()
+    const join = (rows: any[], metrics: AnalyticsQueryOptions['metrics']) => {
+      for (const row of rows) {
+        const key = toDateKey(row.bucket)
+        const target: Record<string, unknown> = merged.get(key) ?? { bucket: row.bucket }
+        metrics.forEach((metric, index) => {
+          target[`metric_${options.metrics.indexOf(metric)}`] = row[`metric_${index}`]
+        })
+        merged.set(key, target)
+      }
+    }
+    join(loadRows, loads)
+    join(storedRows, stored)
+    return [...merged].sort(([a], [b]) => a.localeCompare(b)).map(([, row]) => row)
+  },
+
+  /** Adds the buckets of the range without any record. A chart without any data stays empty. */
+  async fillEmptyBuckets(
+    chart: { labels: string[]; datasets: Array<{ label: string; data: Array<number | null> }> },
+    userIds: string[],
+    options: AnalyticsQueryOptions
+  ) {
+    if (chart.labels.length === 0) return chart
+
+    const athletes = await prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { timezone: true }
+    })
+    const timezones = new Set(athletes.map((athlete) => usableTimezone(athlete.timezone)))
+    const labels = rangeBuckets(
+      chart.labels,
+      options,
+      timezones.size > 0 ? [...timezones] : [usableTimezone(null)]
+    )
+    const indexes = new Map(chart.labels.map((label, index) => [label, index]))
+
+    return {
+      labels,
+      datasets: chart.datasets.map((dataset, datasetIndex) => {
+        // With several athletes the metrics repeat for each of them.
+        const metric = options.metrics[datasetIndex % options.metrics.length]!
+        return {
+          ...dataset,
+          data: labels.map((label) => {
+            const index = indexes.get(label)
+            return index === undefined
+              ? toSeriesValue(null, metric.aggregation)
+              : (dataset.data[index] ?? null)
+          })
+        }
+      })
+    }
   },
 
   async resolveTargetUserIds(
@@ -586,6 +673,8 @@ export const analyticsRepository = {
     }
 
     const value = normalizeNumber((workout as any)[field])
+    // Stored in joules, shown in kJ.
+    if (field === 'workAboveFtp' && value !== null) return value / 1000
     // Without a power meter or a heart rate strap there is no measurement, not a zero.
     return value === 0 && SENSOR_AVERAGES.has(field) ? null : value
   },

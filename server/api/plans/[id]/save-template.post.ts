@@ -6,6 +6,8 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { weekFocus } from '../../../../app/utils/week-focus'
 
+const TEMPLATE_TRANSACTION = { maxWait: 10_000, timeout: 60_000 }
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user) {
@@ -30,6 +32,7 @@ export default defineEventHandler(async (event) => {
     where: { id: planId },
     include: {
       blocks: {
+        orderBy: { order: 'asc' },
         include: {
           weeks: {
             include: {
@@ -170,7 +173,8 @@ export default defineEventHandler(async (event) => {
     }
 
     return createdTemplate
-  })
+    // One insert per workout: a season takes longer than the default five seconds.
+  }, TEMPLATE_TRANSACTION)
 
   return {
     success: true,

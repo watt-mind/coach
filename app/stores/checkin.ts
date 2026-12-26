@@ -15,6 +15,16 @@ export const useCheckinStore = defineStore('checkin', () => {
     return questions.every((q) => q.answer !== undefined && q.answer !== null)
   })
 
+  /** Saved, but not every question has an answer yet. */
+  const isPartlyAnswered = computed(
+    () =>
+      !isCompleted.value &&
+      Boolean(
+        currentCheckin.value?.userNotes ||
+        (currentCheckin.value?.questions as any[] | undefined)?.some((q) => q.answer)
+      )
+  )
+
   async function fetchToday() {
     try {
       loading.value = true
@@ -32,6 +42,7 @@ export const useCheckinStore = defineStore('checkin', () => {
     loading,
     error,
     isCompleted,
+    isPartlyAnswered,
     fetchToday
   }
 })

@@ -1,6 +1,10 @@
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import {
+  getLibraryAccessContext,
+  getReadableLibraryOwnerIds
+} from '../../../../utils/library-access'
+import {
   firstFreePlanSlug,
   normalizePublicPlanSlug,
   planPublicationSchema,
@@ -19,10 +23,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readValidatedBody(event, planPublicationSchema.parse)
-  const userId = session.user.id
+  const ownerIds = getReadableLibraryOwnerIds(getLibraryAccessContext(session.user), 'all')
 
   const existingPlan = await prisma.trainingPlan.findFirst({
-    where: { id, userId },
+    where: { id, userId: { in: ownerIds } },
     include: {
       sampleWeeks: { select: { weekId: true } },
       blocks: {
@@ -50,7 +54,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const membership = await prisma.teamMember.findFirst({
-      where: { userId, teamId, status: 'ACTIVE' }
+      where: { userId: existingPlan.userId, teamId, status: 'ACTIVE' }
     })
     if (!membership) {
       throw createError({ statusCode: 403, message: 'Active team membership is required.' })
@@ -85,9 +89,16 @@ export default defineEventHandler(async (event) => {
   if (!isDerivedSlug) slug = sentSlug ?? undefined
   else if (visibility !== 'PRIVATE') slug = await findDerivedSlug()
 
+  const accessState = body.accessState ?? existingPlan.accessState
+  // Plans from before this rule can be public with private access; their texts stay editable.
+  const isLegacyState =
+    visibility === 'PUBLIC' &&
+    accessState === 'PRIVATE' &&
+    visibility === existingPlan.visibility &&
+    accessState === existingPlan.accessState
   validatePublicationState({
-    visibility,
-    accessState: body.accessState ?? existingPlan.accessState,
+    visibility: isLegacyState ? 'PRIVATE' : visibility,
+    accessState,
     slug: slug ?? existingPlan.slug,
     publicDescription: body.publicDescription ?? existingPlan.publicDescription,
     primarySport: body.primarySport ?? existingPlan.primarySport,
