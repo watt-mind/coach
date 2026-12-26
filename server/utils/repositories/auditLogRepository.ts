@@ -1,7 +1,39 @@
+import { createHash } from 'node:crypto'
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 
+type RecommendationBatch = { userId: string; runId: string; requestedAt?: string }
+
+function batchId({ userId, runId, requestedAt }: RecommendationBatch) {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([userId, runId, requestedAt]))
+    .digest('hex')
+  return 'recommendations:' + digest
+}
+
 export const auditLogRepository = {
+  async hasRecommendationBatch(batch: RecommendationBatch) {
+    return !!(await prisma.auditLog.findUnique({
+      where: { id: batchId(batch) },
+      select: { id: true }
+    }))
+  },
+
+  async claimRecommendationBatch(tx: Prisma.TransactionClient, batch: RecommendationBatch) {
+    const { count } = await tx.auditLog.createMany({
+      data: [
+        {
+          id: batchId(batch),
+          userId: batch.userId,
+          action: 'RECOMMENDATIONS_GENERATED',
+          resourceType: 'RecommendationBatch',
+          resourceId: batch.runId
+        }
+      ],
+      skipDuplicates: true
+    })
+    return count === 1
+  },
   /**
    * Create a new audit log entry
    */

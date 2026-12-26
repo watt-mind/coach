@@ -1,3 +1,4 @@
+import { dailyEmailProps, dailyRecommendationLocale } from '../daily-recommendation-i18n'
 import { prisma } from '../db'
 import { isUniqueConflict } from '../unique-conflict'
 import { getResend } from '../email'
@@ -441,7 +442,10 @@ export const EmailDeliveryService = {
     const unsubscribeUrl = unsubToken
       ? `${baseUrl}/unsubscribe?token=${unsubToken}`
       : `${baseUrl}/profile/settings?tab=communication`
-    const userLang = user?.uiLanguage || 'en'
+    const userLang =
+      templateKey === 'DailyRecommendation'
+        ? dailyRecommendationLocale(user)
+        : user?.uiLanguage || 'en'
     const finalSubject = resolveEmailSubject(templateKey, userLang, subject, props)
 
     let utmQuery = ''
@@ -459,6 +463,7 @@ export const EmailDeliveryService = {
       logoUrl: `${baseUrl}/icon.png`,
       lang: userLang,
       ...props,
+      ...(templateKey === 'DailyRecommendation' ? dailyEmailProps(userLang, props) : {}),
       unsubscribeUrl,
       utmQuery
     }

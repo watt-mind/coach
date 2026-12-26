@@ -91,6 +91,7 @@
   "toast_generation_started_desc": "AI 正在为所有指标生成洞察，可能需要几分钟。",
   "toast_generation_started_title": "洞察生成已启动",
   "toast_generation_failed_title": "生成失败",
+  "toast_insights_partial": "部分分析已完成，其余分析未能生成。",
   "toast_insights_ready_desc": "已生成性能分析结果。",
   "toast_insights_ready_title": "洞察已就绪",
   "trajectory_nutrition_title": "补给趋势",

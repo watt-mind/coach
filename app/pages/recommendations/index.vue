@@ -247,15 +247,24 @@
   const showClearModal = ref(false)
   const selectedCategory = ref<string | undefined>(undefined)
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
   const { refresh: refreshUserRuns } = useUserRuns()
 
   // Global listener for ANY recommendation generation completing
   // This works even if the page was refreshed or opened in another tab
-  async function finishAdvice(outcome: ReturnType<typeof generationOutcome>) {
-    refreshingAdvice.value = false
-    if (outcome === 'skipped') return
+  async function finishAdvice(outcome: ReturnType<typeof generationOutcome>, output?: any) {
+    // An automatic run over its daily maximum has nothing new to show. A repeated run has: its
+    // first attempt saved the recommendations.
+    if (outcome === 'skipped' && output?.reason !== 'ALREADY_SAVED') {
+      refreshingAdvice.value = false
+      return
+    }
     if (outcome === 'failed') {
+      refreshingAdvice.value = false
+      if (output?.reason === 'QUOTA_EXCEEDED') {
+        await showQuotaPaywall({ operation: 'generate_recommendations', reason: 'quota_exceeded' })
+        return
+      }
       toast.add({
         title: t.value('page_toast_update_failed'),
         description: t.value('page_toast_generate_failed'),
@@ -264,7 +273,11 @@
       })
       return
     }
-    await refreshAll()
+    try {
+      await refreshAll()
+    } finally {
+      refreshingAdvice.value = false
+    }
     toast.add({
       title: t.value('page_toast_new_title'),
       description: t.value('page_toast_new_description'),
@@ -272,8 +285,10 @@
       icon: 'i-ph-check-circle-bold'
     })
   }
-  onTaskCompleted('generate-recommendations', (run) => finishAdvice(generationOutcome(run.output)))
-  onTaskFailed('generate-recommendations', () => finishAdvice('failed'), {
+  onTaskCompleted('generate-recommendations', (run) =>
+    finishAdvice(generationOutcome(run.output), run.output)
+  )
+  onTaskFailed('generate-recommendations', (run) => finishAdvice('failed', run.output), {
     statuses: GENERATION_FAILURE_STATUSES
   })
 
@@ -286,16 +301,16 @@
   ] = await Promise.all([
     useFetch('/api/recommendations/categories'),
     useFetch('/api/recommendations', {
-      query: { isPinned: true, status: 'ACTIVE' },
+      query: { view: 'summary', isPinned: true, status: 'ACTIVE' },
       key: 'pinned-recs'
     }),
     useFetch('/api/recommendations', {
-      query: { status: 'ACTIVE', isPinned: false, category: selectedCategory },
+      query: { view: 'summary', status: 'ACTIVE', isPinned: false, category: selectedCategory },
       key: 'active-recs',
       watch: [selectedCategory]
     }),
     useFetch('/api/recommendations', {
-      query: { status: 'CLOSED', category: selectedCategory },
+      query: { view: 'summary', status: 'CLOSED', category: selectedCategory },
       lazy: true,
       key: 'history-recs',
       watch: [selectedCategory]

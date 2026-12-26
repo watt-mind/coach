@@ -16,7 +16,10 @@ const {
   sendExpoPushToUser: vi.fn()
 }))
 
-vi.mock('../../../server/utils/notifications', () => ({ createUserNotification }))
+vi.mock('../../../server/utils/notifications', () => ({
+  createUserNotification,
+  notificationEventId: (user: string, key: string) => user + key
+}))
 vi.mock('../../../server/utils/expo-push', () => ({ sendExpoPushToUser }))
 
 vi.mock('../../../trigger/init', () => ({}))
@@ -281,6 +284,71 @@ describe('recommendTodayActivityTask', () => {
     expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('Profile: Nordic profile')
   })
 
+  it.each(['run', 'unknown', undefined])(
+    'uses only a named candidate on a two-session day (%s)',
+    async (id) => {
+      const { prisma } = await import('../../../server/utils/db')
+      const date = new Date('2026-03-10')
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        { id: 'ride', title: 'Long', tss: 110, date },
+        { id: 'run', title: 'Easy', durationSec: 1800, tss: 25, date }
+      ] as any)
+      vi.mocked(prisma.plannedWorkout.findFirst).mockImplementation((async ({ where }: any) => ({
+        id: where.id
+      })) as any)
+      generateStructuredAnalysis.mockResolvedValue({
+        recommendation: 'modify',
+        confidence: 0.9,
+        reasoning: 'Shorten',
+        planned_workout: { id, original_title: 'Wrong' },
+        suggested_modifications: { new_duration_min: 20 }
+      })
+      activityRecommendationCreate.mockResolvedValue({ id: 'r' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any).run({ userId: 'user-1', date })
+      expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('- ID: run')
+      const schema = generateStructuredAnalysis.mock.calls[0]![1]
+      expect(schema.required).toContain('planned_workout')
+      expect(schema.properties.planned_workout).toMatchObject({
+        required: ['id'],
+        properties: { id: { enum: ['ride', 'run'] } }
+      })
+      const data = activityRecommendationCreate.mock.calls[0]![0]
+      if (id === 'run') {
+        expect(data.plannedWorkout.connect.id).toBe('run')
+        expect(data.analysisJson.planned_workout.original_title).toBe('Easy')
+        expect(data.analysisJson.guardrails.targetPlannedWorkout.id).toBe('run')
+      } else {
+        expect(data.plannedWorkout).toBeUndefined()
+        expect(data.analysisJson).not.toHaveProperty('planned_workout')
+        expect(data.analysisJson.suggested_modifications).toBeUndefined()
+      }
+    }
+  )
+  it('keeps rest advice actionable on the primary workout without a model id', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const date = new Date('2026-03-10')
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'ride', title: 'Long', date },
+      { id: 'run', title: 'Easy', date }
+    ] as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'ride' } as any)
+    generateStructuredAnalysis.mockResolvedValue({
+      recommendation: 'rest',
+      confidence: 0.9,
+      reasoning: 'Rest'
+    })
+    activityRecommendationCreate.mockResolvedValue({ id: 'r' })
+    const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
+    await (recommendTodayActivityTask as any).run({ userId: 'user-1', date })
+    const data = activityRecommendationCreate.mock.calls[0]![0]
+    expect(data.plannedWorkout.connect.id).toBe('ride')
+    expect(data.analysisJson.suggested_modifications).toMatchObject({
+      new_type: 'Rest',
+      new_tss: 0
+    })
+  })
   describe('a renewal by a sync (CW-1349)', () => {
     async function run(state: { earlier: boolean; notified: boolean }, isRenewal = true) {
       const { prisma } = await import('../../../server/utils/db')
@@ -308,6 +376,58 @@ describe('recommendTodayActivityTask', () => {
       expect(activityRecommendationCreate).toHaveBeenCalledOnce()
     }
 
+    it('uses the same event for overlapping completions', async () => {
+      const ids = new Set<string>()
+      const create = async (_user: string, _data: unknown, key: string) => {
+        if (key && ids.has(key)) throw Object.assign(new Error('duplicate'), { code: 'P2002' })
+        ids.add(key)
+        return { id: 'n' }
+      }
+      createUserNotification.mockImplementationOnce(create).mockImplementationOnce(create)
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(null)
+      generateStructuredAnalysis.mockResolvedValue({
+        recommendation: 'rest',
+        confidence: 0.9,
+        reasoning: 'Rest'
+      })
+      activityRecommendationCreate
+        .mockResolvedValueOnce({ id: 'a' })
+        .mockResolvedValueOnce({ id: 'b' })
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      const start = () =>
+        (recommendTodayActivityTask as any).run({
+          userId: 'user-1',
+          source: 'AUTOMATIC',
+          date: new Date('2026-03-10')
+        })
+      await Promise.all([start(), start()])
+      expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+    })
+    it.each(['de-AT', null, 'en', ''])(
+      'uses the same German text for inbox and push with UI locale %s',
+      async (uiLanguage) => {
+        const { prisma } = await import('../../../server/utils/db')
+        vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+          id: 'user-1',
+          uiLanguage,
+          language: 'German',
+          timezone: 'UTC',
+          aiAutoAnalyzeReadiness: true,
+          aiConsentGranted: true
+        } as any)
+        await run({ earlier: false, notified: false })
+        expect(createUserNotification.mock.calls[0]![1]).toMatchObject({
+          title: 'Deine Empfehlung für heute ist da',
+          message: 'Ruhetag'
+        })
+        expect(sendExpoPushToUser.mock.calls[0]![1]).toMatchObject({
+          title: 'Deine Empfehlung für heute ist da',
+          body: 'Ruhetag'
+        })
+      }
+    )
     it('does not tell the athlete again on the same day', async () => {
       await run({ earlier: true, notified: true })
       expect(createUserNotification).not.toHaveBeenCalled()

@@ -600,7 +600,7 @@
     navigateTo(`/nutrition/${dateStr}`)
   }
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   const startedRunIds = new Set<string>()
   const isRunOfThisDay = (run: TriggerRun) =>

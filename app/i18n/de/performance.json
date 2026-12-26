@@ -91,6 +91,7 @@
   "toast_generation_started_desc": "KI generiert Erkenntnisse für alle Metriken. Dies kann einige Minuten dauern.",
   "toast_generation_started_title": "Erstellung der Erkenntnisse gestartet",
   "toast_generation_failed_title": "Generierung fehlgeschlagen",
+  "toast_insights_partial": "Einige Einblicke sind verfügbar. Andere konnten nicht erstellt werden.",
   "toast_insights_ready_desc": "Die Leistungserkenntnisse wurden generiert.",
   "toast_insights_ready_title": "Erkenntnisse bereit",
   "trajectory_nutrition_title": "Versorgungstrend",

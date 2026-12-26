@@ -1024,6 +1024,7 @@ export async function runGenerateStructuredWorkout(
       targetPolicy.defaultTargetStyle === 'value'
         ? 'Prefer single-value targets for steady aerobic/endurance/tempo blocks. Use ranges only when the workout explicitly asks for a range or ramp.'
         : 'Prefer metric ranges for steady aerobic/endurance/tempo blocks.'
+    let strengthMetrics = { durationSec: 0, tss: 0, workIntensity: null as number | null }
     const isStrength = isStrengthWorkoutType(workout.type)
     let strengthIntensityReferences: StrengthIntensityReference[] = []
     if (isStrength) {
@@ -1318,11 +1319,11 @@ OUTPUT JSON matching the schema.`
       const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
         ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
         : structure.exercises
-      const validationStrengthMetrics =
+      strengthMetrics =
         Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
           ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
-      const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
+      const validationDurationSec = totals.duration + strengthMetrics.durationSec
       const coverageValidation = validateStructuredCoverage({
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
@@ -1599,58 +1600,9 @@ OUTPUT JSON matching the schema.`
       enforceCyclingCadenceVariation(structure)
     }
     const totalDistance = computedTotals.distance
-    let totalDuration = computedTotals.duration
-    let totalTSS = computedTotals.tss
+    const totalDuration = computedTotals.duration + strengthMetrics.durationSec
+    const totalTSS = computedTotals.tss + strengthMetrics.tss
 
-    if (structure.exercises && Array.isArray(structure.exercises)) {
-      let gymDuration = 0
-      structure.exercises.forEach((ex: any) => {
-        let exDuration: number
-        if (ex.duration) exDuration = ex.duration
-        else {
-          const sets = ex.sets || 1
-          let reps = 10
-          if (typeof ex.reps === 'number') reps = ex.reps
-          else if (typeof ex.reps === 'string') {
-            const match = ex.reps.match(/\d+/)
-            if (match) reps = parseInt(match[0], 10)
-          }
-          const repDuration = 5
-          const workTime = sets * reps * repDuration
-          let restTimePerSet = 90
-          if (ex.rest) {
-            const restStr = String(ex.rest).toLowerCase()
-            if (restStr.includes('m') && !restStr.includes('ms')) {
-              const mins = parseFloat(restStr) || 0
-              restTimePerSet = mins * 60
-            } else {
-              const secs = parseFloat(restStr) || 90
-              restTimePerSet = secs
-            }
-          }
-          exDuration = workTime + sets * restTimePerSet
-        }
-        gymDuration += exDuration
-      })
-      totalDuration += gymDuration
-      if (gymDuration > 0 && totalTSS === 0) {
-        totalTSS += (gymDuration / 3600) * 40
-      }
-    }
-
-    if (Array.isArray(structure.blocks) && structure.blocks.length > 0) {
-      let blockDuration = 0
-      for (const block of structure.blocks) {
-        const blockSteps = Array.isArray(block?.steps) ? block.steps : []
-        for (const step of blockSteps) {
-          blockDuration += Number(step?.durationSeconds || step?.duration || 0)
-        }
-      }
-      totalDuration += blockDuration
-      if (blockDuration > 0 && totalTSS === 0) {
-        totalTSS += (blockDuration / 3600) * 40
-      }
-    }
     logStage('structure-normalized', {
       totalDistance,
       totalDuration,

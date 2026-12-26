@@ -91,6 +91,7 @@
   "toast_generation_started_desc": "Az AI elemzéseket készít minden mutatóhoz. Ez néhány percig is eltarthat.",
   "toast_generation_started_title": "Az elemzések generálása elindult",
   "toast_generation_failed_title": "A generálás sikertelen",
+  "toast_insights_partial": "Néhány elemzés elkészült. A többit nem sikerült elkészíteni.",
   "toast_insights_ready_desc": "A teljesítményelemzések elkészültek.",
   "toast_insights_ready_title": "Az elemzések elkészültek",
   "trajectory_nutrition_title": "Táplálkozási trend",
