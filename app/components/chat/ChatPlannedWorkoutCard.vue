@@ -6,6 +6,7 @@
   import { isFailedToolResult } from '~/utils/chat-message-state'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
+  import { formatStepTarget } from '~/utils/step-target-text'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
@@ -95,15 +96,22 @@
       )
     }
 
+    // Rebuilds the steps only on request, and says so only then.
     if (props.toolName === 'update_planned_workout') {
       return (
-        props.args?.generate_structure !== false &&
+        Boolean(props.response?.structure_generation || runId.value) &&
         props.response?.structure_generation !== 'skipped'
       )
     }
 
     return true
   })
+
+  const runFailed = computed(
+    () =>
+      Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) &&
+      runStatus.value !== 'COMPLETED'
+  )
 
   const runStatusLabel = computed(() => {
     if (!runStatus.value) return null
@@ -244,7 +252,8 @@
     }
 
     const status = (plannedWorkout.value?.syncStatus || props.response?.status || '').toUpperCase()
-    const waitingForStructure = expectsStructure.value && !hasVisualization.value
+    const waitingForStructure =
+      expectsStructure.value && !hasVisualization.value && !runFailed.value
     const structureJobActive = Boolean(runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value))
 
     if (structureJobActive && waitingForStructure) return t.value('planned_generating')
@@ -273,6 +282,7 @@
 
     if (runError.value) return runError.value
     if (pollError.value) return pollError.value
+    if (runFailed.value) return runStatusLabel.value
     if (isStructureRunning.value) return syncStatusLabel.value
     if (isJobRunning.value) return runStatusLabel.value
     if (syncStatusLabel.value) return syncStatusLabel.value
@@ -299,7 +309,7 @@
   const showStatusLine = computed(() => {
     if (isFailed.value) return true
     if (structureEnqueueFailed.value) return true
-    if (runError.value || pollError.value) return true
+    if (runError.value || pollError.value || runFailed.value) return true
     if (runStatus.value && ACTIVE_RUN_STATUSES.has(runStatus.value)) return true
     if (SYNC_PENDING_STATUSES.has(currentSyncStatus.value)) return true
     return !isOperationComplete.value
@@ -445,11 +455,14 @@
   const isWorkoutPending = () => {
     const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
     const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
-    const shouldContinueForStructure = expectsStructure.value && !hasVisualization.value
+    const shouldContinueForStructure =
+      expectsStructure.value && !hasVisualization.value && !runFailed.value
     return shouldContinueForSync || shouldContinueForStructure
   }
 
   let runLostAt: number | null = null
+  /** Since when the run can't bring the steps any more: it ended, or its status can't be read. */
+  let runOverAt: number | null = null
   const isFollowingLostRun = () => runLostAt !== null && Date.now() - runLostAt < LOST_RUN_FOLLOW_MS
 
   const fetchRunStatus = async () => {
@@ -461,11 +474,13 @@
         error?: any
       }
       runStatus.value = run?.status || null
+      if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) runOverAt ??= Date.now()
       runError.value =
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
       runError.value = errorText(error) || t.value('planned_run_read_failed')
       clearRunPolling()
+      runOverAt ??= Date.now()
       // Without the run, only the workout itself can still show the change. A run that is gone
       // has ended.
       if ((error?.statusCode ?? error?.status) !== 404) runLostAt = Date.now()
@@ -477,17 +492,17 @@
   }
 
   const checkStructureWaitTimeout = () => {
+    const waitingSince = runId.value ? runOverAt : pollStartedAt.value
     if (
-      runId.value ||
       !expectsStructure.value ||
       hasVisualization.value ||
       structureEnqueueFailed.value ||
-      !pollStartedAt.value
+      !waitingSince
     ) {
       return false
     }
 
-    return Date.now() - pollStartedAt.value > STRUCTURE_WAIT_TIMEOUT_MS
+    return Date.now() - waitingSince > STRUCTURE_WAIT_TIMEOUT_MS
   }
 
   const startPolling = async () => {
@@ -496,6 +511,7 @@
     const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
     runLostAt = null
+    runOverAt = null
     pollStartedAt.value = Date.now()
 
     if (props.toolName === 'create_planned_workout' && !workoutId.value) {
@@ -591,22 +607,6 @@
     return `${hours}h ${minutes}m`
   }
 
-  const formatStepTarget = (step: any) => {
-    if (step?.power?.range) {
-      return `${Math.round(step.power.range.start * 100)}-${Math.round(step.power.range.end * 100)}% FTP`
-    }
-    if (step?.power?.value) return `${Math.round(step.power.value * 100)}% FTP`
-    if (step?.heartRate?.range) {
-      return `${Math.round(step.heartRate.range.start * 100)}-${Math.round(step.heartRate.range.end * 100)}% LTHR`
-    }
-    if (step?.heartRate?.value) return `${Math.round(step.heartRate.value * 100)}% LTHR`
-    if (step?.pace?.range) {
-      return `${Math.round(step.pace.range.start * 100)}-${Math.round(step.pace.range.end * 100)}% pace`
-    }
-    if (step?.pace?.value) return `${Math.round(step.pace.value * 100)}% pace`
-    return '-'
-  }
-
   const formatStepDuration = (step: any) => {
     const sec = Number(step?.durationSeconds || step?.duration || 0)
     if (!sec) return '-'
@@ -687,7 +687,7 @@
         <div
           v-if="showStatusLine && (operationStatusText || isPolling)"
           class="text-xs mt-1"
-          :class="isFailed || structureEnqueueFailed ? 'text-error' : 'text-success'"
+          :class="isFailed || structureEnqueueFailed || runFailed ? 'text-error' : 'text-success'"
         >
           <span v-if="isJobRunning" class="inline-flex items-center gap-1.5">
             <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin" />
