@@ -16,13 +16,7 @@ const availabilitySchema = z
       outdoorOnly: flag,
       gymAccess: flag,
       bikeAccess: flag,
-      slots: z
-        .array(
-          z.any().refine(isUsableSlot, {
-            message: 'each session needs a start time and a duration above 0'
-          })
-        )
-        .nullish(),
+      slots: z.array(z.any()).nullish(),
       notes: z.string().nullish()
     })
   )
@@ -30,8 +24,12 @@ const availabilitySchema = z
     message: 'each day of the week can appear only once'
   })
 
-/** The days of a request body, or an error that names what is wrong with them. */
-export function parseAvailability(body: any) {
+/**
+ * The days of a request body, or an error that names what is wrong with them. `stored` is the saved
+ * schedule, for clients that send back days they did not edit: a session saved before sessions
+ * needed a time and a duration does not make their request fail.
+ */
+export function parseAvailability(body: any, stored: { dayOfWeek: number; slots?: any }[] = []) {
   if (!Array.isArray(body?.availability)) {
     throw createError({
       statusCode: 400,
@@ -47,6 +45,19 @@ export function parseAvailability(body: any) {
       statusCode: 400,
       message: `Invalid availability: ${field}${issue?.message}`
     })
+  }
+  for (const [index, { dayOfWeek, slots }] of result.data.entries()) {
+    const before = stored.find((day) => day.dayOfWeek === dayOfWeek)?.slots
+    const isStored = (slot: any) =>
+      Array.isArray(before) &&
+      before.some((old) => old?.startTime === slot?.startTime && old?.duration === slot?.duration)
+    const invalid = slots?.findIndex((slot) => !isUsableSlot(slot) && !isStored(slot)) ?? -1
+    if (invalid >= 0) {
+      throw createError({
+        statusCode: 400,
+        message: `Invalid availability: ${index}.slots.${invalid}: each session needs a start time and a duration above 0`
+      })
+    }
   }
   return result.data
 }

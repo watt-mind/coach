@@ -11,14 +11,17 @@ vi.stubGlobal('createError', (options: any) => Object.assign(new Error(options.m
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: vi.fn().mockResolvedValue({ user: { id: 'user-1' } })
 }))
-vi.mock('../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../server/utils/db', () => {
+  const prisma = {
+    $transaction: (run: (tx: any) => unknown) => run(prisma),
+    $queryRaw: vi.fn(),
     user: {
       findUnique: vi.fn().mockResolvedValue({ dashboardSettings: {} }),
       update: vi.fn().mockResolvedValue({ dashboardSettings: {} })
     }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../server/utils/athleteMetricsService', () => ({
   athleteMetricsService: { withFuelingFollowingWeight: follow }
 }))

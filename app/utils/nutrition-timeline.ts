@@ -1,6 +1,7 @@
 import { addMinutes } from 'date-fns'
-import { fromZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { DEFAULT_MEAL_TIMES, mealTypeForSlotName, type MealType } from '../../shared/meal-slot'
+import { mayLackStartTime } from '../../shared/undated-start'
 
 // A time without an offset, as Yazio sends it, is the athlete's local time
 const LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
@@ -65,13 +66,18 @@ export function getWorkoutDate(workout: any, timezone: string): number {
   }
 
   // Planned rows have a `completed` field, Workout rows don't. Any other row happened, so its
-  // timestamp is trusted. Midnight UTC on a planned row is a date without a time.
+  // timestamp is trusted. Midnight UTC on a planned row is a date without a time, and it can be one
+  // on an old hand-made row where it is midnight for the athlete too.
   const isPlanned =
     workout.source === 'planned' || workout.completed === false || workout.completed === null
   const isCompleted = workout.status === 'completed' || !isPlanned
   const hasTime = d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0
 
-  const isInstant = hasTime || (workout.completed === undefined && !workout.startTime)
+  const isInstant =
+    hasTime ||
+    (workout.completed === undefined &&
+      !workout.startTime &&
+      !(mayLackStartTime(workout) && formatInTimeZone(d, timezone, 'HH:mm') === '00:00'))
 
   if (isCompleted && isInstant) {
     return d.getTime()

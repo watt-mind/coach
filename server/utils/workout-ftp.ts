@@ -43,6 +43,7 @@ export async function findWorkoutFtp(
   // Profiles made here started with the general FTP of that day, which has often grown since.
   const general = await sportSettingsRepository.getDefault(userId)
   if (profile.ftp > (general?.ftp ?? 0)) return profile.ftp
+  if (profile.ftp === general?.ftp) return null
   return (await isEnteredFtp(userId, profile)) ? profile.ftp : null
 }
 
@@ -56,16 +57,11 @@ async function isEnteredFtp(
 ): Promise<boolean> {
   const { ftp, createdAt } = profile
   if (!createdAt) return false
-  const [user, changes, workouts] = await Promise.all([
+  const [user, changes] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } }),
     prisma.metricHistory.findMany({
       where: { userId, type: 'FTP', source: 'MANUAL' },
       select: { value: true, oldValue: true, date: true }
-    }),
-    prisma.workout.findMany({
-      where: { userId, ftp },
-      distinct: ['type', 'source'],
-      select: { type: true, source: true }
     })
   ])
   if (!changes.some(({ date }) => date <= createdAt)) return false
@@ -73,7 +69,12 @@ async function isEnteredFtp(
   const general = [user?.ftp, ...changes.flatMap(({ value, oldValue }) => [value, oldValue])]
   if (general.some((value) => value && Math.round(value) === ftp)) return false
   // Changes were not always logged, but workouts keep the FTP of their day. An earlier calculation
-  // stored the general one with any sport.
+  // stored the general one with any sport. Read last: this goes through all workouts.
+  const workouts = await prisma.workout.findMany({
+    where: { userId, ftp },
+    distinct: ['type', 'source'],
+    select: { type: true, source: true }
+  })
   return !workouts.some(({ type, source }) => usesGeneralFtp(type) || source !== 'intervals')
 }
 

@@ -46,6 +46,36 @@ describe('fitness settings', () => {
     expect(store.updateDashboardSettings).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['FitnessSettingsModal', Modal, {}, (vm: any) => vm.settings.sleep],
+    [
+      'FitnessChartSettingsModal',
+      ChartModal,
+      { metricKey: 'sleep', title: 'Sleep' },
+      (vm: any) => vm.settings
+    ],
+    ['FitnessHrvRhrSettingsModal', HrvRhrModal, {}, (vm: any) => vm.settings]
+  ])('saves a change made back while %s saves', async (_name, component: any, props, target) => {
+    const finish: (() => void)[] = []
+    store.updateDashboardSettings.mockImplementation(
+      () => new Promise<void>((resolve) => finish.push(resolve))
+    )
+    const wrapper = await mountSuspended(component, {
+      shallow: true,
+      props: { open: true, ...props }
+    })
+    const chart = target(wrapper.vm)
+    const key = Object.keys(chart).find((name) => typeof chart[name] === 'boolean')!
+    chart[key] = !chart[key]
+    await nextTick()
+    chart[key] = !chart[key]
+    await nextTick()
+    finish.forEach((resolve) => resolve())
+    store.updateDashboardSettings.mockImplementation(async () => {})
+
+    expect(finish).toHaveLength(2)
+  })
+
   it('sends only the chart that was changed', async () => {
     const wrapper = await mountSuspended(Modal, { shallow: true, props: { open: true } })
     const vm = wrapper.vm as any
