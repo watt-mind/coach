@@ -993,8 +993,10 @@ export const pbDetectionService = {
       return { existing, ...this.compareWithRecord(candidate, workoutId, date, existing) }
     }
 
-    // Most candidates change nothing, so only the others wait for the lock.
-    if (!compare(stored).changesRecord) return false
+    // Most candidates change nothing, so only the others wait for the lock. An old record that
+    // measures differently today is written even then.
+    const isCorrection = remeasured !== null && remeasured !== stored?.value
+    if (!compare(stored).changesRecord && !isCorrection) return false
 
     return await prisma.$transaction(async (tx: any) => {
       // Imports run side by side: without the lock, a slower one could replace a better record.
@@ -1016,8 +1018,18 @@ export const pbDetectionService = {
       }
       date = workout.date ?? date
 
-      const { existing, isValueImprovement, changesRecord } = compare(await read(tx))
-      if (!changesRecord) return false
+      const record = await read(tx)
+      const { existing, isValueImprovement, changesRecord } = compare(record)
+      if (!changesRecord) {
+        // No achievement: only the value of the old effort is put right.
+        if (existing && existing.value !== record.value) {
+          await tx.personalBest.update({
+            where: { userId_type: { userId, type: candidate.type } },
+            data: { value: existing.value }
+          })
+        }
+        return false
+      }
 
       await tx.personalBest.upsert({
         where: {
