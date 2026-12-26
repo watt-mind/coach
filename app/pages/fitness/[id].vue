@@ -409,10 +409,10 @@
               :value="formatNumber(wellness.vo2max, 1)"
             />
             <WellnessMetricRow
-              v-if="wellness.skinTemp"
+              v-if="wellness.skinTemp != null"
               :label="t('detail_skin_temp')"
               :value="
-                formatTemperature(
+                formatSkinTemperature(
                   wellness.skinTemp,
                   userStore.profile?.temperatureUnits || 'Celsius'
                 )
@@ -509,7 +509,7 @@
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'
-  import { formatHeight, formatTemperature } from '~/utils/metrics'
+  import { formatHeight, formatSkinTemperature } from '~/utils/metrics'
   import { isRunForOtherWellness, normalizeStressScore, withSleepHours } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
 

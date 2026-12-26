@@ -612,6 +612,7 @@
   "availability_force_indoor": "Force indoor (treadmill/trainer)",
   "availability_indoor_only": "Indoor only",
   "availability_save_week": "Save weekly schedule",
+  "availability_invalid_session": "Each session needs a start time and a duration above 0 minutes.",
   "availability_group_endurance": "Endurance",
   "availability_group_strength": "Strength & power",
   "availability_group_recovery": "Recovery & mobility",

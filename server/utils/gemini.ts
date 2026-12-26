@@ -1,4 +1,5 @@
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1092,9 +1093,13 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      const cadence = (value: number) =>
-        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
-      if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
+      const cadence = (value: number, source?: string) =>
+        formatCadenceWithUnit(
+          toCanonicalCadence(value, isRunningCadenceFamily(w.type), source),
+          w.type
+        )
+      if (w.averageCadence)
+        lines.push(`- **Average Cadence**: ${cadence(w.averageCadence, w.source)}`)
       if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity
@@ -1277,7 +1282,7 @@ export function buildWorkoutSummary(
       }
 
       // AI Analysis Summary (if available)
-      if (w.aiAnalysisJson) {
+      if (w.aiAnalysisJson && !isAnalysisOutdated(w)) {
         const analysis = w.aiAnalysisJson as any
         lines.push(`\n**AI Analysis Insights**:`)
 

@@ -47,5 +47,12 @@ export function workoutValueError(values: Values, stored: Values = {}): string |
 /** Whether a workout would take place after today, in the athlete's calendar. */
 export function isFutureWorkoutDay(date: Date, timezone: string, now = new Date()) {
   const day = (value: Date) => formatUserDate(value, timezone, 'yyyy-MM-dd')
-  return day(date) > day(now)
+  // UTC is also what athletes without a time zone get. Their today can already be the next day, so
+  // only a day that has begun nowhere is refused.
+  const today = formatUserDate(
+    now,
+    timezone === 'UTC' ? 'Pacific/Kiritimati' : timezone,
+    'yyyy-MM-dd'
+  )
+  return day(date) > today
 }

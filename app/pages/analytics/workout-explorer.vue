@@ -519,7 +519,7 @@
       const value = (workout as any)[field]
       return formatNumberWithUnit(
         field === 'averageCadence'
-          ? toCanonicalCadence(value, isRunningCadenceFamily(workout.type))
+          ? toCanonicalCadence(value, isRunningCadenceFamily(workout.type), workout.source)
           : value,
         unit
       )

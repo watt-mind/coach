@@ -21,8 +21,24 @@ describe.each([
     }
   })
 
-  it('does not read a date without a time as midnight', () => {
+  it('keeps a workout recorded at midnight at midnight', () => {
     expect(resolve({ source: 'strava', date: '2026-07-21T00:00:00Z' }, 'UTC')).toBe(
+      Date.parse('2026-07-21T00:00:00.000Z')
+    )
+  })
+
+  it('does not take the day of an old hand-made entry for midnight', () => {
+    const date = '2026-07-21T00:00:00Z'
+    const old = { source: 'manual', externalId: 'manual-1784592000000', date }
+
+    expect(resolve(old, 'UTC')).toBe(Date.parse('2026-07-21T10:00:00.000Z'))
+    expect(resolve(old, 'Europe/Budapest')).toBe(Date.parse(date))
+    const entered = { ...old, externalId: 'manual-0b0f7c5e-3f0a-4c59-9a55-0b7f1d6a2c11' }
+    expect(resolve(entered, 'UTC')).toBe(Date.parse(date))
+  })
+
+  it('does not read a planned date without a time as midnight', () => {
+    expect(resolve({ completed: false, date: '2026-07-21T00:00:00Z' }, 'UTC')).toBe(
       Date.parse('2026-07-21T10:00:00.000Z')
     )
   })

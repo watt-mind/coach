@@ -221,4 +221,42 @@ describe('chatContextService', () => {
     expect(result.context).toContain('Well fueled for threshold block.')
     expect(result.context).not.toContain('should-not-appear-raw')
   })
+
+  it.each([
+    ['Africa/Abidjan', '2026-03-10'],
+    // What athletes without a time zone get. Their own day can be the next one already.
+    ['UTC', '2026-03-11']
+  ])(
+    'counts only days with intake as logged, and no later days (%s)',
+    async (timezone, lastDay) => {
+      const { nutritionRepository } =
+        await import('../../../../../server/utils/repositories/nutritionRepository')
+      const { workoutRepository } =
+        await import('../../../../../server/utils/repositories/workoutRepository')
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T12:00:00Z') })
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        name: 'A',
+        timezone,
+        nutritionTrackingEnabled: true
+      } as any)
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+        { date: new Date('2026-03-10T00:00:00Z'), calories: 0, protein: 0, carbs: null, fat: null },
+        { date: new Date('2026-03-09T00:00:00Z'), calories: 0, waterMl: 500 },
+        { date: new Date('2026-03-08T00:00:00Z'), calories: 2100, carbs: 250 }
+      ] as any)
+
+      const { context } = await buildAthleteContext(userId)
+      vi.useRealTimers()
+
+      expect(context).toContain('Nutrition (2 days logged)')
+      expect(context).not.toContain('**2026-03-10**: 0 kcal')
+      expect(context).toContain('**2026-03-09**: No food logged, only drinks: 500 ml')
+      expect(vi.mocked(nutritionRepository.getForUser).mock.lastCall![1]).toMatchObject({
+        endDate: new Date(`${lastDay}T00:00:00Z`)
+      })
+      expect(vi.mocked(workoutRepository.getForUser).mock.lastCall![1]).toMatchObject({
+        endDate: new Date(`${lastDay}T23:59:59.999Z`)
+      })
+    }
+  )
 })

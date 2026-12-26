@@ -100,6 +100,20 @@ describe('chat turn restart recovery', () => {
     )
   })
 
+  it('runs a turn again that had only drawn a chart (CW-1437)', async () => {
+    const turn = buildTurn()
+    turn.toolExecutions = [
+      { status: 'COMPLETED', toolName: 'create_chart', result: { success: true } }
+    ]
+    mocks.findMany.mockResolvedValue([turn])
+
+    await chatTurnService.recoverStaleTurns(now)
+
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'QUEUED' }) })
+    )
+  })
+
   it('interrupts a stale turn after recovery attempts are exhausted', async () => {
     mocks.findMany.mockResolvedValue([buildTurn(2)])
 

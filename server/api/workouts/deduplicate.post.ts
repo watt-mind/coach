@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { defineEventHandler } from 'h3'
 import { getServerSession } from '../../utils/session'
@@ -28,6 +29,10 @@ defineRouteMeta({
   }
 })
 
+const reviewedGroupsSchema = z
+  .array(z.object({ bestWorkoutId: z.string(), workoutIds: z.array(z.string()).min(1) }))
+  .optional()
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -40,16 +45,24 @@ export default defineEventHandler(async (event) => {
 
   const body = await readBody(event)
   const { dryRun, targetBestWorkoutIds } = body || {}
+  const reviewed = reviewedGroupsSchema.safeParse(body?.reviewedGroups)
+  if (!reviewed.success) {
+    throw createError({ statusCode: 400, message: 'Invalid reviewed groups' })
+  }
+  const reviewedGroups = reviewed.data
 
   try {
     const userId = (session.user as any).id || session.user.email
     const targetIds = Array.isArray(targetBestWorkoutIds)
       ? [...targetBestWorkoutIds].map(String).sort()
       : []
-    const idempotencyKey = `deduplicate-workouts:manual:${userId}:${dryRun ? 'dry' : 'live'}:${targetIds.join(',') || 'all'}`
+    const selection = reviewedGroups
+      ? createHash('sha256').update(JSON.stringify(reviewedGroups)).digest('hex')
+      : targetIds.join(',') || 'all'
+    const idempotencyKey = `deduplicate-workouts:manual:${userId}:${dryRun ? 'dry' : 'live'}:${selection}`
     const handle = await dispatchTask(
       'deduplicate-workouts',
-      { userId, dryRun, targetBestWorkoutIds },
+      { userId, dryRun, targetBestWorkoutIds, reviewedGroups },
       {
         concurrencyKey: userId,
         tags: [`user:${userId}`],

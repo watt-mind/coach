@@ -612,6 +612,7 @@
   "availability_force_indoor": "Alleen binnen (loopband/trainer)",
   "availability_indoor_only": "Alleen binnen",
   "availability_save_week": "Weekschema opslaan",
+  "availability_invalid_session": "Elke sessie heeft een starttijd en een duur van meer dan 0 minuten nodig.",
   "availability_group_endurance": "Duurvermogen",
   "availability_group_strength": "Kracht en vermogen",
   "availability_group_recovery": "Herstel en mobiliteit",

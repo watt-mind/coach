@@ -100,10 +100,19 @@ describe('POST /api/workouts/manual', () => {
         id: 'planned-1',
         userId: 'user-1'
       },
-      select: { id: true }
+      select: { id: true, date: true }
     })
     expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
     expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
+  })
+
+  it('refuses an activity on a future day', async () => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({ context: {}, body: { ...body, plannedWorkoutId: null, date: '2999-01-02' } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
   })
 
   it('creates the workout and completes its plan in one call', async () => {
@@ -126,7 +135,59 @@ describe('POST /api/workouts/manual', () => {
     )
   })
 
+  it('refuses to complete a plan of a future day', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({
+      id: 'planned-1',
+      date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+    } as any)
+
+    await expect(handler({ context: {}, body } as any)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'A workout on a future day cannot be marked as done.'
+    })
+    expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
+  })
+
+  it('returns the saved workout when an entry is sent again', async () => {
+    const handler = await getHandler()
+    const saved = { id: 'workout-1', date: new Date(body.date) }
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.workout.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(saved as any)
+    workoutRepositoryMock.create.mockRejectedValue(
+      Object.assign(new Error('Unique constraint'), { code: 'P2002' })
+    )
+
+    await expect(
+      handler({ context: {}, body: { ...body, entryId: 'entry-1' } } as any)
+    ).resolves.toMatchObject({ success: true, workout: { id: 'workout-1' } })
+    expect(prisma.workout.findUnique).toHaveBeenLastCalledWith({
+      where: {
+        userId_source_externalId: {
+          userId: 'user-1',
+          source: 'manual',
+          externalId: 'manual-entry-1'
+        }
+      }
+    })
+  })
+
+  it('saves two entries without an id as two workouts', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'w', date: new Date(body.date) })
+
+    await Promise.all([1, 2].map(() => handler({ context: {}, body } as any)))
+
+    const [first, second] = workoutRepositoryMock.create.mock.calls.map(([data]) => data.externalId)
+    expect(first).not.toBe(second)
+  })
+
   it.each([
+    { entryId: 'a b' },
+    { entryId: 5 },
     { durationSec: -60 },
     { distanceMeters: -5000 },
     { tss: -50 },

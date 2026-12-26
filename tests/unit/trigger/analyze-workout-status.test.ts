@@ -128,7 +128,7 @@ describe('analysis status when automatic analysis is disabled after enqueue', ()
     expect(status).toBe('NOT_STARTED')
   })
 
-  it.each(['PROCESSING', 'COMPLETED', 'FAILED'])(
+  it.each(['PROCESSING', 'COMPLETED', 'FAILED', 'QUOTA_EXCEEDED'])(
     'preserves a concurrent %s status',
     async (next) => {
       status = next

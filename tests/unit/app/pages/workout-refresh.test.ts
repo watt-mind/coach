@@ -62,6 +62,24 @@ const open = async (answer: () => unknown) => {
 }
 
 describe('refreshing an open workout', () => {
+  it('loads the new link after a refused unlink (CW-1430)', async () => {
+    let plannedWorkoutId = 'plan-a'
+    const page = await open(() => ride({ plannedWorkoutId }))
+    plannedWorkoutId = 'plan-b'
+    const load = globalThis.$fetch as any
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/unlink')) throw Object.assign(new Error('Linked'), { statusCode: 409 })
+        return load(url)
+      })
+    )
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    await page.unlinkPlannedWorkout()
+
+    expect(page.workout.plannedWorkoutId).toBe('plan-b')
+  })
+
   it('keeps the page mounted while it loads and when it fails', async () => {
     let answer: () => unknown = () => ride()
     const page = await open(() => answer())

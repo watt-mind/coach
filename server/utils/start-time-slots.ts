@@ -15,6 +15,13 @@ interface Slot extends Interval {
 
 const DAY_MINUTES = 24 * 60
 
+/** When a session of that time of day can start, and when it does without a slot in between. */
+const TIMES_OF_DAY: Record<string, Interval & { usual: number }> = {
+  morning: { start: 0, usual: 7 * 60, end: 12 * 60 },
+  afternoon: { start: 12 * 60, usual: 14 * 60, end: 17 * 60 },
+  evening: { start: 17 * 60, usual: 18 * 60, end: DAY_MINUTES }
+}
+
 export interface DayAvailability {
   /** 0 = Sunday */
   dayOfWeek: number
@@ -51,6 +58,15 @@ function slotIntervals(slots: unknown): Slot[] {
 
 export function hasTimeSlots(availability: DayAvailability[]): boolean {
   return availability.some((day) => slotIntervals(day.slots).length > 0)
+}
+
+/** Whether the athlete marked the day as one without training. A day without a record is not. */
+export function isMarkedUnavailable(
+  day: { slots?: unknown; morning?: boolean; afternoon?: boolean; evening?: boolean } | undefined
+): boolean {
+  if (!day) return false
+  const hasSlots = Array.isArray(day.slots) && day.slots.length > 0
+  return !hasSlots && !day.morning && !day.afternoon && !day.evening
 }
 
 function allowsType(slot: Slot, type: string | null | undefined): boolean {
@@ -107,6 +123,31 @@ function pickSlotTime(
   return toTime(chosen.start)
 }
 
+/** The parts of the slots in which the session can start at the time of day the athlete asked for. */
+function slotsAtTimeOfDay(
+  slots: Slot[],
+  timeOfDay: (typeof TIMES_OF_DAY)[string],
+  defaultStartTime: string | null | undefined,
+  minutes: number
+): Slot[] {
+  // A session may run past the time of day it starts in.
+  const lastEnd = Math.min(timeOfDay.end + Math.max(1, minutes) - 1, DAY_MINUTES)
+  const inside = slots.flatMap((slot) => {
+    const start = Math.max(slot.start, timeOfDay.start)
+    const isRemainder = start > slot.start && slot.end - start < minutes
+    if (start >= Math.min(slot.end, timeOfDay.end) || isRemainder) return []
+    return [{ ...slot, start, end: Math.min(slot.end, lastEnd) }]
+  })
+  if (inside.length > 0) return inside
+
+  // The athlete's request counts more than the slots.
+  const preferred = toMinutes(defaultStartTime)
+  const isPreferredInside =
+    preferred !== null && preferred >= timeOfDay.start && preferred < timeOfDay.end
+  const start = isPreferredInside ? preferred : timeOfDay.usual
+  return [{ start, end: lastEnd, types: [] }]
+}
+
 /**
  * Start times for generated workouts, from the athlete's availability slots and default time. Each
  * call takes its time, so that another workout of the same day gets a different one.
@@ -133,19 +174,26 @@ export function createStartTimePicker(options: {
     date: Date,
     type: string | null | undefined,
     durationSec: number | null | undefined,
-    explicit?: string | null
+    explicit?: string | null,
+    /** 'morning', 'afternoon' or 'evening', when the athlete asked for one. */
+    requestedTimeOfDay?: string | null
   ): string | null => {
     let startTime = resolveNewWorkoutStartTime(explicit, type, options.defaultStartTime)
     if (!explicit && type !== 'Rest') {
       const slots = slotIntervals(
         options.availability.find((day) => day.dayOfWeek === date.getUTCDay())?.slots
       )
-      if (slots.length > 0) {
+      const minutes = Math.round((durationSec || 0) / 60)
+      const timeOfDay = TIMES_OF_DAY[requestedTimeOfDay ?? '']
+      const candidates = timeOfDay
+        ? slotsAtTimeOfDay(slots, timeOfDay, options.defaultStartTime, minutes)
+        : slots
+      if (candidates.length > 0) {
         startTime = pickSlotTime(
-          slots,
+          candidates,
           booked.get(date.toISOString().slice(0, 10)) ?? [],
           options.defaultStartTime,
-          Math.round((durationSec || 0) / 60),
+          minutes,
           type
         )
       }

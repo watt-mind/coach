@@ -62,7 +62,10 @@
   /** The coach's comparison once there is one, until then what the numbers say. */
   const result = computed(() => {
     if (score.value !== null) return t.value(planMatchKey(score.value))
-    const fromNumbers = planResult(plan.value, props.workout)
+    const fromNumbers = planResult(plan.value, {
+      ...props.workout,
+      sharesPlan: plan.value?.completedWorkouts?.length > 1
+    })
     return fromNumbers ? t.value(`result_${fromNumbers}`) : ''
   })
 

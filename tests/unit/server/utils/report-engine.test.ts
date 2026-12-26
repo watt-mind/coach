@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   convertStructuredToMarkdown,
-  fetchReportContext
+  fetchReportContext,
+  renderPrompt
 } from '../../../../server/utils/report-engine'
+import { seed } from '../../../../cli/db/seeds/report-templates'
+import { withCurrentDefinition } from '../../../../server/utils/report-template'
+import { nutritionRepository } from '../../../../server/utils/repositories/nutritionRepository'
 import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../../../../server/utils/repositories/workoutStreamRepository'
@@ -18,6 +22,17 @@ vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
 }))
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamsToWorkouts: vi.fn()
+}))
+vi.mock('../../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getForUser: vi.fn(async () => []) }
+}))
+vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: async (_userId: string, type: string) => ({
+      id: type === 'Run' ? 'run' : 'other',
+      hrZones: [{ name: `${type} Z1`, min: 100, max: 120 }]
+    })
+  }
 }))
 vi.mock('../../../../server/utils/gemini', () => ({
   buildWorkoutSummary: vi.fn(() => ''),
@@ -76,7 +91,8 @@ describe('fetchReportContext ranges', () => {
     })
 
     expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
-      where: { type: { in: ['Ride'] } },
+      // A FIT file names a ride `Cycling`
+      where: { type: { in: expect.arrayContaining(['Ride', 'Cycling']) } },
       limit: 3
     })
     expect(context.dateRange).toEqual({
@@ -111,6 +127,81 @@ describe('fetchReportContext ranges', () => {
       new Date('2026-12-19T00:00:00Z')
     )
     expect(context.dateRange.start).toEqual(new Date('2026-12-19T00:00:00Z'))
+  })
+})
+
+describe('Last 3 Workouts template', () => {
+  let seeded: any
+  const zones = '{{sport_settings_context}}'
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const create = vi.fn()
+    await seed({ reportTemplate: { findUnique: async () => null, create } } as any)
+    seeded = create.mock.calls[0]![0].data
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'u1' } as any)
+    vi.mocked(attachStreamsToWorkouts).mockImplementation(async (records: any) => records)
+    vi.mocked(workoutRepository.getForUser)
+      .mockClear()
+      .mockResolvedValue([
+        { id: 'w3', date: new Date(), type: 'Run' },
+        { id: 'w2', date: new Date(), type: 'Swim' },
+        { id: 'w1', date: new Date(), type: 'Run' }
+      ] as any)
+  })
+
+  /** The row as the first version of the seed wrote it */
+  const stored = () => ({
+    ...seeded,
+    inputConfig: {
+      sources: [
+        {
+          entity: 'workout',
+          key: 'workouts',
+          filter: { type: ['Ride', 'VirtualRide', 'Cycling'] },
+          limit: 3
+        },
+        { entity: 'sport_settings', key: 'sportSettings', activityType: 'Ride' }
+      ]
+    },
+    outputConfig: {
+      promptTemplate: `You are a friendly, supportive cycling coach. (Last 3 Cycling Sessions) ${zones}`
+    }
+  })
+
+  it.each([
+    ['seeded', () => seeded],
+    ['stored before', () => stored()]
+  ])('reads every sport with its zones when %s', async (_name, build) => {
+    const template = withCurrentDefinition(build())
+    const context = await fetchReportContext('u1', template.inputConfig)
+    const prompt = renderPrompt(template.outputConfig.promptTemplate, context)
+
+    const query = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!
+    expect(query.where).toBeUndefined()
+    expect(query.limit).toBe(3)
+    expect(prompt).toContain('Run:\nHeart Rate Zones:\n- Run Z1: 100-120 bpm')
+    expect(prompt).toContain('Swim:\nHeart Rate Zones:\n- Swim Z1: 100-120 bpm')
+    expect(prompt.toLowerCase()).not.toContain('cycling')
+  })
+
+  it('leaves a cycling template of an athlete as it is', () => {
+    const own = { ...stored(), id: 'own', isSystem: false }
+    expect(withCurrentDefinition(own)).toBe(own)
+  })
+})
+
+it('counts only logged nutrition days towards the limit', async () => {
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({
+    id: 'u1',
+    nutritionTrackingEnabled: true
+  } as any)
+
+  await fetchReportContext('u1', { sources: [{ entity: 'nutrition', limit: 3 }] })
+
+  expect(vi.mocked(nutritionRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+    where: { calories: { gt: 0 } },
+    limit: 3
   })
 })
 

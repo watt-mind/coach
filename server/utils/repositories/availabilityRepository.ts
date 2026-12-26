@@ -21,15 +21,24 @@ export const availabilityRepository = {
     })
   },
 
-  /**
-   * Update or create availability for a user
-   */
+  /** Replaces the whole schedule. */
   async updateSchedule(userId: string, availability: any[]) {
-    // Replaces the whole schedule. Both writes share a transaction so a failed insert
-    // keeps the saved schedule.
-    const clearSchedule = prisma.trainingAvailability.deleteMany({
-      where: { userId }
-    })
+    return this.replaceDays({ userId }, userId, availability)
+  },
+
+  /** Replaces the given days and keeps the others. */
+  async updateDays(userId: string, availability: any[]) {
+    const dayOfWeek = { in: availability.map((day) => day.dayOfWeek) }
+    return this.replaceDays({ userId, dayOfWeek }, userId, availability)
+  },
+
+  async replaceDays(
+    where: Prisma.TrainingAvailabilityWhereInput,
+    userId: string,
+    availability: any[]
+  ) {
+    // Both writes share a transaction so a failed insert keeps the saved schedule.
+    const clearSchedule = prisma.trainingAvailability.deleteMany({ where })
     const createSchedule = prisma.trainingAvailability.createMany({
       data: availability.map((item: any) => ({
         userId,

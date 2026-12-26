@@ -612,6 +612,7 @@
   "availability_force_indoor": "Csak beltérben (futópad/görgő)",
   "availability_indoor_only": "Csak beltérben",
   "availability_save_week": "Heti beosztás mentése",
+  "availability_invalid_session": "Minden edzéshez kezdési időpont és 0 percnél hosszabb időtartam kell.",
   "availability_group_endurance": "Állóképesség",
   "availability_group_strength": "Erő és robbanékonyság",
   "availability_group_recovery": "Regeneráció és mobilitás",

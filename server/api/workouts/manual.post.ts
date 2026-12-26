@@ -1,9 +1,11 @@
 import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
@@ -33,7 +35,12 @@ defineRouteMeta({
               distanceMeters: { type: 'number' },
               tss: { type: 'number' },
               rpe: { type: 'integer' },
-              plannedWorkoutId: { type: 'string' }
+              plannedWorkoutId: { type: 'string' },
+              entryId: {
+                type: 'string',
+                description:
+                  'Chosen by the client for one entry. Sending the entry again with the same id returns the saved workout.'
+              }
             }
           }
         }
@@ -69,7 +76,16 @@ export default defineEventHandler(async (event) => {
 
   const id = z.string().uuid().optional().safeParse(body.clientId)
   if (!id.success) throw createError({ statusCode: 400, message: 'clientId must be a UUID' })
-  const externalId = id.data ? 'manual-client-' + id.data.toLowerCase() : undefined
+  const { entryId } = body
+  if (entryId && !(typeof entryId === 'string' && /^[\w-]{1,64}$/.test(entryId))) {
+    throw createError({ statusCode: 400, message: 'Invalid entry ID' })
+  }
+  // The web form sends `entryId`, the mobile app `clientId`.
+  const externalId = id.data
+    ? 'manual-client-' + id.data.toLowerCase()
+    : entryId
+      ? `manual-${entryId}`
+      : undefined
   const replay = () =>
     externalId
       ? prisma.workout.findUnique({
@@ -109,8 +125,7 @@ export default defineEventHandler(async (event) => {
   if (Number.isNaN(date.getTime())) {
     throw createError({ statusCode: 400, message: 'Invalid date' })
   }
-  // A planned session can be done, and marked as such, before its day.
-  if (!body.plannedWorkoutId && isFutureWorkoutDay(date, timezone)) {
+  if (isFutureWorkoutDay(date, timezone)) {
     throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
   }
 
@@ -122,7 +137,7 @@ export default defineEventHandler(async (event) => {
         id: body.plannedWorkoutId,
         userId
       },
-      select: { id: true }
+      select: { id: true, date: true }
     })
 
     if (!plannedWorkout) {
@@ -131,13 +146,15 @@ export default defineEventHandler(async (event) => {
         message: 'Planned workout not found'
       })
     }
+    assertNotOnFutureDay(plannedWorkout, timezone)
   }
 
   try {
     // Create a manual workout entry
     const data = {
       userId,
-      externalId: externalId ?? `manual-${Date.now()}`,
+      // Unique ID for manual entries
+      externalId: externalId ?? `manual-${randomUUID()}`,
       source: 'manual',
       title: body.title,
       description: body.description || null,

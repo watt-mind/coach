@@ -1,3 +1,5 @@
+import { estimateStrengthExerciseDurationSec } from '../../shared/strength-duration'
+
 export type StrengthPrescriptionMode =
   | 'reps'
   | 'reps_per_side'
@@ -624,36 +626,6 @@ export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Tran
   return load
 }
 
-function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow) {
-  const value = String(row?.value || '').trim()
-  if (step.prescriptionMode === 'duration') {
-    const duration = Number(value)
-    return Number.isFinite(duration) && duration > 0 ? Math.trunc(duration) : 0
-  }
-
-  let reps = 10
-  const match = value.match(/\d+/)
-  if (match) reps = Number(match[0])
-  if (step.prescriptionMode === 'reps_per_side') reps *= 2
-  const repDurationSec = 5
-  const workDurationSec = reps * repDurationSec
-
-  const restText = String(row?.restOverride || step?.defaultRest || '')
-    .trim()
-    .toLowerCase()
-    .replace(',', '.')
-  let restDurationSec = 90
-  if (restText) {
-    if (restText.includes('m') && !restText.includes('ms')) {
-      restDurationSec = (parseFloat(restText) || 0) * 60
-    } else {
-      restDurationSec = parseFloat(restText) || 90
-    }
-  }
-
-  return Math.round(workDurationSec + restDurationSec)
-}
-
 export function summarizeStrengthBlocks(
   blocks: StrengthBlock[] | undefined | null
 ): StrengthWorkoutSummary {
@@ -671,9 +643,7 @@ export function summarizeStrengthBlocks(
     for (const step of block?.steps || []) {
       exerciseCount += 1
       totalSets += (step.setRows || []).length
-      for (const row of step.setRows || []) {
-        durationSec += estimateSetRowDurationSec(step, row)
-      }
+      if (step.setRows?.length) durationSec += estimateStrengthExerciseDurationSec(step)
     }
   }
 

@@ -41,12 +41,15 @@ export async function runAdaptTrainingPlan(payload: {
     throw new Error('There are no days left to recalculate this week. Your plan was not changed.')
   }
 
-  // Same days that generate-weekly-plan replaces.
+  // Same days that generate-weekly-plan replaces. Sessions that belong to no plan stay.
   const existing = await prisma.plannedWorkout.findMany({
     where: { userId, date: { gte: weekStart, lte: weekEnd } }
   })
   const isReplaceable = (w: PlannedWorkout) =>
-    w.date > today && w.completed === false && w.managedBy === 'COACH_WATTS'
+    w.date > today &&
+    w.completed === false &&
+    w.managedBy === 'COACH_WATTS' &&
+    w.trainingWeekId !== null
   const anchorWorkoutIds = existing.filter((w) => !isReplaceable(w)).map((w) => w.id)
 
   const firstDay = formatDateUTC(new Date(today.getTime() + 86400000))

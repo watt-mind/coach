@@ -1,5 +1,6 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
@@ -97,9 +98,11 @@ export default defineEventHandler(async (event) => {
   try {
     const groupDates = await prisma.$transaction(async (tx) => {
       // 1. Update the new primary (the one being promoted)
-      // If it doesn't have a planned workout link but the old one did, take it
+      // If it doesn't have a planned workout link but the old one did, take it. Its own link does
+      // not count once the athlete unlinked the activity.
       const plannedWorkoutId =
-        workoutToPromote.plannedWorkoutId || oldPrimaryWorkout.plannedWorkoutId
+        (!workoutToPromote.autoLinkDisabledAt && workoutToPromote.plannedWorkoutId) ||
+        oldPrimaryWorkout.plannedWorkoutId
 
       await tx.workout.update({
         where: { id },
@@ -139,6 +142,13 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       console.error('[WorkoutPromote] Failed to recalculate training load:', err)
     }
+
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'updated'
+    })
 
     return { success: true }
   } catch (error) {

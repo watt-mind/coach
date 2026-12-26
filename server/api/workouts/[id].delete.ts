@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { publishActivityEvent } from '../../utils/activity-realtime'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
@@ -74,6 +75,7 @@ export default defineEventHandler(async (event) => {
     // IMPLICATION: If the activity exists on the external provider (Strava, etc.),
     // it WILL be re-ingested during the next full sync or webhook event.
     let pbTypes: string[] = []
+    let promotedId: string | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
       // Delete associated FitFile if it exists to allow re-upload
@@ -82,7 +84,9 @@ export default defineEventHandler(async (event) => {
         where: { workoutId: id }
       })
 
-      recalculateFrom = await promoteBestDuplicate(tx, workout)
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        promotedId = promoted
+      })
       pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
 
       const { plannedWorkoutId } = await tx.workout.delete({
@@ -91,10 +95,15 @@ export default defineEventHandler(async (event) => {
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
 
-    if (pbTypes.length > 0) {
+    if (pbTypes.length > 0 || promotedId) {
       await dispatchTask(
         'rebuild-personal-bests',
-        { userId, mode: 'rebuild', types: pbTypes },
+        {
+          userId,
+          mode: 'rebuild',
+          types: pbTypes,
+          ...(promotedId && { detectWorkoutId: promotedId })
+        },
         { concurrencyKey: userId, tags: [`user:${userId}`] }
       ).catch(async (err) => {
         console.error('[WorkoutDelete] Failed to enqueue personal best rebuild:', err)
@@ -121,6 +130,13 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       console.error('[WorkoutDelete] Failed to trigger regeneration:', err)
     }
+
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'deleted'
+    })
 
     return { success: true }
   } catch (error) {

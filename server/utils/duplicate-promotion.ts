@@ -4,14 +4,18 @@ import { completeLinkedPlan } from './planned-workout-linking'
 import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
 import { transferredPlanEdits } from './workout-edits'
 
-type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'>
+type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> &
+  Partial<Pick<Workout, 'autoLinkDisabledAt'>>
 
 export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
-  const manualPlan = (copy: PlanLink) =>
-    copy.manuallyEditedFields?.includes('plannedWorkoutId') ? copy.plannedWorkoutId : null
-  const manualId = manualPlan(previous) ?? manualPlan(survivor)
+  // The own link of a copy does not count once the athlete unlinked the activity.
+  const survivorPlanId = survivor.autoLinkDisabledAt ? null : survivor.plannedWorkoutId
+  const manualPlan = (copy: PlanLink, planId: string | null) =>
+    copy.manuallyEditedFields?.includes('plannedWorkoutId') ? planId : null
+  const manualId =
+    manualPlan(previous, previous.plannedWorkoutId) ?? manualPlan(survivor, survivorPlanId)
   return {
-    plannedWorkoutId: manualId ?? survivor.plannedWorkoutId ?? previous.plannedWorkoutId,
+    plannedWorkoutId: manualId ?? survivorPlanId ?? previous.plannedWorkoutId,
     ...transferredPlanEdits(survivor.manuallyEditedFields, Boolean(manualId))
   }
 }
@@ -21,7 +25,8 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
  * the other copies to that one. A hidden workout can have copies of its own (CW-1397): these stay
  * hidden behind the visible workout at the end of its links. Where there is none, as in older data,
  * the best of them becomes visible. Returns the earliest date whose training load changes, or null
- * when it stays the same.
+ * when it stays the same. `onPromoted` gets the copy that became visible: it can hold records that
+ * the deleted workout did not, so the caller checks it for personal bests after the commit.
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
@@ -30,7 +35,8 @@ export async function promoteBestDuplicate(
     userId: string
     date: Date
     isDuplicate: boolean
-  }
+  },
+  onPromoted?: (workoutId: string) => void
 ): Promise<Date | null> {
   const { userId } = workout
   if (workout.isDuplicate) {
@@ -70,5 +76,6 @@ export async function promoteBestDuplicate(
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }
   })
+  onPromoted?.(survivor.id)
   return survivor.date < workout.date ? survivor.date : workout.date
 }

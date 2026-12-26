@@ -411,6 +411,7 @@
             </p>
             <div class="flex gap-2 justify-center">
               <UButton
+                v-if="!isOnFutureDay"
                 color="primary"
                 size="sm"
                 @click="
@@ -527,7 +528,7 @@
           </div>
 
           <UButton
-            v-if="availableWorkouts.length > 0"
+            v-if="availableWorkouts.length > 0 && !isOnFutureDay"
             color="neutral"
             variant="outline"
             size="sm"
@@ -1039,6 +1040,7 @@
     }
   }
 
+  const manualEntryId = ref(crypto.randomUUID())
   const { activityTypeLabel } = useEnumLabel()
 
   const {
@@ -1046,7 +1048,7 @@
     values: manualWorkoutValues,
     errors: manualWorkoutErrors,
     isValid: isManualWorkoutValid,
-    reset: resetManualWorkout
+    reset: resetManualValues
   } = useManualWorkout(() => props.plannedWorkout?.type)
 
   // Watch for workout selector opening
@@ -1079,6 +1081,11 @@
   /** Closes the modal unless it shows another workout by now. */
   function closeModalFor(plannedWorkoutId: string) {
     if (props.plannedWorkout?.id === plannedWorkoutId) closeModal()
+  }
+
+  function resetManualWorkout() {
+    manualEntryId.value = crypto.randomUUID()
+    resetManualValues()
   }
 
   function cancelManualEntry() {
@@ -1214,7 +1221,9 @@
           ...manualWorkoutValues.value,
           type: props.plannedWorkout.type || 'Activity',
           date,
-          plannedWorkoutId: id
+          plannedWorkoutId: id,
+          // The same when it is sent again, so that a lost answer does not save it twice.
+          entryId: manualEntryId.value
         }
       })
 

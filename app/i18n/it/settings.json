@@ -612,6 +612,7 @@
   "availability_force_indoor": "Forza indoor (tapis roulant/rulli)",
   "availability_indoor_only": "Solo indoor",
   "availability_save_week": "Salva programma settimanale",
+  "availability_invalid_session": "Ogni sessione richiede un orario di inizio e una durata superiore a 0 minuti.",
   "availability_group_endurance": "Resistenza",
   "availability_group_strength": "Forza e potenza",
   "availability_group_recovery": "Recupero e mobilità",

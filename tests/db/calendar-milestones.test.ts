@@ -47,6 +47,48 @@ describe('personal bests and thresholds in the calendar', () => {
     await prisma.$disconnect()
   })
 
+  it('tells which activities complete a plan together (CW-1430)', async () => {
+    const day = new Date('2026-01-07T00:00:00Z')
+    const plans = await Promise.all(
+      ['one', 'two'].map((externalId) =>
+        prisma.plannedWorkout.create({
+          data: {
+            userId,
+            externalId,
+            date: day,
+            title: externalId,
+            durationSec: 3600,
+            structuredWorkout: { steps: [{ durationSeconds: 3600 }] }
+          }
+        })
+      )
+    )
+    await prisma.workout.createMany({
+      data: [plans[0]!, plans[0]!, plans[1]!].map(({ id }, index) => ({
+        userId,
+        externalId: `part-${index}`,
+        source: 'manual',
+        title: `part-${index}`,
+        date: new Date('2026-01-07T20:00:00Z'),
+        durationSec: 1800,
+        plannedWorkoutId: id
+      }))
+    })
+    const result = (await getCalendarDataForUser(userId, day, day)) as any
+    const list: any[] = Array.isArray(result) ? result : result.activities
+    const parts = list.filter(({ title }) => title.startsWith('part-'))
+    expect(Object.fromEntries(parts.map((part) => [part.title, part.sharesPlan]))).toEqual({
+      'part-0': true,
+      'part-1': true,
+      'part-2': false
+    })
+    // The weekly zones compare against the steps of a linked plan (CW-1441)
+    expect(parts[0].linkedPlannedWorkout.structuredWorkout).toEqual({
+      steps: [{ durationSeconds: 3600 }]
+    })
+    await prisma.workout.deleteMany({ where: { userId, externalId: { startsWith: 'part-' } } })
+  })
+
   it('are on the day of the workout they come from', async () => {
     const activities = (await getCalendarDataForUser(
       userId,

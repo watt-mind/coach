@@ -1,10 +1,12 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { computed } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDayNutrition, getDayWellness } from '../../../../app/composables/useCalendarActivity'
 import ActivitiesPage from '../../../../app/pages/activities.vue'
+
+enableAutoUnmount(afterEach)
 
 const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
 mockNuxtImport('useToast', () => () => ({ add: addToast }))
@@ -55,6 +57,25 @@ describe('calendar page (CW-1410)', () => {
     return vm
   }
 
+  // First, so that nothing an earlier page left behind reloads the calendar
+  it('asks for the statuses again at midnight (CW-1441)', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-10T23:59:50Z'))
+    try {
+      await mountPage()
+      const loads = () =>
+        fetchMock.mock.calls.filter(([url]: any) => String(url).includes('/api/calendar')).length
+      const before = loads()
+
+      await vi.advanceTimersByTimeAsync(20_000)
+      await flushPromises()
+
+      expect(loads()).toBeGreaterThan(before)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows each day of a long note with its own wellness and nutrition', async () => {
     const vm = await mountPage()
     const days = ['08', '09', '10'].map((day) =>
@@ -104,5 +125,24 @@ describe('calendar page (CW-1410)', () => {
     expect(addToast).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ color: 'warning', description: 'toast_schedule_pending_desc' })
     )
+  })
+
+  it('compares the week with the plans of linked sessions too (CW-1441)', async () => {
+    const plan = { id: 'p1', date: '2026-12-09T00:00:00.000Z', structuredWorkout: { steps: [] } }
+    const ride = { source: 'completed', linkedPlannedWorkout: plan }
+    calendar.activities.push(
+      { ...ride, id: 'w1', date: '2026-12-09T10:00:00.000Z' } as any,
+      { ...ride, id: 'w2', date: '2026-12-09T15:00:00.000Z' } as any
+    )
+    try {
+      const vm = await mountPage()
+      const week = vm.calendarDays.filter(
+        (d: any) => d.date >= new Date('2026-12-07') && d.date <= new Date('2026-12-13')
+      )
+      vm.openWeekZoneDetail(week)
+      expect(vm.selectedWeekData.plannedActivities).toEqual([plan])
+    } finally {
+      calendar.activities.splice(1)
+    }
   })
 })

@@ -1416,12 +1416,18 @@
         query: {
           startDate: start.toISOString(),
           endDate: end.toISOString(),
-          limit: 100
+          // The sessions of the running plan, left out below, count towards it.
+          limit: 300
         }
       })
       if (request !== workoutsRequest) return
-      // A skipped workout is no session to plan around.
-      const openWorkouts = workouts.filter((w) => w.completionStatus !== 'SKIPPED')
+      // A skipped workout is no session to plan around, and what the running plan generated goes
+      // when the new one takes its place.
+      const openWorkouts = workouts.filter(
+        (w) =>
+          w.completionStatus !== 'SKIPPED' &&
+          (!w.trainingWeekId || w.managedBy === 'USER' || w.completed)
+      )
       independentWorkouts.value = openWorkouts
       anchorWorkoutIds.value = openWorkouts
         .map((w) => w.id)

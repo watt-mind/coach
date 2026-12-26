@@ -27,4 +27,19 @@ describe('upcoming planned workouts', () => {
       where: { completed: false, completionStatus: { not: 'SKIPPED' } }
     })
   })
+
+  it('adds the next training sessions when rest days fill the first rows (CW-1441)', async () => {
+    const rest = Array.from({ length: 10 }, (_, i) => ({ id: `rest-${i}`, type: 'Rest' }))
+    list.mockReset()
+    list.mockResolvedValueOnce(rest).mockResolvedValueOnce([{ id: 'ride', type: 'Ride' }])
+    const { default: handler } =
+      await import('../../../../../server/api/workouts/planned/upcoming.get')
+    const { workouts } = await (handler as any)({})
+
+    expect(list.mock.calls[1]![1]).toMatchObject({
+      limit: 3,
+      where: { completed: false, OR: [{ type: null }, { type: { not: 'Rest' } }] }
+    })
+    expect(workouts.map((w: any) => w.id)).toEqual([...rest.map((w) => w.id), 'ride'])
+  })
 })

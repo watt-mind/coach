@@ -411,6 +411,7 @@
     if (data) {
       render.value = stamp
       onboardingStatus.value = data.status
+      recommendationStore.startDay(dayKey.value)
       recommendationStore.setTodayWorkouts(data.workouts)
       recommendationStore.todayRecommendation = data.recommendation
     }
@@ -681,10 +682,7 @@
   watch(localDay, () => {
     if (!hasLoadedDashboardWidgets.value && !hasInitialToday.value) return
     hasInitialToday.value = false
-    recommendationStore.todayWorkouts = []
-    recommendationStore.workoutsLoaded = false
-    recommendationStore.workoutsFailed = false
-    recommendationStore.todayRecommendation = null
+    recommendationStore.startDay(dayKey.value)
     checkinStore.currentCheckin = null
     upcomingWorkouts.value = []
     dashboardPmcData.value = null
@@ -818,6 +816,8 @@
   // Initial data fetch
   onMounted(async () => {
     try {
+      // The store outlives the page: it may still hold the day of an earlier visit.
+      if (recommendationStore.startDay(dayKey.value)) hasInitialToday.value = false
       // Hydrate the original placeholder exactly, then validate it before showing the live cards.
       const account = session.value?.user
       const current = dashboardRender(

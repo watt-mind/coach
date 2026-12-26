@@ -7,6 +7,7 @@ import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
+import { calendarNoteRepository } from '../../../utils/repositories/calendarNoteRepository'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 
@@ -208,19 +209,17 @@ export default defineEventHandler(async (event) => {
 
     const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
 
-    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(
-      async (tx) =>
-        [
-          await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere),
-          await keepGoalDeadlines(
-            userId,
-            eventWhere,
-            () => tx.event.deleteMany({ where: eventWhere }),
-            tx
-          ),
-          await tx.calendarNote.deleteMany({ where: noteWhere })
-        ] as const
-    )
+    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(async (tx) => {
+      const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
+      const events = await keepGoalDeadlines(
+        userId,
+        eventWhere,
+        () => tx.event.deleteMany({ where: eventWhere }),
+        tx
+      )
+      await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
+      return [workouts, events, await tx.calendarNote.deleteMany({ where: noteWhere })] as const
+    })
     await processQueuedRemovals(deletedWorkouts.queued)
 
     await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')

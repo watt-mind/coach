@@ -68,9 +68,9 @@ vi.mock('../../../../server/utils/structure-generation-run', () => ({
 
 vi.mock('../../../../server/utils/intervals-sync', () => ({
   removeReplacedPlannedWorkoutsFromIntervals: vi.fn(),
-  intervalsPublishTarget: vi.fn((_id: string, externalId: string) => ({
-    upsert: { externalId, createdByCoachWatts: true }
-  }))
+  linkCreatedEvent: vi.fn((where: any, externalId: string) =>
+    prisma.plannedWorkout.update({ where, data: { externalId } })
+  )
 }))
 
 vi.mock('../../../../server/utils/planned-workout-manual-structure-edit', () => ({
@@ -223,13 +223,9 @@ describe('planned-workout-intervals-publish', () => {
       expect(result.action).toBe('recreated')
     }
     expect(createIntervalsPlannedWorkout).toHaveBeenCalled()
-    // The ID and who created the event are saved in one write.
     expect(prisma.plannedWorkout.update).toHaveBeenCalledWith({
       where: { id: workoutId, userId },
-      data: {
-        externalId: '54321',
-        publishTargets: { upsert: { externalId: '54321', createdByCoachWatts: true } }
-      }
+      data: { externalId: '54321' }
     })
   })
 

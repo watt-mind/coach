@@ -260,6 +260,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     mocks.tx.plannedWorkout.findMany.mockImplementation(async ({ where, select }) => {
       expect(inTransaction).toBe(true)
+      if (where.id?.in) return [anchor].filter((row) => where.id.in.includes(row.id))
       if (typeof where.trainingWeekId === 'string') {
         return pending.filter(
           (row) =>
@@ -663,6 +664,76 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['no sessions', []],
+    ['only days that do not exist', [workout(7, 'Sunday')]]
+  ])('keeps the existing workouts when a week has %s twice', async (_name, workouts) => {
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        { weekNumber: 1, workouts: [workout(1, 'Monday')] },
+        { weekNumber: 2, workouts }
+      ]
+    })
+
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('week 2')
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('accepts no sessions on the last days before a Monday', async () => {
+    vi.setSystemTime(new Date('2026-10-18T08:00:00Z'))
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        { weekNumber: 1, workouts: [] },
+        { weekNumber: 2, workouts: [workout(1, 'Next Monday')] }
+      ]
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(createdWorkouts().map((w) => w.title)).toEqual(['Next Monday'])
+  })
+
+  it.each([
+    ['PENDING', 60],
+    ['COMPLETED', 40]
+  ])('counts a locked session of a past day that is %s', async (completionStatus, minutes) => {
+    vi.setSystemTime(new Date('2026-10-13T08:00:00Z'))
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 90
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    Object.assign(anchor, { completionStatus })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
+    expect(tuesday!.durationSec).toBe(minutes * 60)
+  })
+
+  it('leaves room for a locked session in the volume of the week', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 90
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    // The locked ride on Monday takes 60 of the 90 minutes.
+    const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
+    expect(tuesday).toMatchObject({ durationSec: 40 * 60, tss: 27 })
+  })
+
   it('queues no removal for a workout the athlete takes over before the replacement', async () => {
     const legacy = replacedRows.find((row) => row.id === 'legacy')!
     mocks.tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
@@ -837,6 +908,37 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     expect(mocks.upload.mock.calls.every(([row]) => row.id.startsWith('created-'))).toBe(true)
     expect(mocks.structure).not.toHaveBeenCalled()
+  })
+
+  it('links a kept workout to the week it was moved to during the generation', async () => {
+    mocks.prisma.plannedWorkout.findMany.mockImplementation(async ({ where }) =>
+      where.id ? [{ ...anchor }] : []
+    )
+    mocks.generate.mockImplementation(async () => {
+      anchor.date = new Date('2026-10-21T00:00:00Z')
+      return {
+        weeks: [
+          { weekNumber: 1, workouts: [workout(1, 'Monday'), workout(2, 'Tuesday')] },
+          { weekNumber: 2, workouts: [workout(1, 'Next Monday'), workout(3, 'Next Wednesday')] }
+        ]
+      }
+    })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    const links = mocks.tx.plannedWorkout.updateMany.mock.calls
+      .map(([args]) => args)
+      .filter(({ data }) => data.trainingWeekId)
+    expect(links).toEqual([
+      { where: { id: { in: [anchor.id] } }, data: { trainingWeekId: 'new-week-2' } }
+    ])
+    // Its new day gets no second session, and its old one is free.
+    const created = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+    expect(created.map((row: Workout) => row.title)).toEqual(['Monday', 'Tuesday', 'Next Monday'])
   })
 
   it('keeps structure generation restricted to the requested week and non-rest workouts', async () => {

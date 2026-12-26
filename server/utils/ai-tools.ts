@@ -59,7 +59,7 @@ export const getToolsWithContext = (
     ...libraryTools(userId, settings, executionContext?.actorUserId || userId),
     ...recommendationTools(userId, timezone),
     ...analysisTools(userId, timezone, settings),
-    ...profileTools(userId, timezone, settings),
+    ...profileTools(userId, timezone, settings, mcpContext),
     ...supportTools(userId, chatRoomId, settings),
     ...mathTools(),
     ...metricTools(userId, timezone),

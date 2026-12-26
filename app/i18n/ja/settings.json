@@ -612,6 +612,7 @@
   "availability_force_indoor": "屋内のみ（トレッドミル／トレーナー）",
   "availability_indoor_only": "屋内のみ",
   "availability_save_week": "週間スケジュールを保存",
+  "availability_invalid_session": "各セッションには開始時刻と0分より長い時間が必要です。",
   "availability_group_endurance": "持久系",
   "availability_group_strength": "筋力とパワー",
   "availability_group_recovery": "回復とモビリティ",

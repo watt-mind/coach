@@ -25,6 +25,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { storedActivityTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   LOAD_HISTORY_DAYS,
@@ -56,7 +57,7 @@ const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
 
-const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun']
+const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun'].flatMap(storedActivityTypes)
 
 const CHART_COLORS = [
   'blue',
@@ -586,17 +587,19 @@ async function buildComplianceChart(
       addToBucket(currentTotals, toWeekKey(workout.date), getStressScore(workout))
     }
 
-    const previousRange = workoutBucketRange(zones, previousStartDate, previousEndDate)
-    const previousBuckets = buildWeeklyBuckets(previousRange.first, previousRange.last)
-    previousBuckets.forEach((bucket, index) => {
-      previousTotals.set(buckets[index] || bucket, 0)
-    })
-
+    // By days into the block, not by calendar week: the two blocks start on different weekdays,
+    // so the prior one can touch a week more than this one.
+    const blockDays = new Map(
+      Array.from(new Set(zones.values()), (zone) => [
+        zone,
+        rangeDays(startDate, endDate, zone).first.getTime() -
+          rangeDays(previousStartDate, previousEndDate, zone).first.getTime()
+      ])
+    )
     for (const workout of previousWorkouts) {
-      const previousIndex = previousBuckets.indexOf(toWeekKey(workout.date))
-      const alignedBucket = buckets[previousIndex]
-      if (!alignedBucket) continue
-      addToBucket(previousTotals, alignedBucket, getStressScore(workout))
+      const shift = blockDays.get(zones.get(workout.userId) || 'UTC') || 0
+      const aligned = new Date(workout.date.getTime() + shift)
+      addToBucket(previousTotals, toWeekKey(aligned), getStressScore(workout))
     }
 
     return {

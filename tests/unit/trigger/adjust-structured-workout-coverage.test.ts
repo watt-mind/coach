@@ -21,7 +21,10 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => ({ ftp: 300 })) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => ({ ftp: 300 })),
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({

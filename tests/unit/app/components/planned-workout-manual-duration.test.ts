@@ -35,6 +35,35 @@ it('keeps the decimals of manually entered minutes', async () => {
   expect(post?.[1].body.durationSec).toBe(1830)
 })
 
+it('sends an entry again with the same id, and another entry with a new one', async () => {
+  const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(PlannedWorkoutModal, {
+    shallow: true,
+    props: {
+      modelValue: true,
+      plannedWorkout: { id: 'p1', title: 'Run', type: 'Run', date: '2026-12-25' }
+    }
+  })
+  const vm = wrapper.vm as any
+  const save = async () => {
+    vm.manualWorkout.title = 'Run'
+    vm.manualWorkout.durationMinutes = 30
+    await vm.createManualWorkout()
+  }
+  await save()
+  await save()
+  await wrapper.setProps({ modelValue: false })
+  await save()
+
+  const ids = fetch.mock.calls
+    .filter((call: any[]) => call[0] === '/api/workouts/manual')
+    .map((call: any[]) => call[1].body.entryId)
+  expect(ids).toHaveLength(3)
+  expect(ids[0]).toBe(ids[1])
+  expect(ids[2]).not.toBe(ids[0])
+})
+
 it('records a manual entry at the planned start time of the athlete', async () => {
   const fetch = vi.fn().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetch)

@@ -612,6 +612,7 @@
   "availability_force_indoor": "Только в помещении (дорожка/станок)",
   "availability_indoor_only": "Только в помещении",
   "availability_save_week": "Сохранить расписание на неделю",
+  "availability_invalid_session": "Для каждой тренировки нужны время начала и длительность больше 0 минут.",
   "availability_group_endurance": "Выносливость",
   "availability_group_strength": "Сила и мощность",
   "availability_group_recovery": "Восстановление и мобильность",

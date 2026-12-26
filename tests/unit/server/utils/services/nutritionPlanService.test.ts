@@ -615,6 +615,7 @@ describe('nutritionPlanService', () => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
         id: 'plan-1',
         startDate: new Date('2026-02-09T00:00:00.000Z'),
+        updatedAt: new Date(1),
         meals: [{ ...savedForA, id: 'meal-a', date: new Date('2026-02-15T00:00:00.000Z') }]
       } as any)
       vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
@@ -665,6 +666,7 @@ describe('nutritionPlanService', () => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
         id: 'plan-1',
         startDate: new Date('2026-02-09T00:00:00.000Z'),
+        updatedAt: new Date(1),
         meals: []
       } as any)
       vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: 70 } as any)
@@ -1144,6 +1146,7 @@ describe('nutritionPlanService', () => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
         id: 'plan-1',
         startDate: date,
+        updatedAt: new Date(1),
         meals: [
           {
             id: 'oats',
@@ -1209,6 +1212,7 @@ describe('nutritionPlanService', () => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
         id: 'plan-1',
         startDate: weekStart,
+        updatedAt: new Date(1),
         summaryJson: {
           days: [{ date: '2026-02-12', fuelingPlan: { windows: [] }, targets: {} }]
         },
@@ -1342,6 +1346,7 @@ describe('nutritionPlanService', () => {
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
         id: 'plan-1',
         startDate: start,
+        updatedAt: new Date(1),
         summaryJson: null,
         meals: []
       } as any)
@@ -1602,6 +1607,7 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
     meals = [
       {
         id: 'meal-1',
+        date: new Date(date),
         windowType: 'DAILY_BASE:breakfast',
         status: 'DONE',
         actualNutritionItemId: 'food-1',
@@ -1622,7 +1628,9 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
       fuelingPlan: { windows: [window] }
     }
     vi.mocked(nutritionRepository.getByDate).mockImplementation((async () => nutrition) as any)
-    vi.mocked(prisma.nutritionPlan.findMany).mockImplementation((async () => [{ meals }]) as any)
+    vi.mocked(prisma.nutritionPlan.findMany).mockImplementation((async () => [
+      { startDate: new Date('2026-02-09'), endDate: new Date('2026-02-15'), meals }
+    ]) as any)
     vi.mocked(prisma.nutritionPlan.findFirst).mockImplementation((async () => ({ meals })) as any)
     vi.mocked(prisma.nutrition.findUnique).mockImplementation((async () => nutrition) as any)
     vi.mocked(prisma.nutritionPlanMeal.update).mockImplementation((async ({ where, data }: any) => {
@@ -1707,6 +1715,7 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
     meals[0].status = 'SKIPPED'
     meals.push({
       id: 'manual',
+      date: new Date(date),
       windowType: 'DAILY_BASE:breakfast',
       status: 'DONE',
       actualNutritionItemId: null,

@@ -120,14 +120,24 @@ export const WhoopService = {
       }
     })
     let recalculateFrom: Date | null = null
+    let promotedId: string | undefined
     const pbTypes = await prisma.$transaction(async (tx) => {
-      if (workout) recalculateFrom = await promoteBestDuplicate(tx, workout)
+      if (workout) {
+        recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+          promotedId = promoted
+        })
+      }
       const types = workout ? await pbDetectionService.removeForWorkout(userId, workout.id, tx) : []
       await tx.workout.deleteMany({ where })
       await resetPlanWithoutActivities(tx, workout?.plannedWorkoutId)
       return types
     })
     await pbDetectionService.rebuildPBs(userId, pbTypes)
+    if (promotedId) {
+      await pbDetectionService.detectPBs(promotedId).catch((error) => {
+        console.error('[WhoopService] Failed to check personal bests:', error)
+      })
+    }
     console.log(`[WhoopService] Deleted workout ${workoutId}`)
 
     if (recalculateFrom) {

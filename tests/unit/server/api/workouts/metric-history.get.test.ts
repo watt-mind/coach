@@ -42,6 +42,16 @@ beforeAll(() => {
   })
 })
 
+it('names the source of each value, which tells how its cadence was counted', async () => {
+  metricKey = 'Avg Cadence'
+  findMany.mockResolvedValue([{ ...workout, id: 'w-0', source: 'garmin', averageCadence: 110 }])
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+  expect(points[0]).toMatchObject({ source: 'garmin', value: 110 })
+  expect(periodPoints[0]).toMatchObject({ source: 'garmin', value: 110 })
+})
+
 it.each([
   ['Avg Cadence', 83],
   ['Average Cadence', 83],

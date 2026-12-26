@@ -43,6 +43,9 @@ export function usePlanArchitect(planId: string) {
   const draftPlan = ref<any | null>(planResponse.value ? normalizePlan(planResponse.value) : null)
   const lastSavedSnapshot = ref(draftPlan.value ? serializePlan(draftPlan.value) : '')
 
+  // Of the stored plan that the draft is based on, so not of a response that the draft ignored
+  let baseRevision: string | undefined = planResponse.value?.revision
+
   const workoutTemplates = ref<any[]>([])
   const workoutTemplateStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   async function refreshWorkoutTemplates() {
@@ -131,6 +134,7 @@ export function usePlanArchitect(planId: string) {
         const normalized = normalizePlan(value)
         draftPlan.value = normalized
         lastSavedSnapshot.value = serializePlan(normalized)
+        baseRevision = value.revision
       }
     },
     { immediate: true }
@@ -862,8 +866,9 @@ export function usePlanArchitect(planId: string) {
       const sent = JSON.parse(serializePlan(draftPlan.value))
       const result = await fetchAny(`/api/library/plans/${planId}/architect`, {
         method: 'PATCH',
-        body: sent.architect
+        body: { ...sent.architect, revision: baseRevision }
       })
+      baseRevision = result?.revision
       applyPersistedIds(result?.idMap || {}, sent)
       // The architecture is committed from here on, even if publication fails
       const previousPublication = JSON.parse(lastSavedSnapshot.value).publication

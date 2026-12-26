@@ -54,6 +54,20 @@ describe('confirmations of the workout quick view (CW-1343)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('closes and reloads when the activity is linked to another plan by now (CW-1430)', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockRejectedValue(Object.assign(new Error('Linked'), { statusCode: 409 }))
+    )
+    const { wrapper, modal } = await open()
+    modal.unlinkWorkout()
+    await modal.executeUnlink()
+
+    expect(wrapper.emitted('updated')).toEqual([['a']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
   it('leaves the next workout open when a slow delete finishes', async () => {
     const { fetchMock, release } = slowFetch()
     const { wrapper, modal } = await open()

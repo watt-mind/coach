@@ -420,6 +420,12 @@ export const thresholdDetectionService = {
       return null
     }
 
+    // The visible copy counts, whoever asked for the analysis.
+    if (workout.isDuplicate) {
+      logger.log('Threshold detection skipped: hidden duplicate', { workoutId: workout.id })
+      return null
+    }
+
     const castWorkout = workout as any
 
     const results = {

@@ -91,8 +91,15 @@ export const planService = {
   /**
    * Declaratively replans the structure of a training plan.
    * Handles adding, deleting, updating blocks and reflowing all dates.
+   * Blocks missing from `newBlockConfigs` are deleted, so with `baseBlocks`, the blocks the edit
+   * started from, an edit of an older timeline is refused.
    */
-  async replanStructure(userId: string, planId: string, newBlockConfigs: any[]) {
+  async replanStructure(
+    userId: string,
+    planId: string,
+    newBlockConfigs: any[],
+    baseBlocks?: Array<{ id: string; updatedAt: string | Date }>
+  ) {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
     const rampBaseMinutes = await getRampBaseMinutes(userId)
@@ -115,6 +122,34 @@ export const planService = {
           tx
         )
         if (!plan) throw new Error('Plan not found')
+        // Its last sessions stay until the next plan starts, so they must not move into that one.
+        if (hasPlanEnded(plan.status)) {
+          throw createError({
+            statusCode: 409,
+            message: 'This plan has ended, so its settings can no longer be changed.'
+          })
+        }
+
+        const isCurrent =
+          !baseBlocks ||
+          (baseBlocks.length === plan.blocks.length &&
+            plan.blocks.every((block) =>
+              baseBlocks.some(
+                (base) =>
+                  base.id === block.id &&
+                  new Date(base.updatedAt).getTime() === block.updatedAt.getTime()
+              )
+            ))
+        const hasUnknownBlock = newBlockConfigs.some(
+          ({ id }) => id && !id.startsWith('new-') && !plan.blocks.some((block) => block.id === id)
+        )
+        if (!isCurrent || hasUnknownBlock) {
+          throw createError({
+            statusCode: 409,
+            message:
+              'The timeline of this plan was changed in the meantime. Reload the page and make your change again.'
+          })
+        }
 
         // The wizard's volumeHours is not stored, so without a later change recover the
         // athlete's loading volume from the weeks that already exist. (CW-318)

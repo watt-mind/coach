@@ -13,7 +13,14 @@ const state = vi.hoisted(() => ({
   datedFtp: null as number | null,
   altitude: 0,
   time: null as number[] | null,
-  profile: null as { lthr?: number; maxHr?: number; ftp?: number; types?: string[] } | null,
+  profile: null as {
+    lthr?: number
+    maxHr?: number
+    restingHr?: number
+    ftp?: number
+    types?: string[]
+    isDefault?: boolean
+  } | null,
   extrasMeta: null as object | null,
   loads: {} as {
     type?: string
@@ -348,6 +355,10 @@ describe('normalizeTSS power load', () => {
     state.profile = { lthr: 150 }
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(67)
     state.profile = { lthr: 150, maxHr: 180 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
+    state.profile = { lthr: 150, maxHr: 180, restingHr: 70 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(73)
+    state.profile = { lthr: 150, maxHr: 180, restingHr: 70, isDefault: true }
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
   })
 

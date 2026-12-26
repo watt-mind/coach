@@ -1,7 +1,8 @@
-import { getUserLocalDate } from '../date'
+import { DEFAULT_TIMEZONE, getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
+import { scoreTrendExplanationRepository } from '../repositories/scoreTrendExplanationRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
@@ -87,7 +88,10 @@ export const profileUpdateService = {
           ftp: true,
           maxHr: true,
           lthr: true,
-          restingHr: true
+          restingHr: true,
+          language: true,
+          timezone: true,
+          weightSourceMode: true
         }
       }),
       hasThresholds ? sportSettingsRepository.getDefault(userId) : null
@@ -143,7 +147,21 @@ export const profileUpdateService = {
           : null
       }
 
-      await userRepository.update(userId, data)
+      const save = () => userRepository.update(userId, data)
+      // Locking or unlocking the profile weight can change the weight in use
+      if (
+        data.weightSourceMode !== undefined &&
+        data.weightSourceMode !== currentUser?.weightSourceMode
+      ) {
+        await athleteMetricsService.withFuelingFollowingWeight(userId, save)
+      } else {
+        await save()
+      }
+
+      // Cached explanations are written in one language and are not stored by it
+      if (data.language !== undefined && data.language !== currentUser?.language) {
+        await scoreTrendExplanationRepository.expireAll(userId)
+      }
     }
 
     const measurementWrites: Promise<unknown>[] = []
@@ -173,6 +191,16 @@ export const profileUpdateService = {
       },
       { weightUpdateSource: 'manual' }
     )
+
+    // Stored meal windows are instants, placed in the zone the athlete had then
+    const timezoneChanged =
+      fields.timezone !== undefined &&
+      (fields.timezone || DEFAULT_TIMEZONE) !== (currentUser?.timezone || DEFAULT_TIMEZONE)
+    // A changed weight or FTP had updateMetrics recalculate the same days, in the new zone
+    const isRecalculated = weightChanged || (ftp !== undefined && ftp !== currentUser?.ftp)
+    if (timezoneChanged && !isRecalculated) {
+      await athleteMetricsService.updateFuelingPlans(userId, true)
+    }
   },
 
   /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */

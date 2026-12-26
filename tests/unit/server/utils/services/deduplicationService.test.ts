@@ -533,6 +533,71 @@ describe('deduplicationService with two visible workouts that have copies (CW-13
   })
 })
 
+describe('deduplicationService with entries logged by hand for different plans (CW-1441)', () => {
+  const row = (id: string, source: string, extra: object = {}) => ({
+    id,
+    source,
+    externalId: id,
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-12-20T12:00:00Z'),
+    durationSec: 1800,
+    isDuplicate: false,
+    duplicateOf: null,
+    plannedWorkoutId: null,
+    ...extra
+  })
+  const morning = row('morning', 'manual', { plannedWorkoutId: 'plan-1' })
+  const evening = row('evening', 'manual', { plannedWorkoutId: 'plan-2' })
+  const garmin = (extra: object = {}) => row('garmin', 'garmin', { averageHr: 140, ...extra })
+  const strava = row('strava', 'strava')
+  const groupsOf = (rows: any[]) =>
+    deduplicationService
+      .findDuplicateGroups(rows)
+      .map((group) => group.workouts.map((w) => w.id).sort())
+
+  it('keeps both, but still merges two entries without a plan or for the same one', () => {
+    expect(groupsOf([morning, evening])).toEqual([])
+    expect(groupsOf([morning, { ...evening, plannedWorkoutId: null }])).toHaveLength(1)
+    expect(groupsOf([morning, { ...evening, plannedWorkoutId: 'plan-1' }])).toHaveLength(1)
+  })
+
+  it.each([
+    ['recordings first', (rows: any[]) => rows],
+    ['entries first', (rows: any[]) => [...rows].reverse()]
+  ])('joins one of them with the copies from two services, %s', (_name, order) => {
+    const [group] = groupsOf(order([garmin(), strava, morning, evening]))
+    expect(group).toHaveLength(3)
+    expect(group).toEqual(expect.arrayContaining(['garmin', 'strava']))
+  })
+
+  it.each([
+    ['recordings first', (rows: any[]) => rows],
+    ['entries first', (rows: any[]) => [...rows].reverse()]
+  ])('keeps the other one after the first was merged, %s', (_name, order) => {
+    const merged = [
+      garmin({ plannedWorkoutId: 'plan-1' }),
+      { ...morning, isDuplicate: true, duplicateOf: 'garmin' },
+      evening
+    ]
+    expect(groupsOf(order(merged))).toEqual([])
+    // A copy from another service that arrives later
+    expect(groupsOf(order([...merged, strava]))).toEqual([['garmin', 'morning', 'strava']])
+  })
+
+  it('joins a recording with the entry for the plan it is linked to', () => {
+    expect(groupsOf([garmin({ plannedWorkoutId: 'plan-2' }), morning, evening])).toEqual([
+      ['evening', 'garmin']
+    ])
+  })
+
+  it('leaves entries alone that the athlete merged', () => {
+    const hidden = { ...evening, isDuplicate: true, duplicateOf: 'morning' }
+    expect(groupsOf([morning, hidden])).toEqual([])
+    expect(groupsOf([garmin(), morning, hidden])).toEqual([['evening', 'garmin', 'morning']])
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)

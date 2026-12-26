@@ -5,7 +5,7 @@ import { getAsyncJobStatus } from './async-jobs'
 export const mcpAsyncStatusTools = (userId: string) => ({
   get_async_job_status: tool({
     description:
-      'Poll the status of a queued async job started by another MCP tool. Supports structure generation runs (generation_run_id), reports (report_id), Trigger.dev runs (run_id), and workout analysis (workout_id from analyze_activity).',
+      'Poll the status of a queued async job started by another MCP tool. Supports structure generation runs (generation_run_id), reports (report_id), Trigger.dev runs (run_id), and workout analysis (workout_id).',
     inputSchema: z.object({
       job_type: z
         .enum(['structure_generation', 'report', 'trigger_run', 'workout_analysis'])

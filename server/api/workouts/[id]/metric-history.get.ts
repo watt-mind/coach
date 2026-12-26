@@ -3,7 +3,7 @@ import { getStressScore } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { recordedActivityTypes } from '../../../../shared/ski-types'
+import { getCanonicalActivityType, storedActivityTypes } from '../../../../app/utils/activity-types'
 
 const SESSION_SUMMARY_METRIC_KEYS = new Set([
   'elapsed time',
@@ -218,7 +218,12 @@ export default defineEventHandler(async (event) => {
   const where = {
     userId: workout.userId,
     isDuplicate: false,
-    type: { in: recordedActivityTypes(workout.type) },
+    // Its own spelling too, in case the lists of the sport do not hold it
+    type: {
+      in: [
+        ...new Set([workout.type, ...storedActivityTypes(getCanonicalActivityType(workout.type))])
+      ]
+    },
     id: { not: workout.id }
   }
   // The list shows a few activities, the averages need all of the period
@@ -258,11 +263,21 @@ export default defineEventHandler(async (event) => {
         metricKey
       )
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return []
-      return { workoutId: record.id, date: record.date, title: record.title, value: Number(value) }
+      return {
+        workoutId: record.id,
+        date: record.date,
+        title: record.title,
+        source: record.source,
+        value: Number(value)
+      }
     })
 
   const points = toPoints(latestRecords).slice(0, limit)
-  const periodPoints = toPoints(periodRecords).map(({ date, value }) => ({ date, value }))
+  const periodPoints = toPoints(periodRecords).map(({ date, source, value }) => ({
+    date,
+    source,
+    value
+  }))
 
   return {
     metricKey,

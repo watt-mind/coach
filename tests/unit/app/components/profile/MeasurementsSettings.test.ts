@@ -90,3 +90,30 @@ it("enters and shows measurement times in the athlete's timezone", async () => {
   ).toBe('2026-12-25')
   wrapper.unmount()
 })
+
+it('gives custom names in other scripts their own keys and keeps older ones', async () => {
+  const fetch = vi.fn().mockResolvedValue({
+    items: [],
+    latestByMetric: {
+      'custom:h_fte': {
+        metricKey: 'custom:h_fte',
+        displayName: 'Hüfte',
+        recordedAt: '2026-12-01T00:00:00.000Z'
+      }
+    }
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  const keyFor = (name: string) => {
+    vm.customName = name
+    return vm.buildMetricKey()
+  }
+
+  expect(keyFor('腰围')).toBe('custom:腰围')
+  expect(keyFor('臂围')).toBe('custom:臂围')
+  expect(keyFor('Neck size')).toBe('custom:neck_size')
+  await vi.waitFor(() => expect(keyFor('hüfte')).toBe('custom:h_fte'))
+  wrapper.unmount()
+})

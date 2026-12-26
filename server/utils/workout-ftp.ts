@@ -1,5 +1,6 @@
 import type { Workout } from '@prisma/client'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { userRepository } from './repositories/userRepository'
 
@@ -41,7 +42,40 @@ export async function findWorkoutFtp(
   if (profile.source === 'intervals') return profile.ftp
   // Profiles made here started with the general FTP of that day, which has often grown since.
   const general = await sportSettingsRepository.getDefault(userId)
-  return profile.ftp > (general?.ftp ?? 0) ? profile.ftp : null
+  if (profile.ftp > (general?.ftp ?? 0)) return profile.ftp
+  if (profile.ftp === general?.ftp) return null
+  return (await isEnteredFtp(userId, profile)) ? profile.ftp : null
+}
+
+/**
+ * Whether the athlete must have entered the FTP of a profile: a general one is on record from before
+ * the profile was made, and no general one was ever this value.
+ */
+async function isEnteredFtp(
+  userId: string,
+  profile: { ftp: number; createdAt?: Date }
+): Promise<boolean> {
+  const { ftp, createdAt } = profile
+  if (!createdAt) return false
+  const [user, changes] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } }),
+    prisma.metricHistory.findMany({
+      where: { userId, type: 'FTP', source: 'MANUAL' },
+      select: { value: true, oldValue: true, date: true }
+    })
+  ])
+  if (!changes.some(({ date }) => date <= createdAt)) return false
+
+  const general = [user?.ftp, ...changes.flatMap(({ value, oldValue }) => [value, oldValue])]
+  if (general.some((value) => value && Math.round(value) === ftp)) return false
+  // Changes were not always logged, but workouts keep the FTP of their day. An earlier calculation
+  // stored the general one with any sport. Read last: this goes through all workouts.
+  const workouts = await prisma.workout.findMany({
+    where: { userId, ftp },
+    distinct: ['type', 'source'],
+    select: { type: true, source: true }
+  })
+  return !workouts.some(({ type, source }) => usesGeneralFtp(type) || source !== 'intervals')
 }
 
 /**

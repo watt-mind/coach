@@ -612,6 +612,7 @@
   "availability_force_indoor": "Forzar interior (cinta/rodillo)",
   "availability_indoor_only": "Solo interior",
   "availability_save_week": "Guardar horario semanal",
+  "availability_invalid_session": "Cada sesión necesita una hora de inicio y una duración superior a 0 minutos.",
   "availability_group_endurance": "Resistencia",
   "availability_group_strength": "Fuerza y potencia",
   "availability_group_recovery": "Recuperación y movilidad",

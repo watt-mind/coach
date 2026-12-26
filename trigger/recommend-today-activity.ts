@@ -96,7 +96,9 @@ import {
 } from '../server/utils/task-retry'
 import { SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
-import { sportProfileTypes } from '../shared/ski-types'
+import { findSportProfile } from '../shared/sport-family'
+import { findShownFtp } from '../server/utils/workout-ftp'
+import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
 interface RecommendationAnalysis {
   recommendation: 'proceed' | 'modify' | 'reduce_intensity' | 'rest'
@@ -399,7 +401,8 @@ export async function runRecommendTodayActivity(
           date: today,
           ...OPEN_PLANNED_WORKOUT_WHERE
         },
-        orderBy: { tss: 'desc' } // Prioritize hardest workout
+        // Prioritize hardest workout; one without a load is not known to be hard.
+        orderBy: { tss: { sort: 'desc', nulls: 'last' } }
       }),
 
       // Today's recovery metrics from Wellness table (WHOOP, Intervals.icu, etc.)
@@ -774,40 +777,21 @@ ${projectedMetrics
 `
     }
 
-    // Build zone definitions based on today's activity type
+    // Build zone definitions for the sport of each of today's sessions
     let zoneDefinitions = ''
-    let activeProfile = sportSettings.find((s: any) => s.isDefault)
-    if (primaryPlannedWorkout?.type) {
-      const matchingTypes = sportProfileTypes(primaryPlannedWorkout.type)
-      const match = sportSettings.find(
-        (s: any) => !s.isDefault && s.types.some((type: string) => matchingTypes.includes(type))
-      )
-      if (match) activeProfile = match
-    }
-
-    if (activeProfile) {
-      zoneDefinitions += `**Applicable Zones for ${primaryPlannedWorkout?.type || 'Today'} (Profile: ${activeProfile.name}):**\n`
-
-      if (activeProfile.hrZones && Array.isArray(activeProfile.hrZones)) {
-        zoneDefinitions += '*Heart Rate Zones:*\n'
-        activeProfile.hrZones.forEach((z: any) => {
-          zoneDefinitions += `- ${z.name}: ${z.min}-${z.max} bpm\n`
-        })
-      }
-
-      if (activeProfile.powerZones && Array.isArray(activeProfile.powerZones)) {
-        zoneDefinitions += '*Power Zones:*\n'
-        activeProfile.powerZones.forEach((z: any) => {
-          zoneDefinitions += `- ${z.name}: ${z.min}-${z.max} Watts\n`
-        })
-      }
-
-      if (activeProfile.lthr) {
-        zoneDefinitions += `\n**Reference LTHR:** ${activeProfile.lthr} bpm\n`
-      }
-      if (activeProfile.ftp) {
-        zoneDefinitions += `**Reference FTP:** ${activeProfile.ftp} Watts\n`
-      }
+    const todayTypes = [...new Set(plannedWorkouts.map((w) => w.type).filter(Boolean))]
+    for (const type of todayTypes.length > 0 ? todayTypes : [null]) {
+      const profile: any = findSportProfile<any>(sportSettings, type)
+      if (!profile) continue
+      const general = profile.ftp || user?.ftp
+      const ftp = type ? await findShownFtp(userId, { date: today, type }, general) : profile.ftp
+      zoneDefinitions += `**Applicable Zones for ${type || 'Today'} (Profile: ${profile.name}):**\n`
+      zoneDefinitions += formatSportZones(profile, {
+        type,
+        ftp,
+        distanceUnits: user?.distanceUnits
+      })
+      zoneDefinitions += '\n'
     }
 
     // Build Wellness Analysis Context
@@ -818,7 +802,7 @@ ${projectedMetrics
 TODAY'S WELLNESS ANALYSIS (AI Generated):
 - Status: ${analysis.status ? analysis.status.toUpperCase() : 'Unknown'}
 - Summary: ${analysis.executive_summary || 'N/A'}
-${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description} (${r.priority})`).join('\n') : ''}
+${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map((r: any) => `  * ${r.title}: ${r.description}${r.type ? ` (${r.type})` : ''}`).join('\n') : ''}
 `
     }
 

@@ -302,14 +302,33 @@
           aria-live="polite"
           class="border-t border-default px-4 py-8 text-center text-muted"
         >
-          <div v-if="isGenerating" class="flex flex-col items-center gap-2">
+          <p v-if="isRestWeek(selectedWeek)">{{ t('dashboard_week_off') }}</p>
+          <div v-else-if="isGenerating" class="flex flex-col items-center gap-2">
             <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin" />
             <span class="font-medium text-default">{{ t('dashboard_generating_workouts') }}</span>
             <span class="text-sm">{{ t('dashboard_generating_hint') }}</span>
           </div>
           <template v-else>
             <p>{{ t('dashboard_no_workouts') }}</p>
-            <UButton class="mt-3" :loading="generatingWorkouts" @click="generateWorkoutsForBlock">
+            <!-- A phase without any sessions has none to lose, so it is generated as a whole. -->
+            <UButton
+              v-if="isUngeneratedBlock"
+              class="mt-3"
+              :loading="generatingWorkouts"
+              @click="generateWorkoutsForBlock"
+            >
+              {{ t('dashboard_initialize_phase') }}
+            </UButton>
+            <UButton
+              v-else
+              class="mt-3"
+              :loading="generatingWorkouts"
+              @click="
+                () => {
+                  void generatePlanWithAI()
+                }
+              "
+            >
               {{ t('dashboard_generate_workouts') }}
             </UButton>
           </template>
@@ -333,7 +352,7 @@
     <div v-if="selectedWeek" class="rounded-xl border border-default bg-default">
       <WeeklyZoneSummary
         class="border-t-0"
-        :workouts="visibleWorkouts"
+        :workouts="visibleWorkouts.filter((w: any) => w.completionStatus !== 'SKIPPED')"
         :loading="generatingAllStructures"
         @generate="generateAllStructureForWeek"
       />
@@ -364,6 +383,7 @@
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
   import { weekFocus } from '~/utils/week-focus'
+  import { isRestWeek } from '~~/shared/rest-week'
 
   const { serverError } = useServerMessage()
 
@@ -792,6 +812,12 @@
     return selectedBlock.value?.weeks.find((w: any) => w.id === selectedWeekId.value)
   })
 
+  /** A generation leaves an explanation on every week. */
+  const isUngeneratedBlock = computed(
+    () =>
+      !selectedBlock.value?.weeks.some((week: any) => week.explanation || week.workouts?.length > 0)
+  )
+
   const isToday = (date: string) =>
     new Date(date).toISOString().slice(0, 10) === getUserLocalDate().toISOString().slice(0, 10)
 
@@ -810,7 +836,9 @@
 
   const weekTotals = computed(() => {
     const week = selectedWeek.value
-    const workouts = (week?.workouts ?? []).filter((w: any) => w.type !== 'Rest')
+    const workouts = (week?.workouts ?? []).filter(
+      (w: any) => w.type !== 'Rest' && w.completionStatus !== 'SKIPPED'
+    )
     const sum = (key: string) =>
       workouts.reduce((total: number, w: any) => total + (w[key] || 0), 0)
     return {
@@ -899,13 +927,17 @@
 
   const weekMenu = computed(() => {
     const actions = [
-      {
-        label: t.value('dashboard_plan_with_ai'),
-        icon: 'i-ph-sparkle-bold',
-        onSelect: () => {
-          showAIPlanModal.value = true
-        }
-      },
+      ...(!selectedWeek.value || isRestWeek(selectedWeek.value)
+        ? []
+        : [
+            {
+              label: t.value('dashboard_plan_with_ai'),
+              icon: 'i-ph-sparkle-bold',
+              onSelect: () => {
+                showAIPlanModal.value = true
+              }
+            }
+          ]),
       {
         label: t.value('dashboard_week_targets'),
         icon: 'i-ph-pencil-simple-bold',
@@ -1007,7 +1039,11 @@
       // Revert on fail
       sourceWorkout.date = sourceDate
       targetWorkout.date = targetDate
-      toast.add({ title: t.value('dashboard_move_failed'), color: 'error' })
+      toast.add({
+        title: t.value('dashboard_move_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
       // The workouts may have been moved elsewhere in the meantime.
       emit('refresh')
     }
@@ -1356,7 +1392,7 @@
     }
   }
 
-  async function generatePlanWithAI(instructions: string, anchorWorkoutIds?: string[]) {
+  async function generatePlanWithAI(instructions?: string, anchorWorkoutIds?: string[]) {
     if (!selectedBlockId.value || !selectedWeekId.value) return
 
     showAIPlanModal.value = false
@@ -1377,7 +1413,9 @@
 
       toast.add({
         title: t.value('dashboard_plan_generation_started'),
-        description: t.value('dashboard_redesigning_week'),
+        description: t.value(
+          instructions ? 'dashboard_redesigning_week' : 'dashboard_designing_week'
+        ),
         color: 'success'
       })
     } catch (error: any) {
