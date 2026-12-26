@@ -365,7 +365,7 @@ export default defineEventHandler(async (event) => {
       wellnessDate
         ? (() => {
             const sevenDaysAgo = new Date(wellnessDate)
-            sevenDaysAgo.setDate(wellnessDate.getDate() - 7)
+            sevenDaysAgo.setUTCDate(wellnessDate.getUTCDate() - 6)
             return wellnessRepository.getForUser(user.id, {
               startDate: sevenDaysAgo,
               endDate: wellnessDate,

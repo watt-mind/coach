@@ -114,6 +114,18 @@ describe('GET /api/profile/dashboard', () => {
     const result: any = await (await getHandler())({} as any)
     expect(result.profile.uiLanguage).toBe('fr')
   })
+  it('requests exactly seven inclusive calendar days for average HRV', async () => {
+    const date = new Date('2026-07-21')
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue({ date, hrv: 60 } as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    await (
+      await getHandler()
+    )({} as any)
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'athlete-1',
+      expect.objectContaining({ startDate: new Date('2026-07-15'), endDate: date })
+    )
+  })
   it('returns the unit preferences the app formats distances and temperatures with', async () => {
     vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)

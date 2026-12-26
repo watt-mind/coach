@@ -505,7 +505,7 @@
           ? parseInt(selectedPeriod.value)
           : selectedPeriod.value
       startDate = new Date(endDate)
-      startDate.setUTCDate(endDate.getUTCDate() - (days || 30))
+      startDate.setUTCDate(endDate.getUTCDate() - (days || 30) + 1)
     }
 
     return { startDate, endDate }

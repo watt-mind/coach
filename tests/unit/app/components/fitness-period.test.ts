@@ -42,3 +42,10 @@ it('keeps the newest period when a slow request finishes last', async () => {
   await flushPromises()
   expect(vm.allWellness[0].hrv).toBe(60)
 })
+
+it('counts both endpoints of the selected period', async () => {
+  const { vm } = await page()
+  vm.selectedPeriod = 7
+  const { startDate, endDate } = vm.getSelectedPeriodRange()
+  expect((+endDate - +startDate) / 86400000).toBe(6)
+})
