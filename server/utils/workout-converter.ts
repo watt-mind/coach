@@ -1642,7 +1642,8 @@ export const WorkoutConverter = {
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed) continue
+      // ">" starts the heading or the note of a block, which belongs to no exercise.
+      if (!trimmed || trimmed.startsWith('>')) continue
 
       // Exercise Name: "- **Name**"
       const nameMatch = trimmed.match(/^-\s+\*\*(.+)\*\*$/)

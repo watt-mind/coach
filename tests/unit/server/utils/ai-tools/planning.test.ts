@@ -1000,6 +1000,43 @@ describe('planningTools', () => {
     }
   )
   describe('patch_planned_workout_structure', () => {
+    it('writes a patched exercise weight to the set rows', async () => {
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+        id: 'pw-gym',
+        syncStatus: 'LOCAL_ONLY',
+        type: 'WeightTraining',
+        durationSec: 1800,
+        structuredWorkout: {
+          blocks: [
+            {
+              id: 'b1',
+              type: 'single_exercise',
+              title: 'Main',
+              steps: [{ id: 's1', name: 'Squat', setRows: [{ value: '8', loadValue: '40' }] }]
+            }
+          ],
+          exercises: [{ id: 's1', name: 'Squat', group: 'Main', weight: '40' }]
+        },
+        user: { ftp: null, lthr: null, maxHr: null }
+      } as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({
+        workout: { id: 'pw-gym', type: 'WeightTraining', structuredWorkout: {} }
+      } as any)
+
+      await tools.patch_planned_workout_structure.execute(
+        {
+          workout_id: 'pw-gym',
+          operations: [{ op: 'replace', path: 'exercises.0.weight', value: '50' }]
+        },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      const { structure } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock
+        .lastCall![0] as any
+      expect(structure.blocks[0].steps[0].setRows[0].loadValue).toBe('50')
+      expect(structure.exercises[0].weight).toBe('50')
+    })
+
     it('keeps a patched percentage a percentage without an FTP', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({

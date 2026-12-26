@@ -207,3 +207,24 @@ describe('the load of a library session after an edit', () => {
     expect(written.tss).toBeUndefined()
   })
 })
+
+describe('a load of zero', () => {
+  const blocks = [
+    { type: 'single_exercise', steps: [{ name: 'Squat', setRows: [{ value: '5' }] }] }
+  ]
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.update.mockResolvedValue({ id: 'template-1', userId: 'user-1' })
+  })
+
+  it.each([40, 0])('stays zero when it was entered (stored %i)', async (stored) => {
+    const written = await save(stored, {
+      structuredWorkout: { blocks, exercises: [] },
+      durationSec: 3600,
+      tss: 0
+    })
+    expect(written.tss).toBe(0)
+    expect(written.structuredWorkout.isLoadHandSet).toBe(true)
+  })
+})

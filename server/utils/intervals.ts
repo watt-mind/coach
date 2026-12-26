@@ -1329,7 +1329,8 @@ export function cleanIntervalsDescription(description: string): string {
     if (
       /^(Warmup|Cooldown|Main Set)$/i.test(line) || // Section headers
       /^(\d+x|(- )?\d+(m|s|h)\s+\d+)/.test(line) || // Steps (Nx, 10m 50%, - Step 10m...)
-      /^-\s+\*\*(.+)\*\*$/.test(line) // Gym Exercises (- **Name**)
+      /^-\s+\*\*(.+)\*\*$/.test(line) || // Gym Exercises (- **Name**)
+      /^> (Superset|Circuit|Block)(:|$)/.test(line) // Heading of a block of exercises
     ) {
       splitIndex = i
       break

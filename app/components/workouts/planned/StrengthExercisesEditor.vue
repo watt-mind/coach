@@ -900,7 +900,7 @@
   } from '~/utils/strengthWorkout'
   import {
     getYouTubeEmbedUrl,
-    mapLibraryExerciseToWorkoutStep,
+    replaceStrengthStep,
     normalizeYouTubeUrl,
     type StrengthLibraryExercise,
     type StrengthLibraryExercisePayload
@@ -1470,20 +1470,7 @@
     if (!block) return
 
     const currentStep = pickerTarget.stepIndex !== null ? block.steps[pickerTarget.stepIndex] : null
-    const mapped = mapLibraryExerciseToWorkoutStep(source)
-
-    // Notes and video explain one exercise, so they only stay when the same one is chosen again.
-    const isSameExercise =
-      Boolean(mapped.libraryExerciseId) &&
-      currentStep?.libraryExerciseId === mapped.libraryExerciseId
-
-    const nextStep = {
-      ...mapped,
-      id: currentStep?.id || mapped.id,
-      notes: (isSameExercise && currentStep?.notes) || mapped.notes,
-      videoUrl: (isSameExercise && currentStep?.videoUrl) || mapped.videoUrl,
-      showRestColumn: currentStep?.showRestColumn ?? mapped.showRestColumn
-    }
+    const nextStep = replaceStrengthStep(currentStep, source)
 
     if (pickerTarget.stepIndex !== null && block.steps[pickerTarget.stepIndex]) {
       block.steps.splice(pickerTarget.stepIndex, 1, nextStep)
