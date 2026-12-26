@@ -12,7 +12,7 @@ import {
   normalizeTSS,
   recalculateDerivedTSS
 } from '../normalize-tss'
-import { unlinkMovedWorkout } from '../planned-workout-linking'
+import { publishLinkEvents, unlinkMovedWorkout } from '../planned-workout-linking'
 import { changedWorkoutFields } from '../workout-edits'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
@@ -104,13 +104,15 @@ async function isOtherDay(userId: string, before: Date, after: Date) {
 
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
- * everything that depends on them up to date. `extra` holds other columns to save with them.
+ * everything that depends on them up to date. `extra` holds other columns to save with them, and
+ * `merge` works out those that depend on what is stored, from the locked row.
  */
 export async function editWorkout(
   userId: string,
   workout: Workout,
   edit: WorkoutEdit,
-  extra: Record<string, any> = {}
+  extra: Record<string, any> = {},
+  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput
 ): Promise<Workout> {
   // The TSS wins over the training load, so a load that comes alone has to replace both.
   if (typeof edit.trainingLoad === 'number' && edit.tss === undefined) {
@@ -120,7 +122,7 @@ export async function editWorkout(
   const changes = changedValues(workout, edit)
   let current: Workout | null = workout
   for (let attempt = 0; current && attempt < MAX_SAVE_ATTEMPTS; attempt++) {
-    const updated = await applyEdit(userId, current, changes, extra)
+    const updated = await applyEdit(userId, current, changes, extra, merge)
     if (updated) return updated
     current = await prisma.workout.findUnique({ where: { id: workout.id } })
   }
@@ -132,7 +134,8 @@ async function applyEdit(
   userId: string,
   workout: Workout,
   edit: WorkoutEdit,
-  extra: Record<string, any>
+  extra: Record<string, any>,
+  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput
 ): Promise<Workout | null> {
   const updateData: any = { ...extra }
   for (const [field, value] of Object.entries(edit)) {
@@ -216,18 +219,39 @@ async function applyEdit(
 
   // Records name the sport, date and climbing of their workout.
   let recordRebuild: RecordRebuild | undefined
-  const updateRecords = ['type', 'date', 'elevationGain'].some((f) => editedFields.includes(f))
-    ? async (updated: Workout, tx: Prisma.TransactionClient) => {
-        recordRebuild = await pbDetectionService.updateForEdit(workout, updated, tx)
-      }
-    : undefined
+  const isRecordEdited = ['type', 'date', 'elevationGain'].some((f) => editedFields.includes(f))
+  // Together with the date: a repeated request would no longer see that the workout was moved.
+  let unlinkedPlanId: string | null | undefined
+  const timezone = editedFields.includes('date') ? await getUserTimezone(userId) : null
+  const updateTogether =
+    isRecordEdited || merge
+      ? async (updated: Workout, tx: Prisma.TransactionClient) => {
+          if (merge) {
+            const data = merge(updated)
+            Object.assign(updated, await tx.workout.update({ where: { id: workout.id }, data }))
+          }
+          if (timezone && updated.plannedWorkoutId && !updated.isDuplicate) {
+            const { id, date } = workout
+            unlinkedPlanId = await unlinkMovedWorkout(tx, userId, id, date, timezone)
+            if (unlinkedPlanId) updated.plannedWorkoutId = null
+          }
+          if (isRecordEdited) {
+            recordRebuild = await pbDetectionService.updateForEdit(workout, updated, tx)
+          }
+        }
+      : undefined
 
   const updatedWorkout =
     editedFields.length > 0 || isLoadCleared
-      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared, updateRecords)
-      : await workoutRepository.update(workout.id, updateData)
+      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared, updateTogether)
+      : await workoutRepository.update(workout.id, updateData, undefined, updateTogether)
 
   if (!updatedWorkout) return null
+  if (unlinkedPlanId) {
+    await publishLinkEvents(userId, workout.id, unlinkedPlanId).catch((err) =>
+      console.error('[WorkoutUpdate] Failed to announce the released plan:', err)
+    )
+  }
 
   if (isLoadCleared && workout.source !== 'manual') {
     try {
@@ -266,16 +290,6 @@ async function applyEdit(
     }
   }
 
-  const isRedated = updatedWorkout.date.getTime() !== workout.date.getTime()
-  if (isRedated && workout.plannedWorkoutId && !workout.isDuplicate) {
-    try {
-      if (await unlinkMovedWorkout(userId, workout.id, workout.date)) {
-        updatedWorkout.plannedWorkoutId = null
-      }
-    } catch (err) {
-      console.error('[WorkoutUpdate] Failed to check the plan of a moved workout:', err)
-    }
-  }
   if (recordRebuild) await queueRecordRebuild(userId, recordRebuild)
 
   // Renaming or retagging leaves the analysis valid; the recorded numbers do not.

@@ -96,6 +96,35 @@ describe('refreshing an open workout', () => {
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
   })
 
+  it.each([
+    ['drops the interval analysis of the old values', { type: 'Run' }, null],
+    ['keeps it after a rename', { title: 'New' }, { intervals: [] }]
+  ])('%s when a new one fails to load', async (_name, change, shown) => {
+    const recorded = { streams: { watts: [200], updatedAt: '2026-06-01' } }
+    let current: object = recorded
+    let hasFailed = false
+    const page = await open(() => ride(current))
+    const load = globalThis.$fetch as any
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string) => {
+        if (!url.endsWith('/intervals')) return load(url)
+        if (hasFailed) throw new Error('down')
+        return { intervals: [] }
+      })
+    )
+    await page.fetchWorkout()
+    await flushPromises()
+    expect(page.intervalAnalysis).toEqual({ intervals: [] })
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    hasFailed = true
+    current = { ...recorded, ...change }
+    await page.fetchWorkout()
+    await flushPromises()
+    expect(page.intervalAnalysis).toEqual(shown)
+  })
+
   it('ignores the answer to an earlier request that arrives last', async () => {
     let answer: () => unknown = () => ride()
     const page = await open(() => answer())

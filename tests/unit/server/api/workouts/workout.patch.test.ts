@@ -4,7 +4,10 @@ import { workoutRepository } from '../../../../../server/utils/repositories/work
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { isDerivedTSS, recalculateDerivedTSS } from '../../../../../server/utils/normalize-tss'
-import { unlinkMovedWorkout } from '../../../../../server/utils/planned-workout-linking'
+import {
+  publishLinkEvents,
+  unlinkMovedWorkout
+} from '../../../../../server/utils/planned-workout-linking'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import patchHandler from '../../../../../server/api/workouts/[id].patch'
 
@@ -34,7 +37,11 @@ vi.mock('../../../../../server/utils/normalize-tss', () => ({
   recalculateDerivedTSS: vi.fn(async () => ({ tss: 72 }))
 }))
 vi.mock('../../../../../server/utils/planned-workout-linking', () => ({
-  unlinkMovedWorkout: vi.fn(async () => true)
+  publishLinkEvents: vi.fn(async () => {}),
+  unlinkMovedWorkout: vi.fn(async () => 'p')
+}))
+vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
+  pbDetectionService: { updateForEdit: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn()
@@ -48,6 +55,18 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 
 const date = new Date('2026-03-10T08:00:00.000Z')
 const workout = { id: 'w', date, tss: 50, calories: 600, durationSec: 3600 }
+/** Saves like the repository: a failure in the transaction leaves nothing saved. */
+const saveIn = (row: any, tx: any) =>
+  vi.mocked(workoutRepository.update).mockImplementation((async (
+    _id: string,
+    data: object,
+    _condition: unknown,
+    afterUpdate: any
+  ) => {
+    const saved = { ...row, ...data }
+    await afterUpdate?.(saved, tx)
+    return saved
+  }) as any)
 const patch = (body: any) => (patchHandler as any)({ context: { params: { id: 'w' } }, body })
 
 describe('fueling after a workout edit', () => {
@@ -115,19 +134,43 @@ describe('remembering what the athlete corrected', () => {
 
   it('checks the plan of a moved recording', async () => {
     const linked = { ...stored, plannedWorkoutId: 'p' }
+    const tx = {}
+    saveIn(linked, tx)
     vi.mocked(workoutRepository.getById).mockResolvedValue(linked as any)
     await patch({ title: 'Renamed', date: date.toISOString() })
     expect(unlinkMovedWorkout).not.toHaveBeenCalled()
     const result = await patch({ date: '2026-03-15T08:00:00.000Z' })
-    expect(unlinkMovedWorkout).toHaveBeenCalledWith('user-1', 'w', date)
+    expect(unlinkMovedWorkout).toHaveBeenCalledWith(tx, 'user-1', 'w', date, 'America/New_York')
     expect(result.workout.plannedWorkoutId).toBeNull()
+    expect(publishLinkEvents).toHaveBeenCalledExactlyOnceWith('user-1', 'w', 'p')
   })
 
-  it('adds custom metrics to the stored ones', async () => {
-    const rated = { ...stored, customMetrics: { stomachFeel: 5, sauna: 1 } }
-    vi.mocked(workoutRepository.getById).mockResolvedValue(rated as any)
-    await patch({ customMetrics: { sauna: 2 } })
-    expect(saved().customMetrics).toEqual({ stomachFeel: 5, sauna: 2 })
+  it('does not save a new date when the plan cannot be released with it', async () => {
+    const linked = { ...stored, plannedWorkoutId: 'p' }
+    saveIn(linked, {})
+    vi.mocked(workoutRepository.getById).mockResolvedValue(linked as any)
+    vi.mocked(unlinkMovedWorkout).mockRejectedValueOnce(new Error('deadlock'))
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    await expect(patch({ date: '2026-03-15T08:00:00.000Z' })).rejects.toMatchObject({
+      statusCode: 500
+    })
+  })
+
+  it('adds custom metrics and tags to those that another editor saved meanwhile', async () => {
+    const read = { ...stored, customMetrics: { sauna: 1 }, tags: [] }
+    const row = { ...read, customMetrics: { stomachFeel: 5, sauna: 1 }, tags: ['local:hot'] }
+    const update = vi.fn(async ({ data }: any) => ({ ...row, ...data }))
+    saveIn(row, { workout: { update } })
+    vi.mocked(workoutRepository.getById).mockResolvedValue(read as any)
+
+    const { workout: result } = await patch({ customMetrics: { sauna: 2 }, addTags: ['windy'] })
+
+    expect(result.customMetrics).toEqual({ stomachFeel: 5, sauna: 2 })
+    expect(result.tags).toEqual(['local:hot', 'windy'])
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'w' },
+      data: { customMetrics: result.customMetrics, tags: result.tags }
+    })
   })
 
   it.each([

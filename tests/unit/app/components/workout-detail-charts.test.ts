@@ -131,6 +131,24 @@ describe('intervals chart', () => {
   })
 })
 
+it.each([
+  ['interval', IntervalsAnalysis, '[intervals_card_load_failed]'],
+  ['advanced', AdvancedWorkoutMetrics, '[advanced_load_failed]']
+])(
+  'the %s section tells when an outdated analysis cannot be replaced',
+  async (_name, card, text) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(new Error('down')))
+    const wrapper = await mountSuspended(card as any, {
+      props: { workoutId: 'w1', analysis: { intervals: [] } }
+    })
+    await wrapper.setProps({ analysis: null })
+    await flushPromises()
+    vi.unstubAllGlobals()
+    expect(wrapper.text()).toContain(text)
+  }
+)
+
 describe('splits of a shared run', () => {
   it('are in the unit of the viewer', async () => {
     profile.distanceUnits = 'Miles'

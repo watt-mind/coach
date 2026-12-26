@@ -136,7 +136,8 @@ vi.mock('../../../../../server/utils/normalize-tss', () => ({
 
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   calculateWorkoutStress: vi.fn(),
-  recalculateStressAfterDate: vi.fn()
+  recalculateStressAfterDate: vi.fn(),
+  scheduleStressRecalculation: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -1006,7 +1007,13 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
 
       expect(prisma.workout.update).toHaveBeenCalledWith({
         where: { id: workoutId },
-        data: { averageWatts: 250, maxWatts: 250, normalizedPower: 250, intensity: null }
+        data: {
+          averageWatts: 250,
+          maxWatts: 250,
+          normalizedPower: 250,
+          intensity: null,
+          tssEstimate: 40
+        }
       })
       expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
@@ -1023,6 +1030,19 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       expect(recalculateDerivedTSS).toHaveBeenCalledWith(workoutId, userId)
       expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+    })
+
+    it('leaves nothing outdated that a repeated sync misses when it stops after the streams', async () => {
+      vi.mocked(isDerivedTSS).mockResolvedValueOnce(true)
+      vi.mocked(workoutStreamRepository.findByWorkoutId).mockRejectedValueOnce(new Error('stopped'))
+      await expect(replaceRecording(old)).rejects.toThrow('stopped')
+
+      expect(workoutStreamRepository.upsert).toHaveBeenCalledOnce()
+      expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+      // The repeated sync replaces a load that is marked as an estimate
+      const saved = vi.mocked(prisma.workout.update).mock.calls[0]![0].data as any
+      expect(saved.tssEstimate).toBe(40)
     })
 
     it('sees the change also when a sync emptied the summary', async () => {
