@@ -5,7 +5,7 @@ import { LOAD_FIELDS, queryLoadSeries } from '../analytics/pmc-series'
 import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-days'
 import { formatUserDate } from '../date'
 import { rangeBuckets } from '../analytics/chart-buckets'
-import { wellnessFieldSql } from '../analytics/wellness-values'
+import { wellnessFieldSql, wellnessTableSql } from '../analytics/wellness-values'
 import { getEffectiveTss } from '../../../shared/training-load'
 
 export interface AnalyticsQueryOptions {
@@ -719,12 +719,6 @@ export const analyticsRepository = {
       athletes?: Array<{ id: string; timezone: string | null }>
     }
   ) {
-    const tableName =
-      options.source === 'workouts'
-        ? 'Workout'
-        : options.source === 'wellness'
-          ? 'Wellness'
-          : 'Nutrition'
     const dateField = 'date'
     const interval =
       options.grouping === 'daily' ? 'day' : options.grouping === 'weekly' ? 'week' : 'month'
@@ -751,14 +745,14 @@ export const analyticsRepository = {
           })
     ])
     const allowedCustomFields = new Set(customFields.map((field) => field.fieldKey))
-    const fieldSql =
+    const fields = [...options.metrics, ...(options.filters ?? [])].map(({ field }) => field)
+    const [fieldSql, tableNameSql] =
       options.source === 'wellness'
-        ? await wellnessFieldSql(
-            userIds,
-            options.timeRange,
-            [...options.metrics, ...(options.filters ?? [])].map(({ field }) => field)
-          )
-        : {}
+        ? await Promise.all([
+            wellnessFieldSql(userIds, options.timeRange, fields),
+            wellnessTableSql(userIds, options.timeRange, fields)
+          ])
+        : [{}, Prisma.raw(options.source === 'workouts' ? '"Workout"' : '"Nutrition"')]
 
     const metricClauses = options.metrics.map((metric, index) => {
       const aggregationMap: Record<
@@ -784,7 +778,6 @@ export const analyticsRepository = {
     })
 
     const dateFieldSql = Prisma.raw(`"${dateField}"`)
-    const tableNameSql = Prisma.raw(`"${tableName}"`)
 
     // Range and buckets follow each athlete's own calendar; only workouts are stored as instants.
     const zones = new Map(athletes.map((athlete) => [athlete.id, athlete.timezone]))

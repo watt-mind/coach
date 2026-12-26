@@ -6,7 +6,7 @@ import {
   getInitialPMCValues
 } from '../training-stress'
 import { getUserLocalDate } from '../date'
-import { rangeDays } from './local-days'
+import { rangeDays, usableTimezone } from './local-days'
 import { bucketOf } from './chart-buckets'
 
 export const LOAD_FIELDS = ['ctl', 'atl', 'tsb'] as const
@@ -24,21 +24,21 @@ interface LoadMetric {
  * empty years after them have a wrong date, such as 1970 from a device without a clock.
  */
 export async function findFirstLoadDay(userId: string, timezone: string) {
-  const [first] = await prisma.$queryRaw<{ date: Date; isWorkout: boolean }[]>`
-    SELECT "date", "isWorkout" FROM (
-      SELECT "date", "isWorkout", "date" - LAG("date") OVER (ORDER BY "date") AS "gap" FROM (
-        SELECT "date", TRUE AS "isWorkout" FROM "Workout"
+  const [first] = await prisma.$queryRaw<{ date: Date }[]>`
+    SELECT "date" FROM (
+      SELECT "date", LAG("date") OVER (ORDER BY "date") AS "previous" FROM (
+        SELECT (("date" AT TIME ZONE 'UTC') AT TIME ZONE ${usableTimezone(timezone)}::text)::date AS "date"
+        FROM "Workout"
         WHERE "userId" = ${userId} AND "isDuplicate" = FALSE AND "date" <= ${new Date()}
         UNION ALL
-        SELECT "date"::timestamp, FALSE FROM "Wellness"
+        SELECT "date" FROM "Wellness"
         WHERE "userId" = ${userId} AND "ctl" IS NOT NULL AND "date" <= ${new Date()}
       ) AS "records"
     ) AS "gaps"
-    WHERE "gap" IS NULL OR "gap" > ${MAX_DAYS} * INTERVAL '1 day'
+    WHERE "previous" IS NULL OR "date" > "previous" + INTERVAL '10 years'
     ORDER BY "date" DESC
     LIMIT 1`
-  if (!first) return null
-  return first.isWorkout ? getUserLocalDate(timezone, first.date) : first.date
+  return first?.date ?? null
 }
 
 /**

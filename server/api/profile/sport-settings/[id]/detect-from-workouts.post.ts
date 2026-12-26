@@ -5,6 +5,7 @@ import { findPeakEfforts } from '../../../../utils/interval-detection'
 import { isPlausibleHeartRate } from '../../../../utils/stream-plausibility'
 import { getHrStats, getPlausibleHrPeak } from '../../../../utils/workout-analysis-facts'
 import { storedActivityTypes } from '../../../../../app/utils/activity-types'
+import { hasRunningPace } from '../../../../../shared/sport-family'
 
 const LOOKBACK_DAYS_DEFAULT = 56
 const LOOKBACK_DAYS_MAX = 180
@@ -202,8 +203,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const isRunWorkout = (workout.type || '').toLowerCase().includes('run')
-    if (!isRunWorkout) continue
+    if (!hasRunningPace(workout.type)) continue
 
     const paceSeries = alignSeries(workout.streams.time, workout.streams.velocity)
     if (paceSeries.time.length === 0) continue

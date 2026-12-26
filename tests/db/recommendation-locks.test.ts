@@ -533,6 +533,58 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     })
   })
 
+  it('makes none for a workout that is merged at the same time', async () => {
+    let detected!: Promise<unknown>
+    await holding(
+      (tx) =>
+        tx.workout.update({
+          where: { id: 'locks-ride-workout' },
+          data: { isDuplicate: true, duplicateOf: 'locks-run-workout' }
+        }),
+      async () => {
+        detected = detect('FTP', 'ride', 250, 265)
+        await waitForBlocked(1)
+      }
+    )
+
+    await expect(detected).resolves.toBe(false)
+    expect(await cards()).toEqual([])
+    expect(await prisma.metricHistory.count({ where: { userId } })).toBe(0)
+  })
+
+  it('keeps one row per detected value when a workout is analyzed twice at once', async () => {
+    const time = Array.from({ length: 1500 }, (_, second) => second)
+    const analyze = async () =>
+      thresholdDetectionService.detectThresholdIncreases(
+        {
+          ...(await prisma.workout.findUniqueOrThrow({
+            where: { id: 'locks-ride-workout' },
+            include: { user: true }
+          })),
+          streams: { time, watts: time.map(() => 300) }
+        },
+        { noNotify: true }
+      )
+    let analyzed!: Promise<unknown>
+    // Holds back new rows that refer to the workout, until both have got as far as they can
+    await holding(
+      (tx) => tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = 'locks-ride-workout' FOR UPDATE`,
+      async () => {
+        analyzed = Promise.all([analyze(), analyze()])
+        await waitForBlocked(2)
+      }
+    )
+    await analyzed
+
+    const rows = await prisma.metricHistory.findMany({ where: { userId } })
+    expect(rows.map((row) => row.type).sort()).toEqual([
+      'FTP',
+      'PEAK_POWER_1M',
+      'PEAK_POWER_5M',
+      'PEAK_POWER_5S'
+    ])
+  })
+
   it('keeps a completed one as it is when a detection comes at the same time', async () => {
     await detect('FTP', 'ride', 250, 262)
     const [card] = await cards()

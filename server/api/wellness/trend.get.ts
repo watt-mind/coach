@@ -2,7 +2,10 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
-import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
+import {
+  applyMeasurementCorrections,
+  getMeasurementsOnOtherDays
+} from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 const MAX_RANGE_DAYS = 3650
@@ -142,7 +145,10 @@ export default defineEventHandler(async (event) => {
     })
   ])
 
-  const wellness = await applyMeasurementCorrections(userId, storedWellness)
+  const [wellness, movedMeasurements] = await Promise.all([
+    applyMeasurementCorrections(userId, storedWellness),
+    getMeasurementsOnOtherDays([userId], { startDate, endDate })
+  ])
 
   // Merge data by date, preferring wellness over dailyMetrics
   const dataByDate = new Map()
@@ -194,13 +200,20 @@ export default defineEventHandler(async (event) => {
             })
           }
         : {}),
-      weight: w.weight,
+      // Older records hold 0 for "no weight".
+      weight: w.weight === 0 ? null : w.weight,
       spO2: w.spO2 ?? existing.spO2,
       systolic: w.systolic,
       stress: w.stress,
       mood: w.mood,
       vo2max: w.vo2max
     })
+  }
+
+  for (const { date, weight } of movedMeasurements) {
+    const dateKey = date.toISOString().slice(0, 10)
+    if (weight !== null)
+      dataByDate.set(dateKey, { ...dataByDate.get(dateKey), date: dateKey, weight })
   }
 
   // Convert map to array and sort by date

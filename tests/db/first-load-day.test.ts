@@ -16,8 +16,8 @@ const addWorkouts = (...dates: string[]) =>
       durationSec: 3600
     }))
   })
-const firstDay = async () =>
-  (await findFirstLoadDay(userId, 'Pacific/Auckland'))?.toISOString() ?? null
+const firstDay = async (timezone = 'Pacific/Auckland') =>
+  (await findFirstLoadDay(userId, timezone))?.toISOString() ?? null
 
 describe('first day of the fitness chart (CW-1458)', () => {
   beforeEach(async () => {
@@ -39,6 +39,19 @@ describe('first day of the fitness chart (CW-1458)', () => {
 
     await prisma.wellness.create({ data: { userId, date: new Date('2008-02-01'), ctl: 40 } })
     expect(await firstDay()).toBe('2008-02-01T00:00:00.000Z')
+  })
+
+  it('compares calendar days, not the stored times', async () => {
+    await addWorkouts('2010-01-02T03:00:00Z')
+    await prisma.wellness.create({ data: { userId, date: new Date('2010-01-02'), ctl: 40 } })
+    expect(await firstDay('America/Los_Angeles')).toBe('2010-01-01T00:00:00.000Z')
+  })
+
+  it('keeps what is exactly ten years older, whatever the leap days', async () => {
+    await addWorkouts('2012-03-01T08:00:00Z', '2022-03-01T08:00:00Z')
+    expect(await firstDay('UTC')).toBe('2012-03-01T00:00:00.000Z')
+    await addWorkouts('2002-02-28T08:00:00Z')
+    expect(await firstDay('UTC')).toBe('2012-03-01T00:00:00.000Z')
   })
 
   it('leaves out workouts with the date of a device without a clock', async () => {

@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
-import { applyMeasurementCorrections, USER_EDITED_KEY } from '../services/bodyMeasurementService'
+import {
+  applyMeasurementCorrections,
+  getMeasurementsOnOtherDays,
+  USER_EDITED_KEY
+} from '../services/bodyMeasurementService'
 import { getReadinessHistories, getReadinessScales } from '../readiness-scale'
 import { readinessPercent } from '../../../shared/readiness'
 
@@ -19,7 +23,10 @@ function valueById(values: Record<string, number | null>) {
   return Prisma.sql`${JSON.stringify(values)}::jsonb`
 }
 
-/** The weight as the athlete left it in Measurements. Only the days of a correction are read. */
+/**
+ * The weight as the athlete left it in Measurements. Only the days of a correction are read. Older
+ * records hold 0 for "no weight".
+ */
 async function correctedWeightSql(
   userIds: string[],
   timeRange: { startDate: Date; endDate: Date }
@@ -58,10 +65,10 @@ async function correctedWeightSql(
       if (row.weight !== rows[index]!.weight) overrides[row.id] = row.weight
     })
   }
-  if (Object.keys(overrides).length === 0) return null
+  if (Object.keys(overrides).length === 0) return Prisma.sql`NULLIF("weight", 0)`
 
   const byId = valueById(overrides)
-  return Prisma.sql`(CASE WHEN jsonb_exists(${byId}, "id") THEN (${byId} ->> "id")::double precision ELSE "weight" END)`
+  return Prisma.sql`NULLIF(CASE WHEN jsonb_exists(${byId}, "id") THEN (${byId} ->> "id")::double precision ELSE "weight" END, 0)`
 }
 
 /** Readiness in percent; a small stored value can be out of 10 or out of 100. */
@@ -101,4 +108,21 @@ export async function wellnessFieldSql(
     fields.includes('readiness') ? readinessPercentSql(userIds, timeRange) : null
   ])
   return { ...(weight && { weight }), ...(readiness && { readiness }) }
+}
+
+/** The wellness table, with the weights that were moved to days without a record of their own. */
+export async function wellnessTableSql(
+  userIds: string[],
+  timeRange: { startDate: Date; endDate: Date },
+  fields: string[]
+): Promise<Prisma.Sql> {
+  const { gte: startDate, lte: endDate } = aroundRange(timeRange)
+  const days = fields.includes('weight')
+    ? await getMeasurementsOnOtherDays(userIds, { startDate, endDate })
+    : []
+  const rows = days
+    .filter((day) => day.weight !== null)
+    .map(({ userId, date, weight }) => ({ userId, date: date.toISOString().slice(0, 10), weight }))
+  if (rows.length === 0) return Prisma.sql`"Wellness"`
+  return Prisma.sql`(SELECT * FROM "Wellness" UNION ALL SELECT * FROM jsonb_populate_recordset(NULL::"Wellness", ${JSON.stringify(rows)}::jsonb)) AS "Wellness"`
 }

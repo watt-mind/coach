@@ -568,7 +568,8 @@
 
   // The filters narrow the table; the charts show the whole period.
   const tableWellness = computed(() => {
-    let wellness = [...periodWellness.value]
+    // Without an ID it is only a weight that was moved to a day without a record.
+    let wellness = periodWellness.value.filter((w) => w.id !== null)
 
     if (filterRecovery.value) {
       wellness = wellness.filter((w) => {
