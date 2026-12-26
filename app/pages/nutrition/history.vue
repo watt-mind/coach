@@ -570,7 +570,8 @@
 
 <script setup lang="ts">
   import { hasExplanationPeriod } from '~/utils/score-explanations'
-  import { knownIntake } from '~~/shared/nutrition-intake'
+  import { hasLoggedIntake, knownIntake } from '~~/shared/nutrition-intake'
+  import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -613,6 +614,7 @@
   const { t } = useTranslate('nutrition')
   const { t: tPerformance } = useTranslate('performance')
   const { t: tGoals } = useTranslate('goals')
+  const { t: tWorkout } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackNutritionView, trackNutritionAnalyze, trackTabFilterChange } = useAnalytics()
 
@@ -708,9 +710,7 @@
   })
 
   // Opening the nutrition page stores a day with targets only, so a stored day is not enough.
-  const isEmpty = computed(
-    () => !loading.value && !allNutrition.value.some((day) => day.calories || day.waterMl)
-  )
+  const isEmpty = computed(() => !loading.value && !allNutrition.value.some(hasLoggedIntake))
 
   // The three buttons of the bar don't fit on a phone.
   const mobileActions = computed(() => [
@@ -949,6 +949,13 @@
       const response: any = await $fetch<any, string & {}>('/api/nutrition/analyze-all', {
         method: 'POST'
       })
+      // No job means no completion event to end the spinner.
+      if (!response.triggered) {
+        analyzingNutrition.value = false
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: tWorkout.value(key), color, icon })
+        return
+      }
       refreshRuns()
 
       toast.add({

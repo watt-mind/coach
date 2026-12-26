@@ -76,6 +76,14 @@ defineRouteMeta({
                   cadence: { type: 'array' },
                   hrZoneTimes: { type: 'array' },
                   powerZoneTimes: { type: 'array' },
+                  displayHrZoneTimes: {
+                    type: 'array',
+                    description: 'With zonesOnly: times in the zones of the Default sport profile.'
+                  },
+                  displayPowerZoneTimes: {
+                    type: 'array',
+                    description: 'With zonesOnly: times in the zones of the Default sport profile.'
+                  },
                   sampleSeconds: { type: 'array', items: { type: 'number' } }
                 }
               }
@@ -192,6 +200,7 @@ export default defineEventHandler(async (event) => {
   const sportSettings = wantsZoneTimes
     ? await sportSettingsRepository.getByUserId((session.user as any).id)
     : []
+  const defaultSettings = sportSettings.find((settings: any) => settings.isDefault)
   const typeById = new Map(workouts.map((w) => [w.id, w.type]))
 
   const streams = Array.from(streamMap.values()).map((storedStream) => {
@@ -214,6 +223,15 @@ export default defineEventHandler(async (event) => {
         k === 'lapSplits'
           ? lapSplitsForAthlete(stream, distanceUnits, types.get(stream.workoutId))
           : (stream as any)[k]
+    }
+    if (body.zonesOnly === true && defaultSettings) {
+      // Sports have zones of their own. A total over several sports needs the same ones for all.
+      const shown = currentZoneTimes(
+        { ...storedStream, hrZoneTimes: null, powerZoneTimes: null },
+        defaultSettings
+      )
+      filtered.displayHrZoneTimes = shown.hrZoneTimes
+      filtered.displayPowerZoneTimes = shown.powerZoneTimes
     }
     return filtered
   })

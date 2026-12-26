@@ -202,10 +202,11 @@ export function analyzeWorkoutIntervals(
     power: hasWatts ? average(wattsStream!) : [],
     // The same line the interval detection works on
     smoothedPower: hasWatts ? sample(smoothData(wattsStream!, POWER_SMOOTHING_SAMPLES)) : [],
-    heartrate: hasHr
+    // Without a reading a channel stays empty, so that the page draws another one
+    heartrate: hasReadings(hrStream)
       ? toStreamReadings(average(hrStream!, { isReading: hasPulse }), 'heartrate')
       : [],
-    pace: velocityStream ? average(velocityStream, { decimals: 3 }) : [],
+    pace: hasReadings(velocityStream) ? average(velocityStream!, { decimals: 3 }) : [],
     wPrime: wPrime ? sample(wPrime.wPrimeBalance) : [],
     ef: efDecay ? sample(efDecay.efStream) : []
   }

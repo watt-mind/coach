@@ -116,27 +116,14 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Claim the entry so a double request queues one job. PENDING only blocks for a while, so that a
-  // request whose job was lost can be started again.
-  const pending = {
-    success: true,
-    nutritionId,
-    status: 'PENDING',
-    message: 'Nutrition analysis started'
+  if (!(await nutritionRepository.claimAnalysis(nutrition))) {
+    return {
+      success: true,
+      nutritionId,
+      status: 'PENDING',
+      message: 'Nutrition analysis started'
+    }
   }
-  const isPending = nutrition.aiAnalysisStatus === 'PENDING'
-  if (isPending && Date.now() - nutrition.updatedAt.getTime() < 5 * 60 * 1000) return pending
-
-  const isUnfinished = isPending || nutrition.aiAnalysisStatus === 'PROCESSING'
-  const claimed = await nutritionRepository.updateMany(
-    {
-      id: nutritionId,
-      aiAnalysisStatus: nutrition.aiAnalysisStatus,
-      ...(isUnfinished ? { updatedAt: nutrition.updatedAt } : {})
-    },
-    { aiAnalysisStatus: 'PENDING' }
-  )
-  if (claimed.count === 0) return pending
 
   try {
     const tags = buildUserRunTags(userId, [`nutrition:${nutritionId}`])

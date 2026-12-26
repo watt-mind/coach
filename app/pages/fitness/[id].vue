@@ -293,7 +293,7 @@
               <WellnessMetricRow
                 v-if="wellness.sleepQuality"
                 :label="t('detail_quality_score')"
-                :value="`${wellness.sleepQuality}/10`"
+                :value="formatSleepQuality(wellness.sleepQuality)"
               />
               <SleepAnalysis v-if="sleepData" :sleep="sleepData" class="mt-5" />
             </div>
@@ -506,6 +506,7 @@
 
 <script setup lang="ts">
   import { formatReadiness } from '#shared/readiness'
+  import { formatSleepQuality } from '#shared/sleep-quality'
   import { useTranslate } from '@tolgee/vue'
   import SleepAnalysis from '~/components/fitness/SleepAnalysis.vue'
   import JsonViewer from '~/components/JsonViewer.vue'

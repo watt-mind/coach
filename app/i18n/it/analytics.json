@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Linea di tendenza",
   "preset_regression-line_desc": "Aggiungi una retta di regressione per mostrare la relazione generale.",
   "preset_system-readiness-performance_name": "Prontezza vs prestazione",
-  "preset_system-readiness-performance_desc": "Confronta la prontezza del giorno con la prestazione o il carico espresso.",
+  "preset_system-readiness-performance_desc": "Confronta la prontezza del giorno con la prestazione espressa.",
   "preset_system-sleep-recovery_name": "Sonno vs recupero",
   "preset_system-sleep-recovery_desc": "Scopri se dormire di più migliora davvero il recupero di questo atleta.",
   "preset_system-wellness-load-correlation_name": "Benessere vs carico",

@@ -25,7 +25,7 @@ defineRouteMeta({
                 type: 'string',
                 format: 'uuid',
                 description:
-                  'Optional id chosen by the client. Sending the same one again updates the goal instead of creating another one.'
+                  'Optional id chosen by the client. Sending the same one again does not create another goal. It updates the goal only if nothing has changed it since it was created.'
               },
               type: {
                 type: 'string',
@@ -161,7 +161,7 @@ export default defineEventHandler(async (event) => {
   const findCreatedGoal = async (id: string) => {
     const goal = await prisma.goal.findUnique({
       where: { id },
-      select: { userId: true }
+      select: { userId: true, title: true, createdAt: true, updatedAt: true }
     })
     if (goal && goal.userId !== user.id) {
       const message = 'Not authorized to edit this goal'
@@ -177,6 +177,10 @@ export default defineEventHandler(async (event) => {
 
   try {
     const createdGoal = data.id ? await findCreatedGoal(data.id) : null
+    // Changed since it was created: the repeated request is older than the goal.
+    if (data.id && createdGoal?.updatedAt?.getTime() !== createdGoal?.createdAt?.getTime()) {
+      return { success: true, goal: { id: data.id, title: createdGoal!.title } }
+    }
 
     // Handle Event creation/linkage
     const eventsToConnect: { id: string }[] = []
@@ -309,18 +313,24 @@ export default defineEventHandler(async (event) => {
       aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
       phase: data.phase ?? null
     }
-    const updateCreatedGoal = (id: string) =>
+    const updateCreatedGoal = (id: string, createdAt?: Date) =>
       prisma.$transaction(async (tx) => {
         await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
         return tx.goal.update({
           where: { id, userId: user.id },
-          data: { ...goalData, events: { set: eventsToConnect } }
+          data: {
+            ...goalData,
+            // Still as created: a third try can bring another change of the form
+            updatedAt: createdAt,
+            // Without events in the request, keep those linked to the goal since
+            events: eventsToConnect.length > 0 ? { set: eventsToConnect } : undefined
+          }
         })
       })
 
     let goal: { id: string; title: string }
     if (data.id && createdGoal) {
-      goal = await updateCreatedGoal(data.id)
+      goal = await updateCreatedGoal(data.id, createdGoal.createdAt)
     } else {
       try {
         goal = await prisma.$transaction(async (tx) => {
@@ -337,8 +347,8 @@ export default defineEventHandler(async (event) => {
       } catch (error: any) {
         // The same request arrived twice at once.
         if (!data.id || error?.code !== 'P2002') throw error
-        await findCreatedGoal(data.id)
-        goal = await updateCreatedGoal(data.id)
+        const existing = await findCreatedGoal(data.id)
+        goal = await updateCreatedGoal(data.id, existing?.createdAt)
       }
     }
 

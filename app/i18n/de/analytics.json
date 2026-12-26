@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Trendlinie",
   "preset_regression-line_desc": "Eine Ausgleichsgerade hinzufügen, um den Gesamtzusammenhang sichtbar zu machen.",
   "preset_system-readiness-performance_name": "Bereitschaft vs. Leistung",
-  "preset_system-readiness-performance_desc": "Vergleiche die Bereitschaft des Tages mit der erbrachten Leistung oder Belastung.",
+  "preset_system-readiness-performance_desc": "Vergleiche die Bereitschaft des Tages mit der erbrachten Leistung.",
   "preset_system-sleep-recovery_name": "Schlaf vs. Erholung",
   "preset_system-sleep-recovery_desc": "Erkenne, ob mehr Schlaf bei diesem Athleten wirklich zu besserer Erholung führt.",
   "preset_system-wellness-load-correlation_name": "Wellness vs. Belastung",

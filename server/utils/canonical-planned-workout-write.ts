@@ -983,6 +983,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
     expectedGenerationRevision?: number
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
+    /** Writes only while the description is still this one: editing it alone moves no revision. */
+    expectedDescription?: string | null
     /** Together with it: writes only while this is the version of Intervals.icu to choose from. */
     expectedRemoteStructureHash?: string | null
     /**
@@ -1060,6 +1062,9 @@ export async function writeCanonicalPlannedWorkoutStructure(
         ...(options.expectedStructureRevision !== undefined
           ? { structureRevision: options.expectedStructureRevision }
           : {}),
+        ...(options.expectedDescription !== undefined
+          ? { description: options.expectedDescription }
+          : {}),
         ...(options.expectedRemoteStructureHash !== undefined
           ? { syncConflict: true, remoteStructureHash: options.expectedRemoteStructureHash }
           : {})
@@ -1069,7 +1074,9 @@ export async function writeCanonicalPlannedWorkoutStructure(
     await discardAdherenceIfReplanned(previous, options.plannedWorkoutId, data)
     return { canonical, metrics, stale: false, workout }
   } catch (error: any) {
-    if (options.expectedStructureRevision === undefined || error?.code !== 'P2025') throw error
+    const isGuarded =
+      options.expectedStructureRevision !== undefined || options.expectedDescription !== undefined
+    if (!isGuarded || error?.code !== 'P2025') throw error
     return { canonical, metrics, stale: true }
   }
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { impossibleFields } from '../../../shared/body-ranges'
 import { athleteMetricsService } from '../../utils/athleteMetricsService'
+import { scheduleStressRecalculation } from '../../utils/calculate-workout-stress'
 import { getUserLocalDate, parseIsoDateOrTimestamp } from '../../utils/date'
 import { impossibleWellnessError } from '../../utils/body-range-errors'
 import { requireAuth } from '../../utils/auth-guard'
@@ -268,6 +269,11 @@ export default defineEventHandler(async (event) => {
     data.weight === undefined || isOldUpload
       ? await save()
       : await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
+
+  // Workouts from that day on store loads that build on these.
+  if (data.ctl !== undefined || data.atl !== undefined) {
+    await scheduleStressRecalculation(user.id, targetDate)
+  }
 
   return {
     success: true,

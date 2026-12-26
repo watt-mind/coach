@@ -857,6 +857,27 @@ describe('the grocery list', () => {
     expect(list.end).toEqual(new Date(`${DAY}T23:00:00.000Z`))
   })
 
+  it('of a day keeps a meal that is still planned, also when its time has passed', async () => {
+    vi.setSystemTime(new Date(`${DAY}T15:00:00.000Z`))
+    savedMeal(slot('Breakfast', 7), { status: 'DONE' })
+    savedMeal(slot('Lunch', 12), { mealJson: { title: 'Open' } })
+    const list = await nutritionPlanService.getGroceryList('user-1', date, date)
+    expect(list.items).toMatchObject([{ quantity: 50, sourceMeals: [{ title: 'Open' }] }])
+  })
+
+  it('adds up amounts with a decimal comma', async () => {
+    const milk = (quantity: unknown) => ({
+      mealJson: { ingredients: [{ item: 'Milk', quantity, unit: 'l' }] }
+    })
+    savedMeal(slot('Breakfast', 7), milk('1,5'))
+    savedMeal(slot('Lunch', 12), milk(1))
+    const list = await nutritionPlanService.getGroceryList('user-1', date, date)
+    expect(list.items[0].quantity).toBe(2.5)
+    expect(
+      nutritionPlanService.normalizeMealPayload({ totals: { carbs: '62,5' } }).totals.carbs
+    ).toBe(62.5)
+  })
+
   it('adds up amounts written as fractions', async () => {
     const half = { ingredients: [{ item: 'Oats', quantity: '1/2', unit: 'cup' }] }
     savedMeal(slot('Breakfast', 7), { mealJson: half })

@@ -137,4 +137,26 @@ describe('the comparison with the plan (CW-1340)', () => {
     ).rejects.toThrow('changed during the analysis')
     expect(await adherences()).toBe(0)
   })
+
+  it('asks the model once when the comparison is requested twice at once', async () => {
+    const { id } = await storedWorkout()
+    vi.mocked(generateStructuredAnalysis).mockClear()
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      summary: 'ok',
+      overallScore: 80
+    } as any)
+    const payload = {
+      workoutId: id,
+      plannedWorkoutId: planId,
+      requestedAt: new Date().toISOString()
+    }
+
+    await Promise.all([
+      (analyzePlanAdherenceTask as any).run(payload),
+      (analyzePlanAdherenceTask as any).run(payload)
+    ])
+
+    expect(generateStructuredAnalysis).toHaveBeenCalledOnce()
+    expect(await adherences()).toBe(1)
+  })
 })

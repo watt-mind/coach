@@ -80,3 +80,23 @@ it('averages calendar days and keeps a recovery of 0%', async () => {
   vm.filterRecovery = 'poor'
   expect(vm.tableWellness.map((w: any) => w.recoveryScore)).toEqual([20, 0])
 })
+
+it('reads the days before the period for averages and readiness', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: { fitnessCharts: { hrv: { show7dAvg: true } } }
+  } as any
+  vm.selectedPeriod = 7
+  const { startDate } = vm.getSelectedPeriodRange()
+  const at = (offset: number, hrv: number) => ({
+    date: new Date(+startDate + offset * 86400000).toISOString(),
+    hrv,
+    restingHr: 50
+  })
+  vm.allWellness = [at(0, 30), ...Array.from({ length: 29 }, (_, i) => at(-1 - i, 60))]
+  const { hrv, readinessEstimate } = vm.chartDataByKey
+  expect(readinessEstimate.labels).toHaveLength(1)
+  expect(readinessEstimate.datasets[0].data).toEqual([0])
+  expect(hrv.datasets[0].data).toEqual([30])
+  expect(hrv.datasets[1].data).toEqual([(6 * 60 + 30) / 7])
+})

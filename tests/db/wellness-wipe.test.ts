@@ -162,3 +162,33 @@ it('shows a new reading after a correction', async () => {
 
   expect(await weights()).toEqual([83])
 })
+
+it('keeps a measurement that is corrected while the wipe runs', async () => {
+  const row = await addDay(1, { weight: 82, rawJson: {}, history: [imported] })
+  const entry = await addWeight(row.id, 1, {})
+
+  let wiping: Promise<unknown> | undefined
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.bodyMeasurementEntry.update({
+        where: { id: entry.id },
+        data: { value: 72, customMetrics: correctedFrom(82) }
+      })
+      wiping = wipe({ context: {} })
+      // Commit only once the wipe waits for this row
+      await vi.waitFor(async () => {
+        const [{ count }] = await prisma.$queryRaw<
+          { count: bigint }[]
+        >`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'`
+        expect(Number(count)).toBeGreaterThan(0)
+      })
+    },
+    { timeout: 30_000 }
+  )
+  await wiping
+
+  expect(await prisma.bodyMeasurementEntry.findMany({ where: { userId } })).toMatchObject([
+    { id: entry.id, value: 72 }
+  ])
+  expect(await weights()).toEqual([72])
+})

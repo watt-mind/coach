@@ -30,6 +30,7 @@ import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import {
   isAnalysisInProgress,
   isAnalysisOutdated,
+  noteText,
   replacesAnalyzedNote
 } from '../../../shared/analysis-status'
 import {
@@ -750,7 +751,12 @@ export const workoutTools = (
             const nextNotes = merge(workout.notes)
             await workoutRepository.update(
               workout_id,
-              { notes: nextNotes, notesUpdatedAt: new Date() },
+              {
+                notes: nextNotes,
+                ...(noteText(nextNotes) === noteText(workout.notes)
+                  ? {}
+                  : { notesUpdatedAt: new Date() })
+              },
               { notes: workout.notes }
             )
             if (replacesAnalyzedNote(workout, nextNotes)) {

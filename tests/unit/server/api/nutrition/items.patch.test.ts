@@ -89,6 +89,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('refuses a day that is not in the calendar', async () => {
+    const handler = await getHandler()
+
+    await expect(
+      handler({
+        params: { id: '2026-02-29' },
+        body: { action: 'add', mealType: 'breakfast', item: { name: 'Eggs', calories: 100 } }
+      } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.create).not.toHaveBeenCalled()
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   describe('cross-meal move (action: update)', () => {
     it('commits the source-meal removal and target-meal addition as a single atomic write', async () => {
       const nutrition = baseNutrition()
@@ -530,6 +543,22 @@ describe('PATCH /api/nutrition/:id/items', () => {
         ).rejects.toMatchObject({ statusCode: 409, data: { exists: true } })
         expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
       })
+    })
+
+    it('takes a time typed for food whose first send left it to the server', async () => {
+      const stored = { ...eggs, id: 'e', logged_at: '2026-07-21T08:00:00.000Z' }
+      await patch(
+        { breakfast: [stored] },
+        {
+          action: 'update',
+          mealType: 'breakfast',
+          originalMealType: 'breakfast',
+          original: { ...eggs, id: 'e', logged_at: '' },
+          item: { ...eggs, id: 'e', logged_at: '2026-07-21T09:00:00.000Z' }
+        }
+      )
+      const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+      expect(data.breakfast[0].logged_at).toBe('2026-07-21T09:00:00.000Z')
     })
 
     it('accepts an unused caller-supplied id', async () => {

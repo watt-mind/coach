@@ -144,6 +144,28 @@ describe('POST /api/workouts/streams limits', () => {
       expect(stream.powerZoneTimes[1]).toBeCloseTo(36000, -1)
     })
 
+    it('counts the zones of a week in those of the Default profile too', async () => {
+      const zones = split(100)
+      mocks.settings.mockResolvedValue([
+        { types: [], isDefault: true, hrZones: zones, powerZones: [] },
+        { types: ['Run'], hrZones: split(150), powerZones: split(200) }
+      ])
+      const time = Array.from({ length: 600 }, (_, i) => i)
+      const row = { workoutId: 'w-0', time, heartrate: time.map(() => 140), watts: time }
+      mocks.streams.mockResolvedValue(
+        new Map([['w-0', { ...row, hrZoneTimes: null, powerZoneTimes: null }]])
+      )
+
+      const [week] = await call({ workoutIds: ['w-0'], zonesOnly: true })
+      expect(week.hrZoneTimes[1]).toBe(0)
+      expect(week.displayHrZoneTimes[0]).toBe(0)
+      expect(week.displayHrZoneTimes[1]).toBeCloseTo(600, -1)
+      expect(week.displayPowerZoneTimes).toBeNull()
+
+      const [other] = await call({ workoutIds: ['w-0'], keys })
+      expect(other).not.toHaveProperty('displayHrZoneTimes')
+    })
+
     it('keeps the stored times of a workout without readings', async () => {
       const stored = { hrZoneTimes: [10, 20, 0, 0, 0], powerZoneTimes: null }
       mocks.streams.mockResolvedValue(

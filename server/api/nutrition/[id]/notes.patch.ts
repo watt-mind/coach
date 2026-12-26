@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { parseCalendarDate } from '../../../utils/date'
 import { nutritionRepository } from '../../../utils/repositories/nutritionRepository'
 
 defineRouteMeta({
@@ -73,7 +74,10 @@ export default defineEventHandler(async (event) => {
 
   let nutrition: any
   if (/^\d{4}-\d{2}-\d{2}$/.test(nutritionId)) {
-    const dateObj = new Date(`${nutritionId}T00:00:00Z`)
+    const dateObj = parseCalendarDate(nutritionId)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${nutritionId}` })
+    }
     nutrition = await nutritionRepository.getByDate(userId, dateObj)
   } else {
     nutrition = await nutritionRepository.getById(nutritionId, userId)

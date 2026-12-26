@@ -104,6 +104,23 @@ describe('generate-score-explanations (CW-850)', () => {
     expect(ids).toEqual(['score-explanations:run-1', 'score-explanations:run-1'])
   })
 
+  it('shows the model logged days, not the targets of planned ones', async () => {
+    const day = (date: string, rest = {}) => ({ date: new Date(date), ...rest })
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      ...Array.from({ length: 15 }, () => day('2026-12-20', { calories: 0, waterMl: 0 })),
+      day('2026-12-19', { overallScore: 7, carbs: 100, protein: 25 })
+    ] as any)
+
+    await run()
+
+    expect(vi.mocked(nutritionRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+      endDate: new Date('2026-12-01')
+    })
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+    expect(prompt.match(/kcal \(P:/g)).toHaveLength(1)
+    expect(prompt).toContain('N/A kcal (P:20% C:80% F:0%)')
+  })
+
   it('passes the original request time to the follow-up batch', async () => {
     const requestedAt = '2026-12-20T08:03:00.000Z'
     await run({ requestedAt })

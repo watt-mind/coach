@@ -365,6 +365,8 @@
     const labels = Array.from({ length: 31 }, (_, i) => (i + 1).toString())
     const isCumulative = viewMode.value === 'cumulative'
     const settings = dashboardSettings.value
+    // The axis has 31 days for either month.
+    const daysInMonth = data.value.currentMonth.days ?? 31
 
     const currentData = labels.map((day) => {
       const d = parseInt(day)
@@ -411,7 +413,7 @@
       const avgRate = currentTotal.value / todayDay.value
       const projectionData = labels.map((day) => {
         const d = parseInt(day)
-        if (d < todayDay.value) return null
+        if (d < todayDay.value || d > daysInMonth) return null
         return currentTotal.value + avgRate * (d - todayDay.value)
       })
 
@@ -451,6 +453,7 @@
     if (settings.showPlanned) {
       const plannedData = labels.map((day) => {
         const d = parseInt(day)
+        if (d > daysInMonth) return null
         const point = isCumulative
           ? data.value.currentMonth.plannedCumulative[d]
           : data.value.currentMonth.plannedDaily[d]

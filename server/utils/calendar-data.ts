@@ -719,7 +719,8 @@ export async function getCalendarDataForUser(
     if (completedPlannedIds.has(p.id)) continue
     let status = 'planned'
     // The workout that completed it can lie outside the days shown.
-    const isCompleted = p.completed || Boolean(p.completedWorkouts?.length)
+    const isDoneElsewhere = Boolean(p.completedWorkouts?.length)
+    const isCompleted = p.completed || isDoneElsewhere
     if (isCompleted) status = 'completed_plan'
     const workoutDate = new Date(p.date)
     workoutDate.setUTCHours(0, 0, 0, 0)
@@ -743,6 +744,7 @@ export async function getCalendarDataForUser(
       type: p.type || 'Workout',
       source: 'planned',
       status,
+      isDoneElsewhere,
       completionStatus: p.completionStatus,
       duration: p.durationSec || 0,
       durationSec: p.durationSec || 0,

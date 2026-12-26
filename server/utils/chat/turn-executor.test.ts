@@ -601,6 +601,23 @@ describe('write repair prompt helpers', () => {
     expect(result).toContain('Hold Z2 endurance.')
   })
 
+  it('keeps the seconds of short steps in the planned-workout fallback', () => {
+    const steps = [
+      { name: 'Fast', durationSeconds: 90 },
+      { name: 'Rest', durationSeconds: 20 },
+      { name: 'Easy', durationSeconds: 600 }
+    ]
+    const result = buildEmptyResponseFallbackFromToolResults([
+      {
+        toolName: 'get_planned_workout_structure',
+        result: { success: true, title: 'Swim', structured_workout: { steps } }
+      }
+    ])
+    expect(result).toContain('- Fast (1:30)')
+    expect(result).toContain('- Rest (0:20)')
+    expect(result).toContain('- Easy (10 min)')
+  })
+
   it('synthesizes a workout-analysis fallback from successful structured results', () => {
     const result = buildEmptyResponseFallbackFromToolResults([
       {

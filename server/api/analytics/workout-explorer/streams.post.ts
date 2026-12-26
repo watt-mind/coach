@@ -8,7 +8,12 @@ import {
   type WorkoutStreamSeriesField
 } from '../../../utils/repositories/workoutStreamRepository'
 import { lttb } from '../../../utils/analytics/lttb'
-import { calculateVirtualStream, type VirtualField } from '../../../utils/analytics/virtual-streams'
+import {
+  calculateVirtualStream,
+  hasCrankTorque,
+  type VirtualField
+} from '../../../utils/analytics/virtual-streams'
+import { DEFAULT_W_PRIME } from '../../../utils/performance-metrics'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
 import { lapSplitsForAthlete } from '../../../utils/pacing'
@@ -216,6 +221,7 @@ export default defineEventHandler(async (event) => {
         type: true,
         source: true,
         ftp: true,
+        wPrime: true,
         user: { select: { name: true, timezone: true } }
       }
     }
@@ -255,7 +261,7 @@ export default defineEventHandler(async (event) => {
     ? await findShownFtp(workoutRecord.userId, workoutRecord, sportSettings.ftp)
     : null
   const lthr = sportSettings?.lthr || null
-  const wPrime = sportSettings?.wPrime || 20000
+  const wPrime = workoutRecord.wPrime || sportSettings?.wPrime || DEFAULT_W_PRIME
 
   function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
@@ -269,6 +275,8 @@ export default defineEventHandler(async (event) => {
       }
       return values
     }
+
+    if (field === 'torque' && !hasCrankTorque(workout!.type)) return []
 
     return calculateVirtualStream(field as VirtualField, rawStreams, {
       ftp: ftp || undefined,

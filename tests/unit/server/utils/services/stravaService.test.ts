@@ -70,6 +70,7 @@ vi.mock('../../../../../server/utils/db', () => ({
               : row[key] === value
         )
       const tx = {
+        $queryRaw: vi.fn(async () => []),
         personalBest: { findMany: vi.fn(async () => []) },
         workout: {
           findUnique: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),

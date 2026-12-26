@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
+import { scheduleStressRecalculation } from '../../../../../server/utils/calculate-workout-stress'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 
@@ -10,6 +11,9 @@ vi.stubGlobal('createError', (err: any) =>
   Object.assign(new Error(err.statusMessage), { statusCode: err.statusCode })
 )
 
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  scheduleStressRecalculation: vi.fn()
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { upsert: vi.fn(), getForUser: vi.fn(), findFirst: vi.fn() }
@@ -48,6 +52,16 @@ describe('POST /api/wellness measurement attribution', () => {
         rawJson: { withings: { muscleMass: 54, boneMass: 3 } }
       }
     } as any)
+  })
+
+  it('has the later workouts recalculated when it brings fitness or fatigue', async () => {
+    await upload({ hrv: 50 })
+    expect(scheduleStressRecalculation).not.toHaveBeenCalled()
+    await upload({ ctl: 42, atl: 42 })
+    expect(scheduleStressRecalculation).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      new Date('2026-03-04')
+    )
   })
 
   it.each([

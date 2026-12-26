@@ -770,6 +770,13 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
   return lines.join('\n')
 }
 
+/** "10 min", or "1:30" where whole minutes would change the step. */
+function formatStepDuration(durationSeconds: number) {
+  const total = Math.round(durationSeconds)
+  if (total % 60 === 0) return `${total / 60} min`
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
 export function buildEmptyResponseFallbackFromToolResults(toolResults: any[]): string | null {
   const latestByName = new Map<string, any>()
 
@@ -850,9 +857,7 @@ export function buildEmptyResponseFallbackFromToolResults(toolResults: any[]): s
     for (const step of steps.slice(0, 8)) {
       const name = step?.name || step?.type || 'Step'
       const mins =
-        typeof step?.durationSeconds === 'number'
-          ? `${Math.round(step.durationSeconds / 60)} min`
-          : null
+        typeof step?.durationSeconds === 'number' ? formatStepDuration(step.durationSeconds) : null
       const cue =
         typeof step?.targetSplit === 'string' && step.targetSplit.trim()
           ? truncateFallbackText(step.targetSplit, 160)

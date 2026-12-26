@@ -1275,7 +1275,8 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     windows: ReturnType<typeof window>[],
     loggedAt: string,
     storedLoggedAt: string = at(loggedAt),
-    meals: object[] = []
+    meals: object[] = [],
+    mealType = 'snacks'
   ) => {
     vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
       startingGlycogen: 80,
@@ -1286,7 +1287,7 @@ describe('getMealTargetContext window credit (CW-928)', () => {
       dayNutrition: {
         carbs: 60,
         carbsGoal: 400,
-        snacks: [{ carbs: 60, logged_at: storedLoggedAt }]
+        [mealType]: [{ carbs: 60, logged_at: storedLoggedAt }]
       },
       liveStatus: { percentage: 80 }
     } as any)
@@ -1335,6 +1336,24 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     )
 
     expect(result.map((w) => w.actualCarbs)).toEqual([0, 0, 0, 60, 0, 0])
+  })
+
+  it('credits food to the slot of its meal, unless it was eaten around a session', async () => {
+    const slot = (slotName: string, start: string, end: string) => ({
+      ...window('DAILY_BASE', start, end),
+      slotName
+    })
+    const slots = [slot('Breakfast', '08:00', '09:00'), slot('Lunch', '13:00', '14:00')]
+    const credited = async (windows: ReturnType<typeof window>[], meal: string, time: string) =>
+      (await progress(windows, time, undefined, [], meal)).map((w) => w.actualCarbs)
+
+    expect(await credited(slots, 'lunch', '08:30')).toEqual([0, 60])
+    // No slot of its own: the one that was open
+    expect(await credited(slots, 'dinner', '13:30')).toEqual([0, 60])
+    expect(await credited(slots, 'snacks', '08:30')).toEqual([60, 0])
+    expect(
+      await credited([window('PRE_WORKOUT', '08:00', '09:00'), slots[1]!], 'lunch', '08:30')
+    ).toEqual([60, 0])
   })
 
   it('counts an item on a shared boundary only in the later window', async () => {

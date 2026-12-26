@@ -7,6 +7,7 @@ import {
   withLockedTargets
 } from '../../utils/nutrition/canonical-targets'
 import { metabolicService } from '../../utils/services/metabolicService'
+import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:read'])
@@ -125,12 +126,19 @@ export default defineEventHandler(async (event) => {
     }
 
     // Use unified service for fueling plan if missing or needs refresh
-    if (!nutrition || !nutrition.fuelingPlan) {
+    if (!nutrition || !(nutrition.fuelingPlan as any)?.windows?.length) {
       const shouldPersist = !nutrition
       const planResult = await metabolicService.calculateFuelingPlanForDate(userId, dateObj, {
         persist: shouldPersist
       })
       const estimate = planResult.plan as any
+      if (!shouldPersist && estimate?.windows?.length) {
+        const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateObj)
+        estimate.windows = nutritionPlanService.markSavedMeals(
+          estimate.windows,
+          mealPlan?.meals ?? []
+        )
+      }
 
       if (shouldPersist) {
         nutrition = await nutritionRepository.getByDate(userId, dateObj)

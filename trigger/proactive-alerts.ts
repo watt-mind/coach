@@ -75,7 +75,8 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
       where: {
         userId,
         category: { in: DAY_OFF_CATEGORIES },
-        startDate: { lte: now },
+        // Notes hold calendar days at UTC midnight, like `today`.
+        startDate: { lte: today },
         OR: [{ endDate: null, startDate: { gte: weekStart } }, { endDate: { gte: weekStart } }]
       },
       select: { startDate: true }

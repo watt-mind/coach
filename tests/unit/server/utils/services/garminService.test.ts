@@ -678,7 +678,7 @@ describe('extractGarminActivityCadence (CW-97)', () => {
     })
   })
 
-  it('extracts running cadence from run cadence fields', () => {
+  it.each(['Run', 'TrailRun', 'VirtualRun'])('extracts the cadence of a %s in steps', (type) => {
     const record = {
       activityType: 'RUNNING',
       averageRunCadenceInStepsPerMinute: 172.4,
@@ -687,7 +687,7 @@ describe('extractGarminActivityCadence (CW-97)', () => {
       averageBikeCadenceInRoundsPerMinute: undefined
     }
 
-    expect(extractGarminActivityCadence(record, 'Run')).toEqual({
+    expect(extractGarminActivityCadence(record, type)).toEqual({
       average: 172.4,
       max: 188.1
     })

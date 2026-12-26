@@ -1,5 +1,10 @@
-import { athleteEditedFields, sleepSource, SAME_NIGHT_TOLERANCE_SECS } from './wellness-edits'
-import { sleepQualityPercent } from '../../shared/sleep-quality'
+import {
+  athleteEditedFields,
+  isAthleteEntry,
+  sleepSource,
+  SAME_NIGHT_TOLERANCE_SECS
+} from './wellness-edits'
+import { isSleepEfficiency, sleepQualityPercent } from '../../shared/sleep-quality'
 import { readinessOutOf } from '../../shared/readiness'
 
 export function ownedWhoopSleep(wellness: Record<string, any>) {
@@ -278,8 +283,52 @@ export function getCanonicalWellnessStress(
   return normalizeStressScoreForStorage(wellness.stress)
 }
 
-export interface FitbitRecoveryAlertInput {
-  lastSource?: string | null
+type MeasuredDay = { history?: unknown; lastSource?: string | null; rawJson?: unknown }
+
+/**
+ * Whether the stored HRV of a day is Fitbit's. An edit by the athlete leaves it a Fitbit day. When
+ * the history does not tell who measured it, any trace of Fitbit counts: a needless warning is
+ * better than a missing one.
+ */
+export function hasFitbitHrv({ history, lastSource, rawJson }: MeasuredDay): boolean {
+  const entries: any[] = Array.isArray(history) ? history : []
+  for (const entry of entries.toReversed()) {
+    const change = entry?.changes?.hrv
+    if (isAthleteEntry(entry)) {
+      // Nobody had measured it before the athlete entered it.
+      if (change && change.old == null) break
+    } else if (change || entry?.changes === 'created') {
+      return entry.source === 'fitbit'
+    }
+  }
+  return (
+    lastSource?.toLowerCase() === 'fitbit' ||
+    entries.some((entry) => entry?.source === 'fitbit') ||
+    Boolean((rawJson as Record<string, unknown> | null | undefined)?.hrvSummary)
+  )
+}
+
+/** Below this, a night was poor: the efficiency in percent, or the athlete's own rating out of 10. */
+const POOR_SLEEP_EFFICIENCY = 75
+const POOR_SLEEP_RATING = 5
+
+/** Whether the sleep quality is an efficiency that Fitbit measured, also when stored out of 10. */
+function hasFitbitSleepQuality({ history, lastSource }: MeasuredDay): boolean {
+  const entries: any[] = Array.isArray(history) ? history : []
+  const writer = entries.findLast(
+    (entry) => entry?.changes === 'created' || entry?.changes?.sleepQuality
+  )
+  if (writer) return writer.source === 'fitbit' && !isAthleteEntry(writer)
+  return lastSource?.toLowerCase() === 'fitbit'
+}
+
+function isPoorSleepQuality(quality: number, day: MeasuredDay): boolean {
+  return isSleepEfficiency(quality) || hasFitbitSleepQuality(day)
+    ? sleepQualityPercent(quality)! < POOR_SLEEP_EFFICIENCY
+    : quality < POOR_SLEEP_RATING
+}
+
+export interface FitbitRecoveryAlertInput extends MeasuredDay {
   hrv?: number | null
   sleepHours?: number | null
   sleepQuality?: number | null
@@ -301,12 +350,11 @@ export interface FitbitRecoveryAlertResult {
 export function evaluateFitbitRecoveryAlert(
   input: FitbitRecoveryAlertInput
 ): FitbitRecoveryAlertResult {
-  const source = `${input.lastSource || ''}`.toLowerCase()
-  const isFitbit = source === 'fitbit'
+  const isFitbit = hasFitbitHrv(input)
 
   const currentHrv = toFiniteNumber(input.hrv)
   const sleepHours = toFiniteNumber(input.sleepHours)
-  const sleepQuality = sleepQualityPercent(toFiniteNumber(input.sleepQuality))
+  const sleepQuality = toFiniteNumber(input.sleepQuality)
   const sleepScore = toFiniteNumber(input.sleepScore)
   const atl = toFiniteNumber(input.atl)
 
@@ -327,7 +375,7 @@ export function evaluateFitbitRecoveryAlert(
   const poorSleep =
     (sleepHours !== null && sleepHours < 6.5) ||
     (sleepScore !== null && sleepScore < 70) ||
-    (sleepQuality !== null && sleepQuality < 75)
+    (sleepQuality !== null && isPoorSleepQuality(sleepQuality, input))
 
   const highAtl = atl !== null && atl >= 95
   const triggered = isFitbit && lowHrv && poorSleep && highAtl

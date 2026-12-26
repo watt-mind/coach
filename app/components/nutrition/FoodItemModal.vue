@@ -248,6 +248,8 @@
   // The time that came with the slot. It does not fit another meal.
   const slotTime = ref('')
   const replaced = ref(false)
+  // A new food as it was first sent without an answer: it may have been saved
+  let unanswered: any = null
   // The day the dialog was opened for. The page behind it moves on at midnight.
   let openedDay = { nutritionId: props.nutritionId, date: props.date }
   const itemsUrl = () => `/api/nutrition/${openedDay.nutritionId || openedDay.date}/items`
@@ -255,12 +257,14 @@
   watch(isOpen, (newValue) => {
     if (newValue) {
       replaced.value = false
+      unanswered = null
       openedDay = { nutritionId: props.nutritionId, date: props.date }
       const { formatDate, getUserLocalTime } = useFormat()
       if (props.initialData && props.mode === 'edit') {
         currentItemId.value = props.initialData.id
         state.value = {
           ...props.initialData,
+          name: props.initialData.name || props.initialData.product_name || '',
           // Food logged in the chat has its portion in the quantity text only
           ...portionOf(props.initialData),
           // Water logged before it had a portion holds its volume only
@@ -333,7 +337,7 @@
       }
 
       const url = itemsUrl()
-      const save = (action: 'add' | 'update') =>
+      const save = (action: 'add' | 'update', sent: any = openedItem.value) =>
         $fetch<any, string & {}>(url, {
           method: 'PATCH',
           body: {
@@ -349,11 +353,12 @@
                 ? { logged_at: undefined }
                 : {})
             },
-            ...(openedItem.value
+            // With the item as this dialog knew it, the server keeps what was changed elsewhere
+            ...(sent
               ? {
-                  original: openedItem.value,
+                  original: sent,
                   nutrientsMatchAmount: true,
-                  originalMealType: openedItem.value.meal || openedItem.value.mealType,
+                  originalMealType: sent.meal || sent.mealType,
                   ...(replaced.value ? { replaced: true } : {})
                 }
               : {})
@@ -361,9 +366,11 @@
         })
       if (isEditing.value) await save('update')
       else {
+        const sending = { ...payload, mealType: state.value.mealType }
         await save('add').catch((error) => {
-          // An earlier try was saved after all, and the form was changed since
-          if (error?.data?.data?.exists) return save('update')
+          // An earlier try was saved after all, and the form or the stored food changed since
+          if (error?.data?.data?.exists) return save('update', unanswered ?? sending)
+          if (!(error?.statusCode < 500)) unanswered ??= sending
           throw error
         })
       }

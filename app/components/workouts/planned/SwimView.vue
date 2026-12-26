@@ -39,7 +39,7 @@
               {{ row.step.name || row.step.type }}
             </div>
             <div v-if="!row.isGroup" class="text-sm text-muted">
-              <span v-if="row.step.distance">{{ row.step.distance }} m</span>
+              <span v-if="row.step.distance">{{ Math.round(row.step.distance) }} m</span>
               <span v-else-if="row.step.durationSeconds || row.step.duration">{{
                 formatCompactDuration(row.step.durationSeconds || row.step.duration)
               }}</span>

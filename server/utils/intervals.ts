@@ -1752,7 +1752,8 @@ export function normalizeIntervalsPlannedWorkout(
     })(),
     durationSec: durationSec ? Math.round(durationSec) : null,
     distanceMeters: distance ? Math.round(distance) : null,
-    tss: tss ? Math.round(tss * 10) / 10 : null,
+    // A 0 is a planned load too; without one, forecasts estimate it.
+    tss: tss !== null ? Math.round(tss * 10) / 10 : null,
     workIntensity: workIntensity ? Math.round(workIntensity * 100) / 100 : null,
     structuredWorkout: canonicalStructure,
     completed: false,

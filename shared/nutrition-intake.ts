@@ -3,6 +3,39 @@ const MACROS = ['protein', 'carbs', 'fat'] as const
 type IntakeField = 'calories' | (typeof MACROS)[number]
 type IntakeDay = { [field in IntakeField]?: number | null }
 
+/** Every stored field that holds what was eaten and drunk on a day. */
+export const INTAKE_FIELDS = [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snacks',
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'fiber',
+  'sugar',
+  'waterMl'
+] as const
+
+const DAY_TOTALS = ['calories', ...MACROS, 'waterMl'] as const
+
+/** A day also has a row when only its targets were calculated. */
+export function hasLoggedIntake(day: IntakeDay & { waterMl?: number | null }): boolean {
+  return DAY_TOTALS.some((field) => (day[field] ?? 0) > 0)
+}
+
+/** `hasLoggedIntake` as a database filter. */
+export const LOGGED_INTAKE_WHERE = {
+  OR: [
+    { calories: { gt: 0 } },
+    { protein: { gt: 0 } },
+    { carbs: { gt: 0 } },
+    { fat: { gt: 0 } },
+    { waterMl: { gt: 0 } }
+  ]
+}
+
 /**
  * A day's logged intake of one nutrient, or null when it is not known.
  *

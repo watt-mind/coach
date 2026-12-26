@@ -1,4 +1,5 @@
 import './init'
+import { isDeepStrictEqual } from 'node:util'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
@@ -24,6 +25,17 @@ import {
   normalizeYazioData
 } from '../server/utils/yazio'
 import type { IngestionResult } from './types'
+
+/** The part of a stored or fetched day that describes what was logged. */
+function yazioLog(rawJson: any) {
+  const { summary, items } = JSON.parse(JSON.stringify(rawJson ?? {}))
+  return {
+    items,
+    meals: summary?.meals,
+    goals: summary?.goals,
+    water: summary?.water_intake
+  }
+}
 
 /** An expired cache entry, or the product as an earlier sync stored it on this day. */
 async function findKnownYazioProduct(userId: string, date: Date, productId: string) {
@@ -193,10 +205,12 @@ export const ingestYazioTask = task({
 
           // Products of an older day that an earlier sync could not look up
           let unresolvedProductIds: string[] = []
+          let storedLog: unknown
 
           if (!isRecentDate) {
             const existing = await nutritionRepository.getByDate(userId, dateObj)
             unresolvedProductIds = findUnresolvedYazioProductIds(existing)
+            storedLog = yazioLog(existing?.rawJson)
           } else {
             logger.log(`[${date}] Recent date - will update even if data exists`)
           }
@@ -291,20 +305,6 @@ export const ingestYazioTask = task({
             enrichedItems.products = productsWithDetails
           }
 
-          // The day is only saved again once a lookup succeeds, not on every sync
-          if (
-            unresolvedProductIds.length > 0 &&
-            unresolvedProductIds.every((id) =>
-              enrichedItems.products?.some(
-                (item: any) => item.product_id === id && item.unresolved_product
-              )
-            )
-          ) {
-            cachedCount++
-            logger.log(`[${date}] ✓ Products still unknown - skipping (older date)`)
-            continue
-          }
-
           // Log simple products (already have names)
           if (items?.simple_products && items.simple_products.length > 0) {
             logger.log(`[${date}] ${items.simple_products.length} simple products (AI-generated)`)
@@ -312,6 +312,16 @@ export const ingestYazioTask = task({
 
           // Normalize data with enriched items
           const nutrition = normalizeYazioData(summary, enrichedItems, userId, date)
+
+          // A day with unknown products is saved again once something changed, not on every sync
+          if (
+            unresolvedProductIds.length > 0 &&
+            isDeepStrictEqual(yazioLog(nutrition.rawJson), storedLog)
+          ) {
+            cachedCount++
+            logger.log(`[${date}] ✓ Products still unknown - skipping (older date)`)
+            continue
+          }
 
           // Debug the final nutrition meals data
           logger.log(`[${date}] Final meal items:`)

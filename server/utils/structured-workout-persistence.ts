@@ -233,6 +233,8 @@ export function toIntensityFactorFromTarget(
   const metersPerSecond = paceValueToMps(value)
   if (metersPerSecond !== null && refs.thresholdPace > 0)
     return clamp(metersPerSecond / refs.thresholdPace)
+  // A speed or a time per distance says nothing about the effort without a threshold.
+  if (units.includes('/')) return null
   return isRelative || value <= 2 ? clamp(value) : null
 }
 

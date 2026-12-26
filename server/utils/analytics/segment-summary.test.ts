@@ -6,7 +6,7 @@ import {
 } from './segment-summary'
 import { computePowerCurveWindows } from '../power-curve'
 
-const streams = vi.hoisted(() => ({ current: {} as Record<string, number[]> }))
+const streams = vi.hoisted(() => ({ current: {} as Record<string, any> }))
 vi.mock('../db', () => ({
   prisma: { workout: { findUnique: async () => ({ type: 'Ride' }) } }
 }))
@@ -98,8 +98,8 @@ describe('calculateSegmentMetricsFromStreams', () => {
       0,
       7
     )
-    // The usual step is 10 s: it stands for the first sample and for the one that ends the pause
-    expect(metrics.averageWatts).toBeCloseTo((13 * 100 + 40 * 200) / 53)
+    // The usual step is 10 s: it stands for the sample that ends the pause
+    expect(metrics.averageWatts).toBeCloseTo((3 * 100 + 40 * 200) / 43)
   })
 
   it('leaves heart-rate sensor gaps out of the average', () => {
@@ -110,6 +110,55 @@ describe('calculateSegmentMetricsFromStreams', () => {
     )
 
     expect(metrics.averageHr).toBe(150)
+  })
+})
+
+describe('a segment selected by time', () => {
+  it('gives the same power as the same selection by sample', () => {
+    const recorded = { time: [0, 1, 2], watts: [400, 100, 100] }
+    const bySample = calculateSegmentMetricsFromStreams(recorded, 0, 2)
+    const byTime = calculateSegmentMetricsFromStreams(recorded, 0, 2, { startTime: 0, endTime: 2 })
+
+    expect(byTime).toEqual(bySample)
+    expect(byTime).toMatchObject({ averageWatts: 100, maxWatts: 100, durationSec: 2 })
+  })
+
+  const recorded = {
+    time: [0, 5, 10, 15],
+    distance: [0, 50, 100, 150],
+    altitude: [0, 5, 10, 15],
+    watts: [100, 100, 100, 320]
+  }
+
+  it('measures time, distance, climb and power over the same seconds', () => {
+    const metrics = calculateSegmentMetricsFromStreams(recorded, 1, 2, {
+      startTime: 2,
+      endTime: 13
+    })
+
+    expect(metrics.averageWatts).toBeCloseTo(160)
+    expect(metrics).toMatchObject({
+      startTime: 2,
+      endTime: 13,
+      durationSec: 11,
+      distanceMeters: 110,
+      averageSpeed: 10,
+      elevationGain: 11,
+      gradientPercent: 10
+    })
+  })
+
+  it('measures a selection between two samples, whose indices are the ones around it', () => {
+    const metrics = calculateSegmentMetricsFromStreams(recorded, 1, 2, { startTime: 6, endTime: 9 })
+    expect(metrics).toMatchObject({ durationSec: 3, distanceMeters: 30, elevationGain: 3 })
+  })
+
+  it('ends with the recording', () => {
+    const metrics = calculateSegmentMetricsFromStreams(recorded, 2, 3, {
+      startTime: 8,
+      endTime: 60
+    })
+    expect(metrics).toMatchObject({ endTime: 15, durationSec: 7, distanceMeters: 70 })
   })
 })
 
@@ -156,6 +205,44 @@ describe('calculateSegmentSummary by time (not by sample)', () => {
     })
 
     expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([60, 60])
+  })
+
+  it.each([
+    ['elapsed_time', 2, 13],
+    ['percent_complete', (2 / 15) * 100, (13 / 15) * 100]
+  ] as const)(
+    'counts the same seconds in zones and averages by %s',
+    async (alignment, start, end) => {
+      streams.current = {
+        time: [0, 5, 10, 15],
+        distance: [0, 50, 100, 150],
+        watts: [100, 100, 100, 320]
+      }
+
+      const summary = await calculateSegmentSummary('u1', 'w1', { start, end, alignment })
+
+      expect(summary.averageWatts).toBeCloseTo(160)
+      expect(summary.distanceMeters).toBeCloseTo(110)
+      const [low, high] = summary.zoneDistribution!.power.zones
+      expect(low.timeSeconds).toBeCloseTo(8)
+      expect(high.timeSeconds).toBeCloseTo(3)
+    }
+  )
+
+  it('counts no zone time while the power meter was off, like the whole workout', async () => {
+    streams.current = {
+      time: [0, 1, 2, 3, 4],
+      watts: [300, 300, 0, 0, 300],
+      extrasMeta: { powerReadings: { gaps: [[2, 3]] } }
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 4,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([0, 2])
   })
 
   it('computes normalized power from seconds, not samples', async () => {

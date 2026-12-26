@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
 import { formatReadiness } from '../../../../../shared/readiness'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -16,6 +17,10 @@ vi.stubGlobal('createError', (err: any) => {
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
+}))
+
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn(async () => 1)
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -550,6 +555,30 @@ describe('PATCH /api/wellness/:id', () => {
       where: { id },
       data: expect.objectContaining(saved)
     })
+  })
+
+  it.each([
+    ['fitness', { ctl: 42 }, ['2026-03-04']],
+    ['fatigue, cleared', { atl: null }, ['2026-03-04']],
+    ['the date to a later one', { date: '2026-03-09' }, ['2026-03-04']],
+    ['the date to an earlier one', { date: '2026-03-01' }, ['2026-03-01']],
+    ['something else', { hrv: 50 }, []]
+  ])('recalculates the later workouts after an edit of %s', async (_name, body, from) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const row = { id, userId: 'user-1', date: new Date('2026-03-04'), ctl: 1, atl: 6 }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+    vi.mocked(prisma.wellness.update).mockImplementation((async ({ data }: any) => ({
+      ...row,
+      ...data
+    })) as any)
+    vi.mocked(recalculateStressAfterDate).mockRejectedValue(new Error('Transaction timed out'))
+
+    const handler = await getHandler()
+    expect(await handler({ params: { id }, body } as any)).toMatchObject({ success: true })
+
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual(
+      from.map((day) => ['user-1', new Date(day)])
+    )
   })
 
   it('starts again from the new row when an import wrote in between', async () => {

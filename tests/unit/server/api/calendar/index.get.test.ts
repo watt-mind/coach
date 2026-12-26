@@ -288,13 +288,16 @@ describe('GET /api/calendar threshold milestones', () => {
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
       { id: 'done', date: new Date('2026-01-01'), completedWorkouts: [{ id: 'ride' }] },
-      { id: 'open', date: new Date('2026-01-01'), completedWorkouts: [] }
+      { id: 'open', date: new Date('2026-01-01'), completedWorkouts: [] },
+      { id: 'ticked', date: new Date('2026-01-01'), completed: true, completedWorkouts: [] }
     ] as any)
     const result = await (
       await getHandler()
     )({ query: { startDate: '2026-01-01', endDate: '2026-01-02' } } as any)
-    const statusOf = (id: string) => result.activities.find((a: any) => a.id === id).status
-    expect([statusOf('done'), statusOf('open')]).toEqual(['completed_plan', 'missed'])
+    const find = (id: string) => result.activities.find((a: any) => a.id === id)
+    expect(find('done')).toMatchObject({ status: 'completed_plan', isDoneElsewhere: true })
+    expect(find('open')).toMatchObject({ status: 'missed', isDoneElsewhere: false })
+    expect(find('ticked')).toMatchObject({ status: 'completed_plan', isDoneElsewhere: false })
   })
   it('includes overlapping standalone events on each visible date without duplicating goals', async () => {
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])

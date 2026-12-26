@@ -126,7 +126,7 @@ export const isKeySession = ({
  */
 const NO_INJURY =
   /^\s*([0-2]|healthy|normal|ok|n\/?a|-+|(none|no|not|nope|nothing|kein\w*|nein|ning\S*|nada|nessun\w*|aucun\w*|non|geen|nee|nincs\w*|nem|нет|без|なし|无|没有)(\s.*)?)?[\s.!]*$/i
-const isInjured = (injury: string | null) => !NO_INJURY.test(injury ?? '')
+export const isInjured = (injury: string | null | undefined) => !NO_INJURY.test(injury ?? '')
 const UNWELL_TAGS = /\b(sick|ill|injur)/i
 const SICK_TAGS = /\b(sick|ill|injur|travel|holiday|vacation)/i
 

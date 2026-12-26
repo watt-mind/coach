@@ -74,3 +74,9 @@ it.each([
   expect(repository.update).toHaveBeenCalled()
   expect(repository.markAnalysisOutdated).not.toHaveBeenCalled()
 })
+
+it('keeps the date of a note that is saved again, so that a later edit still counts', async () => {
+  await save(analyzed, 'Tired legs\n')
+
+  expect(repository.update.mock.lastCall!.at(-1)).not.toHaveProperty('notesUpdatedAt')
+})

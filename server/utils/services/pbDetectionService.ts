@@ -111,7 +111,8 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
   const at: number[] = []
   const meters: number[] = []
   let reference = 0
-  let hasJumped = false
+  // Meters that jumps put the position off, and when they started: a smaller one within a larger one
+  const jumps: { off: number; since: number }[] = []
   for (let i = 0; i < distances.length; i++) {
     const time = Number(times[i] ?? NaN)
     const distance = Number(distances[i] ?? NaN)
@@ -132,10 +133,28 @@ function cleanTrack(times: number[], distances: number[]): [number[], number[]] 
         meters.pop()
       }
     }
-    const isJump = gain / (time - at.at(-1)!) > MAX_RUN_SPEED
-    hasJumped ||= isJump
-    // After a single wrong value the distance goes back to where it was
-    if (hasJumped || distance > reference) reference = distance
+    const elapsed = time - at.at(-1)!
+    const isJump = gain / elapsed > MAX_RUN_SPEED
+    // After a wrong value the distance goes back to where it was. A smaller step back is noise.
+    let drop = reference - distance
+    let isRecovery = false
+    if (isJump) {
+      // The athlete ran on during the jump
+      const off = gain - MAX_START_SPEED * elapsed
+      while (jumps.length > 0 && jumps.at(-1)!.off <= off) jumps.pop()
+      jumps.push({ off, since: at.at(-1)! })
+    }
+    while (jumps.length > 0 && drop >= jumps.at(-1)!.off / 2) {
+      const { off, since } = jumps.pop()!
+      isRecovery = true
+      const left = off - drop
+      if (left > MAX_RUN_SPEED * (time - since)) {
+        jumps.push({ off: left, since })
+        break
+      }
+      drop -= off
+    }
+    if (isRecovery || distance > reference) reference = distance
     at.push(time)
     meters.push(isJump ? total : total + gain)
   }
@@ -201,9 +220,10 @@ async function remeasureRecord(
   workoutId: string
 ): Promise<number | null> {
   const { type, value } = candidate
-  if (!record?.workoutId || record.value === value || !RUN_DISTANCE_TYPE.test(type)) return null
+  if (!record?.workoutId || !RUN_DISTANCE_TYPE.test(type)) return null
   const isImprovement = isBetter(candidate, record.value)
-  if (record.workoutId === workoutId ? !isImprovement : isImprovement) return null
+  if (record.workoutId === workoutId && !isImprovement) return null
+  // The earlier way could also count up to one sample too much, so an improvement is checked too
   if (!isImprovement && !isCloseRun(type, record.value, value)) return null
 
   const streams = await workoutStreamRepository.findByWorkoutId(record.workoutId)
@@ -545,6 +565,9 @@ export const pbDetectionService = {
    * then pass the result to rebuildPBs.
    */
   async removeForWorkout(userId: string, workoutId: string, prisma: any): Promise<string[]> {
+    // The workout before its records, as in processCandidate: the other order can deadlock with it, or
+    // miss a record that it stores meanwhile.
+    await prisma.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
     const where = { userId, workoutId }
     const records = await prisma.personalBest.findMany({
       where,
@@ -907,6 +930,12 @@ export const pbDetectionService = {
     return await prisma.$transaction(async (tx: any) => {
       // Imports run side by side: without the lock, a slower one could replace a better record.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal-bests:${userId}`}))`
+      // It can have been hidden behind another copy or deleted since it was read. The row lock makes
+      // a merge wait, which then moves this record to the visible copy.
+      const [workout] = await tx.$queryRaw`
+        SELECT "isDuplicate" FROM "Workout" WHERE "id" = ${workoutId} FOR SHARE`
+      if (!workout || workout.isDuplicate) return false
+
       const { existing, isValueImprovement, changesRecord } = compare(await read(tx))
       if (!changesRecord) return false
 

@@ -188,7 +188,9 @@ describe.each(Object.entries(FORMATS))('text of a saved workout, %s format', (_n
   ])('%s %j is the same workout after it is opened and saved', (type, text) => {
     const sport = { ...(type === 'Swim' ? swimSettings : settings), targetFormatPolicy: format }
     const first = save(type, text, sport)
-    const written = editorText(type, first.structure, sport)
+    // Intervals.icu gets whole metres, the editor also yards.
+    const exact = text.includes('yd') && type === 'Swim'
+    const written = editorText(type, first.structure, sport, exact)
     const second = save(type, written, sport, first.structure)
 
     const shape = ({ structure }: typeof first) =>
@@ -210,7 +212,7 @@ describe.each(Object.entries(FORMATS))('text of a saved workout, %s format', (_n
     expect(Math.abs(second.metrics.tss - first.metrics.tss), written).toBeLessThanOrEqual(
       Math.max(1, first.metrics.tss * 0.02)
     )
-    expect(editorText(type, second.structure, sport)).toBe(written)
+    expect(editorText(type, second.structure, sport, exact)).toBe(written)
   })
 })
 
@@ -619,6 +621,40 @@ describe('an exact heart rate', () => {
     expect(text('- 20m 145bpm', { ...settings, ...sport })).toBe('- 20m 85% LTHR')
     expect(text('- 20m 145bpm', sport)).toBe('- 20m Z2 HR')
   })
+})
+
+it.each([
+  ['Rowing', 'rowing'],
+  ['VirtualRow', 'rowing'],
+  ['NordicSki', 'cross_country_skiing'],
+  ['BackcountrySki', 'alpine_skiing'],
+  ['Ski', 'generic'],
+  ['Snowshoe', 'snowshoeing'],
+  ['WeightTraining', 'training'],
+  ['Golf', 'generic'],
+  ['Active Recovery', 'cycling'],
+  ['MountainBikeRide', 'cycling']
+])('gives a FIT file of %s the sport %s', (type, sport) => {
+  fitSteps(type, { steps: [{ type: 'Active', durationSeconds: 1800 }] }, settings)
+  expect(fitMessages.find(({ name }) => name === 'workout')!.data.sport).toBe(sport)
+})
+
+it('has the length of a yard pool in a FIT file', () => {
+  const { structure } = save('Swim', '20x\n  - 100yd 1:30/100yd', swimSettings)
+  const steps = fitSteps('Swim', structure, swimSettings)
+  expect(steps).toHaveLength(20)
+  expect(steps[0].duration_value).toBe(9144)
+})
+
+it('has a share of the FTP for a run in a FIT file, not watts of cycling', () => {
+  const steps = [{ type: 'Active', durationSeconds: 600, power: { value: 0.8, units: '%' } }]
+  const window = (type: string, sport: any) => {
+    const [step] = fitSteps(type, { steps }, sport)
+    return [step.custom_target_value_low, step.custom_target_value_high]
+  }
+  expect(window('Run', { ftp: 250, isDefault: true })).toEqual([78, 82])
+  expect(window('Run', { ftp: 300, types: ['Run'] })).toEqual([1230, 1250])
+  expect(window('Ride', { ftp: 250, isDefault: true })).toEqual([1190, 1210])
 })
 
 it('sends a hike to a watch as a hike', () => {

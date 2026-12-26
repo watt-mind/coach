@@ -109,6 +109,7 @@ export default defineEventHandler(async (event) => {
             { restingHr: { not: null } },
             { hrv: { not: null } },
             { sleepScore: { not: null } },
+            { recoveryScore: { not: null } },
             { hoursSlept: { not: null } },
             { spO2: { not: null } },
             { sleepDeepSecs: { not: null } },
@@ -122,7 +123,7 @@ export default defineEventHandler(async (event) => {
           date: true,
           restingHr: true,
           hrv: true,
-          sleepScore: true,
+          recoveryScore: true,
           hoursSlept: true,
           spO2: true,
           sleepDeepSecs: true,
@@ -252,7 +253,7 @@ export default defineEventHandler(async (event) => {
           readiness: null,
           sleepHours: dailyMetric.hoursSlept,
           sleepSecs: null,
-          recoveryScore: dailyMetric.sleepScore,
+          recoveryScore: dailyMetric.recoveryScore,
           spO2: dailyMetric.spO2,
           sleepDeepSecs: dailyMetric.sleepDeepSecs,
           sleepRemSecs: dailyMetric.sleepRemSecs,
@@ -282,7 +283,7 @@ export default defineEventHandler(async (event) => {
         readiness: null,
         sleepHours: dailyMetric.hoursSlept,
         sleepSecs: null,
-        recoveryScore: dailyMetric.sleepScore,
+        recoveryScore: dailyMetric.recoveryScore,
         spO2: dailyMetric.spO2,
         sleepDeepSecs: dailyMetric.sleepDeepSecs,
         sleepRemSecs: dailyMetric.sleepRemSecs,
@@ -322,10 +323,21 @@ export default defineEventHandler(async (event) => {
     const recentRestingHR = wellnessData?.restingHr ?? null
     const recentHRV = wellnessData?.hrv ?? null
     const recentWeight = effectiveWeight.value
-    const [measured] = latestBodyFatWellness
-      ? await applyMeasurementCorrections(user.id, [latestBodyFatWellness])
-      : []
-    const recentBodyFat = measured?.bodyFat ?? null
+    let bodyFatDays = latestBodyFatWellness ? [latestBodyFatWellness] : []
+    let recentBodyFat: number | null = null
+    // A reading deleted in Measurements leaves its day without one: then the one before counts
+    while (bodyFatDays.length > 0) {
+      const measured = await applyMeasurementCorrections(user.id, bodyFatDays)
+      recentBodyFat = measured.find((day) => day.bodyFat != null)?.bodyFat ?? null
+      const oldest = bodyFatDays.at(-1)!
+      if (recentBodyFat !== null || oldest.bodyFat == null) break
+      bodyFatDays = await prisma.wellness.findMany({
+        where: { userId: user.id, date: { lt: oldest.date }, bodyFat: { not: null } },
+        orderBy: { date: 'desc' },
+        take: 100,
+        select: { id: true, date: true, bodyFat: true }
+      })
+    }
 
     const dailyMetricSleepData = latestSleepDailyMetric
       ? {

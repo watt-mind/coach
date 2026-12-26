@@ -17,7 +17,8 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    wellness: { findFirst: vi.fn() },
+    wellness: { findFirst: vi.fn(), findMany: vi.fn() },
+    bodyMeasurementEntry: { findMany: vi.fn() },
     dailyMetric: { findFirst: vi.fn() },
     report: { count: vi.fn() },
     integration: { findMany: vi.fn(), findUnique: vi.fn() },
@@ -220,6 +221,21 @@ describe('GET /api/profile/dashboard', () => {
     )
   })
 
+  it('shows the recovery score of a daily metric, not its sleep score', async () => {
+    const date = new Date('2026-07-21T00:00:00.000Z')
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue({
+      date,
+      sleepScore: 90,
+      recoveryScore: 20
+    } as any)
+    const handler = await getHandler()
+
+    expect(((await handler({} as any)) as any).profile.recentRecoveryScore).toBe(20)
+    const queries = vi.mocked(prisma.dailyMetric.findFirst).mock.calls.map(([q]) => q as any)
+    expect(queries.some((q) => q.select.recoveryScore)).toBe(true)
+  })
+
   it('names the scale of a readiness that was entered as a percentage', async () => {
     const date = new Date('2026-07-21T00:00:00.000Z')
     const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
@@ -244,5 +260,67 @@ describe('GET /api/profile/dashboard', () => {
     for (const [query] of vi.mocked(prisma.wellness.findFirst).mock.calls) {
       expect((query as any).where.date.lte).toEqual(new Date('2026-07-21T00:00:00.000Z'))
     }
+  })
+
+  it('shows the body fat before one that was deleted in Measurements', async () => {
+    const days = [
+      { id: 'tuesday', date: new Date('2026-07-21'), bodyFat: 21 },
+      { id: 'monday', date: new Date('2026-07-20'), bodyFat: 20 }
+    ]
+    vi.mocked(prisma.wellness.findFirst).mockImplementation((async ({ where, select }: any) => {
+      if (!select?.id) return null
+      return days.find((day) => !where.date.lt || day.date < where.date.lt) ?? null
+    }) as any)
+    vi.mocked(prisma.wellness.findMany).mockImplementation((async ({ where }: any) =>
+      days.filter((day) => day.date < where.date.lt)) as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany)
+      .mockResolvedValueOnce([
+        {
+          id: 'm1',
+          sourceRefId: 'tuesday',
+          metricKey: 'body_fat_pct',
+          value: 21,
+          isDeleted: true,
+          recordedAt: days[0]!.date
+        }
+      ] as any)
+      .mockResolvedValue([])
+
+    const result: any = await (await getHandler())({} as any)
+
+    expect(result.profile.recentBodyFat).toBe(20)
+  })
+
+  it('does not read the days before one by one when many body fat readings were deleted', async () => {
+    const days = Array.from({ length: 41 }, (_, i) => ({
+      id: `day-${i}`,
+      date: new Date(Date.UTC(2026, 6, 21 - i)),
+      bodyFat: 20 + i / 10
+    }))
+    vi.mocked(prisma.wellness.findFirst).mockImplementation((async ({ where, select }: any) =>
+      select?.id
+        ? (days.find((day) => !where.date.lt || day.date < where.date.lt) ?? null)
+        : null) as any)
+    vi.mocked(prisma.wellness.findMany).mockImplementation((async ({ where }: any) =>
+      days.filter((day) => day.date < where.date.lt)) as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockReset()
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockImplementation((async ({ where }: any) =>
+      where.OR
+        ? days.slice(0, 40).map((day) => ({
+            id: `m-${day.id}`,
+            sourceRefId: day.id,
+            metricKey: 'body_fat_pct',
+            value: day.bodyFat,
+            isDeleted: true,
+            recordedAt: day.date
+          }))
+        : []) as any)
+
+    const result: any = await (await getHandler())({} as any)
+
+    expect(result.profile.recentBodyFat).toBe(24)
+    expect(vi.mocked(prisma.bodyMeasurementEntry.findMany).mock.calls.length).toBeLessThan(10)
   })
 })
