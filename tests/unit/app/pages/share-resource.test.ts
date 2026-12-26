@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import Nutrition from '../../../../app/pages/share/nutrition/[token].vue'
 import Wellness from '../../../../app/pages/share/wellness/[token].vue'
 import Planned from '../../../../app/pages/share/planned-workout/[token].vue'
+import SharedWorkout from '../../../../app/pages/share/workouts/[token].vue'
 import WorkoutShare from '../../../../app/pages/workouts/[id]/share.vue'
 
 const calls = vi.hoisted(() => ({
@@ -62,6 +63,16 @@ it.each([
   const views = ['strength-view', 'workout-run-chart', 'workout-chart']
   expect(views.filter((name) => html.includes(`<${name}-stub`))).toEqual([view])
   expect(html).toContain('45s')
+})
+it('never shows a lower maximum than average cadence for a Garmin run', async () => {
+  const data = { type: 'Run', source: 'garmin', averageCadence: 85, maxCadence: 110 }
+  const workout = { id: 'w', title: 'Run', date: '2026-03-10T00:00:00Z', durationSec: 600, ...data }
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(workout))
+  const { vm } = await mountSuspended(SharedWorkout, { shallow: true })
+  const valueOf = (key: string) =>
+    (vm as any).availableMetrics.find((metric: any) => metric.key === key).value
+  expect(valueOf('avgCad')).toBe('170 spm')
+  expect(valueOf('maxCad')).toBe('220 spm')
 })
 it('loads the signed-in workout through the request fetcher and watches its id', async () => {
   calls.request.mockResolvedValue({ id: 'ride', title: 'Morning' })

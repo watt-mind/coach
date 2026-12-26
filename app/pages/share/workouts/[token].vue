@@ -592,13 +592,17 @@
     if (w.maxHr) metrics.push({ key: 'maxHr', label: 'Max HR', value: `${w.maxHr} bpm` })
 
     // Cadence metrics
-    const cadence = (value: number) =>
+    const cadence = (value: number, source?: string) =>
       formatCadenceWithUnit(
-        toCanonicalCadence(value, isRunningCadenceFamily(w.type), w.source),
+        toCanonicalCadence(value, isRunningCadenceFamily(w.type), source),
         w.type
       )
     if (w.averageCadence)
-      metrics.push({ key: 'avgCad', label: 'Average Cadence', value: cadence(w.averageCadence) })
+      metrics.push({
+        key: 'avgCad',
+        label: 'Average Cadence',
+        value: cadence(w.averageCadence, w.source)
+      })
     if (w.maxCadence)
       metrics.push({ key: 'maxCad', label: 'Max Cadence', value: cadence(w.maxCadence) })
 

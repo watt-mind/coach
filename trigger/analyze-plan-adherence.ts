@@ -235,7 +235,11 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Training load: ${formatStressScore(workout) || 'N/A'}
       - Avg Power: ${workout.averageWatts || 'N/A'}W
       - Avg Cadence: ${formatCadenceWithUnit(
-        toCanonicalCadence(workout.averageCadence || null, isRunningCadenceFamily(workout.type)),
+        toCanonicalCadence(
+          workout.averageCadence || null,
+          isRunningCadenceFamily(workout.type),
+          workout.source
+        ),
         workout.type,
         ''
       )}

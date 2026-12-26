@@ -1093,9 +1093,13 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      const cadence = (value: number) =>
-        formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
-      if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
+      const cadence = (value: number, source?: string) =>
+        formatCadenceWithUnit(
+          toCanonicalCadence(value, isRunningCadenceFamily(w.type), source),
+          w.type
+        )
+      if (w.averageCadence)
+        lines.push(`- **Average Cadence**: ${cadence(w.averageCadence, w.source)}`)
       if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity

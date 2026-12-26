@@ -157,7 +157,7 @@ function toPlannedDetails(planned: Record<string, any>) {
 function runningCadence(workout: Record<string, any>) {
   if (!isRunningCadenceFamily(workout.type)) return {}
   return {
-    averageCadence: toCanonicalCadence(workout.averageCadence, true),
+    averageCadence: toCanonicalCadence(workout.averageCadence, true, workout.source),
     maxCadence: toCanonicalCadence(workout.maxCadence, true),
     cadenceUnit: resolveCadenceUnit(workout.type)
   }

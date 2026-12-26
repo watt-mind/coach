@@ -8,7 +8,11 @@ export function swimStepCues(step: any, shownText = ''): string {
     .filter((word): word is string => typeof word === 'string')
     .map((word) => word.trim())
     .filter(Boolean)
+  // "Back" is in "Backstroke", but "IM" is not in "Improve".
   const isNamed = (word: string) =>
-    new RegExp(`(?<![\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu').test(shownText)
+    new RegExp(
+      `(?<!\\p{L})${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:style|stroke|s|ing)?(?!\\p{L})`,
+      'iu'
+    ).test(shownText)
   return [...new Set(words)].filter((word) => !isNamed(word)).join(', ')
 }
