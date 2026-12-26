@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { formatInTimeZone } from 'date-fns-tz'
+import { describe, expect, it, vi } from 'vitest'
 import {
   calculateGlycogenState,
   calculateEnergyTimeline,
@@ -148,4 +149,28 @@ describe('a water total set by hand', () => {
       ])
     ).toBe(fluid([drink(2000, { setsHydrationTotal: true })]))
   })
+})
+
+vi.mock('date-fns-tz', async (original) => {
+  const lib = await original<typeof import('date-fns-tz')>()
+  return { ...lib, formatInTimeZone: vi.fn(lib.formatInTimeZone) }
+})
+it('formats each simulation step once across the repeated local hour', () => {
+  vi.mocked(formatInTimeZone).mockClear()
+  const points = calculateEnergyTimeline(
+    { date: '2026-10-25', carbsGoal: 180 },
+    [],
+    { bmr: 1600, weight: 75 },
+    'Europe/Berlin',
+    undefined,
+    { now: new Date('2026-10-25T18:00Z') }
+  )
+  const calls = vi
+    .mocked(formatInTimeZone)
+    .mock.calls.filter(
+      (c) =>
+        c[0] instanceof Date && ['HH:mm', 'H', 'yyyy-MM-dd-HH', 'yyyy-MM-dd-HH:mm'].includes(c[2])
+    )
+  expect(calls).toHaveLength(points.length)
+  expect(points.filter((p) => p.time === '02:30')).toHaveLength(2)
 })
