@@ -282,6 +282,15 @@ function withoutMissedSessions(
   )
 }
 
+/**
+ * Preloaded sessions come without their activities. One that was done on another day has its
+ * activity there, which the comparison within a day does not see.
+ */
+function withoutLinkedSessions(planned: any[], workouts: any[]) {
+  const linkedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
+  return planned.filter((p) => !linkedIds.has(p.id))
+}
+
 export interface PreloadedMetabolicRangeData {
   timezone?: string
   settings?: any
@@ -2547,10 +2556,12 @@ export const metabolicService = {
 
     const plannedWorkouts =
       preloaded?.plannedWorkouts !== undefined
-        ? rawPlannedWorkouts.filter((w: any) => {
-            const d = new Date(w.date)
-            return d >= rangeStart && d <= rangeEnd && w.completionStatus !== 'SKIPPED'
-          })
+        ? withoutLinkedSessions(rawPlannedWorkouts, preloaded.workouts ?? completedWorkouts).filter(
+            (w: any) => {
+              const d = new Date(w.date)
+              return d >= rangeStart && d <= rangeEnd && w.completionStatus !== 'SKIPPED'
+            }
+          )
         : rawPlannedWorkouts
 
     const completedByDate = groupByKey(completedWorkouts as any[], (w) =>
@@ -2879,7 +2890,9 @@ export const metabolicService = {
               select: METABOLIC_WORKOUT_SELECT
             }),
         preloaded?.plannedWorkouts !== undefined
-          ? Promise.resolve(preloaded.plannedWorkouts)
+          ? Promise.resolve(
+              withoutLinkedSessions(preloaded.plannedWorkouts, preloaded.workouts ?? [])
+            )
           : plannedWorkoutRepository.list(userId, {
               startDate,
               endDate,

@@ -39,6 +39,18 @@ describe('planned sessions marked done', () => {
     ])
   })
 
+  it('gives each of two activities to the session of its length, whatever the order', () => {
+    const short = { ...done, id: 'short', durationSec: 3600 }
+    const activities = [ride(), ride({ id: 'w2', durationSec: 3500 })]
+    expect(ids(selectClosedDayWorkouts(activities, [short, done]))).toEqual(['w1', 'w2'])
+  })
+
+  it('knows a strength session by the other name of its recording', () => {
+    const gym = { ...done, type: 'Gym', durationSec: 3600 }
+    const recorded = ride({ type: 'WeightTraining', durationSec: 3500 })
+    expect(ids(selectRelevantWorkouts([recorded], [gym]))).toEqual(['w1'])
+  })
+
   it('leaves missed and skipped sessions out of a closed day', () => {
     const open = { ...done, completed: false, completionStatus: 'PENDING' }
     const skipped = { ...done, completed: false, completionStatus: 'SKIPPED' }
