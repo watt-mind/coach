@@ -63,3 +63,24 @@ it.each([
   const { points } = await (handler as any)({})
   expect(points).toMatchObject([{ workoutId: 'w-0', value }])
 })
+
+it.each([
+  ['Run', 'garmin', []],
+  ['Run', 'intervals', [250]],
+  ['Ride', 'garmin', [250]]
+])('FTP at Time of a %s from %s', async (type, source, values) => {
+  metricKey = 'FTP at Time'
+  const stored: Record<string, unknown> = { ...workout, id: 'w-0', type, source, ftp: 250 }
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => ({ ...workout, type }),
+      findMany: async ({ select }: any) => [
+        Object.fromEntries(Object.keys(select).map((key) => [key, stored[key]]))
+      ]
+    }
+  })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points } = await (handler as any)({})
+  expect(points.map((point: any) => point.value)).toEqual(values)
+})

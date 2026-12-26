@@ -106,7 +106,10 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
       date: new Date('2026-12-25T04:00:00Z'),
       user: { name: 'Athlete', timezone: 'America/Los_Angeles' }
     } as any)
-    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 250 } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      ftp: 250,
+      isDefault: true
+    } as any)
     vi.mocked(attachStreamToWorkout).mockImplementationOnce(
       async (workout: any) => ({ ...workout, streams }) as any
     )
@@ -116,6 +119,11 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
   }
 
   const ys = (dataset: any) => dataset.data.map((point: any) => point.y)
+
+  it('shows no cycling threshold on a run without its own (CW-1406)', async () => {
+    const result = await chartOf({ time: [0, 1], watts: [300, 310] })
+    expect(result.annotations).toEqual([])
+  })
 
   it.each(['decoupling_ratio', 'power_hr_ratio', 'w_balance', 'torque'])(
     'reports %s as unavailable without power',
