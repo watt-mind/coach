@@ -22,20 +22,6 @@
               <span class="hidden lg:inline">{{ tr('athlete_detail_act_as', 'Act As') }}</span>
             </UButton>
             <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-chat-circle-dots-bold"
-              :aria-label="tr('athlete_detail_message', 'Ask AI')"
-              :title="tr('athlete_detail_message', 'Ask AI')"
-              @click="
-                () => {
-                  void messageAthlete()
-                }
-              "
-            >
-              <span class="hidden lg:inline">{{ tr('athlete_detail_message', 'Ask AI') }}</span>
-            </UButton>
-            <UButton
               color="error"
               variant="ghost"
               icon="i-ph-user-minus-bold"
@@ -79,7 +65,8 @@
         :description="
           isAthleteUnavailable
             ? t('athlete_detail_unavailable_desc')
-            : tr('athlete_detail_error_desc', 'Could not load athlete profile.')
+            : serverError(error) ||
+              tr('athlete_detail_error_desc', 'Could not load athlete profile.')
         "
       >
         <UButton to="/coaching/athletes" :label="t('athlete_detail_back_to_athletes')" />
@@ -482,7 +469,7 @@
                       <p class="text-xs font-semibold text-warning">
                         {{
                           t('athlete_detail_days_out', {
-                            count: Math.max(0, getDaysUntil(event.date))
+                            count: Math.max(0, daysUntilDay(event.date, athleteTimezone))
                           })
                         }}
                       </p>
@@ -736,12 +723,11 @@
 
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
-  const { formatDateUTC, timezone: coachTimezone, formatWeight } = useFormat()
+  const { formatDateUTC, formatWeight, timezone: coachTimezone } = useFormat()
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const route = useRoute()
   const router = useRouter()
   const coachingStore = useCoachingStore()
-  const { messageAthlete: openAthleteChat } = useCoachingMessageAthlete()
   const toast = useToast()
   const athleteId = computed(() => String(route.params.id || ''))
   const removingAthlete = ref(false)
@@ -890,7 +876,6 @@
     { label: t.value('athlete_detail_resting_hr'), value: readinessSummary.value?.restingHr },
     {
       label: t.value('athlete_detail_weight'),
-      // In the unit of whoever reads it
       value:
         readinessSummary.value?.weight == null ? null : formatWeight(readinessSummary.value.weight)
     }
@@ -1022,11 +1007,6 @@
     return `${formatNumber(tss)} TSS`
   }
 
-  function getDaysUntil(date: string) {
-    const diff = new Date(date).getTime() - new Date().getTime()
-    return Math.ceil(diff / (1000 * 60 * 60 * 24))
-  }
-
   const chartData = computed(() => {
     const history = [...(athlete.value?.wellness || [])]
       .filter((entry: any) => entry.ctl !== null || entry.atl !== null)
@@ -1096,11 +1076,6 @@
         ticks: { precision: 0 }
       }
     }
-  }
-
-  function messageAthlete() {
-    if (!athlete.value) return
-    openAthleteChat(athlete.value)
   }
 
   function actAsAthlete() {

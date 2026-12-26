@@ -289,3 +289,33 @@ describe('analyticsScope.resolveAccessibleWorkoutIds', () => {
     expect(findMany).not.toHaveBeenCalled()
   })
 })
+
+describe('a coach acting as an athlete who coaches others', () => {
+  const viewer = { id: 'athlete-1', ownDataOnly: true } as const
+
+  it("reads the athlete's own data, but nobody else's", async () => {
+    vi.mocked(coachingRepository.checkRelationship).mockResolvedValue(true)
+    vi.mocked(teamRepository.checkTeamAccess).mockResolvedValue(true)
+
+    await expect(assertAnalyticsScopeAccess(viewer, { target: 'self' })).resolves.toBeUndefined()
+    await expect(
+      assertAnalyticsScopeAccess(viewer, { target: 'athlete', targetId: 'athlete-1' })
+    ).resolves.toBeUndefined()
+    for (const scope of [
+      { target: 'athlete', targetId: 'other' },
+      { target: 'athletes', targetIds: ['athlete-1', 'other'] },
+      { target: 'team', targetId: 'team-1' },
+      { target: 'athlete_group', targetId: 'group-1' }
+    ] as const) {
+      await expect(assertAnalyticsScopeAccess(viewer, scope as any)).rejects.toMatchObject({
+        statusCode: 403
+      })
+    }
+
+    findMany.mockResolvedValue([
+      { id: 'own', userId: 'athlete-1' },
+      { id: 'foreign', userId: 'other' }
+    ])
+    await expect(resolveAccessibleWorkoutIds(viewer, ['own', 'foreign'])).resolves.toEqual(['own'])
+  })
+})

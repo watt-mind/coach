@@ -8,6 +8,7 @@ import {
 } from '../planned-workout-linking'
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
+import { refusedEffortFields } from '../power-metrics'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import {
   compareRepeatedUploads,
@@ -30,6 +31,8 @@ export interface DuplicateGroup {
   wholeCopyIds?: string[]
   /** Parts that were hidden behind such a copy and count again once it is hidden. */
   toShow?: string[]
+  /** Visible workouts that were only brought together when they were compared once more. */
+  comparedAgain?: true
 }
 
 export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
@@ -507,9 +510,13 @@ function separationCheck(workouts: any[], workoutsById: Map<string, any>): Separ
 
 export const deduplicationService = {
   /**
-   * Identifies duplicate groups from a list of workouts.
+   * Identifies duplicate groups from a list of workouts. Visible workouts that nothing brought
+   * together are compared once more, but only from `compareAgainSince` on.
    */
-  findDuplicateGroups(workouts: any[]): DuplicateGroup[] {
+  findDuplicateGroups(
+    workouts: any[],
+    { compareAgainSince }: { compareAgainSince?: Date } = {}
+  ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
@@ -661,12 +668,19 @@ export const deduplicationService = {
       ])
     )
     const left = workouts.filter(
-      (w) => !w.isDuplicate && !grouped.has(w.id) && !wholeCopyIds.has(w.id) && !legs.has(w.id)
+      (w) =>
+        !w.isDuplicate &&
+        !grouped.has(w.id) &&
+        !wholeCopyIds.has(w.id) &&
+        !legs.has(w.id) &&
+        (!compareAgainSince || new Date(w.date) >= compareAgainSince)
     )
     for (const { id } of left) processed.delete(id)
+    const firstCount = groups.length
     collect(left, (members, other) =>
       members.every((w) => countsTwice(w, other, workouts) && countsTwice(other, w, workouts))
     )
+    for (const group of groups.slice(firstCount)) group.comparedAgain = true
 
     return groups
   },
@@ -1444,7 +1458,12 @@ export const deduplicationService = {
     // The winner has another source, so old WHOOP energy has to be converted before it is copied.
     const duplicatesList = group.workouts
       .filter((w) => w.id !== group.bestWorkoutId && isDonor(w.id))
-      .map((w) => ({ ...w, ...readWorkoutEnergy(w) }))
+      .map((w) => ({
+        ...w,
+        ...readWorkoutEnergy(w),
+        // An effort score that is refused as a load must not come back through a copy (CW-1408)
+        ...Object.fromEntries(refusedEffortFields(w).map((field) => [field, null]))
+      }))
 
     const calculatedTss = duplicatesList.find(
       (w) => w.tss > 0 && !isEstimatedTSS(w) && !cutShortIds.has(w.id)
@@ -1452,7 +1471,9 @@ export const deduplicationService = {
     if (
       calculatedTss &&
       !bestWorkout.manuallyEditedFields?.includes('tss') &&
-      (!bestWorkout.tss || isEstimatedTSS(bestWorkout))
+      (!bestWorkout.tss ||
+        isEstimatedTSS(bestWorkout) ||
+        refusedEffortFields(bestWorkout).includes('tss'))
     ) {
       updates.tss = calculatedTss
     }

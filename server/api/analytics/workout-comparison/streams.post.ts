@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import {
@@ -102,7 +103,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const comparison = result.data.comparison
-  const workoutIds = await assertWorkoutComparisonAccess(user.id, comparison.workoutIds)
+  const workoutIds = await assertWorkoutComparisonAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    comparison.workoutIds
+  )
 
   // Time, watts, heart rate and velocity come with every read.
   const optionalFields: WorkoutStreamOptionalField[] = []

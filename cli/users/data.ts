@@ -69,7 +69,9 @@ dataCommand
       const collector = new UserUniverseCollector(prisma, user.id)
       const bundle: Record<string, any> = await collector.bundle()
 
-      const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
+      const outputDir = options.output
+        ? path.dirname(path.resolve(options.output))
+        : path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })
 
       const filename = options.output
@@ -127,8 +129,9 @@ dataCommand
       const url = `${host.replace(/\/$/, '')}/api/profile/export`
 
       const response = await fetch(url, {
+        redirect: 'error',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          'X-API-Key': apiKey,
           Accept: 'application/json'
         }
       })
@@ -142,7 +145,9 @@ dataCommand
       const bundle = await response.json()
       console.log(chalk.green(`\n✅ Data received for: ${bundle.profile.email}`))
 
-      const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
+      const outputDir = options.output
+        ? path.dirname(path.resolve(options.output))
+        : path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })
 
       const filename = options.output

@@ -7,6 +7,7 @@ import {
 } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { roundOptionalInt } from './number'
+import { isImplausibleEffortScore } from './power-metrics'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
@@ -509,7 +510,12 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
     // If the user has FTP set, we could estimate IF as average_watts / FTP, but that's not accurate
     intensity: null,
     kilojoules: activity.kilojoules ? roundOptionalInt(activity.kilojoules) : null,
-    trimp: activity.suffer_score ? roundOptionalInt(activity.suffer_score) : null, // Strava's suffer_score is similar to TRIMP
+    // Strava's suffer_score is similar to TRIMP
+    trimp:
+      activity.suffer_score &&
+      !isImplausibleEffortScore(activity.suffer_score, activity.moving_time)
+        ? roundOptionalInt(activity.suffer_score)
+        : null,
 
     // Performance metrics - Calculate some if we have the data
     ftp: null,

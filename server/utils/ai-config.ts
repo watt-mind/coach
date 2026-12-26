@@ -127,7 +127,8 @@ export function calculateLlmCost(
   outputTokens: number,
   cachedTokens: number = 0
 ): number {
-  const config = PRICING[resolveModelId(model) as keyof typeof PRICING]
+  const config =
+    PRICING[model as keyof typeof PRICING] ?? PRICING[resolveModelId(model) as keyof typeof PRICING]
 
   if (!config) {
     console.warn(`[AI Config] Unknown model for pricing: ${model}`)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { rememberPendingJoin, takePendingJoin } from '~/utils/pending-join'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
 
   const { serverError } = useServerMessage()
@@ -83,6 +84,7 @@
 
   async function acceptJoin() {
     if (!session.value) {
+      rememberPendingJoin(code.value)
       await navigateTo(brandedJoin.value ? signupUrl.value : loginUrl.value)
       return
     }
@@ -135,7 +137,8 @@
       route.query.accept === '1'
     ) {
       autoAcceptAttempted = true
-      void acceptJoin()
+      // The link alone doesn't count as consent.
+      if (takePendingJoin(code.value)) void acceptJoin()
     }
   })
 </script>
@@ -153,6 +156,7 @@
     :signup-url="signupUrl"
     :login-url="loginUrl"
     @join="acceptJoin"
+    @log-in="rememberPendingJoin(code)"
   />
 
   <div v-else class="public-wrap py-10 lg:py-16">

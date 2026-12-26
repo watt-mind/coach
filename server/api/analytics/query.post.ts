@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { analyticsRepository } from '../../utils/repositories/analyticsRepository'
+import { getAnalyticsViewer } from '../../utils/acting-as-athlete'
 import {
   assertAnalyticsScopeAccess,
   assertWorkoutComparisonAccess
@@ -88,11 +89,14 @@ export default defineEventHandler(async (event) => {
     return { labels: [], datasets: [] }
   }
 
-  await assertAnalyticsScopeAccess(user.id, options.scope)
+  await assertAnalyticsScopeAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    options.scope
+  )
 
   if (options.comparison?.type === 'workouts') {
     options.comparison.workoutIds = await assertWorkoutComparisonAccess(
-      user.id,
+      getAnalyticsViewer(user.id, event.context?.session),
       options.comparison.workoutIds
     )
   }

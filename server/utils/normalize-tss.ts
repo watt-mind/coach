@@ -18,10 +18,13 @@ import { userRepository } from './repositories/userRepository'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
+  isImplausibleEffortScore,
   isImplausibleLoad,
+  MAX_LOAD_HOURS,
   resampleToSeconds
 } from './power-metrics'
 import { hasEditedTss } from './workout-edits'
+import { findWorkoutFtp } from './workout-ftp'
 
 export interface TSSNormalizationResult {
   tss: number | null
@@ -91,6 +94,9 @@ export function isEstimatedTSS(workout: {
   return Boolean(workout.tss) && workout.tss === workout.tssEstimate
 }
 
+/** Closer than to ignore the heart rate of an athlete whose maximum is unknown. */
+const TYPICAL_MAX_HR = 190
+
 /**
  * Estimate TSS from duration and average heart rate
  * Less accurate but better than nothing
@@ -98,13 +104,14 @@ export function isEstimatedTSS(workout: {
 function estimateTSSFromDuration(
   durationSeconds: number,
   avgHR: number | null,
-  maxHR: number | null
+  maxHR: number | null,
+  type: string | null
 ): number {
   const durationHours = durationSeconds / 3600
 
   // If we have HR data, use a squared intensity model (TSS ~ IF^2)
-  if (avgHR && maxHR) {
-    const intensity = avgHR / maxHR
+  if (avgHR) {
+    const intensity = avgHR / (maxHR || TYPICAL_MAX_HR)
 
     let estimatedIF = intensity
 
@@ -120,8 +127,8 @@ function estimateTSSFromDuration(
   }
 
   // Fallback if no HR data: Assume moderate activity (IF ~0.6)
-  // 0.6^2 = 0.36 -> 36 TSS/hr
-  return Math.round(durationHours * 36)
+  // 0.6^2 = 0.36 -> 36 TSS/hr. Walks and hikes are easier, at about 0.4.
+  return Math.round(durationHours * (/walk|\bhik/i.test(type ?? '') ? 16 : 36))
 }
 
 /**
@@ -208,7 +215,7 @@ export async function normalizeTSS(
   // 2. Check for Strava Suffer Score
   if (workout.source === 'strava' && workout.rawJson) {
     const raw = workout.rawJson as any
-    if (raw.suffer_score && raw.suffer_score > 0) {
+    if (raw.suffer_score > 0 && !isImplausibleEffortScore(raw.suffer_score, workout.durationSec)) {
       // Strava's suffer score is a good TSS proxy
       await prisma.workout.update({
         where: { id: workoutId },
@@ -264,7 +271,7 @@ export async function normalizeTSS(
   }
 
   // 3. Try to calculate from power stream
-  // The FTP of the workout's own day, so that the result does not depend on when it is imported.
+  // The FTP of the workout's own day and sport, so that the result does not depend on when it is imported.
   const wattsData = workout.streams ? parseStreamData((workout.streams as any).watts) : null
   const wattsTime = workout.streams ? parseStreamData((workout.streams as any).time) : null
   if (
@@ -274,10 +281,7 @@ export async function normalizeTSS(
       workout.durationSec
     )
   ) {
-    const ftp =
-      workout.ftp && workout.ftp > 0
-        ? workout.ftp
-        : await userRepository.findFtpForDate(userId, workout.date)
+    const ftp = await findWorkoutFtp(userId, workout)
 
     if (ftp) {
       // Calculate Normalized Power with Altitude Adjustment
@@ -371,7 +375,11 @@ export async function normalizeTSS(
   if (
     workout.trimp !== null &&
     workout.trimp > 0 &&
-    !isImplausibleLoad(workout.trimp, workout.durationSec)
+    // For Strava it is the effort score of step 2
+    !(workout.source === 'strava' ? isImplausibleEffortScore : isImplausibleLoad)(
+      workout.trimp,
+      workout.durationSec
+    )
   ) {
     // TRIMP can be used as TSS proxy
     await prisma.workout.update({
@@ -391,11 +399,18 @@ export async function normalizeTSS(
     const estimatedTSS = estimateTSSFromDuration(
       workout.durationSec,
       workout.averageHr,
-      user?.maxHr || null
+      user?.maxHr || null,
+      workout.type
     )
 
-    // Only save if it's a reasonable value (don't save obviously bad estimates)
-    if (estimatedTSS > 0 && estimatedTSS < 500) {
+    // Only save if it's a reasonable value (don't save obviously bad estimates). More than 500 takes
+    // a very long day: without a heart rate it is rather a device that was left running.
+    const isLongDay = Boolean(workout.averageHr) && workout.durationSec <= MAX_LOAD_HOURS * 3600
+    if (
+      estimatedTSS > 0 &&
+      (estimatedTSS < 500 || isLongDay) &&
+      !isImplausibleLoad(estimatedTSS, workout.durationSec)
+    ) {
       await prisma.workout.update({
         where: { id: workoutId },
         data: { tss: estimatedTSS, tssEstimate: estimatedTSS }

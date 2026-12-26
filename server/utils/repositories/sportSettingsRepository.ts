@@ -140,7 +140,7 @@ export const sportSettingsRepository = {
   /**
    * Get all sport settings for a user, ensuring a Default profile exists.
    */
-  async getByUserId(userId: string, prismaOverride?: any) {
+  async getByUserId(userId: string, prismaOverride?: any, { createDefault = true } = {}) {
     const prisma = prismaOverride || globalPrisma
     const settings = await prisma.sportSettings.findMany({
       where: { userId },
@@ -149,7 +149,7 @@ export const sportSettingsRepository = {
     const normalizedSettings = withoutExtraDefaults(settings).map(normalizePersistedSetting)
 
     // Lazy create Default if missing
-    if (!normalizedSettings.some((s: any) => s.isDefault)) {
+    if (createDefault && !normalizedSettings.some((s: any) => s.isDefault)) {
       const user = await prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -231,8 +231,13 @@ export const sportSettingsRepository = {
    * Get the applicable sport settings for a specific activity type.
    * Falls back to Default if no specific match found.
    */
-  async getForActivityType(userId: string, activityType: string, prismaOverride?: any) {
-    const allSettings = await this.getByUserId(userId, prismaOverride)
+  async getForActivityType(
+    userId: string,
+    activityType: string,
+    prismaOverride?: any,
+    options?: { createDefault?: boolean }
+  ) {
+    const allSettings = await this.getByUserId(userId, prismaOverride, options)
 
     // 1. Exact match in types array (Prioritize profiles with actual data)
     const matchingTypes = sportProfileTypes(activityType)

@@ -78,3 +78,55 @@ it('looks for no corrected elevation gain', async () => {
     `('elevationGain' = ANY(w."manuallyEditedFields")) IS NOT TRUE`
   )
 })
+
+it('keeps merged feel when the source has none and rounds imported feel', async () => {
+  db.workouts = [null, 2.4].map((feel, i) => ({
+    id: String(i),
+    userId: 'u',
+    feel: 1,
+    manuallyEditedFields: [],
+    rawJson: { id: 'i1', type: 'Ride', start_date: '2026-03-10T10:00:00Z', feel }
+  }))
+  await run(backfillFeelCommand)
+  expect(db.update.mock.calls).toEqual([[{ where: { id: '1' }, data: { feel: 4 } }]])
+})
+it('ignores null metrics and rounds only integer columns, including a fallback W prime', async () => {
+  const base = {
+    source: 'intervals',
+    hrLoad: 55,
+    workAboveFtp: 100,
+    wBalDepletion: 40,
+    carbsUsed: 70,
+    wPrime: 9
+  }
+  db.workouts = [
+    {
+      ...base,
+      id: 'a',
+      rawJson: {
+        hr_load: null,
+        icu_joules_above_ftp: null,
+        icu_max_wbal_depletion: null,
+        carbs_used: null,
+        icu_pm_w_prime: null,
+        icu_rolling_w_prime: 10.7
+      }
+    },
+    {
+      ...base,
+      id: 'b',
+      rawJson: {
+        hr_load: 54.5,
+        icu_joules_above_ftp: 105.2,
+        icu_max_wbal_depletion: 41.8,
+        carbs_used: 0,
+        icu_pm_w_prime: 20.9
+      }
+    }
+  ]
+  await run(backfillMetricsCommand)
+  expect(db.update.mock.calls.map(([args]) => args.data)).toEqual([
+    { wPrime: 11 },
+    { hrLoad: 54.5, workAboveFtp: 105, wBalDepletion: 42, carbsUsed: 0, wPrime: 21 }
+  ])
+})

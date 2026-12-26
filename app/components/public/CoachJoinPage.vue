@@ -45,6 +45,11 @@
           variant="outline"
           size="xl"
           class="public-action"
+          @click="
+            () => {
+              void emit('logIn')
+            }
+          "
         >
           {{ t('log_in_instead') }}
         </UButton>
@@ -174,6 +179,7 @@
 
   const emit = defineEmits<{
     join: []
+    logIn: []
   }>()
 
   const { t } = useTranslate('public-coach')

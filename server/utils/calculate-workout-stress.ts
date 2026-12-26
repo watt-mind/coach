@@ -19,14 +19,15 @@ import {
   startOfLoadDay
 } from './training-stress'
 import { getUserLocalDate } from './date'
-import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
 import { readIntervalsFitness } from './intervals-loads'
 import { hasEditedTss } from './workout-edits'
+import { findWorkoutFtp, usesGeneralFtp } from './workout-ftp'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
   isImplausibleLoad,
+  refusedEffortFields,
   resampleToSeconds
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
@@ -253,6 +254,8 @@ export async function calculateWorkoutStress(
       trimp: true,
       ctl: true,
       atl: true,
+      type: true,
+      ftp: true,
       source: true,
       rawJson: true,
       isDuplicate: true,
@@ -292,6 +295,8 @@ async function ensureStressScore(
     date: Date
     tss: number | null
     trimp: number | null
+    type: string | null
+    ftp: number | null
     source: string
     durationSec: number
     normalizedPower: number | null
@@ -308,7 +313,11 @@ async function ensureStressScore(
   // Calculate stress score
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
   const trimp =
-    workout.trimp && !isImplausibleLoad(workout.trimp, workout.durationSec) ? workout.trimp : 0
+    workout.trimp &&
+    !isImplausibleLoad(workout.trimp, workout.durationSec) &&
+    refusedEffortFields(workout).length === 0
+      ? workout.trimp
+      : 0
   let tss = workout.tss ?? trimp
   if (verboseWorkoutStressLogs) {
     console.log(
@@ -320,8 +329,8 @@ async function ensureStressScore(
     // If TSS is 0, try to calculate it from streams if available
     // This handles cases where TSS wasn't in the FIT file header but can be derived
 
-    // REFACTOR: Use userRepository to get the FTP correct for THIS workout's date
-    const ftp = await userRepository.findFtpForDate(userId, workout.date)
+    // The FTP of the workout's own date and sport
+    const ftp = await findWorkoutFtp(userId, workout)
     if (verboseWorkoutStressLogs) {
       console.log(
         `[calculateWorkoutStress] Using the FTP of date ${workout.date.toISOString().split('T')[0]}`
@@ -356,7 +365,8 @@ async function ensureStressScore(
             where: { id: workoutId },
             data: {
               tss: Math.round(calculatedTss * 10) / 10,
-              ftp: ftp // Store the FTP used for calculation!
+              // Later rides take it over, so only one for cycling is stored
+              ...(usesGeneralFtp(workout.type) && { ftp })
             }
           })
           // Use this new TSS for CTL/ATL

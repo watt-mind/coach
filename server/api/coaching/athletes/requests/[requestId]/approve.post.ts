@@ -1,3 +1,5 @@
+import { userRepository } from '../../../../../utils/repositories/userRepository'
+import { coachingRequestNotice } from '../../../../../utils/coach-notices'
 import { requireAuth } from '../../../../../utils/auth-guard'
 import { createUserNotification } from '../../../../../utils/notifications'
 
@@ -20,8 +22,11 @@ export default defineEventHandler(async (event) => {
 
     try {
       await createUserNotification(result.request.athleteId, {
-        title: 'Coaching request approved',
-        message: `${user.name || 'Your coach'} accepted your coaching request.`,
+        ...coachingRequestNotice(
+          await userRepository.getUiLanguage(result.request.athleteId),
+          'approved',
+          user.name
+        ),
         icon: 'i-ph-check-circle-bold',
         link: '/coaching'
       })
