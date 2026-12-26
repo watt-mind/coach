@@ -178,6 +178,81 @@ describe('an edit of a race that Intervals.icu does not have', () => {
   })
 })
 
+describe('an edit that nothing in the queue publishes any more', () => {
+  const reconnect = () =>
+    prisma.integration.create({ data: { userId, provider: 'intervals', accessToken: 'new' } })
+
+  it('is published after Intervals.icu was disconnected and connected again', async () => {
+    await prisma.integration.deleteMany({ where: { userId } })
+    const before = await race()
+    await updateEventForUser(userId, before.id, input(before, { date: day(NEW) }))
+    await reconnect()
+
+    await sync('2027-06-01', '2027-09-30', [remote(OLD)])
+    expect(await race()).toMatchObject({ date: day(NEW), syncStatus: 'PENDING' })
+
+    vi.mocked(updateIntervalsEvent).mockResolvedValue(remote(NEW))
+    await processQueue()
+    expect(vi.mocked(updateIntervalsEvent).mock.calls[0]![2]).toMatchObject({ date: day(NEW) })
+    expect((await race()).syncStatus).toBe('SYNCED')
+  })
+
+  it('is tried again when its item failed while disconnected', async () => {
+    vi.mocked(updateIntervalsEvent).mockRejectedValue(new Error('offline'))
+    const before = await race()
+    await updateEventForUser(userId, before.id, input(before, { date: day(NEW) }))
+    await prisma.integration.deleteMany({ where: { userId } })
+    await processQueue()
+    await reconnect()
+
+    await june([])
+    expect(await prisma.syncQueue.count({ where: { userId, status: 'PENDING' } })).toBe(1)
+  })
+
+  it('is tried again a day after it failed for good, and queued only once', async () => {
+    vi.mocked(updateIntervalsEvent).mockRejectedValue(new Error('offline'))
+    const before = await race()
+    await updateEventForUser(userId, before.id, input(before, { date: day(NEW) }))
+    for (let attempt = 0; attempt < 3; attempt++) await processQueue()
+    expect((await race()).syncStatus).toBe('FAILED')
+
+    const pending = () => prisma.syncQueue.count({ where: { userId, status: 'PENDING' } })
+    await june([])
+    expect(await pending()).toBe(0)
+
+    await prisma.syncQueue.updateMany({
+      where: { userId },
+      data: { updatedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) }
+    })
+    await june([])
+    await june([])
+    expect(await pending()).toBe(1)
+  })
+})
+
+describe('a race and its workout changed at the same time', () => {
+  it.each([
+    ['saving', (event: any) => updateEventForUser(userId, event.id, input(event, { title: 'X' }))],
+    ['deleting', (event: any) => deleteEventForUser(userId, event)]
+  ])('waits for a move of the workout while %s the race', async (_name, change) => {
+    vi.mocked(updateIntervalsEvent).mockResolvedValue(remote(OLD))
+    const event = await race()
+    let changed: Promise<unknown> | undefined
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "userId" = ${userId} FOR UPDATE`
+      changed = change(event)
+      changed.catch(() => {})
+      await vi.waitFor(async () => {
+        const [row] = await prisma.$queryRaw<{ waiting: bigint }[]>`
+          SELECT count(*) AS waiting FROM pg_locks WHERE NOT granted`
+        expect(Number(row!.waiting)).toBeGreaterThan(0)
+      })
+      await tx.event.update({ where: { id: event.id }, data: { startTime: '10:00' } })
+    })
+    await changed
+  })
+})
+
 describe('a race that is missing from a limited date window', () => {
   it('keeps its identity and goals when it moved', async () => {
     const before = await race()
@@ -253,6 +328,30 @@ describe('saving events', () => {
     const saved = await prisma.event.findMany({ where: { userId, source: 'intervals', id } })
     expect(saved).toMatchObject([{ title: 'Renamed', syncStatus: 'SYNCED', externalId: '777' }])
     expect(await prisma.event.count({ where: { userId } })).toBe(2)
+  })
+
+  it('refuses the id of an event of another athlete', async () => {
+    const id = '0b0f3f0e-5c57-4b52-9a59-0d6a7e6f1a12'
+    const other = 'race-sync-other'
+    await prisma.user.deleteMany({ where: { id: other } })
+    await prisma.user.create({
+      data: {
+        id: other,
+        email: 'race-sync-other@example.test',
+        events: { create: { id, title: 'Theirs', date: day(OLD), isPublic: true } }
+      }
+    })
+    try {
+      const event = { title: 'Mine', date: day(NEW) }
+      await expect(createEventForUser(userId, event, id)).rejects.toThrow('Not authorized')
+      expect(await prisma.event.findUnique({ where: { id } })).toMatchObject({
+        userId: other,
+        title: 'Theirs',
+        date: day(OLD)
+      })
+    } finally {
+      await prisma.user.deleteMany({ where: { id: other } })
+    }
   })
 
   it('saves nothing when the goal deadline cannot follow', async () => {

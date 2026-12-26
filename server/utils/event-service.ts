@@ -26,6 +26,21 @@ async function publishEvent(userId: string, event: Event, operation: 'CREATE' | 
   return (await prisma.event.findUnique({ where: { id: event.id } })) ?? event
 }
 
+/**
+ * Moving workouts locks them before their races, so changing a race waits for its workout first.
+ * In the other order, the two could block each other.
+ */
+async function lockWorkoutOfRace(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  race: Pick<Event, 'userId' | 'source' | 'externalId'> | null
+) {
+  if (race?.userId !== userId || race.source !== 'intervals' || !race.externalId) return
+  await tx.$queryRaw`
+    SELECT "id" FROM "PlannedWorkout"
+    WHERE "userId" = ${userId} AND "externalId" = ${race.externalId} ORDER BY "id" FOR UPDATE`
+}
+
 async function calendarChanged(userId: string, days: Date[]) {
   if (days.length === 0) return
   await publishActivityEvent(userId, {
@@ -76,14 +91,16 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
 export async function updateEventForUser(
   userId: string,
   id: string,
-  input: EventInput,
+  input: Partial<EventInput>,
   seenAt?: Date
 ) {
   const isConnected = await hasIntervals(userId)
   const { updated, changedDays } = await prisma.$transaction(async (tx) => {
     const before = await tx.event.findUnique({ where: { id } })
-    // A race from another source, such as the public catalog, keeps its identity there.
-    const isPublishable = isConnected && (!before?.source || before.source === 'intervals')
+    await lockWorkoutOfRace(tx, userId, before)
+    // A race from another source, such as the public catalog, keeps its identity there. One from
+    // Intervals.icu waits also without a connection: importing it again must not undo the edit.
+    const isPublishable = before?.source ? before.source === 'intervals' : isConnected
     const data = { ...input, syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' }
     const updated = await keepGoalDeadlines(
       userId,
@@ -109,6 +126,7 @@ export async function deleteEventForUser(userId: string, event: Event) {
   if (isImported) await syncEventToIntervals('DELETE', event, userId)
 
   const removedDays = await prisma.$transaction(async (tx) => {
+    await lockWorkoutOfRace(tx, userId, event)
     await keepGoalDeadlines(
       userId,
       { id: event.id },

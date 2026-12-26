@@ -12,6 +12,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 const { tx } = vi.hoisted(() => ({
   tx: {
+    $queryRaw: vi.fn(),
     plannedWorkout: { findMany: vi.fn(async () => [] as any[]), deleteMany: vi.fn() }
   }
 }))

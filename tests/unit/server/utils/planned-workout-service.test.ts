@@ -830,7 +830,7 @@ describe('movePlannedWorkoutForUser sync', () => {
     const tx = {
       $queryRaw: vi.fn(),
       integration: prisma.integration,
-      event: { findUnique: vi.fn(async () => null) },
+      event: { findMany: vi.fn(async () => []) },
       plannedWorkout: {
         update: vi.fn(),
         updateMany: vi.fn(),

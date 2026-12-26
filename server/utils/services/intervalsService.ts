@@ -70,6 +70,7 @@ import { shouldIngestWellness } from '../integration-settings'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
 import { requeuePendingPublication } from '../planned-workout-manual-structure-edit'
+import { NO_INTEGRATION_ERROR, queueSyncOperation } from '../intervals-sync'
 import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
@@ -238,12 +239,60 @@ async function findUnpublishedRaces(userId: string, externalIds: string[]): Prom
   return new Set(races.filter(isUnpublishedEvent).map((race) => race.externalId!))
 }
 
+/**
+ * Tries again to publish edited races that nothing in the queue waits for, for example after the
+ * athlete was disconnected. Until they are published, imports leave them alone. A failed one gets
+ * its next attempts a day later.
+ */
+async function requeueUnpublishedRaces(userId: string) {
+  try {
+    const races = await prisma.event.findMany({
+      where: { userId, source: 'intervals', syncStatus: { in: ['PENDING', 'FAILED'] } },
+      select: { id: true, externalId: true }
+    })
+    if (races.length === 0) return
+
+    const tried = await prisma.syncQueue.findMany({
+      where: {
+        userId,
+        entityType: 'racing_event',
+        entityId: { in: races.map((race) => race.id) },
+        operation: { not: 'DELETE' },
+        OR: [
+          { status: { in: ['PENDING', 'PROCESSING'] } },
+          {
+            status: 'FAILED',
+            error: { not: NO_INTEGRATION_ERROR },
+            updatedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+          }
+        ]
+      },
+      select: { entityId: true }
+    })
+    const triedIds = new Set(tried.map((item) => item.entityId))
+    for (const { id, externalId } of races) {
+      if (triedIds.has(id)) continue
+      await queueSyncOperation({
+        userId,
+        entityType: 'racing_event',
+        entityId: id,
+        operation: 'UPDATE',
+        payload: { id, externalId }
+      })
+    }
+  } catch (error) {
+    console.error('[Intervals Sync] Failed to queue unpublished races again:', error)
+  }
+}
+
 /** Whether a workout on the calendar has an edit that Intervals.icu does not have yet. */
 function isUnpublishedWorkout(
   workout: { modifiedLocally?: boolean | null; syncStatus?: string | null } | null | undefined
 ) {
   return Boolean(workout?.modifiedLocally && workout.syncStatus && workout.syncStatus !== 'SYNCED')
 }
+
+const MAX_FAILED_RACE_CHECKS = 3
 
 /**
  * Splits races that are missing from a date window: the ones that are gone from Intervals.icu, and
@@ -253,6 +302,7 @@ function isUnpublishedWorkout(
 async function checkMissingRaces(integration: Integration, externalIds: string[]) {
   const gone: string[] = []
   const moved: any[] = []
+  let failures = 0
   for (const externalId of externalIds) {
     await yieldTaskHeartbeat()
     try {
@@ -261,6 +311,8 @@ async function checkMissingRaces(integration: Integration, externalIds: string[]
       else gone.push(externalId)
     } catch (error) {
       console.warn(`[Intervals Sync] Kept race ${externalId}, it could not be checked:`, error)
+      // Each failure can take minutes of retries; the next import checks the others.
+      if (++failures >= MAX_FAILED_RACE_CHECKS) break
     }
   }
   return { gone, moved }
@@ -1809,6 +1861,8 @@ export const IntervalsService = {
         await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
       }
     }
+
+    await requeueUnpublishedRaces(userId)
 
     return { plannedWorkouts: plannedUpserted, events: eventsUpserted, notes: notesUpserted }
   },

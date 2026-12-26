@@ -5,6 +5,16 @@ import { getTimestampDateKey } from './date'
 
 const MAX_EVENT_DAYS = 366
 
+/** The longest stage races take three weeks. */
+const MAX_UNRANKED_RACE_DAYS = 21
+
+type RankedEvent = EventDates & { priority?: string | null }
+
+/** A longer event without a priority is rather a holiday or a camp, and training goes on. */
+function isRacing(event: RankedEvent): boolean {
+  return Boolean(event.priority) || eventDayCount(event) <= MAX_UNRANKED_RACE_DAYS
+}
+
 /** The last day to store. Null for an event on one day, undefined when none was sent. */
 export function parseEventEndDate(
   date: Date,
@@ -47,12 +57,12 @@ export function describeEventDates(event: EventDates): string {
 }
 
 /** Prompt advice for events over several days; empty when there are none. */
-export function multiDayEventGuidance(events: EventDates[] | null | undefined): string {
-  if (!events?.some((event) => eventDayCount(event) > 1)) return ''
+export function multiDayEventGuidance(events: RankedEvent[] | null | undefined): string {
+  if (!events?.some((event) => eventDayCount(event) > 1 && isRacing(event))) return ''
   return 'Events over several days: prepare for them with long sessions on back-to-back days and fueling practice in the build-up. Plan no other training on any day of the event, taper before its first day, and count the recovery from its last day.'
 }
 
-/** Every calendar day (YYYY-MM-DD) of the athlete's events between two days, both included. */
+/** The calendar days (YYYY-MM-DD) between two days, both included, on which the athlete races. */
 export async function loadEventDays(
   db: Pick<Prisma.TransactionClient, 'event'>,
   userId: string,
@@ -63,9 +73,9 @@ export async function loadEventDays(
   const end = new Date(until.getTime() + 24 * 60 * 60 * 1000)
   const events = await db.event.findMany({
     where: { userId, ...notEndedEventWhere(from), date: { lt: end } },
-    select: { date: true, endDate: true }
+    select: { date: true, endDate: true, priority: true }
   })
-  return new Set(events.flatMap(eventDays))
+  return new Set(events.filter(isRacing).flatMap(eventDays))
 }
 
 /** What AI prompts say about a race. */
