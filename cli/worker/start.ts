@@ -1675,6 +1675,7 @@ export const startCommand = new Command('start')
             const result = await GarminService.processWebhookEvent(payload, {
               query,
               headers,
+              updateRetryPayload: (payload) => job.updateData({ ...job.data, payload }),
               // A retry is repeated by its own job attempts.
               retryAdminEvents:
                 adminRetry || job.attemptsMade > 0

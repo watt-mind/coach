@@ -1216,6 +1216,53 @@ describe('GarminService activity push stream & file ingestion', () => {
     )
   })
 
+  it('does not retry parser failures with or without a summary, but retries a failed download', async () => {
+    const api = await import('../../../../../server/utils/garmin')
+    const fit = await import('../../../../../server/utils/fit')
+    const { workoutStreamRepository } =
+      await import('../../../../../server/utils/repositories/workoutStreamRepository')
+    ;(prismaMock as any).workout = {
+      findFirst: vi.fn(async ({ where }: any) =>
+        where.externalId.in[0] === '1' ? null : { id: 'w', externalId: '2' }
+      )
+    }
+    ;(prismaMock as any).fitFile = { findUnique: vi.fn(async () => null), upsert: vi.fn() }
+    vi.spyOn(workoutStreamRepository, 'existsByWorkoutId').mockResolvedValue(false)
+    const parse = vi.spyOn(fit, 'parseFitFile').mockRejectedValue(new Error('unreadable'))
+    const download = vi
+      .spyOn(api, 'fetchGarminActivityFileByCallbackUrl')
+      .mockResolvedValue(Buffer.from('bad'))
+    const files = [1, 2].map((activityId) => ({ activityId, callbackURL: 'url' + activityId }))
+    await expect(GarminService.processActivityFiles('u', files, {})).resolves.toBeUndefined()
+    expect(parse).toHaveBeenCalledTimes(2)
+    const timeout = new Error('timeout')
+    download.mockRejectedValueOnce(timeout)
+    await expect(GarminService.processActivityFiles('u', files, {})).rejects.toMatchObject({
+      errors: [timeout]
+    })
+  })
+
+  it('removes unreadable files from a delivery retried for another download', async () => {
+    prismaMock.integration.findMany.mockResolvedValue([garminRow()])
+    ;(prismaMock as any).workout = { findFirst: vi.fn(async () => null) }
+    const api = await import('../../../../../server/utils/garmin')
+    const fit = await import('../../../../../server/utils/fit')
+    vi.spyOn(fit, 'parseFitFile').mockRejectedValue(new Error('bad bytes'))
+    vi.spyOn(api, 'fetchGarminActivityFileByCallbackUrl')
+      .mockResolvedValueOnce(Buffer.from('bad'))
+      .mockRejectedValueOnce(new Error('timeout'))
+    const activityFiles = [1, 2].map((activityId) => ({
+      userId: 'garmin-1',
+      activityId,
+      callbackURL: 'url' + activityId
+    }))
+    const updateRetryPayload = vi.fn()
+    await expect(
+      GarminService.processWebhookEvent({ activityFiles }, { updateRetryPayload })
+    ).rejects.toThrow()
+    expect(updateRetryPayload).toHaveBeenCalledWith({ activityFiles: [activityFiles[1]] })
+  })
+
   it('finishes the batch and skips completed files when retrying failed downloads', async () => {
     const garmin = await import('../../../../../server/utils/garmin')
     const { workoutStreamRepository } =

@@ -73,6 +73,18 @@ function inferDeviceNameFromFitData(fitData: any): string | null {
   return null
 }
 
+class UnreadableGarminFile extends Error {}
+
+async function parseDownloadedFit(buffer: Buffer) {
+  try {
+    const data = await parseFitFile(buffer)
+    if (!data.sessions?.length && !data.records?.length) throw new Error('Empty FIT activity')
+    return data
+  } catch (cause) {
+    throw new UnreadableGarminFile('Cannot parse Garmin activity file', { cause })
+  }
+}
+
 /** Drop large FIT arrays so V8 can reclaim memory after stream upsert. */
 function releaseFitData(fitData: FitData | null | undefined) {
   if (!fitData) return
@@ -460,6 +472,7 @@ export const GarminService = {
       headers?: Record<string, any> | null
       /** Receives the admin events Garmin gave no clear answer about, to try again later. */
       retryAdminEvents?: (events: GarminAdminEvents) => Promise<void>
+      updateRetryPayload?: (payload: Record<string, unknown>) => Promise<void>
     }
   ) {
     console.log('[GarminService] Processing webhook payload:', Object.keys(payload))
@@ -516,9 +529,15 @@ export const GarminService = {
     const messages: string[] = []
     const unknownIds: string[] = []
     const summaryErrors: unknown[] = []
+    const unreadable = new Set<unknown>()
     for (const [externalUserId, delivery] of deliveries) {
       try {
-        const message = await this.processUserSummaries(externalUserId, delivery, pullToken)
+        const message = await this.processUserSummaries(
+          externalUserId,
+          delivery,
+          pullToken,
+          unreadable
+        )
         if (message) messages.push(message)
         else unknownIds.push(externalUserId)
       } catch (error) {
@@ -528,6 +547,13 @@ export const GarminService = {
     }
 
     const errors = adminError ? [...summaryErrors, adminError] : summaryErrors
+    if (errors.length && unreadable.size) {
+      // The per-athlete lists contain the original records from this delivery.
+      await context?.updateRetryPayload?.({
+        ...payload,
+        activityFiles: payload.activityFiles.filter((file: unknown) => !unreadable.has(file))
+      })
+    }
     if (errors.length === 1) throw errors[0]
     if (errors.length > 1) {
       throw new AggregateError(errors, errors.map(errorText).join('; '))
@@ -548,7 +574,12 @@ export const GarminService = {
   },
 
   /** Stores the summaries of one Garmin user. Returns null when no connection matches the user. */
-  async processUserSummaries(externalUserId: string, payload: any, pullToken: string | null) {
+  async processUserSummaries(
+    externalUserId: string,
+    payload: any,
+    pullToken: string | null,
+    unreadable?: Set<unknown>
+  ) {
     const integrations = await prisma.integration.findMany({
       where: { externalUserId, provider: 'garmin' }
     })
@@ -596,7 +627,7 @@ export const GarminService = {
           await this.processActivities(userId, activities, integration, pullToken)
         }
         if (activityFiles.length > 0) {
-          await this.processActivityFiles(userId, activityFiles, integration)
+          await this.processActivityFiles(userId, activityFiles, integration, unreadable)
         }
       })
     }
@@ -1050,7 +1081,12 @@ export const GarminService = {
     }
   },
 
-  async processActivityFiles(userId: string, data: any[], integration: any) {
+  async processActivityFiles(
+    userId: string,
+    data: any[],
+    integration: any,
+    unreadable?: Set<unknown>
+  ) {
     const failures: unknown[] = []
     const recordFailure = (error: unknown) => {
       const status = (error as { statusCode?: number })?.statusCode
@@ -1085,7 +1121,7 @@ export const GarminService = {
           const buffer = await fetchGarminActivityFileByCallbackUrl(integration, callbackUrl)
           const primaryExternalId =
             this.getPrimaryActivityFileExternalId(record) || candidateExternalIds[0] || 'unknown'
-          const fitData = await parseFitFile(buffer)
+          const fitData = await parseDownloadedFit(buffer)
 
           // The summary may have been stored during the download. It knows more than the file.
           workout = await prisma.workout.findFirst({
@@ -1145,7 +1181,14 @@ export const GarminService = {
             `[GarminService] Created workout and ingested FIT file from out-of-order activityFiles push for ${primaryExternalId}`
           )
         } catch (e) {
-          if (isGarminDownloadTokenError(e)) {
+          if (e instanceof UnreadableGarminFile) {
+            unreadable?.add(record)
+            console.warn(
+              '[GarminService] Skipping unreadable FIT file',
+              candidateExternalIds,
+              e.cause
+            )
+          } else if (isGarminDownloadTokenError(e)) {
             await this.handleExpiredActivityFileDownloadToken({
               workoutId: null,
               externalId: candidateExternalIds[0] || 'unknown',
@@ -1178,7 +1221,14 @@ export const GarminService = {
         await this.ingestFitArtifactsForWorkout(userId, workout.id, workout.externalId, buffer)
         hasMultisportFile ||= isMultisportSummary(workout.rawJson)
       } catch (e) {
-        if (isGarminDownloadTokenError(e)) {
+        if (e instanceof UnreadableGarminFile) {
+          unreadable?.add(record)
+          console.warn(
+            '[GarminService] Skipping unreadable FIT file',
+            candidateExternalIds,
+            e.cause
+          )
+        } else if (isGarminDownloadTokenError(e)) {
           await this.handleExpiredActivityFileDownloadToken({
             workoutId: workout.id,
             externalId: workout.externalId,
@@ -1409,6 +1459,7 @@ export const GarminService = {
     preParsed?: FitData,
     replacesOtherSession = false
   ) {
+    const fitData = preParsed ?? (await parseDownloadedFit(buffer))
     const hash = crypto.createHash('sha256').update(buffer).digest('hex')
 
     await prisma.fitFile.upsert({
@@ -1427,7 +1478,6 @@ export const GarminService = {
       }
     })
 
-    const fitData = preParsed ?? (await parseFitFile(buffer))
     try {
       await this.storeFitData(
         userId,
