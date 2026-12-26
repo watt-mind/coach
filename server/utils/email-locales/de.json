@@ -96,9 +96,9 @@
     "action": "Coach Watts öffnen"
   },
   "SubscriptionCanceled": {
-    "preview": "Dein Coach Watts Abo wurde gekündigt.",
+    "preview": "Dein Coach Watts Abo ist beendet.",
     "heading": "Abo gekündigt",
-    "intro": "Dein Abo {tier} wurde gekündigt. Du behältst den Zugang bis zum Ende des laufenden Abrechnungszeitraums. Danach wechselst Du zum Free-Tarif.",
+    "intro": "Dein Abo {tier} ist beendet. Du bist jetzt im Free-Tarif. Deine Trainingsdaten bleiben erhalten.",
     "action": "Abo reaktivieren"
   }
 }

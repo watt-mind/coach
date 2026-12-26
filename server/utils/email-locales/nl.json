@@ -96,9 +96,9 @@
     "action": "Coach Watts openen"
   },
   "SubscriptionCanceled": {
-    "preview": "Je Coach Watts-abonnement is opgezegd.",
+    "preview": "Je Coach Watts-abonnement is afgelopen.",
     "heading": "Abonnement opgezegd",
-    "intro": "Je abonnement op {tier} is opgezegd. Je houdt toegang tot het einde van de huidige factureringsperiode. Daarna ga je terug naar het Free-abonnement.",
+    "intro": "Je abonnement op {tier} is afgelopen. Je hebt nu het Free-abonnement. Je trainingsgegevens blijven bewaard.",
     "action": "Abonnement opnieuw activeren"
   }
 }

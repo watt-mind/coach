@@ -96,9 +96,9 @@
     "action": "Abrir Coach Watts"
   },
   "SubscriptionCanceled": {
-    "preview": "Se ha cancelado tu suscripción a Coach Watts.",
+    "preview": "Tu suscripción a Coach Watts ha finalizado.",
     "heading": "Suscripción cancelada",
-    "intro": "Se ha cancelado tu suscripción a {tier}. Mantendrás el acceso hasta el final del período de facturación actual. Después volverás al plan Free.",
+    "intro": "Tu suscripción a {tier} ha finalizado. Tu cuenta ahora está en el plan Free. Conservas tus datos de entrenamiento.",
     "action": "Reactivar suscripción"
   }
 }

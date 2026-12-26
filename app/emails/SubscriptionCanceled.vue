@@ -46,7 +46,7 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>{{ copy?.preview ?? `Your Coach Watts subscription has been canceled.` }}</EPreview>
+    <EPreview>{{ copy?.preview ?? `Your Coach Watts subscription has ended.` }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -98,7 +98,7 @@
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin-bottom: 20px">
             {{
               copy?.intro ??
-              `Your ${tier || 'Coach Watts'} subscription has been canceled. You will continue to have access until the end of your current billing period, after which your account will revert to the Free plan.`
+              `Your ${tier || 'Coach Watts'} subscription has ended. Your account is now on the Free plan. Your training data is still there.`
             }}
           </EText>
           <div style="text-align: center; margin-bottom: 24px">

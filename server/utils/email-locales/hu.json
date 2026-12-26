@@ -96,9 +96,9 @@
     "action": "Coach Watts megnyitása"
   },
   "SubscriptionCanceled": {
-    "preview": "A Coach Watts előfizetésed lemondása megtörtént.",
+    "preview": "Véget ért a Coach Watts-előfizetésed.",
     "heading": "Előfizetés lemondva",
-    "intro": "A(z) {tier} előfizetésed lemondása megtörtént. A jelenlegi számlázási időszak végéig megmarad a hozzáférésed, majd visszaváltasz a Free csomagra.",
+    "intro": "A(z) {tier} előfizetésed véget ért. A fiókod most a Free csomaghoz tartozik. Az edzésadataid megmaradnak.",
     "action": "Előfizetés újraaktiválása"
   }
 }

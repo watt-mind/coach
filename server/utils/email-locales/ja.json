@@ -96,9 +96,9 @@
     "action": "Coach Watts を開く"
   },
   "SubscriptionCanceled": {
-    "preview": "Coach Watts の定期購入が解約されました。",
+    "preview": "Coach Watts の定期購入が終了しました。",
     "heading": "解約が完了しました",
-    "intro": "{tier} の定期購入を解約しました。現在の請求期間が終了するまでは引き続き利用でき、その後は Free プランに戻ります。",
+    "intro": "{tier} の定期購入が終了しました。現在、Free プランをご利用中です。トレーニングデータはそのまま残ります。",
     "action": "定期購入を再開"
   }
 }

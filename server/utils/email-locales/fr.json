@@ -96,9 +96,9 @@
     "action": "Ouvrir Coach Watts"
   },
   "SubscriptionCanceled": {
-    "preview": "Votre abonnement Coach Watts a été résilié.",
+    "preview": "Votre abonnement Coach Watts a pris fin.",
     "heading": "Abonnement résilié",
-    "intro": "Votre abonnement {tier} a été résilié. Vous conservez votre accès jusqu’à la fin de la période de facturation en cours, puis vous repasserez au forfait Free.",
+    "intro": "Votre abonnement {tier} a pris fin. Votre compte est désormais au forfait Free. Vos données d’entraînement sont conservées.",
     "action": "Réactiver mon abonnement"
   }
 }

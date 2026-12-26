@@ -96,9 +96,9 @@
     "action": "Apri Coach Watts"
   },
   "SubscriptionCanceled": {
-    "preview": "Il tuo abbonamento a Coach Watts è stato annullato.",
+    "preview": "Il tuo abbonamento a Coach Watts è terminato.",
     "heading": "Abbonamento annullato",
-    "intro": "Il tuo abbonamento {tier} è stato annullato. Manterrai l’accesso fino al termine del periodo di fatturazione attuale, poi tornerai al piano Free.",
+    "intro": "Il tuo abbonamento {tier} è terminato. Il tuo account ora è sul piano Free. I tuoi dati di allenamento sono conservati.",
     "action": "Riattiva l’abbonamento"
   }
 }

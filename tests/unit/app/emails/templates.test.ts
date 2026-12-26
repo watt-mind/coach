@@ -247,3 +247,26 @@ describe.each(UI_LOCALES)('email bodies in %s', (lang) => {
     }
   )
 })
+
+it.each([
+  ['en', 'has ended', 'now on the Free plan', 'training data is still there'],
+  ['de', 'ist beendet', 'jetzt im Free-Tarif', 'Trainingsdaten bleiben erhalten'],
+  ['es', 'ha finalizado', 'ahora está en el plan Free', 'Conservas tus datos de entrenamiento'],
+  ['fr', 'a pris fin', 'désormais au forfait Free', 'données d’entraînement sont conservées'],
+  ['hu', 'véget ért', 'most a Free csomaghoz tartozik', 'edzésadataid megmaradnak'],
+  ['it', 'è terminato', 'ora è sul piano Free', 'dati di allenamento sono conservati'],
+  ['ja', '終了しました', '現在、Free プラン', 'トレーニングデータはそのまま残ります'],
+  ['nl', 'is afgelopen', 'nu het Free-abonnement', 'trainingsgegevens blijven bewaard'],
+  ['ru', 'завершилась', 'сейчас на тарифе Free', 'данные о тренировках сохранены'],
+  ['zh', '已结束', '目前使用 Free 方案', '训练数据已保留']
+])('describes the completed downgrade in %s', async (lang, ...phrases) => {
+  const props = { tier: 'PRO' }
+  const { html, text } = await render('SubscriptionCanceled.vue', {
+    ...props,
+    ...localizedEmailProps('SubscriptionCanceled', lang, props, 'UTC')
+  })
+  for (const body of [html, text]) {
+    const normalized = body.replace(/\s+/g, ' ').toLowerCase()
+    for (const phrase of ['PRO', ...phrases]) expect(normalized).toContain(phrase.toLowerCase())
+  }
+})

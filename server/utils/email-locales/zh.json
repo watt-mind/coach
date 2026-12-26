@@ -96,9 +96,9 @@
     "action": "打开 Coach Watts"
   },
   "SubscriptionCanceled": {
-    "preview": "你的 Coach Watts 订阅已取消。",
+    "preview": "你的 Coach Watts 订阅已结束。",
     "heading": "订阅已取消",
-    "intro": "你的 {tier} 订阅已取消。在当前计费周期结束前你仍可使用订阅功能，之后将恢复为 Free 方案。",
+    "intro": "你的 {tier} 订阅已结束。你的账户目前使用 Free 方案。你的训练数据已保留。",
     "action": "重新激活订阅"
   }
 }
