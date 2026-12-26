@@ -57,6 +57,7 @@ import {
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 import { isHandSetLoad } from './template-load'
 import { workoutValueError } from './workout-values'
+import { lockUser } from './user-lock'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -1172,6 +1173,7 @@ export async function movePlannedWorkoutForUser(
   const ids = swapId ? [workoutId, swapId] : [workoutId]
 
   const { sourceDate, movedPublishedIds } = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     // Overlapping moves take turns, in one order so that they cannot block each other for good.
     await tx.$queryRaw`
       SELECT "id" FROM "PlannedWorkout" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`

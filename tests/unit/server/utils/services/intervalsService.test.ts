@@ -56,8 +56,10 @@ vi.mock('../../../../../server/utils/db', () => ({
     event: {
       deleteMany: vi.fn(),
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       findMany: vi.fn(async () => [])
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma)),
     goal: { findMany: vi.fn(async () => []), update: vi.fn() },
     trainingPlan: { findMany: vi.fn(async () => []) }

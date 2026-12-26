@@ -1,5 +1,6 @@
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
@@ -8,6 +9,7 @@ import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
+import { lockUser } from '../../utils/user-lock'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
@@ -241,13 +243,13 @@ export default defineEventHandler(async (event) => {
     if (externalId && source && date) {
       const where = { userId_source_externalId: { userId, source, externalId } }
       const existing = await prisma.event.findUnique({ where, select: { id: true } })
-      const upsert = async () =>
-        prisma.event.upsert({
+      const upsert = async (tx: Prisma.TransactionClient) =>
+        tx.event.upsert({
           where,
           update: {
             title: title ?? undefined,
             date: new Date(date),
-            endDate: await eventRepository.endAfterMove(where, new Date(date)),
+            endDate: await eventRepository.endAfterMove(where, new Date(date), tx),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -275,7 +277,9 @@ export default defineEventHandler(async (event) => {
             title,
             date: new Date(date)
           })
-        : await keepGoalDeadlines(userId, { source, externalId }, upsert)
+        : await prisma.$transaction((tx) =>
+            keepGoalDeadlines(userId, { source, externalId }, () => upsert(tx), tx)
+          )
       if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
       data.events = { ...data.events, connect: { id: eventRecord.id } }
     } else if (title && date) {
@@ -283,7 +287,13 @@ export default defineEventHandler(async (event) => {
       const goalEventIds = [
         ...new Set(requestedEventIds ?? existingGoal.events.map((event) => event.id))
       ]
-      const targetId = eventId && goalEventIds.includes(eventId) ? eventId : goalEventIds[0]
+      if (eventId && !goalEventIds.includes(eventId)) {
+        throw createError({
+          statusCode: 400,
+          message: 'eventId names an event that is not in eventIds.'
+        })
+      }
+      const targetId = eventId || goalEventIds[0]
       if (goalEventIds.length > 1 && targetId !== eventId) {
         throw createError({
           statusCode: 400,
@@ -337,6 +347,7 @@ export default defineEventHandler(async (event) => {
     // linked or moved on its own page. A deadline sent along is the athlete's own.
     const goal = data.events
       ? await prisma.$transaction(async (tx) => {
+          await lockUser(tx, userId)
           await eventRepository.markGoalsChanged(changedLinks, userId, tx)
           await keepGoalDeadlines(userId, null, () => tx.goal.update({ where: { id }, data }), tx, [
             id

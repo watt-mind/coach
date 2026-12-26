@@ -9,6 +9,7 @@ const { prisma, refresh, repository } = vi.hoisted(() => {
   const prisma: any = {
     integration: { findFirst: vi.fn(async () => null) },
     event: { findUnique: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
   return {

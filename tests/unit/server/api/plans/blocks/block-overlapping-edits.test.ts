@@ -7,7 +7,8 @@ const { calls, tx } = vi.hoisted(() => {
   const calls: string[] = []
   const tx = {
     $queryRaw: async (sql: TemplateStringsArray) => {
-      calls.push(sql.join('?').includes('FOR UPDATE') ? 'lock' : 'query')
+      const text = sql.join('?')
+      calls.push(text.includes('"User"') ? 'user' : text.includes('FOR UPDATE') ? 'lock' : 'query')
       return []
     },
     trainingBlock: {
@@ -99,7 +100,7 @@ describe('overlapping block edits', () => {
   it('does not repeat a resize that another request already made', async () => {
     blockChangesWhileWaiting(block(2), block(4))
     await resize(4)
-    expect(calls).toEqual(['lock', 'read', 'meta'])
+    expect(calls).toEqual(['user', 'lock', 'read', 'meta'])
     expect(shiftPlanDates).not.toHaveBeenCalled()
   })
 
@@ -121,7 +122,7 @@ describe('overlapping block edits', () => {
   it('shifts by the locked duration when the block is deleted', async () => {
     blockChangesWhileWaiting(block(2), block(4))
     await remove()
-    expect(calls.slice(0, 2)).toEqual(['lock', 'read'])
+    expect(calls.slice(0, 3)).toEqual(['user', 'lock', 'read'])
     expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -28, expect.any(Date), tx)
   })
 
@@ -131,7 +132,7 @@ describe('overlapping block edits', () => {
   ])('returns 404 when the block is gone before the %s gets the lock', async (_name, run) => {
     blockChangesWhileWaiting(block(2), null)
     await expect(run()).rejects.toMatchObject({ statusCode: 404 })
-    expect(calls).toEqual(['lock', 'read'])
+    expect(calls).toEqual(['user', 'lock', 'read'])
     expect(shiftPlanDates).not.toHaveBeenCalled()
   })
 })

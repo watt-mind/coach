@@ -35,6 +35,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository, isUnpublishedEvent } from '../repositories/eventRepository'
 import { keepGoalDeadlines } from '../goal-deadlines'
+import { lockUser } from '../user-lock'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
@@ -344,17 +345,26 @@ async function requeueOfflineRemovals(userId: string) {
 }
 
 /** The versions of the imported races, to find the ones that change while an import runs. */
-async function readRaceVersions(userId: string, externalId?: string) {
+async function readRaceVersions(userId: string, externalIds?: string[]) {
   const races = await prisma.event.findMany({
-    where: { userId, source: 'intervals', externalId: externalId ?? { not: null } },
+    where: {
+      userId,
+      source: 'intervals',
+      externalId: externalIds ? { in: externalIds } : { not: null }
+    },
     select: { externalId: true, updatedAt: true }
   })
   return new Map(races.map((race) => [race.externalId!, race.updatedAt.getTime()]))
 }
 
 /** Whether a race was saved or deleted here since `versions` were read. */
-async function hasRaceChanged(userId: string, externalId: string, versions: Map<string, number>) {
-  const race = await prisma.event.findUnique({
+async function hasRaceChanged(
+  userId: string,
+  externalId: string,
+  versions: Map<string, number>,
+  tx: Prisma.TransactionClient = prisma
+) {
+  const race = await tx.event.findUnique({
     where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
     select: { updatedAt: true }
   })
@@ -902,7 +912,8 @@ async function deleteImportedEvents(
 
 /**
  * Saves an imported race, and moves the goal deadlines taken from it, or neither. A race that
- * changed here since `versions` were read stays as it is.
+ * changed or was deleted here since `versions` were read stays as it is. The saved version takes its
+ * place in `versions`, because one webhook can carry several versions of the same race.
  */
 async function importRace(
   userId: string,
@@ -911,14 +922,22 @@ async function importRace(
   versions: Map<string, number>
 ) {
   const seen = { updatedAt: versions.get(externalId) }
-  await prisma.$transaction((tx) =>
-    keepGoalDeadlines(
+  const saved = await prisma.$transaction(async (tx) => {
+    // Deleting a race waits for this import, or has finished before the check.
+    await lockUser(tx, userId)
+    if (await hasRaceChanged(userId, externalId, versions, tx)) return null
+    await keepGoalDeadlines(
       userId,
       { source: 'intervals', externalId },
       () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx, seen),
       tx
     )
-  )
+    return tx.event.findUnique({
+      where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
+      select: { updatedAt: true }
+    })
+  })
+  if (saved) versions.set(externalId, saved.updatedAt.getTime())
 }
 
 /**
@@ -2471,6 +2490,8 @@ export const IntervalsService = {
             .map((e: any) => (e?.id != null ? String(e.id) : null))
             .filter((id: string | null): id is string => !!id)
 
+          // Before the removals: a race that is deleted here from now on no longer has its version.
+          const raceVersions = await readRaceVersions(userId, externalIds)
           const existingWorkouts = await prisma.plannedWorkout.findMany({
             where: {
               userId,
@@ -2518,6 +2539,7 @@ export const IntervalsService = {
 
               await deleteImportedPlannedWorkouts(userId, [normalizedNote.externalId])
               await deleteImportedEvents(userId, { externalId: normalizedNote.externalId })
+              raceVersions.delete(normalizedNote.externalId)
               continue
             }
 
@@ -2591,8 +2613,13 @@ export const IntervalsService = {
             }
             keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
-            // Per item, because one webhook can carry several versions of the same race.
-            const raceVersions = await readRaceVersions(userId, normalizedPlanned.externalId)
+            const isRace = RACING_CATEGORIES.includes(category)
+            if (
+              (isRace || raceVersions.has(normalizedPlanned.externalId)) &&
+              (await hasRaceChanged(userId, normalizedPlanned.externalId, raceVersions))
+            ) {
+              continue
+            }
             await importPlannedWorkout({
               userId,
               existingRecord,
@@ -2605,7 +2632,7 @@ export const IntervalsService = {
               normalizedPlanned.externalId
             ])
 
-            if (RACING_CATEGORIES.includes(category)) {
+            if (isRace) {
               const eventData = racingEventData(planned, normalizedPlanned, category)
 
               const externalId = planned.id.toString()
@@ -2614,6 +2641,9 @@ export const IntervalsService = {
               }
             } else if (category === 'WORKOUT') {
               await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
+              if (await hasRaceChanged(userId, normalizedPlanned.externalId, raceVersions)) {
+                raceVersions.delete(normalizedPlanned.externalId)
+              }
             }
           }
         }
