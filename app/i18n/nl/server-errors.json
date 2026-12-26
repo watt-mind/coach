@@ -192,6 +192,7 @@
   "plan_delete_active": "Alleen concepten of sjablonen kunnen definitief worden verwijderd. Stop of archiveer actieve plannen.",
   "plan_already_active": "Het plan is al actief of gearchiveerd.",
   "plan_ended_settings": "Dit plan is afgelopen, de instellingen kunnen niet meer worden gewijzigd.",
+  "plan_draft_generate": "Activeer dit plan voordat je er workouts voor maakt.",
   "plan_ended_generate": "Dit plan is afgelopen, er kunnen geen workouts meer voor worden gemaakt.",
   "plan_adapt_unavailable": "Deze planaanpassing is nog niet beschikbaar. Je plan is niet gewijzigd.",
   "plan_move_past": "Deze wijziging zou komende workouts naar het verleden verplaatsen.",

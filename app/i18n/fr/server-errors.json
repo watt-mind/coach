@@ -192,6 +192,7 @@
   "plan_delete_active": "Seuls les brouillons et modèles peuvent être supprimés définitivement. Abandonnez ou archivez les plans actifs.",
   "plan_already_active": "Le plan est déjà actif ou archivé.",
   "plan_ended_settings": "Ce plan est terminé, ses paramètres ne sont plus modifiables.",
+  "plan_draft_generate": "Active ce plan avant de générer ses séances.",
   "plan_ended_generate": "Ce plan est terminé, aucune séance ne peut plus être générée.",
   "plan_adapt_unavailable": "Cet ajustement du plan n’est pas encore disponible. Votre plan n’a pas été modifié.",
   "plan_move_past": "Ce changement déplacerait des séances à venir dans le passé.",

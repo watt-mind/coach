@@ -192,6 +192,7 @@
   "plan_delete_active": "Véglegesen csak vázlat vagy sablon törölhető. Az aktív terveket hagyd abba vagy archiváld.",
   "plan_already_active": "A terv már aktív vagy archivált.",
   "plan_ended_settings": "A terv véget ért, a beállításai már nem módosíthatók.",
+  "plan_draft_generate": "Aktiváld a tervet, mielőtt edzéseket generálsz hozzá.",
   "plan_ended_generate": "A terv véget ért, nem generálhatók hozzá edzések.",
   "plan_adapt_unavailable": "Ez a tervmódosítás még nem érhető el. A terved nem változott.",
   "plan_move_past": "Ezzel a módosítással közelgő edzések kerülnének a múltba.",

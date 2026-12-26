@@ -9,8 +9,8 @@ export const availabilityRepository = {
   /**
    * Get all availability records for a user, ordered by day of week (0=Sunday)
    */
-  async getFullSchedule(userId: string) {
-    return prisma.trainingAvailability.findMany({
+  async getFullSchedule(userId: string, client: Prisma.TransactionClient = prisma) {
+    return client.trainingAvailability.findMany({
       where: { userId },
       orderBy: { dayOfWeek: 'asc' }
     })

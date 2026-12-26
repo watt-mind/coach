@@ -192,6 +192,7 @@
   "plan_delete_active": "Solo se pueden eliminar definitivamente borradores o plantillas. Los planes activos se abandonan o archivan.",
   "plan_already_active": "El plan ya está activo o archivado.",
   "plan_ended_settings": "Este plan ha terminado y ya no se pueden cambiar sus ajustes.",
+  "plan_draft_generate": "Activa este plan antes de generar sus entrenamientos.",
   "plan_ended_generate": "Este plan ha terminado y ya no se pueden generar entrenamientos.",
   "plan_adapt_unavailable": "Este ajuste del plan aún no está disponible. Tu plan no ha cambiado.",
   "plan_move_past": "Este cambio movería entrenamientos próximos al pasado.",

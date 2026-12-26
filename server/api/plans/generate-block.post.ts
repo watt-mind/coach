@@ -7,6 +7,7 @@ import {
   findActiveBlockJob,
   getBlockAllowance
 } from '../../utils/plans/activation-allowance'
+import { isPreviewOnlyPlan } from '../../utils/plans/draft-preview'
 import { hasPlanEnded } from '../../utils/plans/ended-plan'
 import { findFirstOpenBlockIndex } from '../../utils/plans/open-block'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
@@ -31,6 +32,7 @@ export default defineEventHandler(async (event) => {
         select: {
           userId: true,
           status: true,
+          isTemplate: true,
           blocks: {
             orderBy: { order: 'asc' },
             select: { id: true, startDate: true, durationWeeks: true }
@@ -48,6 +50,14 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 409,
       message: 'This plan has ended, so no workouts can be generated for it.'
+    })
+  }
+
+  // Every workout of a block counts as live on the calendar. The activation generates the blocks.
+  if (isPreviewOnlyPlan(block.plan as any)) {
+    throw createError({
+      statusCode: 409,
+      message: 'Activate this plan before you generate its workouts.'
     })
   }
 

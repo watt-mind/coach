@@ -8,7 +8,6 @@ import {
 import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
 import {
   assignStoredIds,
-  findRaceIds,
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
@@ -54,7 +53,7 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
 import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
-import { RACE_CATEGORIES } from '../../../../utils/planned-sessions'
+import { findRaceIds, RACE_CATEGORIES } from '../../../../utils/planned-sessions'
 
 const architectPatchSchema = z.object({
   // Of the plan as the editor loaded it. Pages opened before a release leave it out; they cannot

@@ -69,10 +69,9 @@ import { buildWorkoutCleanupQuery } from '../server/utils/plans/cleanup'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { raceTypesOfGoal } from '../shared/race-types'
-import {
-  autoUploadPlannedWorkoutToIntervalsIfEnabled,
-  removeReplacedPlannedWorkoutsFromIntervals
-} from '../server/utils/intervals-sync'
+import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
+import { processQueuedRemovals } from '../server/utils/planned-workout-service'
+import { findRaceIds, RACE_CATEGORIES } from '../server/utils/planned-sessions'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import {
   isPreviewOnlyPlan,
@@ -287,6 +286,7 @@ const SETTLED_FIELDS = {
   completionStatus: true,
   completedWorkouts: {
     where: { isDuplicate: false },
+    orderBy: { date: 'asc' },
     select: { id: true, title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
   }
 } satisfies Prisma.PlannedWorkoutSelect
@@ -304,6 +304,7 @@ const WEEK_WORKOUT_FIELDS = {
   targetArea: true,
   startTime: true,
   managedBy: true,
+  category: true,
   ...SETTLED_FIELDS
 } satisfies Prisma.PlannedWorkoutSelect
 
@@ -421,7 +422,7 @@ export async function runGenerateWeeklyPlan(payload: {
   }
 
   // What the athlete did or left out on past days stays, so only the rest of a live week is planned.
-  const firstPlannedDay = [
+  let firstPlannedDay = [
     formatDateUTC(calendarStart),
     planFromDate ?? '',
     isPreview ? '' : formatDateUTC(getUserLocalDate(timezone))
@@ -612,9 +613,7 @@ export async function runGenerateWeeklyPlan(payload: {
 
   // Each session is listed once: a completed locked one with what was done, the others as recent.
   const lockedLoad = (w: ExistingWorkout) => {
-    const recent = recentWorkouts.filter(({ plannedWorkoutId }) => plannedWorkoutId === w.id)
-    // Not among the recent ones when it was recorded while the model answered.
-    const done = recent.length > 0 ? recent : (w.completedWorkouts ?? [])
+    const done = w.completedWorkouts ?? []
     const seconds =
       done.reduce((sum, workout) => sum + (workout.durationSec || 0), 0) || w.durationSec
     const isMeasured = done.some((workout) => getEffectiveTss(workout) !== null)
@@ -787,12 +786,10 @@ CONTEXT FROM MASTER PLAN:
   const illDays = plannedDays.filter((date) => isIllOrInjured(date, interruptions))
   // What the athlete says about this week goes before the instructions for the whole plan.
   const namingInstructions = [athleteInstructions, planInstructions]
-  const unavailableDays = plannedDays.filter(
-    (date) =>
-      isMarkedUnavailable(
-        availability.find((a: any) => a.dayOfWeek === new Date(date).getUTCDay())
-      ) && !namesDay(namingInstructions, date)
-  )
+  const isUnavailable = (date: string, schedule: typeof availability) =>
+    isMarkedUnavailable(schedule.find((a) => a.dayOfWeek === new Date(date).getUTCDay())) &&
+    !namesDay(namingInstructions, date)
+  const unavailableDays = plannedDays.filter((date) => isUnavailable(date, availability))
   const closedDays = new Set([...illDays, ...unavailableDays])
   const isWeekOff = plannedDays.every(
     (date) => restDays.includes(date) || eventDays.has(date) || closedDays.has(date)
@@ -1122,9 +1119,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         }
       })
   const lockedDays = toLockedDays(anchoredWorkouts)
-  const lockedSessions = lockedDays.filter((d) => d.workoutType !== 'Rest')
-  const lockedMinutes = lockedSessions.reduce((sum, d) => sum + d.durationMinutes, 0)
-  const lockedTss = Math.round(lockedSessions.reduce((sum, d) => sum + (d.targetTSS ?? 0), 0))
+  const loadOfLocked = (days: typeof lockedDays) => {
+    const sessions = days.filter((d) => d.workoutType !== 'Rest')
+    return {
+      lockedMinutes: sessions.reduce((sum, d) => sum + d.durationMinutes, 0),
+      lockedTss: Math.round(sessions.reduce((sum, d) => sum + (d.targetTSS ?? 0), 0))
+    }
+  }
   const freeDaysOfWeek = plannedDays
     .filter(
       (date) =>
@@ -1151,8 +1152,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       volumeTargetMinutes: minutes,
       tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR)),
       allowedDaysOfWeek: freeDaysOfWeek,
-      lockedMinutes,
-      lockedTss,
+      ...loadOfLocked(lockedDays),
       allowsRest
     }
   ]
@@ -1302,13 +1302,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       : 0
   }
 
-  // Kept and hand-made workouts stay on their day; new ones go around them.
-  const pickStartTime = createStartTimePicker({
-    availability,
-    defaultStartTime: user?.defaultWorkoutStartTime,
-    booked: existingPlannedWorkouts.filter((w) => isAnchored(w) || w.managedBy === 'USER')
-  })
-
   // Insert new workouts from the generated plan
   const dayOfWorkout = new Map<string, any>()
   /** What a later change of the week's targets can still shorten. */
@@ -1334,14 +1327,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       id: randomUUID(),
       userId,
       date: workoutDate,
-      startTime: pickStartTime(
-        workoutDate,
-        type,
-        fields.durationSec,
-        null,
-        // Without words of the athlete, a time of day is only the model's own idea.
-        athleteInstructions || planInstructions || aiSettings.aiContext ? d.timeOfDay : null
-      ),
       ...fields,
       type,
       targetArea: d.targetArea,
@@ -1353,6 +1338,31 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       managedBy: 'COACH_WATTS'
     }
   })
+
+  /** What stays on the calendar keeps its time; the new workouts go around it. */
+  const setStartTimes = (
+    workouts: any[],
+    schedule: typeof availability,
+    booked: ExistingWorkout[]
+  ) => {
+    const pickStartTime = createStartTimePicker({
+      availability: schedule,
+      defaultStartTime: user.defaultWorkoutStartTime,
+      booked
+    })
+    for (const workout of workouts) {
+      workout.startTime = pickStartTime(
+        workout.date,
+        workout.type,
+        workout.durationSec,
+        null,
+        // Without words of the athlete, a time of day is only the model's own idea.
+        athleteInstructions || planInstructions || aiSettings.aiContext
+          ? dayOfWorkout.get(workout.externalId).timeOfDay
+          : null
+      )
+    }
+  }
 
   logger.log('Workouts prepared for creation', {
     count: workoutsToCreate.length,
@@ -1407,18 +1417,29 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
 
+      // The day can have changed while the model answered. What is past by now stays.
+      const currentDay = formatDateUTC(getUserLocalDate(timezone))
+      if (!isPreview && currentDay > firstPlannedDay) firstPlannedDay = currentDay
+      if (firstPlannedDay > formatDateUTC(calendarEnd)) {
+        return { ...NO_DAYS_LEFT_RESULT, skipped: true }
+      }
+
       // The athlete can set a week to 0 hours while the model answers.
       const currentRestWeeks = await findRestWeeks(tx)
       // Or move a race into it
       const currentRaceDays = await loadEventDays(tx, userId, calendarStart, calendarEnd)
       // Or enter an illness
       const currentNotes = await loadInterruptions(tx, userId, calendarStart, calendarEnd)
-      const isDayOff = (date: string) =>
+      // Or change when they can train
+      const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
+      const isDayOff = (date: string, type: string) =>
+        date < firstPlannedDay ||
+        (type !== 'Rest' && isUnavailable(date, currentAvailability)) ||
         isWithin(date, currentRestWeeks) ||
         ((currentRaceDays.has(date) || isIllOrInjured(date, currentNotes)) &&
           !anchoredDays.has(date))
       let allowedWorkouts = workoutsToCreate.filter(
-        (w: { date: Date }) => !isDayOff(formatDateUTC(w.date))
+        (w: { date: Date; type: string }) => !isDayOff(formatDateUTC(w.date), w.type)
       )
       const updatePlanDays = (days: any[]) => {
         const sum = (field: string) =>
@@ -1432,9 +1453,23 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       }
       if (allowedWorkouts.length < workoutsToCreate.length) {
         updatePlanDays(
-          (plan as any).days.filter((d: any) => lockedDays.includes(d) || !isDayOff(d.date))
+          (plan as any).days.filter(
+            (d: any) => lockedDays.includes(d) || !isDayOff(d.date, d.workoutType)
+          )
         )
       }
+
+      /** Fits the sessions into the targets again, next to what is locked by now. */
+      const fitWorkouts = (workouts: any[], targets: WeekVolumeTarget[]) => {
+        setNewDays(workouts.map((w) => dayOfWorkout.get(w.externalId)))
+        if (clampDays(targets) === 0) return workouts
+        const fitting = workouts.filter((w) => newDays.includes(dayOfWorkout.get(w.externalId)))
+        for (const workout of fitting) {
+          Object.assign(workout, sessionFields(dayOfWorkout.get(workout.externalId)))
+        }
+        return fitting
+      }
+      let currentTargets = weekTargets
 
       // The lock makes a plan that is being ended right now wait for this save, or the reverse.
       if (targetTrainingWeekId) {
@@ -1467,13 +1502,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           !instructionCheck.setsLoad &&
           (volumeTargetMinutes !== plannedWeek.volumeTargetMinutes ||
             tssTarget !== plannedWeek.tssTarget)
-        if (isRetargeted && clampDays(toWeekTargets(volumeTargetMinutes, tssTarget)) > 0) {
-          allowedWorkouts = allowedWorkouts.filter((w: { externalId: string }) =>
-            newDays.includes(dayOfWorkout.get(w.externalId))
-          )
-          for (const workout of allowedWorkouts) {
-            Object.assign(workout, sessionFields(dayOfWorkout.get(workout.externalId)))
-          }
+        if (isRetargeted) {
+          currentTargets = toWeekTargets(volumeTargetMinutes, tssTarget)
+          allowedWorkouts = fitWorkouts(allowedWorkouts, currentTargets)
           updatePlanDays(
             (planData.planJson as any).days.filter(
               (d: any) => lockedDays.includes(d) || newDays.includes(d)
@@ -1481,6 +1512,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           )
         }
         if (isPreview) {
+          setStartTimes(
+            allowedWorkouts,
+            currentAvailability,
+            existingPlannedWorkouts.filter((w) => isAnchored(w) || w.managedBy === 'USER')
+          )
           return {
             preview: await saveDraftWeekPreview(tx, planData, targetTrainingWeekId, allowedWorkouts)
           }
@@ -1513,26 +1549,43 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       }
       const isGeneratedFor = (w: ExistingWorkout, day: string) =>
         generatedWorkouts?.[w.id] === day || w.externalId?.startsWith(`ai_gen_${userId}_${day}_`)
-      const isAddedMeanwhile = (w: ExistingWorkout) =>
-        w.managedBy !== 'USER' &&
-        !existingPlannedWorkouts.some(({ id }) => id === w.id) &&
-        !isGeneratedFor(w, formatDateUTC(w.date))
+      const isChangedMeanwhile = (w: ExistingWorkout) => {
+        if (w.managedBy === 'USER') return false
+        const seen = existingPlannedWorkouts.find(({ id }) => id === w.id)
+        return seen
+          ? seen.date.getTime() !== w.date.getTime()
+          : !isGeneratedFor(w, formatDateUTC(w.date))
+      }
       scope.id.notIn.push(
-        ...current.filter((w) => isOnSettledDay(w) || isAddedMeanwhile(w)).map((w) => w.id)
+        ...current.filter((w) => isOnSettledDay(w) || isChangedMeanwhile(w)).map((w) => w.id)
       )
       const isKept = (w: { id: string }) => scope.id.notIn.includes(w.id)
+      // A race is no session of the plan: it stays, and takes nothing of the week's volume.
+      const raceIds = await findRaceIds(
+        tx,
+        userId,
+        current.flatMap((w) => w.externalId ?? [])
+      )
+      const races = current.filter(
+        (w) => raceIds.has(w.externalId) || RACE_CATEGORIES.includes(w.category ?? '')
+      )
       // A kept workout can have moved to another day of the week meanwhile.
-      const keptDays = daysOf(current.filter(isKept))
-      const newWorkouts = allowedWorkouts.filter(
+      const keptDays = daysOf([...current.filter(isKept), ...races])
+      let newWorkouts = allowedWorkouts.filter(
         (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
       )
       const currentLockedDays = toLockedDays(
         weekWorkouts.filter((w) => isKept(w) || formatDateUTC(w.date) < firstPlannedDay)
       )
-      if (
-        newWorkouts.length < allowedWorkouts.length ||
-        JSON.stringify(currentLockedDays) !== JSON.stringify(lockedDays)
-      ) {
+      const isLockedChanged = JSON.stringify(currentLockedDays) !== JSON.stringify(lockedDays)
+      if (isLockedChanged) {
+        const locked = loadOfLocked(currentLockedDays)
+        newWorkouts = fitWorkouts(
+          newWorkouts,
+          currentTargets.map((target) => ({ ...target, ...locked }))
+        )
+      }
+      if (newWorkouts.length < allowedWorkouts.length || isLockedChanged) {
         updatePlanDays(
           [...currentLockedDays, ...newWorkouts.map((w) => dayOfWorkout.get(w.externalId))].sort(
             (a, b) => a.date.localeCompare(b.date)
@@ -1540,7 +1593,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         )
       }
       // What is added from here on stays as well.
-      const replaceable = { ...scope, AND: [{ id: { in: current.map((w) => w.id) } }] }
+      const replaceable = {
+        ...scope,
+        AND: [{ id: { in: current.filter((w) => !races.includes(w)).map((w) => w.id) } }]
+      }
+      setStartTimes(
+        newWorkouts,
+        currentAvailability,
+        weekWorkouts.filter(
+          (w) =>
+            isKept(w) ||
+            races.includes(w) ||
+            w.managedBy === 'USER' ||
+            formatDateUTC(w.date) < firstPlannedDay
+        )
+      )
 
       planData.planJson = {
         ...(planData.planJson as any),
@@ -1558,7 +1625,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         where: { ...replaceable, managedBy: 'USER' },
         data: { trainingWeekId: null }
       })
-      // Remember our own workouts, to remove their published copies afterwards.
+      // Remember our own workouts, to remove their published copies.
       const candidates = await tx.plannedWorkout.findMany({
         where: { ...replaceable, managedBy: 'COACH_WATTS' },
         select: {
@@ -1578,21 +1645,32 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           })
         : []
       // A publish can record the event only on its target, which the delete cascades away.
-      const replaced = candidates
+      const removals = candidates
         .filter((w) => !survivors.some((s) => s.id === w.id))
-        .map((w) => ({
-          id: w.id,
-          externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
-        }))
+        .flatMap((w) => {
+          const externalId = getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' })
+          if (!externalId) return []
+          return {
+            userId,
+            entityType: 'planned_workout',
+            entityId: w.id,
+            operation: 'DELETE',
+            payload: { externalId },
+            status: 'PENDING',
+            attempts: 0
+          }
+        })
+      // Saved with the delete, after which nothing else knows these events.
+      if (removals.length > 0) await tx.syncQueue.createMany({ data: removals })
       // Use createMany but we need to match the type exactly.
       const created = await tx.plannedWorkout.createMany({ data: newWorkouts as any })
-      return { savedPlan, replaced, deleted, created }
+      return { savedPlan, queuedRemovals: removals.length, deleted, created }
     },
     // Creating or ending a plan can hold the lock for a while.
     { maxWait: 10_000, timeout: 60_000 }
   )
   if ('skipped' in saved) {
-    logger.warn('The plan ended or changed during generation, skipping persistence', {
+    logger.warn('The plan or the day changed during generation, skipping persistence', {
       trainingWeekId: targetTrainingWeekId,
       reason: saved.reason
     })
@@ -1616,14 +1694,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     logger.log('Draft week preview saved', { planId: saved.preview.id })
     return buildResult(saved.preview)
   }
-  const { savedPlan, replaced, deleted, created } = saved
+  const { savedPlan, queuedRemovals, deleted, created } = saved
   logger.log('Replaced planned workouts', {
     deleted: deleted.count,
     created: created.count,
     preservedAnchors: anchorWorkoutIds?.length || 0
   })
 
-  await removeReplacedPlannedWorkoutsFromIntervals(userId, replaced)
+  await processQueuedRemovals(queuedRemovals)
 
   // Every day of the planned range can have lost or gained a session.
   await refreshStoredFuelingPlans(

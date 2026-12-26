@@ -14,7 +14,7 @@ import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
-import { RACE_CATEGORIES } from './planned-sessions'
+import { loadRaceFilters } from './planned-sessions'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
   COMPLETION_FIELDS,
@@ -302,18 +302,11 @@ export async function schedulePreparedPlannedWorkouts(
       let queued = published.length
       if (replaceFrom) {
         // A race is no session of a plan. Deleting it on Intervals.icu would also cost its goal.
-        const races = await tx.event.findMany({
-          where: { userId, source: 'intervals', externalId: { not: null } },
-          select: { externalId: true }
-        })
+        const { isNoRace } = await loadRaceFilters(tx, userId)
         const replaced = {
           userId,
           date: { gte: replaceFrom },
-          externalId: { notIn: races.map((race) => race.externalId!) },
-          AND: [
-            NOT_COMPLETED,
-            { OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }] }
-          ]
+          AND: [NOT_COMPLETED, isNoRace]
         } satisfies Prisma.PlannedWorkoutWhereInput
         const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, tx)
         const found = await tx.plannedWorkout.findMany({
@@ -618,7 +611,7 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
 
 /**
  * Deletes the generated workouts of weeks that are about to be deleted, and queues the removal of
- * their Intervals.icu events. Completed ones and those of the athlete stay: deleting the weeks
+ * their Intervals.icu events. Completed ones, races and those of the athlete stay: deleting the weeks
  * only detaches them. Returns the number of queued removals, to pass to
  * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
  * deleted.
@@ -631,12 +624,13 @@ export async function removeGeneratedPlannedWorkouts(
 ): Promise<number> {
   if (weekIds.length === 0) return 0
 
+  const { isNoRace } = await loadRaceFilters(tx, userId)
   const where = {
     userId,
     trainingWeekId: { in: weekIds },
     managedBy: { not: 'USER' },
     ...(from ? { date: { gte: from } } : {}),
-    ...NOT_COMPLETED
+    AND: [NOT_COMPLETED, isNoRace]
   } satisfies Prisma.PlannedWorkoutWhereInput
   return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
@@ -695,7 +689,7 @@ async function endLegacyWeeks(
 
 /**
  * Clears a plan that is no longer active from the calendar, from the given day on. The athlete's own
- * workouts stay without the plan, and completed ones stay as they are. The weeks generated for the
+ * workouts and races stay without the plan, and completed ones stay as they are. The weeks generated for the
  * plan that end on that day or later no longer count as current. Run `processQueuedRemovals`
  * after the transaction.
  */
@@ -711,9 +705,10 @@ export async function clearFuturePlanWorkouts(
   })
   const weekIds = weeks.map((week) => week.id)
   const future = { userId, trainingWeekId: { in: weekIds }, date: { gte: from } }
+  const { isRace } = await loadRaceFilters(tx, userId)
 
   await tx.plannedWorkout.updateMany({
-    where: { ...future, completed: false, managedBy: 'USER' },
+    where: { ...future, completed: false, OR: [{ managedBy: 'USER' }, isRace] },
     data: { trainingWeekId: null }
   })
   await tx.weeklyTrainingPlan.updateMany({
