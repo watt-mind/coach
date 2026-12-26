@@ -83,6 +83,7 @@
 
           <FitnessHrvRhrDualChart
             v-if="loading || (periodWellness.length > 0 && hrvSettings.visible !== false)"
+            :history="allWellness"
             :wellness-data="periodWellness"
             :wellness-events="wellnessEvents"
             :loading="loading"
@@ -516,11 +517,13 @@
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
       // The usual range needs its whole window, also when a shorter period is shown.
-      const baselineStart = new Date(endDate)
-      baselineStart.setUTCDate(endDate.getUTCDate() - (hrvSettings.value.baselineDays || 30))
+      const baselineStart = new Date(startDate)
+      baselineStart.setUTCDate(startDate.getUTCDate() - (hrvSettings.value.baselineDays || 30) + 1)
+      const earliest = new Date(endDate)
+      earliest.setUTCDate(endDate.getUTCDate() - 3660)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
-          startDate: (startDate < baselineStart ? startDate : baselineStart).toISOString(),
+          startDate: (baselineStart < earliest ? earliest : baselineStart).toISOString(),
           endDate: endDate.toISOString()
         }
       })
