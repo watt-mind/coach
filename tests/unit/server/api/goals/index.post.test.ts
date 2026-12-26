@@ -273,16 +273,17 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
     })
 
     it('finds the race again, also when the goal was not saved', async () => {
-      const updatedAt = new Date('2026-08-01T10:00:00Z')
-      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, updatedAt } as any)
+      const createdAt = new Date('2026-08-01T10:00:00Z')
+      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, createdAt } as any)
       vi.mocked(updateEventForUser).mockResolvedValue({} as any)
       await postRace()
       expect(prisma.event.create).not.toHaveBeenCalled()
       expect(updateEventForUser).toHaveBeenCalledWith(
         'user-1',
         id,
-        expect.objectContaining({ title: 'New race' }),
-        updatedAt
+        expect.objectContaining({ title: 'New race', updatedAt: createdAt }),
+        // An edit since then has another version, and is kept
+        createdAt
       )
       expect(vi.mocked(prisma.goal.create).mock.calls[0]![0].data).toMatchObject({
         events: { connect: [{ id }] }
@@ -332,7 +333,7 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
       ['applies the form after its race moved the deadline', created.title, 1],
       ['leaves a goal alone that was edited while its race was saved', 'Edited', 0]
     ])('%s', async (_name, title, updates) => {
-      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, updatedAt: at } as any)
+      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, createdAt: at } as any)
       vi.mocked(prisma.event.findMany).mockResolvedValue([{ date: at, endDate: null }] as any)
       vi.mocked(updateEventForUser).mockResolvedValue({} as any)
       vi.mocked(prisma.goal.findUnique)

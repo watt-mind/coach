@@ -189,3 +189,21 @@ it('takes over a new day of the race when the creation of its goal is sent again
   await send('Race', '2099-05-01T00:00:00.000Z')
   expect(await read()).toMatchObject({ ...moved, priority: 'HIGH' })
 })
+
+it('keeps a corrected race when the creation of its goal is sent again (CW-1462)', async () => {
+  const id = '3f1c7f0e-6a63-4b0e-9d0c-2f8a5b1f7c13'
+  const send = (title: string) =>
+    createGoal({
+      body: { id, type: 'EVENT', title, eventData: { title, date: '2099-05-01T00:00:00.000Z' } }
+    })
+  const title = async () => (await prisma.event.findUniqueOrThrow({ where: { id } })).title
+
+  await send('Race')
+  await send('Second try')
+  await send('Third try')
+  expect(await title()).toBe('Third try')
+
+  await prisma.event.update({ where: { id }, data: { title: 'Corrected' } })
+  await send('Third try')
+  expect(await title()).toBe('Corrected')
+})
