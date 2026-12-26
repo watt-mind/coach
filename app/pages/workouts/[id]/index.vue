@@ -2098,7 +2098,7 @@
 
       if (e.data?.statusCode === 429 || e.status === 429) {
         await showQuotaPaywall({
-          operation: 'workout_analysis',
+          operation: 'analyze_plan_adherence',
           title: t.value('detail_quota_reached'),
           featureTitle: t.value('detail_adherence_analysis'),
           reason: 'quota_exceeded'

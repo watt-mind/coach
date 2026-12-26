@@ -17,6 +17,7 @@ import {
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -315,6 +316,7 @@ export const analyzeLast7NutritionTask = task({
           entityId: reportId
         }
       )) as any
+      assertReportHasContent(structuredAnalysis, nutritionAnalysisSchema)
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)

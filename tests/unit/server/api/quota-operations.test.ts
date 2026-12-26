@@ -91,7 +91,7 @@ describe('endpoints check the allowance that their usage counts towards (CW-1242
   beforeEach(() => vi.clearAllMocks())
 
   it.each([
-    ['adherence', 'workout_analysis', {}],
+    ['adherence', 'analyze_plan_adherence', {}],
     ['recommendations', 'generate_recommendations', {}],
     ['reports', 'custom_report_generation', { type: 'CUSTOM', config: {} }],
     ['reports', 'unified_report_generation', { type: 'WEEKLY_ANALYSIS' }],

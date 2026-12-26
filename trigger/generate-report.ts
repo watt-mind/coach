@@ -20,7 +20,11 @@ import {
   isRetryAttempt,
   type TaskAttemptContext
 } from '../server/utils/task-retry'
-import { failReportAttempt, SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
+import {
+  assertReportHasContent,
+  failReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
 
 export async function runGenerateReport(
   payload: {
@@ -146,6 +150,8 @@ ${formatAthleteIdentity(context.user)}`
         entityId: reportId
       }
     )
+
+    assertReportHasContent(structuredAnalysis, schema)
 
     // 5. Convert structured JSON to Markdown for backward compatibility/fallback
     const markdownAnalysis = convertStructuredToMarkdown(

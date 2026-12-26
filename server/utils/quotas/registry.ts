@@ -26,6 +26,7 @@ export type QuotaOperation =
   | 'generate_implementation_guide'
   | 'generate_workout_messages'
   | 'automatic_workout_analysis'
+  | 'analyze_plan_adherence'
 
 export type EnforcementType = 'STRICT' | 'MEASURE'
 export type ResetType = 'ROLLING' | 'CALENDAR'
@@ -76,7 +77,9 @@ export const QUOTA_REGISTRY: Record<
     generate_implementation_guide: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
     generate_workout_messages: { limit: 10, window: '24 hours', enforcement: 'MEASURE' },
     // Started by a sync, so it leaves the allowance for analyses started by hand alone.
-    automatic_workout_analysis: { limit: 6, window: '7 days', enforcement: 'STRICT' }
+    automatic_workout_analysis: { limit: 6, window: '7 days', enforcement: 'STRICT' },
+    // The comparison of a workout with its plan, as many as there are workout analyses.
+    analyze_plan_adherence: { limit: 6, window: '7 days', enforcement: 'STRICT' }
   },
   SUPPORTER: {
     chat: { limit: 50, window: '4 hours', enforcement: 'STRICT' },
@@ -108,7 +111,8 @@ export const QUOTA_REGISTRY: Record<
     plan_structure: { limit: 20, window: '24 hours', enforcement: 'MEASURE' },
     generate_implementation_guide: { limit: 30, window: '24 hours', enforcement: 'MEASURE' },
     generate_workout_messages: { limit: 30, window: '24 hours', enforcement: 'MEASURE' },
-    automatic_workout_analysis: { limit: 30, window: '7 days', enforcement: 'STRICT' }
+    automatic_workout_analysis: { limit: 30, window: '7 days', enforcement: 'STRICT' },
+    analyze_plan_adherence: { limit: 30, window: '7 days', enforcement: 'STRICT' }
   },
   PRO: {
     chat: { limit: 500, window: '4 hours', enforcement: 'STRICT' },
@@ -140,7 +144,8 @@ export const QUOTA_REGISTRY: Record<
     plan_structure: { limit: 50, window: '24 hours', enforcement: 'MEASURE' },
     generate_implementation_guide: { limit: 100, window: '24 hours', enforcement: 'MEASURE' },
     generate_workout_messages: { limit: 100, window: '24 hours', enforcement: 'MEASURE' },
-    automatic_workout_analysis: { limit: 150, window: '7 days', enforcement: 'STRICT' }
+    automatic_workout_analysis: { limit: 150, window: '7 days', enforcement: 'STRICT' },
+    analyze_plan_adherence: { limit: 150, window: '7 days', enforcement: 'STRICT' }
   }
 }
 
@@ -185,7 +190,8 @@ export function mapOperationToQuota(operation: string): QuotaOperation | null {
     'plan_structure',
     'generate_implementation_guide',
     'generate_workout_messages',
-    'automatic_workout_analysis'
+    'automatic_workout_analysis',
+    'analyze_plan_adherence'
   ]
 
   if (validOps.includes(operation)) return operation as QuotaOperation

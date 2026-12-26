@@ -188,7 +188,10 @@ describe('generateCustomReportTask', () => {
       { id: 'w-2', date: new Date('2026-12-23T15:00:00Z') },
       { id: 'w-1', date: new Date('2026-12-22T15:00:00Z') }
     ])
-    generateStructuredAnalysis.mockResolvedValue({})
+    generateStructuredAnalysis.mockResolvedValue({
+      executive_summary: 'Steady',
+      sections: [{ analysis_points: ['Held power'] }]
+    })
 
     await expect(
       run(undefined, { dataType: 'both', timeframeType: 'count', count: 2 })
@@ -207,7 +210,10 @@ describe('generateCustomReportTask', () => {
 
   it('starts a nutrition report on the athlete local day of its oldest record', async () => {
     getNutrition.mockResolvedValue([{ id: 'n-1', date: new Date('2026-01-10T00:00:00Z') }])
-    generateStructuredAnalysis.mockResolvedValue({})
+    generateStructuredAnalysis.mockResolvedValue({
+      executive_summary: 'Steady',
+      sections: [{ analysis_points: ['Held power'] }]
+    })
 
     const config = { dataType: 'nutrition', timeframeType: 'count', count: 1 }
     await run(undefined, config).catch(() => {})

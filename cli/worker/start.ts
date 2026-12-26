@@ -50,6 +50,8 @@ import {
   redisBackoffStrategy,
   touchUserRunIndex
 } from '../../server/utils/task-dispatcher'
+import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
+import { releaseRecommendationUsage, releaseReportUsage } from '../../server/utils/quotas/run-usage'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { isAbortTaskError, runWithDeadline } from '../../server/utils/task-retry'
 import { getGeminiErrorTags } from '../../server/utils/gemini-error-tag'
@@ -976,17 +978,57 @@ export async function processIntervalsWebhookJob(
   }
 }
 
-async function failStalledAnalysis(job: Job) {
-  const payload = job.data?.payload
+function jobUserId(job: Job): string | undefined {
   const tag = job.data?.options?.tags?.find((value: string) => value.startsWith('user:'))
-  const userId = payload?.userId || tag?.slice(5)
-  const unfinished = { in: ['PENDING', 'PROCESSING'] }
-  if (typeof payload?.reportId === 'string') {
-    await prisma.report.updateMany({
-      where: { id: payload.reportId, userId, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+  return job.data?.payload?.userId || tag?.slice(5)
+}
+
+/**
+ * Ends the report or recommendation of a job that has no attempt left. The task does this itself,
+ * unless it failed before it could, and the open page would then wait for the result forever.
+ */
+async function failUnfinishedResult(job: Job) {
+  const { reportId, recommendationId } = job.data?.payload ?? {}
+  const userId = jobUserId(job)
+  if (!userId) return
+  if (typeof reportId === 'string') {
+    const { count } = await prisma.report.updateMany({
+      where: { id: reportId, userId, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
       data: { status: 'FAILED' }
     })
-  } else if (job.name === 'analyze-workout' && typeof payload?.workoutId === 'string') {
+    if (count) await releaseReportUsage(reportId)
+  } else if (typeof recommendationId === 'string') {
+    const { count } = await activityRecommendationRepository.failUnfinished(
+      recommendationId,
+      userId
+    )
+    if (count) await releaseRecommendationUsage(recommendationId)
+  }
+}
+
+/** The database that made the job fail may need a moment to come back. */
+const RECONCILE_DELAYS_MS = [5_000, 30_000, 120_000]
+
+async function reconcileFailedJob(job: Job, reconcile: (job: Job) => Promise<void>) {
+  for (const delay of [...RECONCILE_DELAYS_MS, null]) {
+    try {
+      return await reconcile(job)
+    } catch (error) {
+      if (delay === null) {
+        console.error('[TaskJob] Failed to reconcile failed job', job.id, error)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay))
+    }
+  }
+}
+
+async function failStalledAnalysis(job: Job) {
+  await failUnfinishedResult(job)
+  const payload = job.data?.payload
+  const userId = jobUserId(job)
+  const unfinished = { in: ['PENDING', 'PROCESSING'] }
+  if (job.name === 'analyze-workout' && typeof payload?.workoutId === 'string') {
     await prisma.workout.updateMany({
       where: { id: payload.workoutId, userId, aiAnalysisStatus: unfinished },
       data: { aiAnalysisStatus: 'FAILED' }
@@ -1003,12 +1045,17 @@ export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   const message = err?.message || 'Unknown error'
   if (message === 'job stalled more than allowable limit') {
     if (!job) return
-    return failStalledAnalysis(job).catch((error) => {
-      console.error('[TaskJob] Failed to reconcile stalled job', job.id, error)
-    })
+    return reconcileFailedJob(job, failStalledAnalysis)
   }
   console.log(chalk.red(`[TaskJob ${job?.id}] has failed with: ${message}`))
+  reportTaskFailure(job, err)
   // In the `failed` event `attemptsMade` already includes the attempt that just failed.
+  const isFinal =
+    err instanceof UnrecoverableError || (job?.attemptsMade ?? 0) >= (job?.opts?.attempts ?? 1)
+  if (job && isFinal) return reconcileFailedJob(job, failUnfinishedResult)
+}
+
+function reportTaskFailure(job: Job | undefined, err: Error) {
   if (!shouldReportIntegrationErrorToSentry(err, job?.attemptsMade, job?.opts?.attempts)) return
   if (err && process.env.SENTRY_DSN) {
     Sentry.captureException(err, {
