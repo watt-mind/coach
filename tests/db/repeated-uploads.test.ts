@@ -5,7 +5,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateFitness } from '../../cli/backfill/fitness'
 import { restoreRun } from '../../cli/backfill/hidden-duplicates'
 import { readUndoFile, UndoFile } from '../../cli/backfill/hidden-duplicates-undo'
-import { findRepeatedUploads, hideRepeatedUploads } from '../../cli/backfill/repeated-uploads'
+import {
+  findDoubledWorkouts,
+  findRepeatedUploads,
+  hideRepeatedUploads
+} from '../../cli/backfill/repeated-uploads'
 import { prisma } from '../../server/utils/db'
 import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { attachRecordingSizes } from '../../server/utils/repeated-uploads'
@@ -200,6 +204,90 @@ describe('repeated uploads (CW-1367)', () => {
     const kept = await prisma.workout.findMany({ where: { userId, isDuplicate: false } })
     expect(kept.map((w) => w.calories).sort()).toEqual([100, 150])
     expect(await findRepeatedUploads(db, userId)).toEqual({ groups: [], kept: 2 })
+  })
+
+  describe('of several sources (CW-1409)', () => {
+    /** Two visible workouts, kept apart by a copy that resembles only one of them. */
+    const addDoubled = async (fit: object = {}) => {
+      const hike = { type: 'Hike', durationSec: 8000 }
+      await upload('fit', { ...hike, averageHr: 120, title: 'Hike fit', ...fit })
+      await upload('garmin', { ...hike, source: 'garmin', title: 'Garmin' })
+      await upload('copy', {
+        title: 'Hike fit',
+        type: 'Run',
+        durationSec: 7000,
+        isDuplicate: true,
+        duplicateOf: 'fit',
+        date: new Date('2026-11-01T08:00:10Z')
+      })
+      await recalculateFitness(userId, { save: () => {} }, { allowImplausible: true })
+    }
+    const everything = async () => ({
+      workouts: await snapshot(),
+      streams: await prisma.workoutStreamV2.findMany({
+        where: { workout: { userId } },
+        select: { workoutId: true, heartrate: true, lat: true },
+        orderBy: { workoutId: 'asc' }
+      })
+    })
+
+    it('merges older ones that have copies, and can be undone', async () => {
+      await addDoubled()
+      await addStream('garmin', [47.5, 47.6])
+      await upload('later', { date: new Date('2026-11-02T08:00:00Z') })
+      await recalculateFitness(userId, { save: () => {} }, { allowImplausible: true })
+      const before = await everything()
+      const { groups, kept } = await findDoubledWorkouts(db, userId)
+      expect(groups.map((group) => group.workouts.map((w) => w.id).sort())).toEqual([
+        ['fit', 'garmin']
+      ])
+      expect(kept).toBe(0)
+
+      const undo = newUndoFile()
+      expect(await hideRepeatedUploads(db, userId, groups, undo)).toMatchObject({ hidden: 1 })
+      expect(await visible()).toHaveLength(2)
+      expect((await findDoubledWorkouts(db, userId)).groups).toEqual([])
+      expect(await restoreRun(db, readUndoFile(undo.path).steps, true)).toBe(true)
+      expect(await everything()).toEqual(before)
+    })
+
+    it('recalculates fitness from the day of the earliest one, also when it is hidden', async () => {
+      await upload('earlier', { type: 'Swim', date: new Date('2026-10-31T08:00:00Z') })
+      await upload('garmin', { source: 'garmin', date: new Date('2026-10-31T23:58:00Z') })
+      await upload('fit', { date: new Date('2026-11-01T00:03:00Z') })
+      await recalculateFitness(userId, { save: () => {} }, { allowImplausible: true })
+      const workouts = await prisma.workout.findMany({
+        where: { id: { in: ['fit', 'garmin'] } },
+        orderBy: { id: 'asc' }
+      })
+      const group = { workouts, bestWorkoutId: 'fit', toDelete: ['garmin'] }
+      await hideRepeatedUploads(db, userId, [group], newUndoFile())
+      const repaired = await snapshot()
+      const { changed } = await recalculateFitness(
+        userId,
+        { save: () => {} },
+        { allowImplausible: true }
+      )
+      expect(changed).toBe(0)
+      expect(await snapshot()).toEqual(repaired)
+    })
+
+    it('leaves one alone that the athlete wrote about', async () => {
+      await addDoubled()
+      const { groups } = await findDoubledWorkouts(db, userId)
+      // Both, because the deduplication prefers one with more in it
+      const ids = groups[0]!.workouts.map((w) => w.id)
+      await prisma.workout.updateMany({ where: { id: { in: ids } }, data: { notes: 'Too much' } })
+      expect(await findDoubledWorkouts(db, userId)).toEqual({ groups: [], kept: 2 })
+    })
+
+    it('skips a pair that changed since it was read', async () => {
+      await addDoubled()
+      const { groups } = await findDoubledWorkouts(db, userId)
+      await prisma.workout.update({ where: { id: 'fit' }, data: { title: 'Mine' } })
+      const result = await hideRepeatedUploads(db, userId, groups, newUndoFile())
+      expect(result).toMatchObject({ hidden: 0, skipped: 1 })
+    })
   })
 
   it('keeps the ones that the athlete corrected', async () => {

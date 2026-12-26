@@ -130,6 +130,15 @@ describe('weekly summaries (CW-1383)', () => {
     expect(started()).toEqual(['pro', 'pro', 'trial'])
   })
 
+  it('needs no report template in the database', async () => {
+    await athlete('no-template')
+    await prisma.reportTemplate.delete({ where: { id: TEMPLATE_ID } })
+    await expect(run(weeklySummaryCron, SUNDAY)).resolves.toMatchObject({ started: 1, failed: 0 })
+    await expect(
+      prisma.report.findFirst({ where: { userId: prefix + 'no-template' } })
+    ).resolves.toMatchObject({ status: 'PENDING', templateId: null })
+  })
+
   it('leaves out accounts that nobody opens, but knows web sessions and our own app', async () => {
     const token = (name: string, isOfficial: boolean) => ({
       create: {
