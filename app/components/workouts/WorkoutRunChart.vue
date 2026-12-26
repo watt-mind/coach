@@ -1186,6 +1186,16 @@
       return zoneValue ? `Z${zoneValue}` : null
     }
 
+    if (units === 'm/s' && normalized.range) {
+      const { start, end } = normalized.range
+      const paceZones = effectiveSportSettings.value?.paceZones
+      const zones: any[] = Array.isArray(paceZones) ? paceZones : []
+      const isSame = (limit: unknown, speed: number) => Math.abs(Number(limit) - speed) <= 1e-6
+      const first = zones.findIndex((zone) => isSame(zone?.min, start))
+      const last = zones.findIndex((zone) => isSame(zone?.max, end))
+      if (first >= 0 && last > first) return `Z${first + 1}-${last + 1}`
+    }
+
     const speedMps = normalized.range
       ? (normalized.range.start + normalized.range.end) / 2
       : typeof normalized.value === 'number'
