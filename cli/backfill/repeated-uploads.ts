@@ -184,7 +184,9 @@ Uploads with another summary, or with more heart rate, power or track, keep one 
 Uploads that the athlete separated, corrected or wrote about, and other sources stay as they are.
 A comparison with the plan is worked out again if the workout that stays gets new data.
 
-Fitness and fatigue of each changed account are recalculated and fall, because each copy counted.
+Fitness and fatigue of each changed account are recalculated from the first hidden copy on. They
+fall, because each copy counted, or rise where the stored values were out of date. The undo file
+doesn't have the old values: restoring a run works them out again.
 --apply needs --expect and stops if the number of copies is another one. It saves the state before
 each change to a file in backups/, or to --undo-file; keep it.
 
