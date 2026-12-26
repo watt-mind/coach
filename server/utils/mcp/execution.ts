@@ -202,8 +202,20 @@ export async function executeMcpTool(
     }
 
     const aiSettings = await getUserAiSettings(ctx.userId)
+    const mcpRuntimeContext = {
+      scopes: new Set(ctx.scopes),
+      enabledPhases: options.enabledPhases
+    }
     const tools =
-      options.registryTools || getToolsWithContext(ctx.userId, user.timezone || 'UTC', aiSettings)
+      options.registryTools ||
+      getToolsWithContext(
+        ctx.userId,
+        user.timezone || 'UTC',
+        aiSettings,
+        undefined,
+        undefined,
+        mcpRuntimeContext
+      )
     const tool = tools[toolName as keyof typeof tools] as
       | {
           execute?: (args: unknown) => Promise<unknown>

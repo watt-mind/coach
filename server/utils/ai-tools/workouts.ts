@@ -15,6 +15,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
@@ -219,7 +220,12 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
   }
 }
 
-export const workoutTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
+export const workoutTools = (
+  userId: string,
+  timezone: string,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_recent_workouts: tool({
     description:
       'Get recent workouts with summary metrics (duration, TSS, intensity). Use this to see what the user has done recently. The list can be shorter than the period: "total" is the number of matching workouts, "count" the number listed. Never report "count" as the total.',

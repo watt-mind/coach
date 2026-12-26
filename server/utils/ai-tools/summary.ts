@@ -5,9 +5,10 @@ import {
   formatUserDate,
   formatDateUTC,
   getUserLocalDate,
-  getStartOfDayUTC,
-  getEndOfDayUTC
+  getStartOfLocalDateUTC,
+  getEndOfLocalDateUTC
 } from '../date'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { activityRecommendationRepository } from '../repositories/activityRecommendationRepository'
 import { recommendationRepository } from '../repositories/recommendationRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -51,7 +52,11 @@ async function getDayLoads(userId: string, timezone: string, day: Date) {
   return metrics && (metrics.ctl || metrics.atl) ? metrics : null
 }
 
-export const summaryTools = (userId: string, timezone: string) => ({
+export const summaryTools = (
+  userId: string,
+  timezone: string,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_daily_summary: tool({
     description:
       'Get a single-day dashboard summary: local time context, planned workouts, today recommendation, wellness snapshot, training load, and recent activity.',
@@ -59,12 +64,21 @@ export const summaryTools = (userId: string, timezone: string) => ({
       date: z.string().optional().describe('Date in YYYY-MM-DD. Defaults to the user local today.')
     }),
     execute: async ({ date }) => {
-      const queryDate = date ? new Date(`${date}T12:00:00Z`) : getUserLocalDate(timezone)
-      const dateStr = date || formatDateUTC(queryDate)
-      const start = getStartOfDayUTC(timezone, queryDate)
-      const end = getEndOfDayUTC(timezone, queryDate)
-      const loadDay = new Date(`${dateStr}T00:00:00Z`)
-      const loadTimezone = await getLoadTimezone(userId, prisma, timezone)
+      const dateStr = date || formatDateUTC(getUserLocalDate(timezone))
+      const queryDate = new Date(`${dateStr}T00:00:00Z`)
+      const start = getStartOfLocalDateUTC(timezone, dateStr)
+      const end = getEndOfLocalDateUTC(timezone, dateStr)
+      const loadDay = queryDate
+
+      const canReadPlanned = !mcpContext || mcpContext.scopes.has('planning:read')
+      const canReadWellness = !mcpContext || mcpContext.scopes.has('health:read')
+      const canReadRecommendations = !mcpContext || mcpContext.scopes.has('recommendations:read')
+      const canReadTrainingLoad = !mcpContext || mcpContext.scopes.has('analysis:read')
+      const canReadWorkouts = !mcpContext || mcpContext.scopes.has('workout:read')
+
+      const loadTimezone = canReadTrainingLoad
+        ? await getLoadTimezone(userId, prisma, timezone)
+        : timezone
 
       const now = new Date()
       const hourOfDay = parseInt(
@@ -77,49 +91,66 @@ export const summaryTools = (userId: string, timezone: string) => ({
 
       const [plannedWorkouts, wellness, activityRec, pendingRecs, latestWorkout, loads] =
         await Promise.all([
-          prisma.plannedWorkout.findMany({
-            where: { userId, date: queryDate },
-            orderBy: { startTime: 'asc' },
-            select: {
-              id: true,
-              title: true,
-              type: true,
-              startTime: true,
-              durationSec: true,
-              tss: true,
-              completed: true
-            }
-          }),
-          prisma.wellness.findFirst({
-            where: { userId, date: queryDate },
-            select: {
-              recoveryScore: true,
-              hrv: true,
-              restingHr: true,
-              sleepHours: true,
-              sleepSecs: true,
-              sleepScore: true,
-              readiness: true,
-              lastSource: true,
-              history: true,
-              fatigue: true,
-              soreness: true,
-              stress: true,
-              mood: true
-            }
-          }),
-          activityRecommendationRepository.findToday(userId, queryDate),
-          recommendationRepository.list(userId, { status: 'ACTIVE', limit: 5 }),
-          workoutRepository.getForUser(userId, {
-            limit: 1,
-            where: { date: { lt: startOfLoadDay(addDays(loadDay, 1), loadTimezone) } },
-            orderBy: { date: 'desc' },
-            select: { id: true, date: true, title: true }
-          }),
-          getDayLoads(userId, loadTimezone, loadDay)
+          canReadPlanned
+            ? prisma.plannedWorkout.findMany({
+                where: { userId, date: queryDate },
+                orderBy: { startTime: 'asc' },
+                select: {
+                  id: true,
+                  title: true,
+                  type: true,
+                  startTime: true,
+                  durationSec: true,
+                  tss: true,
+                  completed: true
+                }
+              })
+            : Promise.resolve([]),
+          canReadWellness
+            ? prisma.wellness.findFirst({
+                where: { userId, date: queryDate },
+                select: {
+                  recoveryScore: true,
+                  hrv: true,
+                  restingHr: true,
+                  sleepHours: true,
+                  sleepSecs: true,
+                  sleepScore: true,
+                  readiness: true,
+                  lastSource: true,
+                  history: true,
+                  fatigue: true,
+                  soreness: true,
+                  stress: true,
+                  mood: true
+                }
+              })
+            : Promise.resolve(null),
+          canReadRecommendations
+            ? activityRecommendationRepository.findToday(userId, queryDate)
+            : Promise.resolve(null),
+          canReadRecommendations
+            ? recommendationRepository.list(userId, { status: 'ACTIVE', limit: 5 })
+            : Promise.resolve([]),
+          canReadTrainingLoad && canReadWorkouts
+            ? workoutRepository.getForUser(userId, {
+                limit: 1,
+                where: { date: { lt: startOfLoadDay(addDays(loadDay, 1), loadTimezone) } },
+                orderBy: { date: 'desc' },
+                select: { id: true, date: true, title: true }
+              })
+            : Promise.resolve([]),
+          canReadTrainingLoad ? getDayLoads(userId, loadTimezone, loadDay) : Promise.resolve(null)
         ])
 
       const loadWorkout = latestWorkout[0]
+      const notPermitted: string[] = []
+      if (!canReadPlanned) notPermitted.push('planned_workouts')
+      if (!canReadRecommendations) {
+        notPermitted.push('activity_recommendation', 'pending_profile_recommendations')
+      }
+      if (!canReadWellness) notPermitted.push('wellness')
+      if (!canReadTrainingLoad) notPermitted.push('training_load')
 
       return {
         date: dateStr,
@@ -129,66 +160,83 @@ export const summaryTools = (userId: string, timezone: string) => ({
           timezone,
           time_of_day: timeOfDay
         },
-        planned_workouts: plannedWorkouts.map((workout) => ({
-          id: workout.id,
-          title: workout.title,
-          type: workout.type,
-          start_time: workout.startTime,
-          duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : null,
-          tss: workout.tss,
-          completed: workout.completed
-        })),
-        activity_recommendation: activityRec
+        ...(canReadPlanned
           ? {
-              id: activityRec.id,
-              recommendation:
-                activityRec.status === 'COMPLETED' ? activityRec.recommendation : null,
-              confidence: activityRec.status === 'COMPLETED' ? activityRec.confidence : null,
-              status: activityRec.status,
-              user_accepted: activityRec.userAccepted,
-              planned_workout_id: activityRec.plannedWorkoutId
+              planned_workouts: plannedWorkouts.map((workout) => ({
+                id: workout.id,
+                title: workout.title,
+                type: workout.type,
+                start_time: workout.startTime,
+                duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : null,
+                tss: workout.tss,
+                completed: workout.completed
+              }))
             }
-          : null,
-        pending_profile_recommendations: pendingRecs.map((rec) => ({
-          id: rec.id,
-          title: rec.title,
-          category: rec.category,
-          priority: rec.priority
-        })),
-        wellness: wellness
+          : {}),
+        ...(canReadRecommendations
           ? {
-              ...wellness,
-              sleepHours:
-                wellness.sleepHours ??
-                (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
-              readiness:
-                wellness.readiness == null
-                  ? null
-                  : formatReadiness(wellness.readiness, {
-                      ...wellness,
-                      readinessScale: await getReadinessScale(userId)
-                    }),
-              sleepSecs: undefined,
-              // Only needed for the scale above
-              history: undefined
+              activity_recommendation: activityRec
+                ? {
+                    id: activityRec.id,
+                    recommendation:
+                      activityRec.status === 'COMPLETED' ? activityRec.recommendation : null,
+                    confidence: activityRec.status === 'COMPLETED' ? activityRec.confidence : null,
+                    status: activityRec.status,
+                    user_accepted: activityRec.userAccepted,
+                    planned_workout_id: activityRec.plannedWorkoutId
+                  }
+                : null,
+              pending_profile_recommendations: pendingRecs.map((rec) => ({
+                id: rec.id,
+                title: rec.title,
+                category: rec.category,
+                priority: rec.priority
+              }))
             }
-          : null,
-        training_load: {
-          ctl: loads ? round(loads.ctl) : null,
-          atl: loads ? round(loads.atl) : null,
-          tsb: loads ? round(loads.tsb) : null,
-          as_of_workout: loadWorkout
-            ? {
-                id: loadWorkout.id,
-                title: loadWorkout.title,
-                date: formatUserDate(loadWorkout.date, timezone, 'yyyy-MM-dd')
+          : {}),
+        ...(canReadWellness
+          ? {
+              wellness: wellness
+                ? {
+                    ...wellness,
+                    sleepHours:
+                      wellness.sleepHours ??
+                      (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
+                    readiness:
+                      wellness.readiness == null
+                        ? null
+                        : formatReadiness(wellness.readiness, {
+                            ...wellness,
+                            readinessScale: await getReadinessScale(userId)
+                          }),
+                    sleepSecs: undefined,
+                    // Only needed for the scale above
+                    history: undefined
+                  }
+                : null
+            }
+          : {}),
+        ...(canReadTrainingLoad
+          ? {
+              training_load: {
+                ctl: loads ? round(loads.ctl) : null,
+                atl: loads ? round(loads.atl) : null,
+                tsb: loads ? round(loads.tsb) : null,
+                as_of_workout: loadWorkout
+                  ? {
+                      id: loadWorkout.id,
+                      title: loadWorkout.title,
+                      date: formatUserDate(loadWorkout.date, timezone, 'yyyy-MM-dd')
+                    }
+                  : null
               }
-            : null
-        },
+            }
+          : {}),
         recent_activity_window: {
           start: start.toISOString(),
           end: end.toISOString()
-        }
+        },
+        ...(notPermitted.length > 0 ? { not_permitted: notPermitted } : {})
       }
     }
   })

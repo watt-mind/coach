@@ -20,6 +20,7 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { labelTargetUnits, readTarget } from './step-target-units'
 import {
   getUserLocalDate,
@@ -540,7 +541,12 @@ const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
     message: 'Provide either week_id or workout_id'
   })
 
-export const planningTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
+export const planningTools = (
+  userId: string,
+  timezone: string,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_planned_workouts: tool({
     description: 'Get a list of planned workouts for a specific date range.',
     inputSchema: z.object({

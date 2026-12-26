@@ -104,4 +104,42 @@ describe('get_daily_summary training load', () => {
     expect(today.wellness.sleepHours).toBe(7.5)
     expect(today.wellness.sleepSecs).toBeUndefined()
   })
+
+  it('computes recent_activity_window for the exact local date even in UTC+14 timezones', async () => {
+    const res = (await summaryTools('user-1', 'Pacific/Kiritimati').get_daily_summary.execute!(
+      { date: '2026-04-15' },
+      { toolCallId: '1', messages: [], context: {} }
+    )) as any
+
+    // 2026-04-15 00:00:00+14:00 = 2026-04-14T10:00:00.000Z
+    // 2026-04-15 23:59:59.999+14:00 = 2026-04-15T09:59:59.999Z
+    expect(res.date).toBe('2026-04-15')
+    expect(res.recent_activity_window).toEqual({
+      start: '2026-04-14T10:00:00.000Z',
+      end: '2026-04-15T09:59:59.999Z'
+    })
+  })
+
+  it('omits unpermitted sections and lists them in not_permitted for scoped MCP callers', async () => {
+    db.wellness.push({ date: new Date('2026-12-24T00:00:00.000Z'), recoveryScore: 81 })
+    const res = (await summaryTools('user-1', 'America/Los_Angeles', {
+      scopes: new Set(['profile:read', 'health:read']),
+      enabledPhases: new Set(['read'])
+    }).get_daily_summary.execute!(
+      { date: '2026-12-24' },
+      { toolCallId: '1', messages: [], context: {} }
+    )) as any
+
+    expect(res.wellness).toBeTruthy()
+    expect(res.planned_workouts).toBeUndefined()
+    expect(res.activity_recommendation).toBeUndefined()
+    expect(res.pending_profile_recommendations).toBeUndefined()
+    expect(res.training_load).toBeUndefined()
+    expect(res.not_permitted).toEqual([
+      'planned_workouts',
+      'activity_recommendation',
+      'pending_profile_recommendations',
+      'training_load'
+    ])
+  })
 })
