@@ -99,6 +99,26 @@ describe('ingest-hevy', () => {
     })
   })
 
+  it.each([
+    ['2026-01-02', 1],
+    ['2025-12-01', 0]
+  ])(
+    'counts a workout created on %s against the last successful sync',
+    async (createdAt, count) => {
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+        id: 'int',
+        accessToken: 'key',
+        ingestWorkouts: true,
+        settings: {},
+        lastSyncAt: new Date('2026-01-01')
+      } as any)
+      mocks.workoutFindUnique.mockResolvedValue({ id: 'w', createdAt: new Date(createdAt) })
+      mocks.fetchHevyWorkouts.mockResolvedValueOnce({ page_count: 1, workouts: [makeWorkout(1)] })
+      const result = await (ingestHevyTask as any).run({ userId: 'user-1', partOfSyncAll: true })
+      expect(result.counts.workouts).toBe(count)
+    }
+  )
   it('stops at page_count when total workouts is an exact multiple of pageSize (10)', async () => {
     mocks.fetchHevyWorkouts.mockResolvedValueOnce({
       page_count: 1,

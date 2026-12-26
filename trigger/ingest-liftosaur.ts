@@ -166,7 +166,13 @@ export const ingestLiftosaurTask = task({
             where: {
               userId_source_externalId: { userId, source: 'liftosaur', externalId }
             },
-            select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+            select: {
+              id: true,
+              createdAt: true,
+              manuallyEditedFields: true,
+              ...MEASURED_SELECT,
+              ...EFFORT_SELECT
+            }
           })
 
           const saved = await prisma.$transaction(async (tx) => {
@@ -270,7 +276,8 @@ export const ingestLiftosaurTask = task({
           })
           await discardAdherenceIfRemeasured(existing, saved)
 
-          if (!existing) newWorkouts++
+          if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)
+            newWorkouts++
           if (parsed.warnings.length > 0) {
             logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
               warningCount: parsed.warnings.length

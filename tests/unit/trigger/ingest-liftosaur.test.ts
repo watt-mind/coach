@@ -89,6 +89,27 @@ describe('Liftosaur measurement day bucketing', () => {
 
 describe('Liftosaur first workout import', () => {
   const payload = { userId: 'user-1', startDate: '2026-03-01', endDate: '2026-03-03' }
+  it('counts a session inserted before a failed measurement sync on retry', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+    vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+    vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+      { id: 1, text: '2026-03-01T10:00:00Z / duration: 45m / exercises: {\nSquat / 3x5 100kg\n}' }
+    ] as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+      id: 'int',
+      accessToken: 'key',
+      settings: {},
+      lastSyncAt: new Date('2026-03-01')
+    } as any)
+    const saved = { id: 'w', createdAt: new Date('2026-03-02') }
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
+    vi.mocked(prisma.$transaction).mockResolvedValueOnce(saved)
+    const result = await (ingestLiftosaurTask as any).run({ ...payload, partOfSyncAll: true })
+    expect(result.counts.workouts).toBe(1)
+  })
   it.each(['lookup', 'transaction', 'malformed'])('handles a %s failure', async (failure) => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../server/utils/db')
