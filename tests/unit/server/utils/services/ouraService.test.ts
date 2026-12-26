@@ -244,7 +244,7 @@ describe('OuraService.syncDay SpO2 scope gating', () => {
     expect(upserted.weight).toBeNull()
   })
 
-  it.each([200, 404, 429])(
+  it.each([200, 401, 403, 404, 429])(
     'resolves a late sleep update before syncing days, HTTP %i',
     async (status) => {
       const fetchObject = vi
@@ -262,7 +262,9 @@ describe('OuraService.syncDay SpO2 scope gating', () => {
         else await job
         expect(fetchObject).toHaveBeenCalledTimes(1)
         expect(fetchObject.mock.calls[0]![0]).toContain('/daily_sleep/abc')
-        expect(sync).toHaveBeenCalledTimes(status === 200 ? 1 : status === 404 ? 3 : 0)
+        expect(sync).toHaveBeenCalledTimes(
+          status === 200 ? 1 : [401, 403, 404].includes(status) ? 3 : 0
+        )
         if (status === 200) expect(sync).toHaveBeenCalledWith('user-1', new Date('2026-12-22'))
       } finally {
         sync.mockRestore()

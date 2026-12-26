@@ -346,7 +346,7 @@ export async function fetchOuraObjectDay(integration: Integration, type: unknown
   const response = await fetch(`https://api.ouraring.com/v2/usercollection/${type}/${id}`, {
     headers: { Authorization: `Bearer ${token.accessToken}` }
   })
-  if (response.status === 404 || response.status === 403) return null
+  if ([401, 403, 404].includes(response.status)) return null
   if (!response.ok) throw new Error(`Oura API error: ${response.status} ${response.statusText}`)
   const { day } = await response.json()
   return typeof day === 'string' ? parseCalendarDate(day) : null
