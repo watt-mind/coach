@@ -272,7 +272,8 @@
           fat: 0,
           amount: 1,
           unit: 'serving',
-          logged_at: getUserLocalTime(),
+          // On another day the server takes the time of the chosen meal
+          logged_at: formatDate(new Date(), 'yyyy-MM-dd') === props.date ? getUserLocalTime() : '',
           absorptionType: 'BALANCED'
         }
       }
