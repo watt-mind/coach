@@ -870,12 +870,7 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    formatCadenceWithUnit,
-    isRunningCadenceFamily,
-    resolveCadenceUnit,
-    toCanonicalCadence
-  } from '#shared/cadence'
+  import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
@@ -1370,11 +1365,7 @@
         label: t.value('metrics_avg_cadence'),
         metricKey: 'Avg Cadence',
         value: formatCadenceWithUnit(
-          toCanonicalCadence(
-            workout.value.averageCadence,
-            isRunningCadenceFamily(workout.value.type),
-            workout.value.source
-          ),
+          workoutCadence(workout.value, workout.value.averageCadence),
           workout.value.type
         )
       })
@@ -2577,7 +2568,7 @@
       w.averageCadence && {
         key: 'cadence',
         label: t.value('metrics_avg_cadence'),
-        value: toCanonicalCadence(w.averageCadence, isRunningCadenceFamily(w.type), w.source),
+        value: workoutCadence(w, w.averageCadence),
         unit: resolveCadenceUnit(w.type)
       },
       energy.kilojoules && {

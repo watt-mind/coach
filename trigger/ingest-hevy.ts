@@ -1,7 +1,9 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import type { Prisma } from '@prisma/client'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
 import {
   discardAdherenceIfRemeasured,
@@ -93,6 +95,7 @@ export const ingestHevyTask = task({
       return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
     }
 
+    const loads = strengthImportLoads(userId)
     try {
       while (keepFetching) {
         console.log(`Fetching Hevy workouts page ${page}...`)
@@ -152,9 +155,13 @@ export const ingestHevyTask = task({
               }
             },
             // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-            update: keepManualEdits(normalized, existingWorkout),
-            create: normalized
+            update: keepManualEdits(
+              { ...normalized, ...importedStrengthLoad(normalized.durationSec, existingWorkout) },
+              existingWorkout
+            ),
+            create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
           })
+          loads.record(existingWorkout, workout)
           await discardAdherenceIfRemeasured(existingWorkout, workout)
           // Only a workout with a plan has a comparison that new sets can outdate
           const storedSets = existingWorkout?.plannedWorkoutId
@@ -304,6 +311,8 @@ export const ingestHevyTask = task({
       }
 
       throw error
+    } finally {
+      await loads.refresh()
     }
   })
 })

@@ -410,7 +410,9 @@ export function checkStravaAuthorization(integration: Integration) {
 
 const STRAVA_TYPE_MAPPING: Record<string, string> = {
   Ride: 'Ride',
-  VirtualRide: 'Ride',
+  VirtualRide: 'VirtualRide',
+  GravelRide: 'GravelRide',
+  TrailRun: 'TrailRun',
   Run: 'Run',
   VirtualRun: 'Run',
   Swim: 'Swim',

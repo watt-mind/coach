@@ -96,3 +96,27 @@ describe('water read from the raw text', () => {
     expect(applyItemEdit(beer, { amount: 33, unit: 'cl', water_ml: 500 }).fluidMl).toBe(330)
   })
 })
+
+it('scales stored decimal quantities and leaves ambiguous localized portions alone', async () => {
+  const { portionOf, portionFactor } = await import('../../../../../shared/food-portion')
+  expect(portionFactor(portionOf({ quantity: '100.000 g' }), { amount: 150, unit: 'g' })).toBe(1.5)
+  expect(portionOf({ quantity: '1,500 g' })).toBeNull()
+})
+
+it('does not silently reinterpret an ambiguous typed amount on the next edit', () => {
+  const first = applyItemEdit({ quantity: '100 g', calories: 200 }, { quantity: '1.500 g' })
+  expect(first.calories).toBe(200)
+  expect(applyItemEdit(first, { amount: 150, unit: 'g' }).calories).toBe(200)
+  const drink = applyItemEdit({ name: 'Water' }, { quantity: '1.500 ml' })
+  expect(drink.fluidMl).toBe(0)
+  expect(applyItemEdit({ quantity: '100.000 g', calories: 200 }, { amount: 150 }).calories).toBe(
+    300
+  )
+})
+
+it('does not scale from an ambiguous stored portion', () => {
+  expect(parseQuantity('1.500 g', 'stored')).toBeNull()
+  expect(
+    applyItemEdit({ quantity: '1.500 g', calories: 1100 }, { amount: 750, unit: 'g' }).calories
+  ).toBe(1100)
+})

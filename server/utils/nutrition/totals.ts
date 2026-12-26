@@ -50,6 +50,7 @@ function inferFluidMl(item: Record<string, any>): number {
   const fromAmountUnit = parseFluidMlFromAmountAndUnit(item)
   if (fromAmountUnit > 0) return fromAmountUnit
 
+  if (item.quantityIsAmbiguous) return 0
   const quantity = String(item.quantity || '')
   const fromQuantity = quantity ? parseFluidMlFromQuantity(quantity, isBeverage(item)) : 0
   return fromQuantity

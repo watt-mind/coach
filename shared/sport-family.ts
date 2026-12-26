@@ -79,23 +79,46 @@ export function findSportProfile<
   )
 }
 
-/** Strava's rowing used to be stored as `Row`. */
-const FORMER_TYPES: Record<string, string> = { Row: 'Rowing' }
-
-/** Recorded types for the sport selector, with former names under the present one. */
-export function selectableSports(types: string[]): string[] {
-  return [...new Set(types.map((type) => FORMER_TYPES[type] ?? type))]
+/** What a sport of the selector covers besides itself; `Row` is how Strava's rowing used to be stored. */
+export const SPORT_TYPE_GROUPS = {
+  Ride: [
+    'Ride',
+    'VirtualRide',
+    'GravelRide',
+    'MountainBikeRide',
+    'EBikeRide',
+    'EMountainBikeRide',
+    'TrackRide'
+  ],
+  Run: ['Run', 'TrailRun', 'VirtualRun'],
+  Rowing: ['Rowing', 'Row']
 }
 
 /** The stored types that a choice of the sport selector stands for. */
 export function selectedSportTypes(sport: string): string[] {
-  return [sport, ...Object.keys(FORMER_TYPES).filter((type) => FORMER_TYPES[type] === sport)]
+  return sport in SPORT_TYPE_GROUPS
+    ? SPORT_TYPE_GROUPS[sport as keyof typeof SPORT_TYPE_GROUPS]
+    : [sport]
 }
 
-/**
- * The sport filter of the Performance page: the recorded type itself, as the sport selector lists
- * them, so that one choice means the same in every chart.
- */
+export function expandSportTypes(types: string[]): string[] {
+  return [...new Set(types.flatMap(selectedSportTypes))]
+}
+
+/** Recorded types for the sport selector, each after the plain sport that includes it. */
+export function selectableSports(types: string[]): string[] {
+  const groups = Object.entries(SPORT_TYPE_GROUPS)
+  return [
+    ...new Set(
+      types.flatMap((type) => {
+        const plain = groups.find(([, members]) => members.includes(type))?.[0]
+        return type === 'Row' ? ['Rowing'] : plain ? [plain, type] : [type]
+      })
+    )
+  ]
+}
+
+/** The sport filter of the Performance page, so that one choice means the same in every chart. */
 export function sportTypeFilter(
   sport?: string | null
 ): { type: string | { in: string[] } } | undefined {

@@ -1,6 +1,8 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
 import {
   discardAdherenceIfRemeasured,
@@ -152,6 +154,7 @@ export const ingestLiftosaurTask = task({
     let skipped = 0
     let wellnessCount = 0
 
+    const loads = strengthImportLoads(userId)
     try {
       if (ingestWorkouts) {
         const records = await fetchAllLiftosaurHistory(integration.accessToken, {
@@ -185,10 +188,16 @@ export const ingestLiftosaurTask = task({
             },
             select: {
               id: true,
+              date: true,
               manuallyEditedFields: true,
               rawJson: true,
               ...MEASURED_SELECT,
-              ...EFFORT_SELECT
+              ...EFFORT_SELECT,
+              tss: true,
+              tssEstimate: true,
+              trainingLoad: true,
+              hrLoad: true,
+              trimp: true
             }
           })
 
@@ -216,6 +225,7 @@ export const ingestLiftosaurTask = task({
                   : parsed.dayName,
                 type: 'WeightTraining',
                 durationSec: parsed.durationSec,
+                ...importedStrengthLoad(parsed.durationSec),
                 rawJson: {
                   liftosaur: {
                     id: record.id,
@@ -235,6 +245,7 @@ export const ingestLiftosaurTask = task({
                     : parsed.dayName,
                   type: 'WeightTraining',
                   durationSec: parsed.durationSec,
+                  ...importedStrengthLoad(parsed.durationSec, existing),
                   rawJson: {
                     liftosaur: {
                       id: record.id,
@@ -302,6 +313,7 @@ export const ingestLiftosaurTask = task({
             }
             return workout
           })
+          loads.record(existing, saved)
           await discardAdherenceIfRemeasured(existing, saved)
           if (!keepStoredSets) await discardAdherenceIfSetsChanged(storedSets, saved)
 
@@ -415,6 +427,8 @@ export const ingestLiftosaurTask = task({
         }
       })
       throw normalizedError
+    } finally {
+      await loads.refresh()
     }
   })
 })

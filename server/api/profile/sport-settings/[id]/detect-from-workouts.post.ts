@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../../../../shared/sport-family'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
 import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
@@ -110,14 +111,24 @@ export default defineEventHandler(async (event) => {
   const workoutTypeFilter = Array.isArray(sportSetting.types) && sportSetting.types.length > 0
   // The FTP of a profile for all activities, or for rides and others, is the one for cycling
   const isOwnFtp = workoutTypeFilter && hasOwnFtp(sportSetting)
+  const recorded = workoutTypeFilter ? sportSetting.types.flatMap(storedActivityTypes) : []
+  let types = expandSportTypes(recorded)
+  const added = types.filter((type) => !recorded.includes(type))
+  if (added.length) {
+    const others = await prisma.sportSettings.findMany({
+      where: { userId: user.id, id: { not: sportSetting.id }, types: { hasSome: added } },
+      select: { types: true }
+    })
+    const assigned = new Set(others.flatMap((profile) => profile.types))
+    const own = added.filter((type) => !assigned.has(type))
+    types = [...recorded, ...own.flatMap(storedActivityTypes)]
+  }
   const workoutRecords = await prisma.workout.findMany({
     where: {
       userId: user.id,
       isDuplicate: false,
       date: { gte: fromDate },
-      ...(workoutTypeFilter
-        ? { type: { in: [...new Set(sportSetting.types.flatMap(storedActivityTypes))] } }
-        : {})
+      ...(workoutTypeFilter ? { type: { in: [...new Set(types)] } } : {})
     },
     orderBy: { date: 'desc' },
     select: {

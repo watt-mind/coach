@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Event, Prisma } from '@prisma/client'
+import type { Event, PlannedWorkout, Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
@@ -855,6 +855,10 @@ function assertScheduleSeen(
   }
 }
 
+/** Throws when the stored workout is no longer the one that a change was made for. */
+type AssertCurrent = (
+  current: Pick<PlannedWorkout, 'date' | 'startTime' | 'durationSec' | 'tss'>
+) => void
 /** The activity of a done workout stays on its day, and the plan with it. */
 function assertMovable(workout: Parameters<typeof isCompletedPlannedWorkout>[0]) {
   if (isCompletedPlannedWorkout(workout)) {
@@ -880,6 +884,7 @@ export async function updatePlannedWorkoutForUser(
     publishLocal?: boolean
     restartGeneration?: boolean
     returnPendingOnSyncError?: boolean
+    assertCurrent?: AssertCurrent
     expectedDescription?: string | null
   } = {}
 ) {
@@ -893,6 +898,7 @@ export async function updatePlannedWorkoutForUser(
   // Before anything is saved, and again together with the update.
   const checksSchedule = Boolean(body.sourceDate) || body.sourceStartTime !== undefined
   if (checksSchedule) assertScheduleSeen(body, existing)
+  options.assertCurrent?.(existing)
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
@@ -990,7 +996,7 @@ export async function updatePlannedWorkoutForUser(
   // The event of an imported race changes together with its workout.
   const changesRace =
     isIntervalsEventId(existing.externalId) && RACE_FIELDS.some((key) => key in changes)
-  const inTransaction = checksSchedule || leftDate || changesRace
+  const inTransaction = checksSchedule || leftDate || changesRace || options.assertCurrent
   const expected =
     options.expectedDescription === undefined
       ? undefined
@@ -1003,6 +1009,7 @@ export async function updatePlannedWorkoutForUser(
         changes,
         async (current, tx) => {
           assertScheduleSeen(body, current)
+          options.assertCurrent?.(current)
           if (leftDate) {
             assertMovable(
               await tx.plannedWorkout.findUniqueOrThrow({
@@ -1169,7 +1176,8 @@ export async function movePlannedWorkoutForUser(
   targetDateInput: string,
   targetWorkoutId?: string,
   sourceDateInput?: string,
-  startTime?: string | null
+  startTime?: string | null,
+  assertCurrent?: AssertCurrent
 ) {
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
   // Only the workout the athlete chose swaps places; without one, this is a plain move.
@@ -1194,6 +1202,7 @@ export async function movePlannedWorkoutForUser(
     if (!sourceWorkout) {
       throw createError({ statusCode: 404, message: 'Workout not found' })
     }
+    assertCurrent?.(sourceWorkout)
     if (
       sourceDateInput &&
       normalizePlannedWorkoutDate(sourceDateInput).getTime() !== sourceWorkout.date.getTime()

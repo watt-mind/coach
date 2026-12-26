@@ -26,11 +26,7 @@ import { getLlmOperationSettings } from './ai-operation-settings'
 import { getCurrentTaskExecution } from './task-registry'
 import { enforceSchemaTextLimits } from './llm-text-limits'
 import { buildWorkoutAnalysisFactsV2 } from './workout-analysis-facts'
-import {
-  formatCadenceWithUnit,
-  isRunningCadenceFamily,
-  toCanonicalCadence
-} from '../../shared/cadence'
+import { formatCadenceWithUnit, workoutCadence } from '../../shared/cadence'
 import { formatReadiness } from '../../shared/readiness'
 import { isPlanLeg } from '../../shared/multisport'
 
@@ -1094,13 +1090,8 @@ export function buildWorkoutSummary(
       if (w.maxHr) lines.push(`- **Max HR**: ${w.maxHr} bpm`)
 
       // Cadence
-      const cadence = (value: number, source?: string) =>
-        formatCadenceWithUnit(
-          toCanonicalCadence(value, isRunningCadenceFamily(w.type), source),
-          w.type
-        )
-      if (w.averageCadence)
-        lines.push(`- **Average Cadence**: ${cadence(w.averageCadence, w.source)}`)
+      const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
+      if (w.averageCadence) lines.push(`- **Average Cadence**: ${cadence(w.averageCadence)}`)
       if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity

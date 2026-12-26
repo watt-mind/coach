@@ -224,3 +224,12 @@ describe('FoodItemModal', () => {
     })
   })
 })
+
+it('warns when an ambiguous portion prevents automatic scaling', async () => {
+  const vm = await openEditor({ ...rice, quantity: '1.500 g', calories: 1100 })
+  vm.state.amount = 750
+  vm.state.unit = 'g'
+  await flushPromises()
+  expect(vm.state.calories).toBe(1100)
+  expect(vm.nutrientsUnscaled).toBe(true)
+})

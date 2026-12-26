@@ -100,13 +100,13 @@ describe('MetricDetailModal (CW-1344)', () => {
   })
 
   it.each([
-    ['Avg Cadence', 110, 110],
-    ['Max Cadence', 110, 220]
-  ])('reads the %s of a Garmin run like its page', async (metricKey, stored, shown) => {
+    ['Avg Cadence', 110, 1, 110],
+    ['Max Cadence', 110, 2, 220]
+  ])('reads the %s of a Garmin run like its page', async (metricKey, stored, scale, shown) => {
     const history = historyOf(stored)
     vi.stubGlobal('$fetch', async () => ({
       ...history,
-      points: history.points.map((point) => ({ ...point, source: 'garmin' }))
+      points: history.points.map((point) => ({ ...point, cadenceScale: scale }))
     }))
     const wrapper = await mount({ metricKey, activityType: 'Run' })
     expect((wrapper.vm as any).history.points[0].value).toBe(shown)

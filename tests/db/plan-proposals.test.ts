@@ -306,6 +306,8 @@ describe('plan proposals (CW-1384)', () => {
         endDate: day('2026-06-15')
       }
     })
+    // The newest suggestion counts, so it can't be as old as the first one.
+    vi.setSystemTime(new Date('2026-06-10T07:20:00Z'))
 
     const [one, two] = await Promise.all([current(userId), current(userId)])
     expect(one).toMatchObject({ kind: 'UNWELL', status: 'OPEN' })

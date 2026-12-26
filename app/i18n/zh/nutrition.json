@@ -296,6 +296,7 @@
   "macro_pro": "蛋白",
   "target_exceeds": "目标超出上限：",
   "target_capped": "此餐上限为 {carbs} g。剩余 {debt} g 将移至训练后时段。",
+  "food_nutrients_unscaled": "营养数值未按此份量调整。请在保存前核对。",
   "food_edit_title": "编辑食物记录",
   "food_add_title": "添加食物记录",
   "food_modal_desc": "更正或更新该项目的营养信息。",

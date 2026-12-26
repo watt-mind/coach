@@ -175,6 +175,23 @@ describe('getWeekSummary', () => {
   })
 })
 
+it('does not add the recording to a week containing only its scheduled day', () => {
+  const plan = {
+    source: 'planned',
+    type: 'Ride',
+    status: 'completed_plan',
+    isDoneElsewhere: true,
+    plannedDuration: 3600,
+    plannedTss: 60
+  }
+  expect(getWeekSummary([{ activities: [plan] as any }])).toMatchObject({
+    tss: 0,
+    duration: 0,
+    targetTss: 60,
+    targetDuration: 3600
+  })
+})
+
 describe('isWeekAhead (CW-1455)', () => {
   const activities = [
     { source: 'planned', type: 'Run', plannedDuration: 3600, plannedTss: 60 }

@@ -42,6 +42,32 @@ describe('workout browser date filters', () => {
     return (handler as any)({})
   }
 
+  it.each([
+    [
+      'Ride',
+      {
+        in: [
+          'Ride',
+          'VirtualRide',
+          'GravelRide',
+          'MountainBikeRide',
+          'EBikeRide',
+          'EMountainBikeRide',
+          'TrackRide'
+        ]
+      }
+    ],
+    ['Run', { in: ['Run', 'TrailRun', 'VirtualRun'] }],
+    ['TrackRide', 'TrackRide'],
+    ['EMountainBikeRide', 'EMountainBikeRide'],
+    ['all', undefined]
+  ])('browses %s using the same filter as Performance', async (type, filter) => {
+    mocks.findMany.mockResolvedValue([])
+    body = { type }
+    await browse()
+    expect(mocks.findMany.mock.calls[0]![0].where.type).toEqual(filter)
+  })
+
   it("covers whole days in the user's timezone, end day included", async () => {
     mocks.findUnique.mockResolvedValue({ timezone: 'America/Los_Angeles' })
     mocks.findMany.mockResolvedValue([])

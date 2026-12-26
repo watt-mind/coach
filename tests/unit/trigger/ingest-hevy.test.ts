@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   writeSyncStatus: vi.fn(async () => true)
 }))
 
+vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn()
+}))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: vi.fn((config) => config),
@@ -113,6 +116,10 @@ describe('ingest-hevy', () => {
 
     expect(result.success).toBe(true)
     expect(result.counts.workouts).toBe(10)
+    expect(mocks.workoutUpsert.mock.calls[0]![0]).toMatchObject({
+      create: { tss: 40 },
+      update: { tss: 40 }
+    })
     expect(mocks.fetchHevyWorkouts).toHaveBeenCalledTimes(1)
   })
 
