@@ -1175,7 +1175,8 @@
         query: {
           type: 'workout',
           period: selectedPeriod.value.toString(),
-          metric: metricName
+          metric: metricName,
+          score
         }
       })
 
@@ -1188,7 +1189,8 @@
           query: {
             type: 'workout',
             period: selectedPeriod.value.toString(),
-            metric: metricName
+            metric: metricName,
+            score
           }
         })
         if (request !== latestModalRequest) return
@@ -1196,7 +1198,7 @@
         modalData.value.explanation = null
       } else if (response.cached === false && !response.generating) {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('index_no_insights')
+        modalData.value.explanation = t.value('index_no_insights')
       } else {
         modalData.value.analysisData = response.analysis
         modalData.value.explanation = null

@@ -207,6 +207,7 @@
   "bests_summary_swimming": "水泳",
   "chart_load_failed": "パワーカーブを読み込めませんでした",
   "chart_empty": "データはまだありません",
+  "chart_last_near_best": "ベストに近い直近の記録：{time}",
   "chart_power": "パワー",
   "chart_heart_rate": "心拍数",
   "ftp_message_aging": "FTP推定値が古くなりつつあります。近いうちに閾値走で確認しましょう。",

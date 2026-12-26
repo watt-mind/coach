@@ -1018,7 +1018,7 @@
       return
     }
 
-    const cacheKey = `${selectedPeriod.value}-${metric}`
+    const cacheKey = `${selectedPeriod.value}-${metric}-${score}`
 
     // Check memory cache first
     if (nutritionExplanations.value[cacheKey]) {
@@ -1034,7 +1034,8 @@
         query: {
           type: 'nutrition',
           period: selectedPeriod.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -1056,7 +1057,7 @@
           explanationRetryTimer = null
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-              query: { type: 'nutrition', period, metric }
+              query: { type: 'nutrition', period, metric, score }
             })
             if (request !== latestModalRequest) return
 
@@ -1072,7 +1073,7 @@
         }, 3000)
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights')
+        modalData.value.explanation = t.value('no_insights')
       }
     } catch (error) {
       if (request !== latestModalRequest) return

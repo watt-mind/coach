@@ -438,6 +438,12 @@ function computeIntensityDistributionFromWorkouts(
     let intensity = workout.intensity
     const duration = workout.durationSec
 
+    // Some sources store a percentage
+    if (intensity !== null && intensity !== undefined && intensity > 2.0) {
+      if (intensity > 200) continue
+      intensity = intensity / 100
+    }
+
     // Fallback: Calculate IF from TSS if missing
     // IF = sqrt( (TSS * 3600) / (Duration * 100) )
     if ((intensity === null || intensity === undefined) && workout.tss && duration > 0) {
@@ -447,17 +453,6 @@ function computeIntensityDistributionFromWorkouts(
     if (intensity === null || intensity === undefined) {
       // Still no intensity, skip
       continue
-    }
-
-    // Normalize intensity
-    if (intensity > 2.0) {
-      if (intensity <= 10) {
-        intensity = intensity / 100
-      } else if (intensity <= 200) {
-        intensity = intensity / 100
-      } else {
-        continue
-      }
     }
 
     totalTime += duration

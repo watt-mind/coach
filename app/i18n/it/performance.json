@@ -207,6 +207,7 @@
   "bests_summary_swimming": "Nuoto",
   "chart_load_failed": "Impossibile caricare la curva di potenza",
   "chart_empty": "Ancora nessun dato",
+  "chart_last_near_best": "Ultimo sforzo vicino al record: {time}",
   "chart_power": "Potenza",
   "chart_heart_rate": "Frequenza cardiaca",
   "ftp_message_aging": "La stima FTP sta invecchiando: programma presto uno sforzo in soglia per verificarla.",

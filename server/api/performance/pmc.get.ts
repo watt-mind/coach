@@ -60,7 +60,8 @@ defineRouteMeta({
                       ctl: { type: 'number' },
                       atl: { type: 'number' },
                       tsb: { type: 'number' },
-                      tss: { type: 'number' }
+                      tss: { type: 'number' },
+                      workoutCount: { type: 'integer' }
                     }
                   }
                 },
@@ -192,7 +193,8 @@ export default defineEventHandler(async (event) => {
     ctl: m.ctl,
     atl: m.atl,
     tsb: m.tsb,
-    tss: m.tss
+    tss: m.tss,
+    workoutCount: m.workoutCount ?? 0
   }))
 
   return {

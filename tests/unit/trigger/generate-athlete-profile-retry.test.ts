@@ -1,9 +1,7 @@
 import { NoObjectGeneratedError } from 'ai'
+import { Prisma } from '@prisma/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  athleteProfileSchema,
-  runGenerateAthleteProfile
-} from '../../../trigger/generate-athlete-profile'
+import { runGenerateAthleteProfile } from '../../../trigger/generate-athlete-profile'
 import { checkQuota } from '../../../server/utils/quotas/engine'
 import { getUserTimezone } from '../../../server/utils/date'
 import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
@@ -335,7 +333,7 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     const [prompt, schema] = mocks.generate.mock.calls[0]!
     expect(prompt).toContain('2026-03-08: 2100/2500 kcal, protein 120 g')
     expect(prompt).not.toContain('2026-03-09:')
-    expect(schema).toBe(athleteProfileSchema)
+    expect(schema.properties.athlete_scores.required).toContain('nutrition_compliance')
     expect(saved()).toMatchObject({ nutritionComplianceScore: 6 })
   })
 
@@ -374,5 +372,51 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
       new Date('2026-03-02T00:00:00Z')
     )
+  })
+})
+
+describe('athlete profile without the data for a score', () => {
+  beforeEach(() => {
+    mocks.userUpdate.mockReset()
+    mocks.generate.mockReset().mockResolvedValue({ athlete_scores: { current_fitness: 4 } })
+  })
+
+  const workout = { id: 'w1', date: new Date(), type: 'Run', durationSec: 3600 }
+
+  it('asks for no HR/power alignment and stores none', async () => {
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([workout] as any)
+
+    await run()
+
+    const [prompt, schema] = mocks.generate.mock.calls[0]!
+    expect(prompt).not.toContain('HR/Power Alignment')
+    expect(JSON.stringify(schema)).not.toContain('hr_power_alignment')
+    expect(mocks.userUpdate.mock.calls[0]![0].data).toMatchObject({
+      hrPowerAlignmentScore: null,
+      hrPowerAlignmentExplanation: null
+    })
+  })
+
+  it('asks for it when a workout recorded both', async () => {
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { ...workout, type: 'Ride', averageHr: 140, averageWatts: 200 }
+    ] as any)
+
+    await run()
+
+    const [prompt, schema] = mocks.generate.mock.calls[0]!
+    expect(prompt).toContain('HR/Power Alignment')
+    expect(schema.properties.athlete_scores.required).toContain('hr_power_alignment')
+  })
+
+  it('clears the explanation that the new profile leaves out', async () => {
+    await run()
+
+    expect(mocks.userUpdate.mock.calls[0]![0].data).toMatchObject({
+      currentFitnessExplanation: null,
+      currentFitnessExplanationJson: Prisma.DbNull,
+      recoveryCapacityExplanationJson: Prisma.DbNull,
+      trainingConsistencyExplanationJson: Prisma.DbNull
+    })
   })
 })
