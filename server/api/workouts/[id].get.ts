@@ -89,7 +89,8 @@ const DETAIL_PLANNED_WORKOUT_SELECT = {
   managedBy: true,
   trainingWeekId: true,
   syncStatus: true,
-  modifiedLocally: true
+  modifiedLocally: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 2 }
 } as const
 
 const WORKOUT_DETAIL_INCLUDE = {

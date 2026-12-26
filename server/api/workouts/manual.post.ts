@@ -1,9 +1,10 @@
-import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -30,7 +31,12 @@ defineRouteMeta({
               distanceMeters: { type: 'number' },
               tss: { type: 'number' },
               rpe: { type: 'integer' },
-              plannedWorkoutId: { type: 'string' }
+              plannedWorkoutId: { type: 'string' },
+              entryId: {
+                type: 'string',
+                description:
+                  'Chosen by the client for one entry. Sending the entry again with the same id returns the saved workout.'
+              }
             }
           }
         }
@@ -87,6 +93,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'RPE must be a number from 1 to 10' })
   }
 
+  const { entryId } = body
+  if (isGiven(entryId) && !(typeof entryId === 'string' && /^[\w-]{1,64}$/.test(entryId))) {
+    throw createError({ statusCode: 400, message: 'Invalid entry ID' })
+  }
+  const timezone = await getUserTimezone(userId)
+
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
   if (body.plannedWorkoutId) {
@@ -95,7 +107,7 @@ export default defineEventHandler(async (event) => {
         id: body.plannedWorkoutId,
         userId
       },
-      select: { id: true }
+      select: { id: true, date: true }
     })
 
     if (!plannedWorkout) {
@@ -104,9 +116,10 @@ export default defineEventHandler(async (event) => {
         message: 'Planned workout not found'
       })
     }
+    assertNotOnFutureDay(plannedWorkout, timezone)
   }
 
-  const date = parseWorkoutInstant(body.date, await getUserTimezone(userId))
+  const date = parseWorkoutInstant(body.date, timezone)
   if (Number.isNaN(date.getTime())) {
     throw createError({ statusCode: 400, message: 'Invalid date' })
   }
@@ -115,7 +128,7 @@ export default defineEventHandler(async (event) => {
     // Create a manual workout entry
     const data = {
       userId,
-      externalId: `manual-${Date.now()}`, // Unique ID for manual entries
+      externalId: `manual-${entryId || randomUUID()}`, // Unique ID for manual entries
       source: 'manual',
       title: body.title,
       description: body.description || null,
@@ -129,7 +142,18 @@ export default defineEventHandler(async (event) => {
       sessionRpe: getSessionRpe(rpe, durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
     }
-    const workout = await workoutRepository.create(data, { completePlanned: true })
+    const workout = await workoutRepository
+      .create(data, { completePlanned: true })
+      .catch(async (error: any) => {
+        // Saved by an earlier request whose answer the client did not get.
+        const saved =
+          error?.code === 'P2002' &&
+          (await prisma.workout.findFirst({
+            where: { userId, source: data.source, externalId: data.externalId }
+          }))
+        if (!saved) throw error
+        return saved
+      })
 
     // Calculate CTL/ATL for the new workout
     try {

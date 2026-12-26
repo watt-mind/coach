@@ -158,6 +158,8 @@
   "step_out_of_range": "Il passo {step} ha una lunghezza o un ritmo fuori dall’intervallo possibile. Correggilo, poi salva.",
   "link_same_day": "Per collegarli, l’allenamento e quello pianificato devono essere nello stesso giorno.",
   "planned_future_done": "Un allenamento in un giorno futuro non può essere segnato come fatto.",
+  "completed_not_movable": "Un allenamento completato non può essere spostato a un altro giorno.",
+  "unlink_other_plan": "Questa attività è ora collegata a un altro allenamento pianificato. Nessun collegamento è stato rimosso.",
   "planned_reopen_refused": "Si può riaprire solo un allenamento segnato come fatto senza un’attività.",
   "workout_rescheduled": "Questo allenamento è stato riprogrammato nel frattempo. Controlla il nuovo orario e riprova.",
   "event_changed": "Questo evento è stato modificato nel frattempo. Ricarica la pagina e ripeti la modifica.",

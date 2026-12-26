@@ -3297,7 +3297,10 @@
     if (!activityToUnlink.value || unlinkingActivity.value) return
     unlinkingActivity.value = true
     try {
-      await ($fetch as any)(`/api/workouts/${activityToUnlink.value}/unlink`, { method: 'POST' })
+      await ($fetch as any)(`/api/workouts/${activityToUnlink.value}/unlink`, {
+        method: 'POST',
+        body: { plannedWorkoutId: workout.value?.id }
+      })
       toast.add({
         title: tWorkout.value('quick_unlinked'),
         description: tWorkout.value('quick_unlinked_desc'),
@@ -3312,6 +3315,11 @@
         description: serverError(error) || tCommon.value('please_try_again'),
         color: 'error'
       })
+      // The activity belongs to another planned workout by now
+      if (error?.statusCode === 409) {
+        activityToUnlink.value = null
+        await fetchWorkout({ silent: true })
+      }
     } finally {
       unlinkingActivity.value = false
     }

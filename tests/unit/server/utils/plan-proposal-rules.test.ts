@@ -46,6 +46,7 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
     unwellDays: new Set(),
     eventDays: new Set(),
     isAway: false,
+    blockedDays: new Set(),
     availableWeekdays: null,
     weekTss: 300,
     monthTss: 1200,
@@ -79,6 +80,7 @@ describe('a missed key session (CW-1384)', () => {
     // Thursday and Friday lie next to or on Friday's key session, Saturday too
     expect(target([session(0), hard(2)])).toBeNull()
     expect(target([], { eventDays: new Set([key(2)]) })).toBeNull()
+    expect(target([], { blockedDays: new Set([key(0)]) })).toBe(key(1))
     // Friday only
     expect(target([], { availableWeekdays: new Set([5]) })).toBe(key(2))
     expect(target([], { trainedDays: new Set([key(0)]) })).toBe(key(1))

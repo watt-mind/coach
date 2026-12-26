@@ -18,6 +18,11 @@ describe('planResult', () => {
     expect(planResult(plan, { durationSec: 3600, trimp: 140 })).toBe('as_planned')
   })
 
+  it('does not measure a plan by one of its recordings', () => {
+    expect(planResult(plan, { durationSec: 1800, tss: 30, sharesPlan: true })).toBeNull()
+    expect(planResult(plan, { durationSec: 1800, tss: 30, sharesPlan: false })).toBe('shorter')
+  })
+
   it('says nothing without a plan or without comparable numbers', () => {
     expect(planResult(null, { durationSec: 3600 })).toBeNull()
     expect(planResult({}, { durationSec: 3600, tss: 60 })).toBeNull()

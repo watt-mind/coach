@@ -17,6 +17,7 @@ import { hasNoDuration } from './planned-workout-kind'
 import { RACE_CATEGORIES } from './planned-sessions'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
+  COMPLETION_FIELDS,
   deletePlannedWorkoutsAndQueueRemovals,
   isCompletedPlannedWorkout
 } from './published-event-removal'
@@ -718,11 +719,21 @@ function assertScheduleSeen(
   }
 }
 
+/** The activity of a done workout stays on its day, and the plan with it. */
+function assertMovable(workout: Parameters<typeof isCompletedPlannedWorkout>[0]) {
+  if (isCompletedPlannedWorkout(workout)) {
+    throw createError({
+      statusCode: 409,
+      message: 'A completed workout cannot be moved to another day.'
+    })
+  }
+}
+
 /**
  * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
  * that was never published stays in Coach Watts only. With `restartGeneration: false`, the caller
  * itself starts a generation after the update. With `sourceDate` or `sourceStartTime` in the body,
- * a workout that was rescheduled since is refused.
+ * a workout that was rescheduled since is refused. So is another day for a completed one.
  */
 export async function updatePlannedWorkoutForUser(
   userId: string,
@@ -805,7 +816,7 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
-  // Before the update of the other fields. With a schedule to check, in the same transaction, so
+  // Before the update of the other fields. With something to check, in the same transaction, so
   // that a refused edit changes nothing.
   const saveSteps = async (tx?: Prisma.TransactionClient) => {
     if (structureEdit.supersedesGeneration) {
@@ -834,10 +845,19 @@ export async function updatePlannedWorkoutForUser(
       })
     })
   }
-  if (!checksSchedule) await saveSteps()
-  const updated: any = checksSchedule
+  const hasChecks = checksSchedule || leftDate
+  if (!hasChecks) await saveSteps()
+  const updated: any = hasChecks
     ? await plannedWorkoutRepository.update(workoutId, userId, changes, async (current, tx) => {
         assertScheduleSeen(body, current)
+        if (leftDate) {
+          assertMovable(
+            await tx.plannedWorkout.findUniqueOrThrow({
+              where: { id: workoutId },
+              select: COMPLETION_FIELDS
+            })
+          )
+        }
         await saveSteps(tx)
       })
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
@@ -1032,13 +1052,11 @@ export async function movePlannedWorkoutForUser(
           message: 'The workout to swap with is no longer on that day.'
         })
       }
-      if (isCompletedPlannedWorkout(sourceWorkout) || isCompletedPlannedWorkout(swappedWorkout)) {
-        throw createError({ statusCode: 409, message: 'A completed workout cannot be swapped.' })
-      }
     }
 
     const sourceDate = sourceWorkout.date
     const dateChanged = sourceDate.getTime() !== targetDate.getTime()
+    if (dateChanged) workouts.forEach(assertMovable)
     const move = async (workout: typeof sourceWorkout, date: Date) =>
       tx.plannedWorkout.update({
         where: { id: workout.id },

@@ -646,6 +646,10 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
 
       page.activityToUnlink = 'a1'
       await page.unlinkActivity()
+      expect(fetchMock).toHaveBeenCalledWith('/api/workouts/a1/unlink', {
+        method: 'POST',
+        body: { plannedWorkoutId: WORKOUT_ID }
+      })
       expect(page.linkedActivities).toEqual([])
       expect(labels(page)).toContain('Mark as not done')
     })

@@ -9,6 +9,7 @@ import {
   buildPlanProposal,
   NEXT_DAYS,
   PAST_DAYS,
+  shortenedTss,
   type PlanChange,
   type PlanProposalKind
 } from './plan-proposal-rules'
@@ -86,7 +87,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       where: {
         userId,
         category: { in: ['SICK', 'INJURED', 'HOLIDAY'] },
-        startDate: { lte: plusDays(today, 1) },
+        startDate: { lte: until },
         OR: [{ startDate: { gte: from } }, { endDate: { gte: from } }]
       },
       select: { category: true, startDate: true, endDate: true, source: true, rawJson: true }
@@ -104,15 +105,15 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     trainedDays,
     unplannedDays: new Set(workouts.filter((w) => !w.plannedWorkoutId).map(localDay))
   })
-  const noteDays = (sickness: boolean) =>
-    notes
-      .filter(({ category }) => (category === 'HOLIDAY') !== sickness)
-      .flatMap((note) => {
-        const endDate = getCalendarNoteDisplayEndDate(note)
-        const first = new Date(formatDateUTC(note.startDate))
-        const last = endDate ? new Date(formatDateUTC(endDate)) : first
-        return daysBetween(first < from ? from : first, last > until ? until : last)
-      })
+  const daysOf = (some: typeof notes) =>
+    some.flatMap((note) => {
+      const endDate = getCalendarNoteDisplayEndDate(note)
+      const first = new Date(formatDateUTC(note.startDate))
+      const last = endDate ? new Date(formatDateUTC(endDate)) : first
+      return daysBetween(first < from ? from : first, last > until ? until : last)
+    })
+  // A later note only keeps its own days free.
+  const begun = notes.filter(({ startDate }) => startDate <= plusDays(today, 1))
 
   return {
     today,
@@ -140,9 +141,10 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     ]),
     unwellDays: new Set([
       ...wellness.filter(isUnwellDay).map(({ date }) => formatDateUTC(date)),
-      ...noteDays(true)
+      ...daysOf(begun.filter(({ category }) => category !== 'HOLIDAY'))
     ]),
-    isAway: noteDays(false).length > 0,
+    isAway: daysOf(begun.filter(({ category }) => category === 'HOLIDAY')).length > 0,
+    blockedDays: new Set(daysOf(notes)),
     eventDays,
     availableWeekdays: availability.length
       ? new Set(
@@ -179,6 +181,15 @@ function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: str
     return (change.action === 'MOVE' ? change.to : change.date) >= today
   })
 }
+
+/** The changes with the load that the sessions have now: it may have been edited since. */
+const withCurrentLoad = (changes: PlanChange[], workouts: CurrentWorkout[]) =>
+  changes.map((change) => {
+    const workout = workouts.find(({ id }) => id === change.workoutId)
+    if (change.action !== 'SHORTEN' || !workout || workout.tss === change.fromTss) return change
+    const toTss = shortenedTss(workout.tss, change.fromSec, change.toSec)
+    return { ...change, fromTss: workout.tss, toTss }
+  })
 
 const findWorkouts = (userId: string, changes: PlanChange[]) =>
   prisma.plannedWorkout.findMany({
@@ -257,12 +268,15 @@ async function stillHasRoom(userId: string, timezone: string, changes: PlanChang
   )
 }
 
-async function canAccept(userId: string, timezone: string, { kind, changes }: PlanProposal) {
-  const planChanges = changes as unknown as PlanChange[]
+/** The changes that accepting the proposal makes now, or null when it no longer fits. */
+async function acceptableChanges(userId: string, timezone: string, proposal: PlanProposal) {
+  const changes = changesOf(proposal)
   const today = getTimestampDateKey(new Date(), timezone)
-  if (!stillFits(planChanges, await findWorkouts(userId, planChanges), today)) return false
-  if (await isOnEventDay(userId, planChanges)) return false
-  return kind !== 'MISSED' || stillHasRoom(userId, timezone, planChanges)
+  const workouts = await findWorkouts(userId, changes)
+  if (!stillFits(changes, workouts, today)) return null
+  if (await isOnEventDay(userId, changes)) return null
+  if (proposal.kind === 'MISSED' && !(await stillHasRoom(userId, timezone, changes))) return null
+  return withCurrentLoad(changes, workouts)
 }
 
 /**
@@ -285,7 +299,9 @@ export async function getCurrentPlanProposal(userId: string, timezone: string) {
   if (!proposal) return null
   let changes = changesOf(proposal)
   if (proposal.status === 'OPEN') {
-    if (!(await canAccept(userId, timezone, proposal))) return null
+    const acceptable = await acceptableChanges(userId, timezone, proposal)
+    if (!acceptable) return null
+    changes = acceptable
   } else {
     if (!canUndo(proposal)) return null
     const workouts = await findWorkouts(userId, changes)
@@ -459,11 +475,11 @@ async function runChanges(
 }
 
 async function acceptProposal(userId: string, timezone: string, proposal: PlanProposal) {
-  if (!(await canAccept(userId, timezone, proposal))) {
+  const changes = await acceptableChanges(userId, timezone, proposal)
+  if (!changes) {
     await claim(proposal, 'EXPIRED', null)
     throw createError(STALE)
   }
-  const changes = changesOf(proposal)
   const where = { userId, id: { in: shortenedIds(changes) } }
   const before: ShortenedSession[] = await prisma.plannedWorkout.findMany({
     where,
@@ -472,7 +488,11 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
   const save = (sessions: ShortenedSession[], answeredAt: Date | null = null) =>
     prisma.planProposal.update({
       where: { id: proposal.id },
-      data: { before: sessions as unknown as Prisma.InputJsonValue, answeredAt }
+      data: {
+        changes: changes as unknown as Prisma.InputJsonValue,
+        before: sessions as unknown as Prisma.InputJsonValue,
+        answeredAt
+      }
     })
 
   await claim(proposal, 'ACCEPTED', null)

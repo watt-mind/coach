@@ -47,6 +47,8 @@ export interface ProposalInputs {
   unwellDays: Set<string>
   /** On holiday at some point in the last week. */
   isAway: boolean
+  /** Days with a holiday, illness or injury in the calendar, also those still to begin. */
+  blockedDays: Set<string>
   /** Days of races and other events. */
   eventDays: Set<string>
   /** Days of the week (0 = Sunday) the athlete can train; null when they never said. */
@@ -89,12 +91,15 @@ const describe = ({ id, title, type, date }: PlanSession): ChangedSession => ({
   date: day(date)
 })
 
+export const shortenedTss = (tss: number | null, fromSec: number, toSec: number) =>
+  tss === null ? null : Math.round((tss * toSec) / fromSec)
+
 function shorten(session: PlanSession, factor: number): PlanChange | null {
   const fromSec = session.durationSec ?? 0
   const toSec = Math.max(MIN_SESSION_SEC, Math.round((fromSec * factor) / ROUND_SEC) * ROUND_SEC)
   if (toSec >= fromSec) return null
   const { tss } = session
-  const toTss = tss === null ? null : Math.round((tss * toSec) / fromSec)
+  const toTss = shortenedTss(tss, fromSec, toSec)
   return { ...describe(session), action: 'SHORTEN', fromSec, toSec, fromTss: tss, toTss }
 }
 
@@ -171,7 +176,7 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
     const target = plus(today, offset)
     // In its own week, so that the week gets no harder than planned
     if (target > missed.weekEnd) break
-    if (isTaken(target)) continue
+    if (isTaken(target) || inputs.blockedDays.has(day(target))) continue
     if (availableWeekdays && !availableWeekdays.has(target.getUTCDay())) continue
     if ([-1, 1].some((days) => hardDays.has(day(plus(target, days))))) continue
     if ([-2, -1, 0, 1, 2].some((days) => eventDays.has(day(plus(target, days))))) continue

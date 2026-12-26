@@ -411,6 +411,7 @@
             </p>
             <div class="flex gap-2 justify-center">
               <UButton
+                v-if="!isOnFutureDay"
                 color="primary"
                 size="sm"
                 @click="
@@ -527,7 +528,7 @@
           </div>
 
           <UButton
-            v-if="availableWorkouts.length > 0"
+            v-if="availableWorkouts.length > 0 && !isOnFutureDay"
             color="neutral"
             variant="outline"
             size="sm"
@@ -1082,6 +1083,7 @@
     }
   }
 
+  const manualEntryId = ref(crypto.randomUUID())
   const manualWorkout = ref({
     title: '',
     durationMinutes: '',
@@ -1148,6 +1150,7 @@
   }
 
   function resetManualWorkout() {
+    manualEntryId.value = crypto.randomUUID()
     manualWorkout.value = {
       title: '',
       durationMinutes: '',
@@ -1301,7 +1304,9 @@
           tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
           rpe: manualWorkout.value.rpe ? parseInt(manualWorkout.value.rpe) : null,
           description: manualWorkout.value.description || null,
-          plannedWorkoutId: id
+          plannedWorkoutId: id,
+          // The same when it is sent again, so that a lost answer does not save it twice.
+          entryId: manualEntryId.value
         }
       })
 

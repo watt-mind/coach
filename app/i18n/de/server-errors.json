@@ -158,6 +158,8 @@
   "step_out_of_range": "Schritt {step} hat eine Länge oder Pace außerhalb des möglichen Bereichs. Korrigiere sie und speichere dann.",
   "link_same_day": "Zum Verknüpfen müssen Workout und geplantes Workout am selben Tag liegen.",
   "planned_future_done": "Ein Workout an einem künftigen Tag kann nicht als erledigt markiert werden.",
+  "completed_not_movable": "Ein erledigtes Workout kann nicht auf einen anderen Tag verschoben werden.",
+  "unlink_other_plan": "Diese Aktivität ist inzwischen mit einem anderen geplanten Workout verknüpft. Es wurde nichts getrennt.",
   "planned_reopen_refused": "Nur ein Workout, das du ohne Aktivität als erledigt markiert hast, kann wieder geöffnet werden.",
   "workout_rescheduled": "Dieses Workout wurde inzwischen verschoben. Prüfe den neuen Termin und versuche es erneut.",
   "event_changed": "Dieses Event wurde inzwischen geändert. Lade die Seite neu und nimm deine Änderung noch einmal vor.",

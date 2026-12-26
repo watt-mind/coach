@@ -2081,7 +2081,8 @@
     unlinkingPlannedWorkout.value = true
     try {
       await $fetch<any, string & {}>(`/api/workouts/${workout.value.id}/unlink`, {
-        method: 'POST'
+        method: 'POST',
+        body: { plannedWorkoutId: workout.value.plannedWorkoutId }
       })
 
       toast.add({

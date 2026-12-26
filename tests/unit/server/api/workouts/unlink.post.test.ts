@@ -129,7 +129,8 @@ const workout = (id: string, plannedWorkoutId: string | null) => ({
   date: new Date('2026-03-28T12:00:00Z')
 })
 
-const unlink = (id: string) => (unlinkHandler as any)({ context: { params: { id } } })
+const unlink = (id: string, body?: object) =>
+  (unlinkHandler as any)({ context: { params: { id } }, body })
 
 describe('POST /api/workouts/[id]/unlink', () => {
   beforeEach(() => {
@@ -147,6 +148,19 @@ describe('POST /api/workouts/[id]/unlink', () => {
     await unlink('a')
 
     expect(db.planned).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+  })
+
+  it('refuses to unlink from another plan than the one the athlete saw', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+
+    await expect(unlink('a', { plannedWorkoutId: 'plan-0' })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(db.workouts[0]).toMatchObject({ plannedWorkoutId: 'plan-1', autoLinkDisabledAt: null })
+    expect(db.planned.completed).toBe(true)
+
+    await unlink('a', { plannedWorkoutId: 'plan-1' })
+    expect(db.workouts[0].plannedWorkoutId).toBeNull()
   })
 
   it('locks the plan before it counts what is still linked', async () => {

@@ -1007,7 +1007,11 @@
       // Revert on fail
       sourceWorkout.date = sourceDate
       targetWorkout.date = targetDate
-      toast.add({ title: t.value('dashboard_move_failed'), color: 'error' })
+      toast.add({
+        title: t.value('dashboard_move_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
       // The workouts may have been moved elsewhere in the meantime.
       emit('refresh')
     }
