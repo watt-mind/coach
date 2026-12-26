@@ -5,6 +5,7 @@ import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
+import { findCorrectedLoad } from '../../utils/services/deduplicationService'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -141,13 +142,23 @@ export default defineEventHandler(async (event) => {
         })
       }
 
+      // The secondary is the copy the athlete chose, so its corrected load comes first
+      const others = copies
+        .filter((w) => w.id !== primaryWorkoutId)
+        .sort((a, b) => Number(b.id === secondaryWorkoutId) - Number(a.id === secondaryWorkoutId))
+      const correctedLoad = findCorrectedLoad(
+        copies.find((w) => w.id === primaryWorkoutId) ?? primaryWorkout,
+        others
+      )
+
       // Ensure primary is NOT a duplicate (in case it was previously)
       await tx.workout.update({
         where: { id: primaryWorkoutId },
         data: {
           isDuplicate: false,
           duplicateOf: null,
-          autoLinkDisabledAt
+          autoLinkDisabledAt,
+          ...correctedLoad
         }
       })
       await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)

@@ -20,6 +20,7 @@ import {
 } from './training-stress'
 import { getUserLocalDate } from './date'
 import { normalizeTSS } from './normalize-tss'
+import { saveCalculatedLoad } from './calculated-load'
 import { readIntervalsFitness } from './intervals-loads'
 import { hasEditedTss, isEstimatedTSS } from './workout-edits'
 import { findWorkoutFtp, usesGeneralFtp } from './workout-ftp'
@@ -367,20 +368,17 @@ async function ensureStressScore(
 
         if (calculatedTss > 0 && !isImplausibleLoad(calculatedTss, durationSec)) {
           // Update workout with calculated TSS
-          await prisma.workout.update({
-            where: { id: workoutId },
-            data: {
-              tss: Math.round(calculatedTss * 10) / 10,
-              ...missingPowerValues(workout, {
-                normalizedPower: np,
-                intensity,
-                // Later rides take it over, so only one for cycling is stored.
-                ftp: usesGeneralFtp(workout.type) ? ftp : null
-              })
-            }
+          const isSaved = await saveCalculatedLoad(workout, {
+            tss: Math.round(calculatedTss * 10) / 10,
+            ...missingPowerValues(workout, {
+              normalizedPower: np,
+              intensity,
+              // Later rides take it over, so only one for cycling is stored.
+              ftp: usesGeneralFtp(workout.type) ? ftp : null
+            })
           })
-          // Use this new TSS for CTL/ATL
-          tss = Math.round(calculatedTss * 10) / 10
+          // Otherwise the workout was changed meanwhile, and normalizeTSS reads it again.
+          if (isSaved) tss = Math.round(calculatedTss * 10) / 10
         }
       } else {
         if (verboseWorkoutStressLogs) {

@@ -568,7 +568,8 @@ function isOtherSport(from: string | null | undefined, to: string) {
 /**
  * What an edit of the sport or the duration does to the steps of a session. Steps of another sport
  * go; for another duration they are stretched. Either way a generation that still runs worked from
- * the old values: `restart` starts it again once the edit is saved.
+ * the old values: `supersedesGeneration` stops it together with the edit, and `restart` starts it
+ * again once the edit is saved.
  */
 async function structureFieldsAfterEdit(
   existing: any,
@@ -576,10 +577,9 @@ async function structureFieldsAfterEdit(
 ) {
   const sportChanged = Boolean(edit.type && isOtherSport(existing.type, edit.type))
   const durationChanged = Boolean(edit.durationSec && edit.durationSec !== existing.durationSec)
-  if (!sportChanged && !durationChanged) return { fields: {} }
+  if (!sportChanged && !durationChanged) return { fields: {}, supersedesGeneration: false }
 
   const run = await findActiveStructureGenerationRun(existing.id)
-  await supersedeActiveStructureGenerationRuns(existing.id)
   const superseded = { generationRevision: { increment: 1 } }
   const hasStructure = hasRenderableStructure(existing.structuredWorkout)
   // An adjustment changes steps that are there, so without them only a new generation helps.
@@ -588,7 +588,11 @@ async function structureFieldsAfterEdit(
       ? { run, keepOverrides: !sportChanged }
       : undefined
   if (sportChanged) {
-    return { fields: hasStructure ? buildStructureClearFields() : superseded, restart }
+    return {
+      fields: hasStructure ? buildStructureClearFields() : superseded,
+      supersedesGeneration: true,
+      restart
+    }
   }
 
   const scaled = scaleStructureToDuration(
@@ -613,6 +617,7 @@ async function structureFieldsAfterEdit(
         tss: stretch(existing.tss)
       })
     },
+    supersedesGeneration: true,
     restart
   }
 }
@@ -685,29 +690,6 @@ export async function updatePlannedWorkoutForUser(
     thresholdPace: Number(structureSettings?.thresholdPace || 0)
   }
 
-  if (body.structuredWorkout !== undefined) {
-    await writeCanonicalPlannedWorkoutStructure({
-      plannedWorkoutId: workoutId,
-      source: 'MANUAL_EDIT',
-      structure: body.structuredWorkout,
-      zoneProfileSnapshot:
-        (existing.structuredWorkout as any)?.zoneProfileSnapshot ||
-        createZoneProfileSnapshot(structureSettings),
-      syncStatus: importPlannedWorkouts ? 'PENDING' : existing.syncStatus,
-      refs,
-      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-      workoutType: body.type || existing.type,
-      preservePlannedDuration: resolvePreservedPlannedDurationSec({
-        canonical: body.structuredWorkout || {},
-        existingDurationSec: existing.durationSec,
-        providedDurationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec,
-        refs,
-        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        workoutType: body.type || existing.type
-      })
-    })
-  }
-
   // Content edits (not date-only moves) re-tag AI-managed sessions as athlete-owned
   // so RECALCULATE_WEEK / plan cleanup preserve them instead of silently deleting.
   const isContentEdit =
@@ -732,7 +714,7 @@ export async function updatePlannedWorkoutForUser(
           type: body.type,
           durationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec
         })
-      : { fields: {} }
+      : { fields: {}, supersedesGeneration: false }
 
   const changes: Prisma.PlannedWorkoutUpdateInput = {
     ...structureEdit.fields,
@@ -755,10 +737,41 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
+  // Before the update of the other fields. With a schedule to check, in the same transaction, so
+  // that a refused edit changes nothing.
+  const saveSteps = async (tx?: Prisma.TransactionClient) => {
+    if (structureEdit.supersedesGeneration) {
+      await supersedeActiveStructureGenerationRuns(workoutId, tx)
+    }
+    if (body.structuredWorkout === undefined) return
+    await writeCanonicalPlannedWorkoutStructure({
+      tx,
+      plannedWorkoutId: workoutId,
+      source: 'MANUAL_EDIT',
+      structure: body.structuredWorkout,
+      zoneProfileSnapshot:
+        (existing.structuredWorkout as any)?.zoneProfileSnapshot ||
+        createZoneProfileSnapshot(structureSettings),
+      syncStatus: importPlannedWorkouts ? 'PENDING' : existing.syncStatus,
+      refs,
+      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+      workoutType: body.type || existing.type,
+      preservePlannedDuration: resolvePreservedPlannedDurationSec({
+        canonical: body.structuredWorkout || {},
+        existingDurationSec: existing.durationSec,
+        providedDurationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec,
+        refs,
+        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+        workoutType: body.type || existing.type
+      })
+    })
+  }
+  if (!checksSchedule) await saveSteps()
   const updated: any = checksSchedule
-    ? await plannedWorkoutRepository.update(workoutId, userId, changes, (current) =>
+    ? await plannedWorkoutRepository.update(workoutId, userId, changes, async (current, tx) => {
         assertScheduleSeen(body, current)
-      )
+        await saveSteps(tx)
+      })
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
   await discardAdherenceIfReplanned(existing, workoutId, changes)
   const raceFields = changedRaceFields(existing, changes)
