@@ -14,7 +14,9 @@ vi.mock('../../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
 vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: async () => ({ ftp: 250 }) }
+  sportSettingsRepository: {
+    getForActivityType: async (_id: string, type: string) => ({ ftp: type === 'Run' ? 200 : 250 })
+  }
 }))
 
 const handler = (await import('../../../../../../server/api/library/workouts/[id].patch'))
@@ -47,6 +49,32 @@ describe('the load of a library session after an edit', () => {
   it('follows the steps when it was calculated, also when the editor sends it back', async () => {
     const written = await save(64, { structuredWorkout: ride(1800), tss: 64, workIntensity: 0.8 })
     expect(written).toMatchObject({ tss: 32, workIntensity: 0.8, durationSec: 1800 })
+  })
+
+  it('uses the new sport thresholds on a type-only edit without rewriting the steps', async () => {
+    h.findFirst.mockResolvedValue({
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: {
+        steps: [
+          {
+            type: 'Active',
+            name: 'Steady',
+            durationSeconds: 3600,
+            power: { value: 200, units: 'w' }
+          }
+        ]
+      }
+    })
+    await handler({ body: { type: 'Run' } })
+    expect(h.update.mock.calls[0]![0].data).toMatchObject({
+      tss: 100,
+      workIntensity: 1,
+      structuredWorkout: undefined
+    })
   })
 
   it('stays when it was entered by hand', async () => {

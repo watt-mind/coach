@@ -154,20 +154,26 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (data.structuredWorkout) {
+  const changesType = data.type !== undefined && data.type !== existing.type
+  const loadStructure =
+    changesType && data.structuredWorkout === undefined
+      ? existing.structuredWorkout
+      : data.structuredWorkout
+  if (loadStructure) {
     const { isHandSet, load } = await recalculateTemplateLoad(
       existing,
-      { type: data.type ?? existing.type, structuredWorkout: data.structuredWorkout },
+      { type: data.type ?? existing.type, structuredWorkout: loadStructure },
       [ownerUserId, context.effectiveUserId]
     )
     if (load) {
       if (!setsLoad) data.tss = load.tss
       if (!setsIntensity) data.workIntensity = load.workIntensity
     }
-    data.structuredWorkout = markHandSetLoad(
-      data.structuredWorkout,
-      setsLoad ? isSentLoadHandSet : isHandSet
-    )
+    if (data.structuredWorkout || setsLoad)
+      data.structuredWorkout = markHandSetLoad(
+        loadStructure,
+        setsLoad ? isSentLoadHandSet : isHandSet
+      )
   } else if (setsLoad && data.structuredWorkout === undefined && existing.structuredWorkout) {
     data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)
   }
