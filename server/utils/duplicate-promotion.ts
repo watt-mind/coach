@@ -46,7 +46,9 @@ export async function promoteBestDuplicate(
   const survivor = ranked[0]
   if (!survivor) return workout.isDuplicate ? null : workout.date
 
-  const plannedWorkoutId = survivor.plannedWorkoutId || workout.plannedWorkoutId
+  // The own link of a copy does not count once the athlete unlinked the activity.
+  const plannedWorkoutId =
+    (!survivor.autoLinkDisabledAt && survivor.plannedWorkoutId) || workout.plannedWorkoutId
   await tx.workout.update({
     where: { id: survivor.id, userId },
     data: {

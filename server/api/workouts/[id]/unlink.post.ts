@@ -3,7 +3,10 @@ import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
-import { resetPlanWithoutActivities } from '../../../utils/planned-workout-linking'
+import {
+  publishLinkEvents,
+  resetPlanWithoutActivities
+} from '../../../utils/planned-workout-linking'
 
 defineRouteMeta({
   openAPI: {
@@ -84,12 +87,12 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const unlinkedIds = await prisma.$transaction(async (tx) => {
+    const unlinked = await prisma.$transaction(async (tx) => {
       // The link may have changed since the check above, and must not change until the commit
       await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
       const current = await tx.workout.findFirst({ where: { id: workoutId, userId } })
       const plannedWorkoutId = current?.plannedWorkoutId
-      if (!plannedWorkoutId) return []
+      if (!plannedWorkoutId) return null
       if (expectedPlanId && expectedPlanId !== plannedWorkoutId) {
         throw createError({
           statusCode: 409,
@@ -133,9 +136,10 @@ export default defineEventHandler(async (event) => {
       })
 
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
-      return [workoutId, ...linkedCopies.map(({ id }) => id)]
+      return { plannedWorkoutId, ids: [workoutId, ...linkedCopies.map(({ id }) => id)] }
     })
-    await markAnalysesOutdatedByPlan(unlinkedIds)
+    if (!unlinked) return { success: true }
+    await markAnalysesOutdatedByPlan(unlinked.ids)
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {
@@ -145,6 +149,8 @@ export default defineEventHandler(async (event) => {
     } catch (err) {
       console.error('[WorkoutUnlink] Failed to trigger regeneration:', err)
     }
+
+    await publishLinkEvents(userId, workoutId, unlinked.plannedWorkoutId)
 
     return { success: true }
   } catch (error: any) {

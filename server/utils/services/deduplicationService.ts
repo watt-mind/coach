@@ -508,13 +508,38 @@ export async function findStoredPrimary(tx: any, workoutId: string): Promise<str
 type SeparationCheck = (w1: any, w2: any) => boolean
 
 /**
- * Tells whether the athlete separated two workouts by hand. A separation also applies to the
- * copies merged with either of them, so that it cannot be undone through a third workout.
+ * Pairs of entries that the athlete logged by hand for two different plans, and that look like
+ * copies: without a planned time, every session of a day is stored at noon.
  */
-function separationCheck(workouts: any[], workoutsById: Map<string, any>): SeparationCheck {
-  const separations = workouts.flatMap((w) =>
-    (w.separatedFromIds ?? []).map((id: string) => [w, workoutsById.get(id)])
+function findLogsOfDifferentPlans(workouts: any[]): Array<[any, any]> {
+  const logs = workouts.filter((w) => w.source === 'manual' && w.plannedWorkoutId)
+  return logs.flatMap((w1, index) =>
+    logs
+      .slice(index + 1)
+      .filter(
+        (w2) =>
+          w1.plannedWorkoutId !== w2.plannedWorkoutId && deduplicationService.areDuplicates(w1, w2)
+      )
+      .map((w2): [any, any] => [w1, w2])
   )
+}
+
+/**
+ * Tells whether the athlete separated two workouts by hand, or logged them for different plans. A
+ * separation also applies to the copies merged with either of them, so that it cannot be undone
+ * through a third workout.
+ */
+function separationCheck(
+  workouts: any[],
+  workoutsById: Map<string, any>,
+  logsOfDifferentPlans = findLogsOfDifferentPlans(workouts)
+): SeparationCheck {
+  const separations = [
+    ...workouts.flatMap((w) =>
+      (w.separatedFromIds ?? []).map((id: string) => [w, workoutsById.get(id)])
+    ),
+    ...logsOfDifferentPlans
+  ]
   if (separations.length === 0) return () => false
 
   const rootOf = (w: any) => followDuplicateLinks(w, workoutsById).at(-1).id
@@ -540,9 +565,12 @@ function separationCheck(workouts: any[], workoutsById: Map<string, any>): Separ
 function leaveOutJoinedSeparations(
   groups: DuplicateGroup[],
   workouts: any[],
-  areSeparated: SeparationCheck
+  areSeparated: SeparationCheck,
+  hasLogsOfDifferentPlans: boolean
 ): DuplicateGroup[] {
-  if (!workouts.some((w) => w.separatedFromIds?.length > 0)) return groups
+  if (!hasLogsOfDifferentPlans && !workouts.some((w) => w.separatedFromIds?.length > 0)) {
+    return groups
+  }
 
   // The links as they will be after the groups that are kept
   const after = new Map(workouts.map((w) => [w.id, { ...w }]))
@@ -575,13 +603,24 @@ export const deduplicationService = {
    * together are compared once more, but only from `compareAgainSince` on.
    */
   findDuplicateGroups(
-    workouts: any[],
+    allWorkouts: any[],
     { compareAgainSince }: { compareAgainSince?: Date } = {}
   ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
+    const logsOfDifferentPlans = findLogsOfDifferentPlans(allWorkouts)
+    // These come last, so that the recordings of one session find each other before a log joins them,
+    // and first the log whose plan a recording has too.
+    const logIds = new Set(logsOfDifferentPlans.flat().map((w) => w.id))
+    const recordings = allWorkouts.filter((w) => !logIds.has(w.id))
+    const recordedPlanIds = new Set(recordings.map((w) => w.plannedWorkoutId))
+    const isRecorded = (log: any) => Number(recordedPlanIds.has(log.plannedWorkoutId))
+    const logs = allWorkouts
+      .filter((w) => logIds.has(w.id))
+      .sort((a, b) => isRecorded(b) - isRecorded(a))
+    const workouts = [...recordings, ...logs]
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-    const areSeparated = separationCheck(workouts, workoutsById)
+    const areSeparated = separationCheck(workouts, workoutsById, logsOfDifferentPlans)
     const areOfSeparateRecordings = this.separateRecordingsCheck(workouts)
     const legs = this.assignFitLegs(workouts)
     const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(
@@ -743,7 +782,12 @@ export const deduplicationService = {
     )
     for (const group of groups.slice(firstCount)) group.comparedAgain = true
 
-    return leaveOutJoinedSeparations(groups, workouts, areSeparated)
+    return leaveOutJoinedSeparations(
+      groups,
+      workouts,
+      areSeparated,
+      logsOfDifferentPlans.length > 0
+    )
   },
 
   /**

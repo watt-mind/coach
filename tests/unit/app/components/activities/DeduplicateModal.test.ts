@@ -122,3 +122,19 @@ it("dates a group by the athlete's day, not the UTC one", async () => {
 
   expect(wrapper.text()).toContain('Jan 2, 2026')
 })
+
+it('confirms the members of each group that were on the screen (CW-1441)', async () => {
+  await click('Scan for duplicates')
+  const reviewed = group('kept')
+  reviewed.workouts.push({ ...reviewed.workouts[0]!, id: 'copy' })
+  await complete('scan', { duplicateGroups: [reviewed] })
+  await click('Merge 1 groups')
+
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/workouts/deduplicate', {
+    method: 'POST',
+    body: {
+      dryRun: false,
+      reviewedGroups: [{ bestWorkoutId: 'kept', workoutIds: ['kept', 'copy'] }]
+    }
+  })
+})

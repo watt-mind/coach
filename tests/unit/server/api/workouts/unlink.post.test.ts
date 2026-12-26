@@ -4,6 +4,8 @@ import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import unlinkHandler from '../../../../../server/api/workouts/[id]/unlink.post'
+import linkHandler from '../../../../../server/api/workouts/[id]/link.post'
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import completeHandler from '../../../../../server/api/planned-workouts/[id]/complete.post'
 import {
@@ -213,6 +215,23 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(prisma.planAdherence.deleteMany).toHaveBeenCalledWith({
       where: { workoutId: 'a', plannedWorkoutId: 'plan-1' }
     })
+  })
+
+  it('tells other open pages about the activity and its plan (CW-1441)', async () => {
+    vi.mocked(publishActivityEvent).mockClear()
+    db.workouts = [workout('a', 'plan-1')]
+    const published = () =>
+      vi.mocked(publishActivityEvent).mock.calls.map(([, event]) => event.entityId)
+
+    await unlink('a')
+    expect(published()).toEqual(['a', 'plan-1'])
+
+    vi.mocked(publishActivityEvent).mockClear()
+    await (linkHandler as any)({
+      context: { params: { id: 'a' } },
+      body: { plannedWorkoutId: 'plan-1' }
+    })
+    expect(published()).toEqual(['a', 'plan-1'])
   })
 
   it('keeps the plan completed while another visible workout is linked', async () => {

@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
+import { prisma } from '../../../../../server/utils/db'
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
+import { linkWorkoutToPlannedWorkout } from '../../../../../server/utils/planned-workout-linking'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 const db = vi.hoisted(() => {
@@ -18,6 +21,7 @@ const db = vi.hoisted(() => {
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1' } }))
 }))
+vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
@@ -62,6 +66,7 @@ vi.mock('../../../../../server/utils/db', () => {
     workout: table(() => db.workouts),
     personalBest: table(() => db.records),
     plannedWorkout: table(() => db.plans),
+    planAdherence: { deleteMany: async () => {} },
     $queryRaw: async () => []
   }
   client.$transaction = async (fn: any) => fn(client)
@@ -186,6 +191,33 @@ describe('manual duplicate groups', () => {
 
     await promote('b')
     expect(completedPlans()).toEqual(['q'])
+  })
+
+  it('keeps the plan the athlete chose after the merge when a copy is promoted (CW-1441)', async () => {
+    db.plans.forEach((plan) => Object.assign(plan, { completed: false }))
+    db.workouts[1].plannedWorkoutId = 'p'
+    await merge('a', 'b')
+
+    await linkWorkoutToPlannedWorkout(prisma as any, { ...db.workouts[0] }, 'q')
+    await promote('b')
+
+    expect(db.workouts[1]).toMatchObject({ isDuplicate: false, plannedWorkoutId: 'q' })
+    expect(completedPlans()).toEqual(['q'])
+    expect(publishActivityEvent).toHaveBeenLastCalledWith(
+      'user-1',
+      expect.objectContaining({ entityId: 'b' })
+    )
+  })
+
+  it('does not bring back the plan of a promoted copy after an unlink (CW-1441)', async () => {
+    db.plans.forEach((plan) => Object.assign(plan, { completed: false }))
+    db.workouts = [
+      copy('a'),
+      { ...copy('b', 'a'), plannedWorkoutId: 'p', autoLinkDisabledAt: new Date() }
+    ]
+    await promote('b')
+    expect(db.workouts[1].plannedWorkoutId).toBeNull()
+    expect(completedPlans()).toEqual([])
   })
 
   it('keeps a plan that both copies, or the visible one behind them, had completed', async () => {
