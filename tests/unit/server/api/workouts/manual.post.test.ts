@@ -4,6 +4,7 @@ import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
 import { calculateWorkoutStress } from '../../../../../server/utils/calculate-workout-stress'
 import { getUserTimezone } from '../../../../../server/utils/date'
+import { editWorkout } from '../../../../../server/utils/services/workoutEditService'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 
 const workoutRepositoryMock = {
@@ -52,6 +53,10 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'America/New_York')
+}))
+
+vi.mock('../../../../../server/utils/services/workoutEditService', () => ({
+  editWorkout: vi.fn(async (_userId: string, saved: any, edit: any) => ({ ...saved, ...edit }))
 }))
 
 const getHandler = async () =>
@@ -212,6 +217,67 @@ describe('POST /api/workouts/manual', () => {
           externalId: 'manual-entry-1'
         }
       }
+    })
+  })
+
+  describe('an entry sent again with other values', () => {
+    const saved = {
+      id: 'workout-1',
+      date: new Date(body.date),
+      durationSec: 1800,
+      tss: 20,
+      tssEstimate: 20,
+      rpe: 5,
+      notes: null,
+      source: 'manual'
+    }
+    const again = {
+      ...body,
+      plannedWorkoutId: null,
+      entryId: 'entry-1',
+      durationSec: 2700,
+      rpe: 6,
+      isCorrection: true
+    }
+
+    it('replaces the values of the saved workout', async () => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
+      const result = await (await getHandler())({ context: {}, body: again } as any)
+
+      expect(result).toMatchObject({ success: true, workout: { durationSec: 2700 } })
+      expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
+      const [, , edit, extra] = vi.mocked(editWorkout).mock.calls[0]!
+      expect(edit).toMatchObject({ title: 'Manual ride', durationSec: 2700 })
+      // The load was only our estimate
+      expect(edit).not.toHaveProperty('tss')
+      expect(extra).toEqual({ rpe: 6, sessionRpe: 270 })
+    })
+
+    it('does so when the first request is saved at the same moment', async () => {
+      vi.mocked(prisma.workout.findUnique)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ ...saved, tssEstimate: null } as any)
+      workoutRepositoryMock.create.mockRejectedValueOnce({ code: 'P2002' })
+      await (
+        await getHandler()
+      )({ context: {}, body: again } as any)
+
+      // An entered load that the form no longer has is cleared
+      expect(vi.mocked(editWorkout).mock.calls[0]![2]).toMatchObject({ tss: null })
+    })
+
+    it('refuses values that a new entry could not have either', async () => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
+      const request = { context: {}, body: { ...again, durationSec: -5 } } as any
+      await expect((await getHandler())(request)).rejects.toMatchObject({ statusCode: 400 })
+      expect(editWorkout).not.toHaveBeenCalled()
+    })
+
+    it('changes nothing without the word of the client', async () => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
+      const request = { context: {}, body: { ...again, isCorrection: undefined } } as any
+      expect(await (await getHandler())(request)).toEqual({ success: true, workout: saved })
+      expect(editWorkout).not.toHaveBeenCalled()
     })
   })
 
