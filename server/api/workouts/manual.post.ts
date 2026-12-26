@@ -81,10 +81,10 @@ export default defineEventHandler(async (event) => {
       message: 'Duration, distance and load must not be negative'
     })
   }
-  // 0 stands for no rating.
-  const rpe = isGiven(body.rpe) ? Number(body.rpe) : 0
-  if (!Number.isInteger(rpe) || rpe < 0 || rpe > 10) {
-    throw createError({ statusCode: 400, message: 'RPE must be a whole number from 1 to 10' })
+  // 0 stands for no rating. Clients also send decimals, which the whole-number column drops.
+  const rpe = isGiven(body.rpe) ? Math.trunc(Number(body.rpe)) : 0
+  if (!(Number(body.rpe ?? 0) >= 0 && Number(body.rpe ?? 0) <= 10)) {
+    throw createError({ statusCode: 400, message: 'RPE must be a number from 1 to 10' })
   }
 
   // Authorize the optional link before creating anything. The centralized session

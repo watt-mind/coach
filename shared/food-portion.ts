@@ -53,6 +53,8 @@ export function parseAmount(text: string, unit = ''): number | null {
   return Number(digits.replace(',', '.'))
 }
 
+const TIMES_AFTER = String.raw`(?:\s*[x×*]\s*(\d+)(?![\p{L}\p{N}.,]))?`
+
 const OUNCE_TO_ML = 29.5735
 
 export interface Volume {
@@ -63,7 +65,7 @@ export interface Volume {
 
 const VOLUME_UNITS = String.raw`fl\.?\s?oz|ml|milliliters?|millilitres?|cl|dl|l|liters?|litres?|oz|ounces?`
 const VOLUME_PATTERN = new RegExp(
-  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])`,
+  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])${TIMES_AFTER}`,
   'giu'
 )
 
@@ -81,21 +83,30 @@ export function volumeOfUnit(unit: string): Volume | null {
 
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
-  return Array.from(text.matchAll(VOLUME_PATTERN)).flatMap(([, count, amount, unit]) => {
+  return Array.from(text.matchAll(VOLUME_PATTERN)).flatMap(([, count, amount, unit, times]) => {
     const volume = volumeOfUnit(unit!)!
-    const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? 1) * volume.ml
+    const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1) * volume.ml
     return ml > 0 ? [{ ...volume, ml }] : []
   })
 }
 
-/** The number and unit of a quantity such as "150g" or "2 cups"; null for any other text. */
+/** The number and unit of a quantity such as "150g", "2 cups" or "3 x 40 g"; null for any other text. */
 export function parseQuantity(quantity: unknown): Portion | null {
   const match = String(quantity ?? '')
     .trim()
-    .match(new RegExp(String.raw`^(${AMOUNT_PATTERN})\s*(\p{L}[\p{L} ]*)$`, 'u'))
+    .match(
+      new RegExp(
+        String.raw`^(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
+        'u'
+      )
+    )
   if (!match) return null
-  const amount = parseAmount(match[1]!, match[2])
-  return amount === null ? null : { amount, unit: match[2]! }
+  const [, count, number, unit, times] = match
+  const amount = parseAmount(number!, unit)
+  if (amount === null) return null
+  // Without the digits a product of decimals can end in: 3 x 0.1
+  const total = Number((amount * Number(count ?? times ?? 1)).toPrecision(12))
+  return { amount: total, unit: unit! }
 }
 
 /** Food logged in the chat has its portion in the quantity text only. */

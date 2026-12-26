@@ -114,7 +114,8 @@ describe('POST /api/workouts/manual', () => {
     { tss: -50 },
     { tss: 'abc' },
     { rpe: 15 },
-    { rpe: 7.5 },
+    { rpe: 'hard' },
+    { rpe: -1 },
     { date: 'nope' }
   ])('refuses %o without saving anything', async (entry) => {
     const handler = await getHandler()
@@ -127,10 +128,25 @@ describe('POST /api/workouts/manual', () => {
   })
 
   it.each([
+    [7.5, 7],
+    [0, null],
+    [10, 10]
+  ])('takes an RPE of %s as %s', async (rpe, stored) => {
+    const handler = await getHandler()
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'w', date: new Date(body.date) })
+
+    await handler({ context: {}, body: { ...body, rpe, tss: 0 } } as any)
+
+    expect(workoutRepositoryMock.create.mock.calls[0]![0]).toMatchObject({ rpe: stored, tss: 0 })
+  })
+
+  it.each([
     ['a calendar day at local noon', '2026-12-23', '2026-12-23T17:00:00.000Z'],
     ['a date-time unchanged', '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:00.000Z'],
     ['a time with an offset unchanged', '2026-01-02T00:15:00+01:00', '2026-01-01T23:15:00.000Z'],
-    ['a time without offset as local', '2026-01-02T00:15:00', '2026-01-02T05:15:00.000Z']
+    ['a time without offset as local', '2026-01-02T00:15:00', '2026-01-02T05:15:00.000Z'],
+    ['microseconds without offset', '2026-01-02T00:15:00.123456', '2026-01-02T05:15:00.123Z']
   ])('stores %s', async (_name, date, stored) => {
     const handler = await getHandler()
     vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)

@@ -4,6 +4,7 @@ import {
   estimateDrinkMl,
   extractFluidIntakeMl
 } from '../../../../../server/utils/nutrition/hydration'
+import { applyItemEdit } from '../../../../../server/utils/nutrition/items'
 import { normalizeFluidFields } from '../../../../../server/utils/nutrition/totals'
 
 describe('amounts as people write them', () => {
@@ -29,6 +30,8 @@ describe('amounts as people write them', () => {
     expect(parseQuantity('0,5 l')).toEqual({ amount: 0.5, unit: 'l' })
     expect(parseQuantity('1,000 ml')).toEqual({ amount: 1000, unit: 'ml' })
     expect(parseQuantity('1 1/2 cups')).toEqual({ amount: 1.5, unit: 'cups' })
+    expect(parseQuantity('3 x 40 g')).toEqual({ amount: 120, unit: 'g' })
+    expect(parseQuantity('0,1 l x 3')).toEqual({ amount: 0.3, unit: 'l' })
   })
 
   it.each([
@@ -39,7 +42,8 @@ describe('amounts as people write them', () => {
     ['1.000 ml', 1000],
     ['2x500ml', 1000],
     ['2 x 0,5 l', 1000],
-    ['8 fl oz', 237]
+    ['8 fl oz', 237],
+    ['250ml x 2', 500]
   ])('counts the fluid of the quantity %s', (quantity, ml) => {
     expect(normalizeFluidFields({ name: 'Water', quantity }).fluidMl).toBe(ml)
     expect(extractFluidIntakeMl(`water ${quantity}`)).toBe(ml)
@@ -57,7 +61,8 @@ describe('water read from the raw text', () => {
     'a cup of rice',
     'rice, 1 cup',
     '200 g watermelon',
-    'steak 8 oz and a glass of nothing'
+    'steak 8 oz and a glass of nothing',
+    'a cup of tea biscuits'
   ])('takes no drink from %s', (text) => {
     expect(extractFluidIntakeMl(text)).toBe(0)
   })
@@ -69,7 +74,11 @@ describe('water read from the raw text', () => {
     ['a cup of coffee', 240],
     ['2 bottles', 1000],
     ['500ml + a glass of water', 750],
-    ['8 oz steak and 500 ml water', 500]
+    ['8 oz steak and 500 ml water', 500],
+    ['8 oz steak with a glass of wine', 250],
+    ['oatmeal with 200 ml milk', 200],
+    ['500 ml cordial with water', 500],
+    ['500 ml Wasser and a cup of tea', 740]
   ])('takes the drink from %s', (text, ml) => {
     expect(extractFluidIntakeMl(text)).toBe(ml)
   })
@@ -77,5 +86,13 @@ describe('water read from the raw text', () => {
   it('takes solid food by weight for no drink', () => {
     expect(normalizeFluidFields({ name: 'Steak', amount: 8, unit: 'oz' }).fluidMl).toBe(0)
     expect(normalizeFluidFields({ name: 'Rice', quantity: '2 dl' }).fluidMl).toBe(0)
+    expect(normalizeFluidFields({ name: 'Tea biscuit', amount: 2, unit: 'oz' }).fluidMl).toBe(0)
+  })
+
+  it('keeps the fluid of a drink with a name in another language', () => {
+    const milk = { name: 'Tej', amount: 2, unit: 'dl', water_ml: 200, fluidMl: 200 }
+    expect(applyItemEdit(milk, { amount: 3 }).fluidMl).toBe(300)
+    const beer = { name: 'Sör', amount: 500, unit: 'ml', water_ml: 500, fluidMl: 500 }
+    expect(applyItemEdit(beer, { amount: 33, unit: 'cl', water_ml: 500 }).fluidMl).toBe(330)
   })
 })
