@@ -38,6 +38,7 @@ import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
 import { isIntegrationAuthError } from '../server/utils/integration-errors'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 
 function isWithingsScopeDeniedError(error: unknown): boolean {
@@ -46,21 +47,23 @@ function isWithingsScopeDeniedError(error: unknown): boolean {
   return error instanceof Error && /\bStatus 403\b/i.test(error.message)
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate: string
+  /**
+   * Set only by this task when it re-enqueues itself after a Withings 601. Counts how
+   * many times this window has already been deferred, so the backoff can escalate and
+   * the deferral chain stays bounded. See buildWithingsRateLimitDeferral.
+   */
+  deferralCount?: number
+}
+
 export const ingestWithingsTask = task({
   id: 'ingest-withings',
   queue: withingsIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-    /**
-     * Set only by this task when it re-enqueues itself after a Withings 601. Counts how
-     * many times this window has already been deferred, so the backoff can escalate and
-     * the deferral chain stays bounded. See buildWithingsRateLimitDeferral.
-     */
-    deferralCount?: number
-  }): Promise<IngestionResult> => {
+  run: withFuelingRefresh('IngestWithings', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate, deferralCount = 0 } = payload
 
     logger.log('[Withings Ingest] Starting ingestion', {
@@ -608,5 +611,5 @@ export const ingestWithingsTask = task({
 
       throw error
     }
-  }
+  })
 })

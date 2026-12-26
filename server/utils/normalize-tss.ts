@@ -11,17 +11,24 @@
  * 6. Estimate from duration/intensity if HR data available
  */
 
-import type { Prisma } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
-import { attachStreamToWorkout } from './repositories/workoutStreamRepository'
+import {
+  attachStreamToWorkout,
+  type NormalizedStream
+} from './repositories/workoutStreamRepository'
+import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { userRepository } from './repositories/userRepository'
+import { readIntervalsLoad } from './intervals-loads'
+import { isPlausibleHeartRate } from './stream-plausibility'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
   isImplausibleLoad,
-  resampleToSeconds
+  missingPowerValues,
+  powerPerSecond
 } from './power-metrics'
-import { hasEditedTss } from './workout-edits'
+import { hasEditedTss, isEstimatedTSS } from './workout-edits'
 
 export interface TSSNormalizationResult {
   tss: number | null
@@ -40,20 +47,6 @@ export interface TSSNormalizationResult {
 }
 
 /**
- * Calculate TSS from power stream data
- */
-async function calculateTSSFromPowerStream(
-  wattsArray: number[],
-  durationSeconds: number,
-  userFTP: number
-): Promise<number> {
-  const np = calculateNormalizedPower(wattsArray)
-  const intensityFactor = np / userFTP
-  const tss = ((durationSeconds * np * intensityFactor) / (userFTP * 3600)) * 100
-  return Math.round(tss)
-}
-
-/**
  * Calculate HRSS from heart rate stream data
  * Uses simplified formula without LTHR (estimates LTHR as 90% of maxHR)
  */
@@ -64,8 +57,8 @@ async function calculateHRSSFromHRStream(
   restingHR: number,
   lthr?: number
 ): Promise<number> {
-  // Calculate average HR; 0 means the sensor sent no reading
-  const readings = hrArray.filter((hr) => hr > 0)
+  // Calculate average HR without gaps and sensor errors
+  const readings = hrArray.filter(isPlausibleHeartRate)
   if (readings.length === 0 || maxHR <= restingHR) return 0
   const avgHR = readings.reduce((a, b) => a + b, 0) / readings.length
 
@@ -78,17 +71,6 @@ async function calculateHRSSFromHRStream(
   // Calculate HRSS
   const hrss = ((durationSeconds * avgHR * hrr) / (thresholdHR * 3600)) * 100
   return Math.round(hrss)
-}
-
-/**
- * Whether the TSS is only the rough estimate from duration and heart rate, which any other value
- * beats. A TSS from elsewhere differs from the estimate, so writers don't have to reset anything.
- */
-export function isEstimatedTSS(workout: {
-  tss?: number | null
-  tssEstimate?: number | null
-}): boolean {
-  return Boolean(workout.tss) && workout.tss === workout.tssEstimate
 }
 
 /**
@@ -165,14 +147,15 @@ export async function normalizeTSS(
     }
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  // An estimate made before the streams arrived gives way to any better source
+  const isEstimate = isEstimatedTSS(workoutRecord)
 
   // 1. Check if TSS is already set from source
   // If force is true, we ignore existing TSS UNLESS it's from intervals (source of truth)
-  if (!force && workout.tss !== null && workout.tss > 0) {
+  if (!force && !isEstimate && workoutRecord.tss !== null && workoutRecord.tss > 0) {
     return {
-      tss: workout.tss,
-      source: workout.source === 'intervals' ? 'intervals' : 'calculated_power',
+      tss: workoutRecord.tss,
+      source: workoutRecord.source === 'intervals' ? 'intervals' : 'calculated_power',
       confidence: 'high',
       method: 'Pre-calculated by source'
     }
@@ -180,15 +163,15 @@ export async function normalizeTSS(
 
   // 1b. Check if trainingLoad is available (common for Intervals.icu when TSS field is null)
   // Intervals.icu 'Load' is equivalent to TSS
-  if (!force && workout.trainingLoad !== null && workout.trainingLoad > 0) {
+  if (!force && workoutRecord.trainingLoad !== null && workoutRecord.trainingLoad > 0) {
     // Save this as the TSS so we don't recalculate next time
     await prisma.workout.update({
       where: { id: workoutId },
-      data: { tss: workout.trainingLoad }
+      data: { tss: workoutRecord.trainingLoad }
     })
 
     return {
-      tss: workout.trainingLoad,
+      tss: workoutRecord.trainingLoad,
       source: 'intervals',
       confidence: 'high',
       method: 'Mapped from Training Load (Intervals.icu)'
@@ -196,88 +179,165 @@ export async function normalizeTSS(
   }
 
   // If force is true and source is intervals, we still keep it
-  if (force && workout.source === 'intervals' && workout.tss !== null) {
+  if (force && !isEstimate && workoutRecord.source === 'intervals' && workoutRecord.tss !== null) {
     return {
-      tss: workout.tss,
+      tss: workoutRecord.tss,
       source: 'intervals',
       confidence: 'high',
       method: 'Pre-calculated by source (Intervals.icu)'
     }
   }
 
+  const workout = await attachStreamToWorkout(workoutRecord)
+  const { result, data } = await deriveTSS(workout, userId, force)
+  if (!force && isEstimate && (result.source === 'estimated' || result.tss === null)) {
+    // Nothing better: a later change of the profile must not move the stored estimate.
+    delete data.tss
+    delete data.tssEstimate
+    result.tss = workout.tss
+  }
+  if (Object.keys(data).length > 0) await prisma.workout.update({ where: { id: workoutId }, data })
+  return result
+}
+
+/**
+ * Whether we worked out the stored TSS, from the streams or as an estimate. Only a load that is
+ * marked as such, or that the same calculation gives again, counts; in doubt it is the provider's.
+ */
+export async function isDerivedTSS(workoutRecord: Workout): Promise<boolean> {
+  const { tss, hrLoad, source, trainingLoad } = workoutRecord
+  if (!tss || hasEditedTss(workoutRecord)) return false
+  if (isEstimatedTSS(workoutRecord)) return true
+  const raw = (workoutRecord.rawJson ?? {}) as Record<string, unknown>
+  if (trainingLoad || (source === 'intervals' && readIntervalsLoad(raw, 'tss'))) return false
+
+  const workout = await attachStreamToWorkout(workoutRecord)
+  const { result } = await deriveTSS(workout, workout.userId, false)
+  if (result.source === 'calculated_hr') {
+    return tss === result.tss || (tss === hrLoad && !readIntervalsLoad(raw, 'icu_hrss'))
+  }
+  // A workout has an FTP where Intervals.icu sent it or we calculated with it. Other providers can
+  // send a load that fits the power as well, except Strava, which has none.
+  if (result.source !== 'calculated_power' || (!workout.ftp && source !== 'strava')) return false
+  const np = workout.normalizedPower || calculateNormalizedPower(streamPower(workout.streams)!)
+  const ownValues = [result.tss!]
+  if (workout.ftp) {
+    ownValues.push(((workout.durationSec * (np / workout.ftp) ** 2) / 3600) * 100)
+  }
+  // The stored normalized power is rounded.
+  return ownValues.some((value) => Math.abs(value - tss) <= Math.max(0.5, value / 100))
+}
+
+/** Works out a TSS of our own again after its inputs changed. Only when `isDerivedTSS` held. */
+export async function recalculateDerivedTSS(
+  workoutId: string,
+  userId: string
+): Promise<TSSNormalizationResult> {
+  const workout = await prisma.workout.findUnique({ where: { id: workoutId } })
+  if (!workout) throw new Error(`Workout ${workoutId} not found`)
+
+  // The heart rate load of Intervals.icu stays
+  const raw = (workout.rawJson ?? {}) as Record<string, unknown>
+  // The workout had a load, so a long one is no device left running: it keeps one of any size.
+  const { result, data } = await deriveTSS(
+    await attachStreamToWorkout(workout),
+    userId,
+    !readIntervalsLoad(raw, 'icu_hrss'),
+    Infinity
+  )
+  await prisma.workout.update({
+    where: { id: workoutId },
+    data: { tss: null, tssEstimate: null, ...data }
+  })
+  return result
+}
+
+function streamPower(streams: NormalizedStream | null): number[] | null {
+  const watts = parseStreamData(streams?.watts)
+  return watts && powerPerSecond(watts, parseStreamData(streams?.time))
+}
+
+/** Works out the TSS from what the workout holds, without saving the values in `data`. */
+async function deriveTSS(
+  workout: Workout & { streams: NormalizedStream | null },
+  userId: string,
+  force: boolean,
+  estimateLimit = 500
+): Promise<{ result: TSSNormalizationResult; data: Prisma.WorkoutUpdateInput }> {
+  const data: Prisma.WorkoutUpdateInput = {}
+  const derived = (
+    result: TSSNormalizationResult,
+    values: Prisma.WorkoutUpdateInput = {}
+  ): { result: TSSNormalizationResult; data: Prisma.WorkoutUpdateInput } => ({
+    result,
+    data: { ...data, ...(result.tss !== null && { tss: result.tss }), ...values }
+  })
+
   // 2. Check for Strava Suffer Score
   if (workout.source === 'strava' && workout.rawJson) {
     const raw = workout.rawJson as any
     if (raw.suffer_score && raw.suffer_score > 0) {
       // Strava's suffer score is a good TSS proxy
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss: raw.suffer_score }
-      })
-      return {
+      return derived({
         tss: raw.suffer_score,
         source: 'strava_suffer',
         confidence: 'high',
         method: 'Strava Suffer Score'
-      }
+      })
     }
   }
 
-  // Get user profile for calculations
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { ftp: true, maxHr: true, restingHr: true, lthr: true }
-  })
+  // The heart rate thresholds of the sport, or else the general ones
+  const [user, profile] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { maxHr: true, restingHr: true, lthr: true }
+    }),
+    workout.type
+      ? sportSettingsRepository.getForActivityType(userId, workout.type)
+      : sportSettingsRepository.getDefault(userId)
+  ])
+  const maxHr: number | null = profile?.maxHr || user?.maxHr || null
+  const lthr: number | undefined = profile?.lthr || user?.lthr || undefined
+  const restingHr: number | null = user?.restingHr || profile?.restingHr || null
+  const hrData = parseStreamData(workout.streams?.heartrate)
+  const hrss =
+    hrData?.length && maxHr && restingHr
+      ? await calculateHRSSFromHRStream(hrData, workout.durationSec, maxHr, restingHr, lthr)
+      : null
 
   let hrLoad = workout.hrLoad
 
   // DUAL RECORDING: Always try to calculate HR Load (HRSS) if HR data exists
   // This allows us to have both Power TSS and HR Load for comparison/fallback
-  if (workout.streams && user?.maxHr && user?.restingHr) {
-    const hrData = parseStreamData((workout.streams as any).heartrate)
-    if (hrData && hrData.length > 0) {
-      const calculatedHrLoad = await calculateHRSSFromHRStream(
-        hrData,
-        workout.durationSec,
-        user.maxHr,
-        user.restingHr,
-        user.lthr ?? undefined
-      )
-
-      // Only update hrLoad if it's missing or we want to ensure we have the calculated value
-      // If the source provided a value (e.g. Intervals icu_hrss), we might prefer that?
-      // For now, let's backfill it if missing, or if we are forcing recalculation.
-      // But if we have intervals data, we likely already mapped icu_hrss to hrLoad in normalization.
-      // So check if hrLoad is null or 0.
-      if (
-        (workout.hrLoad === null || workout.hrLoad === 0 || force) &&
-        !isImplausibleLoad(calculatedHrLoad, workout.durationSec)
-      ) {
-        await prisma.workout.update({
-          where: { id: workoutId },
-          data: { hrLoad: calculatedHrLoad }
-        })
-        hrLoad = calculatedHrLoad
-        console.log(`[normalizeTSS] Calculated and saved HR Load: ${calculatedHrLoad}`)
-      }
-    }
+  // A value of the source stays, unless we are forcing recalculation.
+  if (
+    hrss !== null &&
+    (!workout.hrLoad || force) &&
+    !isImplausibleLoad(hrss, workout.durationSec)
+  ) {
+    data.hrLoad = hrss
+    hrLoad = hrss
   }
 
   // 3. Try to calculate from power stream
   // The FTP of the workout's own day, so that the result does not depend on when it is imported.
-  const wattsData = workout.streams ? parseStreamData((workout.streams as any).watts) : null
-  const wattsTime = workout.streams ? parseStreamData((workout.streams as any).time) : null
+  const watts = streamPower(workout.streams)
   if (
-    wattsData &&
+    watts &&
     coversWorkoutWithPower(
-      { ...workout.streams, watts: wattsData, time: wattsTime },
+      {
+        ...workout.streams,
+        watts: parseStreamData(workout.streams!.watts),
+        time: parseStreamData(workout.streams!.time)
+      },
       workout.durationSec
     )
   ) {
     const ftp =
       workout.ftp && workout.ftp > 0
         ? workout.ftp
-        : await userRepository.findFtpForDate(userId, workout.date)
+        : await userRepository.findFtpForDate(userId, workout.date, workout.type)
 
     if (ftp) {
       // Calculate Normalized Power with Altitude Adjustment
@@ -306,65 +366,42 @@ export async function normalizeTSS(
         console.log(`[normalizeTSS] Altitude ${altitude}m: Adjusted FTP for altitude`)
       }
 
-      const tss = await calculateTSSFromPowerStream(
-        resampleToSeconds(wattsData, wattsTime),
-        workout.durationSec,
-        effectiveFtp
-      )
+      const normalizedPower = calculateNormalizedPower(watts)
+      const intensity = normalizedPower / effectiveFtp
+      const tss = Math.round((workout.durationSec / 3600) * intensity ** 2 * 100)
       // Only zeros mean that the sensor sent nothing.
       if (tss > 0 && !isImplausibleLoad(tss, workout.durationSec)) {
-        await prisma.workout.update({
-          where: { id: workoutId },
-          data: { tss }
-        })
-        return {
-          tss,
-          source: 'calculated_power',
-          confidence: 'high',
-          method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
-        }
+        return derived(
+          {
+            tss,
+            source: 'calculated_power',
+            confidence: 'high',
+            method: `Calculated from power stream (NP/IF) using FTP ${effectiveFtp}W`
+          },
+          missingPowerValues(workout, { normalizedPower, intensity, ftp })
+        )
       }
     }
   }
 
   // 4. Try to calculate from heart rate stream
-  if (workout.streams && user?.maxHr && user?.restingHr) {
-    const hrData = parseStreamData((workout.streams as any).heartrate)
-    if (hrData && hrData.length > 0) {
-      const hrss = await calculateHRSSFromHRStream(
-        hrData,
-        workout.durationSec,
-        user.maxHr,
-        user.restingHr,
-        user.lthr ?? undefined
-      )
-      if (hrss > 0 && !isImplausibleLoad(hrss, workout.durationSec)) {
-        await prisma.workout.update({
-          where: { id: workoutId },
-          data: { tss: hrss }
-        })
-        return {
-          tss: hrss,
-          source: 'calculated_hr',
-          confidence: 'medium',
-          method: 'Calculated from HR stream (HRSS)'
-        }
-      }
-    }
+  if (hrss !== null && hrss > 0 && !isImplausibleLoad(hrss, workout.durationSec)) {
+    return derived({
+      tss: hrss,
+      source: 'calculated_hr',
+      confidence: 'medium',
+      method: 'Calculated from HR stream (HRSS)'
+    })
   }
 
   // 4b. Use the heart rate load of the source, e.g. when the streams are not there yet
   if (hrLoad !== null && hrLoad > 0 && !isImplausibleLoad(hrLoad, workout.durationSec)) {
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: { tss: hrLoad }
-    })
-    return {
+    return derived({
       tss: hrLoad,
       source: 'hr_load',
       confidence: 'medium',
       method: 'Heart rate load of the source (HRSS)'
-    }
+    })
   }
 
   // 5. Use TRIMP if available
@@ -374,48 +411,39 @@ export async function normalizeTSS(
     !isImplausibleLoad(workout.trimp, workout.durationSec)
   ) {
     // TRIMP can be used as TSS proxy
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: { tss: workout.trimp }
-    })
-    return {
+    return derived({
       tss: workout.trimp,
       source: 'trimp',
       confidence: 'medium',
       method: 'TRIMP (HR-based training load)'
-    }
+    })
   }
 
   // 6. Estimate from duration and average HR
   if (workout.durationSec > 0) {
-    const estimatedTSS = estimateTSSFromDuration(
-      workout.durationSec,
-      workout.averageHr,
-      user?.maxHr || null
-    )
+    const estimatedTSS = estimateTSSFromDuration(workout.durationSec, workout.averageHr, maxHr)
 
     // Only save if it's a reasonable value (don't save obviously bad estimates)
-    if (estimatedTSS > 0 && estimatedTSS < 500) {
-      await prisma.workout.update({
-        where: { id: workoutId },
-        data: { tss: estimatedTSS, tssEstimate: estimatedTSS }
-      })
-      return {
-        tss: estimatedTSS,
-        source: 'estimated',
-        confidence: 'low',
-        method: 'Estimated from duration and intensity'
-      }
+    if (estimatedTSS > 0 && estimatedTSS < estimateLimit) {
+      return derived(
+        {
+          tss: estimatedTSS,
+          source: 'estimated',
+          confidence: 'low',
+          method: 'Estimated from duration and intensity'
+        },
+        { tssEstimate: estimatedTSS }
+      )
     }
   }
 
   // No TSS available
-  return {
+  return derived({
     tss: null,
     source: 'none',
     confidence: 'low',
     method: 'Unable to calculate or estimate TSS'
-  }
+  })
 }
 
 /**

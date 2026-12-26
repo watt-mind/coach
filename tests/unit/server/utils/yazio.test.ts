@@ -432,3 +432,44 @@ describe('mergeYazioNutritionWithExisting water total', () => {
     expect(merge(3000, [set])).toBe(1200)
   })
 })
+
+describe('corrections made in Yazio and here (CW-1391)', () => {
+  const item = (hour: string, extra: Record<string, unknown> = {}) => ({
+    id: 'y1',
+    source: 'yazio',
+    name: 'Eggs',
+    calories: 200,
+    logged_at: `2026-04-03T${hour}:00:00.000Z`,
+    ...extra
+  })
+  const fromYazio = { yazioTimeDerived: true, yazioMealDerived: true }
+  const merge = (stored: any, incoming = item('09', fromYazio)) =>
+    mergeYazioNutritionWithExisting({ lunch: [incoming] }, stored)
+
+  it('takes a time and meal that were corrected in Yazio', () => {
+    const merged = merge({ breakfast: [item('07', fromYazio)] })
+
+    expect(merged.breakfast || []).toEqual([])
+    expect(merged.lunch).toEqual([expect.objectContaining(item('09', fromYazio))])
+  })
+
+  it('keeps a time and meal that were corrected here, also where Yazio agreed for a while', () => {
+    const local = { yazioTimeDerived: false, yazioMealDerived: false }
+    const merged = merge({ breakfast: [item('07', local)] })
+    expect(merged.breakfast).toEqual([expect.objectContaining(item('07', local))])
+
+    const agreed = merge({ lunch: [item('09', local)] })
+    expect(agreed.lunch).toEqual([expect.objectContaining(item('09', local))])
+  })
+
+  it('reads a difference in an unmarked item as a correction made here', () => {
+    const merged = merge({ breakfast: [item('07')] })
+    expect(merged.breakfast).toEqual([
+      expect.objectContaining(item('07', { yazioTimeDerived: false, yazioMealDerived: false }))
+    ])
+    // Without a difference the next correction in Yazio arrives
+    expect(merge({ lunch: [item('09')] }).lunch).toEqual([
+      expect.objectContaining(item('09', fromYazio))
+    ])
+  })
+})

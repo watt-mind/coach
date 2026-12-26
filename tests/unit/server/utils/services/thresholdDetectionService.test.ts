@@ -1172,6 +1172,8 @@ describe('thresholdDetectionService', () => {
         lthr: 170
       } as any)
 
+      // Spread out, so that 20 minutes remain without the static: 185 * 0.95 is above the stored 170
+      const scattered = Object.fromEntries(Array.from({ length: 180 }, (_, n) => [n * 10, 250]))
       const results = await thresholdDetectionService.detectThresholdIncreases({
         id: 'workout-lthr-artifact',
         userId: 'user-1',
@@ -1179,7 +1181,7 @@ describe('thresholdDetectionService', () => {
         title: 'Noisy Strap',
         durationSec: 3600,
         date: new Date('2025-06-08T06:00:00Z'),
-        streams: flatHrSession({ sec: 1800, bpm: 172, artifacts: strapStatic }),
+        streams: flatHrSession({ sec: 1800, bpm: 185, artifacts: scattered }),
         user: {}
       })
 

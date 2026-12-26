@@ -151,7 +151,33 @@ describe('calculate-workout-stress', () => {
 
     vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
     await calculateWorkoutStress('x', 'user-1')
-    expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
+    expect(db.workouts[0]).toMatchObject({
+      tss: 100,
+      ftp: 200,
+      normalizedPower: 200,
+      intensity: 1
+    })
+  })
+
+  it('replaces an estimate once there is power, with the FTP of the sport (CW-1392)', async () => {
+    const watts = Array(3600).fill(200)
+    vi.mocked(workoutStreamRepository.findByWorkoutId)
+      .mockResolvedValueOnce({ watts } as any)
+      .mockResolvedValueOnce({ watts } as any)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
+    add('x', '2026-03-10', 36, { tssEstimate: 36, durationSec: 3600, type: 'Ride' })
+    add('y', '2026-03-11', 36, { durationSec: 3600, type: 'Ride' })
+
+    await calculateWorkoutStress('x', 'user-1')
+    await calculateWorkoutStress('y', 'user-1')
+
+    expect(db.workouts.map(({ tss }) => tss)).toEqual([100, 36])
+    expect(userRepository.findFtpForDate).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      db.workouts[0].date,
+      'Ride'
+    )
+    vi.mocked(workoutStreamRepository.findByWorkoutId).mockReset()
   })
 
   describe('load from power', () => {

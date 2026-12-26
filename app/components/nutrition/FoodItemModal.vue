@@ -197,7 +197,16 @@
       carbs: z.coerce.number().min(0),
       protein: z.coerce.number().min(0),
       fat: z.coerce.number().min(0),
-      amount: z.coerce.number().optional(),
+      amount: z
+        .any()
+        .optional()
+        .refine(
+          // An item stored without an amount can be edited without giving it one
+          (amount) =>
+            Number(amount) > 0 ||
+            (openedItem.value && !replaced.value && amount === openedAmount.value),
+          t.value('amount_positive')
+        ),
       unit: z.string().nullish(),
       logged_at: z.string().nullish(),
       absorptionType: z.string()
@@ -223,6 +232,7 @@
   // The item as it was opened, so that the server can tell what was changed here
   const openedItem = ref<any>(null)
   const openedTime = ref<string | null>(null)
+  const openedAmount = ref<unknown>(null)
   const replaced = ref(false)
 
   watch(isOpen, (newValue) => {
@@ -248,6 +258,7 @@
         }
         openedItem.value = { ...props.initialData }
         openedTime.value = state.value.logged_at
+        openedAmount.value = state.value.amount
       } else {
         currentItemId.value = null
         openedItem.value = null

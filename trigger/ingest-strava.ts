@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import type { IngestionResult } from './types'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import { runIngestStrava } from '../server/utils/services/stravaService'
 
 export const ingestStravaTask = task({
@@ -18,6 +19,6 @@ export const ingestStravaTask = task({
       startDate: payload.startDate,
       endDate: payload.endDate
     })
-    return await runIngestStrava(payload)
+    return await withFuelingRefresh('IngestStrava', runIngestStrava)(payload)
   }
 })

@@ -12,6 +12,7 @@ import {
   normalizeStravaActivity,
   normalizeStravaSportType
 } from '../strava'
+import { withFuelingRefresh } from '../nutrition/refresh-stored-fueling'
 import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -435,4 +436,4 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
 }
 
 // Register task handler for Redis worker execution
-registerTaskHandler('ingest-strava', runIngestStrava)
+registerTaskHandler('ingest-strava', withFuelingRefresh('IngestStrava', runIngestStrava))

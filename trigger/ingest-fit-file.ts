@@ -27,11 +27,13 @@ import {
   finishFitFileReplacement,
   removeOutdatedFitFile
 } from '../server/utils/fit-file-versions'
+import { linkWorkoutToMatchingPlannedWorkout } from '../server/utils/planned-workout-linking'
 import { findWorkoutOfRepeatedFitFile } from '../server/utils/repeated-fit-file'
 import { waitForSharedLock } from '../server/utils/shared-lock'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
 import { createUserNotification } from '../server/utils/notifications'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import {
   calculateLapSplits,
   calculatePaceVariability,
@@ -356,7 +358,13 @@ export async function runIngestFitFile(payload: {
       // Upsert workout
       // The load of a refreshed workout is worked out again from the new data.
       const load = storedWorkout
-        ? { tss: workoutData.tss ?? null, tssEstimate: null, trainingLoad: null, hrLoad: null }
+        ? {
+            tss: workoutData.tss ?? null,
+            tssEstimate: null,
+            trainingLoad: null,
+            hrLoad: null,
+            intensity: null
+          }
         : {}
       // A Wahoo file adds to the summary. A session of a multisport file replaces the whole.
       const updateData =
@@ -397,6 +405,15 @@ export async function runIngestFitFile(payload: {
 
       if (storedWorkout) await workoutRepository.markAnalysisOutdated(upsertedWorkout.id)
 
+      try {
+        await linkWorkoutToMatchingPlannedWorkout(upsertedWorkout)
+      } catch (error) {
+        logger.error('Failed to link the imported workout to its plan', {
+          workoutId: upsertedWorkout.id,
+          error
+        })
+      }
+
       // The file can link to one workout only: the first session's. The link also tells that the
       // file is processed, so it comes last.
       if (index === 0) {
@@ -425,11 +442,13 @@ export async function runIngestFitFile(payload: {
   }
 }
 
+const runAndRefreshFueling = withFuelingRefresh('IngestFitFile', runIngestFitFile)
+
 export const ingestFitFile = task({
   id: 'ingest-fit-file',
   queue: userIngestionQueue,
   maxDuration: 600, // 10 minutes for heavy processing
-  run: runIngestFitFile
+  run: runAndRefreshFueling
 })
 
-registerTaskHandler('ingest-fit-file', runIngestFitFile)
+registerTaskHandler('ingest-fit-file', runAndRefreshFueling)

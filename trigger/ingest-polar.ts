@@ -3,16 +3,20 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { polarService } from '../server/utils/services/polarService'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
+
+type Payload = {
+  userId: string
+  startDate?: string
+  endDate?: string
+}
 
 export const ingestPolarTask = task({
   id: 'ingest-polar',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (
-    payload: { userId: string; startDate?: string; endDate?: string },
-    { ctx }
-  ): Promise<IngestionResult> => {
+  run: withFuelingRefresh('IngestPolar', async (payload: Payload): Promise<IngestionResult> => {
     const { userId } = payload
     logger.log('[Polar Ingest] Starting ingestion', { userId })
 
@@ -41,5 +45,5 @@ export const ingestPolarTask = task({
       logger.error('[Polar Ingest] Failed', { error })
       throw error
     }
-  }
+  })
 })

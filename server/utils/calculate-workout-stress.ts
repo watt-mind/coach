@@ -22,12 +22,13 @@ import { getUserLocalDate } from './date'
 import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
 import { readIntervalsFitness } from './intervals-loads'
-import { hasEditedTss } from './workout-edits'
+import { hasEditedTss, isEstimatedTSS } from './workout-edits'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
   isImplausibleLoad,
-  resampleToSeconds
+  missingPowerValues,
+  powerPerSecond
 } from './power-metrics'
 import { dispatchTask } from './task-dispatcher'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
@@ -257,6 +258,10 @@ export async function calculateWorkoutStress(
       rawJson: true,
       isDuplicate: true,
       durationSec: true,
+      type: true,
+      tssEstimate: true,
+      ftp: true,
+      intensity: true,
       normalizedPower: true,
       manuallyEditedFields: true
     }
@@ -295,6 +300,10 @@ async function ensureStressScore(
     source: string
     durationSec: number
     normalizedPower: number | null
+    type: string | null
+    tssEstimate: number | null
+    ftp: number | null
+    intensity: number | null
     manuallyEditedFields: string[]
   },
   userId: string,
@@ -309,7 +318,8 @@ async function ensureStressScore(
   // Not getStressScore: a training or heart rate load must not stop normalizeTSS from storing a TSS.
   const trimp =
     workout.trimp && !isImplausibleLoad(workout.trimp, workout.durationSec) ? workout.trimp : 0
-  let tss = workout.tss ?? trimp
+  // An estimate from before the streams arrived gives way to a better source
+  let tss = isEstimatedTSS(workout) ? 0 : (workout.tss ?? trimp)
   if (verboseWorkoutStressLogs) {
     console.log(
       `[calculateWorkoutStress] Workout ${workout.id}: Initial TSS=${tss} (from DB=${workout.tss}, TRIMP=${workout.trimp})`
@@ -321,7 +331,8 @@ async function ensureStressScore(
     // This handles cases where TSS wasn't in the FIT file header but can be derived
 
     // REFACTOR: Use userRepository to get the FTP correct for THIS workout's date
-    const ftp = await userRepository.findFtpForDate(userId, workout.date)
+    const ftp =
+      workout.ftp || (await userRepository.findFtpForDate(userId, workout.date, workout.type))
     if (verboseWorkoutStressLogs) {
       console.log(
         `[calculateWorkoutStress] Using the FTP of date ${workout.date.toISOString().split('T')[0]}`
@@ -337,7 +348,7 @@ async function ensureStressScore(
         coversWorkoutWithPower(streams, workout.durationSec)
       ) {
         // TSS = (sec * NP * IF) / (FTP * 3600) * 100
-        const watts = resampleToSeconds(streams.watts, streams.time)
+        const watts = powerPerSecond(streams.watts, streams.time)
         const np = workout.normalizedPower || calculateNormalizedPower(watts)
 
         const intensity = np / ftp
@@ -356,7 +367,8 @@ async function ensureStressScore(
             where: { id: workoutId },
             data: {
               tss: Math.round(calculatedTss * 10) / 10,
-              ftp: ftp // Store the FTP used for calculation!
+              // Store what the calculation used
+              ...missingPowerValues(workout, { normalizedPower: np, intensity, ftp })
             }
           })
           // Use this new TSS for CTL/ATL

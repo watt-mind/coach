@@ -474,7 +474,8 @@
                         color="neutral"
                         variant="subtle"
                       >
-                        {{ ingredient.quantity }}{{ ingredient.unit }} {{ ingredient.item }}
+                        {{ mealIngredientQuantity(win.meal, ingredient) }}{{ ingredient.unit }}
+                        {{ ingredient.item }}
                       </UBadge>
                     </div>
                   </div>
@@ -588,6 +589,7 @@
     mealMatchesWindowSession,
     resolveWindowKey
   } from '#shared/window-keys'
+  import { mealIngredientQuantity } from '#shared/meal-share'
 
   const { serverError } = useServerMessage()
 

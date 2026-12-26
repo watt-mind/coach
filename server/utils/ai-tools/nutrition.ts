@@ -20,7 +20,7 @@ import {
 import { getProfileForItem } from '../nutrition-domain/absorption'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 import { metabolicService } from '../services/metabolicService'
-import { getIntraWorkoutFluidTargetByNowMl } from '../nutrition/hydration'
+import { getIntraWorkoutFluidStatus } from '../nutrition/intra-fluid'
 import { mealRecommendationService } from '../services/mealRecommendationService'
 import { nutritionPlanService } from '../services/nutritionPlanService'
 import type { AiSettings } from '../ai-user-settings'
@@ -147,6 +147,13 @@ const passedTime = (value: string | undefined, day: Date, timezone: string) =>
   parseDateTimeInTimezone(value, timezone, day)
     ? value
     : undefined
+
+const EMPTY_PORTION_MESSAGE =
+  'An amount must be greater than zero. Nothing was saved. Ask the user for the amount, or use delete_nutrition_item to remove the food.'
+
+const isEmptyPortion = (item: { amount?: number; quantity?: string }) =>
+  (item.amount !== undefined && !(item.amount > 0)) ||
+  /^-\s*\d|^0+([.,]0+)?(?![\d.,%])/.test(item.quantity?.trim() ?? '')
 
 const UNKNOWN_NUTRITION_MESSAGE =
   'No energy or macro data for this item. Its nutrition is unknown, not zero: do not log it with zero values. Ask the user for the label values, or estimate them and say so.'
@@ -283,6 +290,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, items })
       if ('error' in parsedDate) return parsedDate.error
 
+      if (items.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
+
       const dateUtc = parsedDate.date
       const settings = await getUserNutritionSettings(userId)
       const todayStr = formatDateUTC(getUserLocalDate(timezone), 'yyyy-MM-dd')
@@ -337,6 +346,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if ('rejected' in write) return write.rejected
 
       const updatedNutrition = write.saved
+      await nutritionPlanService.reconcileAfterChange(userId, dateUtc, timezone)
 
       try {
         await prisma.auditLog.create({
@@ -471,33 +481,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       let intraStatus: any = null
       // The drink is saved by now. An error here would make the model log it again.
       try {
-        const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, dateUtc, {
-          persist: false
-        })
-        const windows = ((dayPlan.plan as any)?.windows || []) as any[]
-        const intraWindow = windows.find((window) => {
-          if (window.type !== 'INTRA_WORKOUT') return false
-          const start = new Date(window.startTime)
-          const end = new Date(window.endTime)
-          return loggedAtDate >= start && loggedAtDate <= end
-        })
-
-        if (intraWindow) {
-          const start = new Date(intraWindow.startTime)
-          const end = new Date(intraWindow.endTime)
-          const elapsedHours = Math.max(
-            0,
-            Math.min(
-              (loggedAtDate.getTime() - start.getTime()) / 3600000,
-              (end.getTime() - start.getTime()) / 3600000
-            )
+        // The total of a day is no progress within a session
+        if (mode === 'ADD') {
+          const dayPlan = await metabolicService.calculateFuelingPlanForDate(userId, dateUtc, {
+            persist: false
+          })
+          intraStatus = getIntraWorkoutFluidStatus(
+            (dayPlan.plan as any)?.windows,
+            nutrition,
+            loggedAtDate,
+            timezone,
+            dateUtc
           )
-          const targetByNowMl = getIntraWorkoutFluidTargetByNowMl(intraWindow, elapsedHours)
-          intraStatus = {
-            targetByNowMl,
-            loggedMl: volume,
-            completionPercent: targetByNowMl > 0 ? Math.round((volume / targetByNowMl) * 100) : 100
-          }
         }
       } catch (e) {
         console.error('[NutritionTool] Failed to compare the drink with the fueling plan:', e)
@@ -616,6 +611,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if (separatedMessage) return { message: separatedMessage }
 
       const nutrition = write.saved
+      // A sports drink can stand for a planned meal
+      await nutritionPlanService.reconcileAfterChange(userId, dateUtc, timezone)
 
       return {
         message:
@@ -701,6 +698,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if (separatedMessage) return { message: separatedMessage }
 
       const updatedNutrition = write.saved
+      await nutritionPlanService.reconcileAfterChange(userId, dateUtc, timezone)
 
       try {
         await prisma.auditLog.create({
@@ -786,6 +784,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           error: `"${unreadable.logged_at}" is not a time. Nothing was saved. Use 24-hour HH:mm.`
         }
       }
+      if (updates.some(isEmptyPortion)) return { error: EMPTY_PORTION_MESSAGE }
 
       let updatedCount = 0
       let separatedMessage = ''
@@ -831,6 +830,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if (separatedMessage) return { message: separatedMessage }
 
       const updatedNutrition = write.saved
+      await nutritionPlanService.reconcileAfterChange(userId, dateUtc, timezone)
 
       try {
         await prisma.auditLog.create({
@@ -988,9 +988,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         if (!plan?.dailyTotals) continue
         const totals = plan.dailyTotals
 
-        let state = 1
-        if (totals.carbs / weight >= settings.fuelState3Min) state = 3
-        else if (totals.carbs / weight >= settings.fuelState2Min) state = 2
+        // Carbohydrate moved here for a big day ahead does not make this a hard day
+        const state = totals.fuelState || 1
 
         strategy.push({
           date: dateKey,
@@ -1292,6 +1291,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe('Optional portion size in grams to calculate exact macro totals')
     }),
     execute: async ({ query, limit, serving_g }) => {
+      if (serving_g !== undefined && !(serving_g > 0)) {
+        return { success: false, error: 'serving_g must be greater than zero.' }
+      }
       const items = await nutritionDatabaseService.searchFoodDatabase(query, limit)
 
       const processedItems = items.map((item) => {
@@ -1337,6 +1339,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe('Optional portion size in grams to calculate exact macro totals')
     }),
     execute: async ({ barcode, serving_g }) => {
+      if (serving_g !== undefined && !(serving_g > 0)) {
+        return { success: false, error: 'serving_g must be greater than zero.' }
+      }
       const item = await nutritionDatabaseService.lookupFoodBarcode(barcode)
 
       if (!item) {

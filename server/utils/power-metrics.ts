@@ -1,3 +1,5 @@
+import { replaceImplausiblePower } from './stream-plausibility'
+
 export interface PowerSummaryMetrics {
   averageWatts: number
   maxWatts: number
@@ -13,16 +15,16 @@ function toFiniteNumber(value: unknown): number | null {
   return null
 }
 
-export function normalizeWattsStream(watts: unknown): number[] {
+/** The usable power as one value per second, without a `time` one value per sample. */
+export function normalizeWattsStream(watts: unknown, time?: unknown): number[] {
   if (!Array.isArray(watts)) return []
-  const normalized: number[] = []
-  for (const value of watts) {
+  const isTimed = Array.isArray(time) && time.length === watts.length
+  // A missing reading keeps its time until the end, so that the one before it doesn't fill the gap.
+  const readings = watts.map((value) => {
     const parsed = toFiniteNumber(value)
-    if (parsed === null) continue
-    if (parsed < 0) continue
-    normalized.push(parsed)
-  }
-  return normalized
+    return parsed === null || parsed < 0 ? NaN : parsed
+  })
+  return powerPerSecond(readings, isTimed ? time : null).filter(Number.isFinite)
 }
 
 /** A longer gap between two samples is a pause, not a device that records less often. */
@@ -61,6 +63,11 @@ export function resampleToSeconds(watts: number[], time?: number[] | null): numb
     }
   }
   return out
+}
+
+/** The power of a recording for normalized power: one value per second, without sensor errors. */
+export function powerPerSecond(watts: number[], time?: number[] | null): number[] {
+  return resampleToSeconds(replaceImplausiblePower(watts), time)
 }
 
 /** Sensors report at least this often. In a longer gap nothing was measured. */
@@ -207,8 +214,11 @@ export function calculateNormalizedPower(wattsArray: number[]): number {
   return Math.pow(fourthPowerSum / windowCount, 0.25)
 }
 
-export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | null {
-  const values = normalizeWattsStream(watts)
+export function summarizePowerFromWatts(
+  watts: unknown,
+  time?: unknown
+): PowerSummaryMetrics | null {
+  const values = normalizeWattsStream(watts, time)
   if (values.length === 0) return null
 
   const avg = values.reduce((sum, w) => sum + w, 0) / values.length
@@ -227,6 +237,20 @@ export function summarizePowerFromWatts(watts: unknown): PowerSummaryMetrics | n
     averageWatts,
     maxWatts,
     normalizedPower
+  }
+}
+
+type PowerValue = 'ftp' | 'normalizedPower' | 'intensity'
+
+/** What a load from power was worked out with, for the columns of a workout that are still empty. */
+export function missingPowerValues(
+  workout: Record<PowerValue, number | null>,
+  { normalizedPower, intensity, ftp }: Record<PowerValue, number>
+): Partial<Record<PowerValue, number>> {
+  return {
+    ...(!workout.ftp && { ftp }),
+    ...(!workout.normalizedPower && { normalizedPower: Math.round(normalizedPower) }),
+    ...(!workout.intensity && { intensity: Math.round(intensity * 10000) / 10000 })
   }
 }
 

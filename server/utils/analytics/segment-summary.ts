@@ -5,6 +5,7 @@ import { workoutStreamRepository } from '../repositories/workoutStreamRepository
 import { calculateZoneSeconds } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { calculateNormalizedPower, resampleToSeconds } from '../power-metrics'
+import { replaceImplausiblePower } from '../stream-plausibility'
 
 interface SegmentRange {
   start: number
@@ -68,7 +69,7 @@ export function calculateSegmentMetricsFromStreams(
 ): Omit<SegmentSummaryResult, 'zoneDistribution'> {
   const time = streams.time || []
   const distance = streams.distance || []
-  const watts = streams.watts || []
+  const watts = replaceImplausiblePower(streams.watts || [])
   const heartrate = streams.heartrate || []
   const cadence = streams.cadence || []
   const altitude = streams.altitude || []

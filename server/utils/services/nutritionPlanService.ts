@@ -4,6 +4,7 @@ import { addDays, endOfDay, format, startOfWeek } from 'date-fns'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
 import { getUserTimezone, parseDateTimeInTimezone } from '../date'
+import { mealShare } from '../../../shared/meal-share'
 import {
   dailyBaseWindowKey,
   isMealOfFormerSlotKey,
@@ -1121,6 +1122,15 @@ export const nutritionPlanService = {
     return results
   },
 
+  /** Matches the planned meals with the food of a day after it changed. Never throws. */
+  async reconcileAfterChange(userId: string, date: Date, timezone?: string) {
+    try {
+      await this.reconcileLoggedMealsForDate(userId, date, timezone)
+    } catch (error) {
+      console.error('[nutritionPlanService] could not reconcile the planned meals', error)
+    }
+  },
+
   async updatePlanMealStatus(
     userId: string,
     mealId: string,
@@ -1205,9 +1215,7 @@ export const nutritionPlanService = {
     for (const meal of eligibleMeals) {
       // Ingredients retain the full recipe at persistence time. Apply only this row's
       // saved share; excluded sibling rows must not redistribute their allocation.
-      const ratio = meal.mealJson?.allocation?.ratio
-      const allocationRatio =
-        typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0 && ratio <= 1 ? ratio : 1
+      const allocationRatio = mealShare(meal.mealJson)
       for (const ingredient of meal.mealJson.ingredients as any[]) {
         const name = normalizeIngredientName(ingredient?.item || ingredient?.name)
         const unit = String(ingredient?.unit || '').trim()

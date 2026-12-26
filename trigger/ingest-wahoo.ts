@@ -12,6 +12,7 @@ import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { buildWahooSummaryUpdate, restoreWahooIdentity } from '../server/utils/wahoo-identity'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
+import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 import crypto from 'crypto'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -72,15 +73,17 @@ export async function fetchAllWahooWorkouts(
   return allWorkouts
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate: string
+}
+
 export const ingestWahooTask = task({
   id: 'ingest-wahoo',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-  }): Promise<IngestionResult> => {
+  run: withFuelingRefresh('IngestWahoo', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
 
     logger.log('Starting Wahoo ingestion', { userId, startDate, endDate })
@@ -302,5 +305,5 @@ export const ingestWahooTask = task({
 
       throw error
     }
-  }
+  })
 })

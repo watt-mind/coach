@@ -2,7 +2,7 @@ import { defineEventHandler, createError, getRouterParam, setResponseHeader } fr
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
-import { generateGPX } from '../../../../utils/gpx-export'
+import { generateGPX, getGpxStartTime } from '../../../../utils/gpx-export'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
   try {
     const gpxContent = generateGPX(
       workout.title || 'Workout',
-      workout.date,
+      getGpxStartTime(workout.date, streams.extrasMeta?.recordsStart),
       latlngs,
       time,
       streams.altitude,

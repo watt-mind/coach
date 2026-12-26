@@ -3,6 +3,7 @@ import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { prisma } from '../db'
 import { shouldIngestActivities } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { secretsMatch } from '../secret-compare'
 import { dispatchTask } from '../task-dispatcher'
 import { normalizeWahooWorkout } from '../wahoo'
@@ -108,25 +109,26 @@ export async function processWahooWebhookEvent(payload: any) {
 
     const update = await buildWahooSummaryUpdate(integration.userId, normalized)
 
-    // Upsert the workout
-    const workout = await prisma.workout.upsert({
-      where: {
-        userId_source_externalId: {
-          userId: integration.userId,
-          source: 'wahoo',
-          externalId: normalized.externalId
-        }
-      },
-      create: normalized,
-      update: keepManualEdits(update, existing)
-    })
-    await discardAdherenceIfRemeasured(existing, workout)
+    await refreshFuelingAfterImport(integration.userId, 'WahooWebhook', async () => {
+      const workout = await prisma.workout.upsert({
+        where: {
+          userId_source_externalId: {
+            userId: integration.userId,
+            source: 'wahoo',
+            externalId: normalized.externalId
+          }
+        },
+        create: normalized,
+        update: keepManualEdits(update, existing)
+      })
+      await discardAdherenceIfRemeasured(existing, workout)
 
-    try {
-      await calculateWorkoutStress(workout.id, integration.userId)
-    } catch (error) {
-      console.error('[WahooService] Failed to calculate the training load:', error)
-    }
+      try {
+        await calculateWorkoutStress(workout.id, integration.userId)
+      } catch (error) {
+        console.error('[WahooService] Failed to calculate the training load:', error)
+      }
+    })
 
     return { handled: true, message: `Processed workout_summary ${workout_summary.id}` }
   }

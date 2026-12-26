@@ -1532,7 +1532,8 @@ describe('metabolicService.calculateFuelingPlansForRange batching (CW-83)', () =
   })
 
   it('calculateFuelingPlanForDate itself also invokes the day builder exactly once per call', async () => {
-    const date = new Date('2026-03-01T00:00:00.000Z')
+    // No training follows, so no later day has to be planned for carb loading
+    const date = new Date('2026-03-03T00:00:00.000Z')
 
     await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: false })
 

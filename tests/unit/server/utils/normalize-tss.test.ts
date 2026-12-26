@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
-import { normalizeTSS } from '../../../../server/utils/normalize-tss'
+import {
+  isDerivedTSS,
+  normalizeTSS,
+  recalculateDerivedTSS
+} from '../../../../server/utils/normalize-tss'
 
 const state = vi.hoisted(() => ({
   heartrate: [] as number[],
@@ -8,7 +12,15 @@ const state = vi.hoisted(() => ({
   workoutFtp: null as number | null,
   datedFtp: null as number | null,
   altitude: 0,
+  time: null as number[] | null,
+  profile: null as { lthr?: number; maxHr?: number } | null,
   loads: {} as {
+    type?: string
+    durationSec?: number
+    averageHr?: number
+    normalizedPower?: number
+    ftp?: number
+    rawJson?: object
     tss?: number
     hrLoad?: number
     trimp?: number
@@ -42,8 +54,15 @@ vi.mock('../../../../server/utils/db', () => ({
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: vi.fn(async (workout: any) => ({
     ...workout,
-    streams: { heartrate: state.heartrate, watts: state.watts }
+    streams: { heartrate: state.heartrate, watts: state.watts, time: state.time }
   }))
+}))
+
+vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => state.profile),
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 vi.mock('../../../../server/utils/repositories/userRepository', () => ({
@@ -90,6 +109,8 @@ describe('normalizeTSS power load', () => {
       workoutFtp: null,
       datedFtp: null,
       altitude: 0,
+      time: null,
+      profile: null,
       loads: {}
     })
     // The profile FTP of today, which must not decide an older workout's load.
@@ -201,4 +222,103 @@ describe('normalizeTSS power load', () => {
       expect((await normalizeTSS('w-1', 'user-1', true)).tss).toBe(expected)
     }
   )
+
+  const saved = () =>
+    Object.assign({}, ...vi.mocked(prisma.workout.update).mock.calls.map(([c]) => c.data))
+  const stored = () => prisma.workout.findUnique({ where: { id: 'w-1' } }) as Promise<any>
+
+  it('replaces an estimate once the streams are there, but nothing else', async () => {
+    state.datedFtp = 200
+    state.loads = { tss: 36, tssEstimate: 36 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(100)
+
+    state.loads = { tss: 36, tssEstimate: 50 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(36)
+  })
+
+  it('leaves an estimate alone while there is nothing better', async () => {
+    Object.assign(state, { watts: null, loads: { tss: 40, tssEstimate: 40 } })
+    vi.mocked(prisma.workout.update).mockClear()
+
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(40)
+    expect(prisma.workout.update).not.toHaveBeenCalled()
+  })
+
+  it('saves what it calculated with in the empty fields only', async () => {
+    Object.assign(state, { datedFtp: 250 })
+    vi.mocked(prisma.workout.update).mockClear()
+    await normalizeTSS('w-1', 'user-1')
+    expect(saved()).toMatchObject({ tss: 64, ftp: 250, normalizedPower: 200, intensity: 0.8 })
+
+    state.loads = { normalizedPower: 205 }
+    vi.mocked(prisma.workout.update).mockClear()
+    await normalizeTSS('w-1', 'user-1')
+    expect(saved()).not.toHaveProperty('normalizedPower')
+  })
+
+  it('is not moved by one impossible sample', async () => {
+    state.datedFtp = 200
+    state.watts![1800] = 30_000
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(100)
+  })
+
+  it('uses the heart rate thresholds of the sport', async () => {
+    Object.assign(state, { watts: null, heartrate: Array(3600).fill(150), loads: { type: 'Run' } })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      maxHr: 200,
+      restingHr: 50,
+      lthr: 180
+    } as any)
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(56)
+
+    state.profile = { lthr: 150 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(67)
+    state.profile = { lthr: 150, maxHr: 180 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
+  })
+
+  it.each([
+    ['an estimate', { tss: 36, tssEstimate: 36 }, true],
+    [
+      'an estimate on a workout the athlete created',
+      { source: 'manual', tss: 36, tssEstimate: 36 },
+      true
+    ],
+    [
+      'one the athlete typed there',
+      { source: 'manual', tss: 100, tssEstimate: 36, ftp: 200 },
+      false
+    ],
+    [
+      'one the athlete corrected',
+      { tss: 36, tssEstimate: 36, manuallyEditedFields: ['tss'] },
+      false
+    ],
+    ['one of our calculation', { tss: 100, ftp: 200 }, true],
+    ['one of the device with the same value', { tss: 100 }, false],
+    ['one of the device', { tss: 90, ftp: 200 }, false],
+    ['one of Intervals.icu', { source: 'intervals', tss: 100, trainingLoad: 100, ftp: 200 }, false],
+    ['the score of Strava', { source: 'strava', tss: 80, rawJson: { suffer_score: 80 } }, false],
+    ['none', {}, false]
+  ])('knows whether we worked out %s', async (_name, loads, expected) => {
+    Object.assign(state, { datedFtp: 200, loads })
+    expect(await isDerivedTSS(await stored())).toBe(expected)
+  })
+
+  it('works a load of our own out again for another duration', async () => {
+    vi.mocked(prisma.workout.update).mockClear()
+    Object.assign(state, {
+      watts: null,
+      loads: { source: 'manual', durationSec: 7200, tss: 36, tssEstimate: 36 }
+    })
+    expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(72)
+    expect(saved()).toMatchObject({ tss: 72, tssEstimate: 72 })
+
+    // A hike of 15 hours
+    state.loads = { durationSec: 54_000, tss: 490, tssEstimate: 490 }
+    expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(540)
+    expect(saved()).toMatchObject({ tss: 540, tssEstimate: 540 })
+    state.loads = { durationSec: 54_000, tss: 540, tssEstimate: 540 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(540)
+  })
 })

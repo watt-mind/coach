@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
+import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
+import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -16,7 +18,7 @@ vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: { resolveEffectiveWeight: vi.fn(async () => ({ value: 70 })) }
 }))
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
-  nutritionRepository: { getByDate: vi.fn(async () => null) }
+  nutritionRepository: { getByDate: vi.fn(async () => null), getForUser: vi.fn(async () => []) }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: vi.fn(async () => []) }
@@ -174,5 +176,147 @@ describe('day plan and simulation agree (CW-1290)', () => {
 
       expect(rescued(await planFor(DAY))).toHaveLength(2)
     })
+  })
+})
+
+describe('carb loading for a big day (CW-1391)', () => {
+  const RACE = new Date('2026-07-22T00:00:00Z')
+  const EVENING = new Date('2026-07-21T20:00:00Z')
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-21T00:01:00Z') })
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({
+      bmr: 1600,
+      currentCarbMax: 60,
+      fuelState3Max: 11.5,
+      mealPattern: [
+        { name: 'Breakfast', time: '08:00' },
+        { name: 'Dinner', time: '19:00' }
+      ]
+    } as any)
+    storeSymptoms()
+    storePlanned()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const race = planned('race', '09:00', { date: RACE, durationSec: 3 * 3600, workIntensity: 0.9 })
+  const carbsOf = (windows: any[]) => windows.reduce((sum, w) => sum + w.targetCarbs, 0)
+
+  it('gives the day before the same target in every view, at any time of the day', async () => {
+    const plain = (await planFor(DAY)).dailyTotals
+    storePlanned(race)
+    const moved = (await planFor(RACE)).dailyTotals.unplacedCarbs
+    expect(moved).toBeGreaterThan(0)
+
+    const plan = await planFor(DAY)
+    expect(plan.dailyTotals.carbs).toBe(plain.carbs + moved)
+    expect(plan.dailyTotals.calories).toBe(plain.calories + moved * 4)
+    expect(carbsOf(plan.windows)).toBe(plan.dailyTotals.carbs)
+
+    const week = await metabolicService.calculateFuelingPlansForRange('user-1', DAY, DAY, {
+      persist: false
+    })
+    expect(week.get('2026-07-21')!.plan).toEqual(plan)
+
+    // Calendar: the caller's workouts end with its range
+    const preloaded = await metabolicService.calculateFuelingPlansForRange('user-1', DAY, DAY, {
+      persist: false,
+      preloaded: { workouts: [], plannedWorkouts: [], nutrition: [] }
+    })
+    expect(preloaded.get('2026-07-21')!.plan).toEqual(plan)
+
+    const { points } = await metabolicService.getDailyTimeline('user-1', DAY, 60, 0, new Date())
+    expect(points.reduce((sum: number, p: any) => sum + (p.eventCarbs || 0), 0)).toBe(
+      plan.dailyTotals.carbs
+    )
+
+    vi.setSystemTime(EVENING)
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(plan.dailyTotals.carbs)
+  })
+
+  it('leaves a day alone when what follows fits into its own meals', async () => {
+    const plain = await planFor(DAY)
+    storePlanned(planned('spin', '10:00', { date: RACE, durationSec: 3600 }))
+    expect(await planFor(DAY)).toEqual(plain)
+  })
+
+  it('neither takes from a locked day nor counts on its meals', async () => {
+    const plain = (await planFor(DAY)).dailyTotals.carbs
+    storePlanned(race)
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      { date: RACE, isManualLock: true }
+    ] as any)
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(plain)
+
+    const later = new Date('2026-07-23T00:00:00Z')
+    storePlanned({ ...race, date: later })
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    expect((await planFor(DAY)).dailyTotals.carbs).toBe(plain)
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      { date: RACE, isManualLock: true }
+    ] as any)
+    expect((await planFor(DAY)).dailyTotals.carbs).toBeGreaterThan(plain)
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+  })
+
+  it('sees the big day also when a later day was asked for first', async () => {
+    const plain = await planFor(DAY)
+    storePlanned(race)
+    const load = metabolicService.createCarbLoader(
+      'user-1',
+      {
+        settings: await getUserNutritionSettings('user-1'),
+        timezone: 'UTC',
+        weightKg: 70,
+        ftp: 250
+      },
+      RACE,
+      new Date()
+    )
+    await load(RACE, plain)
+    expect((await load(DAY, plain)).dailyTotals.carbs).toBe((await planFor(DAY)).dailyTotals.carbs)
+    expect((await load(DAY, plain)).dailyTotals.carbs).toBeGreaterThan(plain.dailyTotals.carbs)
+  })
+})
+
+describe('a day that is over (CW-1391)', () => {
+  beforeEach(() => {
+    storeSymptoms()
+    storePlanned(planned('ride', '10:00'))
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+  })
+
+  it.each([
+    ['2026-07-21T20:00:00Z', ['done', 'ride']],
+    ['2026-07-22T08:00:00Z', ['done']]
+  ])('at %s counts the sessions %o', async (now, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      {
+        id: 'done',
+        title: 'done',
+        type: 'Ride',
+        date: new Date('2026-07-21T16:00:00Z'),
+        durationSec: 5400,
+        intensity: 0.75
+      }
+    ] as any)
+
+    const single = await planFor(DAY)
+    expect(single.dailyTotals.workoutCalories.map((w: any) => w.title).sort()).toEqual(expected)
+    const range = await metabolicService.calculateFuelingPlansForRange('user-1', DAY, DAY, {
+      persist: false
+    })
+    expect(range.get('2026-07-21')!.plan).toEqual(single)
+  })
+
+  it('keeps the plan where nothing was recorded', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-22T08:00:00Z') })
+    expect((await planFor(DAY)).dailyTotals.workoutCalories).toHaveLength(1)
   })
 })

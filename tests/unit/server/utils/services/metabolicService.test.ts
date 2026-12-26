@@ -603,8 +603,6 @@ describe('metabolicService smoke coverage', () => {
   })
 
   describe('getUpcomingFuelingWindows carb-loading backfill (CW-71)', () => {
-    // weight is mocked to 70kg for this whole file (see resolveEffectiveWeight above),
-    // so MEAL_CAP = weight * 2.0 = 140g per sitting.
     const MEAL_CAP = 140
 
     function makeWindow(targetCarbs: number, hour: string) {
@@ -682,74 +680,7 @@ describe('metabolicService smoke coverage', () => {
       expect(buggyCarryOverDebt).toBeLessThan(correctCarryOverDebt)
     })
 
-    it('produces carryOverDebt for a major-event day and back-distributes it to the prior day', async () => {
-      const todaysWindows = [makeWindow(60, '3'), makeWindow(60, '3'), makeWindow(60, '3')]
-      const eventDaysWindows = [makeWindow(140, '4'), makeWindow(140, '4'), makeWindow(140, '4')]
-
-      const rangeSpy = vi
-        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
-        .mockResolvedValue(
-          new Map([
-            [
-              '2026-02-13',
-              {
-                success: true,
-                skipped: false,
-                plan: {
-                  windows: todaysWindows,
-                  dailyTotals: { carbs: 180, unplacedCarbs: 0, protein: 100, fat: 50 }
-                }
-              }
-            ],
-            [
-              '2026-02-14',
-              {
-                success: true,
-                skipped: false,
-                plan: {
-                  windows: eventDaysWindows,
-                  dailyTotals: {
-                    carbs: 420,
-                    // The event day needs 900g, more than windows.length * MEAL_CAP (420)
-                    unplacedCarbs: 480,
-                    protein: 100,
-                    fat: 50
-                  }
-                }
-              }
-            ]
-          ]) as any
-        )
-
-      const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
-      expect(rangeSpy).toHaveBeenCalledTimes(1)
-      expect(prisma.nutritionPlan.findMany).toHaveBeenCalledTimes(1)
-
-      const todayWindows = result.filter((w: any) => w.dateKey === '2026-02-13')
-      const eventWindows = result.filter((w: any) => w.dateKey === '2026-02-14')
-
-      // The event day cannot hold more than MEAL_CAP per window, so its own windows are unchanged...
-      eventWindows.forEach((w: any) => expect(w.targetCarbs).toBe(140))
-
-      // ...but the 480g it could not fit (900 - 420) flows backward and fills up today's headroom
-      // (each window had 80g of room to MEAL_CAP: 140 - 60), confirming carryOverDebt was computed
-      // correctly (not zeroed by double-counting) AND actually consumed, not discarded.
-      todayWindows.forEach((w: any) => {
-        expect(w.targetCarbs).toBe(140)
-        expect(w.advice).toBe('Carb loading: extra carbohydrate moved here for a big day ahead.')
-      })
-
-      const todayTotal = todayWindows.reduce((sum: number, w: any) => sum + w.targetCarbs, 0)
-      expect(todayTotal).toBe(420) // 60*3 original + 80*3 backfilled, each window counted once
-    })
-
-    it('loads ahead only into meals that may grow and are not over', async () => {
-      vi.setSystemTime(new Date('2026-02-13T04:00:00.000Z'))
-      const over = { ...makeWindow(60, '3'), windowKey: 'over' }
-      const at = { startTime: '2026-02-13T12:00:00.000Z', endTime: '2026-02-13T13:00:00.000Z' }
-      const trainLow = { ...makeWindow(10, '3'), ...at, windowKey: 'low', maxCarbs: 10 }
-      const open = { ...makeWindow(60, '3'), ...at, windowKey: 'open', targetKcal: 410 }
-
+    it('shows the targets of the day plans, which already hold the carb loading (CW-1391)', async () => {
       vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockResolvedValue(
         new Map([
           [
@@ -757,7 +688,7 @@ describe('metabolicService smoke coverage', () => {
             {
               success: true,
               skipped: false,
-              plan: { windows: [over, trainLow, open], dailyTotals: { unplacedCarbs: 0 } }
+              plan: { windows: [makeWindow(60, '3')], dailyTotals: { unplacedCarbs: 0 } }
             }
           ],
           [
@@ -765,18 +696,15 @@ describe('metabolicService smoke coverage', () => {
             {
               success: true,
               skipped: false,
-              plan: { windows: [makeWindow(140, '4')], dailyTotals: { unplacedCarbs: 200 } }
+              plan: { windows: [makeWindow(140, '4')], dailyTotals: { unplacedCarbs: 480 } }
             }
           ]
         ]) as any
       )
 
       const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
-      const find = (key: string) => result.find((w: any) => w.windowKey === key)
-
-      expect(find('over').targetCarbs).toBe(60)
-      expect(find('low').targetCarbs).toBe(10)
-      expect(find('open')).toMatchObject({ targetCarbs: 140, targetKcal: 410 + 80 * 4 })
+      expect(prisma.nutritionPlan.findMany).toHaveBeenCalledTimes(1)
+      expect(result.map((w: any) => w.targetCarbs)).toEqual([60, 140])
     })
 
     it('does not back-distribute when the day has no overflow', async () => {
@@ -1137,7 +1065,8 @@ describe('getWaveRange defensive range bounds (CW-73)', () => {
 describe('fueling-plan local day boundaries (CW-886)', () => {
   const userId = 'user-123'
   const day = new Date('2026-02-15T00:00:00.000Z')
-  const utcDay = { gte: day, lte: new Date('2026-02-15T23:59:59.999Z') }
+  // The big days up to three days later can move carbohydrate to this one
+  const utcDays = { gte: day, lte: new Date('2026-02-18T23:59:59.999Z') }
 
   // [timezone, instant, description]
   const cases = [
@@ -1196,7 +1125,7 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
     await metabolicService.calculateFuelingPlanForDate(userId, day, { persist: false })
 
     expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
-    expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
+    expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDays)
   })
 
   it.each(cases)('refreshes the local day of a %s %s', async (timezone, instant) => {
@@ -1219,7 +1148,7 @@ describe('fueling-plan local day boundaries (CW-886)', () => {
     await metabolicService.calculateFuelingPlansForRange(userId, day, day, { persist: false })
 
     expect(metabolicService.resolveDayWorkoutContexts).toHaveBeenCalledWith([workout], [], timezone)
-    expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDay)
+    expect((prisma as any).plannedWorkout.findMany.mock.calls[0][0].where.date).toEqual(utcDays)
   })
 })
 
