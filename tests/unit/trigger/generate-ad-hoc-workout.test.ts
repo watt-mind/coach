@@ -163,7 +163,7 @@ describe('ad-hoc workout retries (CW-849)', () => {
   const payload = { userId: 'user-1', date: '2027-01-04T08:00:00Z' }
   const attempt = async (runId: string) => {
     const result = await runGenerateAdHocWorkout(payload, { runId })
-    if (!('plannedWorkoutId' in result)) throw new Error(result.reason)
+    if (!('plannedWorkoutId' in result)) throw new Error('No workout was saved')
     return result
   }
 
