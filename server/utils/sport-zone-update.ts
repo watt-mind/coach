@@ -58,7 +58,8 @@ function moveCalculatedZones(models: ZoneModel[], stored: any, existing: any, th
     if (stored.length !== old.length) continue
     const isRenamed: boolean[] = stored.map((zone, i) => zone?.name !== old[i]!.name)
     // Zones saved with older rounding can be off by one. In a renamed set that may be a typed bound.
-    const tolerance: number = isRenamed.includes(true) ? 0 : 1
+    const clearingPower = models === POWER_ZONE_MODELS && thresholds.ftp == null
+    const tolerance: number = clearingPower || isRenamed.includes(true) ? 0 : 1
     const isCalculated = stored.every(
       (zone, i) =>
         Math.abs(Number(zone?.min) - old[i]!.min) <= tolerance &&
@@ -89,11 +90,12 @@ function moveImportedZones(
 ) {
   if (!Array.isArray(stored) || stored.length === 0) return undefined
   const old = bounds(existing)
+  const tolerance = bounds === IMPORTED_POWER_BOUNDS && thresholds.ftp == null ? 0 : 1
   const isImported =
     stored.length === old.length &&
     stored.every(
       (zone, i) =>
-        zone?.min === (i === 0 ? 0 : stored[i - 1].max) && Math.abs(zone.max - old[i]!) <= 1
+        zone?.min === (i === 0 ? 0 : stored[i - 1].max) && Math.abs(zone.max - old[i]!) <= tolerance
     )
   if (!isImported) return undefined
   const moved = bounds(thresholds)
