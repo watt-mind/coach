@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { USER_LOCK_TRANSACTION } from '../../../../server/utils/user-lock'
 import {
   createEventForUser,
   deleteEventForUser,
@@ -9,6 +10,7 @@ const { prisma, refresh, repository } = vi.hoisted(() => {
   const prisma: any = {
     integration: { findFirst: vi.fn(async () => null) },
     event: { findUnique: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
   return {
@@ -51,4 +53,18 @@ it('refreshes the targets of the days that gain or lose a race', async () => {
 
   await deleteEventForUser('user-1', stored as any)
   expect(refresh).toHaveBeenLastCalledWith('user-1', [april], 'EventChange')
+})
+
+it('gives each change more than the default five seconds to wait for the lock', async () => {
+  repository.create.mockResolvedValue(stored)
+  repository.update.mockResolvedValue(stored)
+  prisma.event.findUnique.mockResolvedValue(stored)
+
+  await createEventForUser('user-1', { title: 'Race', date: april })
+  await updateEventForUser('user-1', 'race', { date: may })
+  await deleteEventForUser('user-1', stored as any)
+
+  expect(prisma.$transaction.mock.calls.map(([, options]: any) => options)).toEqual(
+    Array(3).fill(USER_LOCK_TRANSACTION)
+  )
 })

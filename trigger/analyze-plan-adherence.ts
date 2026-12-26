@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { formatStressScore } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -13,7 +14,6 @@ import {
   formatStructuredPlanForPrompt,
   isStrengthStructure
 } from './utils/planned-workout-targets'
-import { resolveIntervalArbitrationRefs } from '../server/utils/services/workout-analysis-prompt'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findWorkoutFtp } from '../server/utils/workout-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
@@ -21,7 +21,8 @@ import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import {
   buildWorkoutAnalysisFactsV2,
   formatActualIntervalsForPrompt,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  resolveIntervalRefs
 } from '../server/utils/workout-analysis-facts'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
@@ -236,7 +237,9 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     ftp,
     workoutType: plan.type || workout.type
   })
-  const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+  // Without the general FTP, which `findWorkoutFtp` refused where none is set
+  const athlete = { lthr: workout.user?.lthr, maxHr: workout.user?.maxHr }
+  const refs = resolveIntervalRefs(workout, sportSettings, athlete)
   const actualIntervals = formatActualIntervalsForPrompt(workout, plan, refs)
   const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan, refs)
   const adherenceFacts = buildWorkoutAnalysisFactsV2({
@@ -244,6 +247,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     sportSettings,
     plannedWorkout: plan,
     userProfile: {
+      ...athlete,
       language: workout.user?.language || null
     }
   }).adherence
@@ -421,17 +425,36 @@ export const analyzePlanAdherenceTask = task({
               orderBy: { order: 'asc' }
             },
             user: {
-              select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+              select: {
+                ftp: true,
+                lthr: true,
+                maxHr: true,
+                aiPersona: true,
+                language: true,
+                name: true,
+                nickname: true
+              }
             }
           }
         }),
         prisma.plannedWorkout.findUnique({ where: { id: plannedWorkoutId } })
       ])
       if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
-      const workout = await attachStreamToWorkout(workoutRecord)
+      const leg = await withPlanOfLeg(
+        { ...workoutRecord, plannedWorkout: plan },
+        { explained: true }
+      )
+      if (!leg.isPlanComparable) {
+        logger.log('The plan names no part for this leg', { workoutId, plannedWorkoutId })
+        await prisma.planAdherence.deleteMany({ where: { id: recordId } })
+        return { success: false, reason: 'NOT_COMPARABLE' }
+      }
+      const workout = await attachStreamToWorkout(leg.workout)
 
       // One threshold for the whole comparison: that of the sport on the day of the workout
       const ftp = await findWorkoutFtp(workout.userId, workout)
+      // Outside cycling the stored one can be the general FTP instead of that of the sport
+      if (ftp) workout.ftp = ftp
       const sportSettings = withWorkoutFtp(
         await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
         ftp
@@ -462,7 +485,11 @@ export const analyzePlanAdherenceTask = task({
         throw quotaError
       }
 
-      const prompt = buildPlanAdherencePrompt({ ...workout, ftp }, plan, sportSettings)
+      const prompt = buildPlanAdherencePrompt(
+        { ...workout, ftp },
+        workout.plannedWorkout,
+        sportSettings
+      )
 
       const analysis = await generateStructuredAnalysis<AdherenceAnalysis>(
         prompt,

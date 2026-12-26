@@ -77,6 +77,7 @@ export async function buildAthleteContext(
         country: true,
         timezone: true,
         language: true,
+        uiLanguage: true,
         weightUnits: true,
         height: true,
         heightUnits: true,

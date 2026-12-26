@@ -59,12 +59,15 @@ function clampConfidence(value: number) {
 
 const MEMORY_KEY_LENGTH = 120
 
-function normalizeMemoryText(input: string) {
-  const text = input
+const wordsOf = (input: string) =>
+  input
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+
+function normalizeMemoryText(input: string) {
+  const text = wordsOf(input)
   // Punctuation or emoji only: keep the content, so unrelated memories never
   // share an empty key.
   return text || input.trim()
@@ -77,8 +80,12 @@ export function normalizeMemoryKey(input: string) {
 
 type KeyedMemory = { normalizedKey: string; content: string }
 
-// The key has no operators, but "< 200 W" and "> 200 W" say the opposite.
-const operatorsOf = (content: string) => content.match(/[<>=≤≥≠+]/g)?.join('') ?? ''
+// The key has no operators, but "< 200 W" and "> 200 W" say the opposite, and so does the same
+// operator before another number.
+const operatorsOf = (content: string) =>
+  [...content.matchAll(/[<>=≤≥≠+]/g)]
+    .map((match) => `${wordsOf(content.slice(0, match.index)).length}${match[0]}`)
+    .join('')
 
 /** The key holds only the start of a long memory, so equal keys are not enough for those. */
 export function isSameMemory(left: KeyedMemory, right: KeyedMemory) {

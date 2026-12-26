@@ -4,6 +4,8 @@
  * summary values included. Health platforms leave out what the athlete no longer shares.
  */
 
+import { measuredAltitude } from '../../shared/altitude-gaps'
+
 type Series = Record<string, unknown>
 
 /** They count up or hold between two samples; every other stream is a reading of its moment. */
@@ -125,7 +127,12 @@ export function mergeRefreshedStreams<T extends Series & { time: number[] }>(
   const merged: Series = { ...next, time: times.map((time) => time + startShiftSec) }
   for (const name of SERIES) {
     const isKept = kept.includes(name)
-    const values = isKept ? stored[name] : next[name]
+    // Stored again as null, so that a missing altitude stays missing
+    const values = !isKept
+      ? next[name]
+      : name === 'altitude'
+        ? measuredAltitude(stored[name])
+        : stored[name]
     if (!hasSamples(values)) continue
     merged[name] = resample(name, values, isKept ? storedTimes : next.time, times)
   }

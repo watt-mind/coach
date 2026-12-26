@@ -44,6 +44,7 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
         .map((s) => s.date.toISOString().slice(0, 10))
     ),
     unwellDays: new Set(),
+    notedUnwellDays: new Set(),
     unwellEnds: new Set(),
     eventDays: new Set(),
     isAway: false,

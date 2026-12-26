@@ -3,7 +3,11 @@ import { availabilityRepository } from '../../../../../server/utils/repositories
 import { prisma } from '../../../../../server/utils/db'
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { trainingAvailability: { upsert: vi.fn() } }
+  prisma: {
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn((all: unknown[]) => Promise.all(all)),
+    trainingAvailability: { upsert: vi.fn() }
+  }
 }))
 
 describe('availabilityRepository.updateDay', () => {

@@ -10,7 +10,8 @@
 import { averageByTime, halfTimeIndex, sampleClock, type Interval } from './interval-detection'
 
 interface WPrimeBalanceResult {
-  wPrimeBalance: number[]
+  /** Null while the power meter was off. */
+  wPrimeBalance: (number | null)[]
   minWPrimeBalance: number
   /** The full reserve that the balance starts from, in joules. */
   capacity: number
@@ -189,14 +190,16 @@ export function calculateStabilityMetrics(
  *
  * Tracks the depletion and replenishment of anaerobic work capacity.
  * Based on the Skiba (2012) model. A pause in the recording counts as rest, like in the power curve.
+ * Null power means that the meter was off: nobody knows the balance then, so it goes on afterwards
+ * from the last known one.
  */
 export function calculateWPrimeBalance(
-  powerStream: number[],
+  powerStream: (number | null)[],
   timeStream: number[],
   ftp: number,
   wPrime: number = DEFAULT_W_PRIME
 ): WPrimeBalanceResult {
-  const wPrimeBalance: number[] = []
+  const wPrimeBalance: (number | null)[] = []
   let currentWPrime = wPrime
   let minWPrimeBalance = wPrime
 
@@ -212,10 +215,14 @@ export function calculateWPrimeBalance(
 
   // Iterate through each data point
   for (let i = 0; i < powerStream.length; i++) {
-    const power = powerStream[i]!
+    const power = powerStream[i] ?? null
     // The first sample has no time before it
     const interval = i > 0 ? seconds[i]! : 1
     if (pauses[i]! > 0) recharge(0, pauses[i]!)
+    if (power === null) {
+      wPrimeBalance.push(null)
+      continue
+    }
 
     if (power > ftp) {
       // Depletion: Linear drain

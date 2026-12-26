@@ -212,7 +212,7 @@ describe('Performance Metrics Utils', () => {
       // W' = 20000 - 82 = 19918 (approx)
 
       const result = calculateWPrimeBalance(powerStream, timeStream, ftp, wPrime)
-      expect(result.wPrimeBalance[1]).toBeGreaterThan(result.wPrimeBalance[0])
+      expect(result.wPrimeBalance[1]).toBeGreaterThan(result.wPrimeBalance[0]!)
     })
   })
 

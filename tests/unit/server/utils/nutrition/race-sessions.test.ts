@@ -122,6 +122,32 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ events })).toHaveLength(1)
   })
 
+  it('keeps two races of one day that are run at different times', async () => {
+    const short = { expectedDuration: 1 }
+    const ride = race({ id: 'ride', type: 'Ride', subType: null, startTime: '17:00' })
+    const events = [race(short), { ...ride, expectedDuration: 2 }]
+    expect((await sessions({ events })).map(({ id }) => id)).toEqual(['race', 'ride'])
+    expect(await sessions({ events: [race(short), { ...ride, startTime: null }] })).toHaveLength(2)
+    expect(await sessions({ events: [race(), { ...ride, startTime: '09:00' }] })).toHaveLength(1)
+  })
+
+  it('keeps the evening race once the morning race of its sport is planned or recorded', async () => {
+    const morning = race({ expectedDuration: 1 })
+    const evening = race({ id: 'evening', startTime: '17:00', expectedDuration: 1 })
+    const recorded = [{ type: 'Run', durationSec: HOUR }]
+    const ids = async (options: Parameters<typeof sessions>[0]) =>
+      (await sessions(options)).map(({ id }) => id)
+    expect(await ids({ events: [morning, evening], recorded })).toEqual(['evening'])
+    const planned = [{ externalId: '77', type: 'Run', durationSec: HOUR }]
+    const events = [{ ...morning, ...imported }, evening]
+    expect(await ids({ events, planned })).toEqual(['evening'])
+  })
+
+  it('keeps a race after a warm-up that ended before its start', async () => {
+    const warmUp = { type: 'Run', durationSec: 240, date: new Date('2026-07-21T07:55:00Z') }
+    expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
+  })
+
   it('knows a handcycle race by its recording, and no other sport for it', async () => {
     const events = [race({ type: 'Handcycle', subType: null })]
     expect(await sessions({ events })).toHaveLength(1)

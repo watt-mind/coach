@@ -43,6 +43,14 @@ import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import { getToolResultError } from './tool-execution'
+import type { UiLocale } from '../../../shared/ui-locale'
+import {
+  answerText,
+  chatAnswerLocale,
+  describeToolOutcome,
+  describeToolWarning,
+  toolLabel
+} from './answer-texts'
 import { findSavedChange, UNCERTAIN_CHANGE_MESSAGE } from './uncertain-changes'
 import {
   classifyChatSkills,
@@ -424,22 +432,34 @@ export function isDeclinedApproval(messages: any[]) {
   return answers.length > 0 && answers.every((part: any) => !part.approved)
 }
 
-export function buildApprovedContinuationConfirmation(toolName: string, result: any) {
-  const error = getToolResultError(result)
-  if (error) {
-    return `I couldn't complete ${toolName.replaceAll('_', ' ')}: ${error}`
-  }
+export function buildApprovedContinuationConfirmation(
+  toolName: string,
+  result: any,
+  locale: UiLocale = 'en',
+  args?: any
+) {
+  const outcome = describeToolOutcome(locale, toolName, result, args)
+  if (getToolResultError(result)) return outcome
 
-  const message =
-    typeof result?.message === 'string' && result.message.trim().length > 0
-      ? result.message.trim()
-      : `Completed ${toolName.replaceAll('_', ' ')}.`
-  const warning = typeof result?.warning === 'string' ? result.warning.trim() : ''
-  const baseMessage = warning ? `${message}\n\n${warning}` : message
+  const warning = describeToolWarning(locale, result)
+  const baseMessage = warning ? `${outcome}\n\n${warning}` : outcome
 
   const totals = result?.totals
   if (!totals || typeof totals !== 'object') {
     return baseMessage
+  }
+
+  if (locale !== 'en') {
+    const { calories, carbs, protein, fat, water_ml } = totals
+    if (typeof calories !== 'number') return baseMessage
+    const text = answerText(locale, 'chat_day_totals', {
+      calories: Math.round(calories),
+      carbs: Math.round(carbs || 0),
+      protein: Math.round(protein || 0),
+      fat: Math.round(fat || 0),
+      water: Math.round(water_ml || 0)
+    })
+    return `${baseMessage}\n\n${text}`
   }
 
   const summaryParts = [
@@ -464,9 +484,6 @@ const WRITE_REPAIR_SKILL_IDS = new Set([
   'wellness',
   'nutrition'
 ])
-
-const EMPTY_RESPONSE_FALLBACK =
-  'I hit a response issue while processing that. Please retry your last message.'
 
 export function shouldUseWriteRepairPrompt(skillSelection: ChatSkillSelection) {
   return (
@@ -616,12 +633,12 @@ function buildAvailabilityFallback(payload: any): string | null {
   return lines.join('\n')
 }
 
-function buildWorkoutListFallback(toolName: string, payload: any): string | null {
+function buildWorkoutListFallback(toolName: string, payload: any, locale: UiLocale): string | null {
   const workouts = Array.isArray(payload) ? payload : payload?.workouts
   if (!Array.isArray(workouts)) return null
 
   const heading = toolName.includes('planned') ? '## Planned workouts' : '## Workouts'
-  if (workouts.length === 0) return `${heading}\n\nNo matching workouts found.`
+  if (workouts.length === 0) return `${heading}\n\n${answerText(locale, 'chat_no_workouts')}`
 
   const lines = [heading]
   for (const workout of workouts.slice(0, 8)) {
@@ -641,9 +658,9 @@ function buildWorkoutListFallback(toolName: string, payload: any): string | null
   return lines.join('\n')
 }
 
-function buildWellnessMetricsFallback(payload: any): string | null {
+function buildWellnessMetricsFallback(payload: any, locale: UiLocale): string | null {
   if (!Array.isArray(payload?.metrics)) return null
-  if (payload.metrics.length === 0) return 'No wellness metrics were found for that period.'
+  if (payload.metrics.length === 0) return answerText(locale, 'chat_no_wellness')
 
   const lines = ['## Wellness metrics']
   for (const metric of payload.metrics.slice(0, 7)) {
@@ -674,7 +691,7 @@ function getChangedItem(args: any): string {
   )
 }
 
-function buildMutationConfirmation(toolResults: any[]): string | null {
+function buildMutationConfirmation(toolResults: any[], locale: UiLocale): string | null {
   let confirmation: string | null = null
   let failed: Array<{ toolName: string; item: string }> = []
   for (const toolResult of toolResults) {
@@ -692,15 +709,20 @@ function buildMutationConfirmation(toolResults: any[]): string | null {
         (failure.toolName !== toolName &&
           !(WORKOUT_STRUCTURE_TOOL.test(failure.toolName) && WORKOUT_STRUCTURE_TOOL.test(toolName)))
     )
-    confirmation = buildApprovedContinuationConfirmation(toolName, getToolResultPayload(toolResult))
+    confirmation = buildApprovedContinuationConfirmation(
+      toolName,
+      getToolResultPayload(toolResult),
+      locale,
+      toolResult?.args
+    )
   }
   if (!confirmation || failed.length === 0) return confirmation
 
-  const steps = [...new Set(failed.map(({ toolName }) => toolName.replaceAll('_', ' ')))].join(', ')
-  return `${confirmation}\n\nOne part reported an error: ${steps}. Please check the result, or ask me to try that part again.`
+  const steps = [...new Set(failed.map(({ toolName }) => toolLabel(locale, toolName)))].join(', ')
+  return `${confirmation}\n\n${answerText(locale, 'chat_part_failed', { steps })}`
 }
 
-function buildWorkoutAnalysisFallback(analysis: any): string | null {
+function buildWorkoutAnalysisFallback(analysis: any, locale: UiLocale): string | null {
   const structured =
     analysis?.aiAnalysisJson &&
     typeof analysis.aiAnalysisJson === 'object' &&
@@ -722,20 +744,12 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
 
     const title = analysis?.title || 'Workout'
     const dateLine = analysis?.date ? ` (${analysis.date})` : ''
+    const params = { title: `**${title}**${dateLine}` }
     if (status === 'PENDING' || status === 'PROCESSING' || status === 'IN_PROGRESS') {
-      return [
-        `Deep analysis for **${title}**${dateLine} is still generating.`,
-        '',
-        'I have the session loaded. Ask again shortly for the full breakdown.'
-      ].join('\n')
+      return answerText(locale, 'chat_analysis_running', params)
     }
-    if (status === 'NOT_STARTED' || status === 'FAILED') {
-      return [
-        `Deep analysis for **${title}**${dateLine} is not available yet${status === 'FAILED' ? ' (the previous attempt failed)' : ''}.`,
-        '',
-        'I can still cover the raw session metrics now, and the full analysis can be queued from this workout.'
-      ].join('\n')
-    }
+    if (status === 'FAILED') return answerText(locale, 'chat_analysis_failed', params)
+    if (status === 'NOT_STARTED') return answerText(locale, 'chat_analysis_missing', params)
     return null
   }
 
@@ -744,7 +758,7 @@ function buildWorkoutAnalysisFallback(analysis: any): string | null {
   if (analysis?.date) lines.push('', `Date: ${analysis.date}`)
   const isOutdated = isAnalysisOutdated({ ...analysis, aiAnalysisStatus: status })
   if (isOutdated) {
-    lines.push('', 'The workout was edited after this analysis, so it describes the old values.')
+    lines.push('', answerText(locale, 'chat_analysis_outdated'))
   }
   if (summary) lines.push('', summary)
 
@@ -809,7 +823,10 @@ function formatStepDuration(durationSeconds: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-export function buildEmptyResponseFallbackFromToolResults(toolResults: any[]): string | null {
+export function buildEmptyResponseFallbackFromToolResults(
+  toolResults: any[],
+  locale: UiLocale = 'en'
+): string | null {
   const latestByName = new Map<string, any>()
 
   for (const toolResult of toolResults || []) {
@@ -820,11 +837,12 @@ export function buildEmptyResponseFallbackFromToolResults(toolResults: any[]): s
   }
 
   const workoutAnalysisFallback = buildWorkoutAnalysisFallback(
-    latestByName.get('get_workout_analysis')
+    latestByName.get('get_workout_analysis'),
+    locale
   )
   if (workoutAnalysisFallback) return workoutAnalysisFallback
 
-  const mutationConfirmation = buildMutationConfirmation(toolResults || [])
+  const mutationConfirmation = buildMutationConfirmation(toolResults || [], locale)
   if (mutationConfirmation) return mutationConfirmation
 
   const workoutDetailsFallback = buildWorkoutDetailsFallback(
@@ -843,11 +861,18 @@ export function buildEmptyResponseFallbackFromToolResults(toolResults: any[]): s
     'get_recent_workouts',
     'search_workouts'
   ]) {
-    const workoutListFallback = buildWorkoutListFallback(toolName, latestByName.get(toolName))
+    const workoutListFallback = buildWorkoutListFallback(
+      toolName,
+      latestByName.get(toolName),
+      locale
+    )
     if (workoutListFallback) return workoutListFallback
   }
 
-  const wellnessFallback = buildWellnessMetricsFallback(latestByName.get('get_wellness_metrics'))
+  const wellnessFallback = buildWellnessMetricsFallback(
+    latestByName.get('get_wellness_metrics'),
+    locale
+  )
   if (wellnessFallback) return wellnessFallback
 
   for (const payload of [...latestByName.values()].reverse()) {
@@ -1088,6 +1113,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
   let firstOutputLatencyMs: number | null = null
   let terminalTimeoutReason: string | null = null
   let terminalFailureReason: string | null = null
+  let answerLocale: UiLocale = 'en'
   const executionAbortController = new AbortController()
   const executionHost = {
     deploymentId:
@@ -1242,6 +1268,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         userProfile: contextUserProfile,
         aiSettings: contextAiSettings
       } = athleteContextResult
+      answerLocale = chatAnswerLocale(contextUserProfile)
       ensureTurnNotAborted()
       const [timezone, aiSettings] = await Promise.all([
         contextUserProfile?.timezone
@@ -1532,12 +1559,18 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         if (isRefused) {
           refusedApprovalText = buildApprovedContinuationConfirmation(
             approvedContinuation.toolName,
-            directResult
+            directResult,
+            answerLocale
           )
         }
         if ((isMutatingChatTool(approvedContinuation.toolName) && !isRefused) || quotaError) {
           return await completeWithoutModel(
-            buildApprovedContinuationConfirmation(approvedContinuation.toolName, directResult),
+            buildApprovedContinuationConfirmation(
+              approvedContinuation.toolName,
+              directResult,
+              answerLocale,
+              approvedContinuation.args
+            ),
             { approvedContinuation: true }
           )
         }
@@ -1546,7 +1579,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       if (quotaError) {
         // Declining changes nothing, so there is nothing for the model to carry out.
         if (isDeclinedApproval(submittedMessages)) {
-          return await completeWithoutModel('Cancelled. Nothing was changed.', {
+          return await completeWithoutModel(answerText(answerLocale, 'chat_change_declined'), {
             declinedApproval: true
           })
         }
@@ -2214,15 +2247,16 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 return
               }
 
+              const emptyAnswerText = answerText(answerLocale, 'chat_empty_answer')
               if (shouldFallbackForEmptyResponse) {
                 assistantText =
                   (hasSuccessfulMutatingToolResult(allToolResults) ? null : refusedApprovalText) ||
-                  buildEmptyResponseFallbackFromToolResults(allToolResults) ||
-                  EMPTY_RESPONSE_FALLBACK
+                  buildEmptyResponseFallbackFromToolResults(allToolResults, answerLocale) ||
+                  emptyAnswerText
               }
 
               const recoveredEmptyResponse =
-                shouldFallbackForEmptyResponse && assistantText !== EMPTY_RESPONSE_FALLBACK
+                shouldFallbackForEmptyResponse && assistantText !== emptyAnswerText
 
               if (
                 !firstVisibleOutputAt &&
@@ -2471,7 +2505,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         // Like stale turn recovery: a change that was saved is confirmed, not offered for a retry.
         const savedChange = isInterrupted
           ? null
-          : await findSavedChange(turn.id).catch((lookupError) => {
+          : await findSavedChange(turn.id, answerLocale).catch((lookupError) => {
               console.error('[ChatTurn] Looking up saved changes failed:', {
                 turnId: activeTurn.id,
                 error: formatErrorForLog(lookupError)

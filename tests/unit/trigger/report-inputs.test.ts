@@ -7,7 +7,8 @@ vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
   bodyMeasurementRepository: { getLatestForMetric: async () => null }
 }))
 
-const { workouts, wellness, generate, findReport } = vi.hoisted(() => ({
+const { workouts, wellness, generate, findReport, findProposals } = vi.hoisted(() => ({
+  findProposals: vi.fn(async () => []),
   workouts: vi.fn(),
   wellness: vi.fn(async () => []),
   generate: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     calendarNote: { findMany: async () => [] },
     plannedWorkout: { findMany: async () => [] },
-    planProposal: { findMany: async () => [] },
+    planProposal: { findMany: findProposals },
     report: { update: vi.fn(), findUnique: findReport },
     user: { findUnique: async () => ({}) },
     goal: { findMany: async () => [] }
@@ -86,6 +87,17 @@ it('covers the week of the request when the run starts after midnight', async ()
     expect.objectContaining({
       startDate: new Date('2026-03-09T04:00:00Z'),
       endDate: new Date('2026-03-16T03:59:59.999Z')
+    })
+  )
+})
+it('reads the accepted moves from the local start of the first day', async () => {
+  findReport.mockResolvedValueOnce({ dateRangeEnd: new Date('2026-03-15T12:00:00Z') })
+  workouts.mockResolvedValueOnce([{ type: 'Ride', durationSec: 3600, date: new Date() }])
+  generate.mockRejectedValueOnce(new Error('stop'))
+  await expect((generateWeeklyReportTask as any).run(payload)).rejects.toThrow()
+  expect(findProposals).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({ answeredAt: { gte: new Date('2026-03-09T04:00:00Z') } })
     })
   )
 })

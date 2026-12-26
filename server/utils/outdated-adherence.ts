@@ -17,12 +17,12 @@ export const MEASURED_SELECT = {
   normalizedPower: true
 } as const satisfies Record<(typeof MEASURED_FIELDS)[number], true>
 
-type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>>
+export type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>>
 
 /** The summary and the file of one activity differ a little, and each sync can write both. */
 export const SOURCE_TOLERANCE = 0.03
 
-function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWorkout) {
+export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWorkout) {
   return MEASURED_FIELDS.some((field) => {
     const value = after[field]
     // Many summaries have no power: an emptied value is no correction.

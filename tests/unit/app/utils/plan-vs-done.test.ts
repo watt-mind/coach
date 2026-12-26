@@ -23,6 +23,12 @@ describe('planResult', () => {
     expect(planResult(plan, { durationSec: 1800, tss: 30, sharesPlan: false })).toBe('shorter')
   })
 
+  it('does not measure a whole race by one of its legs', () => {
+    const race = { type: 'Triathlon', title: 'Race', durationSec: 10800 }
+    expect(planResult(race, { type: 'Swim', durationSec: 1080 })).toBeNull()
+    expect(planResult(race, { type: 'Triathlon', durationSec: 10800 })).toBe('as_planned')
+  })
+
   it('says nothing without a plan or without comparable numbers', () => {
     expect(planResult(null, { durationSec: 3600 })).toBeNull()
     expect(planResult({}, { durationSec: 3600, tss: 60 })).toBeNull()

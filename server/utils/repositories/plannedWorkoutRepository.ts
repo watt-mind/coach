@@ -1,6 +1,7 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 
 export const plannedWorkoutRepository = {
   /**
@@ -97,6 +98,7 @@ export const plannedWorkoutRepository = {
     const args = { where: { id, userId, ...expected }, data }
     const updated = beforeUpdate
       ? await prisma.$transaction(async (tx) => {
+          await lockUser(tx, userId)
           // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
           await tx.$queryRaw`
             SELECT "id" FROM "WorkoutStructureGenerationRun"
@@ -109,7 +111,7 @@ export const plannedWorkoutRepository = {
           })
           if (current) await beforeUpdate(current, tx)
           return await tx.plannedWorkout.update(args)
-        })
+        }, USER_LOCK_TRANSACTION)
       : await prisma.plannedWorkout.update(args)
 
     await publishActivityEvent(userId, {

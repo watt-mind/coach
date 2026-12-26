@@ -293,6 +293,22 @@ describe('a race changed while an import runs', () => {
     expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
   })
 
+  it('stays deleted when that happens before a webhook reaches it (CW-1462)', async () => {
+    const before = await race()
+    vi.spyOn(calendarNoteRepository, 'findDeletedExternalIds').mockImplementationOnce(async () => {
+      await deleteEventForUser(userId, before)
+      return new Set()
+    })
+    await webhook([remote(OLD)])
+    expect(await prisma.event.count({ where: { userId } })).toBe(0)
+    expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
+  })
+
+  it('takes the last of several versions in one webhook', async () => {
+    await webhook([remote(NEW), remote(NEW, { name: 'Renamed' })])
+    expect(await race()).toMatchObject({ date: day(NEW), title: 'Renamed' })
+  })
+
   it('does not bring a deleted race back', async () => {
     const before = await race()
     await importDuring(() => deleteEventForUser(userId, before))
@@ -722,11 +738,11 @@ describe('the goal of an imported race (CW-1451)', () => {
     expect(updateIntervalsEvent).toHaveBeenCalledTimes(1)
   })
 
-  it('follows the race that replaces a deleted one', async () => {
+  it('keeps a deadline without its race, which the athlete can have entered (CW-1462)', async () => {
     const goal = await prisma.goal.findFirstOrThrow({ where: { userId } })
     await deleteEventForUser(userId, await race())
     vi.mocked(createIntervalsEvent).mockResolvedValue({ id: 456 } as any)
     await createEventForUser(userId, { title: 'Next', date: day(NEW), goalIds: [goal.id] })
-    expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).targetDate).toEqual(day(NEW))
+    expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).targetDate).toEqual(day(OLD))
   })
 })

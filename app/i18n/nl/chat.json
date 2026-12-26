@@ -8,6 +8,7 @@
   "approval_failed": "Dat is niet gelukt: {reason}",
   "approval_question": "De AI wil {tool} uitvoeren. Wil je doorgaan?",
   "approval_reason_placeholder": "Optionele reden om deze actie te annuleren...",
+  "approval_replaced": "Vervangen door een nieuwer verzoek.",
   "approval_ticket_placeholder": "Vertel de AI wat er aan dit ticketconcept moet veranderen...",
   "approval_title": "Toestemmingsverzoek",
   "input_error_too_many_files": "Te veel bestanden",

@@ -930,7 +930,8 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
           distance: workout.streams.distance,
           grade: workout.streams.grade,
           moving: workout.streams.moving,
-          surges: workout.streams.surges
+          surges: workout.streams.surges,
+          extrasMeta: workout.streams.extrasMeta
         }
       : undefined
   })

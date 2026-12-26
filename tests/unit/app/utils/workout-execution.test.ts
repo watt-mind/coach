@@ -3,6 +3,7 @@ import {
   getExecutionMetric,
   getPlannedBlocks,
   getPlannedKilojoules,
+  getPlannedSeconds,
   getPlannedValueAt,
   getWorkIntervalRows,
   matchIntervalTargets,
@@ -73,6 +74,32 @@ describe('planned blocks', () => {
     expect(targets).toEqual([136, 152, 152, 150])
   })
 
+  it('shows absolute targets without the thresholds of the athlete', () => {
+    const step = { type: 'Active', durationSeconds: 600 }
+    const steps = [
+      { ...step, power: { value: 200, units: 'W' }, heartRate: { value: 150, units: 'bpm' } }
+    ]
+    const blocks = getPlannedBlocks(plan(steps), 'power', {})
+    expect(blocks).toMatchObject([{ from: 200, to: 200 }])
+    expect(getPlannedKilojoules(blocks)).toBe(120)
+    expect(getPlannedBlocks(plan(steps), 'hr', {})).toMatchObject([{ from: 150, to: 150 }])
+
+    const pace = [{ ...step, pace: { value: 4, units: 'm/s' } }]
+    expect(getPlannedBlocks(plan(pace), 'pace', {})).toMatchObject([{ from: 4, to: 4 }])
+  })
+
+  it('gives no work for a plan with power targets in only a part of it', () => {
+    const steps = [
+      { type: 'Active', durationSeconds: 600, power: { value: 100, units: 'W' } },
+      { type: 'Active', durationSeconds: 3000, heartRate: { value: 140, units: 'bpm' } }
+    ]
+    const work = (planned: object) =>
+      getPlannedKilojoules(getPlannedBlocks(planned, 'power', SETTINGS), getPlannedSeconds(planned))
+    expect(work(plan(steps))).toBeNull()
+    expect(work(plan([...steps].reverse()))).toBeNull()
+    expect(work(FOUR_BY_EIGHT)).toBe(845)
+  })
+
   it('draws nothing when the place of a step is unknown or the reference is missing', () => {
     expect(getPlannedBlocks(plan([warmup, { type: 'Active' }]), 'power', SETTINGS)).toEqual([])
     expect(getPlannedBlocks(FOUR_BY_EIGHT, 'power', {})).toEqual([])
@@ -115,6 +142,17 @@ describe('interval targets', () => {
       expect.closeTo(220)
     ])
     expect(targets([interval(), interval()])).toEqual([undefined, undefined])
+  })
+
+  it('leaves the pauses out of the length of an interval', () => {
+    const lap = { type: 'WORK', avg_power: 250 }
+    const intervals = [
+      { ...lap, duration: 600, moving_duration: 60 },
+      { ...lap, duration: 60 }
+    ]
+    expect(getWorkIntervalRows(intervals, [], 'power').map(({ duration }) => duration)).toEqual([
+      60, 60
+    ])
   })
 })
 

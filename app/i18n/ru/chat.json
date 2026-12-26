@@ -8,6 +8,7 @@
   "approval_failed": "Не получилось: {reason}",
   "approval_question": "ИИ хочет выполнить {tool}. Продолжить?",
   "approval_reason_placeholder": "Причина отмены (необязательно)...",
+  "approval_replaced": "Заменено более новым запросом.",
   "approval_ticket_placeholder": "Напишите ИИ, что изменить в этом черновике заявки...",
   "approval_title": "Запрос разрешения",
   "input_error_too_many_files": "Слишком много файлов",

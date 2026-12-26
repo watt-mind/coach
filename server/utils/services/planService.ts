@@ -25,6 +25,7 @@ import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
+import { lockUser } from '../user-lock'
 
 export interface PlanSettings {
   volumeHours?: number
@@ -113,6 +114,7 @@ export const planService = {
     const refreshFueling = await trackPlanFueling(userId, planId, today)
     const movedPublishedIds = await prisma.$transaction(
       async (tx) => {
+        await lockUser(tx, userId)
         // Block generation and block edits replace the weeks, so wait for those to finish
         await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 

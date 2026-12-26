@@ -6,7 +6,7 @@ import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
-import { assertLoggedOnPlanDay } from '../../utils/planned-workout-linking'
+import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-workout-linking'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
@@ -130,8 +130,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
   }
 
+  const knownTimezone = body.plannedWorkoutId ? await getKnownTimezone(userId, timezone) : null
   const checkPlan = (plan: { date: Date }) =>
-    assertLoggedOnPlanDay({ date, entered: String(body.date) }, plan, timezone)
+    assertLoggedOnPlanDay({ date, entered: String(body.date) }, plan, knownTimezone)
 
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.

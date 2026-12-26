@@ -122,7 +122,8 @@ export default defineEventHandler(async (event) => {
   const llmUsages = await prisma.llmUsage.findMany({
     where: {
       entityId: { in: reportIds },
-      entityType: 'Report'
+      entityType: 'Report',
+      success: true
     },
     // The map below keeps the last row of an entry, so the newest one.
     orderBy: { createdAt: 'asc' },

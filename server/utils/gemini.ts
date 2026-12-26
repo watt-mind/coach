@@ -32,6 +32,7 @@ import {
   toCanonicalCadence
 } from '../../shared/cadence'
 import { formatReadiness } from '../../shared/readiness'
+import { isPlanLeg } from '../../shared/multisport'
 
 const google = createGeminiProvider()
 
@@ -1268,8 +1269,10 @@ export function buildWorkoutSummary(
             other.plannedWorkout?.id &&
             other.plannedWorkout.id === w.plannedWorkout.id
         )
+        const isLeg = sharesPlan || isPlanLeg(w.plannedWorkout, w.type)
         if (sharesPlan) lines.push('- One of several activities that completed this plan together')
-        if (!sharesPlan && w.plannedWorkout.durationSec) {
+        else if (isLeg) lines.push('- Only one leg of this plan')
+        if (!isLeg && w.plannedWorkout.durationSec) {
           const plannedDur = Math.round(w.plannedWorkout.durationSec / 60)
           const actualDur = Math.round(w.durationSec / 60)
           const diff = actualDur - plannedDur
@@ -1277,7 +1280,7 @@ export function buildWorkoutSummary(
             `- **Duration**: ${plannedDur}m (Actual: ${actualDur}m, ${diff > 0 ? '+' : ''}${diff}m)`
           )
         }
-        if (!sharesPlan && w.plannedWorkout.tss) {
+        if (!isLeg && w.plannedWorkout.tss) {
           const plannedTSS = Math.round(w.plannedWorkout.tss)
           const actualTSS = Math.round(getStressScore(w))
           const diff = actualTSS - plannedTSS

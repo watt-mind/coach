@@ -5,6 +5,7 @@ import {
   clearFuturePlanWorkouts,
   processQueuedRemovals
 } from '../../../utils/planned-workout-service'
+import { lockUser } from '../../../utils/user-lock'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
 import {
   findPlannedWorkoutDates,
@@ -43,6 +44,7 @@ export default defineEventHandler(async (event) => {
 
   const result = await prisma.$transaction(
     async (tx) => {
+      await lockUser(tx, userId)
       // 2. Mark as ABANDONED
       const { count } = await tx.trainingPlan.updateMany({
         where: { id: planId, userId, ...(draftOnly ? { status: 'DRAFT' } : {}) },

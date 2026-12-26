@@ -181,7 +181,7 @@
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
   import { measuredPower } from '../../shared/power-gaps'
-  import { estimatePauseGapSeconds } from '../../shared/sample-clock'
+  import { calculateZoneSeconds, getZoneIndex, isValidHeartRate } from '../../shared/zone-times'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
   const { serverError } = useServerMessage()
@@ -376,7 +376,7 @@
     sampledValues.forEach((value: number | null, i: number) => {
       if (value === null || value === undefined) return
       if (selectedZoneType.value === 'hr' && value <= 0) return
-      const zoneIndex = getZoneIndex(value)
+      const zoneIndex = getZoneIndex(value, currentZones.value)
       if (zoneIndex >= 0) {
         zoneData[zoneIndex][i] = 1 // Mark this zone as active at this time
       }
@@ -419,18 +419,13 @@
         return
       }
 
-      const timeInZonesCalc = new Array(currentZones.value.length).fill(0)
-
-      const pauseAfter = estimatePauseGapSeconds(time)
-      for (let i = 1; i < values.length; i++) {
-        const delta = time[i] - time[i - 1]
-        if (!(delta > 0) || delta > pauseAfter) continue // Skip pauses
+      const timeInZonesCalc = calculateZoneSeconds(
+        time,
+        values,
+        currentZones.value,
         // 0 bpm is a sensor gap
-        if (values[i] == null || (selectedZoneType.value === 'hr' && values[i] <= 0)) continue
-        const zoneIndex = getZoneIndex(values[i])
-        if (zoneIndex >= 0) timeInZonesCalc[zoneIndex] += delta
-      }
-
+        selectedZoneType.value === 'hr' ? isValidHeartRate : undefined
+      )
       timeInZones.value = timeInZonesCalc
       totalTime.value = timeInZonesCalc.reduce((a, b) => a + b, 0)
     },
@@ -505,24 +500,6 @@
   })
 
   // Helper functions
-  function getZoneIndex(value: number): number {
-    if (!currentZones.value || currentZones.value.length === 0) return -1
-
-    for (let i = 0; i < currentZones.value.length; i++) {
-      const zone = currentZones.value[i]
-      if (value >= zone.min && value <= zone.max) {
-        return i
-      }
-    }
-
-    // If value is above all zones, put it in the highest zone
-    if (value > currentZones.value[currentZones.value.length - 1].max) {
-      return currentZones.value.length - 1
-    }
-
-    return -1
-  }
-
   function formatTime(seconds: number): string {
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)

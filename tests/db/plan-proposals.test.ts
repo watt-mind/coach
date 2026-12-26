@@ -367,6 +367,64 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toMatchObject({ status: 'OPEN' })
   })
 
+  it('leaves a move that another tab made when its own is refused', async () => {
+    const userId = await athlete('two-tabs')
+    const { id } = await planned(userId, '2026-06-09')
+    await tick()
+
+    const find = prisma.plannedWorkout.findMany.bind(prisma.plannedWorkout)
+    const spy = vi.spyOn(prisma.plannedWorkout, 'findMany')
+    // Right after the proposal was checked, before it moves the session
+    spy.mockImplementation((async (args: any) => {
+      if (!args?.select?.managedBy || !args.select.distanceMeters) return find(args)
+      spy.mockRestore()
+      await prisma.plannedWorkout.update({ where: { id }, data: { date: day('2026-06-10') } })
+      return find(args)
+    }) as any)
+
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-10'))
+  })
+
+  it('offers no session on the days of an illness noted for later', async () => {
+    const userId = await athlete('later-injury')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    await prisma.calendarNote.create({
+      data: {
+        userId,
+        source: 'manual',
+        externalId: `${userId}-injury`,
+        category: 'INJURED',
+        title: 'Surgery',
+        startDate: day('2026-06-12'),
+        endDate: day('2026-06-17')
+      }
+    })
+    await tick()
+    expect(await current(userId)).toMatchObject({ kind: 'UNWELL', changes: [{ action: 'SKIP' }] })
+  })
+
+  it('takes back a low week once the missing workouts arrive', async () => {
+    const userId = await athlete('late-sync')
+    for (const date of ['2026-05-18', '2026-05-22', '2026-05-26']) {
+      await workout(userId, date, { tss: 100 })
+    }
+    const done = ['2026-06-06', '2026-06-07', '2026-06-08']
+    for (const date of done) await planned(userId, date, { tss: 80 })
+    for (const date of ['2026-06-11', '2026-06-14']) await planned(userId, date, { tss: 150 })
+    await tick()
+    expect(await current(userId)).toMatchObject({ kind: 'LOW_WEEK' })
+
+    for (const date of done) await workout(userId, date, { tss: 80 })
+
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    expect((await workouts(userId)).map(({ durationSec }) => durationSec)).toEqual(
+      Array(5).fill(5400)
+    )
+  })
+
   it('cannot be undone while it is still being accepted, unless that was cut off', async () => {
     const userId = await athlete('running')
     await planned(userId, '2026-06-11')

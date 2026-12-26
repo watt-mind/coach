@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../utils/plan-leg'
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import {
@@ -12,9 +13,10 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { detectClimbs } from '../../../utils/climb-detection'
 import { sampleCoverageSeconds } from '../../../utils/interval-detection'
 import { averageSamples } from '../../../utils/stream-sampling'
-import { resolveIntervalRefs, resolveWorkoutIntervals } from '../../../utils/workout-intervals'
+import { resolveWorkoutIntervals } from '../../../utils/workout-intervals'
 import {
   buildWorkoutAnalysisFactsV2,
+  resolveIntervalRefs,
   type WorkoutAnalysisFactsV2
 } from '../../../utils/workout-analysis-facts'
 
@@ -139,7 +141,7 @@ export default defineEventHandler(async (event) => {
         analysisFactsV2 = buildWorkoutAnalysisFactsV2({
           workout: { ...workout, streams: workoutStream } as any,
           sportSettings,
-          plannedWorkout: (workout as any).plannedWorkout,
+          plannedWorkout: (await withPlanOfLeg(workout as any)).workout.plannedWorkout,
           userProfile: user || undefined
         })
       } catch (factsError) {

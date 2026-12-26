@@ -1,4 +1,5 @@
 import './init'
+import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
@@ -114,7 +115,8 @@ export const analyzeWorkoutTask = task({
         throw new AbortTaskRunError('Workout not found')
       }
 
-      const workout = await attachStreamToWorkout(workoutRecord)
+      const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+      const workout = await attachStreamToWorkout(withPlan)
 
       const timezone = await getUserTimezone(workout.userId)
       const today = getUserLocalDate(timezone)
@@ -127,6 +129,9 @@ export const analyzeWorkoutTask = task({
           where: { id: workout.userId },
           select: {
             dob: true,
+            ftp: true,
+            lthr: true,
+            maxHr: true,
             sex: true,
             weight: true,
             weightUnits: true,
@@ -269,13 +274,17 @@ export const analyzeWorkoutTask = task({
       // the facts block (CW-391, CW-384).
       const workoutData = buildWorkoutAnalysisData(workout, {
         plannedWorkout: workout.plannedWorkout,
-        sportSettings
+        sportSettings,
+        athlete: user
       })
       const analysisFactsV2 = buildWorkoutAnalysisFactsV2({
         workout,
         sportSettings,
         plannedWorkout: workout.plannedWorkout,
         userProfile: {
+          ftp: user?.ftp,
+          lthr: user?.lthr,
+          maxHr: user?.maxHr,
           weight: user?.weight || null,
           weightUnits: user?.weightUnits || null,
           language: user?.language || null

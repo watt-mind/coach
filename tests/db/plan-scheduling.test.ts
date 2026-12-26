@@ -4,6 +4,7 @@ import { prisma } from '../../server/utils/db'
 import {
   clearFuturePlanWorkouts,
   preparePlannedWorkoutForUser,
+  removeGeneratedPlannedWorkouts,
   schedulePreparedPlannedWorkouts
 } from '../../server/utils/planned-workout-service'
 import { readPlanRevision } from '../../server/utils/plans/plan-revision'
@@ -127,6 +128,44 @@ describe('replacing the calendar with a library plan (CW-1425)', () => {
     expect(await prisma.syncQueue.count({ where: { userId } })).toBe(0)
     expect(dispatchTask).not.toHaveBeenCalled()
   })
+})
+
+it('deletes the race of a template with its weeks', async () => {
+  const template = await prisma.trainingPlan.create({
+    data: {
+      userId,
+      isTemplate: true,
+      status: 'ACTIVE',
+      blocks: {
+        create: {
+          order: 1,
+          name: 'Peak',
+          type: 'PEAK',
+          primaryFocus: 'VO2_MAX',
+          durationWeeks: 1,
+          startDate: new Date(0),
+          weeks: {
+            create: {
+              weekNumber: 1,
+              startDate: new Date(0),
+              endDate: new Date(0),
+              volumeTargetMinutes: 60,
+              tssTarget: 50
+            }
+          }
+        }
+      }
+    },
+    include: { blocks: { include: { weeks: true } } }
+  })
+  const trainingWeekId = template.blocks[0]!.weeks[0]!.id
+  await prisma.plannedWorkout.create({
+    data: planned('race', 0, { date: new Date(0), category: 'RACE_A', trainingWeekId })
+  })
+
+  await prisma.$transaction((tx) => removeGeneratedPlannedWorkouts(tx, userId, [trainingWeekId]))
+
+  expect(await calendar()).toEqual([])
 })
 
 it('makes room for a copied week in an active plan (CW-1425)', async () => {
@@ -608,6 +647,24 @@ describe('dates and generated weeks of a plan (CW-1450)', () => {
 
     await trainingPlanRepository.revertToDraft(id, userId, today, 14)
     expect(await dates(id)).toEqual(before)
+  })
+
+  it('clears an ended plan but keeps its races, without the plan', async () => {
+    const plan = await createPlan('ACTIVE')
+    const trainingWeekId = plan.blocks[0]!.weeks[0]!.id
+    await prisma.plannedWorkout.createMany({
+      data: [
+        planned('ride', 1, { trainingWeekId, managedBy: 'COACH_WATTS' }),
+        planned('race', 2, { trainingWeekId, managedBy: 'COACH_WATTS', category: 'RACE_A' })
+      ]
+    })
+
+    await expect(
+      prisma.$transaction((tx) => clearFuturePlanWorkouts(tx, userId, plan.id, today))
+    ).resolves.toMatchObject({ deletedWorkouts: 1 })
+
+    const left = await prisma.plannedWorkout.findMany({ where: { userId } })
+    expect(left.map((w) => [w.category, w.trainingWeekId])).toEqual([['RACE_A', null]])
   })
 
   it('ends the generated weeks of the plan that do not name it, and no others', async () => {

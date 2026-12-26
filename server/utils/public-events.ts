@@ -1,3 +1,4 @@
+import { USER_LOCK_TRANSACTION } from './user-lock'
 import type { Prisma, PublicEvent } from '@prisma/client'
 import { prisma } from './db'
 import { eventLastDay } from '../../shared/event-dates'
@@ -306,7 +307,7 @@ export async function joinPublicEventAsGoal(
       },
       message: 'Event added to your Coach Watts training goals'
     }
-  })
+  }, USER_LOCK_TRANSACTION)
   await refreshStoredFuelingPlans(userId, [new Date(joined.event.date)], 'PublicEventJoin')
   return joined
 }
