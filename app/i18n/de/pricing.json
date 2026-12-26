@@ -107,5 +107,7 @@
     "nutrition_analysis": "Ernährungsanalysen pro Woche"
   },
   "coaching_mode_title": "Tarife gehören zu deinem eigenen Konto",
-  "coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement zu ändern."
+  "coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement zu ändern.",
+  "store_downgrade_title": "Verwalte deinen Tarif dort, wo du abonniert hast",
+  "store_downgrade_desc": "Um zu kündigen oder zu Free zu wechseln, öffne deine Apple-ID- oder Google-Play-Aboneinstellungen oder kontaktiere den Support, falls dein Tarif nicht über Stripe abgerechnet wird."
 }

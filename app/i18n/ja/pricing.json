@@ -107,5 +107,7 @@
     "nutrition_analysis": "栄養分析（1週間）"
   },
   "coaching_mode_title": "プランはあなた自身のアカウントに紐づいています",
-  "coaching_mode_desc": "サブスクリプションを変更するには、コーチングモードを終了してください。"
+  "coaching_mode_desc": "サブスクリプションを変更するには、コーチングモードを終了してください。",
+  "store_downgrade_title": "登録したストアでプランを管理してください",
+  "store_downgrade_desc": "解約または無料プランへの変更は、Apple ID または Google Play のサブスクリプション設定から行うか、Stripe 以外で請求されている場合はサポートにお問い合わせください。"
 }

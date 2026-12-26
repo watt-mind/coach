@@ -107,5 +107,7 @@
     "nutrition_analysis": "Voedingsanalyses per week"
   },
   "coaching_mode_title": "Abonnementen horen bij je eigen account",
-  "coaching_mode_desc": "Sluit de coachmodus af om je abonnement te wijzigen."
+  "coaching_mode_desc": "Sluit de coachmodus af om je abonnement te wijzigen.",
+  "store_downgrade_title": "Beheer je abonnement waar je bent geabonneerd",
+  "store_downgrade_desc": "Open je Apple ID- of Google Play-abonnementsinstellingen om te annuleren of naar Gratis over te stappen, of neem contact op met support als je abonnement niet via Stripe wordt gefactureerd."
 }

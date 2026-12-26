@@ -29,6 +29,38 @@
       { lazy: true, server: false }
     )
 
+  type SubscriptionSummary = {
+    tier?: SubscriptionTier
+    subscriptions?: Array<{
+      provider: 'STRIPE' | 'APPLE' | 'GOOGLE'
+      status: string
+      managementUrl?: string | null
+    }>
+  }
+
+  const { data: subscriptionSummary, refresh: refreshSubscriptionSummary } =
+    useAsyncData<SubscriptionSummary | null>(
+      'billing-subscription-summary',
+      () =>
+        coachingStore.isCoachingMode
+          ? Promise.resolve(null)
+          : ($fetch as any)('/api/subscriptions/me').catch(() => null),
+      { lazy: true, server: false }
+    )
+
+  const activeStoreSubscription = computed(() => {
+    const subs = subscriptionSummary.value?.subscriptions
+    if (!Array.isArray(subs)) return null
+    return (
+      subs.find(
+        (item) =>
+          (item.provider === 'APPLE' || item.provider === 'GOOGLE') &&
+          item.status !== 'EXPIRED' &&
+          item.status !== 'REVOKED'
+      ) ?? null
+    )
+  })
+
   /** A plan from the old Stripe account has nothing to manage or to look up in the portal. */
   const isOldStripePlan = computed(() => Boolean(currentSubscription.value?.oldStripeAccount))
 
@@ -152,6 +184,7 @@
 
     // The sync above may have changed which subscription is billed
     await refreshSubscription()
+    await refreshSubscriptionSummary()
   })
 
   onUnmounted(() => {
@@ -761,6 +794,32 @@
           <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
             <div class="space-y-6">
               <UAlert
+                v-if="activeStoreSubscription"
+                data-testid="store-subscription-note"
+                icon="i-ph-info-bold"
+                color="info"
+                variant="soft"
+                :title="t('billing_store_plan_title')"
+                :description="
+                  activeStoreSubscription.provider === 'APPLE'
+                    ? t('billing_store_plan_desc_apple')
+                    : t('billing_store_plan_desc_google')
+                "
+              >
+                <template v-if="activeStoreSubscription.managementUrl" #actions>
+                  <UButton
+                    :to="activeStoreSubscription.managementUrl"
+                    target="_blank"
+                    external
+                    color="info"
+                    variant="outline"
+                    size="sm"
+                  >
+                    {{ t('billing_store_manage_button') }}
+                  </UButton>
+                </template>
+              </UAlert>
+              <UAlert
                 v-if="isOldStripePlan"
                 data-testid="old-stripe-plan-note"
                 icon="i-ph-info-bold"
@@ -861,7 +920,8 @@
                     v-if="
                       userStore.user?.stripeCustomerId &&
                       userStore.user?.subscriptionTier !== 'FREE' &&
-                      !isOldStripePlan
+                      !isOldStripePlan &&
+                      !activeStoreSubscription
                     "
                     color="primary"
                     variant="solid"
@@ -878,7 +938,11 @@
 
                   <!-- New Change Plan Button for Premium Users -->
                   <UButton
-                    v-if="isPremium && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'"
+                    v-if="
+                      isPremium &&
+                      userStore.user?.subscriptionStatus !== 'CONTRIBUTOR' &&
+                      !activeStoreSubscription
+                    "
                     color="neutral"
                     variant="outline"
                     @click="
@@ -892,7 +956,11 @@
                   </UButton>
 
                   <UButton
-                    v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
+                    v-if="
+                      userStore.user?.stripeCustomerId &&
+                      !isOldStripePlan &&
+                      !activeStoreSubscription
+                    "
                     color="neutral"
                     variant="outline"
                     :loading="loadingPortal"

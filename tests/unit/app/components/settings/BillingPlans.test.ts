@@ -221,4 +221,17 @@ describe('confirming a plan change (CW-1223)', () => {
       config.subscriptionsEnabled = prev
     }
   })
+
+  it('shows guidance instead of redirecting when a store subscriber clicks downgrade to free', async () => {
+    useUserStore().user = {
+      stripeCustomerId: null,
+      subscriptionStatus: 'ACTIVE',
+      subscriptionTier: 'PRO'
+    } as any
+    const wrapper = await mountSuspended(BillingPlans)
+    const vm = wrapper.vm as any
+    await vm.handlePlanSelect(vm.displayedPlans.find((plan: any) => plan.key === 'free'))
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+    expect(changePlan).not.toHaveBeenCalled()
+  })
 })

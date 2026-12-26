@@ -107,5 +107,7 @@
     "nutrition_analysis": "Nutrition analyses, per week"
   },
   "coaching_mode_title": "Plans belong to your own account",
-  "coaching_mode_desc": "Exit coaching mode to change your subscription."
+  "coaching_mode_desc": "Exit coaching mode to change your subscription.",
+  "store_downgrade_title": "Manage your plan where you subscribed",
+  "store_downgrade_desc": "To cancel or switch to Free, open your Apple ID or Google Play subscription settings, or contact support if your plan is not billed through Stripe."
 }

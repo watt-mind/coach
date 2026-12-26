@@ -677,5 +677,9 @@
   "quotas_row_limit": "{used} von {limit} {period}",
   "dev_section_mcp_desc": "Verbinde KI-Assistenten mit deinem Coach-Watts-Konto.",
   "billing_coaching_mode_title": "Die Abrechnung gehört zu deinem eigenen Konto",
-  "billing_coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement und deine Rechnungen anzusehen oder zu verwalten."
+  "billing_coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement und deine Rechnungen anzusehen oder zu verwalten.",
+  "billing_store_plan_title": "Über deinen App Store verwaltet",
+  "billing_store_plan_desc_apple": "Dein Abonnement wird über den App Store abgerechnet. Verwalte oder kündige es in deinen Apple-ID-Aboneinstellungen.",
+  "billing_store_plan_desc_google": "Dein Abonnement wird über Google Play abgerechnet. Verwalte oder kündige es in deinen Google-Play-Aboneinstellungen.",
+  "billing_store_manage_button": "Abonnement verwalten"
 }

@@ -677,5 +677,9 @@
   "quotas_row_limit": "{used} из {limit} {period}",
   "dev_section_mcp_desc": "Подключайте ИИ-ассистентов к своему аккаунту Coach Watts.",
   "billing_coaching_mode_title": "Оплата относится к вашему собственному аккаунту",
-  "billing_coaching_mode_desc": "Выйдите из режима тренера, чтобы просмотреть или изменить свою подписку и счета."
+  "billing_coaching_mode_desc": "Выйдите из режима тренера, чтобы просмотреть или изменить свою подписку и счета.",
+  "billing_store_plan_title": "Управляется через магазин приложений",
+  "billing_store_plan_desc_apple": "Оплата подписки проходит через App Store. Управляйте ею или отмените её в настройках подписок Apple ID.",
+  "billing_store_plan_desc_google": "Оплата подписки проходит через Google Play. Управляйте ею или отмените её в настройках подписок Google Play.",
+  "billing_store_manage_button": "Управлять подпиской"
 }

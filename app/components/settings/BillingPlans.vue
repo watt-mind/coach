@@ -273,6 +273,7 @@
   }>()
 
   const route = useRoute()
+  const toast = useToast()
   const config = useRuntimeConfig()
   const subscriptionsEnabled = computed(() => config.public.subscriptionsEnabled !== false)
   const { status } = useAuth()
@@ -579,6 +580,14 @@
     }
 
     if (plan.key === 'free') {
+      if (status.value === 'authenticated' && currentTier.value !== 'FREE') {
+        toast.add({
+          title: translate('store_downgrade_title'),
+          description: translate('store_downgrade_desc'),
+          color: 'info'
+        })
+        return
+      }
       navigateTo(status.value === 'authenticated' ? '/dashboard' : '/join')
       return
     }

@@ -677,5 +677,9 @@
   "quotas_row_limit": "{used} / {limit} {period}",
   "dev_section_mcp_desc": "Kapcsold össze AI-asszisztenseidet a Coach Watts-fiókoddal.",
   "billing_coaching_mode_title": "A számlázás a saját fiókodhoz tartozik",
-  "billing_coaching_mode_desc": "Lépj ki az edzői módból az előfizetésed és a számláid megtekintéséhez vagy kezeléséhez."
+  "billing_coaching_mode_desc": "Lépj ki az edzői módból az előfizetésed és a számláid megtekintéséhez vagy kezeléséhez.",
+  "billing_store_plan_title": "Az alkalmazásáruházon keresztül kezelve",
+  "billing_store_plan_desc_apple": "Az előfizetésed számlázása az App Store-on keresztül történik. Az Apple ID előfizetési beállításaiban kezelheted vagy mondhatod le.",
+  "billing_store_plan_desc_google": "Az előfizetésed számlázása a Google Playen keresztül történik. A Google Play előfizetési beállításaiban kezelheted vagy mondhatod le.",
+  "billing_store_manage_button": "Előfizetés kezelése"
 }

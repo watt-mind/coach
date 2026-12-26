@@ -677,5 +677,9 @@
   "quotas_row_limit": "{used} / {limit}（{period}）",
   "dev_section_mcp_desc": "将 AI 助手连接到你的 Coach Watts 账户。",
   "billing_coaching_mode_title": "账单归属于你自己的账号",
-  "billing_coaching_mode_desc": "退出教练模式即可查看或管理你的订阅和发票。"
+  "billing_coaching_mode_desc": "退出教练模式即可查看或管理你的订阅和发票。",
+  "billing_store_plan_title": "通过应用商店管理",
+  "billing_store_plan_desc_apple": "你的订阅通过 App Store 计费。请在 Apple ID 的订阅设置中管理或取消。",
+  "billing_store_plan_desc_google": "你的订阅通过 Google Play 计费。请在 Google Play 的订阅设置中管理或取消。",
+  "billing_store_manage_button": "管理订阅"
 }
