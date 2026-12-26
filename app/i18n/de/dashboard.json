@@ -895,5 +895,19 @@
   "today_also": "Außerdem heute",
   "today_see_result": "Ergebnis ansehen",
   "today_skipped": "Übersprungen",
-  "today_workout_load_failed": "Das heutige Training konnte nicht geladen werden."
+  "today_workout_load_failed": "Das heutige Training konnte nicht geladen werden.",
+  "proposal_title_missed": "Verpasste Einheit verschieben?",
+  "proposal_reason_missed": "Du hast eine wichtige Einheit verpasst, und diese Woche ist noch Platz dafür, ohne mehr Belastung.",
+  "proposal_title_unwell": "Zur Erholung kürzertreten?",
+  "proposal_reason_unwell": "Du hast eine Krankheit oder Verletzung eingetragen. So bekommst du ein paar freie Tage und einen leichteren Wiedereinstieg.",
+  "proposal_title_low_week": "Sanfter in den Plan zurückkehren?",
+  "proposal_reason_low_week": "Du hast letzte Woche viel weniger trainiert als geplant. Mit kürzeren Einheiten werden die nächsten 7 Tage kein zu großer Sprung.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: überspringen",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Plan ändern",
+  "proposal_dismiss": "So lassen",
+  "proposal_accepted_title": "Dein Plan wurde geändert",
+  "proposal_undo": "Rückgängig machen",
+  "proposal_failed": "Dein Plan konnte nicht geändert werden"
 }

@@ -202,6 +202,7 @@ export class UserUniverseCollector {
       recommendations: this.rows('recommendation', DOCUMENT_BATCH_SIZE),
       activityRecommendations: this.rows('activityRecommendation', DOCUMENT_BATCH_SIZE),
       reports: this.rows('report', DOCUMENT_BATCH_SIZE),
+      planProposals: this.rows('planProposal', DOCUMENT_BATCH_SIZE),
       scoreTrendExplanations: this.rows('scoreTrendExplanation', DOCUMENT_BATCH_SIZE),
       llmUsage: this.rows('llmUsage'),
       memories

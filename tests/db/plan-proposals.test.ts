@@ -1,0 +1,386 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import { answerPlanProposal, getCurrentPlanProposal } from '../../server/utils/plan-proposals'
+import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
+import { planProposalsCron } from '../../trigger/plan-proposals'
+
+vi.mock('../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', async (original) => ({
+  ...(await original<object>()),
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  task: (definition: any) => definition
+}))
+vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+
+const prefix = 'plan-proposal-'
+// A Wednesday, 09:15 in Budapest
+const NOW = '2026-06-10T07:15:00Z'
+const day = (date: string) => new Date(`${date}T00:00:00Z`)
+const steps = {
+  steps: [
+    { type: 'Warmup', durationSeconds: 1200, power: { value: 0.6 } },
+    { type: 'Active', durationSeconds: 4200, power: { value: 0.9 } }
+  ]
+}
+
+async function athlete(
+  name: string,
+  { user = {}, plan = {} }: { user?: object; plan?: object } = {}
+) {
+  const id = prefix + name
+  await prisma.user.create({
+    data: {
+      id,
+      email: `${id}@example.test`,
+      timezone: 'Europe/Budapest',
+      nutritionTrackingEnabled: false,
+      lastLoginAt: new Date('2026-06-09T10:00:00Z'),
+      ...user
+    }
+  })
+  await prisma.trainingPlan.create({
+    data: {
+      userId: id,
+      ...plan,
+      blocks: {
+        create: {
+          order: 1,
+          name: 'Build',
+          type: 'BUILD',
+          primaryFocus: 'THRESHOLD',
+          startDate: day('2026-06-08'),
+          durationWeeks: 1,
+          weeks: {
+            create: {
+              weekNumber: 1,
+              startDate: day('2026-06-08'),
+              endDate: day('2026-06-14'),
+              volumeTargetMinutes: 300,
+              tssTarget: 300
+            }
+          }
+        }
+      }
+    }
+  })
+  await workout(id, '2026-06-05')
+  return id
+}
+
+/** A workout at noon, by default an easy one. */
+const workout = (userId: string, date: string, data: object = {}) =>
+  prisma.workout.create({
+    data: {
+      userId,
+      externalId: `${userId}-done-${date}`,
+      source: 'manual',
+      date: new Date(`${date}T10:00:00Z`),
+      title: 'Ride',
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 40,
+      ...data
+    }
+  })
+
+async function planned(userId: string, date: string, data: object = {}) {
+  const week = await prisma.trainingWeek.findFirstOrThrow({
+    where: { block: { plan: { userId } } }
+  })
+  return prisma.plannedWorkout.create({
+    data: {
+      userId,
+      externalId: `${userId}-${date}`,
+      date: day(date),
+      title: 'Threshold',
+      type: 'Ride',
+      durationSec: 5400,
+      tss: 90,
+      managedBy: 'COACH_WATTS',
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: steps,
+      trainingWeekId: week.id,
+      ...data
+    }
+  })
+}
+const sick = (userId: string) =>
+  prisma.wellness.create({ data: { userId, date: day('2026-06-10'), tags: 'Sick' } })
+
+const tick = (now = NOW) => {
+  vi.setSystemTime(new Date(now))
+  return (planProposalsCron as any).run()
+}
+const current = (userId: string) => getCurrentPlanProposal(userId, 'Europe/Budapest')
+const answer = async (userId: string, choice: 'accept' | 'dismiss' | 'undo') =>
+  answerPlanProposal(
+    userId,
+    'Europe/Budapest',
+    (
+      await prisma.planProposal.findFirstOrThrow({
+        where: { userId },
+        orderBy: { createdAt: 'desc' }
+      })
+    ).id,
+    choice
+  )
+const workouts = (userId: string) =>
+  prisma.plannedWorkout.findMany({
+    where: { userId },
+    orderBy: { externalId: 'asc' },
+    select: {
+      date: true,
+      durationSec: true,
+      tss: true,
+      completionStatus: true,
+      structuredWorkout: true,
+      managedBy: true
+    }
+  })
+const clean = () => prisma.user.deleteMany({ where: { id: { startsWith: prefix } } })
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) })
+  await clean()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+afterAll(async () => {
+  await clean()
+  await prisma.$disconnect()
+})
+
+describe('plan proposals (CW-1384)', () => {
+  it('offers to move a missed session, moves it when accepted and back when undone', async () => {
+    const userId = await athlete('missed')
+    await planned(userId, '2026-06-09')
+    await expect(tick()).resolves.toMatchObject({ created: 1, failed: 0 })
+
+    expect(await current(userId)).toMatchObject({
+      kind: 'MISSED',
+      status: 'OPEN',
+      changes: [{ action: 'MOVE', date: '2026-06-09', to: '2026-06-10' }]
+    })
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-09'))
+    expect(await prisma.userNotification.count({ where: { userId } })).toBe(1)
+
+    await answer(userId, 'accept')
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-10'))
+    expect(await current(userId)).toMatchObject({ status: 'ACCEPTED' })
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+
+    await answer(userId, 'undo')
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-09'))
+    expect(await current(userId)).toBeNull()
+  })
+
+  it('gives days off and shorter sessions when ill, and can restore all of it', async () => {
+    const userId = await athlete('ill')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    const before = await workouts(userId)
+
+    await tick()
+    await answer(userId, 'accept')
+    expect(await workouts(userId)).toMatchObject([
+      { completionStatus: 'SKIPPED' },
+      { durationSec: 3300, tss: 55 }
+    ])
+
+    await answer(userId, 'undo')
+    expect(await workouts(userId)).toEqual(before)
+  })
+
+  it('does not undo over a later change by the athlete', async () => {
+    const userId = await athlete('edited')
+    const workout = await planned(userId, '2026-06-09')
+    await tick()
+    await answer(userId, 'accept')
+    await prisma.plannedWorkout.update({
+      where: { id: workout.id },
+      data: { date: day('2026-06-13') }
+    })
+
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-13'))
+  })
+
+  it('undoes the sessions that are still as accepted, not those done or edited since', async () => {
+    const userId = await athlete('partly')
+    const first = await planned(userId, '2026-06-13')
+    const second = await planned(userId, '2026-06-14')
+    await planned(userId, '2026-06-15')
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    await workout(userId, '2026-06-13', { plannedWorkoutId: first.id })
+    // Other steps, the same duration
+    const shortened = await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: second.id } })
+    await prisma.plannedWorkout.update({
+      where: { id: second.id },
+      data: { structureHash: 'other', durationSec: shortened.durationSec }
+    })
+
+    expect(await current(userId)).toMatchObject({ changes: [{ date: '2026-06-15' }] })
+    await answer(userId, 'undo')
+    expect((await workouts(userId)).map(({ durationSec }) => durationSec)).toEqual([
+      3300, 3300, 5400
+    ])
+  })
+
+  it('undoes a shorter session for which steps were generated since', async () => {
+    const userId = await athlete('generated')
+    const session = await planned(userId, '2026-06-13', { structuredWorkout: undefined })
+    await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    const data = { structuredWorkout: steps, structureHash: 'new', tss: 51 }
+    const edit = (lastStructureEditSource: string) =>
+      prisma.plannedWorkout.update({
+        where: { id: session.id },
+        data: { ...data, lastStructureEditSource }
+      })
+
+    await edit('USER')
+    expect(await current(userId)).toBeNull()
+    await edit('AI')
+    await answer(userId, 'undo')
+    expect(await workouts(userId)).toMatchObject([
+      { durationSec: 5400, tss: 90, managedBy: 'COACH_WATTS' }
+    ])
+  })
+
+  it('keeps an accepted change undoable for its day', async () => {
+    const userId = await athlete('undoable')
+    await planned(userId, '2026-06-09')
+    await planned(userId, '2026-06-13')
+    await tick()
+    vi.setSystemTime(new Date('2026-06-10T18:00:00Z'))
+    await answer(userId, 'accept')
+    await prisma.wellness.create({
+      data: { userId, date: day('2026-06-11'), injury: 'knee pain' }
+    })
+    await tick('2026-06-11T07:15:00Z')
+    expect(await current(userId)).toMatchObject({ kind: 'MISSED', status: 'ACCEPTED' })
+    await tick('2026-06-12T07:15:00Z')
+    expect(await current(userId)).toMatchObject({ kind: 'UNWELL', status: 'OPEN' })
+  })
+
+  it('withdraws a move when the day has filled up', async () => {
+    const userId = await athlete('filled')
+    await planned(userId, '2026-06-09')
+    await tick()
+    await workout(userId, '2026-06-10')
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('ends an illness from Intervals.icu on its last day', async () => {
+    const userId = await athlete('note')
+    await planned(userId, '2026-06-11')
+    await prisma.calendarNote.create({
+      data: {
+        userId,
+        externalId: 'note',
+        source: 'intervals',
+        title: 'Sick',
+        category: 'SICK',
+        startDate: day('2026-06-07'),
+        endDate: day('2026-06-09'),
+        rawJson: { end_date_local: '2026-06-09T00:00:00' }
+      }
+    })
+    await expect(tick()).resolves.toMatchObject({ created: 0 })
+  })
+
+  it('takes back a change that was saved before it failed', async () => {
+    const userId = await athlete('late-failure')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    const before = await workouts(userId)
+    await tick()
+
+    const update = plannedWorkoutRepository.update.bind(plannedWorkoutRepository)
+    vi.spyOn(plannedWorkoutRepository, 'update').mockImplementationOnce(async (...args) => {
+      await update(...args)
+      throw new Error('no connection')
+    })
+    await expect(answer(userId, 'accept')).rejects.toThrow('no connection')
+    expect(await workouts(userId)).toEqual(before)
+    expect(await current(userId)).toMatchObject({ status: 'OPEN' })
+  })
+
+  it('changes nothing when one of the changes fails', async () => {
+    const userId = await athlete('failing')
+    await planned(userId, '2026-06-11')
+    await planned(userId, '2026-06-13')
+    await sick(userId)
+    const before = await workouts(userId)
+    await tick()
+
+    vi.spyOn(plannedWorkoutRepository, 'update').mockRejectedValueOnce(new Error('no connection'))
+    await expect(answer(userId, 'accept')).rejects.toThrow('no connection')
+    expect(await workouts(userId)).toEqual(before)
+    expect(await current(userId)).toMatchObject({ status: 'OPEN' })
+  })
+
+  it('withdraws a proposal when the plan has changed', async () => {
+    const userId = await athlete('changed')
+    const workout = await planned(userId, '2026-06-09')
+    await tick()
+    await prisma.plannedWorkout.update({
+      where: { id: workout.id },
+      data: { date: day('2026-06-12') }
+    })
+
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-12'))
+  })
+
+  it('asks again the next day without another notice, but not after a no', async () => {
+    const userId = await athlete('again')
+    await planned(userId, '2026-06-09')
+    await tick()
+    await tick('2026-06-10T08:15:00Z')
+    expect(await prisma.planProposal.count({ where: { userId } })).toBe(1)
+
+    await tick('2026-06-11T07:15:00Z')
+    expect(await current(userId)).toMatchObject({ changes: [{ to: '2026-06-11' }] })
+    expect(await prisma.userNotification.count({ where: { userId } })).toBe(1)
+
+    await answer(userId, 'dismiss')
+    expect(await current(userId)).toBeNull()
+    await tick('2026-06-12T07:15:00Z')
+    expect(await current(userId)).toBeNull()
+  })
+
+  it('leaves out other plans, accounts that nobody opens and other times of day', async () => {
+    const cases = {
+      'old-plan': { plan: { status: 'COMPLETED' } },
+      template: { plan: { isTemplate: true } },
+      away: { user: { lastLoginAt: new Date('2026-04-01T10:00:00Z') } },
+      'new-york': { user: { timezone: 'America/New_York' } }
+    }
+    for (const [name, data] of Object.entries(cases)) {
+      await planned(await athlete(name, data), '2026-06-09')
+    }
+    await expect(tick()).resolves.toMatchObject({ created: 0, failed: 0 })
+  })
+
+  it('does not answer for another athlete', async () => {
+    const userId = await athlete('mine')
+    await planned(userId, '2026-06-09')
+    await tick()
+    const other = await athlete('other')
+    const { id } = await prisma.planProposal.findFirstOrThrow({ where: { userId } })
+    await expect(answerPlanProposal(other, 'UTC', id, 'accept')).rejects.toMatchObject({
+      statusCode: 404
+    })
+  })
+})
