@@ -625,23 +625,29 @@ Return valid JSON matching the schema provided.`
   // so a week can never persist at a multiple of the athlete's chosen volume. (CW-316)
   const weekTargets: WeekVolumeTarget[] = weekSchedules.map((schedule) => {
     const original = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+    const freeDays = schedule.validDays.filter(
+      (d) => !eventDays.has(formatDateUTC(d)) && !anchoredDays.has(formatDateUTC(d))
+    )
+    const firstDay = formatDateUTC(schedule.startDate)
+    const lastDay = formatDateUTC(schedule.endDate)
+    const locked = anchoredWorkouts.filter((w) => {
+      const day = formatDateUTC(w.date)
+      return w.type !== 'Rest' && day >= firstDay && day <= lastDay
+    })
     return {
       weekNumber: schedule.weekNumber,
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
-      allowedDaysOfWeek:
-        original && isRestWeek(original)
-          ? []
-          : schedule.validDays.filter(isFree).map((d) => d.getUTCDay()),
-      lockedDaysOfWeek: schedule.validDays
-        .filter((d) => anchoredDays.has(formatDateUTC(d)))
-        .map((d) => d.getUTCDay())
+      allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
+      lockedMinutes: Math.round(locked.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 60),
+      lockedTss: locked.reduce((sum, w) => sum + (w.tss || 0), 0),
+      allowsRest: schedule.validDays.filter(isFree).length < 7 || Boolean(customInstructions.trim())
     }
   })
 
-  // A week without an entry would lose its workouts and get no new ones, so no answer with a
-  // missing week is saved.
+  // A week without sessions would lose its workouts and get no new ones, so no answer with a
+  // missing or empty week is saved.
   const resolveWeeks = (answer: { weeks?: GeneratedBlockWeek[] }) =>
     resolveGeneratedWeeks(answer.weeks || [], weekTargets, globalWeekStart)
   let generated = resolveWeeks(await generateWeeks(prompt))
@@ -655,7 +661,7 @@ Return valid JSON matching the schema provided.`
     generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
     isRetried = true
     if (generated.missing.length > 0) {
-      throw new Error(`AI returned no clear entry for week ${generated.missing.join(', ')}`)
+      throw new Error(`AI returned no usable entry for week ${generated.missing.join(', ')}`)
     }
   }
   let generatedWeeks = generated.weeks

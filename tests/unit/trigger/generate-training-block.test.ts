@@ -664,6 +664,41 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['no sessions', []],
+    ['only days that do not exist', [workout(7, 'Sunday')]]
+  ])('keeps the existing workouts when a week has %s twice', async (_name, workouts) => {
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        { weekNumber: 1, workouts: [workout(1, 'Monday')] },
+        { weekNumber: 2, workouts }
+      ]
+    })
+
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('week 2')
+
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it('leaves room for a locked session in the volume of the week', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 90
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    // The locked ride on Monday takes 60 of the 90 minutes.
+    const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
+    expect(tuesday).toMatchObject({ durationSec: 40 * 60, tss: 27 })
+  })
+
   it('queues no removal for a workout the athlete takes over before the replacement', async () => {
     const legacy = replacedRows.find((row) => row.id === 'legacy')!
     mocks.tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
@@ -848,7 +883,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       anchor.date = new Date('2026-10-21T00:00:00Z')
       return {
         weeks: [
-          { weekNumber: 1, workouts: [workout(1, 'Monday')] },
+          { weekNumber: 1, workouts: [workout(1, 'Monday'), workout(2, 'Tuesday')] },
           { weekNumber: 2, workouts: [workout(1, 'Next Monday'), workout(3, 'Next Wednesday')] }
         ]
       }
@@ -868,7 +903,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     ])
     // Its new day gets no second session, and its old one is free.
     const created = mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
-    expect(created.map((row: Workout) => row.title)).toEqual(['Monday', 'Next Monday'])
+    expect(created.map((row: Workout) => row.title)).toEqual(['Monday', 'Tuesday', 'Next Monday'])
   })
 
   it('keeps structure generation restricted to the requested week and non-rest workouts', async () => {

@@ -144,9 +144,58 @@ describe('clampGeneratedBlockWeeks', () => {
     const workouts = [1, 2, 3, 4, 5].map((d) => ride(d, 30, d * 10))
     const { weeks } = clampGeneratedBlockWeeks(
       [{ weekNumber: 1, workouts }],
-      [target(1, 30, { lockedDaysOfWeek: [1] })]
+      [target(1, 30, { allowedDaysOfWeek: [2, 3, 4, 5], lockedMinutes: 30 })]
     )
     expect(weeks[0]!.workouts!.map((w) => w.dayOfWeek)).toEqual([1, 5])
+  })
+
+  it('fits the new sessions into what the locked ones leave of the week', () => {
+    const week = target(1, 120, { allowedDaysOfWeek: [2, 3], lockedMinutes: 100 })
+    const { weeks } = clampGeneratedBlockWeeks(
+      [{ weekNumber: 1, workouts: [ride(1, 100, 80), ride(2, 100, 80)] }],
+      [week]
+    )
+    expect(weeks[0]!.workouts!.map((w) => w.durationMinutes)).toEqual([100, 30])
+    expect(weekScheduledMinutes(weeks[0]!, week)).toBe(130)
+  })
+
+  it('adds nothing when the locked sessions alone exceed the week', () => {
+    const { weeks } = clampGeneratedBlockWeeks(
+      [{ weekNumber: 1, workouts: [ride(2, 100, 80)] }],
+      [target(1, 120, { lockedMinutes: 160 })]
+    )
+    expect(weeks[0]!.workouts).toEqual([])
+  })
+
+  it('shortens distance and load with the duration and drops amounts from the texts', () => {
+    const run = {
+      ...ride(2, 120, 60),
+      type: 'Run',
+      title: '20 km easy run',
+      description: 'Run 20 km at an easy effort. Stay in Z2.',
+      reasoningText: 'Two hours build endurance: 120 min.',
+      distanceMeters: 20000
+    }
+    const { weeks } = clampGeneratedBlockWeeks(
+      [{ weekNumber: 1, workouts: [run] }],
+      [target(1, 60)]
+    )
+    expect(weeks[0]!.workouts![0]).toMatchObject({
+      durationMinutes: 65,
+      tssEstimate: 33,
+      distanceMeters: 10800,
+      title: 'easy run',
+      description: 'Stay in Z2.',
+      reasoningText: ''
+    })
+  })
+
+  it('takes no distance over to a session whose duration was too short to be true', () => {
+    const { weeks } = clampGeneratedBlockWeeks(
+      [{ weekNumber: 1, workouts: [{ ...ride(2, 5, 30), distanceMeters: 8000 }] }],
+      [target(1, 300)]
+    )
+    expect(weeks[0]!.workouts![0]).toMatchObject({ durationMinutes: 15, distanceMeters: null })
   })
 
   it('clamps implausible durations into bounds', () => {
@@ -284,6 +333,29 @@ describe('resolveGeneratedWeeks', () => {
     ['numbered beyond the block', [week(1), week(3)]]
   ])('reports a week that is %s', (_name, weeks) => {
     expect(resolveGeneratedWeeks(weeks, targets, 1).missing).toEqual([2])
+  })
+
+  const rest = { dayOfWeek: 1, type: 'Rest', title: 'Off' }
+  it.each([
+    ['is empty', [], {}],
+    ['has only days that do not exist', [ride(7, 60)], { allowedDaysOfWeek: [0, 1, 2] }],
+    ['has only a locked day', [ride(1, 60)], { allowedDaysOfWeek: [2, 3], lockedMinutes: 60 }],
+    ['has only rest days', [rest], {}]
+  ])('reports a week with a target whose answer %s', (_name, workouts, extra) => {
+    const { missing } = resolveGeneratedWeeks(
+      [{ weekNumber: 1, workouts }],
+      [target(1, 240, extra)],
+      1
+    )
+    expect(missing).toEqual([1])
+  })
+
+  it.each([
+    ['the week has no target', [], target(1, 0, { tssTarget: 0 })],
+    ['the locked sessions fill it', [], target(1, 240, { lockedMinutes: 230 })],
+    ['rest is a possible answer', [rest], target(1, 240, { allowsRest: true })]
+  ])('accepts a week without sessions when %s', (_name, workouts, week) => {
+    expect(resolveGeneratedWeeks([{ weekNumber: 1, workouts }], [week], 1).missing).toEqual([])
   })
 
   it('does not need a week whose days have all passed', () => {

@@ -990,6 +990,157 @@ describe('generateWeeklyPlan task', () => {
       expect(prisma.weeklyTrainingPlan.update).not.toHaveBeenCalled()
     })
 
+    describe('what of the answer reaches the calendar', () => {
+      const run = async (answers: any[], payload = {}, plan = {}) => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        const generate = vi.mocked(generateStructuredAnalysis)
+        generate.mockReset()
+        let call = 0
+        generate.mockImplementation((async (...args: any[]) => {
+          if (args[3].operation === 'weekly_plan_instruction_check') {
+            return { violations: [], setsLoad: false, requestedSports: [] }
+          }
+          const days = answers[Math.min(call++, answers.length - 1)]
+          return { days: structuredClone(days), weekSummary: 's', totalTSS: 999 }
+        }) as any)
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...trainingWeek,
+          ...plan,
+          block: { ...trainingWeek.block, plan: { ...trainingWeek.block.plan, ...plan } }
+        } as any)
+        const result = await runGenerateWeeklyPlan({
+          userId: 'user-1',
+          trainingWeekId: 'week-1',
+          ...payload
+        })
+        return {
+          result,
+          generate,
+          created: vi
+            .mocked(prisma.plannedWorkout.createMany)
+            .mock.calls.flatMap(([args]: any) => args.data) as any[],
+          saved: vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]?.[0].data as any
+        }
+      }
+      const restDay = { ...day('2026-03-16', 0, 0), workoutType: 'Rest', title: 'Rest' }
+
+      it.each([
+        ['no days', []],
+        ['only rest days', [restDay]]
+      ])('keeps the existing workouts after two answers with %s', async (_name, days) => {
+        const { result, generate } = await run([days])
+
+        expect(result).toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+        expect(generate).toHaveBeenCalledTimes(2)
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      })
+
+      it('saves a week of rest when the athlete gave instructions', async () => {
+        const { result } = await run([[restDay]], { userInstructions: 'I am ill, only rest' })
+        expect(result.success).toBe(true)
+      })
+
+      it('counts only the days of the week', async () => {
+        const { created, saved } = await run([[day('2026-03-16', 60), day('2026-03-23', 90, 80)]])
+
+        expect(created).toHaveLength(1)
+        expect(saved).toMatchObject({ workoutCount: 1, totalDuration: 3600, totalTSS: 50 })
+        expect(saved.planJson.days).toHaveLength(1)
+      })
+
+      it('counts a locked session as it is and fits the others next to it', async () => {
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+          {
+            id: 'locked',
+            date: new Date('2026-03-16'),
+            title: 'Locked ride',
+            type: 'Ride',
+            durationSec: 6000,
+            tss: 50
+          }
+        ] as any)
+        const { created, saved } = await run(
+          [[day('2026-03-16', 100), day('2026-03-17', 100)]],
+          { anchorWorkoutIds: ['locked'] },
+          { volumeTargetMinutes: 120 }
+        )
+
+        expect(created.map((w) => w.durationSec / 60)).toEqual([30])
+        expect(saved.totalDuration).toBe(130 * 60)
+        expect(saved.planJson.days.map((d: any) => [d.title, d.durationMinutes])).toEqual([
+          ['Locked ride', 100],
+          ['Ride', 30]
+        ])
+      })
+
+      it('shortens a run without changing its pace', async () => {
+        const longRun = {
+          ...day('2026-03-16', 120, 60),
+          workoutType: 'Run',
+          title: '20 km easy',
+          description: 'Run 20 km. Stay relaxed.',
+          distanceMeters: 20000
+        }
+        const { created } = await run([[longRun]], {}, { volumeTargetMinutes: 60 })
+
+        expect(created).toMatchObject([
+          {
+            title: 'easy',
+            description: 'Stay relaxed.\n\nReasoning: because',
+            durationSec: 65 * 60,
+            distanceMeters: 10800
+          }
+        ])
+      })
+
+      it('leaves an unknown intensity unknown', async () => {
+        const { intensity: _intensity, ...unknown } = day('2026-03-16', 60)
+        const { created } = await run([[unknown, day('2026-03-17', 60)]])
+        expect(created.map((w) => w.workIntensity)).toEqual([null, 0.6])
+      })
+
+      it('uses the time of day only when the athlete could have asked for it', async () => {
+        const evening = [{ ...day('2026-03-16', 60), timeOfDay: 'evening' }]
+        const asked = await run([evening], { userInstructions: 'Evening ride on Monday' })
+        expect(asked.created[0].startTime).toBe('18:00')
+
+        vi.mocked(prisma.plannedWorkout.createMany).mockClear()
+        const unasked = await run([evening])
+        expect(unasked.created[0].startTime).toBe('06:15')
+      })
+
+      const swim = { ...day('2026-03-17', 60), workoutType: 'Swim' }
+
+      it('asks for the sports of the plan and leaves out others', async () => {
+        const { created, generate } = await run(
+          [[day('2026-03-16', 60), swim]],
+          {},
+          { activityTypes: ['Swim'] }
+        )
+
+        expect(generate.mock.calls[0]![0]).toContain('USE ONLY: Swim, Rest.')
+        const schema = generate.mock.calls[0]![1] as any
+        expect(schema.properties.days.items.properties.workoutType.enum).toEqual(['Swim', 'Rest'])
+        expect(generate).toHaveBeenCalledTimes(2)
+        expect(created.map((w) => w.type)).toEqual(['Swim'])
+      })
+
+      it('keeps the existing workouts when no session has a sport of the plan', async () => {
+        const { result } = await run([[day('2026-03-16', 60)]], {}, { activityTypes: ['Swim'] })
+        expect(result).toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+        expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+      })
+
+      it('keeps another sport that the instructions of the plan can have asked for', async () => {
+        const { created } = await run(
+          [[day('2026-03-16', 60), swim]],
+          {},
+          { activityTypes: ['Swim'], customInstructions: 'One easy ride a week' }
+        )
+        expect(created.map((w) => w.type)).toEqual(['Ride', 'Swim'])
+      })
+    })
+
     it('hands only the workouts it replaced to the Intervals.icu removal', async () => {
       const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
       const { removeReplacedPlannedWorkoutsFromIntervals } =
