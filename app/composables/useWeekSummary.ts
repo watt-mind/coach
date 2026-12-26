@@ -46,6 +46,7 @@ export function getWeekSummary(
           acc.targetDuration += act.plannedDuration || 0
           acc.targetDistance += act.plannedDistance || 0
           acc.targetTss += act.plannedTss || 0
+          if (act.isDoneElsewhere) return
           if (act.status === 'completed_plan') {
             // Marked done without an activity: it was done as planned. A past rest day has the status too.
             if (act.type !== 'Rest') acc.hasCompleted = true
