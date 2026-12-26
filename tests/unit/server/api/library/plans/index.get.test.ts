@@ -76,7 +76,11 @@ describe('GET /api/library/plans?type=favorites', () => {
             {
               OR: [
                 { userId: { in: ['user-b'] } },
-                { visibility: 'PUBLIC' },
+                {
+                  visibility: 'PUBLIC',
+                  accessState: { in: ['FREE', 'RESTRICTED'] },
+                  user: { deactivatedAt: null }
+                },
                 { visibility: 'TEAM', teamId: { in: [] } }
               ]
             }
@@ -97,7 +101,11 @@ describe('GET /api/library/plans?type=favorites', () => {
     const where = vi.mocked(prisma.trainingPlan.findMany).mock.calls[0][0]!.where
     expect(where!.isTemplate).toBe(true)
     const readability = (where!.AND! as any)[1].OR
-    expect(readability).toContainEqual({ visibility: 'PUBLIC' })
+    expect(readability).toContainEqual({
+      visibility: 'PUBLIC',
+      accessState: { in: ['FREE', 'RESTRICTED'] },
+      user: { deactivatedAt: null }
+    })
     // A PRIVATE plan owned by someone else matches neither the owner leg nor
     // the PUBLIC leg, so its coachNotes/athleteNotes/customInstructions rows
     // are never returned.

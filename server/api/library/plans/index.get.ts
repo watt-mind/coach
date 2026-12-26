@@ -36,6 +36,11 @@ export default defineEventHandler(async (event) => {
     isTemplate: true
   }
 
+  const publicPlan = {
+    visibility: 'PUBLIC',
+    accessState: { in: ['FREE', 'RESTRICTED'] },
+    user: { deactivatedAt: null }
+  }
   if (type === 'favorites') {
     // Favorite membership never grants read access: intersect the session
     // user's favorites with the currently readable templates (own scope,
@@ -45,7 +50,7 @@ export default defineEventHandler(async (event) => {
       {
         OR: [
           { userId: { in: ownerIds } },
-          { visibility: 'PUBLIC' },
+          publicPlan,
           { visibility: 'TEAM', teamId: { in: teamIds } }
         ]
       }
@@ -56,9 +61,7 @@ export default defineEventHandler(async (event) => {
       { userId: { in: ownerIds } } // Coaches still see their own templates
     ]
   } else if (type === 'public') {
-    where.visibility = 'PUBLIC'
-    where.accessState = { in: ['FREE', 'RESTRICTED'] }
-    where.user = { deactivatedAt: null }
+    Object.assign(where, publicPlan)
   } else {
     // Default: filtered by ownerIds (my/coach templates)
     where.userId = { in: ownerIds }
