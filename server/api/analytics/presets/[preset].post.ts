@@ -10,6 +10,7 @@ import { z } from 'zod'
 import type { ChartColor } from '#shared/colors/chart-color'
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { getServerSession } from '../../../utils/session'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import {
   resolveAnalyticsScopeUserIds,
   type AnalyticsScopeInput
@@ -97,7 +98,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<PresetRequestBody>(event)
   const scope = body.scope || { target: 'self' }
   const { startDate, endDate } = resolveTimeRange(body.timeRange)
-  const userIds = await resolveAnalyticsScopeUserIds(user.id, scope)
+  const userIds = await resolveAnalyticsScopeUserIds(getAnalyticsViewer(user.id, session), scope)
 
   if (userIds.length === 0) {
     return preset === 'team-heatmap' ? emptyHeatmap() : emptyChart()

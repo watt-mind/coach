@@ -5,6 +5,8 @@ import { flushPromises } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import AthleteCard from '../../../../app/components/coaching/AthleteCard.vue'
+import AthleteNutritionSummary from '../../../../app/components/coaching/AthleteNutritionSummary.vue'
 import AthleteDetailPage from '../../../../app/pages/coaching/athletes/[id]/index.vue'
 import { useCoachingStore } from '../../../../app/stores/coaching'
 
@@ -40,15 +42,11 @@ let athletePayload: Record<string, any> | null = null
 mockNuxtImport('useRoute', () => () => ({ params: { id: routeId }, query: {} }))
 mockNuxtImport('useAuth', () => () => ({
   status: ref('authenticated'),
-  data: ref({ user: { id: 'coach-1', onboardingCompleted: true } }),
+  data: ref({ user: { id: 'coach-1', weightUnits: 'Pounds', onboardingCompleted: true } }),
   getSession: vi.fn().mockResolvedValue(null),
   refresh: vi.fn().mockResolvedValue(null)
 }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
-mockNuxtImport('useFormat', () => () => ({
-  formatDateUTC: (_date: unknown, formatStr?: string) => formatStr || ''
-}))
-mockNuxtImport('useCoachingMessageAthlete', () => () => ({ messageAthlete: vi.fn() }))
 
 // Renders a real <button> (instead of a shallow stub element) so the test can
 // read the bound aria-label/title attributes and click the trigger.
@@ -138,6 +136,66 @@ describe('Athlete detail act-as trigger accessible label (CW-642)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('shows recovery weight in the viewing coach’s unit', async () => {
+    routeId = 'weight'
+    athletePayload = buildAthleteResponse({ readinessSummary: { weight: 70 } })
+    const wrapper = await mountPage()
+    expect((wrapper.vm as any).$.setupState.recoveryMetrics).toContainEqual({
+      label: 'athlete_detail_weight',
+      value: '154.3 lbs'
+    })
+    wrapper.unmount()
+  })
+
+  it('shows a useful fallback instead of the failed profile request', async () => {
+    routeId = 'failed-profile'
+    fetchMock.mockRejectedValueOnce(new Error('[GET] "/api/coaching/athletes/failed-profile": 500'))
+    const wrapper = await mountPage()
+    expect(wrapper.findComponent({ name: 'UAlert' }).props('description')).toBe(
+      'Could not load athlete profile.'
+    )
+    wrapper.unmount()
+  })
+
+  it('shows a useful fallback instead of the failed nutrition request', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('[GET] "/api/coaching/athletes/a/nutrition": 500'))
+    const wrapper = await mountSuspended(AthleteNutritionSummary, {
+      shallow: true,
+      props: { athleteId: 'a' }
+    })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'UAlert' }).props('description')).toBe(
+      'nutrition_error_desc'
+    )
+    wrapper.unmount()
+  })
+
+  it('does not offer coach-only chat from another athlete’s profile', async () => {
+    routeId = 'no-chat'
+    athletePayload = buildAthleteResponse()
+    const wrapper = await mountPage()
+    findActAsButton(wrapper)
+    expect(wrapper.text()).not.toContain('Ask AI')
+    wrapper.unmount()
+  })
+
+  it('keeps act-as without offering coach-only chat on an athlete card', async () => {
+    const wrapper = await mountSuspended(AthleteCard, {
+      shallow: true,
+      props: { athlete: buildAthleteResponse() },
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="footer" /></div>' },
+          UTooltip: { template: '<div><slot /></div>' },
+          UButton: UButtonStub
+        }
+      }
+    })
+    expect(wrapper.html()).toContain('athlete_card_act_as')
+    expect(wrapper.html()).not.toContain('athlete_card_ask_ai')
+    wrapper.unmount()
   })
 
   it.each([

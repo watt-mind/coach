@@ -12,6 +12,16 @@ export function rejectWhileActingAsAthlete(session: CustomSession | null | undef
   }
 }
 
+export type AnalyticsViewer = string | { id: string; ownDataOnly: true }
+
+/** While a coach acts as an athlete, the people this athlete coaches stay out of reach. */
+export function getAnalyticsViewer(
+  userId: string,
+  session: CustomSession | null | undefined
+): AnalyticsViewer {
+  return session?.user?.isCoaching ? { id: userId, ownDataOnly: true } : userId
+}
+
 /** True when the request carries an act-as target different from the signed-in user. */
 export function hasActAsAthleteSelection(
   event: H3Event | undefined,

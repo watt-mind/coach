@@ -27,7 +27,6 @@
   "athletes_no_group": "このグループにはまだアスリートがいません。",
   "athletes_pending_invites_title": "保留中の招待",
   "athletes_pending_invites_desc": "個別のメール招待と公開共有リンクをまとめて管理します。",
-  "athlete_detail_message": "AIに質問",
   "athlete_detail_act_as": "代理で操作",
   "athlete_detail_remove": "アスリートを削除",
   "athlete_detail_error_title": "アスリートの読み込みエラー",
@@ -351,6 +350,8 @@
   "team_join_with_code": "コードで参加",
   "team_remove_coach": "コーチを削除",
   "team_remove_coach_desc": "{name} をコーチから外してもよろしいですか？あなたのデータにアクセスできなくなります。",
+  "team_remove_coach_shared_desc": "{name} をコーチから外してもよろしいですか？{name} は {teams} のスタッフでもあり、チームを退出するまで、そこであなたのトレーニングを引き続き閲覧できます。",
+  "team_remove_leave_teams": "{teams} からも退出する",
   "team_create_title": "プロチームを立ち上げる",
   "team_create_desc": "コーチングスタッフとアスリートを管理する組織を作成します。",
   "team_name_label": "チーム名",
@@ -516,6 +517,5 @@
   "athlete_card_days_to": "{title}まであと{count}日",
   "athlete_card_not_yours": "担当外のアスリート",
   "athlete_card_analyze": "アスリートを分析",
-  "athlete_card_ask_ai": "このアスリートについてAIに質問",
   "athlete_card_fitness_tooltip": "フィットネス: {value} CTL"
 }

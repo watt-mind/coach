@@ -22,11 +22,13 @@
     :signup-url="signupUrl"
     :login-url="loginUrl"
     @join="acceptJoin"
+    @log-in="rememberInvite"
   />
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { rememberPendingJoin } from '~/utils/pending-join'
   import CoachJoinPage from '~/components/public/CoachJoinPage.vue'
   import PublicPageMissing from '~/components/public/PublicPageMissing.vue'
 
@@ -128,8 +130,13 @@
   const signupUrl = computed(() => `/join?callbackUrl=${encodeURIComponent(callbackPath.value)}`)
   const loginUrl = computed(() => `/login?callbackUrl=${encodeURIComponent(callbackPath.value)}`)
 
+  function rememberInvite() {
+    if (inviteCode.value) rememberPendingJoin(inviteCode.value)
+  }
+
   async function acceptJoin() {
     if (!session.value) {
+      rememberInvite()
       await navigateTo(signupUrl.value)
       return
     }

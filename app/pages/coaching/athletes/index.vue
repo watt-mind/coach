@@ -325,7 +325,6 @@
             :key="rel.id"
             :athlete="rel.athlete"
             @view="viewAthlete"
-            @message="messageAthlete"
             @act-as="actAsAthlete"
           />
         </div>
@@ -594,7 +593,6 @@
   const inviteTab = ref('share')
   const router = useRouter()
   const toast = useToast()
-  const { messageAthlete } = useCoachingMessageAthlete()
   const coachingStore = useCoachingStore()
 
   function actAsAthlete(athlete: any) {

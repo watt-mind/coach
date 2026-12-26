@@ -8,6 +8,9 @@ import {
   parseLibraryScope
 } from '../../../utils/library-access'
 
+/** A public plan with private access can't be opened by others, so it isn't listed for them. */
+const OPEN_PUBLIC = { visibility: 'PUBLIC', accessState: { in: ['FREE', 'RESTRICTED'] } }
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.id) {
@@ -45,7 +48,7 @@ export default defineEventHandler(async (event) => {
       {
         OR: [
           { userId: { in: ownerIds } },
-          { visibility: 'PUBLIC' },
+          OPEN_PUBLIC,
           { visibility: 'TEAM', teamId: { in: teamIds } }
         ]
       }
@@ -56,7 +59,7 @@ export default defineEventHandler(async (event) => {
       { userId: { in: ownerIds } } // Coaches still see their own templates
     ]
   } else if (type === 'public') {
-    where.visibility = 'PUBLIC'
+    Object.assign(where, OPEN_PUBLIC)
   } else {
     // Default: filtered by ownerIds (my/coach templates)
     where.userId = { in: ownerIds }
