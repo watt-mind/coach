@@ -324,7 +324,7 @@ describe('journeyTools', () => {
     it('is not recorded', async () => {
       const event = { event_type: 'SYMPTOM', category: 'FATIGUE', severity: 5 }
       const result = await tools().record_wellness_event.execute(
-        { ...event, timestamp: '2026-07-29T09:00:00Z' } as any,
+        { ...event, timestamp: '2026-07-30T09:00:00Z' } as any,
         options
       )
       expect(result).toMatchObject({ error: expect.stringContaining('future day') })
