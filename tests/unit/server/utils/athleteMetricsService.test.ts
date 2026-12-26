@@ -10,6 +10,7 @@ import {
   athleteMetricsService,
   ThresholdConflictError
 } from '../../../../server/utils/athleteMetricsService'
+import { bodyMetricResolver } from '../../../../server/utils/services/bodyMetricResolver'
 import { calculateProfileHrZones } from '../../../../server/utils/zones'
 
 const {
@@ -726,5 +727,24 @@ describe('athleteMetricsService.updateMetrics', () => {
 
     expect(getUserLocalDate).toHaveBeenCalledWith('America/Los_Angeles', expect.any(Date))
     expect(upsertWellnessMock.mock.calls[0]![0].where.userId_date.date).toEqual(day)
+  })
+})
+
+describe('athleteMetricsService.withFuelingFollowingWeight', () => {
+  it.each([
+    [70, 71, 1],
+    [70, 70, 0]
+  ])('weight in use %s to %s refreshes the plans %s times', async (before, after, times) => {
+    vi.clearAllMocks()
+    vi.spyOn(bodyMetricResolver, 'resolveEffectiveWeight')
+      .mockResolvedValueOnce({ value: before } as any)
+      .mockResolvedValueOnce({ value: after } as any)
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+    vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-03-04T00:00:00Z'))
+
+    const saved = await athleteMetricsService.withFuelingFollowingWeight('user-1', async () => 'ok')
+
+    expect(saved).toBe('ok')
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledTimes(times)
   })
 })

@@ -650,5 +650,19 @@
   "enum_corrected": "Corregido",
   "enum_disabled": "Desactivado",
   "enum_explicit": "Registrado",
-  "enum_inferred": "Estimado a partir de los datos"
+  "enum_inferred": "Estimado a partir de los datos",
+  "enum_planned": "Planificado",
+  "enum_missed": "Perdido",
+  "enum_skipped": "Omitido",
+  "enum_completedplan": "Completado",
+  "validation_value": "Revisa este valor.",
+  "validation_number": "Introduce un número.",
+  "validation_min": "Introduce {limit, number} o más.",
+  "validation_max": "Introduce {limit, number} o menos.",
+  "validation_more_than": "Introduce más de {limit, number}.",
+  "validation_less_than": "Introduce menos de {limit, number}.",
+  "validation_min_length": "Introduce al menos {limit, plural, one {# carácter} other {# caracteres}}.",
+  "validation_max_length": "Introduce como máximo {limit, plural, one {# carácter} other {# caracteres}}.",
+  "validation_min_items": "Añade al menos {limit, number}.",
+  "validation_max_items": "Añade como máximo {limit, number}."
 }

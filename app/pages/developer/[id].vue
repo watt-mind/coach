@@ -184,7 +184,11 @@
               </div>
             </UFormField>
 
-            <UFormField :label="t('redirect_uris')" :help="t('redirect_help_callback')">
+            <UFormField
+              :label="t('redirect_uris')"
+              :help="t('redirect_help_callback')"
+              :error="redirectError"
+            >
               <UTextarea
                 v-model="redirectUrisString"
                 placeholder="https://example.com/callback"
@@ -654,13 +658,15 @@
     description: z.string().max(500).optional(),
     homepageUrl: z
       .string()
-      .refine(
-        (v) => !v.trim() || v === (app.value?.homepageUrl || '') || isSafeLinkUrl(v),
-        'Homepage URL must use http, https, or mailto'
-      )
+      .refine((v) => !v.trim() || v === (app.value?.homepageUrl || '') || isSafeLinkUrl(v), {
+        error: () => t.value('homepage_invalid')
+      })
       .optional()
       .or(z.literal('')),
-    redirectUris: z.array(z.string().url()).min(1).max(10),
+    redirectUris: z
+      .array(z.string().url({ error: () => t.value('redirect_invalid') }))
+      .min(1, { error: () => t.value('redirect_count') })
+      .max(10, { error: () => t.value('redirect_count') }),
     isPublic: z.boolean()
   })
 
@@ -719,7 +725,15 @@
     }
   }
 
+  // The addresses stand outside the form above, so they are checked and reported here.
+  const redirectError = ref<string>()
+  watch(redirectUrisString, () => (redirectError.value = undefined))
+
   async function onUpdateSubmit() {
+    const addresses = updateAppSchema.shape.redirectUris.safeParse(updateForm.redirectUris)
+    redirectError.value = addresses.error?.issues[0]?.message
+    if (redirectError.value) return
+
     updating.value = true
     try {
       const body = {

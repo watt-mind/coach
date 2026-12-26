@@ -154,7 +154,10 @@ export const useFormat = () => {
         const trimmed = value.trim()
         if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
           const normalized = trimmed.length === 5 ? `${trimmed}:00` : trimmed
-          return format(new Date(`2000-01-01T${normalized}`), formatStr)
+          const locale = currentDateLocale()
+          return format(new Date(`2000-01-01T${normalized}`), localizedPattern(formatStr, locale), {
+            locale
+          })
         }
       }
 

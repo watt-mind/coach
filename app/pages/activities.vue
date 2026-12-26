@@ -769,13 +769,17 @@
                     {{
                       row.original.source === 'completed'
                         ? t('page_source_completed')
-                        : t('page_source_planned')
+                        : row.original.status === 'note'
+                          ? t('page_source_note')
+                          : t('page_source_planned')
                     }}
                   </UBadge>
                 </template>
 
                 <template #status-cell="{ row }">
+                  <span v-if="row.original.status === 'note'" class="text-muted text-xs">-</span>
                   <UBadge
+                    v-else
                     :color="
                       row.original.status === 'completed' ||
                       row.original.status === 'completed_plan'
@@ -787,7 +791,7 @@
                     variant="subtle"
                     size="xs"
                   >
-                    {{ row.original.status }}
+                    {{ enumLabel(row.original.status) }}
                   </UBadge>
                 </template>
               </UTable>
@@ -1074,7 +1078,7 @@
     getDistanceUnitLabel
   } from '~/utils/metrics'
 
-  const { activityTypeLabel } = useEnumLabel()
+  const { activityTypeLabel, enumLabel } = useEnumLabel()
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
@@ -1107,7 +1111,6 @@
   const {
     formatDate,
     formatDateUTC,
-    formatDateTime,
     formatTime,
     getUserLocalDate,
     getUserDateFromLocal,
@@ -2640,10 +2643,6 @@
     }
 
     return formatDateForList(activity.date)
-  }
-
-  function formatDateSafe(dateStr: string) {
-    return formatDateTime(dateStr, 'EEE dd MMM yyyy h:mm a')
   }
 
   function formatDurationCompact(seconds: number): string {

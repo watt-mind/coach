@@ -431,5 +431,10 @@
   "pp_access_note_preview": "Hai un link privato a un’anteprima di questo piano.",
   "pp_access_preview_empty": "Questa anteprima non contiene ancora settimane di esempio. Chiedi al coach un link al piano completo.",
   "pp_owner_view": "Ecco la tua pagina come la vedono i visitatori.",
-  "pp_hours_by_week": "Ore di allenamento per settimana"
+  "pp_hours_by_week": "Ore di allenamento per settimana",
+  "join_own_page": "Questa è la tua pagina di adesione. Gli atleti vedono qui un pulsante per unirsi a te.",
+  "start_own_page": "Questa è la tua pagina, quindi non puoi inviare una richiesta qui.",
+  "start_connected_title": "Sei già collegato a questo coach",
+  "start_connected_desc": "Non serve inviare richieste. I tuoi coach sono elencati nella tua pagina di coaching.",
+  "start_connected_action": "Apri la mia pagina di coaching"
 }

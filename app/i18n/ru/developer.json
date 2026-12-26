@@ -107,5 +107,8 @@
   "webhook_url": "URL вебхука",
   "webhook_url_help": "Ваш личный адрес для отправки данных.",
   "client_id_label": "ID клиента",
-  "client_secret_label": "Секрет клиента"
+  "client_secret_label": "Секрет клиента",
+  "redirect_invalid": "Введите полные веб-адреса, по одному в строке, например https://example.com/callback",
+  "redirect_count": "Укажите от 1 до 10 адресов перенаправления",
+  "homepage_invalid": "Адрес главной страницы должен начинаться с http, https или mailto"
 }
