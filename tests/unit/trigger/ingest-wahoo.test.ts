@@ -214,6 +214,24 @@ describe('Wahoo FIT ownership', () => {
     )
   }
 
+  it('includes workouts started during webhook deduplication and preserves explicit ends', async () => {
+    vi.useFakeTimers({ now: new Date('2026-01-01T00:01:00Z') })
+    try {
+      const startDate = '2025-12-25T23:59:00Z'
+      const result = await (ingestWahooTask as any).run({ userId: payload.userId, startDate })
+      expect(result.endDate).toBe('2026-01-01T00:01:00.000Z')
+      expect(result.counts.workouts).toBe(1)
+      const bounded = await (ingestWahooTask as any).run({
+        ...payload,
+        startDate,
+        endDate: '2025-12-31T23:59:00Z'
+      })
+      expect(bounded.counts.workouts).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('creates B’s own file for identical bytes without changing A’s linked file', async () => {
     const result = await (ingestWahooTask as any).run(payload)
 

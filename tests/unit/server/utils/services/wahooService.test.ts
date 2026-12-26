@@ -84,8 +84,7 @@ describe('processWahooWebhookEvent', () => {
       expect(add.mock.calls[0]![0]).toBe('ingest-wahoo')
       expect(add.mock.calls[0]![1].payload).toEqual({
         userId: 'user-1',
-        startDate: '2026-03-03T12:00:00.000Z',
-        endDate: NOW.toISOString()
+        startDate: '2026-03-03T12:00:00.000Z'
       })
     })
 

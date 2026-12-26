@@ -73,8 +73,7 @@ export async function processWahooWebhookEvent(payload: any) {
         'ingest-wahoo',
         {
           userId,
-          startDate: new Date(now - SYNC_WINDOW_MS).toISOString(),
-          endDate: new Date(now).toISOString()
+          startDate: new Date(now - SYNC_WINDOW_MS).toISOString()
         },
         {
           idempotencyKey: `wahoo-webhook:${userId}`,

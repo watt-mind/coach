@@ -76,7 +76,7 @@ export async function fetchAllWahooWorkouts(
 type Payload = {
   userId: string
   startDate: string
-  endDate: string
+  endDate?: string
 }
 
 export const ingestWahooTask = task({
@@ -84,7 +84,7 @@ export const ingestWahooTask = task({
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
   run: withFuelingRefresh('IngestWahoo', async (payload: Payload): Promise<IngestionResult> => {
-    const { userId, startDate, endDate } = payload
+    const { userId, startDate, endDate = new Date().toISOString() } = payload
 
     logger.log('Starting Wahoo ingestion', { userId, startDate, endDate })
 
