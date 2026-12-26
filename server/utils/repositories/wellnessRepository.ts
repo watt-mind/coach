@@ -65,6 +65,26 @@ function mergeWellness(
   const isAthlete = options.athleteEntry === true || isAthleteWrite(source)
   let sleep: ReturnType<typeof mergeSleep> = { isTakenOver: false, cleared: [] }
   if (existing && !isAthlete) {
+    if (source === 'garmin') {
+      const hasSamples = (samples: unknown) =>
+        samples &&
+        typeof samples === 'object' &&
+        !Array.isArray(samples) &&
+        Object.values(samples).some(Number.isFinite)
+      const previous = (existing.rawJson as Record<string, unknown> | null)
+        ?.timeOffsetBodyBatteryValues
+      if (
+        hasSamples(previous) &&
+        !hasSamples(sanitizedUpdateData.rawJson?.timeOffsetBodyBatteryValues)
+      ) {
+        delete sanitizedUpdateData.recoveryScore
+        if (sanitizedUpdateData.rawJson)
+          sanitizedUpdateData.rawJson = {
+            ...sanitizedUpdateData.rawJson,
+            timeOffsetBodyBatteryValues: previous
+          }
+      }
+    }
     // An import leaves what the athlete entered or corrected alone, also a cleared value.
     const editedFields = athleteEditedFields(existing.history, existing)
     sleep = mergeSleep(existing, sanitizedUpdateData, source, editedFields.has('sleepSecs'))

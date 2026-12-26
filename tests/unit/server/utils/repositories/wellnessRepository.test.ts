@@ -447,6 +447,31 @@ describe('wellnessRepository', () => {
       }) as any)
     })
 
+    it('keeps the previous detailed samples through an empty Garmin series', async () => {
+      await save('garmin', {
+        recoveryScore: 90,
+        rawJson: { timeOffsetBodyBatteryValues: { 0: 90 } }
+      })
+      await save('garmin', { recoveryScore: 15, rawJson: { timeOffsetBodyBatteryValues: {} } })
+      expect(row.recoveryScore).toBe(90)
+      expect(row.rawJson.timeOffsetBodyBatteryValues).toEqual({ 0: 90 })
+    })
+    it('keeps detailed Garmin recovery through daily replays and respects edits', async () => {
+      const daily = { recoveryScore: 15, rawJson: { bodyBatteryChargedValue: 10 } }
+      const details = {
+        recoveryScore: 90,
+        rawJson: { timeOffsetBodyBatteryValues: { 0: 45, 3600: 90 } }
+      }
+      await save('garmin', daily)
+      await save('garmin', details)
+      await save('intervals', { hrv: 55, rawJson: { hrv: 55 } }, { replaceRawJson: true })
+      await save('garmin', daily)
+      expect(row.recoveryScore).toBe(90)
+      await save('manual_edit', { recoveryScore: 77 })
+      await save('garmin', details)
+      expect(row.recoveryScore).toBe(77)
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })

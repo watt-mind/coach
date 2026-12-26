@@ -2,10 +2,16 @@
 const ATHLETE_SOURCES = ['manual', 'manual_edit']
 
 /**
- * Raw data of Withings and WHOOP. Their keys never occur in an Intervals.icu day, which replaces
+ * Raw data of Withings, WHOOP and Garmin. Their keys never occur in an Intervals.icu day, which replaces
  * the rest of the raw data of a record.
  */
-export const PROVIDER_RAW_KEYS = ['withings', 'withings_sleep', 'recovery', 'sleep']
+export const PROVIDER_RAW_KEYS = [
+  'withings',
+  'withings_sleep',
+  'recovery',
+  'sleep',
+  'timeOffsetBodyBatteryValues'
+]
 
 export function isAthleteWrite(source: string) {
   return ATHLETE_SOURCES.includes(source)
