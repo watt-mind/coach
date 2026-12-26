@@ -244,6 +244,32 @@ describe('OuraService.syncDay SpO2 scope gating', () => {
     expect(upserted.weight).toBeNull()
   })
 
+  it.each([200, 404, 429])(
+    'resolves a late sleep update before syncing days, HTTP %i',
+    async (status) => {
+      const fetchObject = vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ day: '2026-12-22' }), { status }))
+      vi.stubGlobal('fetch', fetchObject)
+      const sync = vi.spyOn(OuraService, 'syncDay').mockResolvedValue(undefined)
+      prismaMock.integration.findUnique.mockResolvedValue(makeIntegration())
+      try {
+        const job = OuraService.processWebhookEvent('user-1', 'update', {
+          data_type: 'daily_sleep',
+          object_id: 'abc'
+        })
+        if (status === 429) await expect(job).rejects.toThrow(/429/)
+        else await job
+        expect(fetchObject).toHaveBeenCalledTimes(1)
+        expect(fetchObject.mock.calls[0]![0]).toContain('/daily_sleep/abc')
+        expect(sync).toHaveBeenCalledTimes(status === 200 ? 1 : status === 404 ? 3 : 0)
+        if (status === 200) expect(sync).toHaveBeenCalledWith('user-1', new Date('2026-12-22'))
+      } finally {
+        sync.mockRestore()
+      }
+    }
+  )
+
   it('anchors webhook sync on the athlete local day rather than UTC', async () => {
     vi.useFakeTimers({ now: new Date('2026-07-01T16:30:00.000Z'), toFake: ['Date'] })
     getUserTimezone.mockResolvedValueOnce('Asia/Tokyo') // 2026-07-02 01:30 JST

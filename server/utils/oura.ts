@@ -1,3 +1,4 @@
+import { parseCalendarDate } from './date'
 import type { Integration } from '@prisma/client'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
@@ -322,6 +323,33 @@ export async function fetchOuraData(
     nextToken = data.next_token
     if (!nextToken) return allRecords
   }
+}
+
+export async function fetchOuraObjectDay(integration: Integration, type: unknown, id: unknown) {
+  if (
+    typeof type !== 'string' ||
+    ![
+      'daily_sleep',
+      'sleep',
+      'daily_activity',
+      'daily_readiness',
+      'daily_spo2',
+      'daily_stress',
+      'vo2_max',
+      'workout'
+    ].includes(type) ||
+    typeof id !== 'string' ||
+    !/^[-a-zA-Z0-9_]+$/.test(id)
+  )
+    return null
+  const token = await ensureValidToken(integration)
+  const response = await fetch(`https://api.ouraring.com/v2/usercollection/${type}/${id}`, {
+    headers: { Authorization: `Bearer ${token.accessToken}` }
+  })
+  if (response.status === 404 || response.status === 403) return null
+  if (!response.ok) throw new Error(`Oura API error: ${response.status} ${response.statusText}`)
+  const { day } = await response.json()
+  return typeof day === 'string' ? parseCalendarDate(day) : null
 }
 
 export async function fetchOuraDailySleep(
