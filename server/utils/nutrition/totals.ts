@@ -117,6 +117,46 @@ export function isHydrationLikeItem(item: Record<string, any>): boolean {
   return item.entryType === 'HYDRATION' || getItemHydrationContributionMl(item) > 0
 }
 
+/**
+ * A SET hydration total already includes what was logged before it. The marks only count while the
+ * SET entry still exists, so deleting it restores normal totals.
+ */
+function coveredBySetTotal(nutrition: Record<string, any>) {
+  const hasSetTotal = MEAL_KEYS.some((meal) =>
+    ((nutrition[meal] as any[]) || []).some((item) => item?.setsHydrationTotal)
+  )
+  return (item: any) => hasSetTotal && item?.coveredByHydrationTotal === true
+}
+
+/**
+ * Some water is assumed with every meal that has food. The drinks of that meal take its place as
+ * far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
+ * on its own always comes on top.
+ */
+export function assumedMealWater(nutrition: Record<string, any>): Partial<Record<MealKey, number>> {
+  const isCoveredBySetTotal = coveredBySetTotal(nutrition)
+  const assumed: Partial<Record<MealKey, number>> = {}
+  const drinksWithMeals = MEAL_KEYS.flatMap((meal) => (nutrition[meal] as any[]) || []).filter(
+    (item) => item?.entryType === 'HYDRATION' && item.withMeal
+  )
+  for (const meal of MEAL_KEYS) {
+    const items = ((nutrition[meal] as any[]) || []).filter(
+      (item) => item?.entryType !== 'HYDRATION'
+    )
+    if (items.every((item) => isHydrationLikeItem(item || {}))) continue
+
+    const ofMeal = [...items, ...drinksWithMeals.filter((item) => item.withMeal === meal)]
+    if (ofMeal.some(isCoveredBySetTotal)) continue
+
+    const drunkMl = ofMeal.reduce(
+      (sum, item) => sum + getItemHydrationContributionMl(item || {}),
+      0
+    )
+    assumed[meal] = Math.max(0, MEAL_LINKED_WATER_ML - drunkMl)
+  }
+  return assumed
+}
+
 export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   calories: number
   protein: number
@@ -134,12 +174,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
   let sugar = 0
   let waterMl = 0
 
-  // A SET hydration total already includes what was logged before it. The marks only
-  // count while the SET entry still exists, so deleting it restores normal totals.
-  const hasSetTotal = MEAL_KEYS.some((meal) =>
-    ((nutrition[meal] as any[]) || []).some((item) => item?.setsHydrationTotal)
-  )
-  const isCoveredBySetTotal = (item: any) => hasSetTotal && item?.coveredByHydrationTotal === true
+  const isCoveredBySetTotal = coveredBySetTotal(nutrition)
 
   for (const meal of MEAL_KEYS) {
     const items = (nutrition[meal] as any[]) || []
@@ -155,27 +190,7 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
     }
   }
 
-  // Some water is assumed with every meal that has food. The drinks of that meal take its place as
-  // far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
-  // on its own always comes on top.
-  const drinksWithMeals = MEAL_KEYS.flatMap((meal) => (nutrition[meal] as any[]) || []).filter(
-    (item) => item?.entryType === 'HYDRATION' && item.withMeal
-  )
-  for (const meal of MEAL_KEYS) {
-    const items = ((nutrition[meal] as any[]) || []).filter(
-      (item) => item?.entryType !== 'HYDRATION'
-    )
-    if (items.every((item) => isHydrationLikeItem(item || {}))) continue
-
-    const ofMeal = [...items, ...drinksWithMeals.filter((item) => item.withMeal === meal)]
-    if (ofMeal.some(isCoveredBySetTotal)) continue
-
-    const drunkMl = ofMeal.reduce(
-      (sum, item) => sum + getItemHydrationContributionMl(item || {}),
-      0
-    )
-    waterMl += Math.max(0, MEAL_LINKED_WATER_ML - drunkMl)
-  }
+  for (const ml of Object.values(assumedMealWater(nutrition))) waterMl += ml
 
   return { calories, protein, carbs, fat, fiber, sugar, waterMl }
 }

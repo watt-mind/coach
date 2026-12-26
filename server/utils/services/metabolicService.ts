@@ -47,7 +47,7 @@ import {
 } from '../nutrition-domain/workout-selection'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow } from '../nutrition/logged-window'
+import { creditedWindowOfItem } from '../nutrition/logged-window'
 import { CARB_LOADING_DAYS, carbsToLoadAhead, loadCarbs } from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
 import type { DayCarryOver } from '../nutrition-domain/types'
@@ -1081,7 +1081,8 @@ export const metabolicService = {
         const timeVal = item.logged_at || item.date
         // Yazio stores the athlete's local time without an offset
         const at = parseDateTimeInTimezone(timeVal, timezone, date)
-        return { ...item, at, creditedWindow: at && creditedWindow(windows, at) }
+        const logged = { ...item, mealType: meal, at }
+        return { ...logged, creditedWindow: at && creditedWindowOfItem(windows, logged) }
       })
     })
 

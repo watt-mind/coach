@@ -174,3 +174,40 @@ it('formats each simulation step once across the repeated local hour', () => {
   expect(calls).toHaveLength(points.length)
   expect(points.filter((p) => p.time === '02:30')).toHaveLength(2)
 })
+
+describe('the water assumed with a meal', () => {
+  const wave = (waterMl: number, day: object) =>
+    calculateEnergyTimeline({ date: '2026-02-20', waterMl, ...day }, [], {}, 'UTC', undefined, {
+      now: new Date('2026-02-21T12:00:00Z'),
+      startingFluidDeficit: 8000
+    })
+  const dinner = [{ name: 'Pasta', carbs: 80, logged_at: '2026-02-20T19:00:00Z' }]
+  const at = (points: ReturnType<typeof wave>, time: string) =>
+    points.find((point) => point.time === time)!
+
+  it('is drunk with the meal and not at midnight', () => {
+    const points = wave(400, { dinner })
+
+    expect(points[0]!.event).toBeUndefined()
+    expect(at(points, '19:00')).toMatchObject({
+      event: 'Pasta + Assumed Hydration',
+      eventCarbs: 80,
+      eventFluid: 400,
+      eventProvenance: 'logged',
+      eventIcon: 'i-ph-fork-knife-bold'
+    })
+    expect(at(points, '19:00').fluidDeficit - at(points, '19:15').fluidDeficit).toBeGreaterThan(400)
+  })
+
+  it('leaves other water of the day at its start', () => {
+    const points = wave(1000, { dinner })
+    expect(points[0]).toMatchObject({ event: 'Hydration', eventFluid: 600 })
+    expect(at(points, '19:00').eventFluid).toBe(400)
+  })
+
+  it('is never more than the total holds', () => {
+    const points = wave(150, { dinner })
+    expect(points[0]!.event).toBeUndefined()
+    expect(at(points, '19:00').eventFluid).toBe(150)
+  })
+})
