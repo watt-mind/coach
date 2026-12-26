@@ -321,7 +321,7 @@
                 <tbody class="divide-y divide-default">
                   <tr v-for="zone in hrZones" :key="zone.index" class="transition-colors">
                     <td class="px-4 py-2.5 text-xs font-semibold text-highlighted">
-                      {{ zone.name }}
+                      {{ zoneLabel(zone.name) }}
                     </td>
                     <td class="px-4 py-2.5 text-xs font-medium text-toned tabular-nums">
                       {{ formatZoneRange(zone) }}
@@ -611,6 +611,7 @@
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
+  const zoneLabel = useZoneLabel()
   const { enumLabel } = useEnumLabel()
   const { formatLocalizedDate } = useLocalizedDate()
 

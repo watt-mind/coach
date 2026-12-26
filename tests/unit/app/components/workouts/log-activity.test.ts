@@ -18,9 +18,9 @@ vi.stubGlobal('$fetch', async (_url: string, options: any) => {
   return { success: true }
 })
 
-async function open(date: string) {
+async function open(date: string, defaultType?: string) {
   const wrapper = await mountSuspended(LogActivityModal, {
-    props: { open: true, date },
+    props: { open: true, date, defaultType },
     global: {
       stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
     }
@@ -52,6 +52,20 @@ describe('logging an activity by hand', () => {
       distanceMeters: null
     })
     expect(wrapper.emitted('created')).toHaveLength(1)
+  })
+
+  it('starts with the sport of the latest workout, if it is on offer', async () => {
+    for (const [latest, expected] of [
+      ['Run', 'Run'],
+      ['Kite Buggy', 'Ride']
+    ]) {
+      const { type, submit } = await open('2026-01-14', latest)
+      await type('input[aria-required]', 'Morning')
+      await type('input[placeholder="60"]', '30')
+      await submit()
+      await flushPromises()
+      expect(sent.at(-1).type).toBe(expected)
+    }
   })
 
   it.each([

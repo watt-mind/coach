@@ -396,7 +396,11 @@
           </div>
         </div>
 
-        <LogActivityModal v-model:open="showLogActivityModal" @created="refreshAfterLogging" />
+        <LogActivityModal
+          v-model:open="showLogActivityModal"
+          :default-type="latestWorkoutType(allWorkouts)"
+          @created="refreshAfterLogging"
+        />
 
         <!-- Chart Settings Modal -->
         <ChartSettingsModal
@@ -511,6 +515,7 @@
   } from 'chart.js'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
+  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
   import RadarChart from '~/components/RadarChart.vue'

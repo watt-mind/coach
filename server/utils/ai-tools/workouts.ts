@@ -925,6 +925,7 @@ export const workoutTools = (
       }
 
       const valueError = workoutValueError({
+        type,
         durationSec: duration_seconds,
         distanceMeters: distance_meters,
         tss

@@ -186,6 +186,7 @@ export const SERVER_MESSAGES = {
     'The step "{step}" has a target that this sport or format does not support. Choose another kind of target, or none.',
   workout_duration_range: 'The duration must be between 1 second and 7 days.',
   workout_distance_range: 'The distance must be between 0 and 5,000 km.',
+  workout_speed_impossible: 'The distance is too long for this duration. Check both values.',
   workout_load_range: 'The training load must be between 0 and 5,000.',
   workout_calories_range: 'The calories must be between 0 and 100,000.',
   workout_elevation_range: 'The elevation gain must be between 0 and 100,000 m.',

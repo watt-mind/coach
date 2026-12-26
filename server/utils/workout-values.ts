@@ -1,4 +1,5 @@
 import {
+  isPossibleSpeed,
   isWithinWorkoutLimit,
   WORKOUT_LIMITS,
   type LimitedWorkoutField
@@ -15,7 +16,9 @@ const MESSAGES: Record<LimitedWorkoutField, string> = {
   rpe: 'The perceived exertion must be between 1 and 10.'
 }
 
-type Values = { [field in LimitedWorkoutField]?: number | null }
+const SPEED_MESSAGE = 'The distance is too long for this duration. Check both values.'
+
+type Values = { [field in LimitedWorkoutField]?: number | null } & { type?: string | null }
 
 /**
  * Why entered values of a workout cannot be saved, or null when they can. Forms send every field
@@ -27,7 +30,18 @@ export function workoutValueError(values: Values, stored: Values = {}): string |
     if (value === undefined || value === null || value === stored[field]) return false
     return !isWithinWorkoutLimit(field, value)
   })
-  return invalid ? MESSAGES[invalid] : null
+  if (invalid) return MESSAGES[invalid]
+
+  const isChanged = (['durationSec', 'distanceMeters'] as const).some(
+    (field) => values[field] !== undefined && values[field] !== stored[field]
+  )
+  const { type, distanceMeters, durationSec } = {
+    type: values.type ?? stored.type,
+    distanceMeters:
+      values.distanceMeters === undefined ? stored.distanceMeters : values.distanceMeters,
+    durationSec: values.durationSec ?? stored.durationSec
+  }
+  return isChanged && !isPossibleSpeed(type, distanceMeters, durationSec) ? SPEED_MESSAGE : null
 }
 
 /** Whether a workout would take place after today, in the athlete's calendar. */

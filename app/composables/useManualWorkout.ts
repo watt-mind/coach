@@ -1,5 +1,6 @@
 import { useTranslate } from '@tolgee/vue'
 import {
+  isPossibleSpeed,
   isWithinWorkoutLimit,
   WORKOUT_LIMITS,
   type LimitedWorkoutField
@@ -26,7 +27,7 @@ function toNumber(value: string | number | null | undefined) {
 }
 
 /** The form for a workout that is entered by hand, with the values that the API takes. */
-export function useManualWorkout() {
+export function useManualWorkout(type: () => string | null | undefined) {
   const { t } = useTranslate('workout')
   const { units } = useDistanceUnits()
   const draft = ref(emptyDraft())
@@ -59,6 +60,9 @@ export function useManualWorkout() {
     return {
       ...(isWrong('durationSec', durationSec) && {
         durationMinutes: t.value('editor_error_duration')
+      }),
+      ...(!isPossibleSpeed(type(), distanceMeters, durationSec) && {
+        distanceKm: t.value('editor_error_speed')
       }),
       ...(isWrong('distanceMeters', distanceMeters) && {
         distanceKm: range('distanceMeters', maxDistance)

@@ -52,7 +52,7 @@
                 <div class="flex items-center gap-2">
                   <UiSportIcon :type="plannedWorkout.type" size="sm" />
                   <span class="text-sm font-semibold text-highlighted">{{
-                    plannedWorkout.type || t('modal_activity')
+                    activityTypeLabel(plannedWorkout.type) || t('modal_activity')
                   }}</span>
                 </div>
               </div>
@@ -780,6 +780,7 @@
 
   import ManualWorkoutFields from '~/components/workouts/ManualWorkoutFields.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useManualWorkout } from '~/composables/useManualWorkout'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
@@ -1002,13 +1003,15 @@
     }
   }
 
+  const { activityTypeLabel } = useEnumLabel()
+
   const {
     draft: manualWorkout,
     values: manualWorkoutValues,
     errors: manualWorkoutErrors,
     isValid: isManualWorkoutValid,
     reset: resetManualWorkout
-  } = useManualWorkout()
+  } = useManualWorkout(() => props.plannedWorkout?.type)
 
   // Watch for workout selector opening
   watch(showWorkoutSelector, async (show) => {

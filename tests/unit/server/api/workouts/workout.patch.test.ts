@@ -248,6 +248,7 @@ describe('impossible values in a workout edit', () => {
     { durationSec: -60 },
     { durationSec: 8 * 86400 },
     { distanceMeters: -4000 },
+    { distanceMeters: 4_000_000 },
     { calories: -1 },
     { elevationGain: -5 }
   ])('refuses %o', async (body) => {

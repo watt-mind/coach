@@ -168,6 +168,7 @@ describe('POST /api/workouts/manual', () => {
   it.each([
     ['a negative duration', { durationSec: -60 }],
     ['a negative distance', { distanceMeters: -4 }],
+    ['an impossible speed', { type: 'Run', durationSec: 60, distanceMeters: 10000 }],
     ['an unreadable date', { date: 'yesterday' }],
     ['a day to come', { date: '2999-01-01' }]
   ])('refuses %s', async (_name, extra) => {

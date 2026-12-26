@@ -64,6 +64,8 @@
   const props = defineProps<{
     /** The day it opens with, as YYYY-MM-DD; today when there is none. */
     date?: string | null
+    /** The sport it opens with, such as that of the latest workout. */
+    defaultType?: string | null
   }>()
   const emit = defineEmits<{ created: [] }>()
   const isOpen = defineModel<boolean>('open', { default: false })
@@ -74,9 +76,9 @@
   const toast = useToast()
   const formId = useId()
   const typeOptions = useWorkoutTypeOptions()
-  const { draft, values, errors, isValid, reset } = useManualWorkout()
 
   const type = ref('Ride')
+  const { draft, values, errors, isValid, reset } = useManualWorkout(() => type.value)
   const day = ref('')
   const startTime = ref('')
   const today = ref('')
@@ -90,6 +92,8 @@
     (open) => {
       if (!open) return
       reset()
+      const known = typeOptions.value.find(({ value }) => value === props.defaultType)
+      if (known) type.value = known.value
       today.value = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       day.value = props.date || today.value
       startTime.value = ''

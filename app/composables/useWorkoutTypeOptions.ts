@@ -1,5 +1,14 @@
 import { useTranslate } from '@tolgee/vue'
 
+/** The sport of the latest of these workouts, for a form that has to start with one. */
+export function latestWorkoutType(
+  workouts: { type?: string | null; date: string | Date }[]
+): string | null {
+  const time = (workout: { date: string | Date }) => new Date(workout.date).getTime()
+  const typed = workouts.filter((workout) => workout.type)
+  return typed.length ? typed.reduce((a, b) => (time(b) > time(a) ? b : a)).type! : null
+}
+
 /** The sports that an athlete can choose for a completed workout. */
 export function useWorkoutTypeOptions() {
   const { t } = useTranslate('workout')

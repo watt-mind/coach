@@ -251,7 +251,7 @@
   import StarterKit from '@tiptap/starter-kit'
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
-  import { renderSafeMarkdown } from '~/utils/publicRichText'
+  import { renderSafeNotes } from '~/utils/publicRichText'
 
   const { errorText } = useServerMessage()
 
@@ -272,7 +272,9 @@
   // Initialize Turndown for HTML to Markdown conversion
   const turndownService = new TurndownService({
     headingStyle: 'atx',
-    codeBlockStyle: 'fenced'
+    codeBlockStyle: 'fenced',
+    // A plain line break, as it was typed, instead of one with two spaces before it
+    br: ''
   })
 
   const emit = defineEmits<{
@@ -291,7 +293,7 @@
 
   // Convert markdown to HTML for display
   const renderedNotes = computed(() => {
-    return renderSafeMarkdown(props.modelValue)
+    return renderSafeNotes(props.modelValue)
   })
 
   const editor = useEditor({
@@ -323,7 +325,7 @@
     nextTick(() => {
       if (editor.value) {
         // Convert markdown to HTML for editing
-        const htmlContent = props.modelValue ? renderSafeMarkdown(props.modelValue) : ''
+        const htmlContent = props.modelValue ? renderSafeNotes(props.modelValue) : ''
         editor.value.commands.setContent(htmlContent)
         editor.value.commands.focus()
       }

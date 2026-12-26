@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "A(z) „{step}” lépés célját ez a sportág vagy formátum nem támogatja. Válassz másfajta célt, vagy hagyd cél nélkül.",
   "workout_duration_range": "Az időtartamnak 1 másodperc és 7 nap között kell lennie.",
   "workout_distance_range": "A távolságnak 0 és 5000 km között kell lennie.",
+  "workout_speed_impossible": "A táv túl hosszú ehhez az időtartamhoz. Ellenőrizd mindkét értéket.",
   "workout_load_range": "Az edzésterhelésnek 0 és 5000 között kell lennie.",
   "workout_calories_range": "A kalóriának 0 és 100 000 között kell lennie.",
   "workout_elevation_range": "A szintemelkedésnek 0 és 100 000 m között kell lennie.",

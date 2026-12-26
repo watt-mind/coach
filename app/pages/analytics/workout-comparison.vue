@@ -8,6 +8,7 @@
   import {
     WORKOUT_COMPARISON_CATEGORIES,
     WORKOUT_COMPARISON_PRESETS,
+    defaultWorkoutComparisonPreset,
     findWorkoutComparisonPresetById,
     type WorkoutComparisonCategory,
     type WorkoutComparisonPreset
@@ -143,6 +144,14 @@
       WORKOUT_COMPARISON_PRESETS[0]!
   )
 
+  /** A chart that the link names or that was picked stays, whatever the workouts recorded. */
+  let isPresetSettled = Boolean(findWorkoutComparisonPresetById(route.query.preset as string))
+
+  function choosePreset(preset: WorkoutComparisonPreset) {
+    isPresetSettled = true
+    applyPreset(preset)
+  }
+
   function applyPreset(preset: WorkoutComparisonPreset) {
     selectedPreset.value = preset
 
@@ -269,6 +278,17 @@
 
   const selectedWorkoutDetails = computed(() =>
     Array.isArray(selectedWorkoutsData.value) ? (selectedWorkoutsData.value as any[]) : []
+  )
+
+  // The first comparison opens with a chart that its workouts have data for.
+  watch(
+    selectedWorkoutDetails,
+    (workouts) => {
+      if (isPresetSettled || workouts.length < 2) return
+      isPresetSettled = true
+      applyPreset(defaultWorkoutComparisonPreset(selectedPreset.value.mode, workouts))
+    },
+    { immediate: true }
   )
 
   // While a new selection loads, the data still belongs to the previous one. Once it has loaded,
@@ -1103,7 +1123,7 @@
                       @click="
                         () => {
                           leftRailTab = 'library'
-                          applyPreset(preset)
+                          choosePreset(preset)
                         }
                       "
                     >

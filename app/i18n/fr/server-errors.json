@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "L'étape « {step} » a une cible que ce sport ou ce format ne prend pas en charge. Choisissez un autre type de cible, ou aucune.",
   "workout_duration_range": "La durée doit être comprise entre 1 seconde et 7 jours.",
   "workout_distance_range": "La distance doit être comprise entre 0 et 5 000 km.",
+  "workout_speed_impossible": "La distance est trop longue pour cette durée. Vérifiez les deux valeurs.",
   "workout_load_range": "La charge d'entraînement doit être comprise entre 0 et 5 000.",
   "workout_calories_range": "Les calories doivent être comprises entre 0 et 100 000.",
   "workout_elevation_range": "Le dénivelé positif doit être compris entre 0 et 100 000 m.",

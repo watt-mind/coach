@@ -133,7 +133,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const valueError = workoutValueError(
-    { durationSec, distanceMeters, trainingLoad, tss, calories, elevationGain },
+    { type, durationSec, distanceMeters, trainingLoad, tss, calories, elevationGain },
     workout
   )
   if (valueError) throw createError({ statusCode: 400, message: valueError })

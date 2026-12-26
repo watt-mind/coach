@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "步骤“{step}”的目标不受此运动或格式支持。请选择其他类型的目标，或不设目标。",
   "workout_duration_range": "时长必须在 1 秒到 7 天之间。",
   "workout_distance_range": "距离必须在 0 到 5,000 公里之间。",
+  "workout_speed_impossible": "该时长内不可能完成这段距离。请检查这两个数值。",
   "workout_load_range": "训练负荷必须在 0 到 5,000 之间。",
   "workout_calories_range": "卡路里必须在 0 到 100,000 之间。",
   "workout_elevation_range": "爬升高度必须在 0 到 100,000 米之间。",

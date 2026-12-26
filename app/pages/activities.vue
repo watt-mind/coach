@@ -845,6 +845,7 @@
   <LogActivityModal
     v-model:open="showLogActivityModal"
     :date="logActivityDay"
+    :default-type="latestWorkoutType(activities.filter((a) => a.source === 'completed'))"
     @created="() => refresh()"
   />
 
@@ -1057,6 +1058,7 @@
   import type { CalendarActivity } from '~/types/calendar'
   import { getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
+  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'

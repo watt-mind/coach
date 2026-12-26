@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "De stap \"{step}\" heeft een doel dat deze sport of dit formaat niet ondersteunt. Kies een ander soort doel of geen doel.",
   "workout_duration_range": "De duur moet tussen 1 seconde en 7 dagen liggen.",
   "workout_distance_range": "De afstand moet tussen 0 en 5.000 km liggen.",
+  "workout_speed_impossible": "De afstand is te lang voor deze duur. Controleer beide waarden.",
   "workout_load_range": "De trainingsbelasting moet tussen 0 en 5.000 liggen.",
   "workout_calories_range": "De calorieën moeten tussen 0 en 100.000 liggen.",
   "workout_elevation_range": "De hoogtewinst moet tussen 0 en 100.000 m liggen.",

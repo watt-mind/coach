@@ -877,6 +877,7 @@
   import WorkoutFueling from '~/components/workouts/detail/WorkoutFueling.vue'
   import WorkoutVerdict from '~/components/workouts/detail/WorkoutVerdict.vue'
   import WorkoutVersions from '~/components/workouts/detail/WorkoutVersions.vue'
+  import { notesFirstLine } from '~/utils/publicRichText'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -2595,12 +2596,9 @@
     )
   })
 
-  const notesSummary = computed(() => {
-    const text = String(workout.value?.notes ?? '')
-      .replace(/[#*_>`]/g, '')
-      .trim()
-    return text.split('\n')[0] || t.value('notes_empty_title')
-  })
+  const notesSummary = computed(
+    () => notesFirstLine(workout.value?.notes) || t.value('notes_empty_title')
+  )
 
   const versionsSummary = computed(() =>
     joinSummary(

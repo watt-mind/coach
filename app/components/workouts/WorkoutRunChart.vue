@@ -347,6 +347,7 @@
 <script setup lang="ts">
   import { expandWallRests } from '#shared/planned-wall-rests'
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { useZoneLabel } from '~/composables/useZoneLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { getStepRepeats } from '~/utils/workout-analytics'
@@ -367,6 +368,7 @@
   import { convertDistance, formatPace, usesImperialDistance } from '~/utils/metrics'
 
   const { enumLabel } = useEnumLabel()
+  const zoneLabel = useZoneLabel()
 
   const { t } = useTranslate('workout')
 
@@ -939,7 +941,7 @@
       const lthr = effectiveSportSettings.value.lthr
       distribution = effectiveSportSettings.value.hrZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
-        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
+        longName: zoneLabel(z.name) || t.value('chart_zone_number', { number: i + 1 }),
         min: z.min / lthr,
         max: z.max / lthr,
         duration: 0,
@@ -953,7 +955,7 @@
       const thresholdPace = effectiveSportSettings.value.thresholdPace
       distribution = effectiveSportSettings.value.paceZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
-        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
+        longName: zoneLabel(z.name) || t.value('chart_zone_number', { number: i + 1 }),
         min: z.min / thresholdPace,
         max: z.max / thresholdPace,
         duration: 0,

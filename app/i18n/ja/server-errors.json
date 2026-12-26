@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "ステップ「{step}」の目標は、この種目または形式では使えません。別の種類の目標を選ぶか、目標なしにしてください。",
   "workout_duration_range": "時間は1秒から7日の間で入力してください。",
   "workout_distance_range": "距離は0〜5,000 kmの間で入力してください。",
+  "workout_speed_impossible": "この時間に対して距離が長すぎます。両方の値を確認してください。",
   "workout_load_range": "トレーニング負荷は0〜5,000の間で入力してください。",
   "workout_calories_range": "カロリーは0〜100,000の間で入力してください。",
   "workout_elevation_range": "獲得標高は0〜100,000 mの間で入力してください。",

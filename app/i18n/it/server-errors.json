@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "Il passo \"{step}\" ha un obiettivo non supportato da questo sport o formato. Scegli un altro tipo di obiettivo o nessuno.",
   "workout_duration_range": "La durata deve essere compresa tra 1 secondo e 7 giorni.",
   "workout_distance_range": "La distanza deve essere compresa tra 0 e 5.000 km.",
+  "workout_speed_impossible": "La distanza è troppo lunga per questa durata. Controlla entrambi i valori.",
   "workout_load_range": "Il carico di allenamento deve essere compreso tra 0 e 5.000.",
   "workout_calories_range": "Le calorie devono essere comprese tra 0 e 100.000.",
   "workout_elevation_range": "Il dislivello positivo deve essere compreso tra 0 e 100.000 m.",

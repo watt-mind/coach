@@ -376,6 +376,7 @@
     toCanonicalCadence
   } from '#shared/cadence'
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { useZoneLabel } from '~/composables/useZoneLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { findMainSet } from '~/utils/main-set'
@@ -399,6 +400,7 @@
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
   const { enumLabel } = useEnumLabel()
+  const zoneLabel = useZoneLabel()
 
   const { t } = useTranslate('workout')
 
@@ -767,7 +769,7 @@
       const ftp = effectiveSportSettings.value.ftp
       distribution = effectiveSportSettings.value.powerZones.map((z: any, i: number) => ({
         name: `Z${i + 1}`,
-        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
+        longName: zoneLabel(z.name) || t.value('chart_zone_number', { number: i + 1 }),
         min: z.min / ftp,
         max: z.max / ftp,
         duration: 0,

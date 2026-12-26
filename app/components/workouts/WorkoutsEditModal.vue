@@ -341,6 +341,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import {
+    isPossibleSpeed,
     isWithinWorkoutLimit,
     WORKOUT_LIMITS,
     type LimitedWorkoutField
@@ -436,6 +437,15 @@
     check('distanceKm', storedDistanceInput(workout?.distanceMeters), 'distanceMeters', (meters) =>
       Math.floor(convertDistance(meters, units.value))
     )
+    const isDistanceKept = state.distanceKm === storedDistanceInput(workout?.distanceMeters)
+    const meters = (distanceInputToKm(state.distanceKm, units.value) ?? 0) * 1000
+    if (
+      !errors.length &&
+      !(isDistanceKept && enteredDurationSec.value === (workout?.durationSec || 0)) &&
+      !isPossibleSpeed(state.type, meters, enteredDurationSec.value)
+    ) {
+      errors.push({ name: 'distanceKm', message: t.value('editor_error_speed') })
+    }
     check('trainingLoad', loadedLoad as number | null, 'tss')
     check('calories', workout?.calories, 'calories')
     check(

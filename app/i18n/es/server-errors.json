@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "El paso «{step}» tiene un objetivo que este deporte o formato no admite. Elige otro tipo de objetivo o ninguno.",
   "workout_duration_range": "La duración debe estar entre 1 segundo y 7 días.",
   "workout_distance_range": "La distancia debe estar entre 0 y 5000 km.",
+  "workout_speed_impossible": "La distancia es demasiado larga para esta duración. Revisa ambos valores.",
   "workout_load_range": "La carga de entrenamiento debe estar entre 0 y 5000.",
   "workout_calories_range": "Las calorías deben estar entre 0 y 100 000.",
   "workout_elevation_range": "El desnivel positivo debe estar entre 0 y 100 000 m.",

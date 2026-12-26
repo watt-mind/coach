@@ -81,7 +81,13 @@ export default defineEventHandler(async (event) => {
   const distanceMeters = enteredNumber(body.distanceMeters) || null
   const tss = enteredNumber(body.tss)
   const rpe = enteredNumber(body.rpe) || null
-  const valueError = workoutValueError({ durationSec, distanceMeters, tss, rpe })
+  const valueError = workoutValueError({
+    type: body.type,
+    durationSec,
+    distanceMeters,
+    tss,
+    rpe
+  })
   if (valueError) throw createError({ statusCode: 400, message: valueError })
 
   const timezone = await getUserTimezone(userId)

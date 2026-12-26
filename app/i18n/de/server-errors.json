@@ -154,6 +154,7 @@
   "export_step_target_unsupported": "Der Schritt „{step}“ hat ein Ziel, das diese Sportart oder dieses Format nicht unterstützt. Wähle eine andere Art von Ziel oder keines.",
   "workout_duration_range": "Die Dauer muss zwischen 1 Sekunde und 7 Tagen liegen.",
   "workout_distance_range": "Die Distanz muss zwischen 0 und 5.000 km liegen.",
+  "workout_speed_impossible": "Die Strecke ist zu lang für diese Dauer. Prüfe beide Werte.",
   "workout_load_range": "Die Trainingsbelastung muss zwischen 0 und 5.000 liegen.",
   "workout_calories_range": "Die Kalorien müssen zwischen 0 und 100.000 liegen.",
   "workout_elevation_range": "Der Höhengewinn muss zwischen 0 und 100.000 m liegen.",
