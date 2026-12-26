@@ -73,7 +73,10 @@ export function workoutCadenceScale(workout: CadenceSummary, value?: number | nu
     (workout.averageCadence ?? 0) >= CANONICAL_RUN_CADENCE_THRESHOLD
   )
     return 2
-  const peak = Math.max(workout.averageCadence || 0, workout.maxCadence || 0)
+  const average = workout.averageCadence || 0
+  const peak = workout.maxCadence || 0
+  // A stride spike can cross 120. A peak in the running range indicates a walk/run in steps.
+  if (average > 0) return average < CANONICAL_RUN_CADENCE_THRESHOLD && peak < 140 ? 2 : 1
   return peak > 0 && peak < CANONICAL_RUN_CADENCE_THRESHOLD ? 2 : 1
 }
 
@@ -109,12 +112,16 @@ export function getCadenceStreamScale(
   workoutType: string | null | undefined
 ): 1 | 2 {
   if (!Array.isArray(values) || !isRunningCadenceFamily(workoutType)) return 1
-  let peak = 0
+  // Compare the 95th percentile of moving samples with the threshold without sorting.
+  let moving = 0
+  let below = 0
   for (const sample of values) {
     const value = Number(sample)
-    if (Number.isFinite(value) && value > peak) peak = value
+    if (!Number.isFinite(value) || value <= 0) continue
+    moving++
+    if (value < CANONICAL_RUN_CADENCE_THRESHOLD) below++
   }
-  return workoutCadenceScale({ type: workoutType, maxCadence: peak })
+  return moving > 0 && below * 100 >= moving * 95 ? 2 : 1
 }
 
 export function toCanonicalCadenceStream<T>(
