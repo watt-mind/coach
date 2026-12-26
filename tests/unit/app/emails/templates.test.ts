@@ -1,3 +1,5 @@
+import { UI_LOCALES } from '../../../../shared/ui-locale'
+import { localizedEmailProps } from '../../../../server/utils/email-body-i18n'
 import { describe, expect, it } from 'vitest'
 import { config } from '@vue-email/compiler'
 import { dailyEmailProps } from '../../../../server/utils/daily-recommendation-i18n'
@@ -173,5 +175,98 @@ it.each([
     expect(html).not.toContain('Your plan for today')
     expect(html).not.toContain('manage your email preferences')
     expect(resolveEmailSubject('DailyRecommendation', lang)).not.toBe("Today's Training")
+  }
+})
+
+it.each(['REST', 'ACTIVE_RECOVERY', 'REDUCE INTENSITY', 'MODIFY', 'OPTIONAL SESSION', 'PROCEED'])(
+  'only suggests a shorter workout for a go-ahead (%s)',
+  async (recommendation) => {
+    const props = dailyEmailProps('en', { recommendation })
+    const { html, text } = await render('DailyRecommendation.vue', {
+      ...props,
+      reasoning: 'Advice'
+    })
+    for (const body of [html, text])
+      expect(body.includes('20–30')).toBe(recommendation === 'PROCEED')
+  }
+)
+
+const samples = {
+  WorkoutAnalysisReady: 'Your workout review is ready',
+  Welcome: 'Ready to train smarter',
+  TrialEndingSoon: 'Your performance trial ends soon',
+  OnboardingDripDay2: 'Connect Your Training Platforms',
+  OnboardingDripDay7: 'Your First Week Review',
+  PaymentFailed: 'Action Required: Payment Failed',
+  PaymentSucceeded: 'Payment Received',
+  SubscriptionStarted: 'Your upgraded plan is live',
+  SubscriptionCanceled: 'Subscription Canceled'
+}
+describe.each(UI_LOCALES)('email bodies in %s', (lang) => {
+  it.each(Object.entries(samples))(
+    'renders %s with localized actions and plain text',
+    async (template, english) => {
+      const props = {
+        name: 'Alex',
+        workoutTitle: 'Tempo',
+        workoutType: 'Ride',
+        workoutDate: 'Friday, Dec 25',
+        workoutAt: '2026-12-25T23:10:00Z',
+        trialEndsAt: 'Friday, December 25',
+        trialEndInstant: '2026-12-25T23:10:00Z',
+        tier: 'PRO',
+        amount: '7.50 EUR',
+        usageHighlights: [{ operation: 'daily checkin', count: 2 }],
+        supporterHighlights: [{ label: 'Daily check-ins', value: '2/day' }]
+      }
+      const base = { ...props, lang }
+      const result = lang === 'en' ? await render(template + '.vue', base) : null
+      const localized = localizedEmailProps(template, lang, props, 'Europe/Berlin')
+      const { html, text } = await render(template + '.vue', { ...base, ...localized })
+      expect(html).toContain(`lang="${lang}"`)
+      expect(text).toContain('Alex')
+      if (lang === 'en') {
+        expect(html).toBe(result!.html)
+        expect(text.toLowerCase()).toContain(english.toLowerCase())
+        return
+      }
+      expect(resolveEmailSubject(template, lang, undefined, props)).not.toBe(
+        resolveEmailSubject(template, 'en', undefined, props)
+      )
+      for (const part of [html, text]) {
+        expect(part.toLowerCase()).not.toContain(english.toLowerCase())
+        expect(part).not.toMatch(
+          /Hi Alex|at any time|Unsubscribe|View plans|Open Coach Watts|Update Payment|Reactivate Subscription|View Billing|Review My|Connect Your First|View Dashboard|Connect Integrations|Daily check-ins|daily checkin|2\/day|\{\w+\}/
+        )
+      }
+      if (['WorkoutAnalysisReady', 'TrialEndingSoon'].includes(template)) {
+        expect(text).toContain('26')
+        expect(text).not.toContain('Friday')
+      }
+      if (template.startsWith('Payment')) expect(text).toContain('EUR')
+    }
+  )
+})
+
+it.each([
+  ['en', 'has ended', 'now on the Free plan', 'training data is still there'],
+  ['de', 'ist beendet', 'jetzt im Free-Tarif', 'Trainingsdaten bleiben erhalten'],
+  ['es', 'ha finalizado', 'ahora está en el plan Free', 'Conservas tus datos de entrenamiento'],
+  ['fr', 'a pris fin', 'désormais au forfait Free', 'données d’entraînement sont conservées'],
+  ['hu', 'véget ért', 'most a Free csomaghoz tartozik', 'edzésadataid megmaradnak'],
+  ['it', 'è terminato', 'ora è sul piano Free', 'dati di allenamento sono conservati'],
+  ['ja', '終了しました', '現在、Free プラン', 'トレーニングデータはそのまま残ります'],
+  ['nl', 'is afgelopen', 'nu het Free-abonnement', 'trainingsgegevens blijven bewaard'],
+  ['ru', 'завершилась', 'сейчас на тарифе Free', 'данные о тренировках сохранены'],
+  ['zh', '已结束', '目前使用 Free 方案', '训练数据已保留']
+])('describes the completed downgrade in %s', async (lang, ...phrases) => {
+  const props = { tier: 'PRO' }
+  const { html, text } = await render('SubscriptionCanceled.vue', {
+    ...props,
+    ...localizedEmailProps('SubscriptionCanceled', lang, props, 'UTC')
+  })
+  for (const body of [html, text]) {
+    const normalized = body.replace(/\s+/g, ' ').toLowerCase()
+    for (const phrase of ['PRO', ...phrases]) expect(normalized).toContain(phrase.toLowerCase())
   }
 })

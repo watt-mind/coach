@@ -16,6 +16,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       tier?: string
       amount?: string
@@ -32,7 +34,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -45,10 +47,10 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview
-      >Payment failed for your Coach Watts subscription. Please update your payment
-      method.</EPreview
-    >
+    <EPreview>{{
+      copy?.preview ??
+      `Payment failed for your Coach Watts subscription. Please update your payment method.`
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -92,15 +94,16 @@
               letter-spacing: -0.025em;
             "
           >
-            Action Required: Payment Failed
+            {{ copy?.heading ?? `Action Required: Payment Failed` }}
           </EHeading>
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">
-            Hi {{ name || 'Athlete' }},
+            {{ copy?.greeting ?? `Hi ${name || 'Athlete'},` }}
           </EText>
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin-bottom: 20px">
-            We were unable to process the payment {{ amount ? '(' + amount + ')' : '' }} for your
-            {{ tier || 'Coach Watts' }} subscription. Please update your payment method to ensure
-            uninterrupted access.
+            {{
+              copy?.intro ??
+              `We were unable to process the payment ${amount ? '(' + amount + ')' : ''} for your ${tier || 'Coach Watts'} subscription. Please update your payment method to ensure uninterrupted access.`
+            }}
           </EText>
           <div style="text-align: center; margin-bottom: 24px">
             <EButton
@@ -117,7 +120,7 @@
                 display: inline-block;
               "
             >
-              Update Payment Method
+              {{ copy?.action ?? `Update Payment Method` }}
             </EButton>
           </div>
         </ESection>
@@ -128,7 +131,7 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? ` AI-powered endurance coaching that adapts to you. ` }}
           </EText>
         </ESection>
       </EContainer>

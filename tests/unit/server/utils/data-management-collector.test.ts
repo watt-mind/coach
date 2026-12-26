@@ -107,6 +107,9 @@ describe('UserUniverseCollector.collectActivities (CW-1224)', () => {
     expect(takes).toEqual({
       workout: [50, 10, 1],
       fitFile: [5, 2],
+      workoutTemplate: [0],
+      workoutTemplateFolder: [0],
+      calendarNote: [0],
       plannedWorkout: [0],
       metricHistory: [0]
     })
@@ -119,6 +122,9 @@ describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
   const flat = {
     weeklyTrainingPlan: ['plans', 'weeklyTrainingPlans'],
     plannedWorkout: ['activities', 'plannedWorkouts'],
+    workoutTemplate: ['activities', 'workoutTemplates'],
+    workoutTemplateFolder: ['activities', 'workoutTemplateFolders'],
+    calendarNote: ['activities', 'calendarNotes'],
     metricHistory: ['activities', 'metricHistory'],
     wellness: ['health', 'wellness'],
     dailyMetric: ['health', 'dailyMetrics'],
@@ -222,4 +228,18 @@ describe('UserUniverseCollector.collectSystem support tickets', () => {
     })
     expect(calls.get('supportMessage')).toMatchObject({ where: { userId: 'user-1' } })
   })
+})
+it('exports links on reports belonging to this athlete', async () => {
+  const findMany = vi.fn().mockResolvedValue([])
+  const collector = new UserUniverseCollector(
+    { userMemory: { findMany }, report: { findMany } },
+    'a'
+  )
+  for await (const batch of (await collector.collectAI()).reports) expect(batch).toBeDefined()
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { userId: 'a' },
+      include: { workouts: true, nutrition: true }
+    })
+  )
 })

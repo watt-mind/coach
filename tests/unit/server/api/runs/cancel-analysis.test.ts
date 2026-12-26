@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   run: { taskIdentifier: '', tags: [] as string[] },
   updateWorkout: vi.fn(),
   updateNutrition: vi.fn(),
+  updateWellness: vi.fn(),
   updateAdherence: vi.fn(),
   updateStructureRun: vi.fn()
 }))
@@ -25,6 +26,7 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    wellness: { updateMany: mocks.updateWellness },
     planAdherence: { updateMany: mocks.updateAdherence },
     workoutStructureGenerationRun: { updateMany: mocks.updateStructureRun }
   }
@@ -77,5 +79,12 @@ it('frees the planned workout whose steps were being generated', async () => {
   expect(mocks.updateStructureRun).toHaveBeenCalledWith({
     where: { triggerRunId: 'redis:1', userId: 'user-1', status: { in: ['PENDING', 'RUNNING'] } },
     data: expect.objectContaining({ status: 'FAILED' })
+  })
+})
+it('releases a queued wellness analysis on cancellation', async () => {
+  await cancel('analyze-wellness', 'wellness:w')
+  expect(mocks.updateWellness).toHaveBeenCalledWith({
+    where: { id: 'w', userId: 'user-1', aiAnalysisStatus: unfinished },
+    data: { aiAnalysisStatus: 'FAILED' }
   })
 })
