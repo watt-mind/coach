@@ -2297,6 +2297,8 @@ model BugReport {
   context     Json?
   logs        String?
   status      BugStatus          @default(OPEN)
+  /// Set on status transitions by the bug_report_resolution trigger.
+  resolvedAt  DateTime?
   priority    String?            @default("MEDIUM")
   metadata    Json?
   reactions   Json?
