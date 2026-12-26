@@ -1,3 +1,4 @@
+import { athleteEditedFields } from './wellness-edits'
 import { readinessOutOf } from '../../shared/readiness'
 
 export function getMoodLabel(score: number | null | undefined): string {
@@ -222,6 +223,7 @@ export function normalizeWellnessStress(stress: any): number | null {
 export function getCanonicalWellnessStress(
   wellness:
     | {
+        history?: unknown
         stress?: number | null
         lastSource?: string | null
         rawJson?: any | null
@@ -231,6 +233,8 @@ export function getCanonicalWellnessStress(
 ): number | null {
   if (!wellness) return null
 
+  if (athleteEditedFields(wellness.history, wellness).has('stress'))
+    return normalizeStressScoreForStorage(wellness.stress)
   const source = `${wellness.lastSource || ''}`.toLowerCase()
   const raw = wellness.rawJson
   const nonSubjectiveSources = new Set([
