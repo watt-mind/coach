@@ -48,7 +48,7 @@ import {
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { eatingDateKey } from '../nutrition/eating-day'
 import { loadRaceSessions } from '../nutrition/race-sessions'
-import { creditedWindowOfItem } from '../nutrition/logged-window'
+import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
 import { CARB_LOADING_DAYS, carbsToLoadAhead, loadCarbs } from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
 import type { DayCarryOver } from '../nutrition-domain/types'
@@ -1077,19 +1077,52 @@ export const metabolicService = {
       return Math.max(0, Math.min(1, absorbed / carbs))
     }
 
-    const loggedItems = meals.flatMap((meal) => {
-      const mealItems =
-        dayNutrition && Array.isArray((dayNutrition as any)[meal])
-          ? (dayNutrition as any)[meal]
-          : []
-      return mealItems.map((item: any) => {
-        const timeVal = item.logged_at || item.date
-        // Yazio stores the athlete's local time without an offset
-        const at = parseDateTimeInTimezone(timeVal, timezone, date)
-        const logged = { ...item, mealType: meal, at }
-        return { ...logged, creditedWindow: at && creditedWindowOfItem(windows, logged) }
+    // The food of a session around midnight is partly logged on the day before or after, and its
+    // window can take food of this day that is planned with another one.
+    const dayBefore = new Date(date)
+    dayBefore.setUTCDate(date.getUTCDate() - 1)
+    const dayAfter = new Date(date)
+    dayAfter.setUTCDate(date.getUTCDate() + 1)
+    const nearbyDays = await Promise.all(
+      [dayBefore, dayAfter].map(async (day) => ({
+        date: day,
+        nutrition: (await nutritionRepository.getByDate(userId, day)) as any
+      }))
+    )
+    const nearbyWindows = [
+      ...windows,
+      ...nearbyDays.flatMap(({ nutrition }) => {
+        const stored = nutrition?.fuelingPlan?.windows
+        return Array.isArray(stored) ? stored : []
       })
-    })
+    ]
+
+    const readItems = (nutrition: any, day: Date) =>
+      meals.flatMap((meal) => {
+        const mealItems = Array.isArray(nutrition?.[meal]) ? nutrition[meal] : []
+        return mealItems.map((item: any) => {
+          const timeVal = item.logged_at || item.date
+          // Yazio stores the athlete's local time without an offset
+          const at = parseDateTimeInTimezone(timeVal, timezone, day)
+          const logged = { ...item, mealType: meal, at }
+          return {
+            ...logged,
+            creditedWindow: at && creditedWindowOfItem(windows, logged, nearbyWindows)
+          }
+        })
+      })
+    const loggedItems = [
+      ...readItems(dayNutrition, date),
+      // Of another day only what was eaten around a session of this one
+      ...nearbyDays
+        .flatMap(({ nutrition, date: day }) => readItems(nutrition, day))
+        .filter(
+          ({ creditedWindow }) =>
+            creditedWindow &&
+            creditedWindow.type !== 'DAILY_BASE' &&
+            windows.includes(creditedWindow)
+        )
+    ]
 
     const dayActualCarbs = Math.max(0, Number((dayNutrition as any)?.carbs || 0))
     const inferredTargetFromWindows = windows.reduce(
@@ -1123,7 +1156,14 @@ export const metabolicService = {
       const isEaten = lockedMeal?.status === 'DONE'
       const isLogged = Boolean(lockedMeal?.actualNutritionItemId || mealJson?.isLogged)
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
-      const plannedCarbs = isEaten ? 0 : mealCarbs
+      // Of a meal that was eaten in part, the rest is still planned.
+      const eatenCarbs = isEaten
+        ? 0
+        : foodOfPlannedMeal(lockedMeal, w, loggedItems, windows, nearbyWindows).reduce(
+            (sum: number, i: any) => sum + (Number(i.carbs) || 0),
+            0
+          )
+      const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
       const tickedOffCarbs = isEaten && !isLogged ? mealCarbs : 0
 
       const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)

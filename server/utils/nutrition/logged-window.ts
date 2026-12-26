@@ -1,5 +1,6 @@
 import { dailyBaseWindowKey } from '../../../shared/window-keys'
 import { mealTypeForSlotName } from '../../../shared/meal-slot'
+import { holdsNutrients, isHydrationLikeItem } from './totals'
 
 /** Windows can overlap or touch, but a logged item is credited to only one of them. */
 const CREDIT_PRIORITY = ['INTRA_WORKOUT', 'PRE_WORKOUT', 'POST_WORKOUT', 'TRANSITION']
@@ -84,4 +85,47 @@ export function creditedWindowOfItem(
   const timed = creditedWindow(nearbyWindows, item.at)
   if (timed && timed.type !== 'DAILY_BASE') return timed
   return slot ?? creditedWindow(windows, item.at)
+}
+
+/** The part of its carbohydrate that has to be logged before a planned meal counts as eaten. */
+const EATEN_SHARE = 2 / 3
+/** Below this many grams the carbohydrate says little about a meal: any food completes it. */
+const MIN_MEAL_CARBS_G = 15
+
+const carbsOf = (value: unknown) => Math.max(0, Number(value) || 0)
+
+const sumCarbs = (food: any[]) => food.reduce((sum, item) => sum + carbsOf(item.carbs), 0)
+
+/** The logged items that were eaten for the meal planned for this window. */
+export function foodOfPlannedMeal(
+  planMeal: any,
+  window: any,
+  items: any[],
+  windows: any[],
+  /** Also those of the days before and after, for a session around midnight. */
+  nearbyWindows: any[] = windows
+) {
+  const earlierIds: unknown[] = planMeal?.mealJson?.earlierItemIds ?? []
+  return items.filter((item) => {
+    if (!item?.id || earlierIds.includes(item.id)) return false
+    if (!(item.at instanceof Date) || Number.isNaN(item.at.getTime())) return false
+    // Plain water is not a meal. A drink with nutrients in it can be one.
+    if (!holdsNutrients(item) && isHydrationLikeItem(item)) return false
+
+    if (creditedWindowOfItem(windows, item, nearbyWindows) !== window) return false
+    // The progress also counts food for the open slot of another meal. It is not food of this one.
+    return window.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === window
+  })
+}
+
+export function isPlannedMealEaten(planMeal: any, food: any[]) {
+  if (food.length === 0) return false
+  const planned = carbsOf(planMeal?.mealJson?.totals?.carbs)
+  return planned < MIN_MEAL_CARBS_G || sumCarbs(food) >= planned * EATEN_SHARE
+}
+
+/** The part of a planned meal that is still to be eaten, from 1 (all of it) down to 0. */
+export function openShareOfPlannedMeal(planMeal: any, food: any[]) {
+  const planned = carbsOf(planMeal?.mealJson?.totals?.carbs)
+  return planned > 0 ? Math.max(0, 1 - sumCarbs(food) / planned) : 1
 }

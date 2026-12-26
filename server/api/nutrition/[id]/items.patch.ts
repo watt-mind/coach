@@ -88,6 +88,8 @@ const PatchSchema = z.object({
   // The item and its meal as the editor opened them. Older clients do not send these.
   original: z.record(z.any()).nullish(),
   originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
+  // The athlete picked the meal of a new item, it is not the one the form suggested
+  mealChosen: z.boolean().optional(),
   // The editor put another food from the database in this item's place
   replaced: z.boolean().optional(),
   // The editor showed the energy and macros for the amount it sends
@@ -114,8 +116,16 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, item, itemId, original, originalMealType, replaced, nutrientsMatchAmount } =
-    parsed
+  const {
+    action,
+    item,
+    itemId,
+    original,
+    originalMealType,
+    replaced,
+    nutrientsMatchAmount,
+    mealChosen
+  } = parsed
   let mealType = parsed.mealType
   // Before a day is created for it
   if (action === 'add') assertPlausibleFood(item)
@@ -226,7 +236,9 @@ export default defineEventHandler(async (event) => {
       ...item,
       logged_at: loggedAt,
       id: item.id || crypto.randomUUID(),
-      source: 'manual'
+      source: 'manual',
+      // Keeps the food in that meal, also when it was eaten around a session
+      ...(mealChosen ? { mealChosen: true } : {})
     })
     if (item.id && countInDay(item.id) > 0) {
       // The answer to the first request was lost, so the same food is sent again
