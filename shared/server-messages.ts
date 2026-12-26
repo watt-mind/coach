@@ -192,6 +192,8 @@ export const SERVER_MESSAGES = {
     'Only a workout that you marked as done without an activity can be reopened.',
   workout_rescheduled:
     'This workout was rescheduled in the meantime. Check its new time and try again.',
+  event_changed:
+    'This event was changed in the meantime. Reload the page and make your change again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',
   no_gps: 'No GPS coordinates found for this workout',

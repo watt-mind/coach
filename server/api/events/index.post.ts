@@ -1,12 +1,11 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { eventRepository } from '../../utils/repositories/eventRepository'
-import { syncEventToIntervals } from '../../utils/intervals-sync'
+import { createEventForUser } from '../../utils/event-service'
 import { parseEventEndDate } from '../../utils/event-schedule'
-import { prisma } from '../../utils/db'
-import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 
 const eventSchema = z.object({
+  // Chosen by the client, so that a repeated request finds the event it has already created.
+  id: z.string().uuid().optional().catch(undefined),
   title: z.string().min(1),
   description: z.string().optional(),
   date: z.string(),
@@ -40,6 +39,12 @@ defineRouteMeta({
             type: 'object',
             required: ['title', 'date'],
             properties: {
+              id: {
+                type: 'string',
+                format: 'uuid',
+                description:
+                  'Optional id chosen by the client. Sending the same one again updates the event instead of creating another one.'
+              },
               title: { type: 'string' },
               date: { type: 'string', format: 'date-time' },
               endDate: {
@@ -71,51 +76,23 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
 
-  const date = new Date(result.data.date)
-  const endDate = parseEventEndDate(date, result.data.endDate)
+  const { id, ...input } = result.data
+  const date = new Date(input.date)
+  const endDate = parseEventEndDate(date, input.endDate)
 
   try {
-    // 1. Determine initial sync status
-    const integration = await prisma.integration.findFirst({
-      where: { userId, provider: 'intervals' }
-    })
-
-    const initialSyncStatus = integration ? 'PENDING' : 'LOCAL_ONLY'
-
-    // 2. Create local event
-    const newEvent = await keepGoalDeadlines(
+    const created = await createEventForUser(
       userId,
-      null,
-      () =>
-        eventRepository.create(userId, {
-          ...result.data,
-          priority: result.data.priority || null,
-          date,
-          endDate,
-          syncStatus: initialSyncStatus
-        }),
-      prisma,
-      result.data.goalIds
+      { ...input, priority: input.priority || null, date, endDate },
+      id
     )
 
-    let finalEvent = newEvent
-
-    // 3. Attempt sync if integration exists
-    if (integration) {
-      const syncResult = await syncEventToIntervals('CREATE', newEvent, userId)
-
-      if (syncResult.synced && syncResult.result?.id) {
-        finalEvent = await eventRepository.update(newEvent.id, userId, {
-          externalId: String(syncResult.result.id),
-          source: 'intervals',
-          syncStatus: 'SYNCED'
-        })
-      }
-    }
-
-    return { success: true, event: finalEvent }
+    return { success: true, event: created }
   } catch (error: any) {
     if (error?.statusCode && error.statusCode < 500) throw error
+    if (error?.message?.includes('Not authorized')) {
+      throw createError({ statusCode: 403, message: error.message })
+    }
     console.error('Failed to create event:', error)
     throw createError({ statusCode: 500, message: 'Failed to create event' })
   }

@@ -170,6 +170,7 @@
     elevationInputValue
   } from '~/utils/display-units'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { safeRandomUUID } from '~/utils/uuid'
   import { eventDayCount, eventLastDay } from '#shared/event-dates'
 
   const { serverError } = useServerMessage()
@@ -212,6 +213,9 @@
   const NO_PRIORITY = 'NONE'
 
   const isEditing = computed(() => !!props.initialData)
+
+  // Stays the same when the athlete sends the form again, so that no second event is created.
+  let newEventId = safeRandomUUID()
 
   // Populate state when initialData changes
   watch(
@@ -400,13 +404,14 @@
       if (isEditing.value && props.initialData?.id) {
         await $fetch<any, string & {}>(`/api/events/${props.initialData.id}`, {
           method: 'PUT',
-          body: payload
+          body: { ...payload, updatedAt: props.initialData.updatedAt }
         })
       } else {
         await $fetch<any, string & {}>('/api/events', {
           method: 'POST',
-          body: payload
+          body: { ...payload, id: newEventId }
         })
+        newEventId = safeRandomUUID()
       }
       emit('success')
     } catch (error: any) {

@@ -1,5 +1,9 @@
 import { prisma } from './db'
-import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
+import {
+  cleanIntervalsDescription,
+  isIntervalsEventId,
+  normalizeIntervalsSportType
+} from './intervals'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { hasRenderableStructure } from './structured-workout-persistence'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
@@ -32,6 +36,14 @@ export async function buildWorkoutDoc(userId: string, workout: any, body: any) {
   })
 }
 
+/** The category to send again for an imported event, so that a race there stays one. */
+export function importedCategory(workout: {
+  externalId?: string | null
+  category?: string | null
+}): string | undefined {
+  return isIntervalsEventId(workout.externalId) ? (workout.category ?? undefined) : undefined
+}
+
 /** Everything Intervals.icu shows of a planned workout. `body` is an edit that comes first. */
 export async function buildIntervalsSyncPayload(userId: string, workout: any, body: any = {}) {
   return {
@@ -42,6 +54,7 @@ export async function buildIntervalsSyncPayload(userId: string, workout: any, bo
     title: workout.title,
     description: cleanIntervalsDescription(workout.description || ''),
     type: workout.type,
+    category: importedCategory(workout),
     durationSec: workout.durationSec,
     tss: workout.tss,
     workout_doc: await buildWorkoutDoc(userId, workout, body),
