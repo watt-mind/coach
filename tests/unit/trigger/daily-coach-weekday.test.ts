@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { dispatchTask } from '../../../server/utils/task-dispatcher'
+import { wellnessRepository } from '../../../server/utils/repositories/wellnessRepository'
+import { generateTrainingContext } from '../../../server/utils/training-metrics'
 import { dailyCoachTask } from '../../../trigger/daily-coach'
 import { recommendTodayActivityTask } from '../../../trigger/recommend-today-activity'
 
@@ -223,6 +225,22 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
 
     expect(await emailAt(timezone, sunday)).toBeUndefined()
   })
+
+  if (_name === 'daily-coach') {
+    it("compares with the 14 days before today and describes 30, by the athlete's day", async () => {
+      // Monday 9 November, 07:00 in Auckland
+      await emailAt('Pacific/Auckland', '2026-11-08T18:00:00Z')
+
+      expect(vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+        startDate: new Date('2026-10-26T00:00:00Z'),
+        endDate: new Date('2026-11-09T00:00:00Z')
+      })
+      // Tuesday 11 October, 00:00 in Auckland, with today as the 30th day
+      expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
+        new Date('2026-10-10T11:00:00Z')
+      )
+    })
+  }
 })
 
 describe('a recommendation that was started for the daily email', () => {

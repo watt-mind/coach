@@ -948,14 +948,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   })
   // Older volume changes left the stored TSS target behind. The limit is never below what the week's
   // volume usually brings, so that such a target can't shrink a correct week.
-  const usualTss = Math.round(((weekVolumeTargetMinutes || 0) / 60) * TSS_PER_HOUR)
-  const weekTargets: WeekVolumeTarget[] = [
+  const toWeekTargets = (minutes: number | null, tss: number | null): WeekVolumeTarget[] => [
     {
       weekNumber: 1,
-      volumeTargetMinutes: weekVolumeTargetMinutes,
-      tssTarget: weekTssTarget && Math.max(weekTssTarget, usualTss)
+      volumeTargetMinutes: minutes,
+      tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR))
     }
   ]
+  const weekTargets = toWeekTargets(weekVolumeTargetMinutes, weekTssTarget)
 
   // Past days only hold what was done, so that nothing made up for them counts towards the week.
   const takeDays = (): any[] => {
@@ -967,6 +967,16 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     return (plan as any).days
   }
   let planDays = takeDays()
+  const clampDays = (targets: WeekVolumeTarget[]) => {
+    const { weeks, adjustments } = clampGeneratedBlockWeeks([daysToBlockWeek(planDays)], targets)
+    planDays.forEach((d: any, i: number) => {
+      const clamped = weeks[0]?.workouts?.[i]
+      if (!clamped) return
+      d.durationMinutes = clamped.durationMinutes
+      if (typeof clamped.tssEstimate === 'number') d.targetTSS = clamped.tssEstimate
+    })
+    return adjustments.length
+  }
   // With planFromDate the instructions come from the app, which wants the budget kept.
   const instructionCheck = await checkAthleteInstructions({
     userId,
@@ -1007,19 +1017,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
 
     if (volumeViolations.length > 0) {
-      const { weeks: clampedWeeks, adjustments } = clampGeneratedBlockWeeks(
-        [daysToBlockWeek(planDays)],
-        weekTargets
-      )
-      const clampedWorkouts = clampedWeeks[0]?.workouts || []
-      planDays.forEach((d: any, i: number) => {
-        const clamped = clampedWorkouts[i]
-        if (!clamped) return
-        d.durationMinutes = clamped.durationMinutes
-        if (typeof clamped.tssEstimate === 'number') d.targetTSS = clamped.tssEstimate
-      })
       logger.warn('Retry still over budget - clamped generated week deterministically', {
-        adjustmentCount: adjustments.length
+        adjustmentCount: clampDays(weekTargets)
       })
     }
   }
@@ -1063,6 +1062,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   // Insert new workouts from the generated plan
   const daysArray = Array.isArray((plan as any)?.days) ? (plan as any).days : []
+  const dayOfWorkout = new Map<string, any>()
   const workoutsToCreate = daysArray
     // Filter out any days that match an anchored workout date to avoid duplicates if AI ignored instruction
     .filter((d: any) => {
@@ -1120,6 +1120,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         return null
       }
 
+      const externalId = `ai_gen_${userId}_${d.date}_${Date.now()}_${Math.random().toString(36).substring(7)}`
+      dayOfWorkout.set(externalId, d)
+
       return {
         userId,
         date: workoutDate, // Stored as UTC start of day for user
@@ -1147,7 +1150,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
                   ? 0.9
                   : 1.0,
         category: 'WORKOUT',
-        externalId: `ai_gen_${userId}_${d.date}_${Date.now()}_${Math.random().toString(36).substring(7)}`, // Generate unique external ID
+        externalId,
         syncStatus: 'LOCAL_ONLY', // Mark as local initially
         trainingWeekId: undefined, // We'll link this if we have a TrainingWeek record
         managedBy: 'COACH_WATTS'
@@ -1214,10 +1217,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const isStillPlanned = (w: { date: Date }) =>
         !isWithin(formatDateUTC(w.date), currentRestWeeks)
       const allowedWorkouts = workoutsToCreate.filter(isStillPlanned)
-      if (allowedWorkouts.length < workoutsToCreate.length) {
-        const days = daysArray.filter(
-          (d: any) => !isWithin(d.date, currentRestWeeks) || completedDays.has(d.date)
-        )
+      const updatePlanDays = (days: any[]) => {
         const sum = (field: string) =>
           days.reduce((total: number, d: any) => total + (d[field] || 0), 0)
         Object.assign(planData, {
@@ -1226,6 +1226,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           totalDuration: sum('durationMinutes') * 60,
           workoutCount: days.filter((d: any) => d.workoutType !== 'Rest').length
         })
+      }
+      if (allowedWorkouts.length < workoutsToCreate.length) {
+        updatePlanDays(
+          daysArray.filter(
+            (d: any) => !isWithin(d.date, currentRestWeeks) || completedDays.has(d.date)
+          )
+        )
       }
 
       // The lock makes a plan that is being ended right now wait for this save, or the reverse.
@@ -1241,7 +1248,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         // this run would then belong to another week, whose workouts must stay.
         const currentWeek = await tx.trainingWeek.findUnique({
           where: { id: targetTrainingWeekId },
-          select: { startDate: true, endDate: true }
+          select: { startDate: true, endDate: true, volumeTargetMinutes: true, tssTarget: true }
         })
         if (!currentWeek) return PLAN_ENDED_RESULT
         const weekStart = formatDateUTC(currentWeek.startDate)
@@ -1252,6 +1259,21 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           ? weekStart === plannedStart && weekEnd === plannedEnd
           : weekStart <= plannedStart && weekEnd >= plannedEnd
         if (!isSameWeek) return PLAN_CHANGED_RESULT
+        // The athlete can also lower the targets while the model answers.
+        const { volumeTargetMinutes, tssTarget } = currentWeek
+        const isRetargeted =
+          plannedWeek &&
+          !instructionCheck.setsLoad &&
+          (volumeTargetMinutes !== plannedWeek.volumeTargetMinutes ||
+            tssTarget !== plannedWeek.tssTarget)
+        if (isRetargeted && clampDays(toWeekTargets(volumeTargetMinutes, tssTarget)) > 0) {
+          for (const workout of allowedWorkouts) {
+            const day = dayOfWorkout.get(workout.externalId)
+            workout.durationSec = (day.durationMinutes || 0) * 60
+            workout.tss = day.targetTSS
+          }
+          updatePlanDays((planData.planJson as any).days)
+        }
         if (isPreview) {
           return {
             preview: await saveDraftWeekPreview(tx, planData, targetTrainingWeekId, allowedWorkouts)

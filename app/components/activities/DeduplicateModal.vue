@@ -466,7 +466,11 @@
           emit('updated')
         }
         currentTaskId.value = null // Stop watching this ID
-      } else if (['FAILED', 'CRASHED', 'CANCELED', 'TIMED_OUT'].includes(run.status)) {
+      } else if (
+        ['FAILED', 'CRASHED', 'CANCELED', 'TIMED_OUT'].includes(run.status) ||
+        // It ended, but its result is no longer stored.
+        (run.status === 'COMPLETED' && run.output === null)
+      ) {
         handleError(t.value('dedup_task_failed'))
         currentTaskId.value = null
       }

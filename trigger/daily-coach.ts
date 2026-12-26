@@ -115,8 +115,9 @@ export const dailyCoachTask = task({
         .then((workouts) => workouts[0]),
       wellnessRepository.getByDate(userId, todayDateOnly),
       wellnessRepository.getForUser(userId, {
-        startDate: getStartOfDaysAgoUTC(timezone, 14),
-        endDate: todayEnd,
+        // Stored by calendar day: the 14 days before today
+        startDate: new Date(todayDateOnly.getTime() - 14 * 86400000),
+        endDate: todayDateOnly,
         where: {
           lastSource: 'fitbit'
         },
@@ -214,7 +215,7 @@ export const dailyCoachTask = task({
     }
 
     // Generate comprehensive training context (Last 30 Days)
-    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
     const trainingContext = await generateTrainingContext(userId, thirtyDaysAgo, todayEnd, {
       includeZones: false, // Skip expensive zone calculation for daily check
       period: 'Last 30 Days',

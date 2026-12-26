@@ -198,28 +198,55 @@ describe('useUserRuns socket ownership', () => {
   })
 
   it.each([
-    ['its result', { status: 'COMPLETED', output: { ok: 1 } }, 'COMPLETED'],
-    ['a removed run', null, 'CANCELED']
-  ])('learns how a run ended that the list no longer names: %s', async (_case, answer, status) => {
+    ['its result', 'EXECUTING', { status: 'COMPLETED', output: { ok: 1 } }, 'COMPLETED'],
+    ['a started run whose result was cleared', 'EXECUTING', null, 'COMPLETED'],
+    ['a run removed while it waited', 'QUEUED', null, 'CANCELED'],
+    ['a postponed run that was removed', 'DELAYED', null, 'CANCELED']
+  ])(
+    'learns how a run ended that the list no longer names: %s',
+    async (_c, was, answer, status) => {
+      fetch.mockImplementation(async (url: string) => {
+        if (url === '/api/websocket-token') return { token: 'token' }
+        if (url === '/api/runs/active') return []
+        if (!answer) throw Object.assign(new Error('gone'), { statusCode: 404 })
+        return { ...answer, finishedAt: new Date(Date.now() - 20 * 60_000).toISOString() }
+      })
+      const state = scope.run(() => api.useUserRuns())! as any
+      await flush()
+      await FakeSocket.peers[0]!.open()
+      receive(FakeSocket.peers[0]!, {
+        type: 'run_update',
+        runId: 'redis:1',
+        taskIdentifier: 'ingest-all',
+        status: was
+      })
+      await state.refresh()
+      expect(state.runs.value).toEqual([
+        expect.objectContaining({ id: 'redis:1', taskIdentifier: 'ingest-all', status })
+      ])
+    }
+  )
+
+  it('does not show a postponed run as cancelled when a newer one took its place', async () => {
+    const newer = {
+      id: 'redis:2',
+      taskIdentifier: 'deduplicate-workouts',
+      status: 'DELAYED',
+      startedAt: new Date().toISOString()
+    }
+    let active: object[] = []
     fetch.mockImplementation(async (url: string) => {
       if (url === '/api/websocket-token') return { token: 'token' }
-      if (url === '/api/runs/active') return []
-      if (!answer) throw Object.assign(new Error('gone'), { statusCode: 404 })
-      return { ...answer, finishedAt: new Date(Date.now() - 20 * 60_000).toISOString() }
+      if (url === '/api/runs/active') return active
+      throw Object.assign(new Error('gone'), { statusCode: 404 })
     })
     const state = scope.run(() => api.useUserRuns())! as any
     await flush()
     await FakeSocket.peers[0]!.open()
-    receive(FakeSocket.peers[0]!, {
-      type: 'run_update',
-      runId: 'redis:1',
-      taskIdentifier: 'ingest-all',
-      status: 'EXECUTING'
-    })
+    receive(FakeSocket.peers[0]!, { type: 'run_update', ...newer, runId: 'redis:1' })
+    active = [newer]
     await state.refresh()
-    expect(state.runs.value).toEqual([
-      expect.objectContaining({ id: 'redis:1', taskIdentifier: 'ingest-all', status })
-    ])
+    expect(state.runs.value.map((run: any) => run.id)).toEqual(['redis:2'])
   })
 
   it('keeps asking when the server never accepts the socket', async () => {
