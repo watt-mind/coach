@@ -1,5 +1,5 @@
 import { prisma } from './db'
-import { isTaskRunningForUser } from './task-dispatcher'
+import { listActiveTaskRuns } from './task-dispatcher'
 
 export const PROVIDER_INGEST_TASKS: Record<string, string> = {
   intervals: 'ingest-intervals',
@@ -37,10 +37,20 @@ export async function clearStaleSyncStatus(integrationId: string, provider: stri
   console.warn(`[Sync] Cleared stale SYNCING status for ${provider} (integration ${integrationId})`)
 }
 
+function isQueuedOrExecuting({ status }: { status: string }) {
+  return status === 'QUEUED' || status === 'EXECUTING'
+}
+
+async function blocksSync(taskId: string, userId: string, syncing: boolean) {
+  const runs = await listActiveTaskRuns(taskId, userId)
+  return runs.some((run) => isQueuedOrExecuting(run) || (syncing && run.status === 'DELAYED'))
+}
+
 export async function isProviderActivelySyncing(
   userId: string,
   provider: string,
-  checkBatch = true
+  checkBatch = true,
+  syncing = true
 ): Promise<boolean> {
   const taskId = PROVIDER_INGEST_TASKS[provider]
   if (!taskId) {
@@ -49,13 +59,13 @@ export async function isProviderActivelySyncing(
 
   try {
     const [providerRunning, batchRunning] = await Promise.all([
-      isTaskRunningForUser(taskId, userId),
-      checkBatch && isTaskRunningForUser('ingest-all', userId)
+      blocksSync(taskId, userId, syncing),
+      checkBatch && blocksSync('ingest-all', userId, syncing)
     ])
 
     return providerRunning || batchRunning
   } catch (error) {
-    // Couldn't confirm run status (isTaskRunningForUser already retried and
+    // Couldn't confirm run status (listActiveTaskRuns already retried and
     // gave up) — a transient Trigger.dev/Redis blip. Fail closed: treat the
     // integration as actively syncing so we neither clear its SYNCING
     // status nor let a duplicate sync be dispatched.
@@ -72,7 +82,12 @@ export async function resolveProviderSyncBlock(
   integration: { id: string; provider: string; syncStatus: string | null | undefined },
   checkBatch = true
 ): Promise<SyncBlockResult> {
-  const activelySyncing = await isProviderActivelySyncing(userId, integration.provider, checkBatch)
+  const activelySyncing = await isProviderActivelySyncing(
+    userId,
+    integration.provider,
+    checkBatch,
+    integration.syncStatus === 'SYNCING'
+  )
 
   if (activelySyncing) {
     return { blocked: true, provider: integration.provider, reason: 'provider' }
@@ -85,8 +100,11 @@ export async function resolveProviderSyncBlock(
 
 export async function resolveSyncAllBlock(userId: string): Promise<SyncBlockResult> {
   let batchRunning: boolean
+  let batchDelayed = false
   try {
-    batchRunning = await isTaskRunningForUser('ingest-all', userId)
+    const runs = await listActiveTaskRuns('ingest-all', userId)
+    batchRunning = runs.some(isQueuedOrExecuting)
+    batchDelayed = runs.some((run) => run.status === 'DELAYED')
   } catch (error) {
     // Same fail-closed reasoning as isProviderActivelySyncing above: an
     // unconfirmed run status must not be treated as "safe to dispatch".
@@ -94,16 +112,18 @@ export async function resolveSyncAllBlock(userId: string): Promise<SyncBlockResu
     batchRunning = true
   }
 
-  if (batchRunning) {
+  if (batchRunning || batchDelayed) {
     const syncingIntegration = await prisma.integration.findFirst({
       where: { userId, syncStatus: 'SYNCING' },
       select: { provider: true }
     })
 
-    return {
-      blocked: true,
-      provider: syncingIntegration?.provider || 'all',
-      reason: 'ingest-all'
+    if (batchRunning || syncingIntegration) {
+      return {
+        blocked: true,
+        provider: syncingIntegration?.provider || 'all',
+        reason: 'ingest-all'
+      }
     }
   }
 
