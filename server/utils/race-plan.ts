@@ -31,6 +31,7 @@ const EFFORT_DISTANCES_M: Record<string, number> = {
 }
 const MAX_RUNS = 120
 const STREAM_BATCH = 20
+const GPS_NOISE_M = 100
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The fastest stretches of the runs of the last weeks, and the longest of these runs. */
@@ -58,6 +59,7 @@ async function recentRunEfforts(userId: string, now: Date) {
   const runs = workouts.filter((workout) => sportCategory(workout.type) === 'RUN')
 
   const efforts: RaceEffort[] = []
+  const lengths: { distanceM: number; durationSec: number }[] = []
   for (let start = 0; start < runs.length; start += STREAM_BATCH) {
     const batch = runs.slice(start, start + STREAM_BATCH)
     const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
@@ -67,15 +69,24 @@ async function recentRunEfforts(userId: string, now: Date) {
     for (const run of batch) {
       const workout = { id: run.id, title: run.title, date: run.date.toISOString() }
       const { time, distance } = streams.get(run.id) ?? {}
-      const samples = Array.isArray(time) && Array.isArray(distance) ? distance.map(Number) : []
+      const samples: number[] = Array.isArray(time) && Array.isArray(distance) ? distance : []
       // By the clock and not by the stored duration, which can leave out rests between intervals.
       const recorded = {
         distanceM: pbDetectionService.recordedDistance(time as number[], samples),
         durationSec: Number(time?.at(-1)) - Number(time?.[0])
       }
+      // The stored distance often counts the jumps as well.
+      const readings = samples.filter((meters) => meters != null).map(Number)
+      const shownM = readings.reduce((max, m) => Math.max(max, m), 0) - (readings[0] ?? 0)
+      const hasJump = recorded.durationSec > 0 && shownM - recorded.distanceM > GPS_NOISE_M
+      const distanceM = hasJump
+        ? Math.min(run.distanceMeters!, recorded.distanceM)
+        : run.distanceMeters!
+      lengths.push({ distanceM, durationSec: run.durationSec || run.elapsedTimeSec || 0 })
+
       if (!(recorded.distanceM >= MIN_EFFORT_M) || !(recorded.durationSec > 0)) {
         const durationSec = run.elapsedTimeSec || run.durationSec
-        efforts.push({ distanceM: run.distanceMeters!, durationSec, workout })
+        efforts.push({ distanceM, durationSec, workout })
         continue
       }
       efforts.push({ ...recorded, workout })
@@ -91,13 +102,7 @@ async function recentRunEfforts(userId: string, now: Date) {
     await new Promise<void>((resolve) => setImmediate(resolve))
   }
 
-  const longestRunM = longestRunMeters(
-    runs.map((run) => ({
-      distanceM: run.distanceMeters!,
-      durationSec: run.durationSec || run.elapsedTimeSec || 0
-    }))
-  )
-  return { efforts, longestRunM }
+  return { efforts, longestRunM: longestRunMeters(lengths) }
 }
 
 /** Null for events without a race plan: over, several days long, or not an endurance race. */

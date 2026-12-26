@@ -94,7 +94,7 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ recorded })).toEqual([])
   })
 
-  it('leaves out a triathlon whose legs were recorded, but not one after a warm-up', async () => {
+  it('leaves out a triathlon whose legs were recorded or planned, but not one after a warm-up', async () => {
     const events = [race({ type: 'Triathlon', subType: null, startTime: null })]
     const legs = [
       { type: 'Swim', durationSec: 0.5 * HOUR },
@@ -103,6 +103,9 @@ describe('loadRaceSessions', () => {
     ]
     expect(await sessions({ events, recorded: legs })).toEqual([])
     expect(await sessions({ events, recorded: legs.slice(0, 1) })).toHaveLength(1)
+    const planned = legs.map((leg) => ({ ...leg, durationSec: 1.2 * HOUR }))
+    expect(await sessions({ events, planned })).toEqual([])
+    expect(await sessions({ events, planned: planned.slice(0, 1) })).toHaveLength(1)
 
     const warmUp = { type: 'Run', durationSec: 900, date: new Date('2026-07-21T07:20:00Z') }
     expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)

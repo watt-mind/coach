@@ -4,6 +4,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import FuelingTimelineSettingsModal from '../../../../../app/components/nutrition/FuelingTimelineSettingsModal.vue'
+import NutritionDetailSettingsModal from '../../../../../app/components/nutrition/NutritionDetailSettingsModal.vue'
 import NutritionHorizonSettingsModal from '../../../../../app/components/nutrition/NutritionHorizonSettingsModal.vue'
 
 vi.mock('@tolgee/vue', async (importOriginal) => {
@@ -19,7 +20,8 @@ afterEach(() => vi.useRealTimers())
 
 it.each([
   ['timeline', FuelingTimelineSettingsModal, { mergeWindows: false }],
-  ['horizon', NutritionHorizonSettingsModal, { opacity: 0.5 }]
+  ['horizon', NutritionHorizonSettingsModal, { opacity: 0.5 }],
+  ['detail', NutritionDetailSettingsModal, { opacity: 0.5 }]
 ])('saves only the %s settings, and only after a change', async (chart, component, change) => {
   const store = useUserStore()
   store.user = {

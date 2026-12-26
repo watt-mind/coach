@@ -357,7 +357,8 @@ export async function runGenerateDailyCheckin(
           type: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: { where: { userId }, select: { date: true, endDate: true } }
         }
       }),
 

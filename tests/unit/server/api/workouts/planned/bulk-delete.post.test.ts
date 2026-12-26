@@ -44,6 +44,11 @@ vi.mock('../../../../../../server/utils/db', () => ({
   }
 }))
 
+const { refreshStoredFuelingPlans } = vi.hoisted(() => ({ refreshStoredFuelingPlans: vi.fn() }))
+vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  refreshStoredFuelingPlans
+}))
 vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
 const refreshStoredFuelingPlans = vi.hoisted(() => vi.fn())
@@ -719,6 +724,16 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       })
     ])
     expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it('refreshes the fueling of a day that only loses its race', async () => {
+    db.planned = []
+    const date = D('2026-06-12T00:00:00Z')
+    db.events = [{ id: 'race', userId: 'user-1', source: null, title: 'Marathon', date }]
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any)
+
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], 'PlannedBulkDelete')
   })
 
   it('remembers imported notes, so that the next import leaves them out', async () => {

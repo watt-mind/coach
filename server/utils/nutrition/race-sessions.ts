@@ -144,14 +144,14 @@ export async function loadRaceSessions(
       )
       if (isImported) return false
 
-      const isPlanned = planned.some(
+      // The legs of a triathlon can be planned and recorded one by one
+      const plans = planned.filter(
         (plan) =>
           plan.completionStatus !== 'SKIPPED' &&
           formatDateUTC(plan.date) === dateKey &&
-          canBeSport(plan, kind) &&
-          isLongEnough([plan], session.durationSec)
+          canBeSport(plan, kind)
       )
-      if (isPlanned) return false
+      if (isLongEnough(plans, session.durationSec)) return false
 
       const recordings = recorded.filter(
         (workout) =>
@@ -164,7 +164,6 @@ export async function loadRaceSessions(
           date.getTime() >= start - EARLY_START_MS &&
           date.getTime() <= start + session.durationSec * 1000
       )
-      // The legs of a triathlon can be recorded one by one
       return !startedInRace && !isLongEnough(recordings, session.durationSec)
     })
 
