@@ -501,7 +501,7 @@ export function getHrStats(workout: any) {
  *    a heart rate. Both sides are required on purpose: the start of a hard
  *    interval arrives just as abruptly, but it is then *held*, so it departs
  *    within the rate limit and is kept. A sample that arrives implausibly at the
- *    very end of the stream has nothing to corroborate it and is dropped.
+ *    very start or end of the stream has nothing to corroborate it and is dropped.
  *
  * Dropouts are skipped rather than compared against — a zero is a missing
  * sample, not a heart rate — and deltas are measured against real elapsed time
@@ -545,8 +545,7 @@ export function getPlausibleHrPeak(workout: any): number | null {
     const sample = live[index]!
     const previous = live[index - 1]
     const next = live[index + 1]
-    // The first live sample is the baseline: it has not jumped from anything.
-    const arrivedImplausibly = previous ? exceedsRate(previous, sample) : false
+    const arrivedImplausibly = previous ? exceedsRate(previous, sample) : true
     const departedImplausibly = next ? exceedsRate(sample, next) : true
     if (arrivedImplausibly && departedImplausibly) continue
     if (peak === null || sample.value > peak) peak = sample.value
@@ -5021,12 +5020,13 @@ export function buildWorkoutAnalysisFactsV2({
   const currentPowerZoneTimes =
     computeZoneTimesFromSamples(workout?.streams?.watts, refs.powerZones) ??
     workout?.streams?.powerZoneTimes
-  const currentHrZoneTimes =
-    computeZoneTimesFromSamples(
-      // 0 bpm is a sensor gap
-      asNumberArray(workout?.streams?.heartrate).filter((value) => value > 0),
-      refs.hrZones
-    ) ?? workout?.streams?.hrZoneTimes
+  const currentHrZoneTimes = !hrStats.usable
+    ? null
+    : (computeZoneTimesFromSamples(
+        // 0 bpm is a sensor gap
+        asNumberArray(workout?.streams?.heartrate).filter((value) => value > 0),
+        refs.hrZones
+      ) ?? workout?.streams?.hrZoneTimes)
 
   const performanceSignals: WorkoutAnalysisFactsV2['performanceSignals'] = {
     applicability,

@@ -1255,6 +1255,16 @@ describe('thresholdDetectionService', () => {
   describe('corroborateThresholdEffortWithHr', () => {
     const times = Array.from({ length: 601 }, (_, i) => i)
 
+    it.each([
+      { heartrate: times.map(() => 250) },
+      { heartrate: times.map((t) => (t % 2 ? 140 : 200)) }
+    ])('rejects corrupt threshold evidence', ({ heartrate }) => {
+      expect(
+        corroborateThresholdEffortWithHr({ times, heartrate, startSec: 0, endSec: 600, lthr: 170 })
+          .corroborated
+      ).toBe(false)
+    })
+
     it('rejects a window whose heart rate mostly dropped out', () => {
       // 160 bpm where it recorded — but only over a fifth of the window.
       const heartrate = times.map((t) => (t > 480 ? 160 : 0))

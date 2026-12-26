@@ -8,6 +8,7 @@ import {
   deriveMetricUsabilitySignals,
   formatActualIntervalsForPrompt,
   formatCadenceWithUnit,
+  getPlausibleHrPeak,
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis,
   resolveAdherenceMetricOrder,
@@ -4449,4 +4450,19 @@ describe('target comparisons in recorded units', () => {
       score(target, { average_watts: 200, average_heartrate: 150, average_speed: 4 })
     ).toMatchObject({ workIntervalHitRate: null, recoveryHitRate: null, targetOvershootPct: null })
   })
+})
+
+it('rejects an isolated first heart rate peak', () => {
+  expect(getPlausibleHrPeak({ streams: { heartrate: [220, 135, 136, 137] } })).toBe(137)
+})
+it('omits zones from unusable heart rate in facts and summaries', async () => {
+  const workout = makeWorkout({
+    date: new Date(),
+    streams: { heartrate: Array(100).fill(0), hrZoneTimes: [0, 0, 0, 40, 60] }
+  })
+  const { buildWorkoutSummary } = await import('./gemini')
+  expect
+    .soft(buildWorkoutAnalysisFactsV2({ workout }).performanceSignals.zones)
+    .toMatchObject({ dominantHrZone: null, timeAboveThresholdPct: null })
+  expect(buildWorkoutSummary([workout])).not.toContain('Heart Rate Zones')
 })

@@ -125,6 +125,7 @@ export interface ThresholdEffortHrEvidence {
   reason:
     | 'no_hr_stream'
     | 'no_hr_reference'
+    | 'hr_artifacts'
     | 'insufficient_hr_coverage'
     | 'below_threshold_band'
     | 'in_threshold_band'
@@ -177,6 +178,10 @@ export function corroborateThresholdEffortWithHr(args: {
   if (avgHr === null) {
     return { corroborated: false, reason: 'insufficient_hr_coverage', floorHr }
   }
+
+  const stats = getHrStats({ streams: { time: times, heartrate } })
+  if (!stats.usable || stats.artifactFlag)
+    return { corroborated: false, reason: 'hr_artifacts', floorHr }
 
   return {
     corroborated: avgHr >= floorHr,
