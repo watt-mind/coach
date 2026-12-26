@@ -191,3 +191,36 @@ it('discards the pending shorter range when returning to the displayed range', a
   expect(wrapper.findComponent({ name: 'ChartRenderer' }).props('data').labels).toEqual(['90'])
   wrapper.unmount()
 })
+
+it('requests event markers for the selected historical dates', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ labels: [], datasets: [] })
+    .mockResolvedValueOnce([])
+  vi.stubGlobal('$fetch', fetch)
+  const timeRange = {
+    type: 'fixed',
+    startDate: '2026-03-01T00:00:00.000Z',
+    endDate: '2026-03-07T23:59:59.999Z'
+  }
+  const wrapper = mount(BaseWidget, {
+    shallow: true,
+    props: {
+      config: {
+        name: 'History',
+        type: 'line',
+        metrics: [],
+        source: 'wellness',
+        scope: { target: 'self' },
+        timeRange,
+        defaultOverlays: ['events'],
+        availableOverlays: [{ id: 'events', type: 'wellnessEvents' }]
+      }
+    }
+  })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledWith('/api/wellness/events', {
+    query: { startDate: timeRange.startDate, endDate: timeRange.endDate }
+  })
+  wrapper.unmount()
+})

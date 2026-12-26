@@ -252,13 +252,6 @@
     return Boolean(dataset?.overlayMeta)
   }
 
-  function getDateRangeDays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!timeRange.startDate || !timeRange.endDate) return 30
-    const start = new Date(timeRange.startDate)
-    const end = new Date(timeRange.endDate)
-    return Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)))
-  }
-
   async function fetchWellnessEventOverlays(timeRange: { startDate?: string; endDate?: string }) {
     if (!resolveOverlayTypeIds('wellnessEvents').length) {
       wellnessEvents.value = []
@@ -270,11 +263,11 @@
       return
     }
 
-    const days = getDateRangeDays(timeRange)
+    const { startDate, endDate } = timeRange
 
     try {
       wellnessEvents.value = await ($fetch as any)('/api/wellness/events', {
-        query: { days }
+        query: startDate && endDate ? { startDate, endDate } : { days: 30 }
       })
     } catch {
       wellnessEvents.value = []
