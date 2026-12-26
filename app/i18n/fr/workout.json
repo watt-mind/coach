@@ -544,6 +544,7 @@
   "editor_error_title_required": "Le titre est obligatoire",
   "editor_error_type_required": "Le type d’activité est obligatoire",
   "editor_error_date_required": "La date est obligatoire",
+  "editor_error_negative": "Saisissez 0 ou plus",
   "editor_estimate": "Estimer",
   "editor_estimate_basis": "D’après la durée ({type}).",
   "editor_intervals_tags": "Étiquettes Intervals",

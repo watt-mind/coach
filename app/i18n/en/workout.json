@@ -544,6 +544,7 @@
   "editor_error_title_required": "Title is required",
   "editor_error_type_required": "Activity type is required",
   "editor_error_date_required": "Date is required",
+  "editor_error_negative": "Enter 0 or more",
   "editor_estimate": "Estimate",
   "editor_estimate_basis": "Based on {type} duration.",
   "editor_intervals_tags": "Intervals tags",

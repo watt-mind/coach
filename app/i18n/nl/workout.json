@@ -544,6 +544,7 @@
   "editor_error_title_required": "Titel is verplicht",
   "editor_error_type_required": "Type activiteit is verplicht",
   "editor_error_date_required": "Datum is verplicht",
+  "editor_error_negative": "Voer 0 of meer in",
   "editor_estimate": "Schatten",
   "editor_estimate_basis": "Op basis van de duur ({type}).",
   "editor_intervals_tags": "Intervals-tags",

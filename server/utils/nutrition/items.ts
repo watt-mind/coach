@@ -170,7 +170,17 @@ function applyFields(
   const staysDry = scaled && stored.noFluid
   if ((amountChanged || unitChanged) && describesFluid && !staysDry) {
     const { fluidMl, water_ml, waterMl, noFluid, hydrationFactor, ...rest } = merged
-    return normalizeFluidFields(rest)
+    const derived = normalizeFluidFields(rest)
+    if (derived.fluidMl > 0 || !(Number(storedWater) > 0) || !/^\s*[cd]l\s*$/i.test(merged.unit)) {
+      return derived
+    }
+    // Drinks are known by their English names only. One that held fluid stays a drink in cl or dl.
+    const { fluidMl: volume } = normalizeFluidFields({
+      name: 'water',
+      amount: merged.amount,
+      unit: merged.unit
+    })
+    return normalizeFluidFields({ ...rest, water_ml: volume })
   }
 
   return normalizeFluidFields(merged)

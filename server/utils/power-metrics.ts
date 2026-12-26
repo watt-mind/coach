@@ -1,3 +1,4 @@
+import type { PowerGap } from '../../shared/power-gaps'
 import { replaceImplausiblePower } from './stream-plausibility'
 
 export interface PowerSummaryMetrics {
@@ -95,6 +96,8 @@ export type PowerReadings = {
    * on rows from before it was measured.
    */
   coastingSec?: number
+  /** Longer times without any reading, see `measuredPower`. */
+  gaps?: PowerGap[]
 }
 
 /** Longer without any power, a ride is taken for one whose meter was off, not for a descent. */

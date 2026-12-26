@@ -1,3 +1,4 @@
+import { measuredPower } from '../../../shared/power-gaps'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { userRepository } from '../../utils/repositories/userRepository'
@@ -106,11 +107,11 @@ export default defineEventHandler(async (event) => {
     : defaultSettings
   const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
-  // 2. Fetch only the three series actually aggregated below (time/watts/heartrate),
+  // 2. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),
   // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
   const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
     workoutRecords.map((workout: any) => workout.id),
-    ['time', 'watts', 'heartrate'],
+    ['time', 'watts', 'heartrate', 'extrasMeta'],
     { numericJson: true }
   )
   const workouts = workoutRecords.map((workout: any) => ({
@@ -165,7 +166,7 @@ export default defineEventHandler(async (event) => {
 
     const streams = workout.streams
     const time = (streams.time as number[]) || []
-    const watts = (streams.watts as number[]) || []
+    const watts = measuredPower(streams)
     const hr = (streams.heartrate as number[]) || []
 
     const covered = sampleCoverageSeconds(time)

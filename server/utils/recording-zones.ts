@@ -10,6 +10,8 @@ interface Recording {
   watts?: (number | null)[] | null
   hrZoneTimes?: unknown
   powerZoneTimes?: unknown
+  /** Tells where the power meter was off. */
+  extrasMeta?: unknown
 }
 type Settings = { hrZones?: unknown; powerZones?: unknown } | null | undefined
 
@@ -52,7 +54,12 @@ export async function importedZoneTimes(userId: string, type: string | null, str
   if (!stream.heartrate?.length && !stream.watts?.length) return empty
   const settings = await sportSettingsRepository.getForActivityType(userId, type ?? '')
   const { updates } = zoneTotals(
-    { time: stream.time, heartrate: stream.heartrate, watts: stream.watts },
+    {
+      time: stream.time,
+      heartrate: stream.heartrate,
+      watts: stream.watts,
+      extrasMeta: stream.extrasMeta
+    },
     settings
   )
   return { ...empty, ...updates }

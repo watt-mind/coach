@@ -859,6 +859,7 @@
     resolveCadenceUnit,
     toCanonicalCadence
   } from '#shared/cadence'
+  import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
@@ -1218,7 +1219,7 @@
   })
 
   const fitSessionSummary = computed(() => {
-    return extrasMetaData.value?.fitSession || null
+    return readFitSession(extrasMetaData.value)
   })
 
   // Available metrics computed property
@@ -1518,7 +1519,11 @@
           source: 'fit'
         })
 
-      if (sessionSummary.totalDistance !== null && sessionSummary.totalDistance !== undefined)
+      if (
+        !workout.value.distanceMeters &&
+        sessionSummary.totalDistance !== null &&
+        sessionSummary.totalDistance !== undefined
+      )
         metrics.push({
           key: 'fitTotalDistance',
           label: t.value('metrics_distance'),
@@ -1548,7 +1553,11 @@
           source: 'fit'
         })
 
-      if (sessionSummary.totalCalories !== null && sessionSummary.totalCalories !== undefined)
+      if (
+        !workout.value.calories &&
+        sessionSummary.totalCalories !== null &&
+        sessionSummary.totalCalories !== undefined
+      )
         metrics.push({
           key: 'fitTotalCalories',
           label: t.value('metrics_calories'),
@@ -1597,6 +1606,7 @@
         })
 
       if (
+        !workout.value.tss &&
         sessionSummary.trainingStressScore !== null &&
         sessionSummary.trainingStressScore !== undefined
       )

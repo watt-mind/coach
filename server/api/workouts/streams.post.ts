@@ -164,11 +164,17 @@ export default defineEventHandler(async (event) => {
         : defaultKeys
 
   const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
+  // Tells where the power meter was off
+  if (requestedKeys.includes('powerZoneTimes')) optionalFields.push('extrasMeta')
   const streamMap =
     body.zonesOnly === true
-      ? await workoutStreamRepository.findSeriesByWorkoutIds(verifiedIds, zoneKeys, {
-          numericJson: true
-        })
+      ? await workoutStreamRepository.findSeriesByWorkoutIds(
+          verifiedIds,
+          [...zoneKeys, 'extrasMeta'],
+          {
+            numericJson: true
+          }
+        )
       : await workoutStreamRepository.findManyByWorkoutIds(
           verifiedIds,
           // An empty `fields` list would only test for presence.

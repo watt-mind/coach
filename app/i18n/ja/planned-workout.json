@@ -519,6 +519,8 @@
   "modal_delete_desc": "この予定ワークアウトをスケジュールから完全に削除する場合は確認してください。",
   "modal_delete_failed": "予定ワークアウトを削除できませんでした",
   "modal_error": "エラー",
+  "modal_error_negative": "0以上の値を入力してください",
+  "modal_error_rpe": "1から10までの整数を入力してください",
   "modal_intensity_tss": "強度（TSS）",
   "modal_link_activity": "アクティビティに紐付ける",
   "modal_loading_workouts": "ワークアウトを読み込み中...",

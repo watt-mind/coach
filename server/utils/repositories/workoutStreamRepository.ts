@@ -254,6 +254,14 @@ export type WorkoutStreamSeriesField =
   | 'lapSplits'
   | 'hrZoneTimes'
   | 'powerZoneTimes'
+  | 'extrasMeta'
+
+type ZoneSeries = {
+  time: number[] | null
+  heartrate: number[] | null
+  watts: number[] | null
+  extrasMeta?: unknown
+}
 
 export interface FindManyByWorkoutIdsOptions {
   /**
@@ -1212,22 +1220,18 @@ export const workoutStreamRepository = {
   /**
    * Lean fallback series read for zone distribution when cached zone times are missing.
    * Reads only `time` plus the requested `heartrate` and/or `watts` arrays (never GPS/velocity).
+   * Power comes with `extrasMeta`, which tells where the meter was off.
    */
   async findZoneFallbackSeriesByWorkoutIds(
     workoutIds: string[],
     options: { heartrate?: boolean; watts?: boolean }
-  ): Promise<
-    Map<string, { time: number[] | null; heartrate: number[] | null; watts: number[] | null }>
-  > {
-    const result = new Map<
-      string,
-      { time: number[] | null; heartrate: number[] | null; watts: number[] | null }
-    >()
+  ): Promise<Map<string, ZoneSeries>> {
+    const result = new Map<string, ZoneSeries>()
     if (workoutIds.length === 0 || (!options.heartrate && !options.watts)) return result
 
     const select: Record<string, true> = { workoutId: true, time: true }
     if (options.heartrate) select.heartrate = true
-    if (options.watts) select.watts = true
+    if (options.watts) select.watts = select.extrasMeta = true
 
     const hasRequestedSeries = (record: any) =>
       (options.heartrate && Array.isArray(record.heartrate) && record.heartrate.length > 0) ||
@@ -1243,7 +1247,8 @@ export const workoutStreamRepository = {
         result.set(record.workoutId, {
           time: Array.isArray(record.time) ? record.time : null,
           heartrate: Array.isArray(record.heartrate) ? record.heartrate : null,
-          watts: Array.isArray(record.watts) ? record.watts : null
+          watts: Array.isArray(record.watts) ? record.watts : null,
+          ...(options.watts && { extrasMeta: record.extrasMeta })
         })
       }
     }
@@ -1275,7 +1280,8 @@ export const workoutStreamRepository = {
         result.set(record.workoutId, {
           time: Array.isArray(record.time) ? record.time : null,
           heartrate: Array.isArray(record.heartrate) ? record.heartrate : null,
-          watts: Array.isArray(record.watts) ? record.watts : null
+          watts: Array.isArray(record.watts) ? record.watts : null,
+          ...(options.watts && { extrasMeta: record.extrasMeta })
         })
       }
     }

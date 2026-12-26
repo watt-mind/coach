@@ -285,7 +285,11 @@ export default defineEventHandler(async (event) => {
               // did not finish.
               ...(existingWorkout ? { workoutId: null } : {})
             },
-            select: { id: true, workoutId: true }
+            select: {
+              id: true,
+              workoutId: true,
+              workout: { select: { source: true, externalId: true } }
+            }
           })
       const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
 
@@ -305,6 +309,13 @@ export default defineEventHandler(async (event) => {
 
       if (existing && !refreshedWorkoutId) {
         let jobId: string | undefined
+        // The athlete may have deleted a session of a multisport file. Only an upload by hand brings
+        // it back: apps send their files again by themselves.
+        const canRestore =
+          event.context.authType === 'session' &&
+          !stableExternalId &&
+          existing.workout?.source === 'fit_file' &&
+          !existing.workout.externalId.startsWith('health_')
         if (existing.workoutId && stableExternalId) {
           // Backfill durable platform identity for a hash duplicate created by
           // an older client/server version that used a filename-derived id.
@@ -312,7 +323,7 @@ export default defineEventHandler(async (event) => {
             where: { id: existing.workoutId, userId: user.id, source: 'fit_file' },
             data: { externalId: stableExternalId }
           })
-        } else if (!existing.workoutId) {
+        } else if (!existing.workoutId || canRestore) {
           const taskRun = await dispatchTask(
             'ingest-fit-file',
             {
@@ -321,13 +332,16 @@ export default defineEventHandler(async (event) => {
               activityName,
               rawJson,
               oauthAppId,
-              externalId: stableExternalId
+              externalId: stableExternalId,
+              ...(canRestore ? { restoreDeleted: true } : {})
             },
             { concurrencyKey: user.id, tags: [`user:${user.id}`] }
           )
           jobId = taskRun.id
         }
-        results.duplicates++
+        // A file whose import never finished is no duplicate: it is processed now.
+        if (existing.workoutId) results.duplicates++
+        else results.processed++
         results.items.push({
           filename,
           state: existing.workoutId ? 'stored' : 'queued',
