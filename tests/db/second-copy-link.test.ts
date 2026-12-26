@@ -69,7 +69,7 @@ describe('imports of one activity from two sources (CW-1392)', () => {
     await importWorkout('ride', { ftp: 230, date: new Date('2025-03-01T08:00:00Z') })
     const date = new Date('2025-04-01T08:00:00Z')
     expect(await userRepository.findFtpForDate(userId, date, 'VirtualRide')).toBe(230)
-    expect(await userRepository.findFtpForDate(userId, date, null)).toBe(250)
+    expect(await userRepository.findFtpForDate(userId, date, null)).toBe(230)
 
     // The run was calculated with the FTP of another sport once
     await prisma.sportSettings.create({

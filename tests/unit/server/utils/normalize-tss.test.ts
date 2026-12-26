@@ -100,6 +100,26 @@ describe('normalizeTSS heart-rate load', () => {
   })
 })
 
+describe('normalizeTSS estimate from the duration', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    Object.assign(state, { heartrate: [], watts: null, workoutFtp: null, datedFtp: null })
+  })
+
+  it.each([
+    ['Ride', null, null, 36],
+    ['Hike', null, null, 16],
+    ['Walking', null, null, 16],
+    ['Hike', 95, null, 14],
+    ['Ride', 152, null, 64],
+    ['Ride', 152, 160, 90]
+  ])('of a %s at %s bpm with a maximum of %s is %s', async (type, averageHr, maxHr, tss) => {
+    state.loads = { type, averageHr } as any
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ maxHr } as any)
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss, source: 'estimated' })
+  })
+})
+
 describe('normalizeTSS power load', () => {
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {})

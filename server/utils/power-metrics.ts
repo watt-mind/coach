@@ -245,10 +245,14 @@ type PowerValue = 'ftp' | 'normalizedPower' | 'intensity'
 /** What a load from power was worked out with, for the columns of a workout that are still empty. */
 export function missingPowerValues(
   workout: Record<PowerValue, number | null>,
-  { normalizedPower, intensity, ftp }: Record<PowerValue, number>
+  {
+    normalizedPower,
+    intensity,
+    ftp
+  }: { normalizedPower: number; intensity: number; ftp: number | null }
 ): Partial<Record<PowerValue, number>> {
   return {
-    ...(!workout.ftp && { ftp }),
+    ...(!workout.ftp && ftp && { ftp }),
     ...(!workout.normalizedPower && { normalizedPower: Math.round(normalizedPower) }),
     ...(!workout.intensity && { intensity: Math.round(intensity * 10000) / 10000 })
   }

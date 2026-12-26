@@ -14,6 +14,18 @@ test.describe('Activities & Fitness / Health Tracking', () => {
     await expect(authedPage.getByText(/E2E|Activities|Workouts|Ride|Run/i).first()).toBeVisible()
   })
 
+  test('loads the details of a workout and the athlete profile', async ({ authedPage }) => {
+    const listRes = await authedPage.request.get('/api/workouts?limit=1')
+    expect(listRes.status()).toBe(200)
+    const [workout] = await listRes.json()
+    expect(workout?.id).toBeTruthy()
+
+    for (const path of [`/api/workouts/${workout.id}`, '/api/scores/athlete-profile']) {
+      const res = await authedPage.request.get(path)
+      expect(res.status(), path).toBe(200)
+    }
+  })
+
   test('renders fitness & health tracking page', async ({ authedPage }) => {
     await authedPage.goto('/fitness', { waitUntil: 'domcontentloaded' })
 

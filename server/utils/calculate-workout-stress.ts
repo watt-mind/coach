@@ -19,10 +19,10 @@ import {
   startOfLoadDay
 } from './training-stress'
 import { getUserLocalDate } from './date'
-import { userRepository } from './repositories/userRepository'
 import { normalizeTSS } from './normalize-tss'
 import { readIntervalsFitness } from './intervals-loads'
 import { hasEditedTss, isEstimatedTSS } from './workout-edits'
+import { findWorkoutFtp, usesGeneralFtp } from './workout-ftp'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
@@ -254,13 +254,13 @@ export async function calculateWorkoutStress(
       trimp: true,
       ctl: true,
       atl: true,
+      type: true,
+      ftp: true,
       source: true,
       rawJson: true,
       isDuplicate: true,
       durationSec: true,
-      type: true,
       tssEstimate: true,
-      ftp: true,
       intensity: true,
       normalizedPower: true,
       manuallyEditedFields: true
@@ -297,12 +297,12 @@ async function ensureStressScore(
     date: Date
     tss: number | null
     trimp: number | null
+    type: string | null
+    ftp: number | null
     source: string
     durationSec: number
     normalizedPower: number | null
-    type: string | null
     tssEstimate: number | null
-    ftp: number | null
     intensity: number | null
     manuallyEditedFields: string[]
   },
@@ -330,9 +330,8 @@ async function ensureStressScore(
     // If TSS is 0, try to calculate it from streams if available
     // This handles cases where TSS wasn't in the FIT file header but can be derived
 
-    // REFACTOR: Use userRepository to get the FTP correct for THIS workout's date
-    const ftp =
-      workout.ftp || (await userRepository.findFtpForDate(userId, workout.date, workout.type))
+    // The FTP of the workout's own date and sport
+    const ftp = await findWorkoutFtp(userId, workout)
     if (verboseWorkoutStressLogs) {
       console.log(
         `[calculateWorkoutStress] Using the FTP of date ${workout.date.toISOString().split('T')[0]}`
@@ -367,8 +366,12 @@ async function ensureStressScore(
             where: { id: workoutId },
             data: {
               tss: Math.round(calculatedTss * 10) / 10,
-              // Store what the calculation used
-              ...missingPowerValues(workout, { normalizedPower: np, intensity, ftp })
+              ...missingPowerValues(workout, {
+                normalizedPower: np,
+                intensity,
+                // Later rides take it over, so only one for cycling is stored.
+                ftp: usesGeneralFtp(workout.type) ? ftp : null
+              })
             }
           })
           // Use this new TSS for CTL/ATL
