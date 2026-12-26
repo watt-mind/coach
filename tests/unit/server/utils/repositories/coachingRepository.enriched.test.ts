@@ -4,8 +4,13 @@ import { prisma } from '../../../../../server/utils/db'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    coachingRelationship: { findFirst: vi.fn() },
-    plannedWorkout: { count: vi.fn() },
+    coachingRelationship: { findFirst: vi.fn(), findMany: vi.fn() },
+    plannedWorkout: {
+      count: vi.fn(),
+      groupBy: vi.fn(async () => []),
+      findMany: vi.fn(async () => [])
+    },
+    event: { findMany: vi.fn(async () => []) },
     activityRecommendation: { findMany: vi.fn() },
     wellness: { groupBy: vi.fn(async () => []), findMany: vi.fn(async () => []) }
   }
@@ -21,7 +26,9 @@ vi.mock('../../../../../server/utils/training-stress', () => ({
   })),
   correctWellnessLoads: vi.fn(async (_id: string, wellness: any[]) => wellness),
   applySummaryDay: vi.fn((wellness: any[]) => wellness),
-  loadRowsForUsers: vi.fn(),
+  loadRowsForUsers: vi.fn(
+    async (ids: string[]) => new Map(ids.map((id) => [id, { wellness: [] }]))
+  ),
   WORKOUT_LOAD_SELECT: {}
 }))
 vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
@@ -50,6 +57,57 @@ describe('coachingRepository.getEnrichedAthleteForCoach overdue planned count', 
     })
     vi.mocked((prisma as any).plannedWorkout.count).mockResolvedValue(0)
     vi.mocked((prisma as any).activityRecommendation.findMany).mockResolvedValue([])
+  })
+
+  it('uses each local day for the next session, event and seven inclusive dates', async () => {
+    const db = prisma as any
+    db.coachingRelationship.findMany.mockResolvedValue([
+      { athlete: { id: 'west', timezone: 'America/New_York' } },
+      { athlete: { id: 'east', timezone: 'Asia/Tokyo' } }
+    ])
+    const athletes = await coachingRepository.getAthletesForCoach('coach')
+    expect(athletes[0]!.athlete).toMatchObject({ timezone: 'America/New_York' })
+    for (const [id, day, start] of [
+      ['west', '2026-06-09', '2026-06-03'],
+      ['east', '2026-06-10', '2026-06-04']
+    ] as const) {
+      const userId = { in: [id] }
+      const gte = new Date(day)
+      expect(db.plannedWorkout.findMany.mock.calls[0][0].where.OR).toContainEqual({
+        userId,
+        date: { gte }
+      })
+      expect(db.event.findMany.mock.calls[0][0].where.OR).toContainEqual({
+        userId,
+        OR: [{ date: { gte } }, { endDate: { gte } }]
+      })
+      expect(db.plannedWorkout.groupBy.mock.calls[0][0].where.OR).toContainEqual({
+        userId,
+        date: { gte: new Date(start), lte: gte }
+      })
+    }
+  })
+
+  it('starts detail sessions and events today even before midnight in New York', async () => {
+    await coachingRepository.getEnrichedAthleteForCoach('coach-1', 'athlete-1')
+    const db = prisma as any
+    const gte = new Date('2026-06-09')
+    expect(db.plannedWorkout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'athlete-1', date: { gte } }),
+        take: 5
+      })
+    )
+    expect(db.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'athlete-1', OR: [{ date: { gte } }, { endDate: { gte } }] },
+        take: 3
+      })
+    )
+    expect(db.plannedWorkout.count.mock.calls[0][0].where.date).toEqual({
+      gte: new Date('2026-06-03'),
+      lte: gte
+    })
   })
 
   it('excludes template plan workouts and skipped sessions from overduePlannedCount using athlete local date', async () => {
