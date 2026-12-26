@@ -16,6 +16,7 @@ import { calculateProjectedPMC, getInitialPMCValues } from '../../utils/training
 import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
+import { createReportWithinAllowance } from '../quotas/report-allowance'
 
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
 
@@ -369,16 +370,17 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       if (!templateId) return { error: `Invalid report type: ${type}` }
 
       // Create report record
-      const report = await prisma.report.create({
-        data: {
+      const report = await createReportWithinAllowance(
+        {
           userId,
           type: type.includes('NUTRITION') ? 'NUTRITION_ANALYSIS' : 'TRAINING_ANALYSIS',
           status: 'PENDING',
           dateRangeStart: getStartOfDaysAgoUTC(timezone, type.includes('WEEKLY') ? 6 : 30),
           dateRangeEnd: new Date(),
           templateId
-        }
-      })
+        },
+        'unified_report_generation'
+      )
 
       try {
         await dispatchTask(

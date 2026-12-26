@@ -1207,7 +1207,9 @@ export async function processMainTaskJob(
           runId,
           signal,
           attemptNumber: job.attemptsMade + 1,
-          maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
+          maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1,
+          // A stalled job starts again without a higher attempt number.
+          isRestart: job.stalledCounter > 0
         })
       )
     }

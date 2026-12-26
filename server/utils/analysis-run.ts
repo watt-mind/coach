@@ -1,6 +1,7 @@
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from './db'
 import { isRecordNotFoundError } from './integration-sync-status'
+import { releaseReportUsage } from './quotas/run-usage'
 import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from './task-retry'
 
 /**
@@ -22,6 +23,11 @@ export function getOwnedAnalysisStatuses(context?: TaskAttemptContext): string[]
  */
 export function getStartableAnalysisStatuses(context?: TaskAttemptContext): string[] {
   return [...new Set([...getOwnedAnalysisStatuses(context), 'PENDING'])]
+}
+
+/** A run that finds no workout to claim uses it to tell a deleted workout from one that is taken. */
+export async function workoutExists(id: string): Promise<boolean> {
+  return Boolean(await prisma.workout.findUnique({ where: { id }, select: { id: true } }))
 }
 
 /** A result is dropped when another run has completed the row or is queued to do so. */
@@ -46,6 +52,8 @@ export async function startReportAttempt(
       where: { id: reportId, status: { not: 'COMPLETED' } },
       data: { status: 'PROCESSING' }
     })
+    // An attempt that died after the model had answered could not do this itself.
+    if (count > 0) await releaseReportUsage(reportId)
     return count > 0
   }
 
@@ -58,12 +66,13 @@ export async function startReportAttempt(
   }
 }
 
-/** Marks a report as FAILED, unless another attempt will follow. */
+/** Gives back the allowance, and marks a report as FAILED unless another attempt will follow. */
 export async function failReportAttempt(
   reportId: string,
   error: unknown,
   context?: TaskAttemptContext
 ): Promise<void> {
+  await releaseReportUsage(reportId)
   if (willRetryTask(error, context)) return
   try {
     await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })

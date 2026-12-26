@@ -27,7 +27,8 @@ import {
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
-  SUPERSEDED_RUN_RESULT
+  SUPERSEDED_RUN_RESULT,
+  workoutExists
 } from '../analysis-run'
 import { bodyMetricResolver } from './bodyMetricResolver'
 
@@ -99,7 +100,12 @@ export async function runWorkoutAnalysis(
       isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
       { aiAnalysisStatus: 'PROCESSING' }
     )
-    if (!claimed && isRetryAttempt(context)) {
+    // Only a later attempt of the same job may continue what is PROCESSING. Another queued job
+    // finds the workout claimed or done, and stops before it costs a call to the model.
+    if (!claimed) {
+      if (!isRetryAttempt(context) && !(await workoutExists(workoutId))) {
+        throw new AbortTaskRunError('Workout not found')
+      }
       logger.log('Workout analysis was taken over by a newer run', { workoutId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -219,10 +225,6 @@ export async function runWorkoutAnalysis(
         return { success: false, reason: 'QUOTA_EXCEEDED' }
       }
       throw quotaError
-    }
-
-    if (!claimed) {
-      await workoutRepository.updateStatus(workoutId, 'PROCESSING')
     }
 
     const aiSettings = await getUserAiSettings(workout.userId)

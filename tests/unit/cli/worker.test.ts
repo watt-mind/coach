@@ -1135,6 +1135,18 @@ describe('Main task worker deadline', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('tells the task when a stalled job runs again with the same attempt number', async () => {
+    handler.mockResolvedValue('done')
+
+    await processMainTaskJob(Object.assign(makeJob(), { stalledCounter: 0 }), runNow)
+    await processMainTaskJob(Object.assign(makeJob(), { stalledCounter: 1 }), runNow)
+
+    expect(handler.mock.calls.map(([, context]) => context)).toMatchObject([
+      { attemptNumber: 1, isRestart: false },
+      { attemptNumber: 1, isRestart: true }
+    ])
+  })
+
   it('completes a task that ends in time and clears its timer', async () => {
     handler.mockResolvedValue('done')
 

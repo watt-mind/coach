@@ -58,6 +58,16 @@ export function isAnalysisOutdated(
   )
 }
 
+/** What a query has to select for `isAnalysisOutdated`, next to `aiAnalysisJson`. */
+export const ANALYSIS_STATE_SELECT = {
+  aiAnalysisStatus: true,
+  overallScore: true,
+  technicalScore: true,
+  effortScore: true,
+  pacingScore: true,
+  executionScore: true
+} as const
+
 /** Takes the scores of an analysis off its workout, as an invalidation does. */
 export const WITHOUT_ANALYSIS_SCORES = {
   overallScore: null,

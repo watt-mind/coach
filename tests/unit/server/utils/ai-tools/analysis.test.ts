@@ -3,6 +3,7 @@ import { analysisTools } from '../../../../../server/utils/ai-tools/analysis'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import type { AiSettings } from '../../../../../server/utils/ai-user-settings'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { checkQuota } from '../../../../../server/utils/quotas/engine'
 import { prisma } from '../../../../../server/utils/db'
 import {
   getInitialPMCValues,
@@ -18,10 +19,14 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma = {
+    $queryRaw: vi.fn(),
+    $transaction: (run: any) => run(prisma),
     report: {
       create: vi.fn(),
+      findMany: async () => [],
       update: vi.fn()
     },
     plannedWorkout: {
@@ -35,7 +40,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     }
   }
-}))
+  return { prisma }
+})
 
 vi.mock('../../../../../server/utils/training-stress', () => ({
   getInitialPMCValues: vi.fn(),
@@ -120,6 +126,20 @@ describe('analysisTools', () => {
         where: { id: 'r1' },
         data: { status: 'FAILED' }
       })
+    })
+
+    it('starts nothing when the allowance is used up', async () => {
+      vi.mocked(checkQuota).mockRejectedValueOnce(new Error('Quota exceeded'))
+
+      await expect(
+        tools.generate_report.execute!(
+          { type: 'WEEKLY_TRAINING' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+      ).rejects.toThrow('Quota exceeded')
+
+      expect(prisma.report.create).not.toHaveBeenCalled()
+      expect(dispatchTask).not.toHaveBeenCalled()
     })
 
     it('covers seven days, today included, in a weekly report', async () => {

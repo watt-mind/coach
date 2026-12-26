@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { ANALYSIS_STATE_SELECT } from '../shared/analysis-status'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -268,7 +269,7 @@ export async function runGenerateRecommendations(
       description: true,
       aiAnalysis: true,
       aiAnalysisJson: true,
-      overallScore: true,
+      ...ANALYSIS_STATE_SELECT,
       plannedWorkout: {
         select: { title: true, description: true, type: true, structuredWorkout: true }
       }
