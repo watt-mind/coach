@@ -31,6 +31,11 @@ describe('POST /api/availability', () => {
     ['a weekday out of range', [{ dayOfWeek: 7 }]],
     ['a missing weekday', [{ morning: true }]],
     ['a non-boolean flag', [{ dayOfWeek: 1, morning: 'yes' }]],
+    [
+      'a session without a duration',
+      [{ dayOfWeek: 1, slots: [{ startTime: '07:00', duration: 0 }] }]
+    ],
+    ['a session without a time', [{ dayOfWeek: 1, slots: [{ startTime: '', duration: 60 }] }]],
     ['a non-array', { dayOfWeek: 1 }]
   ])('rejects %s without touching the saved schedule', async (_name, availability) => {
     await expect(save(availability)).rejects.toMatchObject({ statusCode: 400 })

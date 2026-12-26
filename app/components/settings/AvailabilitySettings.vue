@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isUsableSlot } from '#shared/availability-slots'
   import { WORKOUT_ICONS } from '~/utils/activity-types'
 
   const props = defineProps<{
@@ -9,6 +10,7 @@
 
   const { t } = useTranslate('settings')
   const emit = defineEmits(['save'])
+  const toast = useToast()
 
   const days = computed(() =>
     ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) =>
@@ -19,6 +21,7 @@
   const displayOrder = [1, 2, 3, 4, 5, 6, 0]
 
   const availability = ref<any[]>([])
+  let initialDays = new Map<number, string>()
 
   function initialize() {
     const data = [...props.initialAvailability]
@@ -40,6 +43,7 @@
       }
     }
     availability.value = result
+    initialDays = new Map(result.map((day) => [day.dayOfWeek, JSON.stringify(day)]))
   }
 
   watch(() => props.initialAvailability, initialize, { immediate: true })
@@ -122,11 +126,30 @@
     })
   }
 
-  function save() {
-    emit('save', getAvailability())
+  /** The days edited here, so that a save keeps what was changed elsewhere. Null if one is invalid. */
+  function getChangedDays() {
+    const changed = availability.value
+      .filter((day) => JSON.stringify(day) !== initialDays.get(day.dayOfWeek))
+      .map((day) => day.dayOfWeek)
+    const days = getAvailability().filter((day) => changed.includes(day.dayOfWeek))
+    const invalid = days.find((day) => !(day.slots || []).every(isUsableSlot))
+    if (invalid) {
+      toast.add({
+        title: dayName(invalid),
+        description: t.value('availability_invalid_session'),
+        color: 'error'
+      })
+      return null
+    }
+    return days
   }
 
-  defineExpose({ getAvailability })
+  function save() {
+    const days = getChangedDays()
+    if (days) emit('save', days)
+  }
+
+  defineExpose({ getChangedDays })
 
   const { activityTypeLabel } = useEnumLabel()
 

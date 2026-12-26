@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { mergeDashboardSettings } from '../../../shared/dashboard-settings'
 
 const updateSettingsSchema = z.object({
   dashboardSettings: z.object({}).passthrough().optional()
@@ -40,11 +41,10 @@ export default defineEventHandler(async (event) => {
   const updateData: any = {}
 
   if (validBody.dashboardSettings) {
-    // Top-level merge of dashboard settings
-    updateData.dashboardSettings = {
-      ...currentSettings,
-      ...validBody.dashboardSettings
-    }
+    updateData.dashboardSettings = mergeDashboardSettings(
+      currentSettings,
+      validBody.dashboardSettings
+    )
   }
 
   const updatedUser = await prisma.user.update({

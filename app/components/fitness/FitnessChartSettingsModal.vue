@@ -331,6 +331,8 @@
     ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
   })
 
+  let savedSettings = JSON.stringify(settings.value)
+
   // Sync with store when modal opens
   watch(
     () => isOpen.value,
@@ -340,25 +342,25 @@
           ...defaultSettings,
           ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
         }
+        savedSettings = JSON.stringify(settings.value)
       }
     }
   )
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentFitnessCharts = userStore.user?.dashboardSettings?.fitnessCharts || {}
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+    const current = JSON.stringify(settings.value)
+    if (current === savedSettings) return
 
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       fitnessCharts: {
-        ...currentFitnessCharts,
         [props.metricKey]: {
-          ...currentFitnessCharts[props.metricKey],
+          ...userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey],
           ...settings.value
         }
       }
     })
+    savedSettings = current
   }, 500)
 
   watch(

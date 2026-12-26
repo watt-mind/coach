@@ -615,6 +615,7 @@
   "availability_force_indoor": "Forcer en intérieur (tapis/home trainer)",
   "availability_indoor_only": "Intérieur uniquement",
   "availability_save_week": "Enregistrer le planning hebdomadaire",
+  "availability_invalid_session": "Chaque séance doit avoir une heure de début et une durée supérieure à 0 minute.",
   "availability_group_endurance": "Endurance",
   "availability_group_strength": "Force et puissance",
   "availability_group_recovery": "Récupération et mobilité",

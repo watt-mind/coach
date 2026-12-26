@@ -94,9 +94,7 @@
   )
 
   const saveSettings = useDebounceFn(async () => {
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       performanceSections: settings.value
     })
   }, 500)

@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import NutritionSettings from '../../../../../app/components/profile/NutritionSettings.vue'
 
 // Templates call t(key); the script calls t.value(key).
@@ -72,6 +73,21 @@ describe('NutritionSettings save', () => {
 
     expect(vm.localSettings.sweatRate).toBe(1.4)
     expect(vm.localSettings.sodiumTarget).toBe(900)
+  })
+
+  it('leaves the settings of the page alone while a meal is edited', async () => {
+    const settings = { bmr: 1600, mealPattern: [{ name: 'Breakfast', time: '07:00' }] }
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.bmr = 1800
+    vm.localSettings.mealPattern[0].time = '08:00'
+    await nextTick()
+
+    expect(settings.mealPattern[0]!.time).toBe('07:00')
+    expect(vm.localSettings.bmr).toBe(1800)
   })
 
   it('asks for at least one meal', async () => {

@@ -995,7 +995,8 @@
     foodAllergies: [],
     foodIntolerances: [],
     lifestyleExclusions: [],
-    ...props.settings
+    // A copy, because the lists in it are edited in place
+    ...JSON.parse(JSON.stringify(props.settings ?? {}))
   })
 
   const loading = ref(false)
@@ -1549,8 +1550,8 @@
         color: retryPayload.value ? 'warning' : 'success'
       })
 
-      emit('update:settings', response?.settings || localSettings.value)
-      emit('saved')
+      emit('update:settings', response?.settings || sent)
+      emit('saved', sent.nutritionTrackingEnabled)
     } catch (err: any) {
       const label = fieldLabels[err?.data?.data?.[0]?.path?.[0]]
       const reason = errorText(err) || tCommon.value('please_try_again')

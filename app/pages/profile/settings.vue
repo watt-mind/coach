@@ -493,7 +493,7 @@
     savingAvailability.value = true
     try {
       await $fetch<any, string & {}>('/api/availability', {
-        method: 'POST',
+        method: 'PATCH',
         body: { availability: updatedAvailability }
       })
       toast.add({
@@ -513,7 +513,11 @@
     }
   }
 
-  async function handleNutritionSaved() {
+  async function handleNutritionSaved(nutritionTrackingEnabled: boolean) {
+    // The sidebar and the nutrition pages go by the store
+    for (const holder of [profile.value, userStore.user, userStore.profile]) {
+      if (holder) holder.nutritionTrackingEnabled = nutritionTrackingEnabled
+    }
     await Promise.all([refreshProfile(), refreshNutrition()])
   }
 
@@ -888,6 +892,10 @@
       // New profiles get their IDs here, so they can be deleted without a reload
       sportSettings.value = mergeSavedSportSettings(updatedSettings, response.profile.sportSettings)
       loadedSportSettings = snapshotState(sportSettings.value)
+      // The general values follow the Default profile, and a new sport starts with them
+      for (const key of ['ftp', 'lthr', 'maxHr', 'restingHr']) {
+        if (response.profile[key] !== undefined) profile.value[key] = response.profile[key]
+      }
       await userStore.fetchProfile(true)
 
       toast.add({

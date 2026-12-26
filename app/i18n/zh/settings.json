@@ -615,6 +615,7 @@
   "availability_force_indoor": "强制室内（跑步机/骑行台）",
   "availability_indoor_only": "仅室内",
   "availability_save_week": "保存每周安排",
+  "availability_invalid_session": "每次训练都需要开始时间和大于 0 分钟的时长。",
   "availability_group_endurance": "耐力",
   "availability_group_strength": "力量与爆发力",
   "availability_group_recovery": "恢复与灵活性",

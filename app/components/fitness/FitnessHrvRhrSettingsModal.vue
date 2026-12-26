@@ -291,6 +291,7 @@
     ...defaultSettings,
     ...(userStore.user?.dashboardSettings?.fitnessCharts?.hrvRhrDual || {})
   })
+  let savedSettings = JSON.stringify(settings.value)
 
   watch(
     () => isOpen.value,
@@ -300,6 +301,7 @@
           ...defaultSettings,
           ...(userStore.user?.dashboardSettings?.fitnessCharts?.hrvRhrDual || {})
         }
+        savedSettings = JSON.stringify(settings.value)
       }
     }
   )
@@ -309,16 +311,11 @@
   }
 
   const saveSettings = useDebounceFn(async () => {
-    const currentFitnessCharts = userStore.user?.dashboardSettings?.fitnessCharts || {}
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+    const current = JSON.stringify(settings.value)
+    if (current === savedSettings) return
 
-    await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
-      fitnessCharts: {
-        ...currentFitnessCharts,
-        hrvRhrDual: settings.value
-      }
-    })
+    await userStore.updateDashboardSettings({ fitnessCharts: { hrvRhrDual: settings.value } })
+    savedSettings = current
   }, 500)
 
   watch(

@@ -175,9 +175,7 @@
       {} as Record<string, WorkoutSectionState>
     )
 
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       [props.settingsKey]: nextSettings
     })
   }, 400)

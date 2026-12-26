@@ -93,6 +93,13 @@
       defaultTrainingLoadDisplayMode
   )
 
+  // What is stored, so that filling in the form does not count as a change
+  const snapshot = () => ({
+    charts: JSON.parse(JSON.stringify(settings.value)) as Record<string, any>,
+    displayMode: trainingLoadDisplayMode.value
+  })
+  let saved = snapshot()
+
   // Update local state when modal opens or user store changes
   watch(
     () => isOpen.value,
@@ -108,22 +115,31 @@
         trainingLoadDisplayMode.value =
           (userStore.user?.dashboardSettings?.trainingLoad?.displayMode as
             'adjusted' | 'intervals') || defaultTrainingLoadDisplayMode
+        saved = snapshot()
       }
     }
   )
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
-    await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
-      fitnessCharts: settings.value,
-      trainingLoad: {
-        ...(currentDashboardSettings.trainingLoad || {}),
-        displayMode: trainingLoadDisplayMode.value
+    const current = snapshot()
+    const changedCharts = Object.fromEntries(
+      Object.entries(current.charts).filter(
+        ([key, chart]) => JSON.stringify(chart) !== JSON.stringify(saved.charts[key])
+      )
+    )
+    const update: Record<string, any> = {}
+    if (Object.keys(changedCharts).length > 0) update.fitnessCharts = changedCharts
+    if (current.displayMode !== saved.displayMode) {
+      update.trainingLoad = {
+        ...(userStore.user?.dashboardSettings?.trainingLoad || {}),
+        displayMode: current.displayMode
       }
-    })
+    }
+    if (Object.keys(update).length === 0) return
+
+    await userStore.updateDashboardSettings(update)
+    saved = current
   }, 500)
 
   watch(
