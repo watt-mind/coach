@@ -127,6 +127,28 @@ describe('clampGeneratedBlockWeeks', () => {
     expect(adjustments.length).toBeGreaterThan(0)
   })
 
+  it.each([
+    ['seven equal sessions', 30, [1, 2, 3, 4, 5, 6, 0].map((d) => ride(d, 30, 20))],
+    ['one long and many short ones', 60, [ride(6, 120, 90), ride(1, 20), ride(2, 20), ride(3, 20)]]
+  ])('leaves out sessions until the shortest ones fit: %s', (_name, minutes, workouts) => {
+    const week = target(1, minutes)
+    const { weeks } = clampGeneratedBlockWeeks([{ weekNumber: 1, workouts }], [week])
+
+    expect(validateGeneratedBlockWeeks(weeks, [week])).toEqual([])
+    expect(weeks[0]!.workouts!.length).toBeGreaterThan(1)
+    expect(weeks[0]!.workouts!.length).toBeLessThan(workouts.length)
+    expect(weeks[0]!.workouts!.map((w) => w.dayOfWeek)).toContain(workouts[0]!.dayOfWeek)
+  })
+
+  it('never leaves out a session that is on the calendar already', () => {
+    const workouts = [1, 2, 3, 4, 5].map((d) => ride(d, 30, d * 10))
+    const { weeks } = clampGeneratedBlockWeeks(
+      [{ weekNumber: 1, workouts }],
+      [target(1, 30, { lockedDaysOfWeek: [1] })]
+    )
+    expect(weeks[0]!.workouts!.map((w) => w.dayOfWeek)).toEqual([1, 5])
+  })
+
   it('clamps implausible durations into bounds', () => {
     const weeks: GeneratedBlockWeek[] = [
       { weekNumber: 1, workouts: [{ dayOfWeek: 2, type: 'Gym', durationMinutes: 6 }] }

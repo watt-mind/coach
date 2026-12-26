@@ -35,6 +35,8 @@ export interface WeekVolumeTarget {
   isRecovery?: boolean
   /** UTC days (0=Sun..6=Sat) that can actually receive workouts. When set, workouts on other days are ignored (they are dropped at insert time anyway). */
   allowedDaysOfWeek?: number[]
+  /** UTC days whose session is on the calendar already, so leaving it out saves no time. */
+  lockedDaysOfWeek?: number[]
 }
 
 export interface BlockVolumeViolation {
@@ -184,10 +186,36 @@ export function formatViolationsFeedback(violations: BlockVolumeViolation[]): st
   ].join('\n')
 }
 
+/** Scales the sessions to the volume target, leaving out the lightest ones until they fit. */
+function fitVolume(
+  sessions: GeneratedBlockWorkout[],
+  target: WeekVolumeTarget,
+  scale: (sessions: GeneratedBlockWorkout[], factor: number) => GeneratedBlockWorkout[]
+): GeneratedBlockWorkout[] {
+  const minutesOf = (workouts: GeneratedBlockWorkout[]) =>
+    weekScheduledMinutes({ weekNumber: target.weekNumber, workouts }, target)
+  const limit = target.volumeTargetMinutes! * VOLUME_TOLERANCE
+  const load = (w: GeneratedBlockWorkout) => w.tssEstimate ?? w.durationMinutes ?? 0
+
+  let kept = sessions
+  for (;;) {
+    const scheduled = minutesOf(kept)
+    const factor = Math.min(1, (target.volumeTargetMinutes! * CLAMP_RATIO) / scheduled)
+    const scaled = scale(kept, factor)
+    const counted = kept.filter((w) => countsForWeek(w, target))
+    const removable = counted.filter((w) => !target.lockedDaysOfWeek?.includes(w.dayOfWeek))
+    if (minutesOf(scaled) <= limit || counted.length <= 1 || removable.length === 0) return scaled
+
+    const lightest = removable.reduce((a, b) => (load(b) <= load(a) ? b : a))
+    kept = kept.filter((w) => w !== lightest)
+  }
+}
+
 /**
  * Deterministic fallback when the AI ignores corrective feedback: clamp
  * implausible durations and proportionally scale down over-volume weeks
- * (durations and TSS together) to target * CLAMP_RATIO.
+ * (durations and TSS together) to target * CLAMP_RATIO. Sessions have a minimum
+ * duration, so a small budget also gets fewer of them: the lightest go first.
  * Mutates nothing; returns new week objects plus a log of adjustments.
  */
 export function clampGeneratedBlockWeeks(
@@ -213,8 +241,8 @@ export function clampGeneratedBlockWeeks(
       return w
     })
 
-    const scaleWorkouts = (factor: number) => {
-      workouts = workouts.map((w) => {
+    const scale = (sessions: GeneratedBlockWorkout[], factor: number) =>
+      sessions.map((w) => {
         if (!countsForWeek(w, target)) return w
         const minutes = w.durationMinutes || 0
         const scaledMinutes = Math.max(MIN_WORKOUT_MINUTES, Math.round((minutes * factor) / 5) * 5)
@@ -224,13 +252,12 @@ export function clampGeneratedBlockWeeks(
         }
         return scaled
       })
-    }
 
     if (target.volumeTargetMinutes && target.volumeTargetMinutes > 0) {
       const scheduled = weekScheduledMinutes({ ...week, workouts }, target)
 
       if (scheduled > target.volumeTargetMinutes * VOLUME_TOLERANCE) {
-        scaleWorkouts((target.volumeTargetMinutes * CLAMP_RATIO) / scheduled)
+        workouts = fitVolume(workouts, target, scale)
         adjustments.push(
           `Week ${week.weekNumber}: scaled ${scheduled}min down to ~${Math.round(target.volumeTargetMinutes * CLAMP_RATIO)}min (target ${target.volumeTargetMinutes}min)`
         )
@@ -239,7 +266,7 @@ export function clampGeneratedBlockWeeks(
 
     const scheduledTss = weekScheduledTss({ ...week, workouts }, target)
     if (target.tssTarget && scheduledTss > target.tssTarget * TSS_TOLERANCE) {
-      scaleWorkouts((target.tssTarget * TSS_TOLERANCE) / scheduledTss)
+      workouts = scale(workouts, (target.tssTarget * TSS_TOLERANCE) / scheduledTss)
       adjustments.push(
         `Week ${week.weekNumber}: scaled ${Math.round(scheduledTss)} TSS down to ~${Math.round(target.tssTarget * TSS_TOLERANCE)} TSS (target ${target.tssTarget} TSS)`
       )

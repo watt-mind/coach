@@ -161,6 +161,7 @@
   "planned_reopen_refused": "只有在没有活动的情况下标记为已完成的训练才能重新打开。",
   "workout_rescheduled": "此训练的时间已被更改。请查看新时间后重试。",
   "event_changed": "此赛事已被更改。请刷新页面，然后重新进行更改。",
+  "plan_timeline_changed": "此计划的结构已被更改。请刷新页面，然后重新进行更改。",
   "not_a_duplicate": "该训练不是重复项,无法提升为主记录。",
   "segment_too_short": "所选路段过短。",
   "no_gps": "该训练没有 GPS 坐标。",

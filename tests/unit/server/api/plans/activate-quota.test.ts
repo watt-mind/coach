@@ -9,6 +9,7 @@ const { prisma, repo, dispatchTask, checkQuota, clearPlan, startRemovals } = vi.
   prisma: {
     plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
+    trainingPlan: { findMany: vi.fn(async () => [{ id: 'old-plan' }]) },
     $queryRaw: vi.fn(),
     $transaction: vi.fn()
   },

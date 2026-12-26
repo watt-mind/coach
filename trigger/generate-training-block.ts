@@ -242,6 +242,8 @@ export async function runGenerateTrainingBlock(
       })
     : []
 
+  const anchoredIds = anchoredWorkouts.map((w) => w.id)
+
   // Fetch latest athlete profile
   const athleteProfileReport = await prisma.report.findFirst({
     where: {
@@ -631,7 +633,10 @@ Return valid JSON matching the schema provided.`
       allowedDaysOfWeek:
         original && isRestWeek(original)
           ? []
-          : schedule.validDays.filter(isFree).map((d) => d.getUTCDay())
+          : schedule.validDays.filter(isFree).map((d) => d.getUTCDay()),
+      lockedDaysOfWeek: schedule.validDays
+        .filter((d) => anchoredDays.has(formatDateUTC(d)))
+        .map((d) => d.getUTCDay())
     }
   })
 
@@ -785,7 +790,8 @@ Return valid JSON matching the schema provided.`
           // events queued for removal are those of the workouts that are deleted.
           await tx.$queryRaw`
             SELECT "id" FROM "PlannedWorkout"
-            WHERE "trainingWeekId" = ANY(${weekIds}) ORDER BY "id" FOR UPDATE`
+            WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
+            ORDER BY "id" FOR UPDATE`
 
           keptWorkouts = await tx.plannedWorkout.findMany({
             where: {
@@ -873,6 +879,14 @@ Return valid JSON matching the schema provided.`
           await tx.trainingWeek.deleteMany({ where: { blockId } })
         }
 
+        // The athlete can move a kept workout to another day while the model answers.
+        const currentAnchors = anchoredIds.length
+          ? await tx.plannedWorkout.findMany({
+              where: { id: { in: anchoredIds }, userId },
+              select: { id: true, date: true }
+            })
+          : []
+
         // What stays on these days keeps its time; new workouts go around it.
         const firstDay = weekSchedules[0]?.startDate
         const lastDay = weekSchedules.at(-1)?.endDate
@@ -959,8 +973,8 @@ Return valid JSON matching the schema provided.`
             })
           }
 
-          if (anchorWorkoutIds?.length && anchoredWorkouts.length > 0) {
-            const weekAnchors = anchoredWorkouts.filter((anchor) => {
+          if (currentAnchors.length > 0) {
+            const weekAnchors = currentAnchors.filter((anchor) => {
               const anchorDateStr = formatDateUTC(anchor.date)
               return schedule.validDays.some((d) => formatDateUTC(d) === anchorDateStr)
             })
@@ -992,13 +1006,11 @@ Return valid JSON matching the schema provided.`
                 if (!targetDate) return null
                 if (currentEventDays.has(formatDateUTC(targetDate))) return null
 
-                if (anchorWorkoutIds?.length) {
-                  const targetDateStr = formatDateUTC(targetDate)
-                  const hasAnchor = anchoredWorkouts.some(
-                    (anchor) => formatDateUTC(anchor.date) === targetDateStr
-                  )
-                  if (hasAnchor) return null
-                }
+                const targetDateStr = formatDateUTC(targetDate)
+                const hasAnchor = currentAnchors.some(
+                  (anchor) => formatDateUTC(anchor.date) === targetDateStr
+                )
+                if (hasAnchor) return null
 
                 const type = normalizeGeneratedWorkoutType(workout.type)
                 // Don't prescribe again what the athlete already did or skipped that day.

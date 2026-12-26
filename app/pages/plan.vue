@@ -126,7 +126,7 @@
           v-model:open="showWizard"
           :ui="{ content: 'w-full sm:max-w-4xl' }"
           :title="t('page_create_training_plan')"
-          :description="t('page_wizard_description')"
+          :description="t(activePlan ? 'page_wizard_keeps_plan' : 'page_wizard_description')"
         >
           <template #body>
             <div>
@@ -181,9 +181,8 @@
               <UButton
                 color="primary"
                 @click="
-                  async () => {
+                  () => {
                     isArchiveModalOpen = false
-                    await abandonActivePlan()
                     openWizard()
                   }
                 "
@@ -290,25 +289,6 @@
 
   function openWizard() {
     showWizard.value = true
-  }
-
-  async function abandonActivePlan() {
-    if (!activePlan.value?.id) return
-
-    try {
-      await $fetch<any, string & {}>(`/api/plans/${activePlan.value.id}/abandon`, {
-        method: 'POST'
-      })
-      // Clear local state
-      loaded.value.plan = null
-    } catch (error) {
-      console.error('Failed to abandon plan:', error)
-      toast.add({
-        title: t.value('page_error'),
-        description: t.value('page_archive_failed'),
-        color: 'error'
-      })
-    }
   }
 
   function startNewPlan() {

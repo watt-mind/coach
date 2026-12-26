@@ -944,7 +944,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const daysToBlockWeek = (days: any[]): GeneratedBlockWeek => ({
     weekNumber: 1,
     workouts: days.map((d: any) => ({
-      dayOfWeek: d.dayOfWeek ?? 0,
+      day: d,
+      dayOfWeek: new Date(d.date).getUTCDay(),
       title: d.title,
       type: d.workoutType,
       durationMinutes: d.durationMinutes,
@@ -957,7 +958,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     {
       weekNumber: 1,
       volumeTargetMinutes: minutes,
-      tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR))
+      tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR)),
+      lockedDaysOfWeek: anchoredWorkouts.map((w) => w.date.getUTCDay())
     }
   ]
   const weekTargets = toWeekTargets(weekVolumeTargetMinutes, weekTssTarget)
@@ -977,12 +979,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   let planDays = takeDays()
   const clampDays = (targets: WeekVolumeTarget[]) => {
     const { weeks, adjustments } = clampGeneratedBlockWeeks([daysToBlockWeek(planDays)], targets)
-    planDays.forEach((d: any, i: number) => {
-      const clamped = weeks[0]?.workouts?.[i]
-      if (!clamped) return
-      d.durationMinutes = clamped.durationMinutes
-      if (typeof clamped.tssEstimate === 'number') d.targetTSS = clamped.tssEstimate
+    // A small budget can leave out some of the days.
+    planDays = (weeks[0]?.workouts ?? []).map((clamped: any) => {
+      clamped.day.durationMinutes = clamped.durationMinutes
+      if (typeof clamped.tssEstimate === 'number') clamped.day.targetTSS = clamped.tssEstimate
+      return clamped.day
     })
+    ;(plan as any).days = planDays
     return adjustments.length
   }
   // With planFromDate the instructions come from the app, which wants the budget kept.
@@ -1173,25 +1176,27 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   // A week that was asked for is the only one these workouts may go to. Otherwise the week of the
   // active plan that covers the days takes them, if there is one.
-  const targetTrainingWeekId: string | undefined =
-    trainingWeekId ??
-    (
-      await prisma.trainingWeek.findFirst({
+  const activeWeek = trainingWeekId
+    ? null
+    : await prisma.trainingWeek.findFirst({
         where: {
           block: { plan: { userId, status: 'ACTIVE' } },
           startDate: { lte: calendarStart },
           endDate: { gte: calendarEnd }
         },
-        select: { id: true }
+        select: { id: true, block: { select: { trainingPlanId: true } } }
       })
-    )?.id
+  const targetTrainingWeekId: string | undefined = trainingWeekId ?? activeWeek?.id
+  // Ending the plan ends its generated weeks too. The weeks of a block get new ids when it is
+  // generated again, so the plan is what stays the same.
+  ;(plan as any).trainingPlanId =
+    plannedWeek?.block.trainingPlanId ?? activeWeek?.block?.trainingPlanId
 
   if (workoutsToCreate.length === 0 && !isWeekOff) {
     logger.warn('No workouts to create found in plan - keeping existing workouts')
     return { success: false, reason: 'NO_WORKOUTS_GENERATED' }
   }
 
-  let linkAnchors = false
   if (targetTrainingWeekId) {
     logger.log('Linking generated workouts to TrainingWeek', {
       trainingWeekId: targetTrainingWeekId
@@ -1199,9 +1204,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     workoutsToCreate.forEach((w: any) => {
       if (w) (w as any).trainingWeekId = targetTrainingWeekId
     })
-
-    // Link Anchored Workouts to this week as well
-    linkAnchors = anchoredWorkouts.some((w) => anchorWorkoutIds?.includes(w.id))
   }
 
   const scope = buildWorkoutCleanupQuery({
@@ -1226,7 +1228,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const currentRaceDays = await loadEventDays(tx, userId, calendarStart, calendarEnd)
       const isDayOff = (date: string) =>
         isWithin(date, currentRestWeeks) || (currentRaceDays.has(date) && !anchoredDays.has(date))
-      const allowedWorkouts = workoutsToCreate.filter(
+      let allowedWorkouts = workoutsToCreate.filter(
         (w: { date: Date }) => !isDayOff(formatDateUTC(w.date))
       )
       const updatePlanDays = (days: any[]) => {
@@ -1275,12 +1277,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           (volumeTargetMinutes !== plannedWeek.volumeTargetMinutes ||
             tssTarget !== plannedWeek.tssTarget)
         if (isRetargeted && clampDays(toWeekTargets(volumeTargetMinutes, tssTarget)) > 0) {
+          allowedWorkouts = allowedWorkouts.filter((w: { externalId: string }) =>
+            planDays.includes(dayOfWorkout.get(w.externalId))
+          )
           for (const workout of allowedWorkouts) {
             const day = dayOfWorkout.get(workout.externalId)
             workout.durationSec = (day.durationMinutes || 0) * 60
             workout.tss = day.targetTSS
           }
-          updatePlanDays((planData.planJson as any).days)
+          updatePlanDays((planData.planJson as any).days.filter((d: any) => planDays.includes(d)))
         }
         if (isPreview) {
           return {
@@ -1301,7 +1306,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const settledDays = daysOf(current.filter(isSettled))
       const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
       scope.id.notIn.push(...current.filter(isOnSettledDay).map((w) => w.id))
-      const newWorkouts = allowedWorkouts.filter((w: { date: Date }) => !isOnSettledDay(w))
+      // A kept workout can have moved to another day of the week meanwhile.
+      const keptDays = daysOf(current.filter((w) => anchorWorkoutIds?.includes(w.id)))
+      const newWorkouts = allowedWorkouts.filter(
+        (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
+      )
 
       // Read again: the plan may have been deleted, or created by another run, in the meantime.
       const existingPlan = await tx.weeklyTrainingPlan.findFirst({
@@ -1347,12 +1356,6 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           id: w.id,
           externalId: getPublishedEventId({ ...w, managedBy: 'COACH_WATTS' }) ?? w.externalId
         }))
-      if (linkAnchors) {
-        await tx.plannedWorkout.updateMany({
-          where: { id: { in: anchorWorkoutIds }, userId },
-          data: { trainingWeekId: targetTrainingWeekId }
-        })
-      }
       // Use createMany but we need to match the type exactly.
       const created = await tx.plannedWorkout.createMany({ data: newWorkouts as any })
       return { savedPlan, replaced, deleted, created }

@@ -22,6 +22,7 @@ import {
 } from './published-event-removal'
 import { dispatchTask } from './task-dispatcher'
 import { NOT_COMPLETED } from './plan-logic'
+import { ENDED_WEEK_STATUS } from './plans/draft-preview'
 import {
   buildStructureClearFields,
   buildStructureEditFields,
@@ -592,7 +593,8 @@ export async function removeGeneratedPlannedWorkouts(
 
 /**
  * Clears a plan that is no longer active from the calendar, from the given day on. The athlete's own
- * workouts stay without the plan, and completed ones stay as they are. Run `processQueuedRemovals`
+ * workouts stay without the plan, and completed ones stay as they are. The weeks generated for the
+ * plan that end on that day or later no longer count as current. Run `processQueuedRemovals`
  * after the transaction.
  */
 export async function clearFuturePlanWorkouts(
@@ -611,6 +613,15 @@ export async function clearFuturePlanWorkouts(
   await tx.plannedWorkout.updateMany({
     where: { ...future, completed: false, managedBy: 'USER' },
     data: { trainingWeekId: null }
+  })
+  await tx.weeklyTrainingPlan.updateMany({
+    where: {
+      userId,
+      status: 'ACTIVE',
+      weekEndDate: { gte: from },
+      planJson: { path: ['trainingPlanId'], equals: planId }
+    },
+    data: { status: ENDED_WEEK_STATUS }
   })
   const deletedWorkouts = await tx.plannedWorkout.count({
     where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED }
