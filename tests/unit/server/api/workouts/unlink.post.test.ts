@@ -153,6 +153,19 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(db.workouts[0].plannedWorkoutId).toBe('plan-2')
   })
 
+  it('keeps the athlete’s plan when a manual merge is followed by provider pairing', async () => {
+    db.workouts = [
+      { ...workout('a', null), manuallyEditedFields: ['title'] },
+      { ...workout('b', 'plan-1'), manuallyEditedFields: ['plannedWorkoutId'] }
+    ]
+    await (mergeHandler as any)({ body: { primaryWorkoutId: 'a', secondaryWorkoutId: 'b' } })
+    await linkWorkoutToPairedPlannedWorkout('user-1', 'a', 'plan-2')
+    expect(db.workouts[0]).toMatchObject({
+      plannedWorkoutId: 'plan-1',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
+  })
+
   it('reopens the plan after merging a linked duplicate and unlinking the primary', async () => {
     db.workouts = [workout('a', null), workout('b', 'plan-1')]
 

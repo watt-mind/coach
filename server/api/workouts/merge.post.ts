@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
+import { transferredPlanEdits } from '../../utils/workout-edits'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
@@ -103,16 +104,17 @@ export default defineEventHandler(async (event) => {
       // If primary needs a planned workout link, take the one of a visible workout first: the plan
       // of a hidden copy may be open again
       const linked = copies.filter((w) => !w.isDuplicate && w.plannedWorkoutId)
-      const copiedPlanId = (
-        linked.find((w) => w.id === secondaryWorkoutId) ??
-        linked[0] ??
-        secondaryWorkout
-      ).plannedWorkoutId
+      const donor = linked.find((w) => w.id === secondaryWorkoutId) ?? linked[0] ?? secondaryWorkout
+      const copiedPlanId = donor.plannedWorkoutId
       if (!primaryWorkout.plannedWorkoutId && copiedPlanId) {
         await tx.workout.update({
           where: { id: primaryWorkoutId },
           data: {
-            plannedWorkoutId: copiedPlanId
+            plannedWorkoutId: copiedPlanId,
+            ...transferredPlanEdits(
+              primaryWorkout.manuallyEditedFields,
+              Boolean(donor.manuallyEditedFields?.includes('plannedWorkoutId'))
+            )
           }
         })
       }

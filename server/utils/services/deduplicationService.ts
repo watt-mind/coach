@@ -7,7 +7,7 @@ import {
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
 import { normalizeTSS } from '../normalize-tss'
-import { hasEditedTss, isEstimatedTSS } from '../workout-edits'
+import { hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-edits'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { refusedEffortFields } from '../power-metrics'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
@@ -1408,6 +1408,7 @@ export const deduplicationService = {
       select: {
         id: true,
         plannedWorkoutId: true,
+        manuallyEditedFields: true,
         isDuplicate: true,
         streams: { select: { id: true } }
       }
@@ -1424,12 +1425,17 @@ export const deduplicationService = {
 
     // Collect planned workout IDs from duplicates, those of visible ones first: the link of a
     // hidden copy can be out of date. The skipped ones come last: only the athlete completes those.
-    const plansOf = (copies: typeof duplicatesToDelete) =>
-      copies
-        .filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
-        .flatMap((w) => w.plannedWorkoutId ?? [])
-    const plansOfVisible = plansOf(duplicatesToDelete.filter((w) => !w.isDuplicate))
-    const plansOfHidden = plansOf(duplicatesToDelete.filter((w) => w.isDuplicate))
+    const donors = duplicatesToDelete.filter((w) => !unlinkedDuplicates.some((u) => u.id === w.id))
+    const plansOf = (copies: typeof donors) => copies.flatMap((w) => w.plannedWorkoutId ?? [])
+    const visibleDonors = donors.filter((w) => !w.isDuplicate)
+    const plansOfVisible = plansOf(visibleDonors)
+    const plansOfHidden = plansOf(donors.filter((w) => w.isDuplicate))
+    const isManualPlan = (planId: string) => {
+      const donor =
+        visibleDonors.find((w) => w.plannedWorkoutId === planId) ??
+        donors.find((w) => w.plannedWorkoutId === planId)
+      return Boolean(donor?.manuallyEditedFields?.includes('plannedWorkoutId'))
+    }
     const plansOfCopies = [...plansOfVisible, ...plansOfHidden]
     const candidatePlanIds = [
       ...new Set<string>([bestWorkout.plannedWorkoutId, ...plansOfCopies].filter(Boolean))
@@ -1611,6 +1617,18 @@ export const deduplicationService = {
         }
       }
     }
+    if (
+      plannedWorkoutToUpdateId &&
+      (updates.plannedWorkoutId || isManualPlan(plannedWorkoutToUpdateId))
+    ) {
+      Object.assign(
+        updates,
+        transferredPlanEdits(
+          updates.manuallyEditedFields ?? bestWorkout.manuallyEditedFields,
+          isManualPlan(plannedWorkoutToUpdateId)
+        )
+      )
+    }
     const isPlanReplaced = Boolean(
       bestWorkout.plannedWorkoutId && updates.plannedWorkoutId !== undefined
     )
@@ -1780,6 +1798,10 @@ export const deduplicationService = {
 
           // A copy hidden behind a hidden winner leaves its plan to the visible workout
           if (planForVisible && visibleId) {
+            const visible = await tx.workout.findUnique({
+              where: { id: visibleId },
+              select: { manuallyEditedFields: true }
+            })
             const { count } = await tx.workout.updateMany({
               where: {
                 id: visibleId,
@@ -1787,7 +1809,10 @@ export const deduplicationService = {
                 plannedWorkoutId: null,
                 autoLinkDisabledAt: null
               },
-              data: { plannedWorkoutId: planForVisible }
+              data: {
+                plannedWorkoutId: planForVisible,
+                ...transferredPlanEdits(visible?.manuallyEditedFields, isManualPlan(planForVisible))
+              }
             })
             if (count > 0) await completeLinkedPlan(tx, planForVisible)
           }

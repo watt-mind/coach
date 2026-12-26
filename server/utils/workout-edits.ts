@@ -1,5 +1,15 @@
 import { getSessionRpe } from '../../shared/training-load'
 
+// The choice belongs to the transferred plan. All other edits belong to the receiving workout.
+export function transferredPlanEdits(fields: string[] = [], manual: boolean) {
+  if (fields.includes('plannedWorkoutId') === manual) return {}
+  return {
+    manuallyEditedFields: manual
+      ? [...fields, 'plannedWorkoutId']
+      : fields.filter((field) => field !== 'plannedWorkoutId')
+  }
+}
+
 /** Imported workout values the athlete can correct. A later sync leaves a corrected one alone. */
 const EDITABLE_FIELDS = [
   'title',
