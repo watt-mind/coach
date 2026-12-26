@@ -1,8 +1,14 @@
 import { NoObjectGeneratedError } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  athleteProfileSchema,
+  runGenerateAthleteProfile
+} from '../../../trigger/generate-athlete-profile'
 import { getUserTimezone } from '../../../server/utils/date'
+import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
+import { wellnessRepository } from '../../../server/utils/repositories/wellnessRepository'
+import { generateTrainingContext } from '../../../server/utils/training-metrics'
 import { getCheckinHistoryContext } from '../../../server/utils/services/checkin-service'
-import { runGenerateAthleteProfile } from '../../../trigger/generate-athlete-profile'
 
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
@@ -66,7 +72,8 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({
     aiPersona: 'Supportive',
     aiModelPreference: 'flash',
     name: 'Alex Example',
-    nickname: 'Lex'
+    nickname: 'Lex',
+    nutritionTrackingEnabled: true
   }))
 }))
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
@@ -193,5 +200,85 @@ describe('athlete profiles finishing out of order', () => {
       },
       data: expect.objectContaining({ currentFitnessScore: 7, profileLastUpdated: requestedAt })
     })
+  })
+})
+
+describe('what the athlete profile is based on (CW-1413)', () => {
+  beforeEach(() => {
+    mocks.userUpdate.mockReset()
+    mocks.generate.mockReset().mockResolvedValue({
+      athlete_scores: { nutrition_compliance: 6, nutrition_compliance_explanation: 'Fine' }
+    })
+  })
+
+  const saved = () => mocks.userUpdate.mock.calls[0]![0].data
+  const loggedDay = (day: number) => ({
+    date: new Date(Date.UTC(2026, 2, day)),
+    calories: 2100,
+    protein: 120,
+    carbs: 250,
+    fat: 70,
+    caloriesGoal: 2500
+  })
+  // A planned day: goals, but nothing logged.
+  const plannedDay = { date: new Date('2026-03-09'), calories: 0, protein: 0, caloriesGoal: 2500 }
+
+  it('asks for and saves no nutrition score without enough logged days', async () => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      loggedDay(8),
+      loggedDay(7),
+      plannedDay
+    ] as any)
+
+    await run()
+
+    const [prompt, schema] = mocks.generate.mock.calls[0]!
+    expect(prompt).toContain('Not enough logged food')
+    expect(JSON.stringify(schema)).not.toContain('nutrition')
+    expect(schema.properties.athlete_scores.required).toContain('training_consistency')
+    expect(saved()).toMatchObject({
+      nutritionComplianceScore: null,
+      nutritionComplianceExplanation: null
+    })
+  })
+
+  it('scores nutrition from the logged days', async () => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      loggedDay(8),
+      loggedDay(7),
+      loggedDay(6),
+      plannedDay
+    ] as any)
+
+    await run()
+
+    const [prompt, schema] = mocks.generate.mock.calls[0]!
+    expect(prompt).toContain('2026-03-08: 2100/2500 kcal, protein 120 g')
+    expect(prompt).not.toContain('2026-03-09:')
+    expect(schema).toBe(athleteProfileSchema)
+    expect(saved()).toMatchObject({ nutritionComplianceScore: 6 })
+  })
+
+  it('averages only measured recovery scores', async () => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+      { recoveryScore: 90 },
+      { recoveryScore: null },
+      { recoveryScore: null }
+    ] as any)
+
+    await run()
+
+    expect(mocks.generate.mock.calls[0]![0]).toContain('Average Recovery: 90% (1 day with a score)')
+  })
+
+  it('covers 30 days with today included', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-31T12:00:00Z'), toFake: ['Date'] })
+    vi.mocked(generateTrainingContext).mockClear()
+
+    await run().finally(() => vi.useRealTimers())
+
+    expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
+      new Date('2026-03-02T00:00:00Z')
+    )
   })
 })
