@@ -205,7 +205,8 @@ export default defineEventHandler(async (event) => {
         structure: workout.structuredWorkout,
         sportSettings: settingsByType.get(workout.type || 'Ride') || {},
         preservePlannedDuration: workout.durationSec,
-        syncStatus: 'LOCAL_ONLY'
+        syncStatus: 'LOCAL_ONLY',
+        workoutType: workout.type
       })
       return {
         ...data,

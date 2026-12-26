@@ -7,6 +7,7 @@
 import { paceToMps } from './pace-units'
 import { markImportedLengths } from './planned-step-distance'
 import { plannedStepReps } from './planned-step-traversal'
+import { zoneTargetBounds } from './step-zone-targets'
 
 export { paceToMps }
 
@@ -92,12 +93,8 @@ export function paceTargetToCanonical(
   const range = target.range
 
   if (unit === 'pace_zone' || unit === 'zone') {
-    const rawZone = range
-      ? Math.round((Number(range.start) + Number(range.end)) / 2)
-      : Math.round(Number(target.value))
-    const zones = snapshot?.pace?.ranges || []
-    const zone = zones[rawZone - 1]
-    if (!zone || !Number.isFinite(zone.min) || !Number.isFinite(zone.max)) {
+    const bounds = zoneTargetBounds(target, snapshot?.pace?.ranges)
+    if (!bounds) {
       return {
         target: null,
         issue: {
@@ -107,15 +104,16 @@ export function paceTargetToCanonical(
         }
       }
     }
+    const [lowest, highest] = [bounds.from, bounds.to].map(Math.round).sort((a, b) => a - b)
     return {
       target: {
         metric: 'pace',
-        kind: 'zone',
-        zone: rawZone,
-        rangeMps: { min: zone.min, max: zone.max },
+        // `zone` holds one number, so a target across several zones is a plain speed range.
+        ...(lowest === highest ? { kind: 'zone', zone: lowest } : { kind: 'absolute' }),
+        rangeMps: { min: bounds.low, max: bounds.high },
         // Compatibility projection for existing renderers. The persisted source of
         // truth is rangeMps; this projection is explicit m/s, never inferred.
-        range: { start: zone.min, end: zone.max },
+        range: { start: bounds.low, end: bounds.high },
         units: 'm/s',
         sourceUnit: unit
       }

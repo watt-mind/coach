@@ -112,6 +112,7 @@ export default defineEventHandler(async (event) => {
     zoneProfileSnapshot: remote.zoneProfileSnapshot,
     syncStatus: 'SYNCED',
     ...resolveSportLoadTargeting(sportSettings),
+    workoutType: workout.type,
     // The accepted version brings its own duration, or else that of its steps.
     preservePlannedDuration:
       Number((workout.pendingRemoteStructuredWorkout as any)?.duration) || null,
