@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -17,7 +17,7 @@ const { prisma, repo, dispatchTask, checkQuota, clearPlan, startRemovals } = vi.
     getById: vi.fn(),
     list: vi.fn(),
     archiveAllExcept: vi.fn(),
-    update: vi.fn(),
+    revertToDraft: vi.fn(),
     activateDraft: vi.fn()
   },
   dispatchTask: vi.fn(),
@@ -186,15 +186,59 @@ describe('plan activation generation quota', () => {
     expect(dispatchTask.mock.calls.map((call) => call[1].countsTowardQuota)).toEqual([false, false])
   })
 
+  describe('with another start date than the draft (CW-1450)', () => {
+    const block = (id: string, start: string) => ({
+      id,
+      startDate: new Date(start),
+      durationWeeks: 1,
+      weeks: []
+    })
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2026-01-13T12:00:00Z'), toFake: ['Date'] })
+      repo.getById.mockResolvedValue({
+        id: 'plan-1',
+        status: 'DRAFT',
+        startDate,
+        blocks: [block('block-1', '2026-01-05'), block('block-2', '2026-01-12')]
+      })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('moves the blocks along and starts with the first one that is then open', async () => {
+      await activate({ body: { startDate: '2026-01-19' } })
+
+      expect(repo.activateDraft).toHaveBeenCalledWith('plan-1', 'user-1', {
+        startDate: new Date('2026-01-19'),
+        shiftDays: 14
+      })
+      expect(
+        dispatchTask.mock.calls.map(([, payload]) => payload.triggerStructureForWeekNumber)
+      ).toEqual([1, undefined])
+    })
+
+    it('moves nothing when the start stays the same', async () => {
+      await activate({ body: { startDate: startDate.toISOString() } })
+
+      expect(repo.activateDraft).toHaveBeenCalledWith('plan-1', 'user-1', { startDate })
+    })
+
+    it('moves them back when nothing could be queued', async () => {
+      dispatchTask.mockRejectedValue(new Error('queue down'))
+
+      await expect(activate({ body: { startDate: '2026-01-19' } })).rejects.toThrow('queue down')
+
+      expect(repo.revertToDraft).toHaveBeenCalledWith('plan-1', 'user-1', startDate, 14)
+    })
+  })
+
   it('leaves the draft and the current plan when nothing could be queued', async () => {
     dispatchTask.mockRejectedValue(new Error('queue down'))
 
     await expect(activate({ body: { anchorWorkoutIds: ['w1'] } })).rejects.toThrow('queue down')
 
-    expect(repo.update).toHaveBeenLastCalledWith('plan-1', 'user-1', {
-      status: 'DRAFT',
-      startDate
-    })
+    expect(repo.revertToDraft).toHaveBeenLastCalledWith('plan-1', 'user-1', startDate, 0)
     expect(prisma.plannedWorkout.updateMany).toHaveBeenLastCalledWith({
       where: { id: 'w1', userId: 'user-1' },
       data: { trainingWeekId: 'week-1' }
