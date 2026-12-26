@@ -1,3 +1,4 @@
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
@@ -34,19 +35,6 @@ thresholdCheckCommand
       process.exit(1)
     }
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (isProd) {
-      if (!connectionString) {
-        console.error(chalk.red('DATABASE_URL_PROD is not defined.'))
-        process.exit(1)
-      }
-      process.env.DATABASE_URL = connectionString
-      console.log(chalk.yellow('Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-
     const dryRun = options.dryRun !== false
     console.log(
       chalk.gray(
@@ -54,8 +42,7 @@ thresholdCheckCommand
       )
     )
 
-    // Import prisma AFTER setting environment variable
-    const { prisma } = await import('../../server/utils/db')
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       console.log(chalk.gray(`Fetching workout ${workoutId}...`))
@@ -67,7 +54,8 @@ thresholdCheckCommand
 
       if (!workout) {
         console.error(chalk.red(`Workout not found: ${workoutId}`))
-        process.exit(1)
+        process.exitCode = 1
+        return
       }
 
       console.log(
@@ -170,9 +158,10 @@ User:     ${workout.user?.name} (${workout.user?.email})
         console.log(chalk.blue('\nℹ️ This was a dry run. No database changes were made.'))
       }
     } catch (e: any) {
+      process.exitCode = 1
       console.error(chalk.red('\nError during detection:'), e)
     } finally {
-      await prisma.$disconnect()
+      await close()
     }
   })
 

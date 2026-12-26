@@ -1,9 +1,7 @@
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
-import { PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
 
 const backfillChatRoomsCommand = new Command('chat-rooms')
   .description('Backfill ChatRoom.lastMessageAt field from latest message')
@@ -13,24 +11,7 @@ const backfillChatRoomsCommand = new Command('chat-rooms')
     console.log(chalk.blue('=== Backfill Chat Room Activity ==='))
     console.log(`Dry Run: ${options.dryRun ? 'YES' : 'NO'}`)
 
-    // Database selection logic
-    const isProd = options.prod
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (isProd) {
-      if (!connectionString) {
-        console.error(chalk.red('DATABASE_URL_PROD is not defined.'))
-        process.exit(1)
-      }
-      console.log(chalk.yellow('Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-
-    // Initialize Prisma Client dynamically
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
+    const { prisma, close } = openCliDatabase(options.prod)
 
     try {
       const rooms = await prisma.chatRoom.findMany({
@@ -80,9 +61,9 @@ const backfillChatRoomsCommand = new Command('chat-rooms')
       console.log(`Total Rooms Checked: ${rooms.length}`)
     } catch (error) {
       console.error(chalk.red('Error during backfill:'), error)
-      process.exit(1)
+      process.exitCode = 1
     } finally {
-      await prisma.$disconnect()
+      await close()
     }
   })
 
