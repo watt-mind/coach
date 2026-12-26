@@ -49,7 +49,9 @@ it.each([Nutrition, Wellness, Planned])(
 it('loads the signed-in workout through the request fetcher and watches its id', async () => {
   calls.request.mockResolvedValue({ id: 'ride', title: 'Morning' })
   await mountSuspended(WorkoutShare, { shallow: true })
-  expect(calls.request).toHaveBeenCalledWith('/api/workouts/ride')
+  expect(calls.request).toHaveBeenCalledWith('/api/workouts/ride', {
+    query: { includeStreams: false }
+  })
   expect(calls.options.watch[0].value).toBe('ride')
   expect(calls.link).toHaveBeenCalledTimes(1)
 })
