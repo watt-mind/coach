@@ -48,6 +48,7 @@ vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
+  calculateAge: vi.fn(() => null),
   formatDateUTC: (date: Date, format: string) => {
     if (format === 'yyyy-MM-dd') return date.toISOString().slice(0, 10)
     return date.toISOString()
