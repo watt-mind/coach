@@ -34,3 +34,35 @@ it('tracks local midnight across DST, timezone changes and a sleeping tab', asyn
     vi.useRealTimers()
   }
 })
+
+it('falls back to UTC for an unknown zone on the server and while mounted', async () => {
+  const { renderToString } = await import('vue/server-renderer')
+  const { createSSRApp } = await import('vue')
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-03-08T23:59:59Z'))
+  const zone = ref('Unknown/Zone')
+  const component = {
+    setup() {
+      const day = useLocalDay(zone)
+      return () => day.value.toISOString().slice(0, 10)
+    }
+  }
+  try {
+    expect(await renderToString(createSSRApp(component))).toBe('2026-03-08')
+    const wrapper = mount(component)
+    try {
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(wrapper.text()).toBe('2026-03-09')
+      zone.value = 'America/New_York'
+      await nextTick()
+      expect(wrapper.text()).toBe('2026-03-08')
+      zone.value = 'Invalid'
+      await nextTick()
+      expect(wrapper.text()).toBe('2026-03-09')
+    } finally {
+      wrapper.unmount()
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
