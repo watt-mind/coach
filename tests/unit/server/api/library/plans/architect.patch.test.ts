@@ -1139,6 +1139,22 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
       expect(written(prisma.plannedWorkout, 'w2').date).toBeUndefined()
       expect(written(prisma.plannedWorkout, 'w2').dayIndex).toBe(2)
     })
+
+    it.each([
+      ['the weekday of its date', 2],
+      ['the stored weekday', 0]
+    ])('leaves it there too when an older page sends %s', async (_name, dayIndex) => {
+      // Moved to the week after its own
+      plan.blocks[0].weeks[0].workouts = [workout('w1', '2027-01-13')]
+      const blocks = unchanged()
+      blocks[0]!.weeks[0]!.workouts[0]!.dayIndex = dayIndex
+
+      await (
+        await getHandler()
+      )({ params: { id: 'plan-1' }, body: { blocks } } as any)
+
+      expect(written(prisma.plannedWorkout, 'w1').date).toBeUndefined()
+    })
   })
 
   it('keeps all dates when no week was added', async () => {

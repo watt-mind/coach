@@ -542,6 +542,8 @@
         method: 'POST',
         body: {
           dryRun: false,
+          // During a release an older server or worker can get this. Without the ids it merges all.
+          targetBestWorkoutIds: Array.from(selectedGroups.value),
           // The worker compares again: it may only merge what is on the screen.
           reviewedGroups: duplicateGroups.value
             .filter((g) => selectedGroups.value.has(g.bestWorkout.id))

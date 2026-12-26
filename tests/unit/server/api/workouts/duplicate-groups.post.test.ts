@@ -41,6 +41,7 @@ vi.mock('../../../../../server/utils/db', () => {
     Object.entries(where).every(([key, value]: [string, any]) => {
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.in) return value.in.includes(row[key])
+      if (value && 'not' in Object(value)) return (row[key] ?? null) !== value.not
       return row[key] === value
     })
   const table = (rows: () => any[]) => ({

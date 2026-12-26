@@ -158,4 +158,16 @@ describe('plans when a hidden copy becomes the visible one (CW-1344)', () => {
     const adherence = await prisma.planAdherence.findMany({ where: { workout: { userId } } })
     expect(adherence.map((row) => row.workoutId)).toEqual(['unrelated'])
   })
+
+  it('does not link a hidden copy that never had a plan (CW-1441)', async () => {
+    await addPlan('new', 'PENDING')
+    await addWorkout('visible', {})
+    await addWorkout('hidden', { isDuplicate: true, duplicateOf: 'visible' })
+
+    const workout = await prisma.workout.findUniqueOrThrow({ where: { id: 'visible' } })
+    await prisma.$transaction((tx) => linkWorkoutToPlannedWorkout(tx, workout, 'new'))
+
+    const hidden = await prisma.workout.findUniqueOrThrow({ where: { id: 'hidden' } })
+    expect(hidden.plannedWorkoutId).toBeNull()
+  })
 })

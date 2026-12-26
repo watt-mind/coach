@@ -134,6 +134,7 @@ it('confirms the members of each group that were on the screen (CW-1441)', async
     method: 'POST',
     body: {
       dryRun: false,
+      targetBestWorkoutIds: ['kept'],
       reviewedGroups: [{ bestWorkoutId: 'kept', workoutIds: ['kept', 'copy'] }]
     }
   })
