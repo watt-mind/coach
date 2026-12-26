@@ -204,6 +204,7 @@
   "plan_too_short": "El plan es demasiado corto (mínimo 4 semanas).",
   "goal_needs_date": "El objetivo necesita una fecha.",
   "goal_needs_event": "Un objetivo basado en eventos necesita al menos un evento.",
+  "goal_race_changed": "La carrera de este objetivo ha cambiado desde que lo abriste. Recarga la página y vuelve a elegir el tipo de carrera.",
   "goals_none_to_review": "No hay objetivos activos que revisar. Crea alguno primero.",
   "goals_all_past": "No hay objetivos actuales que revisar. Pon primero una fecha nueva a los vencidos.",
   "goal_delete_linked": "Solo se pueden eliminar definitivamente borradores o plantillas. Abandona o archiva los planes vinculados antes de eliminar este objetivo.",

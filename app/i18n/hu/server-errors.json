@@ -204,6 +204,7 @@
   "plan_too_short": "A terv túl rövid (legalább 4 hét).",
   "goal_needs_date": "A célnak céldátum kell.",
   "goal_needs_event": "Az eseményalapú célhoz legalább egy esemény kell.",
+  "goal_race_changed": "A célhoz tartozó verseny megváltozott, mióta megnyitottad. Töltsd újra az oldalt, és válaszd ki újra a verseny típusát.",
   "goals_none_to_review": "Nincs átnézhető aktív cél. Előbb hozz létre célokat.",
   "goals_all_past": "Nincs átnézhető aktuális cél. Előbb adj új dátumot a lejárt céloknak.",
   "goal_delete_linked": "Véglegesen csak vázlat vagy sablon törölhető. A cél törlése előtt hagyd abba vagy archiváld a kapcsolódó terveket.",

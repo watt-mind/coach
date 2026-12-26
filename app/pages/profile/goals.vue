@@ -59,18 +59,20 @@
   const { refresh: refreshRuns } = useUserRuns()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
+  // The place in the whole list goes along, because two suggestions can have the same title.
   const visibleSuggestions = computed(() =>
-    (suggestions.value?.suggested_goals || []).filter(
-      (_: any, index: number) => !acceptedSuggestionKeys.value.includes(getSuggestionKey(_, index))
-    )
+    ((suggestions.value?.suggested_goals || []) as any[])
+      .map((suggestion, index) => ({ suggestion, index }))
+      .filter(({ index }) => !acceptedSuggestionKeys.value.includes(getSuggestionKey(index)))
   )
 
-  function getSuggestionKey(suggestion: any, index: string | number) {
-    return suggestion?.title || suggestion?.metric || `suggestion-${index}`
+  const suggestionsRunId = ref('')
+  function getSuggestionKey(index: number) {
+    return `${suggestionsRunId.value}:${index}`
   }
 
-  function isAcceptingSuggestion(suggestion: any, index: string | number) {
-    return acceptingSuggestionKeys.value.includes(getSuggestionKey(suggestion, index))
+  function isAcceptingSuggestion(index: number) {
+    return acceptingSuggestionKeys.value.includes(getSuggestionKey(index))
   }
 
   function getPriorityColor(priority?: string) {
@@ -163,6 +165,7 @@
     const output = run.output ?? (await fetchRunOutput(run.id))
 
     if (output?.suggestions) {
+      suggestionsRunId.value = run.id
       suggestions.value = output.suggestions
       suggestionsLoading.value = false
       toast.add({
@@ -382,8 +385,8 @@
   // One goal per suggestion, also when it is accepted again after a lost answer.
   const suggestedGoalIds = new Map<string, string>()
 
-  async function acceptSuggestion(suggestion: any, index: string | number) {
-    const suggestionKey = getSuggestionKey(suggestion, index)
+  async function acceptSuggestion(suggestion: any, index: number) {
+    const suggestionKey = getSuggestionKey(index)
     if (acceptingSuggestionKeys.value.includes(suggestionKey)) return
 
     // An event goal needs an event, which the athlete picks in the wizard
@@ -393,7 +396,10 @@
         title: suggestion.title,
         description: suggestion.description,
         priority: suggestion.priority,
-        rationale: suggestion.rationale
+        rationale: suggestion.rationale,
+        metric: suggestion.metric,
+        currentValue: suggestion.currentValue,
+        targetValue: suggestion.targetValue
       }
       openNewGoal()
       return
@@ -587,8 +593,8 @@
 
                 <TransitionGroup name="suggestion-card" tag="div" class="grid gap-4 lg:grid-cols-2">
                   <div
-                    v-for="(suggestion, index) in visibleSuggestions"
-                    :key="getSuggestionKey(suggestion, index)"
+                    v-for="{ suggestion, index } in visibleSuggestions"
+                    :key="getSuggestionKey(index)"
                     class="group relative overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:"
                   >
                     <div class="space-y-4">
@@ -621,7 +627,7 @@
                           size="sm"
                           variant="solid"
                           icon="i-ph-plus-bold"
-                          :loading="isAcceptingSuggestion(suggestion, index)"
+                          :loading="isAcceptingSuggestion(index)"
                           @click="
                             () => {
                               void acceptSuggestion(suggestion, index)

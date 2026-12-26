@@ -204,6 +204,7 @@
   "plan_too_short": "Het plan is te kort (minimaal 4 weken).",
   "goal_needs_date": "Het doel heeft een streefdatum nodig.",
   "goal_needs_event": "Een evenementdoel heeft minstens één evenement nodig.",
+  "goal_race_changed": "De race van dit doel is gewijzigd sinds je het opende. Laad de pagina opnieuw en kies het type race nog een keer.",
   "goals_none_to_review": "Geen actieve doelen om te beoordelen. Maak eerst doelen aan.",
   "goals_all_past": "Geen actueel doel om te beoordelen. Geef verlopen doelen eerst een nieuwe datum.",
   "goal_delete_linked": "Alleen concepten of sjablonen kunnen definitief worden verwijderd. Stop of archiveer gekoppelde plannen voordat je dit doel verwijdert.",

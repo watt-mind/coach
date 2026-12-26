@@ -310,8 +310,12 @@ describe('EventGoalWizard', () => {
 
       expect(sentBody('PATCH')).toMatchObject({
         eventType: 'Half Marathon',
-        raceTypeChosen: true
+        raceTypeChosen: true,
+        raceTypeEventId: 'event-1'
       })
+      // These would link the goal to its old race again
+      expect(sentBody('PATCH')).not.toHaveProperty('eventIds')
+      expect(sentBody('PATCH')).not.toHaveProperty('eventId')
     })
 
     it.each([
@@ -371,6 +375,50 @@ describe('EventGoalWizard', () => {
       expect(body('PATCH')).toMatchObject({ startValue: 45, currentValue: 50 })
     })
 
+    const open = (goal: object, liveValues?: object) =>
+      mount(EventGoalWizard, { props: { goal, liveValues }, global: { stubs } }).vm as any
+
+    it('saves body fat progress without moving the starting value', async () => {
+      const vm = open({
+        ...performance,
+        type: 'BODY_COMPOSITION',
+        metric: 'body_fat',
+        startValue: 20,
+        currentValue: 20,
+        targetValue: 15
+      })
+      vm.bodyValue = 18
+      await vm.saveGoal()
+
+      expect(body('PATCH')).toMatchObject({ startValue: 20, currentValue: 18 })
+    })
+
+    it('starts anew from the profile when the metric becomes FTP', async () => {
+      const vm = open(performance, { ftp: 200 })
+      vm.form.metric = 'FTP (Watts)'
+      vm.resetValuesOfOtherMetric()
+      vm.form.targetValue = 250
+      await vm.saveGoal()
+
+      expect(body('PATCH')).toMatchObject({ startValue: 200, currentValue: 200, targetValue: 250 })
+    })
+
+    it('forgets the old values under another metric and has them back with the old one', async () => {
+      const vm = open(performance)
+      vm.form.metric = 'Max Heart Rate'
+      vm.resetValuesOfOtherMetric()
+      expect(vm.performanceValue).toBeUndefined()
+      vm.form.metric = 'VO2 Max'
+      vm.resetValuesOfOtherMetric()
+      expect(vm.performanceValue).toBe(45)
+      vm.form.metric = 'Max Heart Rate'
+      vm.resetValuesOfOtherMetric()
+      vm.performanceValue = 180
+      await vm.saveGoal()
+
+      expect(body('PATCH')).toMatchObject({ startValue: 180, currentValue: 180 })
+    })
+
     it('leaves an untouched current value and event links out', async () => {
       await edit().saveGoal()
 
@@ -422,7 +470,16 @@ describe('EventGoalWizard', () => {
       const race = { id: 'race', title: 'Spring Race', date: '2026-10-15' }
       fetchMock.mockResolvedValue([race])
       const vm = mount(EventGoalWizard, {
-        props: { prefill: { title: 'Peak in spring', description: 'Build', priority: 'HIGH' } },
+        props: {
+          prefill: {
+            title: 'Peak in spring',
+            description: 'Build',
+            priority: 'HIGH',
+            metric: '5k_time_seconds',
+            currentValue: 1500,
+            targetValue: 1350
+          }
+        },
         global: { stubs }
       }).vm as any
       await flushPromises()
@@ -435,6 +492,9 @@ describe('EventGoalWizard', () => {
         title: 'Peak in spring',
         description: 'Build',
         priority: 'HIGH',
+        metric: '5k_time_seconds',
+        startValue: 1500,
+        targetValue: 1350,
         eventIds: ['race']
       })
     })

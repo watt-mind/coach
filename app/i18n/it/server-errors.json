@@ -204,6 +204,7 @@
   "plan_too_short": "Piano troppo breve (minimo 4 settimane).",
   "goal_needs_date": "L’obiettivo deve avere una data.",
   "goal_needs_event": "Un obiettivo basato su eventi richiede almeno un evento.",
+  "goal_race_changed": "La gara di questo obiettivo è cambiata da quando l'hai aperto. Ricarica la pagina e scegli di nuovo il tipo di gara.",
   "goals_none_to_review": "Nessun obiettivo attivo da rivedere. Creane prima qualcuno.",
   "goals_all_past": "Nessun obiettivo attuale da rivedere. Assegna prima una nuova data a quelli scaduti.",
   "goal_delete_linked": "Si possono eliminare definitivamente solo bozze o modelli. Abbandona o archivia i piani collegati prima di eliminare questo obiettivo.",

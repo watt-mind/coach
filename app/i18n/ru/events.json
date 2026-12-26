@@ -37,6 +37,7 @@
   "page_detail_start_time": "Время старта",
   "page_detail_status_done": "Готово",
   "page_detail_status_active": "Активный",
+  "page_detail_status_archived": "В архиве",
   "page_detail_visit_website": "Открыть сайт",
   "page_meta_description": "Управляйте календарём стартов и вехами тренировок.",
   "form_title": "Название старта",

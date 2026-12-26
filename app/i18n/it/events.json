@@ -37,6 +37,7 @@
   "page_detail_start_time": "Orario di partenza",
   "page_detail_status_done": "Concluso",
   "page_detail_status_active": "Attivo",
+  "page_detail_status_archived": "Archiviato",
   "page_detail_visit_website": "Visita il sito",
   "page_meta_description": "Gestisci il calendario gare e le tappe dell'allenamento.",
   "form_title": "Titolo evento",

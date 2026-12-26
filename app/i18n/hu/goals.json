@@ -180,6 +180,7 @@
   "card_event_completed": "Az esemény teljesítve!",
   "card_edit": "Cél szerkesztése",
   "card_progress": "Jelenleg {current}, cél: {target}",
+  "card_progress_week": "{unit} ezen a héten: {current}, cél: {target}",
   "type_body_composition": "Testösszetétel",
   "type_body_composition_desc": "Fogyás, izomépítés vagy szinten tartás.",
   "type_consistency": "Rendszeresség",

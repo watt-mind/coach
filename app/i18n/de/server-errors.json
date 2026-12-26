@@ -204,6 +204,7 @@
   "plan_too_short": "Der Plan ist zu kurz (mindestens 4 Wochen).",
   "goal_needs_date": "Das Ziel braucht ein Zieldatum.",
   "goal_needs_event": "Ein Event-Ziel braucht mindestens ein Event.",
+  "goal_race_changed": "Das Rennen dieses Ziels hat sich geändert, seit du es geöffnet hast. Lade die Seite neu und wähle den Renntyp noch einmal.",
   "goals_none_to_review": "Keine aktiven Ziele zum Prüfen. Lege zuerst Ziele an.",
   "goals_all_past": "Kein aktuelles Ziel zum Prüfen. Gib abgelaufenen Zielen zuerst ein neues Datum.",
   "goal_delete_linked": "Nur Entwürfe und Vorlagen lassen sich endgültig löschen. Brich verknüpfte Pläne ab oder archiviere sie, bevor du dieses Ziel löschst.",

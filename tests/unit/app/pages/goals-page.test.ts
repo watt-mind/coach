@@ -99,3 +99,23 @@ it('accepts a suggestion again under the same goal id (CW-1428)', async () => {
   expect(first).toEqual(expect.any(String))
   expect(second).toBe(first)
 })
+
+it('keeps the other suggestion with the same title', async () => {
+  const vm = (await page()).vm as any
+  request.mockResolvedValue({})
+  const hours = { type: 'CONSISTENCY', title: 'Build consistency', metric: 'Hours' }
+  const workouts = { ...hours, metric: 'Workouts' }
+  vm.suggestions = { suggested_goals: [hours, workouts] }
+  await vm.acceptSuggestion(hours, 0)
+  expect(vm.visibleSuggestions).toEqual([{ suggestion: workouts, index: 1 }])
+
+  await vm.acceptSuggestion(workouts, 1)
+  const ids = request.mock.calls.map(([, options]) => options.body.id)
+  expect(new Set(ids).size).toBe(2)
+})
+it('hands the numbers of a suggested event goal to the form', async () => {
+  const vm = (await page()).vm as any
+  const numbers = { metric: '5k_time_seconds', currentValue: 1500, targetValue: 1350 }
+  await vm.acceptSuggestion({ type: 'EVENT', title: 'Fast 5k', ...numbers }, 0)
+  expect(vm.suggestedEventGoal).toMatchObject(numbers)
+})

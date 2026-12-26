@@ -22,7 +22,8 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
-import { resolveGoalCurrentValue } from '../shared/goal-current-value'
+import { describeGoalProgress } from '../server/utils/goal-target'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
 import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
@@ -332,7 +333,11 @@ export const generateWeeklyReportTask = task({
 
       // Build goals context
       let goalsContext = ''
-      const liveValues = { weight: effectiveWeight.value, ftp: user?.ftp }
+      const liveValues = {
+        weight: effectiveWeight.value,
+        ftp: user?.ftp,
+        week: await loadGoalWeek(userId, activeGoals, timezone, requestedAt)
+      }
       if (activeGoals.length > 0) {
         goalsContext = `
 
@@ -349,8 +354,7 @@ ${activeGoals
     if (g.description) goalInfo += ` - ${g.description}`
     if (g.metric && g.targetValue) {
       goalInfo += ` | Target: ${g.metric} = ${g.targetValue}`
-      const currentValue = resolveGoalCurrentValue(g, liveValues)
-      if (currentValue) goalInfo += ` (Current: ${currentValue})`
+      goalInfo += describeGoalProgress(g, liveValues)
     }
     if (daysToTarget !== null) goalInfo += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalInfo += ` | Event in ${daysToEvent} days`

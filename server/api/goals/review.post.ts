@@ -65,6 +65,7 @@ export default defineEventHandler(async (event) => {
       status: 'ACTIVE'
     },
     select: {
+      type: true,
       eventDate: true,
       targetDate: true,
       events: { where: { userId }, select: { date: true, endDate: true } }
