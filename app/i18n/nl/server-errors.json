@@ -76,6 +76,7 @@
   "team_role_admins_only": "Alleen eigenaren en beheerders kunnen rollen wijzigen.",
   "team_demote_owner_owners_only": "Alleen eigenaren kunnen andere eigenaren degraderen.",
   "team_assign_admin_owners_only": "Alleen teameigenaren kunnen de beheerdersrol toekennen.",
+  "group_not_in_team": "De gekozen groep hoort niet bij dit team",
   "group_not_owned": "Deze groep is niet van jou.",
   "group_permissions": "Je hebt onvoldoende rechten voor deze teamgroep.",
   "group_athlete_not_coached": "Je moet de atleet coachen of in hetzelfde team zitten.",

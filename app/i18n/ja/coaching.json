@@ -27,7 +27,6 @@
   "athletes_no_group": "このグループにはまだアスリートがいません。",
   "athletes_pending_invites_title": "保留中の招待",
   "athletes_pending_invites_desc": "個別のメール招待と公開共有リンクをまとめて管理します。",
-  "athlete_detail_message": "AIに質問",
   "athlete_detail_act_as": "代理で操作",
   "athlete_detail_remove": "アスリートを削除",
   "athlete_detail_error_title": "アスリートの読み込みエラー",
@@ -518,6 +517,5 @@
   "athlete_card_days_to": "{title}まであと{count}日",
   "athlete_card_not_yours": "担当外のアスリート",
   "athlete_card_analyze": "アスリートを分析",
-  "athlete_card_ask_ai": "このアスリートについてAIに質問",
   "athlete_card_fitness_tooltip": "フィットネス: {value} CTL"
 }

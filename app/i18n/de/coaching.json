@@ -27,7 +27,6 @@
   "athletes_no_group": "Dieser Gruppe sind noch keine Athleten zugewiesen.",
   "athletes_pending_invites_title": "Offene Einladungen",
   "athletes_pending_invites_desc": "Verwalte private E-Mail-Einladungen und öffentliche Freigabelinks an einem Ort.",
-  "athlete_detail_message": "KI fragen",
   "athlete_detail_act_as": "Als Athlet agieren",
   "athlete_detail_remove": "Athlet entfernen",
   "athlete_detail_error_title": "Fehler beim Laden des Athleten",
@@ -518,6 +517,5 @@
   "athlete_card_days_to": "{count, plural, one {# TAG BIS {title}} other {# TAGE BIS {title}}}",
   "athlete_card_not_yours": "Nicht dein Athlet",
   "athlete_card_analyze": "Athlet analysieren",
-  "athlete_card_ask_ai": "KI zum Athleten fragen",
   "athlete_card_fitness_tooltip": "Fitness: {value} CTL"
 }

@@ -50,7 +50,8 @@ export default defineEventHandler(async (event) => {
     const invites = await teamRepository.getTeamInvites(teamId)
     const invite = invites.find((entry: any) => entry.id === result.data.inviteId)
 
-    if (!invite || invite.role !== 'ATHLETE') {
+    if (!invite) throw createError({ statusCode: 404, message: 'Invite not found' })
+    if (invite.role !== 'ATHLETE') {
       throw createError({ statusCode: 403, message: 'Coaches can only revoke athlete invites' })
     }
   }

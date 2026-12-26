@@ -187,7 +187,6 @@
                   :key="rel.id"
                   :athlete="rel.athlete"
                   @view="viewAthlete"
-                  @message="messageAthlete"
                   @act-as="actAsAthlete"
                 >
                   <template v-if="canManageMembers && rel.athlete?.id" #actions>
@@ -315,7 +314,8 @@
                 v-model:active-group-id="activeGroupId"
                 :groups="team.groups"
                 :athletes="roster"
-                :teams="[{ team: team }]"
+                :teams="[{ team, role: myRole }]"
+                :default-team-id="team.id"
                 @refresh="refreshTeam"
               />
 
@@ -389,7 +389,12 @@
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                       <USelect
-                        v-if="canManageMembers && member.userId !== currentUserId"
+                        v-if="
+                          canManageMembers &&
+                          member.status === 'ACTIVE' &&
+                          member.userId !== currentUserId &&
+                          (member.role !== 'OWNER' || myRole === 'OWNER')
+                        "
                         :model-value="member.role"
                         :aria-label="`${member.user.name || member.user.email}: ${$t({ key: 'role', ns: 'a11y' })}`"
                         :items="staffRoleOptions"
@@ -400,7 +405,9 @@
                             void updateMemberRole(member.userId, String(role))
                           }
                         "
-                      />
+                      >
+                        {{ roleLabel(member.role) }}
+                      </USelect>
                       <UBadge v-else color="neutral" variant="soft" size="xs">{{
                         roleLabel(member.role)
                       }}</UBadge>
@@ -640,7 +647,7 @@
             t('team_invite_modal_role_help', 'Determine the level of access for the new member.')
           "
         >
-          <USelect v-model="newInvite.role" :items="inviteRoleOptions" class="w-full" />
+          <USelect v-model="newInvite.role" :items="staffRoleOptions" class="w-full" />
         </UFormField>
         <UFormField
           v-if="newInvite.role === 'ATHLETE'"
@@ -879,7 +886,6 @@
   const router = useRouter()
   const toast = useToast()
   const coachingStore = useCoachingStore()
-  const { messageAthlete } = useCoachingMessageAthlete()
   const currentUserId = computed(() => useUserStore().user?.id)
 
   const team = ref<any>(null)
@@ -907,23 +913,22 @@
   const leavingTeam = ref(false)
   const updatingRoleId = ref<string | null>(null)
 
-  const staffRoleOptions = computed(() => [
-    { label: t.value('team_role_coach', 'Coach'), value: 'COACH' },
-    { label: t.value('team_role_admin', 'Admin'), value: 'ADMIN' },
-    { label: t.value('team_role_owner', 'Owner'), value: 'OWNER' }
-  ])
-
   const inviteRoleOptions = computed(() => [
     { label: t.value('team_role_athlete', 'Athlete'), value: 'ATHLETE' },
     { label: t.value('team_role_coach', 'Coach'), value: 'COACH' },
     { label: t.value('team_role_admin', 'Admin'), value: 'ADMIN' }
   ])
 
-  function roleLabel(role: string) {
-    return (
-      inviteRoleOptions.value.concat(staffRoleOptions.value).find((option) => option.value === role)
-        ?.label ?? role
+  const staffRoleOptions = computed(() => {
+    if (!canManageMembers.value) return []
+    return inviteRoleOptions.value.filter(
+      ({ value }) => value !== 'ADMIN' || myRole.value === 'OWNER'
     )
+  })
+
+  function roleLabel(role: string) {
+    if (role === 'OWNER') return t.value('team_role_owner', 'Owner')
+    return inviteRoleOptions.value.find((option) => option.value === role)?.label ?? role
   }
 
   const quickAddTabs = computed(() => [

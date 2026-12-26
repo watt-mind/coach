@@ -56,7 +56,7 @@
       <UAlert
         color="error"
         :title="t('calendar_lane_failed_title')"
-        :description="error.message || t('calendar_lane_failed_desc')"
+        :description="serverError(error) || t('calendar_lane_failed_desc')"
       />
     </div>
 
@@ -155,6 +155,7 @@
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
+  const { serverError } = useServerMessage()
   const dragTargetDateKey = ref<string | null>(null)
   const selectMenuUi = {
     base: 'min-h-11 rounded-lg bg-transparent ps-0 pe-8 text-base font-semibold text-highlighted shadow-none ring-0',

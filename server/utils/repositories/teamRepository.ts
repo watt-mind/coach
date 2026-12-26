@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import type { Prisma, TeamRole } from '@prisma/client'
@@ -457,7 +458,10 @@ export const teamRepository = {
   ) {
     if (data.groupId) {
       if (data.role !== 'ATHLETE') {
-        throw new Error('Only athlete invites can be assigned to groups')
+        throw createError({
+          statusCode: 400,
+          message: 'Only athlete invites can be assigned to groups'
+        })
       }
 
       const group = await (prisma as any).athleteGroup.findUnique({
@@ -466,7 +470,10 @@ export const teamRepository = {
       })
 
       if (!group || group.teamId !== teamId) {
-        throw new Error('Selected group does not belong to this team')
+        throw createError({
+          statusCode: 400,
+          message: 'Selected group does not belong to this team'
+        })
       }
     }
 
@@ -512,7 +519,7 @@ export const teamRepository = {
     })
 
     if (result.count === 0) {
-      throw new Error('Invite not found')
+      throw createError({ statusCode: 404, message: 'Invite not found' })
     }
 
     return result
@@ -602,7 +609,21 @@ export const teamRepository = {
     const groups = await (prisma as any).athleteGroup.findMany({
       where: {
         coachId,
-        ...(teamId ? { teamId } : {})
+        ...(teamId ? { teamId } : {}),
+        OR: [
+          { teamId: null },
+          {
+            team: {
+              members: {
+                some: {
+                  userId: coachId,
+                  status: 'ACTIVE',
+                  role: { in: ['OWNER', 'ADMIN', 'COACH'] }
+                }
+              }
+            }
+          }
+        ]
       },
       include: {
         members: { select: { athleteId: true } },
@@ -661,8 +682,8 @@ export const teamRepository = {
   },
 
   async removeAthleteFromGroup(groupId: string, athleteId: string) {
-    return await (prisma as any).athleteGroupMember.delete({
-      where: { groupId_athleteId: { groupId, athleteId } }
+    return prisma.athleteGroupMember.deleteMany({
+      where: { groupId, athleteId }
     })
   },
 

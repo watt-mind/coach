@@ -76,6 +76,7 @@
   "team_role_admins_only": "役割を変更できるのはオーナーと管理者だけです。",
   "team_demote_owner_owners_only": "他のオーナーの権限を下げられるのはオーナーだけです。",
   "team_assign_admin_owners_only": "管理者の役割を割り当てられるのはチームオーナーだけです。",
+  "group_not_in_team": "選択したグループはこのチームに属していません",
   "group_not_owned": "このグループのオーナーではありません。",
   "group_permissions": "このチームグループの権限がありません。",
   "group_athlete_not_coached": "自分がコーチしているか、同じチームのアスリートである必要があります。",

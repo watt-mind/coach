@@ -213,17 +213,6 @@
             }
           "
         />
-        <UTooltip v-if="canInteract" :text="t('athlete_card_ask_ai')">
-          <UButton
-            :aria-label="t('athlete_card_ask_ai')"
-            color="neutral"
-            variant="ghost"
-            icon="i-ph-chat-circle-dots-bold"
-            size="sm"
-            class="min-h-11 min-w-11 justify-center sm:min-h-0 sm:min-w-0"
-            @click.stop="$emit('message', athlete)"
-          />
-        </UTooltip>
         <UTooltip v-if="canInteract" :text="actAsLabel">
           <UButton
             color="neutral"
@@ -269,7 +258,7 @@
     athlete: any
   }>()
 
-  defineEmits(['view', 'message', 'act-as'])
+  defineEmits(['view', 'act-as'])
 
   const { t } = useTranslate('coaching')
 
@@ -315,8 +304,7 @@
 
   const daysToEvent = computed(() => {
     if (!nextEvent.value) return 0
-    const diff = new Date(nextEvent.value.date).getTime() - new Date().getTime()
-    return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
+    return Math.max(0, daysUntilDay(nextEvent.value.date, props.athlete.timezone))
   })
 
   // Alert Logic

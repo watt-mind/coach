@@ -1,0 +1,11 @@
+{
+  "requested_title": "Nieuw verzoek om coaching",
+  "requested_message": "{name} wil graag door jou gecoacht worden.",
+  "requested_anonymous": "Een sporter wil graag door jou gecoacht worden.",
+  "approved_title": "Verzoek om coaching geaccepteerd",
+  "approved_message": "{name} heeft je verzoek om coaching geaccepteerd.",
+  "approved_anonymous": "Je verzoek om coaching is geaccepteerd.",
+  "declined_title": "Verzoek om coaching afgewezen",
+  "declined_message": "{name} heeft je verzoek om coaching afgewezen.",
+  "declined_anonymous": "Je verzoek om coaching is afgewezen."
+}

@@ -1,3 +1,4 @@
+import { coachingRequestNotice } from '../../../../../utils/coach-notices'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../../../utils/auth-guard'
 import { rejectWhileActingAsAthlete } from '../../../../../utils/acting-as-athlete'
@@ -38,6 +39,7 @@ export default defineEventHandler(async (event) => {
     select: {
       id: true,
       name: true,
+      uiLanguage: true,
       email: true,
       image: true,
       visibility: true,
@@ -121,8 +123,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     await createUserNotification(coachUser.id, {
-      title: 'New coaching request',
-      message: `${athlete.name || 'An athlete'} wants to connect with you.`,
+      ...coachingRequestNotice(coachUser.uiLanguage, 'requested', athlete.name),
       icon: 'i-ph-user-plus-bold',
       link: '/coaching/athletes'
     })

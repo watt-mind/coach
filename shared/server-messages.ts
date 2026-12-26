@@ -90,6 +90,7 @@ export const SERVER_MESSAGES = {
   team_role_admins_only: 'Only owners and admins can change roles',
   team_demote_owner_owners_only: 'Only owners can demote other owners',
   team_assign_admin_owners_only: 'Only team owners can assign admin role',
+  group_not_in_team: 'Selected group does not belong to this team',
   group_not_owned: 'You do not own this group',
   group_permissions: 'Insufficient permissions for this team group',
   group_athlete_not_coached: 'Athlete must be coached by you or be in the same team',

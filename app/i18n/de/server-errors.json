@@ -76,6 +76,7 @@
   "team_role_admins_only": "Nur Inhaber und Admins können Rollen ändern.",
   "team_demote_owner_owners_only": "Nur Inhaber können andere Inhaber herabstufen.",
   "team_assign_admin_owners_only": "Nur Teaminhaber können die Adminrolle vergeben.",
+  "group_not_in_team": "Die gewählte Gruppe gehört nicht zu diesem Team",
   "group_not_owned": "Diese Gruppe gehört dir nicht.",
   "group_permissions": "Dir fehlt die Berechtigung für diese Teamgruppe.",
   "group_athlete_not_coached": "Du musst den Athleten coachen oder im selben Team sein.",
