@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import { isDerivedTSS, recalculateDerivedTSS } from '../../../../../server/utils/normalize-tss'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import patchHandler from '../../../../../server/api/workouts/[id].patch'
 
@@ -21,7 +23,9 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../../../server/utils/normalize-tss', () => ({
-  normalizeTSS: vi.fn(async () => ({ tss: 62 }))
+  normalizeTSS: vi.fn(async () => ({ tss: 62 })),
+  isDerivedTSS: vi.fn(async () => false),
+  recalculateDerivedTSS: vi.fn(async () => ({ tss: 72 }))
 }))
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn()
@@ -178,5 +182,56 @@ describe('analysis after a workout edit', () => {
     await patch({ title: 'Morning ride', description: 'Windy', calories: 600, tss: 50 })
 
     expect(workoutRepository.markAnalysisOutdated).not.toHaveBeenCalled()
+  })
+})
+
+describe('a load of our own after an edit (CW-1392)', () => {
+  const strength = { ...workout, source: 'garmin', type: 'WeightTraining', tss: 36, ftp: 200 }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+    vi.mocked(isDerivedTSS).mockResolvedValue(true)
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ ...strength } as any)
+    vi.mocked(workoutRepository.update).mockImplementation(
+      async (_id, data) => ({ ...strength, ...data }) as any
+    )
+  })
+
+  it('follows a corrected duration, and fitness from that day on', async () => {
+    const result = await patch({ durationSec: 7200 })
+
+    expect(recalculateDerivedTSS).toHaveBeenCalledExactlyOnceWith('w', 'user-1')
+    expect(result.workout.tss).toBe(72)
+    expect(recalculateStressAfterDate).toHaveBeenCalledExactlyOnceWith('user-1', date)
+    expect(vi.mocked(workoutRepository.update).mock.calls[0]![1]).not.toHaveProperty('ftp')
+  })
+
+  it('follows a corrected sport, without the FTP of the old one', async () => {
+    await patch({ type: 'Run' })
+
+    expect(vi.mocked(workoutRepository.update).mock.calls[0]![1]).toMatchObject({ ftp: null })
+    expect(recalculateDerivedTSS).toHaveBeenCalledOnce()
+
+    // Also when the load is not ours, but not an FTP that the provider sent
+    vi.mocked(isDerivedTSS).mockResolvedValue(false)
+    await patch({ type: 'Run' })
+    expect(vi.mocked(workoutRepository.update).mock.calls[1]![1]).toMatchObject({ ftp: null })
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...strength,
+      rawJson: { icu_ftp: 200 }
+    } as any)
+    await patch({ type: 'Run' })
+    expect(vi.mocked(workoutRepository.update).mock.calls[2]![1]).not.toHaveProperty('ftp')
+  })
+
+  it.each([
+    [{ title: 'Gym' }, true],
+    [{ durationSec: 7200, tss: 50 }, true],
+    [{ durationSec: 7200 }, false]
+  ])('stays after %o when derived is %s', async (body, isDerived) => {
+    vi.mocked(isDerivedTSS).mockResolvedValue(isDerived)
+    await patch(body)
+    expect(recalculateDerivedTSS).not.toHaveBeenCalled()
   })
 })

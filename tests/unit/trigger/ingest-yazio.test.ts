@@ -4,6 +4,7 @@ import { ingestYazioTask } from '../../../trigger/ingest-yazio'
 
 const mocks = vi.hoisted(() => ({
   getByDate: vi.fn(),
+  reconcile: vi.fn(),
   save: vi.fn(async (..._args: unknown[]) => ({ id: 'n1' })),
   status: vi.fn(async (_id: string, _data: Record<string, unknown>) => true),
   product: vi.fn(),
@@ -34,6 +35,9 @@ vi.mock('../../../server/utils/integration-settings', () => ({
 vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
   nutritionRepository: { getByDate: mocks.getByDate, saveWithVersionCheck: mocks.save }
+}))
+vi.mock('../../../server/utils/services/nutritionPlanService', () => ({
+  nutritionPlanService: { reconcileAfterChange: mocks.reconcile }
 }))
 vi.mock('../../../server/utils/yazio', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/yazio')>()),
@@ -74,6 +78,7 @@ describe('ingest-yazio empty days', () => {
     const data = mocks.save.mock.calls[0]![3] as any
     expect(data.lunch).toEqual([manual])
     expect(data.calories).toBe(80)
+    expect(mocks.reconcile).toHaveBeenCalledWith('user-1', expect.any(Date), 'UTC')
   })
 
   it('skips the day when no Yazio items are stored', async () => {

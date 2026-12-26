@@ -5,8 +5,9 @@ import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
-import { normalizeTSS } from '../normalize-tss'
+import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
 import { changedWorkoutFields } from '../workout-edits'
+import { getWorkoutFamily } from '../../../shared/cadence'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
 import { pbDetectionService, sportCategory } from './pbDetectionService'
@@ -83,6 +84,26 @@ export async function editWorkout(
     updateData.manuallyEditedFields = [...new Set([...storedEdits, ...editedFields])]
   }
 
+  // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
+  const isLoadOutdated =
+    !isLoadCleared &&
+    !editedFields.includes('tss') &&
+    (editedFields.includes('durationSec') || editedFields.includes('type')) &&
+    (await isDerivedTSS(workout).catch((err) => {
+      console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
+      return false
+    }))
+  if (
+    workout.ftp &&
+    !(workout.rawJson as Record<string, unknown> | null)?.icu_ftp &&
+    getWorkoutFamily(updateData.type ?? workout.type) !== getWorkoutFamily(workout.type)
+  ) {
+    // The FTP of another sport, stored by the last calculation. It must not reach other workouts
+    // of the new sport either, also when the load itself stays.
+    updateData.ftp = null
+    updateData.intensity = null
+  }
+
   const updatedWorkout = await workoutRepository.update(workout.id, updateData)
 
   if (isLoadCleared && workout.source !== 'manual') {
@@ -93,8 +114,21 @@ export async function editWorkout(
     }
   }
 
+  if (isLoadOutdated) {
+    try {
+      updatedWorkout.tss = (await recalculateDerivedTSS(workout.id, userId)).tss
+    } catch (err) {
+      console.error('[WorkoutUpdate] Failed to recalculate the load:', err)
+    }
+  }
+
+  const isRedated = updatedWorkout.date.getTime() !== workout.date.getTime()
   const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
-  if (!workout.isDuplicate && (isOtherSport || editedFields.includes('elevationGain'))) {
+  // A record carries the date of its workout.
+  if (
+    !workout.isDuplicate &&
+    (isOtherSport || isRedated || editedFields.includes('elevationGain'))
+  ) {
     await pbDetectionService.reconcileWorkout(userId, workout.id)
   }
 

@@ -1,4 +1,4 @@
-import { sportProfileTypes } from '../../shared/ski-types'
+import { findSportProfile } from '../../shared/sport-family'
 
 /**
  * Get the applicable sport settings for a specific activity type.
@@ -9,25 +9,7 @@ export function getSportSettingsForActivity(allSettings: any[], activityType: st
   if (!allSettings || allSettings.length === 0) return null
 
   // Ensure activityType is valid
-  if (!activityType) {
-    return allSettings.find((s: any) => s.isDefault) || null
-  }
-
-  // 1. Exact match in types array (excluding default)
-  const matchingTypes = sportProfileTypes(activityType)
-  const specific = allSettings.find(
-    (s: any) => !s.isDefault && s.types && s.types.some((t: string) => matchingTypes.includes(t))
-  )
-  if (specific) return specific
-
-  // 2. Partial match (e.g. "Ride" matches "VirtualRide")
-  const partial = allSettings.find(
-    (s: any) => !s.isDefault && s.types && s.types.some((t: string) => activityType.includes(t))
-  )
-  if (partial) return partial
-
-  // 3. Fallback to Default
-  return allSettings.find((s: any) => s.isDefault) || null
+  return findSportProfile<any>(allSettings, activityType)
 }
 
 export function getDefaultSportSettings(allSettings: any[]) {

@@ -243,6 +243,8 @@
               <PacingAnalysis
                 :workout-id="workout.id"
                 :public-token="token"
+                :moving-time-sec="workout.durationSec"
+                :distance-meters="workout.distanceMeters"
                 class="border-0! p-0!"
               />
             </UiFold>

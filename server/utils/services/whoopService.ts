@@ -17,6 +17,7 @@ import {
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { normalizeTSS } from '../normalize-tss'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { getUserTimezone, getStartOfDayUTC } from '../date'
@@ -286,11 +287,15 @@ export const WhoopService = {
 
     switch (type) {
       case 'workout.updated':
-        await WhoopService.syncWorkout(userId, resourceId)
+        await refreshFuelingAfterImport(userId, 'WhoopWebhook', () =>
+          WhoopService.syncWorkout(userId, resourceId)
+        )
         break
 
       case 'workout.deleted':
-        await WhoopService.deleteWorkout(userId, resourceId)
+        await refreshFuelingAfterImport(userId, 'WhoopWebhook', () =>
+          WhoopService.deleteWorkout(userId, resourceId)
+        )
         break
 
       case 'recovery.updated':

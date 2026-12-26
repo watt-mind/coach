@@ -19,7 +19,7 @@ export async function findWorkoutFtp(
   workout: Pick<Workout, 'date' | 'type' | 'source' | 'ftp'>
 ): Promise<number | null> {
   if (usesGeneralFtp(workout.type)) {
-    return workout.ftp || (await userRepository.findFtpForDate(userId, workout.date))
+    return workout.ftp || (await userRepository.findFtpForDate(userId, workout.date, workout.type))
   }
   // Intervals.icu sends the one of the sport. On other workouts it can be the general one that an
   // earlier calculation used.

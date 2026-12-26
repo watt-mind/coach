@@ -22,6 +22,7 @@ import {
   analyzePacingStrategy,
   detectSurges
 } from '../pacing'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { registerTaskHandler } from '../task-registry'
 
 /** Drop large FIT arrays so V8 can reclaim memory after stream upsert. */
@@ -40,6 +41,12 @@ export interface IngestRouvyFitPayload {
 }
 
 export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
+  return refreshFuelingAfterImport(payload.userId, 'IngestRouvyFit', () =>
+    enrichFromRouvyFitFile(payload)
+  )
+}
+
+async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
   const { userId, workoutId, activityId } = payload
 
   console.log('[RouvyService] Starting ROUVY FIT file ingestion', { userId, workoutId, activityId })

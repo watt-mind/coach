@@ -116,7 +116,10 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <UFormField :label="t('portion_size')">
+            <UFormField
+              :label="t('portion_size')"
+              :error="hasPortion ? undefined : t('amount_positive')"
+            >
               <UInput v-model.number="portionGrams" type="number" min="1" step="5" class="w-full" />
             </UFormField>
 
@@ -203,7 +206,7 @@
       <UButton
         color="primary"
         icon="i-ph-plus-bold"
-        :disabled="!selectedItem"
+        :disabled="!selectedItem || !hasPortion"
         @click="confirmSelection"
       >
         {{ t('use_food_item') }}
@@ -249,6 +252,7 @@
   const items = ref<any[]>([])
   const selectedItem = ref<any | null>(null)
   const portionGrams = ref<number>(100)
+  const hasPortion = computed(() => Number(portionGrams.value) > 0)
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   // Only the response to the newest search or lookup may touch results and selection
@@ -334,7 +338,7 @@
       return { calories: 0, carbs_g: 0, protein_g: 0, fat_g: 0 }
     }
 
-    const factor = (portionGrams.value || 100) / 100
+    const factor = hasPortion.value ? portionGrams.value / 100 : 0
     const n = selectedItem.value.nutrients_per_100g || {}
 
     const round1 = (val?: number) => (val !== undefined ? Math.round(val * factor * 10) / 10 : 0)
@@ -350,7 +354,7 @@
   })
 
   function confirmSelection() {
-    if (!selectedItem.value) return
+    if (!selectedItem.value || !hasPortion.value) return
 
     const displayName = selectedItem.value.brand
       ? `${selectedItem.value.brand} ${selectedItem.value.name}`
@@ -360,7 +364,7 @@
       name: displayName,
       brand: selectedItem.value.brand,
       barcode: selectedItem.value.barcode,
-      amount: portionGrams.value || 100,
+      amount: portionGrams.value,
       unit: 'g',
       calories: calculatedPortion.value.calories,
       carbs: calculatedPortion.value.carbs_g,

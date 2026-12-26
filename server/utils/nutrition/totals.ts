@@ -307,22 +307,27 @@ export function recalculateNutritionTotals(nutrition: Record<string, any>): {
     }
   }
 
-  // Add scalar bonuses for each meal that has entries but NO explicit hydration items.
-  // This avoids double counting when a user explicitly logs water/coffee with their meal.
-  let mealsWithoutExplicitHydration = 0
+  // Some water is assumed with every meal that has food. The drinks of that meal take its place as
+  // far as they go, so that a drink is not counted twice and never lowers the total. A drink logged
+  // on its own always comes on top.
+  const drinksWithMeals = MEAL_KEYS.flatMap((meal) => (nutrition[meal] as any[]) || []).filter(
+    (item) => item?.entryType === 'HYDRATION' && item.withMeal
+  )
   for (const meal of MEAL_KEYS) {
-    const items = (nutrition[meal] as any[]) || []
-    if (items.length > 0) {
-      const hasExplicitHydration = items.some(
-        (item) => isCoveredBySetTotal(item) || isHydrationLikeItem(item)
-      )
-      if (!hasExplicitHydration) {
-        mealsWithoutExplicitHydration++
-      }
-    }
-  }
+    const items = ((nutrition[meal] as any[]) || []).filter(
+      (item) => item?.entryType !== 'HYDRATION'
+    )
+    if (items.every((item) => isHydrationLikeItem(item || {}))) continue
 
-  waterMl += mealsWithoutExplicitHydration * MEAL_LINKED_WATER_ML
+    const ofMeal = [...items, ...drinksWithMeals.filter((item) => item.withMeal === meal)]
+    if (ofMeal.some(isCoveredBySetTotal)) continue
+
+    const drunkMl = ofMeal.reduce(
+      (sum, item) => sum + getItemHydrationContributionMl(item || {}),
+      0
+    )
+    waterMl += Math.max(0, MEAL_LINKED_WATER_ML - drunkMl)
+  }
 
   return { calories, protein, carbs, fat, fiber, sugar, waterMl }
 }

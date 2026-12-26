@@ -191,6 +191,69 @@ describe('POST /api/nutrition/:id/log', () => {
     }
   )
 
+  it('counts every drink of the session up to the logged one (CW-1391)', async () => {
+    const drink = (logged_at: string, waterMl: number) => ({
+      name: 'Water',
+      calories: 0,
+      entryType: 'HYDRATION',
+      waterMl,
+      logged_at
+    })
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [drink('2026-07-21T10:20:00.000Z', 200), drink('2026-07-21T10:30:00.000Z', 100)]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      id: 'n1',
+      snacks: [
+        { name: 'Water', entryType: 'HYDRATION', water_ml: 900, logged_at: '2026-07-21T08:00:00Z' },
+        { name: 'Water', entryType: 'HYDRATION', water_ml: 200, logged_at: '2026-07-21T10:10:00Z' }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => data
+    )
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValueOnce({
+      plan: {
+        windows: [
+          {
+            type: 'INTRA_WORKOUT',
+            startTime: '2026-07-21T10:00:00Z',
+            endTime: '2026-07-21T11:00:00Z',
+            targetFluid: 1000
+          }
+        ]
+      }
+    } as any)
+
+    const result = await (
+      await getHandler()
+    )({ params: { id: '2026-07-21' }, body: { query: 'two sips' } } as any)
+
+    expect(result.hydration![0].intraWorkout).toMatchObject({ loggedMl: 500 })
+  })
+
+  it.each([
+    ['a drink of the same meal', '08:10', undefined, 500],
+    ['a small drink of the same meal', '08:10', 150, 400],
+    ['a drink without a time', undefined, undefined, 500],
+    ['a drink hours later', '15:00', undefined, 900]
+  ])('counts %s once with the water assumed for food (CW-1391)', async (_, at, ml, total) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [
+        { name: 'Porridge', calories: 300, mealType: 'breakfast', logged_at: '08:00' },
+        { name: 'Water', calories: 0, entryType: 'HYDRATION', waterMl: ml ?? 500, logged_at: at }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    await (
+      await getHandler()
+    )({ params: { id: '2026-07-21' }, body: { query: 'food' } } as any)
+
+    expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0].waterMl).toBe(total)
+  })
+
   it('returns a 409 conflict instead of silently dropping a concurrent log entry', async () => {
     const existing = {
       id: 'n1',

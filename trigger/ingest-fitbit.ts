@@ -9,6 +9,7 @@ import {
 import { shouldIngestNutrition, shouldIngestWellness } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
+import { nutritionPlanService } from '../server/utils/services/nutritionPlanService'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { getUserTimezone, getUserLocalDate, toStoredDay } from '../server/utils/date'
 import {
@@ -34,6 +35,9 @@ import { isIntegrationAuthError } from '../server/utils/integration-errors'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import { getUserNutritionSettings } from '../server/utils/nutrition/settings'
 import type { IngestionResult } from './types'
+
+/** The range of a usual sync. A sync of all apps covers three months. */
+const OTHER_FOOD_RECHECK_DAYS = 7
 
 function isFitbitFatalError(error: unknown): boolean {
   return (
@@ -219,13 +223,16 @@ export const ingestFitbitTask = task({
               wellnessEnabled ? wellnessRepository.getByDate(userId, dateObj) : null
             ])
 
+            // Food logged here or by another app says nothing about what Fitbit has. Such a day
+            // costs two of the 150 requests an hour at every sync, so only the last days are asked.
             hasExistingNutrition =
               !nutritionEnabled ||
-              (!!existingNutrition &&
+              hasStoredFitbitData(existingNutrition) ||
+              (daysDiff > OTHER_FOOD_RECHECK_DAYS &&
                 !!(
-                  existingNutrition.calories ||
-                  existingNutrition.breakfast ||
-                  existingNutrition.lunch
+                  existingNutrition?.calories ||
+                  existingNutrition?.breakfast ||
+                  existingNutrition?.lunch
                 ))
 
             hasExistingWellness =
@@ -408,6 +415,7 @@ export const ingestFitbitTask = task({
             await saveImportedNutritionDay(userId, nutrition.date, (existing) =>
               mergeFitbitNutritionWithExisting(nutrition, existing)
             )
+            await nutritionPlanService.reconcileAfterChange(userId, nutrition.date, timezone)
             nutritionUpsertedCount++
           }
 

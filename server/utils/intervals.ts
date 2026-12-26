@@ -1,3 +1,4 @@
+import { parseIntervalsActivityDate } from './intervals-dates'
 import type { Integration } from '@prisma/client'
 import { formatUserDate } from './date'
 import { roundToTwoDecimals, roundOptionalInt } from './number'
@@ -1096,7 +1097,11 @@ export function computeElevationGainFromAltitudeStream(
   return Math.round(gain)
 }
 
-export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: string) {
+export function normalizeIntervalsWorkout(
+  activity: IntervalsActivity,
+  userId: string,
+  athleteTimezone?: string
+) {
   const moving_time = activity.moving_time || 0
   const elapsed_time = activity.elapsed_time || 0
   const duration = activity.duration || 0
@@ -1110,7 +1115,7 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     source: 'intervals',
     // Prefer start_date (UTC ISO string) which is absolute.
     // Do NOT force to midnight for completed activities - we want the exact time.
-    date: new Date(activity.start_date || activity.start_date_local),
+    date: parseIntervalsActivityDate(activity, athleteTimezone) ?? new Date(NaN),
     title: activity.name || 'Unnamed Activity',
     description: activity.description || null,
     type: activity.type,
@@ -1250,11 +1255,12 @@ const SUBJECTIVE_WORKOUT_VALUES = new Set(['rpe', 'sessionRpe', 'feel'])
 export function buildIntervalsWorkoutUpdate(
   activity: IntervalsActivity,
   userId: string,
-  existing: { tags?: string[] | null; rawJson?: unknown }
+  existing: { tags?: string[] | null; rawJson?: unknown },
+  athleteTimezone?: string
 ) {
   // A partial update is read together with the stored fields, so that the better source wins.
   const rawJson = { ...((existing.rawJson as object | null) ?? {}), ...activity }
-  const normalized = normalizeIntervalsWorkout(rawJson, userId)
+  const normalized = normalizeIntervalsWorkout(rawJson, userId, athleteTimezone)
   const values = Object.entries(normalized).filter(([key]) =>
     WORKOUT_VALUE_SOURCES[key]?.some((field) =>
       SUBJECTIVE_WORKOUT_VALUES.has(key) ? activity[field] != null : activity[field] !== undefined

@@ -351,7 +351,7 @@ export function extractFitStreams(records: any[]) {
       altitude[i] = lastAltitude
     }
 
-    if (r.position_lat && r.position_long) {
+    if (Number.isFinite(r.position_lat) && Number.isFinite(r.position_long)) {
       const pair: [number, number] = [r.position_lat, r.position_long]
       if (!latlng) {
         latlng = new Array<[number, number]>(n)
