@@ -37,6 +37,7 @@ export default defineNuxtPlugin((nuxtApp) => {
 
     // Check if timezone is missing or empty
     if (!user.timezone) {
+      const userStore = useUserStore()
       try {
         const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -50,7 +51,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           })
 
           // Refresh session to update the user object locally with the new timezone
-          await getSession()
+          await Promise.all([getSession(), userStore.fetchProfile(true)])
 
           // Notify the user (optional, but good UX so they know why it changed)
           const toast = useToast()
@@ -71,7 +72,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             method: 'PATCH',
             body: { timezone: 'UTC' }
           })
-          await getSession()
+          await Promise.all([getSession(), userStore.fetchProfile(true)])
         } catch (err) {
           console.error('[Timezone] Fallback to UTC failed:', err)
         }
