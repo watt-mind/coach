@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Выберите подтип",
   "form_start_time": "Время старта",
   "form_save_failed": "Не удалось сохранить старт",
+  "form_changed_elsewhere": "Этот старт уже изменили. Введённые вами данные сохранились в форме. Проверьте их и сохраните ещё раз.",
   "form_date": "Дата",
   "form_date_required": "Укажите дату",
   "form_description": "Описание",

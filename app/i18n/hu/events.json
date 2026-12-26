@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Altípus kiválasztása",
   "form_start_time": "Rajt időpontja",
   "form_save_failed": "Az esemény mentése sikertelen",
+  "form_changed_elsewhere": "Ezt az eseményt időközben módosították. Amit beírtál, megmaradt. Ellenőrizd, és mentsd újra.",
   "form_date": "Dátum",
   "form_date_required": "A dátum megadása kötelező",
   "form_description": "Leírás",

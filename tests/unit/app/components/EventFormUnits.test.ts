@@ -22,7 +22,8 @@ vi.mock('@tolgee/vue', async () => {
   }
 })
 
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: toast }))
 mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date('2026-08-10T00:00:00.000Z'),
   // West of UTC, where the event's UTC midnight is still the day before.
@@ -167,6 +168,76 @@ describe('EventForm with miles', () => {
     const event = { id: 'event-1', title: 'Race', date: '2026-10-15T00:00:00.000Z', updatedAt }
     const [body] = await submit(event, async () => ({}))
     expect(body.updatedAt).toBe(updatedAt)
+  })
+
+  describe('when the event was changed in the meantime', () => {
+    const seen = {
+      id: 'event-1',
+      title: 'Race',
+      city: 'Graz',
+      type: 'Ride',
+      subType: 'gran_fondo',
+      date: '2026-10-15T00:00:00.000Z',
+      goals: [{ id: 'a' }, { id: 'b' }],
+      updatedAt: '2026-08-01T10:00:00.000Z'
+    }
+
+    async function saveOverChange(stored: any, typed: object) {
+      toast.mockReset()
+      const puts: any[] = []
+      vi.stubGlobal(
+        '$fetch',
+        vi.fn(async (url: string, options?: any) => {
+          if (url === '/api/goals') return []
+          if (!options) return stored
+          puts.push(options.body)
+          if (options.body.updatedAt !== stored.updatedAt) {
+            throw Object.assign(new Error('changed'), { statusCode: 409 })
+          }
+          return {}
+        })
+      )
+      const wrapper = mount(EventForm, {
+        props: { initialData: seen },
+        global: { stubs: { UForm: { template: '<form />' } } }
+      })
+      const vm = wrapper.vm as any
+      Object.assign(vm.state, typed)
+      await vm.onSubmit()
+      return { wrapper, vm, puts }
+    }
+
+    it('keeps the typed text, takes over the other changes and saves at the next try', async () => {
+      const stored = {
+        ...seen,
+        city: 'Wien',
+        type: 'Run',
+        subType: 'city_run',
+        updatedAt: '2026-08-02T10:00:00.000Z'
+      }
+      const { wrapper, vm, puts } = await saveOverChange(stored, { title: 'My race' })
+
+      expect(wrapper.emitted('success')).toBeUndefined()
+      expect(vm.state).toMatchObject({ title: 'My race', city: 'Wien', subType: 'city_run' })
+      expect(toast.mock.calls[0]![0].title).toMatch(/Your entries are still here/)
+
+      await vm.onSubmit()
+      expect(puts[1]).toMatchObject({ title: 'My race', city: 'Wien', updatedAt: stored.updatedAt })
+      expect(wrapper.emitted('success')).toHaveLength(1)
+    })
+
+    it('counts its own change as saved when only the answer was lost', async () => {
+      const stored = {
+        ...seen,
+        title: 'My race',
+        goals: [{ id: 'b' }, { id: 'a' }],
+        updatedAt: '2026-08-02T10:00:00.000Z'
+      }
+      const { wrapper } = await saveOverChange(stored, { title: 'My race' })
+
+      expect(wrapper.emitted('success')).toHaveLength(1)
+      expect(toast).not.toHaveBeenCalled()
+    })
   })
 
   it('sends a new event again with the same id after a lost answer', async () => {

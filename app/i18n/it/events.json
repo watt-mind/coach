@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Scegli il sottotipo",
   "form_start_time": "Orario di partenza",
   "form_save_failed": "Impossibile salvare l'evento",
+  "form_changed_elsewhere": "Questo evento è stato modificato nel frattempo. I dati che hai inserito sono ancora qui. Controllali e salva di nuovo.",
   "form_date": "Data",
   "form_date_required": "La data è obbligatoria",
   "form_description": "Descrizione",

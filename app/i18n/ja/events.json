@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "詳細種類を選択",
   "form_start_time": "スタート時刻",
   "form_save_failed": "イベントを保存できませんでした",
+  "form_changed_elsewhere": "このイベントはすでに変更されています。入力内容は残っています。確認して、もう一度保存してください。",
   "form_date": "日付",
   "form_date_required": "日付を入力してください",
   "form_description": "説明",
