@@ -449,14 +449,37 @@ async function updateRaceOfWorkout(
   )
 }
 
-/** The fields that a race on the calendar shares with its event, as far as an edit changed them. */
-function changedRaceFields(existing: any, changes: Record<string, any>) {
-  const fields = ['title', 'description', 'type', 'startTime', 'date']
-  return Object.fromEntries(
-    fields
-      .filter((key) => key in changes && String(changes[key]) !== String(existing[key]))
-      .map((key) => [key, changes[key]])
+/** The fields that a race on the calendar shares with its event. */
+const RACE_FIELDS = ['title', 'description', 'type', 'startTime', 'date'] as const
+
+/**
+ * Changes the event of a race as far as an edit changes its workout. Call it with the workout
+ * locked, so that overlapping edits reach both in the same order.
+ */
+async function updateRaceAlong(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  workoutId: string,
+  changes: Record<string, any>
+) {
+  const { externalId, ...stored } = await tx.plannedWorkout.findUniqueOrThrow({
+    where: { id: workoutId },
+    select: {
+      externalId: true,
+      title: true,
+      description: true,
+      type: true,
+      startTime: true,
+      date: true
+    }
+  })
+  const raceFields = Object.fromEntries(
+    RACE_FIELDS.filter((key) => key in changes && String(changes[key]) !== String(stored[key])).map(
+      (key) => [key, changes[key]]
+    )
   )
+  if (Object.keys(raceFields).length === 0) return
+  await updateRaceOfWorkout(tx, userId, externalId, raceFields)
 }
 
 /**
@@ -897,9 +920,12 @@ export async function updatePlannedWorkoutForUser(
       })
     })
   }
-  const hasChecks = checksSchedule || leftDate
-  if (!hasChecks) await saveSteps()
-  const updated: any = hasChecks
+  // The event of an imported race changes together with its workout.
+  const changesRace =
+    isIntervalsEventId(existing.externalId) && RACE_FIELDS.some((key) => key in changes)
+  const inTransaction = checksSchedule || leftDate || changesRace
+  if (!inTransaction) await saveSteps()
+  const updated: any = inTransaction
     ? await plannedWorkoutRepository.update(workoutId, userId, changes, async (current, tx) => {
         assertScheduleSeen(body, current)
         if (leftDate) {
@@ -911,20 +937,10 @@ export async function updatePlannedWorkoutForUser(
           )
         }
         await saveSteps(tx)
+        if (changesRace) await updateRaceAlong(tx, userId, workoutId, changes)
       })
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
   await discardAdherenceIfReplanned(existing, workoutId, changes)
-  const raceFields = changedRaceFields(existing, changes)
-  if (isIntervalsEventId(existing.externalId) && Object.keys(raceFields).length > 0) {
-    try {
-      await prisma.$transaction((tx) =>
-        updateRaceOfWorkout(tx, userId, existing.externalId, raceFields)
-      )
-    } catch (error) {
-      // The workout is saved; once it is published, the next import updates the race.
-      console.error(`Failed to update the race of workout ${workoutId}:`, error)
-    }
-  }
 
   try {
     const newDate = forcedDate || updated.date
@@ -979,15 +995,16 @@ export async function deletePlannedWorkoutForUser(
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
-  const { integration, importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
+  const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId)
   // The setting only decides about imported events.
   const eventId =
     getPublishedEventId(workout as Parameters<typeof getPublishedEventId>[0]) ??
     (importPlannedWorkouts && !publishedOnly ? workout.externalId : null)
   let removalPending = false
-  if (integration && eventId) {
+  if (eventId) {
     if (isIntervalsEventId(eventId)) {
-      // A failed removal is queued. When that fails too, the workout stays and the athlete sees it.
+      // A removal that fails, or has no connection, is queued. When that fails too, the workout
+      // stays and the athlete sees it.
       const { error } = await syncPlannedWorkoutToIntervals(
         'DELETE',
         { id: workout.id, externalId: eventId },

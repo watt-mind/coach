@@ -6,6 +6,7 @@ import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
+import { eventRepository } from '../../utils/repositories/eventRepository'
 
 defineRouteMeta({
   // ... (omitting openAPI for brevity)
@@ -309,9 +310,12 @@ export default defineEventHandler(async (event) => {
       phase: data.phase ?? null
     }
     const updateCreatedGoal = (id: string) =>
-      prisma.goal.update({
-        where: { id, userId: user.id },
-        data: { ...goalData, events: { set: eventsToConnect } }
+      prisma.$transaction(async (tx) => {
+        await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
+        return tx.goal.update({
+          where: { id, userId: user.id },
+          data: { ...goalData, events: { set: eventsToConnect } }
+        })
       })
 
     let goal: { id: string; title: string }
@@ -319,13 +323,16 @@ export default defineEventHandler(async (event) => {
       goal = await updateCreatedGoal(data.id)
     } else {
       try {
-        goal = await prisma.goal.create({
-          data: {
-            ...(data.id && { id: data.id }),
-            userId: user.id,
-            ...goalData,
-            events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
-          }
+        goal = await prisma.$transaction(async (tx) => {
+          await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
+          return tx.goal.create({
+            data: {
+              ...(data.id && { id: data.id }),
+              userId: user.id,
+              ...goalData,
+              events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
+            }
+          })
         })
       } catch (error: any) {
         // The same request arrived twice at once.

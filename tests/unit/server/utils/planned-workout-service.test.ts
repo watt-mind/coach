@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       update: vi.fn()
     },
+    event: { findUnique: vi.fn() },
     syncQueue: { updateMany: vi.fn() },
     workoutStructureGenerationRun: { updateMany: vi.fn(), findFirst: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
