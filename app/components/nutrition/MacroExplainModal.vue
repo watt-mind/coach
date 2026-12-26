@@ -95,6 +95,8 @@
     'update:modelValue': [value: boolean]
   }>()
 
+  const DEFAULT_CARB_RANGES = { 1: [2.5, 4.0], 2: [4.5, 6.5], 3: [7.0, 10.0] } as const
+
   const userStore = useUserStore()
   // Without a known weight the targets are calculated for a standard one.
   const weightAssumed = computed(() => Boolean(userStore.profile) && !userStore.currentWeightKg)
@@ -126,14 +128,16 @@
         .reduce((sum: number, win: any) => sum + Math.max(0, Number(win?.[macroKey] || 0)), 0)
 
     if (props.label === 'Carbs') {
-      // Calculate the "Reverse Base" that led to this target
-      // This ensures the numbers in the breakdown always lead to the 'target' shown
       const sensitivity = s.fuelingSensitivity || 1.0
+      const scaling = s.carbScalingFactor || 1.0
       const weight = safeWeight
 
-      // target = weight * base * sensitivity * adjustment
-      // base = target / (weight * sensitivity * adjustment)
-      const base = target / (weight * sensitivity * adjustmentMultiplier)
+      // The middle of the fuel state's range, as in server/utils/nutrition-domain/day-plan.ts.
+      const state = props.fuelState >= 3 ? 3 : props.fuelState === 2 ? 2 : 1
+      const [min, max] = DEFAULT_CARB_RANGES[state]
+      const base = ((s[`fuelState${state}Min`] ?? min) + (s[`fuelState${state}Max`] ?? max)) / 2
+      // A cap, a locked or loading day: what the factors alone do not explain.
+      const other = target - weight * base * sensitivity * scaling * adjustmentMultiplier
       const workoutAllocation = sumWindowMacro('targetCarbs', [
         'PRE_WORKOUT',
         'INTRA_WORKOUT',
@@ -147,18 +151,33 @@
       items.push({
         label: t.value('item_metabolic_baseline'),
         description: t.value('item_metabolic_baseline_desc', { state: props.fuelState }),
-        value: `${formatNumber(base, 1)} g/kg`
+        value: `${formatNumber(base, 2, { trimZeros: true })} g/kg`
       })
       items.push({
         label: t.value('item_sensitivity'),
         description: t.value('item_sensitivity_desc'),
-        value: `× ${formatNumber(s.fuelingSensitivity || 1.0, 2, { trimZeros: true })}`
+        value: `× ${formatNumber(sensitivity, 2, { trimZeros: true })}`
       })
+      if (scaling !== 1) {
+        items.push({
+          label: t.value('item_carb_scaling'),
+          description: t.value('item_carb_scaling_desc'),
+          value: `× ${formatNumber(scaling, 2, { trimZeros: true })}`
+        })
+      }
       if (s.targetAdjustmentPercent) {
         items.push({
           label: t.value('item_goal_adjustment'),
           description: t.value('item_goal_adjustment_desc'),
           value: `${s.targetAdjustmentPercent > 0 ? '+' : ''}${s.targetAdjustmentPercent}%`
+        })
+      }
+      // Rounding of the day's windows stays within a few grams
+      if (Math.abs(other) > 5) {
+        items.push({
+          label: t.value('item_carb_other'),
+          description: t.value('item_carb_other_desc'),
+          value: `${other > 0 ? '+' : ''}${formatNumber(other)} g`
         })
       }
 

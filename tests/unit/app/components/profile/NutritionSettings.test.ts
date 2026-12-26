@@ -45,6 +45,68 @@ describe('NutritionSettings save', () => {
     )
   })
 
+  it('keeps what the athlete changed while the save was under way', async () => {
+    const vm = await mount()
+    let answer: (value: unknown) => void = () => {}
+    fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+
+    const saving = vm.saveSettings()
+    vm.localSettings.mealPattern[0].time = '09:30'
+    const stored = JSON.parse(JSON.stringify(fetchMock.mock.calls[0]![1].body))
+    answer({ settings: { ...stored, sweatRate: 1.1 } })
+    await saving
+
+    expect(vm.localSettings.mealPattern[0].time).toBe('09:30')
+    expect(vm.localSettings.sweatRate).toBe(1.1)
+  })
+
+  it('keeps a newer edit when the page hands the saved settings back', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { sweatRate: 0.8, sodiumTarget: 750 }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.sweatRate = 1.4
+
+    await wrapper.setProps({ settings: { sweatRate: 0.8, sodiumTarget: 900 } })
+
+    expect(vm.localSettings.sweatRate).toBe(1.4)
+    expect(vm.localSettings.sodiumTarget).toBe(900)
+  })
+
+  it('asks for at least one meal', async () => {
+    const vm = await mount()
+    vm.localSettings.mealPattern = []
+
+    await vm.saveSettings()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'Add at least one meal.' })
+    )
+  })
+
+  it('says that the plans were not recalculated and tries again without other changes', async () => {
+    fetchMock.mockResolvedValueOnce({
+      settings: { currentCarbMax: 60, ultimateCarbGoal: 90 },
+      recalculationFailed: true
+    })
+    const vm = await mount()
+
+    await vm.saveSettings()
+
+    expect(toast.mock.calls.at(-1)![0].color).toBe('warning')
+
+    fetchMock.mockResolvedValueOnce({})
+    await vm.retryRecalculation()
+
+    expect(fetchMock.mock.calls.at(-1)![1].body).toEqual({
+      currentCarbMax: 60,
+      ultimateCarbGoal: 90
+    })
+    expect(vm.retryPayload).toBeNull()
+  })
+
   it('names the setting the server refused', async () => {
     fetchMock.mockRejectedValue({
       data: { message: 'Too high', data: [{ path: ['sweatRate'] }] }

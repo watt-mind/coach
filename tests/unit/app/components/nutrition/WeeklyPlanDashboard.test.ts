@@ -79,6 +79,35 @@ describe('WeeklyPlanDashboard', () => {
     ])
   })
 
+  it('counts the portion of a saved meal as planned, not the window target', async () => {
+    const vm = (await mountWith([meal('a', 'kept')])).vm as any
+
+    expect(vm.planDays[0].plannedCarbs).toBe(50)
+    expect(vm.planDays[0].totalCarbs).toBe(60)
+  })
+
+  it('hands the figures of the day to the replacement of a meal', async () => {
+    const wrapper = await mountWith([meal('a', 'kept')])
+    const vm = wrapper.vm as any
+
+    vm.emitSuggestWindow(day, vm.planDays[0].windows[0])
+
+    expect(wrapper.emitted('suggest-window')![0]![0]).toMatchObject({
+      dayTargetCarbs: 60,
+      dayPlannedCarbs: 50,
+      currentAssignedCarbs: 50
+    })
+  })
+
+  it("shows a meal time on the athlete's clock", async () => {
+    // The test session names no time zone, which counts as UTC, whatever the browser's is.
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    const vm = (await mountWith([])).vm as any
+
+    expect(vm.formatWindowTime(vm.planDays[0].windows[0])).toBe('16:00')
+    vi.unstubAllEnvs()
+  })
+
   it('shows the meal of a current session once', async () => {
     expect(await windowsFor([meal('a', 'kept')])).toEqual([['Meal a', 'planned']])
   })

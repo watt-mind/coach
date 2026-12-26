@@ -317,8 +317,8 @@
             "
           />
         </div>
-        <p v-if="!localSettings.mealPattern?.length" class="text-sm text-muted">
-          {{ t('nutrition_empty_meal_schedule') }}
+        <p v-if="!localSettings.mealPattern?.length" role="alert" class="text-sm text-error">
+          {{ t('nutrition_meal_required') }}
         </p>
       </div>
     </UCard>
@@ -904,6 +904,24 @@
       </div>
     </UCard>
 
+    <UAlert
+      v-if="retryPayload"
+      icon="i-ph-warning-bold"
+      color="warning"
+      variant="soft"
+      data-testid="recalculation-failed"
+      :title="t('nutrition_recalc_failed')"
+      :actions="[
+        {
+          label: tCommon('retry'),
+          color: 'neutral',
+          variant: 'outline',
+          loading: retrying,
+          onClick: retryRecalculation
+        }
+      ]"
+    />
+
     <div class="flex justify-end pt-4">
       <UButton
         :loading="loading"
@@ -1384,33 +1402,33 @@
     { immediate: true }
   )
 
+  // Per setting, the value last taken from or sent to the server: the form differs from it
+  // where the athlete has changed something since.
+  const serverValues: Record<string, string> = {}
+
+  function applyServerSettings(values: Record<string, any>) {
+    const local = localSettings.value as Record<string, any>
+    for (const key of Object.keys(values)) {
+      const incoming = JSON.stringify(values[key])
+      const current = JSON.stringify(local[key])
+      if (incoming !== current) {
+        if (key in serverValues && current !== serverValues[key]) continue
+        local[key] = JSON.parse(incoming)
+      }
+      if (key === 'quickAddVolumes') local[key] = normalizeQuickAddVolumes(local[key])
+      // A value the list does not know counts as `ACTIVE` on the server.
+      if (key === 'activityLevel' && !(local[key] in palMultipliers)) local[key] = 'ACTIVE'
+      serverValues[key] = JSON.stringify(local[key])
+    }
+  }
+
   watch(
     () => props.settings,
     (newVal) => {
-      if (!newVal) return
-
-      // Update local state if it differs from prop (e.g. data loaded from server)
-      // We check key by key to avoid resetting everything if only one field changes
-      for (const key in newVal) {
-        if (Object.prototype.hasOwnProperty.call(newVal, key)) {
-          const propVal = JSON.stringify(newVal[key])
-          const localVal = JSON.stringify(
-            localSettings.value[key as keyof typeof localSettings.value]
-          )
-
-          if (propVal !== localVal) {
-            localSettings.value[key as keyof typeof localSettings.value] = JSON.parse(propVal)
-          }
-        }
-      }
-
+      if (newVal) applyServerSettings(newVal)
       localSettings.value.quickAddVolumes = normalizeQuickAddVolumes(
         localSettings.value.quickAddVolumes
       )
-      // A value the list does not know counts as `ACTIVE` on the server.
-      if (!(localSettings.value.activityLevel in palMultipliers)) {
-        localSettings.value.activityLevel = 'ACTIVE'
-      }
     },
     { deep: true, immediate: true }
   )
@@ -1443,6 +1461,36 @@
     sodiumTarget: 'nutrition_form_sodium'
   }
 
+  /** Set while the settings are saved but the plans could not be recalculated. */
+  const retryPayload = ref<{ currentCarbMax: number; ultimateCarbGoal: number } | null>(null)
+  const retrying = ref(false)
+
+  async function retryRecalculation() {
+    if (!retryPayload.value) return
+    retrying.value = true
+    try {
+      const response = (await ($fetch as any)('/api/profile/nutrition', {
+        method: 'POST',
+        body: retryPayload.value
+      })) as { recalculationFailed?: boolean }
+
+      if (response?.recalculationFailed) {
+        toast.add({ title: t.value('nutrition_recalc_failed'), color: 'warning' })
+        return
+      }
+      retryPayload.value = null
+      toast.add({ title: t.value('nutrition_recalc_done'), color: 'success' })
+    } catch (err: any) {
+      toast.add({
+        title: t.value('nutrition_recalc_failed'),
+        description: errorText(err) || tCommon.value('please_try_again'),
+        color: 'error'
+      })
+    } finally {
+      retrying.value = false
+    }
+  }
+
   async function saveSettings() {
     // Sizes out of range would be replaced by the usual ones without a word
     const volumes = localSettings.value.quickAddVolumes
@@ -1455,32 +1503,43 @@
       return
     }
 
+    if (!localSettings.value.mealPattern?.length) {
+      toast.add({
+        title: t.value('nutrition_toast_save_failed_title'),
+        description: t.value('nutrition_meal_required'),
+        color: 'error'
+      })
+      return
+    }
+
     const previousNutritionTrackingEnabled = localSettings.value.nutritionTrackingEnabled
     loading.value = true
     try {
+      const sent = JSON.parse(JSON.stringify(localSettings.value))
       const payload = {
-        ...localSettings.value,
-        quickAddVolumes: normalizeQuickAddVolumes(localSettings.value.quickAddVolumes)
+        ...sent,
+        quickAddVolumes: normalizeQuickAddVolumes(sent.quickAddVolumes)
       }
       const response = (await ($fetch as any)('/api/profile/nutrition', {
         method: 'POST',
         body: payload
-      })) as { settings?: Record<string, any> }
+      })) as { settings?: Record<string, any>; recalculationFailed?: boolean }
 
-      if (response?.settings) {
-        localSettings.value = {
-          ...localSettings.value,
-          ...response.settings,
-          quickAddVolumes: normalizeQuickAddVolumes(response.settings.quickAddVolumes)
-        }
-      } else {
-        localSettings.value.quickAddVolumes = payload.quickAddVolumes
-      }
+      for (const key in sent) serverValues[key] = JSON.stringify(sent[key])
+      applyServerSettings(response?.settings ?? { quickAddVolumes: payload.quickAddVolumes })
+
+      // What a retry sends: the stored values the endpoint requires, so that it changes nothing
+      const saved = response?.settings ?? payload
+      retryPayload.value = response?.recalculationFailed
+        ? { currentCarbMax: saved.currentCarbMax, ultimateCarbGoal: saved.ultimateCarbGoal }
+        : null
 
       toast.add({
         title: t.value('nutrition_toast_saved_title'),
-        description: t.value('nutrition_toast_saved_desc'),
-        color: 'success'
+        description: t.value(
+          retryPayload.value ? 'nutrition_recalc_failed' : 'nutrition_toast_saved_desc'
+        ),
+        color: retryPayload.value ? 'warning' : 'success'
       })
 
       emit('update:settings', response?.settings || localSettings.value)
