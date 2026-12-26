@@ -66,4 +66,37 @@ describe('withoutImportedWellness', () => {
     expect(result).toMatchObject({ weight: 72, hrv: null })
     expect(athleteEditedFields(result.history).has('weight')).toBe(true)
   })
+
+  it('returns to the entered value that an old import replaced', () => {
+    const history = [
+      imported,
+      edit('weight', 72),
+      { source: 'garmin', changes: { weight: { old: 72, new: 82 } } }
+    ]
+    expect(withoutImportedWellness(row({ weight: 82, rawJson: {}, history }))).toMatchObject({
+      weight: 72
+    })
+  })
+
+  it('leaves no imported value in the history of a corrected day', () => {
+    const change = (old: number, value: number) => ({
+      source: 'manual_edit',
+      changedFields: ['hrv'],
+      changes: { hrv: { old, new: value } }
+    })
+    const history = [imported, change(41, 50), change(50, 51)]
+    const result = withoutImportedWellness(row({ hrv: 51, rawJson: {}, history }), {
+      weight: 72
+    }) as any
+
+    expect(result.history.map((entry: any) => entry.changes)).toEqual([
+      { hrv: { old: null, new: 50 } },
+      { hrv: { old: 50, new: 51 } },
+      { weight: { old: null, new: 72 } }
+    ])
+  })
+
+  it('wipes a day without raw data when a provider wrote it last', () => {
+    expect(withoutImportedWellness(row({ hrv: 55, lastSource: 'garmin' }))).toBe('delete')
+  })
 })

@@ -50,6 +50,17 @@ describe('the time of a recovery event', () => {
     expect(await save()).toBe(instant)
   })
 
+  it('is the current moment for now, also when the clock shows it a second time', async () => {
+    athlete.timezone = 'Europe/Berlin'
+    const { vm, save } = await open({ open: false, createMode: true })
+    for (const now of ['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z']) {
+      vi.setSystemTime(new Date(now))
+      vm.applyTimePreset('earlier-today')
+      vm.applyTimePreset('now')
+      expect(await save()).toBe(now)
+    }
+  })
+
   // 02:30 happens twice on this night in Berlin
   it.each(['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z'])(
     'does not move from %s when the time is left as it was',

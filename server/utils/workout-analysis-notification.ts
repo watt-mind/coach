@@ -1,4 +1,5 @@
 import { coachNotice } from './coach-notices'
+import { prisma } from './db'
 import { sendExpoPushToUser } from './expo-push'
 import { createUserNotification } from './notifications'
 
@@ -7,7 +8,14 @@ const PUSH_LOOKBACK_MS = 24 * 60 * 60 * 1000
 
 /** Tells the athlete, once per activity, that its automatic analysis is there. Never throws. */
 export async function announceWorkoutAnalysis(
-  workout: { id: string; userId: string; title: string | null; date: Date },
+  workout: {
+    id: string
+    userId: string
+    title: string | null
+    date: Date
+    durationSec: number
+    elapsedTimeSec?: number | null
+  },
   language?: string | null
 ) {
   try {
@@ -21,7 +29,16 @@ export async function announceWorkoutAnalysis(
       { title, message, icon: 'i-ph-chart-bar-bold', link },
       `workout-analysis:${workout.id}`
     )
-    if (Date.now() - workout.date.getTime() > PUSH_LOOKBACK_MS) return
+    // From its end, because an ultra can take longer than the lookback
+    const seconds = workout.elapsedTimeSec || workout.durationSec || 0
+    if (Date.now() - workout.date.getTime() - seconds * 1000 > PUSH_LOOKBACK_MS) return
+
+    // What was recorded before the account existed can only come from its first import
+    const user = await prisma.user.findUnique({
+      where: { id: workout.userId },
+      select: { createdAt: true }
+    })
+    if (user && workout.date < user.createdAt) return
 
     await sendExpoPushToUser(workout.userId, {
       title,

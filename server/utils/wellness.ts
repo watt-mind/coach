@@ -371,12 +371,21 @@ export const WELLNESS_ANALYSIS_INPUT_FIELDS = [
   'weight'
 ]
 
+function getWellnessTags(tags?: string | null): string {
+  return (tags ?? '')
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .sort()
+    .join(',')
+}
+
 /** Tags are the wellness events the analysis reads; the comment is their description. */
 export function getWellnessEventInputs(wellness: {
   tags?: string | null
   comments?: string | null
 }): string {
-  const tags = wellness.tags?.trim() || null
+  const tags = getWellnessTags(wellness.tags)
   return JSON.stringify([tags, tags ? wellness.comments?.trim() || null : null])
 }
 
@@ -393,13 +402,14 @@ export function hasWellnessAnalysisData(wellness: any): boolean {
   ].some((field) => wellness[field] != null)
 }
 
-// Comparable snapshot of everything on a record that the analysis reads.
+// Comparable snapshot of what the analysis reads on a record. Without the comment: Ultrahuman writes
+// the step count into it, and two providers replace each other's comment at every sync.
 export function getWellnessAnalysisInputs(wellness: any): string {
   const raw = wellness.rawJson as any
 
   return JSON.stringify([
     ...WELLNESS_ANALYSIS_INPUT_FIELDS.map((field) => wellness[field]),
-    getWellnessEventInputs(wellness),
+    getWellnessTags(wellness.tags),
     // The same number reads as out of 10 or out of 100, depending on who wrote it.
     wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),
