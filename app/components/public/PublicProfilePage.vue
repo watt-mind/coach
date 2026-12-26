@@ -503,7 +503,7 @@
   const publicProfile = computed(() => (data.value as any)?.profile || null)
   const viewer = computed(() => (data.value as any)?.viewer || null)
   const author = computed(() => (data.value as any)?.author || null)
-  const availablePlans = computed(() => (data.value as any)?.plans || [])
+  const availablePlans = shallowRef<any[]>([])
   const featuredPlans = computed(() => (data.value as any)?.featuredPlans || [])
   const remainingPlans = computed(() => (data.value as any)?.remainingPlans || [])
   const ownerMode = computed(() => viewer.value?.isOwner && route.query.edit === '1')
@@ -520,6 +520,7 @@
       const request = ++draftRequest
       if (!ownerMode.value) {
         ownerDraftLoaded = false
+        availablePlans.value = []
         editableProfile.value = publicProfile.value ? structuredClone(publicProfile.value) : null
         return
       }
@@ -536,9 +537,7 @@
           editableProfile.value = structuredClone((response as any).profile)
           storedProfileUrls.value = collectDraftProfileUrls((response as any).profile)
           ownerDraftLoaded = true
-          if (props.role === 'coach' && (response as any).availablePlans && data.value) {
-            ;(data.value as any).plans = (response as any).availablePlans
-          }
+          availablePlans.value = props.role === 'coach' ? (response.availablePlans ?? []) : []
         } catch (error: any) {
           if (request !== draftRequest) return
           toast.add({
@@ -641,7 +640,7 @@
   )
 
   const facts = computed(() => {
-    const plans = availablePlans.value
+    const plans = (data.value as any)?.plans || []
     const sports = [
       ...new Set(plans.map((plan: any) => enumLabel(plan.primarySport)).filter(Boolean))
     ]
