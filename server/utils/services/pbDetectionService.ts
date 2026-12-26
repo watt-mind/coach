@@ -429,6 +429,8 @@ export const pbDetectionService = {
       )
 
       for (const peak of powerPeaks) {
+        // No power at all is no effort, as in the power curve
+        if (!(peak.value > 0)) continue
         candidates.push({
           type: sportRecordType(`POWER_${peak.duration_label.toUpperCase()}`, category),
           category,

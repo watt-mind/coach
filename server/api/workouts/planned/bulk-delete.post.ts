@@ -14,6 +14,7 @@ import {
 import { calendarNoteRepository } from '../../../utils/repositories/calendarNoteRepository'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
@@ -223,7 +224,20 @@ export default defineEventHandler(async (event) => {
 
     const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces] = await prisma.$transaction(
       async (tx) => {
-        const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
+        await lockUser(tx, userId)
+        const races = await tx.event.findMany({
+          where: { userId, source: 'intervals' },
+          select: { externalId: true, date: true, endDate: true }
+        })
+        const pastRaceIds = races
+          .filter((race) => eventLastDay(race) < today)
+          .flatMap(({ externalId }) => externalId ?? [])
+        const workouts = await deletePlannedWorkoutsAndQueueRemovals(
+          tx,
+          userId,
+          plannedDeleteWhere,
+          { keptEventIds: pastRaceIds }
+        )
         // Or the next import would bring them back. A coming race is removed from Intervals.icu, as
         // when it is deleted on its own. Past ones are the athlete's history there and only stay away.
         const importedRaces = await tx.event.findMany({
@@ -252,7 +266,8 @@ export default defineEventHandler(async (event) => {
         const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
         const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
         return [workouts, events, notes, queued] as const
-      }
+      },
+      USER_LOCK_TRANSACTION
     )
     await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 

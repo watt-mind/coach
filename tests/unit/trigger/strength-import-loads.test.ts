@@ -75,7 +75,11 @@ vi.mock('../../../server/utils/db', () => {
       findMany: async () => [...rows.values()]
     },
     wellness: { findMany: async () => [], findFirst: async () => null },
-    workoutExercise: { deleteMany: vi.fn(), create: async () => ({ id: 'set' }) },
+    workoutExercise: {
+      findMany: async () => [],
+      deleteMany: vi.fn(),
+      create: async () => ({ id: 'set' })
+    },
     workoutSet: { createMany: vi.fn() },
     exercise: { upsert: async () => ({ id: 'exercise' }) },
     $transaction: async (fn: any): Promise<any> => (Array.isArray(fn) ? Promise.all(fn) : fn(db)),

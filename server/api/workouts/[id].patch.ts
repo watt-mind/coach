@@ -146,7 +146,13 @@ export default defineEventHandler(async (event) => {
   if (valueError) throw createError({ statusCode: 400, message: valueError })
 
   const extra: Record<string, any> = {}
-  if (customMetrics !== undefined) extra.customMetrics = toPrismaInputJsonValue(customMetrics)
+  if (customMetrics !== undefined) {
+    // Each editor knows only its own fields, and a page can be older than the last change.
+    extra.customMetrics = toPrismaInputJsonValue({
+      ...(workout.customMetrics as Record<string, unknown> | null),
+      ...customMetrics
+    })
+  }
 
   if (hasProtectedIntervalsTags(addTags) || hasProtectedIntervalsTags(removeTags)) {
     throw createError({

@@ -31,17 +31,17 @@ describe('GET /api/scores/efficiency-trends', () => {
   })
 
   it.each([
-    ['Run', ['Run', 'TrailRun', 'VirtualRun']],
-    ['TrailRun', ['TrailRun']]
-  ])('filters SQL by %s', async (sport, types) => {
+    ['Run', ['Run', 'TrailRun', 'VirtualRun'], 'Ride'],
+    ['TrailRun', ['TrailRun'], 'Run']
+  ])('filters SQL by %s', async (sport, types, other) => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([])
     const handler = (await import('../../../../../server/api/scores/efficiency-trends.get'))
       .default as any
     await handler({ sport })
     const sql = vi.mocked(prisma.$queryRaw).mock.calls[0]![0] as any
-    expect(
-      sql.values.filter((value: unknown) => typeof value === 'string' && value.includes('Run'))
-    ).toEqual(types)
+    const filter = sql.values.find(Array.isArray)
+    expect(filter).toEqual(expect.arrayContaining(types))
+    expect(filter).not.toContain(other)
   })
   it('extracts decoupling via $queryRaw without loading full rawJson and matches buildEfficiencyTrendData', async () => {
     const d1 = new Date('2026-12-10T08:00:00.000Z')

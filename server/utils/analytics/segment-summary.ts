@@ -4,10 +4,11 @@ import { toCanonicalCadenceStream } from '../../../shared/cadence'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { getZoneIndex } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { averageByTime, sampleCoverageSeconds } from '../interval-detection'
+import { averageByTime, sampleClock, sampleCoverageSeconds } from '../interval-detection'
 import { calculateNormalizedPower } from '../power-metrics'
-import { replaceImplausiblePower } from '../stream-plausibility'
+import { powerForBestEfforts, replaceImplausiblePower } from '../stream-plausibility'
 import { measuredPower } from '../../../shared/power-gaps'
+import { measuredAltitude } from '../../../shared/altitude-gaps'
 
 interface SegmentRange {
   start: number
@@ -45,7 +46,8 @@ interface SegmentMetricStreams {
   watts?: number[]
   heartrate?: number[]
   cadence?: number[]
-  altitude?: number[]
+  /** null where nothing was measured, see `measuredAltitude` */
+  altitude?: (number | null)[]
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -91,6 +93,36 @@ function segmentCoverage(time: number[], startIdx: number, endIdx: number, windo
   return { indices, seconds }
 }
 
+/**
+ * The power of a segment as the power curve measures it: a pause inside the window is 0 W for as
+ * long as it lasts.
+ */
+function powerWithPauses(
+  time: number[],
+  watts: number[],
+  coverage: ReturnType<typeof segmentCoverage>,
+  window: TimeWindow
+) {
+  const { seconds: full, pauses } = sampleClock(time)
+  const values: number[] = []
+  const seconds: number[] = []
+  const covered = new Map(coverage.indices.map((index, i) => [index, coverage.seconds[i]!]))
+  time.forEach((at, i) => {
+    const pauseEnd = at - full[i]!
+    const paused =
+      Math.min(pauseEnd, window.endTime) - Math.max(pauseEnd - pauses[i]!, window.startTime)
+    if (pauses[i]! > 0 && paused > 0) {
+      values.push(0)
+      seconds.push(paused)
+    }
+    if (covered.has(i)) {
+      values.push(isFiniteNumber(watts[i]) ? watts[i]! : NaN)
+      seconds.push(covered.get(i)!)
+    }
+  })
+  return { values, seconds }
+}
+
 /** The reading at a time between two samples, or that of `nearest` when one of them has none. */
 function readingAt(stream: number[], time: number[], at: number, nearest: number) {
   const before = time.findLastIndex((value) => value <= at)
@@ -122,19 +154,25 @@ export function findWindowIndices(time: number[], window: TimeWindow) {
   return { startIdx: Math.min(first, last), endIdx: Math.max(first, last) }
 }
 
-/** `window` holds the exact times of a segment that starts or ends between two samples. */
+/**
+ * `window` holds the exact times of a segment that starts or ends between two samples. With
+ * `pausesAsZero` the power of a window counts its pauses, as a best effort does.
+ */
 export function calculateSegmentMetricsFromStreams(
   streams: SegmentMetricStreams,
   startIdx: number,
   endIdx: number,
-  window?: TimeWindow
+  window?: TimeWindow,
+  { pausesAsZero = false } = {}
 ): Omit<SegmentSummaryResult, 'zoneDistribution'> {
   const time = streams.time || []
   const distance = streams.distance || []
-  const watts = replaceImplausiblePower(streams.watts || [])
+  const watts = pausesAsZero
+    ? powerForBestEfforts(streams.watts || [])
+    : replaceImplausiblePower(streams.watts || [])
   const heartrate = streams.heartrate || []
   const cadence = streams.cadence || []
-  const altitude = streams.altitude || []
+  const altitude = (streams.altitude || []).map((value) => value ?? NaN)
 
   const safeStartIdx = Math.max(0, Math.min(startIdx, Math.max(0, time.length - 1)))
   const safeEndIdx = Math.max(safeStartIdx, Math.min(endIdx, Math.max(0, time.length - 1)))
@@ -142,12 +180,16 @@ export function calculateSegmentMetricsFromStreams(
   const { indices, seconds } = segmentCoverage(time, safeStartIdx, safeEndIdx, window)
 
   const segmentWatts = readingsOf(watts, indices)
+  const power =
+    pausesAsZero && window && watts.length > 0
+      ? powerWithPauses(time, watts, { indices, seconds }, window)
+      : { values: segmentWatts, seconds }
   // Normalized power works on seconds
   const secondWatts: number[] = []
   let measuredSeconds = 0
-  segmentWatts.forEach((value, i) => {
+  power.values.forEach((value, i) => {
     if (!Number.isFinite(value)) return
-    measuredSeconds += seconds[i]!
+    measuredSeconds += power.seconds[i]!
     // Counted from the start, so that samples of a part of a second do not each become one
     while (secondWatts.length < Math.round(measuredSeconds)) secondWatts.push(value)
   })
@@ -204,7 +246,7 @@ export function calculateSegmentMetricsFromStreams(
     durationSec > 0 && elevationGain > 0 ? Math.round((elevationGain / durationSec) * 3600) : null
 
   return {
-    averageWatts: averageByTime(segmentWatts, seconds),
+    averageWatts: averageByTime(power.values, power.seconds),
     maxWatts: max(segmentWatts),
     normalizedPower:
       secondWatts.length > 0 ? Math.round(calculateNormalizedPower(secondWatts)) : null,
@@ -261,7 +303,7 @@ export async function calculateSegmentSummary(
   const heartrate = s.heartrate as number[]
   // Converted as a whole stream: the average of a walked segment looks like a one-leg cadence
   const cadence = toCanonicalCadenceStream(s.cadence as number[], workout.type)
-  const altitude = s.altitude as number[]
+  const altitude = measuredAltitude(s.altitude)
 
   let alignmentStream: number[]
   if (range.alignment === 'percent_complete') {

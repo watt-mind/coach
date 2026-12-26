@@ -11,6 +11,7 @@
     findApprovalAnswer,
     getApprovalFailure,
     getToolPartStatus,
+    isApprovalReplaced,
     isApprovalRequestPart
   } from '~/utils/chat-message-state'
   import { splitTextLinks } from '~/utils/text-links'
@@ -83,7 +84,11 @@
 
   const getApprovalCardResult = (approvalId: string) =>
     getApprovalResult(approvalId) ??
-    (isDraftCancelled.value ? t.value('message_cancelled_later') : null)
+    (isApprovalReplaced(props.allMessages, approvalId)
+      ? t.value('approval_replaced')
+      : isDraftCancelled.value
+        ? t.value('message_cancelled_later')
+        : null)
 
   // Extract charts from both metadata (persisted) and tool parts (immediate)
   const charts = computed(() => {

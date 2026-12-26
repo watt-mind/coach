@@ -1,3 +1,4 @@
+import { measuredPower } from '../../shared/power-gaps'
 import {
   calculateEfficiencyFactorDecay,
   calculateFatigueSensitivity,
@@ -26,6 +27,7 @@ type StreamInsightsInput = {
     grade?: unknown
     moving?: unknown
     surges?: unknown
+    extrasMeta?: unknown
   } | null
 }
 
@@ -194,7 +196,12 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     wPrimeDepletionPct = (input.wBalDepletion / input.wPrime) * 100
   } else if (time && watts && input.ftp && input.ftp > 0) {
     const capacity = input.wPrime && input.wPrime > 0 ? input.wPrime : 20000
-    const wPrimeModel = calculateWPrimeBalance(watts, time, input.ftp, capacity)
+    const wPrimeModel = calculateWPrimeBalance(
+      measuredPower({ watts, time, extrasMeta: streams.extrasMeta }),
+      time,
+      input.ftp,
+      capacity
+    )
     wPrimeDepletionPct = ((capacity - wPrimeModel.minWPrimeBalance) / capacity) * 100
   }
 

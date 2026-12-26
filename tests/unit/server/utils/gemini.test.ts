@@ -104,6 +104,25 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summary).toContain('- **Distance**: 40.00 km')
   })
 
+  it('compares one leg of a triathlon with no totals of the whole race', () => {
+    const plannedWorkout = {
+      id: 'p1',
+      type: 'Triathlon',
+      title: 'Race',
+      durationSec: 9000,
+      tss: 200
+    }
+    const summaryOf = (type: string, plan: object = plannedWorkout) =>
+      buildWorkoutSummary(
+        [{ type, date: new Date('2026-03-10'), durationSec: 3600, tss: 60, plannedWorkout: plan }],
+        'UTC'
+      )
+    expect(summaryOf('Ride')).toContain('- Only one leg of this plan')
+    expect(summaryOf('Ride')).not.toContain('150m (Actual')
+    expect(summaryOf('Ride')).not.toContain('200 (Actual')
+    expect(summaryOf('Ride', { ...plannedWorkout, type: 'Ride' })).toContain('150m (Actual')
+  })
+
   it('lists calories burned apart from mechanical work', () => {
     const summary = buildWorkoutSummary([
       { title: 'Run', date: new Date('2026-03-10'), durationSec: 60, calories: 500 }

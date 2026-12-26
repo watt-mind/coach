@@ -5,7 +5,7 @@ export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' |
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
-  [/run/, 'Run'],
+  [/run|treadmill/, 'Run'],
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],

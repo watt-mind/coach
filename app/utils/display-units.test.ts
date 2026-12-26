@@ -68,3 +68,13 @@ describe('body measurements', () => {
     expect(bodyValueToStored(70.25, bodyWeightUnit('Kilograms'))).toBe(70.25)
   })
 })
+
+describe('temperature stream', () => {
+  it('turns into the athlete’s unit', () => {
+    expect(localizeStream('temp', [20, null], '°C', 'Kilometers', 'Fahrenheit')).toEqual({
+      data: [68, null],
+      unit: '°F'
+    })
+    expect(localizeStream('temp', [20], '°C', 'Miles', 'Celsius').data).toEqual([20])
+  })
+})

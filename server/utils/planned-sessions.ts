@@ -3,6 +3,38 @@ import type { Prisma } from '@prisma/client'
 const NOT_TRAINING = ['Note', 'Rest']
 export const RACE_CATEGORIES = ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C']
 
+/** Ids of the calendar events among these that are races; those keep their own date. */
+export async function findRaceIds(
+  client: Prisma.TransactionClient,
+  userId: string,
+  externalIds: string[]
+) {
+  if (externalIds.length === 0) return new Set<string>()
+  const races = await client.event.findMany({
+    where: { userId, source: 'intervals', externalId: { in: externalIds } },
+    select: { externalId: true }
+  })
+  return new Set(races.map((race) => race.externalId))
+}
+
+/** Matches the races among an athlete's planned workouts, and everything else. */
+export async function loadRaceFilters(client: Prisma.TransactionClient, userId: string) {
+  const races = await client.event.findMany({
+    where: { userId, source: 'intervals', externalId: { not: null } },
+    select: { externalId: true }
+  })
+  const externalIds = races.map((race) => race.externalId!)
+  return {
+    isRace: {
+      OR: [{ externalId: { in: externalIds } }, { category: { in: RACE_CATEGORIES } }]
+    },
+    isNoRace: {
+      externalId: { notIn: externalIds },
+      AND: [{ OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }] }]
+    }
+  } satisfies Record<string, Prisma.PlannedWorkoutWhereInput>
+}
+
 /** Everything but the notes, for lists of what the athlete has ahead of them. */
 export const NOT_NOTE_WHERE = {
   AND: [

@@ -2,8 +2,9 @@ import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { ANALYSIS_RESULT_STATUSES } from './analysis-run'
 import { workoutRepository } from './repositories/workoutRepository'
-import { SOURCE_TOLERANCE } from './outdated-adherence'
+import { discardPlanAdherence, SOURCE_TOLERANCE } from './outdated-adherence'
 import { noteText, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
+import { getStressScore } from '../../shared/training-load'
 
 /**
  * Marks the analyses of activities that got another plan or lost theirs. A run that is still working
@@ -18,6 +19,24 @@ export async function markAnalysesOutdatedByPlan(workoutIds: string[]) {
       console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', id, error)
     }
   }
+}
+
+/**
+ * After a workout took over the corrected load of a merged copy: its analysis and its comparison
+ * with the plan describe the old one. Call it after the transaction.
+ */
+export async function discardResultsOfOldLoad(
+  before: Parameters<typeof getStressScore>[0] & { id: string },
+  correctedLoad: Parameters<typeof getStressScore>[0] | null
+) {
+  if (!correctedLoad) return
+  if (getStressScore({ ...before, ...correctedLoad }) === getStressScore(before)) return
+  try {
+    await workoutRepository.markAnalysisOutdated(before.id)
+  } catch (error) {
+    console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', before.id, error)
+  }
+  await discardPlanAdherence(before.id)
 }
 
 /**

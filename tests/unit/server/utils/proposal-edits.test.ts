@@ -1,12 +1,22 @@
 import { H3Error } from 'h3'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { answerPlanProposal } from '../../../../server/utils/plan-proposals'
 const db = vi.hoisted(() => ({
   planAdherence: { deleteMany: vi.fn() },
   plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-  planProposal: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+  planProposal: {
+    findFirst: vi.fn(),
+    updateMany: vi.fn(),
+    update: vi.fn(),
+    create: vi.fn()
+  },
   integration: { findFirst: async () => null },
   event: { findMany: async () => [] },
+  workout: { findMany: async () => [] },
+  wellness: { findMany: async () => [{ date: new Date('2099-12-23'), tags: 'Sick' }] },
+  calendarNote: { findMany: async () => [] },
+  athleteJourneyEvent: { findMany: async () => [] },
+  trainingAvailability: { findMany: async () => [] },
   $queryRaw: vi.fn(),
   $transaction: vi.fn()
 }))
@@ -28,18 +38,21 @@ const original = {
   type: 'Ride',
   completed: false,
   completedWorkouts: [],
-  structuredWorkout: null
+  structuredWorkout: null,
+  trainingWeek: { endDate: new Date('2099-12-27'), block: { plan: { status: 'ACTIVE' } } }
 }
 const proposal = {
   id: 'proposal',
   kind: 'UNWELL',
   status: 'OPEN',
+  createdAt: new Date('2099-12-23T07:00Z'),
   changes: [
     { workoutId: 'p', date, action: 'SHORTEN', fromSec: 3600, toSec: 2100, fromTss: 60, toTss: 35 }
   ]
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2099-12-23T09:00Z') })
   db.planProposal.findFirst.mockResolvedValue(proposal)
   db.planProposal.updateMany.mockResolvedValue({ count: 1 })
   db.plannedWorkout.findMany.mockResolvedValue([original])
@@ -47,6 +60,7 @@ beforeEach(() => {
   db.plannedWorkout.update.mockResolvedValue(original)
   db.$transaction.mockImplementation((fn) => fn(db))
 })
+afterEach(() => vi.useRealTimers())
 it.each(['before', 'during'])('keeps an edit %s proposal acceptance', async (when) => {
   // Another load before that only gives new numbers, another duration ends the suggestion.
   const changed = when === 'before' ? { ...original, durationSec: 4200 } : { ...original, tss: 90 }

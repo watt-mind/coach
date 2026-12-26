@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
 import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
@@ -18,7 +19,7 @@ import {
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
 import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-completion'
-import { assertLoggedOnPlanDay } from '../planned-workout-linking'
+import { assertLoggedOnPlanDay, getKnownTimezone } from '../planned-workout-linking'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -42,12 +43,12 @@ import {
 } from '../../../shared/training-load'
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
 import { analyzePacingStrategy } from '../pacing'
 import {
   buildWorkoutAnalysisFactsV2,
   getActualIntervalsForAnalysis,
-  getActualIntervalsSourceForAnalysis
+  getActualIntervalsSourceForAnalysis,
+  resolveIntervalRefs
 } from '../workout-analysis-facts'
 import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
 import { sportSearchFilter } from '../../../shared/sport-family'
@@ -234,7 +235,7 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
       userId,
       workout.type || ''
     )
-    const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+    const refs = resolveIntervalRefs(workout, sportSettings)
     const actual = getActualIntervalsForAnalysis(workout, workout.plannedWorkout, refs)
     let workRep = 0
 
@@ -458,6 +459,8 @@ export const workoutTools = (
             date: true,
             source: true,
             rawJson: true,
+            // Thresholds that the sport settings don't have, as on the workout page
+            user: { select: { ftp: true, lthr: true, maxHr: true } },
             plannedWorkout: {
               select: {
                 ...Object.fromEntries(PLANNED_DETAIL_FIELDS.map((field) => [field, true])),
@@ -487,7 +490,8 @@ export const workoutTools = (
           return { ...toPlannedDetails(planned), isPlanned: true }
         }
 
-        const workout = await attachStreamToWorkout(workoutRecord)
+        const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+        const workout = await attachStreamToWorkout(withPlan)
 
         return {
           ...toCompletedDetails(
@@ -1027,8 +1031,9 @@ export const workoutTools = (
       }
 
       try {
+        let knownTimezone: string | null = timezone
         const checkPlan = (plan: { date: Date }) =>
-          assertLoggedOnPlanDay({ date: parsedDate, entered: date }, plan, timezone)
+          assertLoggedOnPlanDay({ date: parsedDate, entered: date }, plan, knownTimezone)
         assertNotOnFutureDay({ date: getUserLocalDate(timezone, parsedDate) }, timezone)
         if (planned_workout_id) {
           const planned = await prisma.plannedWorkout.findFirst({
@@ -1039,6 +1044,7 @@ export const workoutTools = (
             return refuseWrite({ error: 'Planned workout not found.' })
           }
           assertNotOnFutureDay(planned, timezone)
+          knownTimezone = await getKnownTimezone(userId, timezone)
           checkPlan(planned)
         }
 

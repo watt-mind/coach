@@ -719,7 +719,8 @@
     { label: t.value('index_status_completed'), value: 'COMPLETED' },
     { label: t.value('index_status_pending'), value: 'PENDING' },
     { label: t.value('index_status_processing'), value: 'PROCESSING' },
-    { label: t.value('index_status_not_started'), value: 'NOT_STARTED' }
+    { label: t.value('index_status_not_started'), value: 'NOT_STARTED' },
+    { label: t.value('index_status_quota'), value: 'QUOTA_EXCEEDED' }
   ])
 
   const sourceOptions = computed(() => [

@@ -24,6 +24,11 @@ export async function shiftUpcomingWorkouts(
 ): Promise<string[]> {
   if (weekIds.length === 0) return []
 
+  // Completing a workout waits for this change, or was saved before the check below.
+  await tx.$queryRaw`
+    SELECT "id" FROM "PlannedWorkout"
+    WHERE "trainingWeekId" = ANY(${weekIds})
+    ORDER BY "id" FOR UPDATE`
   const workouts = await tx.plannedWorkout.findMany({
     where: {
       trainingWeekId: { in: weekIds },

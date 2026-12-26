@@ -12,7 +12,7 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'u1' } })
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { workout: { findFirst: mocks.findFirst } }
+  prisma: { workout: { findFirst: mocks.findFirst, findMany: vi.fn(async () => []) } }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: mocks.dispatch }))
 vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
@@ -42,4 +42,17 @@ it.each([
 
   await expect((handler as any)({})).resolves.toMatchObject({ success: true })
   expect(mocks.dispatch).toHaveBeenCalledTimes(starts)
+})
+
+it('compares no single leg with the plan of the whole race', async () => {
+  mocks.findFirst.mockResolvedValue({
+    id: 'w1',
+    type: 'Swim',
+    plannedWorkoutId: 'p1',
+    plannedWorkout: { id: 'p1', type: 'Triathlon', title: 'Race', structuredWorkout: null },
+    planAdherence: null
+  })
+
+  await expect((handler as any)({})).rejects.toMatchObject({ statusCode: 400 })
+  expect(mocks.dispatch).not.toHaveBeenCalled()
 })

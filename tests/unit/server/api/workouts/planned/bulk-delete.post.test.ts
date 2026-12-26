@@ -40,6 +40,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
     user: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
     syncQueue: { createMany: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -681,6 +682,22 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
       })
     ])
     expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('leaves a past race on Intervals.icu also when its workout was published (CW-1462)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: D('2026-06-20T08:00:00Z') })
+    vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'int-1' } as any)
+    for (const row of db.planned) Object.assign(row, { completedWorkouts: [] })
+    const publishTargets = [{ externalId: '55', createdByCoachWatts: true }]
+    Object.assign(db.planned[0]!, { externalId: '55', managedBy: 'USER', publishTargets })
+    Object.assign(db.events[0]!, { externalId: '55' })
+    const handler = await getHandler()
+    await handler({ body: rangeBody({ preview: false }) } as any).finally(() => vi.useRealTimers())
+
+    const rows = vi.mocked(prisma.syncQueue.createMany).mock.calls.flatMap(([args]) => args!.data)
+    expect(rows.filter(({ payload }: any) => payload.externalId === '55')).toEqual([
+      expect.objectContaining({ operation: 'HIDE' })
+    ])
   })
 
   it('refreshes the fueling of the days that lose a race', async () => {

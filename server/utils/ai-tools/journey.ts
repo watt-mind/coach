@@ -6,6 +6,10 @@ import {
   reexplainedFields,
   refreshFuelingAfterSymptom
 } from '../services/journeyService'
+import {
+  JOURNEY_EVENT_EDIT_ATTEMPTS,
+  updateJourneyEventAsRead
+} from '../services/journey-event-edit'
 import { prisma } from '../db'
 import { journeyEventKind } from '../../../shared/journey-events'
 import {
@@ -167,50 +171,55 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ id, category, event_type, severity, description, timestamp }) => {
-      const existing = await prisma.athleteJourneyEvent.findUnique({
-        where: { id, userId }
-      })
+      for (let attempt = 0; attempt < JOURNEY_EVENT_EDIT_ATTEMPTS; attempt += 1) {
+        const existing = await prisma.athleteJourneyEvent.findUnique({
+          where: { id, userId }
+        })
 
-      if (!existing) {
-        return refuseWrite({ error: 'Event not found or unauthorized.' })
-      }
+        if (!existing) {
+          return refuseWrite({ error: 'Event not found or unauthorized.' })
+        }
 
-      // A bare time keeps the event's local calendar day.
-      const eventTime = timestamp
-        ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
-        : existing.timestamp
-      if (!eventTime) return invalidEventTime(timestamp!)
-      if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
+        // A bare time keeps the event's local calendar day.
+        const eventTime = timestamp
+          ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
+          : existing.timestamp
+        if (!eventTime) return invalidEventTime(timestamp!)
+        if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
 
-      const explained = await reexplainedFields(userId, existing, {
-        timestamp: eventTime,
-        category: category ?? existing.category,
-        eventType: event_type ?? existing.eventType
-      })
+        const explained = await reexplainedFields(userId, existing, {
+          timestamp: eventTime,
+          category: category ?? existing.category,
+          eventType: event_type ?? existing.eventType
+        })
 
-      const updated = await prisma.athleteJourneyEvent.update({
-        where: { id },
-        data: {
+        const updated = await updateJourneyEventAsRead(existing, {
           category: category ?? undefined,
           eventType: event_type ?? undefined,
           severity: severity ?? undefined,
           description: description ?? undefined,
-          timestamp: eventTime,
+          ...(timestamp ? { timestamp: eventTime } : {}),
           ...explained?.data
-        }
-      })
-      await refreshFuelingAfterSymptom(userId, [existing, updated])
+        })
+        if (!updated) continue
+        await refreshFuelingAfterSymptom(userId, [existing, updated])
 
-      return {
-        message: 'Successfully updated wellness event.',
-        event: {
-          id: updated.id,
-          category: updated.category,
-          severity: updated.severity,
-          timestamp: updated.timestamp
-        },
-        ...(explained && { analysis: explained.analysis, remediation: explained.remediation })
+        return {
+          message: 'Successfully updated wellness event.',
+          event: {
+            id: updated.id,
+            category: updated.category,
+            severity: updated.severity,
+            timestamp: updated.timestamp
+          },
+          ...(explained && { analysis: explained.analysis, remediation: explained.remediation })
+        }
       }
+
+      return refuseWrite({
+        error:
+          'This event was changed in the meantime. Nothing was saved. Read it again, then make the change.'
+      })
     }
   }),
 

@@ -126,6 +126,19 @@ export function getCadenceStreamScale(
   return moving > 0 && below * 100 >= moving * 95 ? 2 : 1
 }
 
+/**
+ * The same factor for the average cadence of the laps. The recording tells it best; without a cadence
+ * stream the laps do together, because the one with a walk would look like one leg only.
+ */
+export function getLapCadenceScale(
+  recorded: unknown,
+  lapAverages: unknown[],
+  workoutType: string | null | undefined
+): 1 | 2 {
+  const isRecorded = Array.isArray(recorded) && recorded.some((value) => Number(value) > 0)
+  return getCadenceStreamScale(isRecorded ? recorded : lapAverages, workoutType)
+}
+
 export function toCanonicalCadenceStream<T>(
   values: T[],
   workoutType: string | null | undefined

@@ -46,6 +46,7 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
         .map((s) => s.date.toISOString().slice(0, 10))
     ),
     unwellDays: new Set(),
+    notedUnwellDays: new Set(),
     unwellEnds: new Set(),
     eventDays: new Set(),
     isAway: false,
@@ -251,5 +252,6 @@ it('keeps moved sessions within remaining compatible availability', () => {
     ])
   }
   expect(propose([ride], inputs)?.changes[0]).toMatchObject({ to: key(3) })
-  expect(propose([ride], { findStart: findStart([]) })?.changes[0]).toMatchObject({ to: key(1) })
+  // Without any set times, today still has the afternoon
+  expect(propose([ride], { findStart: findStart([]) })?.changes[0]).toMatchObject({ to: key(0) })
 })

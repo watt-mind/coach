@@ -35,11 +35,14 @@ import {
   formatCadenceWithUnit,
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis,
+  getIntervalCadenceScale,
   isRunningCadenceFamily,
+  resolveIntervalRefs,
   toCanonicalCadence,
   type IntervalGroupSummary,
   type WorkoutAnalysisFactsV2
 } from '../workout-analysis-facts'
+import { measuredPower } from '../../../shared/power-gaps'
 import { summarizePowerFromWatts } from '../power-metrics'
 import type { JourneyEventCategory } from '@prisma/client'
 
@@ -378,29 +381,8 @@ export function normalizeRunningCadence(
 export interface WorkoutAnalysisDataOptions {
   plannedWorkout?: any
   sportSettings?: any
-}
-
-/**
- * Resolve the athlete's reference values for interval arbitration.
- *
- * Deliberately identical to the `refs` literal in `buildWorkoutAnalysisFactsV2`
- * (`server/utils/workout-analysis-facts.ts`): profile-level sport settings
- * first, `workout.ftp` only as the documented FTP fallback, and the session's
- * own max HR never used as a stand-in for the athlete's ceiling. The facts
- * module does not export its resolver, so this mirror carries the invariant --
- * if that literal changes, this one has to change with it or the prompt and the
- * facts can once again disagree about which segmentation won.
- */
-export function resolveIntervalArbitrationRefs(workout: any, sportSettings: any) {
-  return {
-    ftp: Number(sportSettings?.ftp || workout?.ftp || 0),
-    lthr: Number(sportSettings?.lthr || 0),
-    maxHr: Number(sportSettings?.maxHr || 0),
-    thresholdPace: Number(sportSettings?.thresholdPace || 0),
-    hrZones: sportSettings?.hrZones || [],
-    powerZones: sportSettings?.powerZones || [],
-    paceZones: sportSettings?.paceZones || []
-  }
+  /** The profile, for thresholds that the sport settings don't have. */
+  athlete?: any
 }
 
 export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisDataOptions = {}) {
@@ -416,7 +398,10 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     distance_m: workout.distanceMeters,
     elevation_gain: workout.elevationGain
   }
-  const streamPowerSummary = summarizePowerFromWatts(workout.streams?.watts)
+  const streamPowerSummary = summarizePowerFromWatts(
+    measuredPower(workout.streams ?? {}),
+    workout.streams?.time
+  )
   const powerZoneTimes = Array.isArray(workout.streams?.powerZoneTimes)
     ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
     : []
@@ -536,9 +521,15 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   // (`extractActualIntervals`): provider laps with re-derived labels (CW-376)
   // when they describe the session better, engine detection when they do not.
   const plannedWorkout = options.plannedWorkout ?? workout?.plannedWorkout
-  const arbitrationRefs = resolveIntervalArbitrationRefs(workout, options.sportSettings)
+  const arbitrationRefs = resolveIntervalRefs(
+    workout,
+    options.sportSettings,
+    options.athlete ?? workout?.user
+  )
   const actualIntervals = getActualIntervalsForAnalysis(workout, plannedWorkout, arbitrationRefs)
   if (actualIntervals.length > 0) {
+    const cadenceScale = getIntervalCadenceScale(workout, actualIntervals)
+    const scaleCadence = (cadence: number | null) => cadence && cadence * cadenceScale
     data.interval_segmentation_source = getActualIntervalsSourceForAnalysis(
       workout,
       plannedWorkout,
@@ -560,7 +551,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       // renderer may only label it (CW-388).
       intensity: interval.intensity,
       avg_hr: interval.avgHr,
-      avg_cadence: normalizeCadence(interval.avgCadence),
+      avg_cadence: scaleCadence(interval.avgCadence),
       avg_speed_ms: interval.avgSpeed,
       confidence: interval.confidence,
       ambiguity_note: interval.ambiguityNote,
@@ -593,7 +584,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
             avg_duration_s: Math.round(summary.avgDurationSeconds),
             avg_power: summary.avgPower,
             avg_hr: summary.avgHr,
-            avg_cadence: normalizeCadence(summary.avgCadence),
+            avg_cadence: scaleCadence(summary.avgCadence),
             avg_speed_ms: summary.avgSpeed,
             avg_pace_s_per_km: summary.avgPaceSecondsPerKm
           }

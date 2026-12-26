@@ -489,6 +489,113 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     ).toEqual(['Tuesday', 'Next Monday'])
   })
 
+  it('saves no session on a day the athlete closed during the generation', async () => {
+    const { availabilityRepository } =
+      await import('../../../server/utils/repositories/availabilityRepository')
+    vi.mocked(availabilityRepository.getFullSchedule)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { dayOfWeek: 1, slots: [], morning: false, afternoon: false, evening: false }
+      ] as any)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(createdWorkouts().map((w) => w.title)).toEqual(['Tuesday', 'Next Wednesday'])
+  })
+
+  it.each([{ status: 'DRAFT' }, { status: 'ACTIVE', isTemplate: true }])(
+    'saves nothing for a plan that is not on the calendar: %o',
+    async (plan) => {
+      mocks.tx.$queryRaw.mockResolvedValue([plan])
+      const run = () => runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+      await expect(run()).resolves.toMatchObject({ skipped: true })
+      expect(mocks.generate).toHaveBeenCalledOnce()
+
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      Object.assign(block.plan, plan)
+      await expect(run()).resolves.toMatchObject({ skipped: true })
+      expect(mocks.generate).toHaveBeenCalledOnce()
+      expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()
+      expect(mocks.tx.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+    }
+  )
+
+  it('keeps yesterday when the generation runs past midnight', async () => {
+    vi.setSystemTime(new Date('2026-10-13T23:59:00Z'))
+    replacedRows = [
+      oldWorkout('tuesday', '101', { date: new Date('2026-10-13') }),
+      oldWorkout('thursday', '102', { date: new Date('2026-10-15') })
+    ]
+    const { weeks } = await mocks.generate()
+    mocks.generate.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2026-10-14T00:01:00Z'))
+      return { weeks }
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(committedQueue.map((item) => item.entityId)).toEqual(['thursday'])
+    expect(createdWorkouts().map((w) => w.title)).toEqual(['Next Monday', 'Next Wednesday'])
+    const [{ where }] = mocks.tx.plannedWorkout.deleteMany.mock.calls[0]!
+    expect(where.AND).toContainEqual({ date: { gte: new Date('2026-10-14') } })
+  })
+
+  it('keeps a race and a session that the athlete moved during the generation', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    replacedRows = ['race', 'imported-race', 'moved', 'other'].map((id, index) =>
+      oldWorkout(id, `10${index}`, { date: new Date(`2026-10-1${3 + index}`) })
+    )
+    block.weeks[0].workouts = replacedRows.map(({ id, date }) => ({ id, date }))
+    Object.assign(replacedRows[0]!, { category: 'RACE_A' })
+    Object.assign(replacedRows[2]!, { date: new Date('2026-10-19') })
+    mocks.tx.event.findMany.mockImplementation(async ({ where }: any) =>
+      where.externalId ? [{ externalId: '101' }] : []
+    )
+    const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+    mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+      query.where.id?.in
+        ? replacedRows.filter(({ id }) => query.where.id.in.includes(id))
+        : read(query)
+    )
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(committedQueue.map((item) => item.entityId)).toEqual(['other'])
+    // The days of the kept ones get no other session.
+    expect(createdWorkouts().map((w) => w.title)).toEqual(['Monday', 'Next Wednesday'])
+    expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['moved'] } },
+      data: { trainingWeekId: 'new-week-2' }
+    })
+  })
+
+  it('keeps a session that was moved in from another block during the generation', async () => {
+    replacedRows = ['moved-in', 'other-run'].map((id, index) =>
+      oldWorkout(id, `10${index}`, { date: new Date(`2026-10-1${3 + index}`) })
+    )
+    mocks.tx.$queryRaw.mockImplementation(async ([sql]: any) =>
+      sql.includes('"PlannedWorkout"')
+        ? [
+            { id: 'moved-in', createdAt: new Date('2026-10-01') },
+            // Another run made this one after the block was read.
+            { id: 'other-run', createdAt: new Date('2026-10-12T08:01:00Z') }
+          ]
+        : [{ status: 'ACTIVE' }]
+    )
+    const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+    mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+      query.where.id?.in
+        ? replacedRows.filter(({ id }) => query.where.id.in.includes(id))
+        : read(query)
+    )
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(committedQueue.map((item) => item.entityId)).toEqual(['other-run'])
+    expect(createdWorkouts().map((w) => w.title)).not.toContain('Tuesday')
+  })
+
   it('saves no session on a sick or injured day', async () => {
     const note = {
       category: 'SICK',
@@ -670,9 +777,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   it('starts a session in the slot when the default time is outside it (CW-1381)', async () => {
     const { availabilityRepository } =
       await import('../../../server/utils/repositories/availabilityRepository')
-    vi.mocked(availabilityRepository.getFullSchedule).mockResolvedValueOnce([
-      { dayOfWeek: 2, slots: [{ startTime: '18:00', duration: 60 }] }
-    ] as any)
+    const schedule = [{ dayOfWeek: 2, slots: [{ startTime: '18:00', duration: 60 }] }] as any
+    vi.mocked(availabilityRepository.getFullSchedule)
+      .mockResolvedValueOnce(schedule)
+      .mockResolvedValueOnce(schedule)
     mocks.prisma.user.findUnique.mockResolvedValue({ defaultWorkoutStartTime: '07:00' })
     const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
     mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>

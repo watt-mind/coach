@@ -10,6 +10,7 @@ import {
 import { normalizeTSS } from '../normalize-tss'
 import { hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-edits'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
+import { discardResultsOfOldLoad } from '../workout-analysis-result'
 import { refusedEffortFields } from '../power-metrics'
 import { workoutCadence } from '../../../shared/cadence'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
@@ -1677,7 +1678,8 @@ export const deduplicationService = {
       updates.tss = calculatedTss
     }
 
-    Object.assign(updates, findCorrectedLoad(bestWorkout, duplicatesList))
+    const correctedLoad = findCorrectedLoad(bestWorkout, duplicatesList)
+    Object.assign(updates, correctedLoad)
     const isLoadEntered = Boolean(updates.manuallyEditedFields) || hasEditedTss(bestWorkout)
 
     // An old WHOOP winner is converted too: with a copied value beside it, its energy burned could
@@ -2039,6 +2041,7 @@ export const deduplicationService = {
 
     if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
     else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
+    await discardResultsOfOldLoad(bestWorkout, correctedLoad)
 
     const loads = { ...bestWorkout, ...updates }
     if (cutShortIds.size > 0 && !loads.tss && !loads.trainingLoad) {

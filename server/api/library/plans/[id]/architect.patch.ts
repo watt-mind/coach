@@ -8,7 +8,6 @@ import {
 import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
 import {
   assignStoredIds,
-  findRaceIds,
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
@@ -54,7 +53,8 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
 import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
-import { RACE_CATEGORIES } from '../../../../utils/planned-sessions'
+import { findRaceIds, RACE_CATEGORIES } from '../../../../utils/planned-sessions'
+import { lockUser } from '../../../../utils/user-lock'
 
 const architectPatchSchema = z.object({
   // Of the plan as the editor loaded it. Pages opened before a release leave it out; they cannot
@@ -270,6 +270,7 @@ export default defineEventHandler(async (event) => {
     async (tx) => {
       // Two saves at the same time take turns; the second one sees the plan of the first. Nor may a
       // workout be completed or moved between the look at it and its update.
+      await lockUser(tx, planOwnerId)
       await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${id} FOR UPDATE`
       // Runs before the workouts, the lock order of the structure generation: otherwise a deadlock.
       await tx.$queryRaw`

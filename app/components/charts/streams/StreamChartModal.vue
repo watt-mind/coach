@@ -14,7 +14,7 @@
       </div>
       <div v-else-if="isGpsStream && gpsCoordinates.length > 1" class="space-y-4">
         <UiWorkoutMap
-          :coordinates="gpsCoordinates"
+          :coordinates="routeSamples"
           :streams="workoutStreams || undefined"
           :workout-id="workoutId"
           map-height="h-[22rem] sm:h-[28rem]"
@@ -112,6 +112,7 @@
     isRideWorkoutType,
     usesImperialDistance
   } from '~/utils/metrics'
+  import { averageByTime, sampleCoverageSeconds } from '#shared/sample-clock'
   import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
@@ -178,8 +179,9 @@
   const readings = computed(() =>
     displayStreamData.value.filter((value): value is number => value !== null)
   )
-  const gpsCoordinates = computed<[number, number][]>(() =>
-    streamData.value.flatMap((point) => {
+  // One entry per sample, null without a position, because laps and colors go by sample
+  const routeSamples = computed<([number, number] | null)[]>(() =>
+    streamData.value.map((point) => {
       if (
         Array.isArray(point) &&
         point.length >= 2 &&
@@ -188,7 +190,7 @@
         typeof point[1] === 'number' &&
         Number.isFinite(point[1])
       ) {
-        return [[point[0], point[1]] as [number, number]]
+        return [point[0], point[1]]
       }
 
       if (
@@ -201,11 +203,14 @@
         typeof point.lng === 'number' &&
         Number.isFinite(point.lng)
       ) {
-        return [[point.lat, point.lng] as [number, number]]
+        return [point.lat, point.lng]
       }
 
-      return []
+      return null
     })
+  )
+  const gpsCoordinates = computed(() =>
+    routeSamples.value.filter((point): point is [number, number] => point !== null)
   )
 
   function formatCoordinate(value?: [number, number]) {
@@ -226,8 +231,10 @@
 
   const average = computed(() => {
     if (!readings.value.length) return '-'
-    const sum = readings.value.reduce((a, b) => a + b, 0)
-    return formatStat(sum / readings.value.length)
+    const values = displayStreamData.value.map((value) => value ?? NaN)
+    const isTimed = timeData.value.length === values.length
+    const seconds = isTimed ? sampleCoverageSeconds(timeData.value) : values.map(() => 1)
+    return formatStat(averageByTime(values, seconds) ?? 0)
   })
 
   const max = computed(() => {

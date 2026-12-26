@@ -8,6 +8,7 @@
   "approval_failed": "Das hat nicht geklappt: {reason}",
   "approval_question": "Die KI möchte {tool} ausführen. Möchtest du fortfahren?",
   "approval_reason_placeholder": "Optionaler Grund für den Abbruch dieser Aktion...",
+  "approval_replaced": "Durch eine neuere Anfrage ersetzt.",
   "approval_ticket_placeholder": "Sag der KI, was an diesem Ticket-Entwurf geändert werden soll...",
   "approval_title": "Berechtigungsanfrage",
   "input_error_too_many_files": "Zu viele Dateien",

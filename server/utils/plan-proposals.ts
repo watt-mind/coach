@@ -1,5 +1,5 @@
 import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
-import { createError } from 'h3'
+import { createError, isError } from 'h3'
 import { isIllnessEvent } from '../../shared/journey-events'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
@@ -142,9 +142,9 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       const { first, last } = periodOf(note)
       return daysBetween(first < from ? from : first, last > until ? until : last)
     })
-  // A later note only keeps its own days free.
+  // A later note does not make anyone ill or away yet.
   const begun = notes.filter(({ startDate }) => startDate <= plusDays(today, 1))
-  const unwellNotes = begun.filter(({ category }) => category !== 'HOLIDAY')
+  const notedUnwell = notes.filter(({ category }) => category !== 'HOLIDAY')
 
   return {
     today,
@@ -182,11 +182,12 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       ...logged
         .filter(isIllnessEvent)
         .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone)),
-      ...daysOf(unwellNotes)
+      ...daysOf(begun.filter(({ category }) => category !== 'HOLIDAY'))
     ]),
+    notedUnwellDays: new Set(daysOf(notedUnwell)),
     // A note for a single day says when it began, not how long it lasts.
     unwellEnds: new Set(
-      unwellNotes
+      notedUnwell
         .map(periodOf)
         .filter(({ first, last }) => last > first)
         .map(({ last }) => formatDateUTC(last))
@@ -374,6 +375,8 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
     const current = proposalFor(inputs)?.changes
     return current && isSameOffer(changes, current) ? current : null
   }
+  // The missing workouts may have arrived since.
+  if (buildPlanProposal(inputs)?.kind !== 'LOW_WEEK') return null
   return withCurrentLoad(changes, workouts)
 }
 
@@ -617,7 +620,8 @@ async function claim(proposal: PlanProposal, status: string, answeredAt: Date | 
 
 /**
  * Makes the changes one after the other. When one fails, it and those already made are taken back,
- * so that the plan is never left half changed.
+ * so that the plan is never left half changed. A refused change saved nothing, so there is nothing
+ * of it to take back.
  */
 async function runChanges(
   userId: string,
@@ -632,8 +636,9 @@ async function runChanges(
       await run(change)
     }
   } catch (error) {
-    // A failed guard did not write. Reverting that row would erase the concurrent edit.
-    if (error instanceof OutdatedProposal) started.pop()
+    // Else the one that failed too: it may have been saved before the failure.
+    if (error instanceof OutdatedProposal || (isError(error) && error.statusCode < 500))
+      started.pop()
     for (const change of started.reverse()) {
       await revert(change).catch((revertError) =>
         console.error('[PlanProposal] Could not take back a change:', revertError)
@@ -692,7 +697,13 @@ async function acceptProposal(userId: string, timezone: string, proposal: PlanPr
       userId,
       changes,
       (change) => applyChange(userId, change),
-      (change) => undoChange(userId, change, before)
+      // Not over what the athlete has changed in the meantime.
+      async (change) => {
+        const workouts = await findWorkouts(userId, [change])
+        if (undoableChanges([change], workouts, before).length) {
+          await undoChange(userId, change, before)
+        }
+      }
     )
   } catch (error) {
     await claim(
@@ -723,7 +734,11 @@ async function undoProposal(userId: string, proposal: PlanProposal) {
       userId,
       changes,
       (change) => undoChange(userId, change, shortened),
-      (change) => applyChange(userId, change)
+      async (change) => {
+        const workouts = await findWorkouts(userId, [change])
+        // Any day: a session can go back onto one that is over.
+        if (stillFits([change], workouts, '')) await applyChange(userId, change)
+      }
     )
   } catch (error) {
     await claim({ ...proposal, status: 'UNDONE' }, 'ACCEPTED', proposal.answeredAt)

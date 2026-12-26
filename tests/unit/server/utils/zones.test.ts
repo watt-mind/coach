@@ -385,8 +385,8 @@ describe('Zone Utils', () => {
     })
 
     it('treats anything above the top band as the top zone', () => {
-      // Same convention as computeZoneTimesFromSamples() in
-      // workout-analysis-facts.ts, which counts `value > lastZone.max` as the
+      // Same convention as getZoneIndex() in
+      // shared/zone-times.ts, which counts `value > lastZone.max` as the
       // last zone rather than dropping the sample.
       expect(identifyZone(5000, zones)?.name).toBe('Z2')
     })

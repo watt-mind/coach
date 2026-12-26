@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../../../utils/plan-leg'
 import { requireAuth } from '../../../../../utils/auth-guard'
 import { z } from 'zod/v3'
 import { requireCoachAccessToAthlete } from '../../../../../utils/coaching-auth'
@@ -27,7 +28,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const leg = await withPlanOfLeg(workoutRecord)
+  const workout = await attachStreamToWorkout(leg.workout)
 
   return {
     ...workout,

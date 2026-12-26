@@ -57,7 +57,7 @@ describe('zone times of the zone chart', () => {
   it('counts the readings in the zones shown, not in those of the stored times', async () => {
     const vm = await open({ time: [0, 1], heartrate: [120, 121], hrZoneTimes: [3600] })
 
-    await vi.waitFor(() => expect(vm.timeInZones).toEqual([1]))
+    await vi.waitFor(() => expect(vm.timeInZones).toEqual([2]))
   })
 
   it("keeps the server's zone times without readings", async () => {
@@ -67,10 +67,16 @@ describe('zone times of the zone chart', () => {
     expect(vm.totalTime).toBe(3600)
   })
 
-  it('sums every sample and skips pauses without them', async () => {
-    const vm = await open({ time: [0, 1, 2, 600, 610], heartrate: [120, 120, 120, 120, 120] })
+  it('counts each reading for the seconds it covers, as the analysis does', async () => {
+    const vm = await open({ time: [0, 1, 2, 7, 12], heartrate: [120, 120, 120, 120, 120] })
 
-    await vi.waitFor(() => expect(vm.timeInZones).toEqual([12]))
-    expect(vm.totalTime).toBe(12)
+    await vi.waitFor(() => expect(vm.totalTime).toBe(17))
+  })
+
+  it('sums every sample and skips pauses without them', async () => {
+    const vm = await open({ time: [0, 1, 2, 600, 601], heartrate: [120, 120, 120, 120, 120] })
+
+    await vi.waitFor(() => expect(vm.timeInZones).toEqual([5]))
+    expect(vm.totalTime).toBe(5)
   })
 })

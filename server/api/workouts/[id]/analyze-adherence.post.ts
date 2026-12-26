@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../utils/plan-leg'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
@@ -25,7 +26,9 @@ export default defineEventHandler(async (event) => {
     },
     select: {
       id: true,
+      type: true,
       plannedWorkoutId: true,
+      plannedWorkout: { select: { id: true, type: true, title: true, structuredWorkout: true } },
       planAdherence: {
         select: { plannedWorkoutId: true, analysisStatus: true, updatedAt: true }
       }
@@ -38,6 +41,13 @@ export default defineEventHandler(async (event) => {
 
   if (!workout.plannedWorkoutId) {
     throw createError({ statusCode: 400, message: 'Workout is not linked to a plan' })
+  }
+
+  if (!(await withPlanOfLeg(workout)).isPlanComparable) {
+    throw createError({
+      statusCode: 400,
+      message: 'The plan has no targets of its own for this leg, so it cannot be compared alone'
+    })
   }
 
   // A second run beside a live one would cost a second AI call for the same comparison

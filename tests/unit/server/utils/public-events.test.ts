@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/db', () => ({
     partnerCampaignEvent: {
       findMany: vi.fn()
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -174,6 +175,7 @@ describe('public events', () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
+        $queryRaw: vi.fn(),
         event: {
           findFirst: vi.fn(),
           findUnique: vi.fn().mockResolvedValue(null),

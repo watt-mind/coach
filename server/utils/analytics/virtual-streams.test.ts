@@ -48,7 +48,7 @@ describe('calculateVirtualStream', () => {
     const watts = at.map((t) => (t % 60 < 30 ? 450 : 90))
     expect(calculateVirtualStream('w_balance', { time: at, watts }, settings)).toEqual(
       calculateWPrimeBalance(watts, at, 200, 20000).wPrimeBalance.map((joules) =>
-        Math.round(joules)
+        Math.round(joules!)
       )
     )
   })

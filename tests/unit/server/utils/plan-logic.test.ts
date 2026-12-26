@@ -12,6 +12,7 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     trainingBlock: {
       findMany: vi.fn()
     },
@@ -143,6 +144,19 @@ describe('Plan Logic Utils', () => {
       else await expect(shift).rejects.toMatchObject({ statusCode: 409 })
     })
 
+    it('locks the workouts before it checks which ones are open', async () => {
+      vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([{ id: 'block1' }] as any)
+      vi.mocked(prisma.trainingWeek.findMany).mockResolvedValue([{ id: 'week1' }] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+
+      await shiftPlanDates('plan1', 1, 7, today)
+
+      expect(prisma.$queryRaw).toHaveBeenCalledWith(sqlOf('FROM "PlannedWorkout"'), ['week1'])
+      expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(prisma.plannedWorkout.findMany).mock.invocationCallOrder[0]!
+      )
+    })
+
     it('runs a standalone shift in one transaction', async () => {
       vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([])
       await shiftPlanDates('plan1', 1, 7, today)
@@ -152,6 +166,7 @@ describe('Plan Logic Utils', () => {
     it('uses only the given transaction client', async () => {
       const tx = {
         $executeRaw: vi.fn(),
+        $queryRaw: vi.fn(),
         trainingBlock: { findMany: vi.fn().mockResolvedValue([{ id: 'block1' }]) },
         trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) },
         plannedWorkout: { findMany: vi.fn().mockResolvedValue([{ id: 'workout1', date: today }]) }

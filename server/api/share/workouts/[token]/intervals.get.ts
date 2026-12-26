@@ -1,10 +1,11 @@
+import { withPlanOfLeg } from '../../../../utils/plan-leg'
 import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../../../../utils/workout-ftp'
 import { analyzeWorkoutIntervals } from '../../../../utils/workout-interval-analysis'
-import { resolveIntervalRefs } from '../../../../utils/workout-intervals'
+import { resolveIntervalRefs } from '../../../../utils/workout-analysis-facts'
 
 defineRouteMeta({
   openAPI: {
@@ -83,7 +84,7 @@ export default defineEventHandler(async (event) => {
     },
     include: {
       // Only to choose between the laps and the detected intervals. It is not returned.
-      plannedWorkout: { select: { structuredWorkout: true } },
+      plannedWorkout: { select: { id: true, title: true, type: true, structuredWorkout: true } },
       user: {
         select: {
           id: true,
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
   // views it, and they stay here (see share-response-sanitize.test.ts).
   const ownerId = workoutRecord.userId || workoutRecord.user?.id
   const [workout, sportSettings] = await Promise.all([
-    attachStreamToWorkout(workoutRecord),
+    attachStreamToWorkout((await withPlanOfLeg(workoutRecord as any)).workout as any),
     ownerId ? sportSettingsRepository.getForActivityType(ownerId, workoutRecord.type || '') : null
   ])
 

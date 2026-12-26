@@ -66,7 +66,8 @@ it.each([
   ['Duration', 3000],
   ['Distance', 10000],
   ['Elevation', 120],
-  ['Average Pace', 250],
+  ['Average Pace', 300],
+  ['Average Speed', 10000 / 3000],
   ['Avg Temp', 22],
   ['Calories', 700],
   ['Work (kJ)', 650]
@@ -117,4 +118,20 @@ it.each([
     await import('../../../../../server/api/workouts/[id]/metric-history.get')
   const { points } = await (handler as any)({})
   expect(points.map((point: any) => point.value)).toEqual(values)
+})
+
+it('leaves a load measured as TRIMP out of the TSS history', async () => {
+  metricKey = 'TSS (Load)'
+  const trimpOnly = { ...workout, id: 'w-0', tss: null, trainingLoad: null, trimp: 100 }
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => workout,
+      findMany: async () => [trimpOnly, { ...workout, id: 'w-2', tss: 50 }]
+    }
+  })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+  expect(points.map(({ value }: any) => value)).toEqual([50])
+  expect(periodPoints.map(({ value }: any) => value)).toEqual([50])
 })

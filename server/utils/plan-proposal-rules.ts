@@ -56,6 +56,8 @@ export interface ProposalInputs {
   hardDays: Set<string>
   /** Local days on which the athlete has logged an illness or injury. */
   unwellDays: Set<string>
+  /** Days of the illness and injury notes, also of those still to begin. */
+  notedUnwellDays: Set<string>
   /** Last days of the illnesses and injuries that were entered with an end. */
   unwellEnds: Set<string>
   /** On holiday at some point in the last week. */
@@ -139,8 +141,10 @@ export const isUnwell = ({ today, unwellDays }: ProposalInputs) =>
   [-1, 0].some((days) => unwellDays.has(day(plus(today, days))))
 
 function whenUnwell(inputs: ProposalInputs): PlanChange[] {
-  const { today, unwellDays, unwellEnds } = inputs
+  const { today, unwellEnds } = inputs
   if (!isUnwell(inputs)) return []
+  // A known later one rules out a return on its days.
+  const unwellDays = new Set([...inputs.unwellDays, ...inputs.notedUnwellDays])
   const isUnwellOn = (days: number) => unwellDays.has(day(plus(today, days)))
   const countOn = (days: number) => {
     while (days < MAX_REST_DAYS && isUnwellOn(days)) days++

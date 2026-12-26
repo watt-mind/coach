@@ -17,6 +17,7 @@ vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: 
 vi.mock('../../../../../server/utils/db', () => {
   const tx = {
     $queryRaw: h.findDrafts,
+    event: { findMany: async () => [] },
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
     trainingPlan: { findFirst: vi.fn(), delete: h.deletePlan, deleteMany: h.deletePlan },
     integration: { findFirst: async () => ({ id: 'int-1' }) },

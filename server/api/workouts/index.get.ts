@@ -229,7 +229,8 @@ export default defineEventHandler(async (event) => {
           prisma.llmUsage.findMany({
             where: {
               entityId: { in: workoutIds },
-              entityType: 'Workout'
+              entityType: 'Workout',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },

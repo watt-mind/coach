@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../../../../utils/plan-leg'
 import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { workoutStreamRepository } from '../../../../utils/repositories/workoutStreamRepository'
@@ -98,6 +99,9 @@ export default defineEventHandler(async (event) => {
       plannedWorkout: true,
       user: {
         select: {
+          ftp: true,
+          lthr: true,
+          maxHr: true,
           distanceUnits: true,
           weight: true,
           weightUnits: true,
@@ -143,7 +147,7 @@ export default defineEventHandler(async (event) => {
         sportSettings: ownerId
           ? await sportSettingsRepository.getForActivityType(ownerId, workout.type || '')
           : null,
-        plannedWorkout: workout.plannedWorkout,
+        plannedWorkout: (await withPlanOfLeg(workout as any)).workout.plannedWorkout,
         userProfile: workout.user || undefined
       })
     } catch (factsError) {

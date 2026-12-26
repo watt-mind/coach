@@ -131,6 +131,38 @@ describe('ChatMessageContent', () => {
       expect(buttonLabels(wrapper)).toEqual([])
     })
 
+    it('offers the buttons again for a saved answer that never got a turn', () => {
+      const answer = (metadata: any) => ({
+        id: 'response',
+        role: 'tool',
+        metadata: { senderId: 'system_tool', ...metadata },
+        parts: [{ type: 'tool-approval-response', approvalId: 'call-1', approved: true }]
+      })
+
+      expect(buttonLabels(mountDraft([answer({})]))).toEqual(['Approve', 'Cancel'])
+      expect(buttonLabels(mountDraft([answer({ turnId: 'turn-2' })]))).toEqual([])
+    })
+
+    it('closes a refused draft beside the corrected one', () => {
+      const wrapper = mountDraft([
+        {
+          id: 'result',
+          role: 'tool',
+          metadata: { turnId: 'turn-2' },
+          parts: [{ type: 'tool-result', toolCallId: 'call-1', result: { error: 'Taken' } }]
+        },
+        {
+          id: 'corrected',
+          role: 'assistant',
+          metadata: { turnId: 'turn-2' },
+          parts: [{ type: 'tool-approval-request', approvalId: 'call-2' }]
+        }
+      ])
+
+      expect(wrapper.text()).toContain('Replaced by a newer request.')
+      expect(buttonLabels(wrapper)).toEqual([])
+    })
+
     it('shows a declined action as declined', () => {
       const wrapper = mountDraft([
         {

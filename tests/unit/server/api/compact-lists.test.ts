@@ -116,24 +116,26 @@ it('projects display, filter, load and action fields including Garmin device att
 it.each([
   [
     'Ride',
-    {
-      in: [
-        'Ride',
-        'VirtualRide',
-        'GravelRide',
-        'MountainBikeRide',
-        'EBikeRide',
-        'EMountainBikeRide',
-        'TrackRide'
-      ]
-    }
+    [
+      'Ride',
+      'VirtualRide',
+      'GravelRide',
+      'MountainBikeRide',
+      'EBikeRide',
+      'EMountainBikeRide',
+      'TrackRide'
+    ],
+    'Run'
   ],
-  ['VirtualRide', 'VirtualRide'],
-  ['Run', { in: ['Run', 'TrailRun', 'VirtualRun'] }],
-  ['TrailRun', 'TrailRun']
-])('applies the %s feed filter before pagination', async (type, filter) => {
+  ['VirtualRide', ['VirtualRide'], 'Ride'],
+  ['Run', ['Run', 'TrailRun', 'VirtualRun'], 'Ride'],
+  ['TrailRun', ['TrailRun'], 'Run']
+])('applies the %s feed filter before pagination', async (type, types, other) => {
   const handler = (await import('../../../../server/api/workouts/index.get')).default
   mocks.workouts.mockResolvedValueOnce([])
   await handler({ query: { type, limit: '10' } } as any)
-  expect(mocks.workouts.mock.calls[0]![1]).toMatchObject({ where: { type: filter }, limit: 10 })
+  const { where, limit } = mocks.workouts.mock.calls[0]![1]
+  expect(limit).toBe(10)
+  expect(where.type.in).toEqual(expect.arrayContaining(types))
+  expect(where.type.in).not.toContain(other)
 })

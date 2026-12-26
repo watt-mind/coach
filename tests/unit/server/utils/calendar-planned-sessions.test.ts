@@ -32,19 +32,9 @@ describe('countPlannedSessions', () => {
   })
 })
 
-it('counts the plan only on its scheduled day when completed tomorrow', () => {
-  const linked = {
-    ...ride,
-    date: '2026-12-21T10:00:00Z',
-    dateKey: '2026-12-21',
-    linkedPlannedWorkout: { id: 'p', date: '2026-12-20T00:00:00Z', type: 'Ride', tss: 60 }
-  }
-  expect(countPlannedSessions([linked])).toEqual({
-    plannedCount: 0,
-    completedCount: 0,
-    plannedTss: 0
-  })
-  expect(countPlannedSessions([planned('completed_plan', { id: 'p', tss: 60 })])).toEqual({
+it('counts a plan once when its workout was done on another day', () => {
+  const linked = { ...ride, linkedPlannedWorkout: { id: 'p', type: 'Ride', tss: 60 } }
+  expect(countPlannedSessions([linked, planned('completed_plan', { id: 'p', tss: 60 })])).toEqual({
     plannedCount: 1,
     completedCount: 1,
     plannedTss: 60

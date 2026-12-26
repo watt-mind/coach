@@ -14,6 +14,7 @@ import {
   removeGeneratedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['plan:write'])
@@ -41,6 +42,7 @@ export default defineEventHandler(async (event) => {
   let queuedRemovals = 0
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Lock the plan first, as insert and resize do, so overlapping edits are counted and can't deadlock
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -86,7 +88,7 @@ export default defineEventHandler(async (event) => {
     await relinkPlanWorkouts(tx, planId!, linkedIds)
 
     return { success: true }
-  })
+  }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()
 

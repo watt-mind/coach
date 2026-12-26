@@ -23,6 +23,7 @@ import {
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
 import { z } from 'zod/v3'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const updateBlockSchema = z.object({
   name: z.string().optional(),
@@ -71,6 +72,7 @@ export default defineEventHandler(async (event) => {
   let queuedRemovals = 0
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -182,7 +184,7 @@ export default defineEventHandler(async (event) => {
     )
 
     return updatedBlock
-  })
+  }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()
 

@@ -173,7 +173,7 @@ export default defineEventHandler(async (event) => {
   const findCreatedEvent = (id: string) =>
     prisma.event.findFirst({
       where: { id, userId: user.id },
-      select: { id: true, updatedAt: true }
+      select: { id: true, createdAt: true }
     })
 
   type StoredGoal = NonNullable<Awaited<ReturnType<typeof findCreatedGoal>>>
@@ -235,10 +235,17 @@ export default defineEventHandler(async (event) => {
 
       if (externalId && source) {
         const where = { userId_source_externalId: { userId: user.id, source, externalId } }
-        const existing = await prisma.event.findUnique({ where, select: { id: true } })
+        const existing = await prisma.event.findUnique({
+          where,
+          select: { id: true, date: true, updatedAt: true }
+        })
         const fields = { ...details, title, date: new Date(date) }
+        // Changed after the goal was saved: the repeated request is older than the race.
+        const isRaceEdited = createdGoal && existing && existing.updatedAt > createdGoal.createdAt
         const eventRecord = existing
-          ? await updateEventForUser(user.id, existing.id, fields)
+          ? isRaceEdited
+            ? existing
+            : await updateEventForUser(user.id, existing.id, fields)
           : await prisma.event.upsert({
               where,
               update: {},
@@ -248,8 +255,14 @@ export default defineEventHandler(async (event) => {
         newEventId = eventRecord.id
       } else if (createdEvent) {
         newEventId = createdEvent.id
-        const fields = { ...details, title, date: new Date(date) }
-        await updateEventForUser(user.id, newEventId, fields, createdEvent.updatedAt).catch(
+        const fields = {
+          ...details,
+          title,
+          date: new Date(date),
+          // Still as created: a third try can bring another change of the form
+          updatedAt: createdEvent.createdAt
+        }
+        await updateEventForUser(user.id, newEventId, fields, createdEvent.createdAt).catch(
           (error: any) => {
             // Edited since: the race stays as it is now.
             if (error?.statusCode !== 409) throw error
