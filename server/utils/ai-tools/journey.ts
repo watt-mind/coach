@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
@@ -162,7 +163,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       if (!existing) {
-        return { error: 'Event not found or unauthorized.' }
+        return refuseWrite({ error: 'Event not found or unauthorized.' })
       }
 
       // A bare time keeps the event's local calendar day.
@@ -208,7 +209,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       if (!existing) {
-        return { error: 'Event not found or unauthorized.' }
+        return refuseWrite({ error: 'Event not found or unauthorized.' })
       }
 
       await prisma.athleteJourneyEvent.delete({

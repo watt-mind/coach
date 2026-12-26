@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
 import type { AiSettings } from '../ai-user-settings'
@@ -44,11 +45,11 @@ export const libraryTools = (
             })
           : adaptStructuredWorkout(structure, { source: 'TEMPLATE' })
         if (!canonical || canonical.diagnostics?.length) {
-          return {
+          return refuseWrite({
             success: false,
             message: 'Template has unresolved target units.',
             diagnostics: canonical?.diagnostics
-          }
+          })
         }
         const template = await (prisma as any).workoutTemplate.create({
           data: {

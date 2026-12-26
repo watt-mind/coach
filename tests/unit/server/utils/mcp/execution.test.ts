@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { refuseWrite } from '../../../../../server/utils/ai-tools/write-refusal'
 import { executeMcpTool } from '../../../../../server/utils/mcp/execution'
 
 const { keys, db } = vi.hoisted(() => {
@@ -71,9 +72,9 @@ describe('MCP retries with an idempotency key', () => {
   })
 
   it.each([{ error: 'invalid day' }, { success: false, message: 'invalid day' }])(
-    'allows a single retry after a returned tool error %j',
+    'allows a single retry after an explicit pre-write refusal %j',
     async (failure) => {
-      execute.mockResolvedValueOnce(failure).mockResolvedValue({ success: true })
+      execute.mockResolvedValueOnce(refuseWrite(failure)).mockResolvedValue({ success: true })
       expect(await call()).toMatchObject({ isError: true })
       expect(db.mcpToolExecution.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) })
@@ -84,6 +85,14 @@ describe('MCP retries with an idempotency key', () => {
       expect(execute).toHaveBeenCalledTimes(2)
     }
   )
+  it('never retries a failure of unknown write state', async () => {
+    execute
+      .mockResolvedValueOnce({ success: false, error: 'sync failed' })
+      .mockResolvedValue({ success: true })
+    expect((await call()).isError).toBe(true)
+    await expect(call()).rejects.toMatchObject({ code: 'idempotency_failed' })
+    expect(execute).toHaveBeenCalledOnce()
+  })
   it('keeps recovery data in both representations of a tool error', async () => {
     const failure = {
       success: false,

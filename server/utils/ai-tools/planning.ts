@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
@@ -143,7 +144,7 @@ async function moveUnlessMovedMeanwhile(
   } catch (error: any) {
     if (error?.statusCode !== 409) throw error
     return {
-      refused: { success: false, error: `${error.message} Nothing was changed.` }
+      refused: refuseWrite({ success: false, error: `${error.message} Nothing was changed.` })
     }
   }
 }
@@ -565,7 +566,7 @@ async function buildNewWorkoutStructure(
 const parsePlanningDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
   if (!parsed) {
-    return { error: buildInvalidCalendarDateResult(field, value, input) }
+    return { error: refuseWrite(buildInvalidCalendarDateResult(field, value, input)) }
   }
   return { date: parsed }
 }
@@ -748,6 +749,55 @@ const requiredInChat = <T extends z.ZodTypeAny>(
   mcpContext: McpToolRuntimeContext | undefined,
   schema: T
 ) => (mcpContext ? schema.optional() : schema) as z.ZodOptional<T>
+
+async function finishStructureEdit(
+  userId: string,
+  workout_id: string,
+  existing: any,
+  saved: NonNullable<Awaited<ReturnType<typeof writeCanonicalPlannedWorkoutStructure>>['workout']>,
+  canonical: Parameters<
+    typeof syncManualPlannedWorkoutStructureToIntervalsIfSynced
+  >[0]['canonical'],
+  sportSettings: Parameters<
+    typeof syncManualPlannedWorkoutStructureToIntervalsIfSynced
+  >[0]['sportSettings'],
+  replacesGeneration = false
+) {
+  let updated = saved
+  try {
+    await takeOverPlannedWorkout(userId, workout_id)
+    await refreshFuelingTargets(userId, updated.date)
+    let priorSyncStatus = existing.syncStatus
+    if (replacesGeneration && priorSyncStatus === 'LOCAL_ONLY') {
+      // The generation that ended here would have published the new workout.
+      const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled(updated)
+      if (upload.attempted) {
+        priorSyncStatus = upload.synced ? 'SYNCED' : 'PENDING'
+        updated = ((await plannedWorkoutRepository.getById(workout_id, userId)) as any) || updated
+      }
+    }
+    const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
+      userId,
+      plannedWorkoutId: workout_id,
+      priorSyncStatus,
+      updatedWorkout: updated,
+      canonical,
+      sportSettings,
+      liveUserFtp: existing.user?.ftp
+    })
+    if (priorSyncStatus === 'SYNCED' && existing.syncStatus !== 'SYNCED' && !sync.synced) {
+      // The event exists, but without its steps.
+      await prisma.plannedWorkout.updateMany({
+        where: { id: workout_id, userId },
+        data: { syncStatus: 'PENDING' }
+      })
+    }
+
+    return { updated, sync }
+  } catch {
+    return { updated, sync: { synced: false, sync_status: 'PENDING' as const } }
+  }
+}
 
 export const planningTools = (
   userId: string,
@@ -954,11 +1004,11 @@ export const planningTools = (
       if (is_recovery !== undefined) updateData.isRecovery = is_recovery
 
       if (Object.keys(updateData).length === 0) {
-        return {
+        return refuseWrite({
           success: false,
           error:
             'No training week fields provided. Update at least one of tss_target, volume_target_minutes, focus_key, focus_label, or is_recovery.'
-        }
+        })
       }
 
       let targetWeekId = week_id
@@ -973,14 +1023,14 @@ export const planningTools = (
         })) as any
 
         if (!workout) {
-          return { success: false, error: 'Planned workout not found.' }
+          return refuseWrite({ success: false, error: 'Planned workout not found.' })
         }
 
         if (!workout.trainingWeekId) {
-          return {
+          return refuseWrite({
             success: false,
             error: 'Planned workout is not linked to a training week.'
-          }
+          })
         }
 
         targetWeekId = workout.trainingWeekId
@@ -1004,7 +1054,7 @@ export const planningTools = (
       })) as any
 
       if (!week || week.block?.plan?.userId !== userId) {
-        return { success: false, error: 'Training week not found.' }
+        return refuseWrite({ success: false, error: 'Training week not found.' })
       }
 
       // The label is shown before the key, and the recovery flag sets the load of the week, so
@@ -1179,31 +1229,31 @@ export const planningTools = (
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id, structured_workout, structure_revision, rebase_zones }) => {
       const limitError = getStructuredWorkoutLimitError(structured_workout)
-      if (limitError) return { success: false, error: limitError }
+      if (limitError) return refuseWrite({ success: false, error: limitError })
       const existing = (await plannedWorkoutRepository.getById(workout_id, userId, {
         select: structureEditWorkoutSelect
       })) as any
 
-      if (!existing) return { error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ error: 'Planned workout not found' })
       if (structure_revision !== undefined && structure_revision !== existing.structureRevision) {
-        return buildStructureChangedResult(existing)
+        return refuseWrite(buildStructureChangedResult(existing))
       }
       const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
-      if (misplacedError) return { success: false, error: misplacedError }
+      if (misplacedError) return refuseWrite({ success: false, error: misplacedError })
       const unitsError = labelTargetUnits(structured_workout)
-      if (unitsError) return { success: false, error: unitsError }
+      if (unitsError) return refuseWrite({ success: false, error: unitsError })
       // Named steps win over a first generation, which the write below ends. Once a structure exists,
       // the job may be publishing it or adjusting it as asked.
       const replacesGeneration = await hasActiveStructureGenerationRun(workout_id)
       if (replacesGeneration && hasRenderableStructure(existing.structuredWorkout)) {
-        return {
+        return refuseWrite({
           success: false,
           structure_job_in_flight: true,
           error: structureGenerationInFlightError
-        }
+        })
       }
       const prepared = await prepareStructure(userId, structured_workout, existing, rebase_zones)
-      if (prepared.refused) return prepared.refused
+      if (prepared.refused) return refuseWrite(prepared.refused)
       const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
       const write = await prisma.$transaction(async (tx) => {
@@ -1234,42 +1284,22 @@ export const planningTools = (
         })
       })
       if (!write) {
-        return {
+        return refuseWrite({
           success: false,
           structure_job_in_flight: true,
           error: structureGenerationInFlightError
-        }
-      }
-      if (write.stale) return await readStructureChangedResult(userId, workout_id)
-      let updated = write.workout!
-      await takeOverPlannedWorkout(userId, workout_id)
-      await refreshFuelingTargets(userId, updated.date)
-      let priorSyncStatus = existing.syncStatus
-      if (replacesGeneration && priorSyncStatus === 'LOCAL_ONLY') {
-        // The generation that ended here would have published the new workout.
-        const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled(updated)
-        if (upload.attempted) {
-          priorSyncStatus = upload.synced ? 'SYNCED' : 'PENDING'
-          updated = ((await plannedWorkoutRepository.getById(workout_id, userId)) as any) || updated
-        }
-      }
-      const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
-        userId,
-        plannedWorkoutId: workout_id,
-        priorSyncStatus,
-        updatedWorkout: updated,
-        canonical,
-        sportSettings,
-        liveUserFtp: existing.user?.ftp
-      })
-      if (priorSyncStatus === 'SYNCED' && existing.syncStatus !== 'SYNCED' && !sync.synced) {
-        // The event exists, but without its steps.
-        await prisma.plannedWorkout.updateMany({
-          where: { id: workout_id, userId },
-          data: { syncStatus: 'PENDING' }
         })
       }
-
+      if (write.stale) return await readStructureChangedResult(userId, workout_id)
+      const { updated, sync } = await finishStructureEdit(
+        userId,
+        workout_id,
+        existing,
+        write.workout!,
+        canonical,
+        sportSettings,
+        replacesGeneration
+      )
       return {
         success: true,
         workout_id: updated.id,
@@ -1279,7 +1309,7 @@ export const planningTools = (
         message: buildManualStructureEditStatusMessage({
           sync_status: sync.sync_status,
           intervals_synced: sync.synced,
-          zone_profile_rebased: Boolean(rebase_zones)
+          zone_profile_rebased: Boolean(rebase_zones) && sync.sync_status !== 'PENDING'
         }),
         structure_revision: updated.structureRevision,
         structured_workout: updated.structuredWorkout
@@ -1306,38 +1336,40 @@ export const planningTools = (
         select: structureEditWorkoutSelect
       })) as any
 
-      if (!existing) return { error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ error: 'Planned workout not found' })
       if (await hasActiveStructureGenerationRun(workout_id)) {
-        return {
+        return refuseWrite({
           success: false,
           structure_job_in_flight: true,
           error: structureGenerationInFlightError
-        }
+        })
       }
       if (!existing.structuredWorkout || typeof existing.structuredWorkout !== 'object') {
-        return {
+        return refuseWrite({
           success: false,
           error: 'No structured workout exists yet. Use generate or set first.'
-        }
+        })
       }
       if (structure_revision !== undefined && structure_revision !== existing.structureRevision) {
-        return buildStructureChangedResult(existing)
+        return refuseWrite(buildStructureChangedResult(existing))
       }
 
+      let writing = false
       try {
         const patched = JSON.parse(JSON.stringify(existing.structuredWorkout))
         for (const operation of operations) {
           applyStructurePatchOperation(patched, operation)
         }
         const limitError = getStructuredWorkoutLimitError(patched)
-        if (limitError) return { success: false, error: limitError }
+        if (limitError) return refuseWrite({ success: false, error: limitError })
         const unitsError = labelTargetUnits(patched)
-        if (unitsError) return { success: false, error: unitsError }
+        if (unitsError) return refuseWrite({ success: false, error: unitsError })
 
         const prepared = await prepareStructure(userId, patched, existing)
-        if (prepared.refused) return prepared.refused
+        if (prepared.refused) return refuseWrite(prepared.refused)
         const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
+        writing = true
         const write = await writeCanonicalPlannedWorkoutStructure({
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
@@ -1351,19 +1383,14 @@ export const planningTools = (
           expectedStructureRevision: existing.structureRevision
         })
         if (write.stale) return await readStructureChangedResult(userId, workout_id)
-        const updated = write.workout!
-        await takeOverPlannedWorkout(userId, workout_id)
-        await refreshFuelingTargets(userId, updated.date)
-        const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
+        const { updated, sync } = await finishStructureEdit(
           userId,
-          plannedWorkoutId: workout_id,
-          priorSyncStatus: existing.syncStatus,
-          updatedWorkout: updated,
+          workout_id,
+          existing,
+          write.workout!,
           canonical,
-          sportSettings,
-          liveUserFtp: existing.user?.ftp
-        })
-
+          sportSettings
+        )
         return {
           success: true,
           workout_id: updated.id,
@@ -1378,10 +1405,11 @@ export const planningTools = (
           structured_workout: updated.structuredWorkout
         }
       } catch (e: any) {
-        return {
+        const failure = {
           success: false,
           error: e?.message || 'Failed to patch structured workout.'
         }
+        return writing ? failure : refuseWrite(failure)
       }
     }
   }),
@@ -1524,7 +1552,7 @@ export const planningTools = (
       const structure = namedStructure
         ? await buildNewWorkoutStructure(userId, namedStructure, args.type, plannedDurationSec)
         : null
-      if (structure?.refused) return structure.refused
+      if (structure?.refused) return refuseWrite(structure.refused)
       const durationSec = Number(structure?.fields.durationSec || plannedDurationSec)
 
       // Create a PlannedWorkout, not a Workout
@@ -1551,20 +1579,26 @@ export const planningTools = (
         completionStatus: 'PENDING'
       })
 
+      let uploadPending = false
       if (!shouldGenerate) {
-        await autoUploadPlannedWorkoutToIntervalsIfEnabled({
-          id: workout.id,
-          userId,
-          externalId: workout.externalId,
-          date: workout.date,
-          startTime: workout.startTime,
-          title: workout.title,
-          description: workout.description,
-          type: workout.type,
-          durationSec: workout.durationSec,
-          tss: workout.tss,
-          managedBy: workout.managedBy
-        })
+        try {
+          const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
+            id: workout.id,
+            userId,
+            externalId: workout.externalId,
+            date: workout.date,
+            startTime: workout.startTime,
+            title: workout.title,
+            description: workout.description,
+            type: workout.type,
+            durationSec: workout.durationSec,
+            tss: workout.tss,
+            managedBy: workout.managedBy
+          })
+          uploadPending = Boolean(upload?.attempted && !upload.synced)
+        } catch {
+          uploadPending = true
+        }
       }
 
       await refreshFuelingTargets(userId, workout.date)
@@ -1611,18 +1645,21 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        message: generationSkippedByPolicy
-          ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
-          : structure
-            ? 'Planned workout created with the steps you named.'
-            : !requestedGenerate && args.type !== 'Rest'
-              ? // Approvals from before structured_workout was added leave out the named steps.
-                'Planned workout created without steps. If you named steps or intervals, ask me to add them now.'
-              : buildStructureGenerationMessage({
-                  outcome: 'created',
-                  requested: shouldGenerate,
-                  status: structureStatus
-                })
+        ...(uploadPending ? { status: 'PENDING', intervals_synced: false } : {}),
+        message: uploadPending
+          ? 'Planned workout saved. Intervals.icu sync is pending.'
+          : generationSkippedByPolicy
+            ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
+            : structure
+              ? 'Planned workout created with the steps you named.'
+              : !requestedGenerate && args.type !== 'Rest'
+                ? // Approvals from before structured_workout was added leave out the named steps.
+                  'Planned workout created without steps. If you named steps or intervals, ask me to add them now.'
+                : buildStructureGenerationMessage({
+                    outcome: 'created',
+                    requested: shouldGenerate,
+                    status: structureStatus
+                  })
       }
     }
   }),
@@ -1670,7 +1707,7 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
         select: { id: true, date: true, startTime: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       const changes: Record<string, unknown> = {
         title: args.title,
@@ -1688,11 +1725,15 @@ export const planningTools = (
           const observed = parsePlanningDateInput('current_date', args.current_date, args)
           if ('error' in observed) return observed.error
           const movedError = getMovedMeanwhileError(existing, observed.date)
-          if (movedError) return { success: false, error: movedError }
+          if (movedError) return refuseWrite({ success: false, error: movedError })
         }
       }
 
-      const options = { publishLocal: false, restartGeneration: !shouldRegenerateStructure }
+      const options = {
+        publishLocal: false,
+        returnPendingOnSyncError: true,
+        restartGeneration: !shouldRegenerateStructure
+      }
       const saved = args.date
         ? await moveUnlessMovedMeanwhile(userId, existing, changes, options)
         : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
@@ -1769,11 +1810,11 @@ export const planningTools = (
 
       if (!workoutId) {
         if (!args.current_date) {
-          return {
+          return refuseWrite({
             success: false,
             error:
               'workout_id is required unless you provide current_date for lookup before rescheduling.'
-          }
+          })
         }
 
         const parsedCurrentDate = parsePlanningDateInput('current_date', args.current_date, args)
@@ -1801,14 +1842,14 @@ export const planningTools = (
         })
 
         if (filtered.length === 0) {
-          return {
+          return refuseWrite({
             success: false,
             error: 'No matching planned workout found for the provided lookup criteria.'
-          }
+          })
         }
 
         if (filtered.length > 1) {
-          return {
+          return refuseWrite({
             success: false,
             error: 'Multiple planned workouts matched. Please provide workout_id.',
             matches: filtered.slice(0, 5).map((w) => ({
@@ -1817,7 +1858,7 @@ export const planningTools = (
               time_of_day: w.startTime,
               title: w.title
             }))
-          }
+          })
         }
 
         workoutId = filtered[0]!.id
@@ -1826,19 +1867,19 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
         select: { id: true, date: true, startTime: true, title: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
       if (args.current_date) {
         const observed = parsePlanningDateInput('current_date', args.current_date, args)
         if ('error' in observed) return observed.error
         const movedError = getMovedMeanwhileError(existing, observed.date)
-        if (movedError) return { success: false, error: movedError }
+        if (movedError) return refuseWrite({ success: false, error: movedError })
       }
 
       const saved = await moveUnlessMovedMeanwhile(
         userId,
         existing,
         { date: parsedNewDate.date, startTime: args.new_time_of_day },
-        { publishLocal: false }
+        { publishLocal: false, returnPendingOnSyncError: true }
       )
       if ('refused' in saved) return saved.refused
       const { workout: updated, syncStatus } = saved
@@ -1852,7 +1893,10 @@ export const planningTools = (
         new_date: formatDateUTC(updated.date),
         new_time_of_day: updated.startTime,
         status: toolSyncStatus[syncStatus],
-        message: 'Planned workout rescheduled.'
+        message:
+          syncStatus === 'pending'
+            ? 'Planned workout rescheduled. Intervals.icu sync is pending.'
+            : 'Planned workout rescheduled.'
       }
     }
   }),
@@ -1884,7 +1928,7 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
         select: { id: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
@@ -1937,7 +1981,7 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
         select: { id: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
@@ -2110,7 +2154,7 @@ export const planningTools = (
         include: { blocks: { orderBy: { order: 'asc' } } }
       })
 
-      if (!plan) return { success: false, error: 'Plan not found' }
+      if (!plan) return refuseWrite({ success: false, error: 'Plan not found' })
 
       // Map AI operations to the replan-structure format
       const localBlocks = JSON.parse(JSON.stringify(plan.blocks))

@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { buildMemoryCandidate, userMemoryService } from '../services/userMemoryService'
@@ -60,7 +61,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       pinned: z.boolean().optional()
     }),
     execute: async ({ content, scope, category, sensitive, pinned }) => {
-      if (scope === 'ROOM' && !chatRoomId) return NO_ROOM_RESULT
+      if (scope === 'ROOM' && !chatRoomId) return refuseWrite(NO_ROOM_RESULT)
 
       const result = await userMemoryService.saveMemory(
         userId,
@@ -115,10 +116,10 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       }
 
       if (!content?.trim()) {
-        return {
+        return refuseWrite({
           success: false,
           error: 'Either memoryId or content is required.'
-        }
+        })
       }
 
       const result = await userMemoryService.forgetByContent({
@@ -151,7 +152,7 @@ export const memoryTools = (userId: string, chatRoomId?: string) => ({
       pinned: z.boolean().optional()
     }),
     execute: async ({ memoryId, content, scope, category, sensitive, pinned }) => {
-      if (scope === 'ROOM' && !chatRoomId) return NO_ROOM_RESULT
+      if (scope === 'ROOM' && !chatRoomId) return refuseWrite(NO_ROOM_RESULT)
 
       const memory = await userMemoryService.updateMemory(userId, memoryId, {
         ...(content ? { content } : {}),

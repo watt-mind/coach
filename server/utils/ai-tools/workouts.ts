@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
@@ -659,7 +660,7 @@ export const workoutTools = (
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id }) => {
       const workout = await workoutRepository.getById(workout_id, userId)
-      if (!workout) return { error: 'Workout not found' }
+      if (!workout) return refuseWrite({ error: 'Workout not found' })
 
       try {
         const result = await enqueueWorkoutAnalysis({
@@ -718,7 +719,7 @@ export const workoutTools = (
             const plan = canWritePlanned
               ? await plannedWorkoutRepository.getById(workout_id, userId)
               : null
-            if (!plan) return { error: 'Workout not found' }
+            if (!plan) return refuseWrite({ error: 'Workout not found' })
             await plannedWorkoutRepository.update(
               workout_id,
               userId,
@@ -782,10 +783,10 @@ export const workoutTools = (
     }) => {
       const workout = await workoutRepository.getById(workout_id, userId)
       if (!workout) {
-        return {
+        return refuseWrite({
           error:
             'Completed workout not found. Planned workouts must be changed with the planned-workout tools.'
-        }
+        })
       }
 
       try {
@@ -796,7 +797,7 @@ export const workoutTools = (
 
         const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
         if (parsedDate && Number.isNaN(parsedDate.getTime())) {
-          return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
+          return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
         }
 
         const edit = {
@@ -811,7 +812,7 @@ export const workoutTools = (
           tss: tss === undefined ? training_load : tss
         }
         if (Object.values({ ...edit, ...extra }).every((value) => value === undefined)) {
-          return { error: 'No fields provided to update.' }
+          return refuseWrite({ error: 'No fields provided to update.' })
         }
 
         const updatedWorkout = await editWorkout(userId, workout, edit, extra)
@@ -864,14 +865,16 @@ export const workoutTools = (
     needsApproval: async () => true,
     execute: async ({ workout_id, add_tags, remove_tags, set_local_tags, clear_local }) => {
       const workout = await workoutRepository.getById(workout_id, userId)
-      if (!workout) return { error: 'Workout not found' }
+      if (!workout) return refuseWrite({ error: 'Workout not found' })
 
       if (
         hasProtectedIntervalsTags(add_tags) ||
         hasProtectedIntervalsTags(remove_tags) ||
         hasProtectedIntervalsTags(set_local_tags)
       ) {
-        return { error: 'Intervals tags are read-only. Only local tags can be edited.' }
+        return refuseWrite({
+          error: 'Intervals tags are read-only. Only local tags can be edited.'
+        })
       }
 
       const nextTags = mergeWorkoutTags((workout.tags as string[]) || [], {
@@ -926,7 +929,7 @@ export const workoutTools = (
     }) => {
       const parsedDate = parseWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
-        return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
+        return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
       }
 
       try {
@@ -936,7 +939,7 @@ export const workoutTools = (
             select: { id: true }
           })
           if (!planned) {
-            return { error: 'Planned workout not found.' }
+            return refuseWrite({ error: 'Planned workout not found.' })
           }
         }
 

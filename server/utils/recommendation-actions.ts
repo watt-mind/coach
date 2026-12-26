@@ -228,25 +228,30 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     updatedWorkout.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(updatedWorkout.externalId)
 
   let publication: Parameters<typeof savePublication>[1] | undefined
+  let syncPending = false
   if (requiresStructure && isLocal) {
-    publication = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
-      id: updatedWorkout.id,
-      userId,
-      externalId: updatedWorkout.externalId,
-      date: updatedWorkout.date,
-      startTime: updatedWorkout.startTime,
-      title: updatedWorkout.title,
-      description: updatedWorkout.description,
-      type: updatedWorkout.type,
-      durationSec: updatedWorkout.durationSec,
-      tss: updatedWorkout.tss,
-      managedBy: updatedWorkout.managedBy
-    })
+    try {
+      publication = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
+        id: updatedWorkout.id,
+        userId,
+        externalId: updatedWorkout.externalId,
+        date: updatedWorkout.date,
+        startTime: updatedWorkout.startTime,
+        title: updatedWorkout.title,
+        description: updatedWorkout.description,
+        type: updatedWorkout.type,
+        durationSec: updatedWorkout.durationSec,
+        tss: updatedWorkout.tss,
+        managedBy: updatedWorkout.managedBy
+      })
 
-    updatedWorkout =
-      (await prisma.plannedWorkout.findUnique({
-        where: { id: updatedWorkout.id }
-      })) || updatedWorkout
+      updatedWorkout =
+        (await prisma.plannedWorkout.findUnique({
+          where: { id: updatedWorkout.id }
+        })) || updatedWorkout
+    } catch {
+      syncPending = true
+    }
   }
 
   // The generation task is responsible for syncing the final structure to Intervals.
@@ -259,7 +264,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       userId,
       plannedWorkoutId: targetPlannedWorkoutId,
       source: 'recommendation'
-    })
+    }).catch(() => ({ status: 'failed' as const, error: 'Could not queue workout steps' }))
     structureGeneration = queued.status
     if (queued.status === 'queued') {
       structureGenerationRunId = queued.generationRunId
@@ -271,26 +276,30 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       )
     }
   }
-  if (structureGeneration !== 'queued' && !isLocal) {
-    // Without pending steps nothing else would bring the change to Intervals.
-    publication = await syncPlannedWorkoutToIntervals(
-      'UPDATE',
-      {
-        id: updatedWorkout.id,
-        externalId: updatedWorkout.externalId,
-        date: updatedWorkout.date,
-        title: updatedWorkout.title,
-        description: updatedWorkout.description,
-        type: updatedWorkout.type,
-        durationSec: updatedWorkout.durationSec,
-        tss: updatedWorkout.tss,
-        managedBy: updatedWorkout.managedBy
-      },
-      userId
-    )
-  }
-  if (structureGeneration !== 'queued' && publication) {
-    await savePublication(acceptedWorkout, publication)
+  try {
+    if (structureGeneration !== 'queued' && !isLocal) {
+      // Without pending steps nothing else would bring the change to Intervals.
+      publication = await syncPlannedWorkoutToIntervals(
+        'UPDATE',
+        {
+          id: updatedWorkout.id,
+          externalId: updatedWorkout.externalId,
+          date: updatedWorkout.date,
+          title: updatedWorkout.title,
+          description: updatedWorkout.description,
+          type: updatedWorkout.type,
+          durationSec: updatedWorkout.durationSec,
+          tss: updatedWorkout.tss,
+          managedBy: updatedWorkout.managedBy
+        },
+        userId
+      )
+    }
+    if (structureGeneration !== 'queued' && publication) {
+      await savePublication(acceptedWorkout, publication)
+    }
+  } catch {
+    syncPending = true
   }
 
   await refreshStoredFuelingPlans(
@@ -302,9 +311,10 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   return {
     success: true,
     message:
-      structureGeneration === 'failed'
+      (structureGeneration === 'failed'
         ? 'Workout updated, but its steps could not be created. Generate them on the workout page.'
-        : 'Recommendation accepted and workout updated',
+        : 'Recommendation accepted and workout updated.') +
+      (syncPending || publication?.error ? ' Intervals.icu sync is pending.' : ''),
     source: 'activity_recommendation' as const,
     planned_workout_id: targetPlannedWorkoutId,
     generation_run_id: structureGenerationRunId,

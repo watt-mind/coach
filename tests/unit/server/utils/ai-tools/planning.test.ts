@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
 import { asSchema } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
@@ -951,6 +952,45 @@ describe('planningTools', () => {
     })
   })
 
+  it.each(['set_planned_workout_structure', 'patch_planned_workout_structure'] as const)(
+    'reports a committed %s when publishing fails',
+    async (name) => {
+      const steps = [{ type: 'Active', durationSeconds: 600 }]
+      const workout = {
+        id: 'w',
+        date: new Date(),
+        type: 'Ride',
+        structureRevision: 1,
+        syncStatus: 'SYNCED',
+        structuredWorkout: { steps },
+        user: { ftp: 250 }
+      }
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce(workout as any)
+      vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValueOnce({
+        workout: { ...workout, structureRevision: 2 }
+      } as any)
+      vi.mocked(syncManualPlannedWorkoutStructureToIntervalsIfSynced).mockRejectedValueOnce(
+        new Error('offline')
+      )
+      const result = await tools[name].execute!(
+        {
+          workout_id: 'w',
+          structure_revision: 1,
+          structured_workout: { steps },
+          operations: [{ op: 'add', path: 'steps.1', value: steps[0] }]
+        } as any,
+        { toolCallId: '1', messages: [] } as any
+      )
+      expect(result).toMatchObject({
+        success: true,
+        status: 'PENDING',
+        intervals_synced: false,
+        structure_revision: 2,
+        message: expect.stringMatching(/pending/i)
+      })
+      expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledOnce()
+    }
+  )
   describe('patch_planned_workout_structure', () => {
     it('keeps a patched percentage a percentage without an FTP', async () => {
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
@@ -1370,7 +1410,7 @@ describe('planningTools', () => {
           sourceDate: '2026-02-20',
           sourceStartTime: '08:00'
         },
-        { publishLocal: false }
+        { publishLocal: false, returnPendingOnSyncError: true }
       )
       expect(result).toEqual(
         expect.objectContaining({
@@ -1673,6 +1713,21 @@ describe('changes from the chat (CW-1411)', () => {
       generate_structure: true
     }
 
+    it('reports the saved workout when automatic upload fails', async () => {
+      vi.mocked(autoUploadPlannedWorkoutToIntervalsIfEnabled).mockRejectedValueOnce(
+        new Error('offline')
+      )
+      const result = await tools.create_planned_workout.execute(
+        { ...args, generate_structure: false },
+        call
+      )
+      expect(result).toMatchObject({
+        success: true,
+        status: 'PENDING',
+        intervals_synced: false,
+        message: expect.stringMatching(/pending/i)
+      })
+    })
     it('saves the named steps in the same call and refreshes the fueling targets', async () => {
       const result = await tools.create_planned_workout.execute(
         { ...args, structured_workout: { steps } },
@@ -1878,6 +1933,7 @@ describe('changes from the chat (CW-1411)', () => {
         sourceDate: '2027-01-06',
         sourceStartTime: '07:00'
       })
+      expect(isWriteRefusal(result)).toBe(true)
       expect(result).toMatchObject({ success: false, error: expect.stringContaining('meantime') })
     })
 

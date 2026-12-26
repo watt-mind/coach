@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { generateText, type ModelMessage } from 'ai'
 import { MockLanguageModelV3 } from 'ai/test'
 import { resolveApprovalToolNamesForSelection } from '../../../../server/utils/chat/skills'
@@ -213,6 +214,12 @@ describe('nutrition chat tools', () => {
 
     expect(fueling.error_code).toBe('INVALID_CALENDAR_DATE')
     expect(recommendations.error_code).toBe('INVALID_CALENDAR_DATE')
+    const plan = await (tools.create_nutrition_plan.execute as any)({
+      start_date: '2026-02-28',
+      end_date: '2026-02-31'
+    })
+    expect(isWriteRefusal(plan)).toBe(true)
+    expect(isWriteRefusal(lockedMeal)).toBe(true)
     expect(lockedMeal.error_code).toBe('INVALID_CALENDAR_DATE')
     expect(plannedWorkoutRepository.list).not.toHaveBeenCalled()
     expect(mealRecommendationService.getRecommendations).not.toHaveBeenCalled()
