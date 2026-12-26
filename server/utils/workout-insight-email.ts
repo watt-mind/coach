@@ -1100,6 +1100,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     subject: `Excellent work: analysis ready for ${workout.title || 'your workout'}`,
     props: {
       ...commonProps,
+      workoutAt: workout.date.toISOString(),
       overallScore: options.overallScore ?? workout.overallScore ?? undefined,
       analysisSummary: options.analysisSummary,
       recommendationHighlights: options.recommendationHighlights,

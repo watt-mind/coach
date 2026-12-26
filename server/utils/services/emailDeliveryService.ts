@@ -11,6 +11,7 @@ import {
   getInternalApiToken,
   parseInternalAuthFailureReason
 } from '../internal-api-token'
+import { localizedEmailProps } from '../email-body-i18n'
 import { resolveEmailSubject } from '../email-i18n'
 import { EmailNotSendableError } from '../integration-errors'
 import type { Prisma, EmailAudience, EmailDelivery, EmailDeliveryStatus } from '@prisma/client'
@@ -423,7 +424,11 @@ export const EmailDeliveryService = {
       templateKey === 'DailyRecommendation'
         ? dailyRecommendationLocale(user)
         : user?.uiLanguage || 'en'
-    const finalSubject = resolveEmailSubject(templateKey, userLang, subject, props)
+    const localized = localizedEmailProps(templateKey, userLang, props, user?.timezone || 'UTC')
+    const finalSubject = resolveEmailSubject(templateKey, userLang, subject, {
+      ...props,
+      ...localized
+    })
 
     let utmQuery = ''
     if (template) {
@@ -440,7 +445,7 @@ export const EmailDeliveryService = {
       logoUrl: `${baseUrl}/icon.png`,
       lang: userLang,
       ...props,
-      ...(templateKey === 'DailyRecommendation' ? dailyEmailProps(userLang, props) : {}),
+      ...(templateKey === 'DailyRecommendation' ? dailyEmailProps(userLang, props) : localized),
       unsubscribeUrl,
       utmQuery
     }

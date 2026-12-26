@@ -1,3 +1,5 @@
+import { UI_LOCALES } from '../../../../shared/ui-locale'
+import { localizedEmailProps } from '../../../../server/utils/email-body-i18n'
 import { describe, expect, it } from 'vitest'
 import { config } from '@vue-email/compiler'
 import { dailyEmailProps } from '../../../../server/utils/daily-recommendation-i18n'
@@ -188,3 +190,60 @@ it.each(['REST', 'ACTIVE_RECOVERY', 'REDUCE INTENSITY', 'MODIFY', 'OPTIONAL SESS
       expect(body.includes('20–30')).toBe(recommendation === 'PROCEED')
   }
 )
+
+const samples = {
+  WorkoutAnalysisReady: 'Your workout review is ready',
+  Welcome: 'Ready to train smarter',
+  TrialEndingSoon: 'Your performance trial ends soon',
+  OnboardingDripDay2: 'Connect Your Training Platforms',
+  OnboardingDripDay7: 'Your First Week Review',
+  PaymentFailed: 'Action Required: Payment Failed',
+  PaymentSucceeded: 'Payment Received',
+  SubscriptionStarted: 'Your upgraded plan is live',
+  SubscriptionCanceled: 'Subscription Canceled'
+}
+describe.each(UI_LOCALES)('email bodies in %s', (lang) => {
+  it.each(Object.entries(samples))(
+    'renders %s with localized actions and plain text',
+    async (template, english) => {
+      const props = {
+        name: 'Alex',
+        workoutTitle: 'Tempo',
+        workoutType: 'Ride',
+        workoutDate: 'Friday, Dec 25',
+        workoutAt: '2026-12-25T23:10:00Z',
+        trialEndsAt: 'Friday, December 25',
+        trialEndInstant: '2026-12-25T23:10:00Z',
+        tier: 'PRO',
+        amount: '7.50 EUR',
+        usageHighlights: [{ operation: 'daily checkin', count: 2 }],
+        supporterHighlights: [{ label: 'Daily check-ins', value: '2/day' }]
+      }
+      const base = { ...props, lang }
+      const result = lang === 'en' ? await render(template + '.vue', base) : null
+      const localized = localizedEmailProps(template, lang, props, 'Europe/Berlin')
+      const { html, text } = await render(template + '.vue', { ...base, ...localized })
+      expect(html).toContain(`lang="${lang}"`)
+      expect(text).toContain('Alex')
+      if (lang === 'en') {
+        expect(html).toBe(result!.html)
+        expect(text.toLowerCase()).toContain(english.toLowerCase())
+        return
+      }
+      expect(resolveEmailSubject(template, lang, undefined, props)).not.toBe(
+        resolveEmailSubject(template, 'en', undefined, props)
+      )
+      for (const part of [html, text]) {
+        expect(part.toLowerCase()).not.toContain(english.toLowerCase())
+        expect(part).not.toMatch(
+          /Hi Alex|at any time|Unsubscribe|View plans|Open Coach Watts|Update Payment|Reactivate Subscription|View Billing|Review My|Connect Your First|View Dashboard|Connect Integrations|Daily check-ins|daily checkin|2\/day|\{\w+\}/
+        )
+      }
+      if (['WorkoutAnalysisReady', 'TrialEndingSoon'].includes(template)) {
+        expect(text).toContain('26')
+        expect(text).not.toContain('Friday')
+      }
+      if (template.startsWith('Payment')) expect(text).toContain('EUR')
+    }
+  )
+})

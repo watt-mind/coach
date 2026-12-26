@@ -1,0 +1,104 @@
+{
+  "common": {
+    "greeting": "Hola, {name}:",
+    "hello": "¡Hola!",
+    "tagline": "Entrenamiento de resistencia con IA que se adapta a ti.",
+    "registered": "Recibes este correo porque te registraste en Coach Watts.",
+    "before": "Puedes",
+    "preferences": "gestionar tus preferencias de correo",
+    "after": "en cualquier momento.",
+    "stop": "¿Ya no quieres recibir estos correos?",
+    "unsubscribe": "Darme de baja"
+  },
+  "WorkoutAnalysisReady": {
+    "preview": "¡Buen trabajo! Ya tienes el análisis de {title}.",
+    "heading": "¡Buen trabajo! Tu análisis está listo.",
+    "intro": "Hemos analizado",
+    "findings": "y detectado los ajustes que más te ayudarán en tus próximas sesiones.",
+    "recent": "Última sesión",
+    "execution": "Puntuación de ejecución actual",
+    "insight": "Conclusión principal",
+    "observations": "Observaciones",
+    "effort": "Resumen del esfuerzo",
+    "hr": "FC media:",
+    "power": "Potencia media:",
+    "adherence": "Cumplimiento del plan",
+    "score": "Puntuación:",
+    "review": "Abre el análisis para ver qué priorizar en el ritmo, el esfuerzo y la ejecución de tu próxima sesión.",
+    "action": "Ver mis prioridades"
+  },
+  "TrialEndingSoon": {
+    "preview": "Tu prueba termina el {date}. Conserva el acceso a la IA del plan Supporter.",
+    "heading": "Tu prueba de rendimiento termina pronto",
+    "intro": "Tu prueba del plan Supporter termina el",
+    "afterTrial": ". Si no mejoras tu plan, volverán a aplicarse los límites de IA del plan Free.",
+    "usage": "Tu uso esta semana",
+    "benefits": "Lo que conservas con Supporter",
+    "action": "Ver planes y precios",
+    "reason": "Recibes este correo porque tu prueba está a punto de terminar.",
+    "settings": "Gestionar preferencias de correo",
+    "feature": "Función de IA"
+  },
+  "Welcome": {
+    "preview": "Primer paso completado. Conecta tu primera fuente de datos y únete a la comunidad de Coach Watts.",
+    "heading": "¡Ya estás dentro! ¿Empezamos a entrenar mejor?",
+    "intro": "Te damos la bienvenida a Coach Watts. Tu cuenta está lista. Nos alegra poder ayudarte a mejorar tus entrenamientos con análisis de IA personalizados.",
+    "next": "Siguiente paso",
+    "connect": "Conecta tu primera fuente de entrenamiento para activar tu panel. Solo lleva unos dos minutos.",
+    "why": "¿Por qué conectar tus datos?",
+    "tracking": "Seguimiento automático:",
+    "trackingText": "Tus sesiones se sincronizan al instante sin introducir datos a mano.",
+    "analysis": "Análisis detallado con IA:",
+    "analysisText": "Recibe comentarios expertos sobre cada sesión.",
+    "guidance": "Orientación personalizada:",
+    "guidanceText": "Las recomendaciones se adaptan a tu fatiga y tus objetivos.",
+    "prediction": "Predicciones inteligentes:",
+    "predictionText": "Sigue la evolución de tu forma física.",
+    "action": "Conectar mi primera fuente de datos",
+    "paste": "Si el botón no funciona, copia y pega este enlace:",
+    "community": "Comunidad",
+    "join": "¿Tienes preguntas o sugerencias? Únete a nuestra comunidad en Discord y habla con otros deportistas.",
+    "discord": "Unirme a Coach Watts en Discord"
+  },
+  "OnboardingDripDay2": {
+    "preview": "Conecta tus aplicaciones deportivas para recibir entrenamiento personalizado con IA en Coach Watts.",
+    "heading": "Conecta tus plataformas de entrenamiento",
+    "intro": "Aprovecha Coach Watts conectando tus plataformas favoritas, como Strava, Garmin, Oura o Intervals.icu. Tus sesiones y datos de recuperación se sincronizarán automáticamente para personalizar tus recomendaciones diarias con IA.",
+    "action": "Conectar aplicaciones"
+  },
+  "OnboardingDripDay7": {
+    "preview": "¿Cómo ha ido tu primera semana con Coach Watts?",
+    "heading": "Resumen de tu primera semana",
+    "intro": "¡Ya llevas una semana con Coach Watts! En tu panel encontrarás tu perfil deportivo actualizado, las tendencias de tu forma física y recomendaciones personalizadas.",
+    "action": "Ver panel y tendencias"
+  },
+  "PaymentFailed": {
+    "preview": "Ha fallado el pago de tu suscripción a Coach Watts. Actualiza tu método de pago.",
+    "heading": "Se requiere tu atención: pago fallido",
+    "intro": "No hemos podido procesar el pago{amount} de tu suscripción a {tier}. Actualiza tu método de pago para mantener el acceso sin interrupciones.",
+    "action": "Actualizar método de pago"
+  },
+  "PaymentSucceeded": {
+    "preview": "Se ha realizado el pago de tu suscripción a Coach Watts.",
+    "heading": "Pago recibido",
+    "intro": "Gracias por el pago{amount} de tu suscripción a {tier}. Tu plan sigue activo.",
+    "action": "Ver ajustes de facturación"
+  },
+  "SubscriptionStarted": {
+    "preview": "Tu plan {tier} está activo. Ya tienes acceso al entrenamiento avanzado.",
+    "heading": "{tier} está activo",
+    "intro": "Ya puedes usar tu nuevo plan.",
+    "changes": "Qué cambia ahora",
+    "sync": "Sincronización automática con tus aplicaciones conectadas",
+    "automatic": "Análisis automático configurable en los ajustes de IA",
+    "model": "Nuestro modelo de IA más potente, disponible en los ajustes de IA",
+    "limits": "Límites más altos para el chat, los análisis de entrenamiento y los planes",
+    "action": "Abrir Coach Watts"
+  },
+  "SubscriptionCanceled": {
+    "preview": "Se ha cancelado tu suscripción a Coach Watts.",
+    "heading": "Suscripción cancelada",
+    "intro": "Se ha cancelado tu suscripción a {tier}. Mantendrás el acceso hasta el final del período de facturación actual. Después volverás al plan Free.",
+    "action": "Reactivar suscripción"
+  }
+}

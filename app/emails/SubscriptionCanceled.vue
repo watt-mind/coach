@@ -16,6 +16,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       tier?: string
       siteUrl?: string
@@ -31,7 +33,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -44,7 +46,7 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>Your Coach Watts subscription has been canceled.</EPreview>
+    <EPreview>{{ copy?.preview ?? `Your Coach Watts subscription has been canceled.` }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -88,15 +90,16 @@
               letter-spacing: -0.025em;
             "
           >
-            Subscription Canceled
+            {{ copy?.heading ?? `Subscription Canceled` }}
           </EHeading>
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">
-            Hi {{ name || 'Athlete' }},
+            {{ copy?.greeting ?? `Hi ${name || 'Athlete'},` }}
           </EText>
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin-bottom: 20px">
-            Your {{ tier || 'Coach Watts' }} subscription has been canceled. You will continue to
-            have access until the end of your current billing period, after which your account will
-            revert to the Free plan.
+            {{
+              copy?.intro ??
+              `Your ${tier || 'Coach Watts'} subscription has been canceled. You will continue to have access until the end of your current billing period, after which your account will revert to the Free plan.`
+            }}
           </EText>
           <div style="text-align: center; margin-bottom: 24px">
             <EButton
@@ -117,7 +120,7 @@
                 display: inline-block;
               "
             >
-              Reactivate Subscription
+              {{ copy?.action ?? `Reactivate Subscription` }}
             </EButton>
           </div>
         </ESection>
@@ -128,7 +131,7 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? ` AI-powered endurance coaching that adapts to you. ` }}
           </EText>
         </ESection>
       </EContainer>

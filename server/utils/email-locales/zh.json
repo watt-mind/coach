@@ -1,0 +1,104 @@
+{
+  "common": {
+    "greeting": "{name}，你好！",
+    "hello": "你好！",
+    "tagline": "适合你的 AI 耐力训练指导。",
+    "registered": "你收到这封邮件是因为你注册了 Coach Watts。",
+    "before": "你可以随时",
+    "preferences": "管理邮件偏好设置",
+    "after": "。",
+    "stop": "不想再收到这些邮件？",
+    "unsubscribe": "取消订阅"
+  },
+  "WorkoutAnalysisReady": {
+    "preview": "练得好！{title} 的分析已完成。",
+    "heading": "练得好！你的训练回顾已准备好。",
+    "intro": "我们分析了",
+    "findings": "，找出了最有助于改善后续训练的调整建议。",
+    "recent": "最近的训练",
+    "execution": "本次执行评分",
+    "insight": "关键发现",
+    "observations": "训练观察",
+    "effort": "运动强度概览",
+    "hr": "平均心率：",
+    "power": "平均功率：",
+    "adherence": "计划完成情况",
+    "score": "评分：",
+    "review": "打开训练回顾，查看下次训练在配速、用力和执行方面应注意的重点。",
+    "action": "查看我的训练重点"
+  },
+  "TrialEndingSoon": {
+    "preview": "试用将于{date}结束。继续享受 Supporter 的 AI 功能。",
+    "heading": "你的试用即将结束",
+    "intro": "你的 Supporter 试用将于",
+    "afterTrial": "结束。如果不升级，AI 使用额度将恢复为 Free 方案的额度。",
+    "usage": "本周使用情况",
+    "benefits": "Supporter 可保留的功能",
+    "action": "查看方案和价格",
+    "reason": "你收到这封邮件是因为试用即将结束。",
+    "settings": "管理邮件偏好设置",
+    "feature": "AI 功能"
+  },
+  "Welcome": {
+    "preview": "第一步已完成。连接首个数据源，加入 Coach Watts 社区。",
+    "heading": "注册成功！准备好更科学地训练了吗？",
+    "intro": "欢迎使用 Coach Watts！你的账户已准备就绪。我们很高兴能通过个性化 AI 分析帮助你优化训练。",
+    "next": "下一步",
+    "connect": "连接首个训练数据源即可启用仪表板，约需两分钟。",
+    "why": "为什么要连接数据？",
+    "tracking": "自动记录：",
+    "trackingText": "训练会即时同步，无需手动输入。",
+    "analysis": "深度 AI 分析：",
+    "analysisText": "每次训练都能获得专业反馈。",
+    "guidance": "个性化指导：",
+    "guidanceText": "建议会根据你的疲劳程度和目标调整。",
+    "prediction": "智能预测：",
+    "predictionText": "了解体能随时间的变化。",
+    "action": "连接首个数据源",
+    "paste": "如果按钮无效，请复制并粘贴以下链接：",
+    "community": "社区",
+    "join": "有问题或建议？加入我们的 Discord 社区，与其他运动员交流。",
+    "discord": "加入 Coach Watts 的 Discord 社区"
+  },
+  "OnboardingDripDay2": {
+    "preview": "连接运动应用，获取 Coach Watts 的个性化 AI 训练指导。",
+    "heading": "连接你的训练平台",
+    "intro": "连接常用的 Strava、Garmin、Oura 或 Intervals.icu 等平台，充分利用 Coach Watts。训练和恢复数据会自动同步，为每日 AI 建议提供依据。",
+    "action": "连接应用"
+  },
+  "OnboardingDripDay7": {
+    "preview": "使用 Coach Watts 的第一周过得怎么样？",
+    "heading": "第一周回顾",
+    "intro": "你已使用 Coach Watts 一周！前往仪表板，查看更新后的运动员资料、体能趋势和个性化建议。",
+    "action": "查看仪表板和趋势"
+  },
+  "PaymentFailed": {
+    "preview": "Coach Watts 订阅付款失败。请更新付款方式。",
+    "heading": "付款失败，请及时处理",
+    "intro": "我们未能处理你的 {tier} 订阅付款{amount}。请更新付款方式，以免服务中断。",
+    "action": "更新付款方式"
+  },
+  "PaymentSucceeded": {
+    "preview": "Coach Watts 订阅付款成功。",
+    "heading": "已收到付款",
+    "intro": "感谢你支付 {tier} 订阅费用{amount}。你的方案仍然有效。",
+    "action": "查看账单设置"
+  },
+  "SubscriptionStarted": {
+    "preview": "{tier} 方案已生效。高级训练指导已解锁。",
+    "heading": "{tier} 已生效",
+    "intro": "升级后的方案已生效。",
+    "changes": "现在有哪些变化",
+    "sync": "与已连接的应用自动同步",
+    "automatic": "可在 AI 设置中配置自动分析",
+    "model": "可在 AI 设置中选择我们最强大的 AI 模型",
+    "limits": "聊天、训练分析和计划的使用额度更高",
+    "action": "打开 Coach Watts"
+  },
+  "SubscriptionCanceled": {
+    "preview": "你的 Coach Watts 订阅已取消。",
+    "heading": "订阅已取消",
+    "intro": "你的 {tier} 订阅已取消。在当前计费周期结束前你仍可使用订阅功能，之后将恢复为 Free 方案。",
+    "action": "重新激活订阅"
+  }
+}

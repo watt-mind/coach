@@ -1,0 +1,104 @@
+{
+  "common": {
+    "greeting": "Hallo {name},",
+    "hello": "Hallo!",
+    "tagline": "KI-gestütztes Ausdauercoaching, das sich an Dich anpasst.",
+    "registered": "Du erhältst diese E-Mail, weil Du Dich bei Coach Watts registriert hast.",
+    "before": "Du kannst jederzeit",
+    "preferences": "Deine E-Mail-Einstellungen ändern",
+    "after": ".",
+    "stop": "Du möchtest diese E-Mails nicht mehr erhalten?",
+    "unsubscribe": "Abmelden"
+  },
+  "WorkoutAnalysisReady": {
+    "preview": "Starke Leistung! Deine Analyse für {title} ist fertig.",
+    "heading": "Starke Leistung! Deine Trainingsanalyse ist fertig.",
+    "intro": "Wir haben",
+    "findings": "analysiert und zeigen Dir, welche Anpassungen bei Deinen nächsten Einheiten am meisten bringen.",
+    "recent": "Letzte Einheit",
+    "execution": "Aktuelle Ausführungsbewertung",
+    "insight": "Wichtigste Erkenntnis",
+    "observations": "Beobachtungen",
+    "effort": "Belastung im Überblick",
+    "hr": "Ø Herzfrequenz:",
+    "power": "Ø Leistung:",
+    "adherence": "Planeinhaltung",
+    "score": "Bewertung:",
+    "review": "Öffne Deine Analyse und erfahre, worauf Du beim nächsten Training bei Tempo, Belastung und Ausführung achten solltest.",
+    "action": "Meine Schwerpunkte ansehen"
+  },
+  "TrialEndingSoon": {
+    "preview": "Dein Testzeitraum endet am {date}. Behalte den KI-Zugang von Supporter.",
+    "heading": "Dein Testzeitraum endet bald",
+    "intro": "Dein Testzeitraum für Supporter endet am",
+    "afterTrial": ". Ohne Upgrade gelten danach wieder die KI-Limits des Free-Tarifs.",
+    "usage": "Deine Nutzung diese Woche",
+    "benefits": "Was Du mit Supporter behältst",
+    "action": "Tarife und Preise ansehen",
+    "reason": "Du erhältst diese E-Mail, weil Dein Testzeitraum bald endet.",
+    "settings": "E-Mail-Einstellungen verwalten",
+    "feature": "KI-Funktion"
+  },
+  "Welcome": {
+    "preview": "Der erste Schritt ist geschafft. Verbinde Deine erste Datenquelle und werde Teil der Coach Watts Community.",
+    "heading": "Du bist dabei. Bereit, gezielter zu trainieren?",
+    "intro": "Willkommen bei Coach Watts! Dein Konto ist bereit. Wir freuen uns, Dein Training mit persönlichen KI-Analysen zu unterstützen.",
+    "next": "Nächster Schritt",
+    "connect": "Verbinde Deine erste Trainingsquelle, um Dein Dashboard freizuschalten. Das dauert etwa zwei Minuten.",
+    "why": "Warum Deine Daten verbinden?",
+    "tracking": "Automatische Aufzeichnung:",
+    "trackingText": "Deine Einheiten werden sofort synchronisiert. Die manuelle Eingabe entfällt.",
+    "analysis": "Detaillierte KI-Analyse:",
+    "analysisText": "Erhalte fundiertes Feedback zu jeder Einheit.",
+    "guidance": "Persönliche Betreuung:",
+    "guidanceText": "Deine Empfehlungen passen sich Deiner Ermüdung und Deinen Zielen an.",
+    "prediction": "Intelligente Prognosen:",
+    "predictionText": "Verfolge, wie sich Deine Fitness entwickelt.",
+    "action": "Erste Datenquelle verbinden",
+    "paste": "Falls der Button nicht funktioniert, kopiere diesen Link in Deinen Browser:",
+    "community": "Community",
+    "join": "Fragen oder Feedback? Tausche Dich auf Discord mit anderen Sportlern aus.",
+    "discord": "Coach Watts auf Discord beitreten"
+  },
+  "OnboardingDripDay2": {
+    "preview": "Verbinde Deine Fitness-Apps für persönliches KI-Coaching mit Coach Watts.",
+    "heading": "Verbinde Deine Trainingsplattformen",
+    "intro": "Verbinde Deine bevorzugten Plattformen wie Strava, Garmin, Oura oder Intervals.icu mit Coach Watts. Deine Trainings- und Erholungsdaten werden automatisch synchronisiert und fließen in Deine täglichen KI-Empfehlungen ein.",
+    "action": "Apps verbinden"
+  },
+  "OnboardingDripDay7": {
+    "preview": "Wie war Deine erste Woche mit Coach Watts?",
+    "heading": "Deine erste Woche im Rückblick",
+    "intro": "Du bist seit einer Woche bei Coach Watts! Auf Deinem Dashboard findest Du Dein aktualisiertes Sportlerprofil, Fitnesstrends und persönliche Empfehlungen.",
+    "action": "Dashboard und Trends ansehen"
+  },
+  "PaymentFailed": {
+    "preview": "Die Zahlung für Dein Coach Watts Abo ist fehlgeschlagen. Aktualisiere bitte Deine Zahlungsmethode.",
+    "heading": "Zahlung fehlgeschlagen – bitte handeln",
+    "intro": "Die Zahlung{amount} für Dein Abo {tier} ist fehlgeschlagen. Aktualisiere bitte Deine Zahlungsmethode, damit Dein Zugang ohne Unterbrechung bestehen bleibt.",
+    "action": "Zahlungsmethode aktualisieren"
+  },
+  "PaymentSucceeded": {
+    "preview": "Die Zahlung für Dein Coach Watts Abo war erfolgreich.",
+    "heading": "Zahlung erhalten",
+    "intro": "Danke für Deine Zahlung{amount} für Dein Abo {tier}. Dein Tarif bleibt aktiv.",
+    "action": "Abrechnung ansehen"
+  },
+  "SubscriptionStarted": {
+    "preview": "Dein Tarif {tier} ist aktiv. Die erweiterten Coaching-Funktionen sind freigeschaltet.",
+    "heading": "{tier} ist aktiv",
+    "intro": "Dein neuer Tarif ist aktiv.",
+    "changes": "Was sich jetzt ändert",
+    "sync": "Automatische Synchronisierung mit Deinen verbundenen Apps",
+    "automatic": "Automatische Analysen, konfigurierbar in den KI-Einstellungen",
+    "model": "Unser leistungsfähigstes KI-Modell steht in den KI-Einstellungen zur Auswahl",
+    "limits": "Höhere Limits für Chat, Trainingsanalysen und Pläne",
+    "action": "Coach Watts öffnen"
+  },
+  "SubscriptionCanceled": {
+    "preview": "Dein Coach Watts Abo wurde gekündigt.",
+    "heading": "Abo gekündigt",
+    "intro": "Dein Abo {tier} wurde gekündigt. Du behältst den Zugang bis zum Ende des laufenden Abrechnungszeitraums. Danach wechselst Du zum Free-Tarif.",
+    "action": "Abo reaktivieren"
+  }
+}

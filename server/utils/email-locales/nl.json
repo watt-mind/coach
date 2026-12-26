@@ -1,0 +1,104 @@
+{
+  "common": {
+    "greeting": "Hallo {name},",
+    "hello": "Hallo!",
+    "tagline": "Duurcoaching met AI die zich aan jou aanpast.",
+    "registered": "Je ontvangt deze e-mail omdat je je hebt aangemeld bij Coach Watts.",
+    "before": "Je kunt altijd",
+    "preferences": "je e-mailvoorkeuren wijzigen",
+    "after": ".",
+    "stop": "Wil je deze e-mails niet meer ontvangen?",
+    "unsubscribe": "Afmelden"
+  },
+  "WorkoutAnalysisReady": {
+    "preview": "Goed gedaan! Je analyse van {title} staat klaar.",
+    "heading": "Goed gedaan! Je trainingsanalyse staat klaar.",
+    "intro": "We hebben",
+    "findings": "geanalyseerd en de belangrijkste verbeterpunten voor je volgende trainingen op een rij gezet.",
+    "recent": "Recente training",
+    "execution": "Huidige uitvoeringsscore",
+    "insight": "Belangrijkste inzicht",
+    "observations": "Observaties",
+    "effort": "Inspanning in het kort",
+    "hr": "Gem. hartslag:",
+    "power": "Gem. vermogen:",
+    "adherence": "Uitvoering van het plan",
+    "score": "Score:",
+    "review": "Bekijk je analyse om te zien waar je bij je volgende training op kunt letten qua tempo, inspanning en uitvoering.",
+    "action": "Mijn aandachtspunten bekijken"
+  },
+  "TrialEndingSoon": {
+    "preview": "Je proefperiode eindigt op {date}. Behoud de AI-toegang van Supporter.",
+    "heading": "Je proefperiode loopt bijna af",
+    "intro": "Je proefperiode voor Supporter eindigt op",
+    "afterTrial": ". Zonder upgrade gelden daarna weer de AI-limieten van het Free-abonnement.",
+    "usage": "Je gebruik deze week",
+    "benefits": "Wat je behoudt met Supporter",
+    "action": "Abonnementen en prijzen bekijken",
+    "reason": "Je ontvangt deze e-mail omdat je proefperiode bijna afloopt.",
+    "settings": "E-mailvoorkeuren beheren",
+    "feature": "AI-functie"
+  },
+  "Welcome": {
+    "preview": "Stap één is klaar. Koppel je eerste gegevensbron en sluit je aan bij de Coach Watts-community.",
+    "heading": "Je bent er klaar voor. Wil je slimmer trainen?",
+    "intro": "Welkom bij Coach Watts! Je account is klaar. We helpen je graag om je training te verbeteren met persoonlijke AI-inzichten.",
+    "next": "Volgende stap",
+    "connect": "Koppel je eerste trainingsbron om je dashboard te activeren. Dat duurt ongeveer twee minuten.",
+    "why": "Waarom je gegevens koppelen?",
+    "tracking": "Automatische registratie:",
+    "trackingText": "Je trainingen worden meteen gesynchroniseerd, zonder handmatige invoer.",
+    "analysis": "Uitgebreide AI-analyse:",
+    "analysisText": "Krijg deskundige feedback op elke training.",
+    "guidance": "Persoonlijke begeleiding:",
+    "guidanceText": "De adviezen passen zich aan je vermoeidheid en doelen aan.",
+    "prediction": "Slimme voorspellingen:",
+    "predictionText": "Volg hoe je conditie zich ontwikkelt.",
+    "action": "Mijn eerste gegevensbron koppelen",
+    "paste": "Werkt de knop niet? Kopieer en plak dan deze link:",
+    "community": "Community",
+    "join": "Vragen of feedback? Praat met andere sporters in onze Discord-community.",
+    "discord": "Ga naar Coach Watts op Discord"
+  },
+  "OnboardingDripDay2": {
+    "preview": "Koppel je sportapps voor persoonlijke AI-coaching met Coach Watts.",
+    "heading": "Koppel je trainingsplatforms",
+    "intro": "Haal meer uit Coach Watts door je favoriete platforms te koppelen, zoals Strava, Garmin, Oura of Intervals.icu. Je trainingen en herstelgegevens worden automatisch gesynchroniseerd voor je dagelijkse AI-adviezen.",
+    "action": "Apps koppelen"
+  },
+  "OnboardingDripDay7": {
+    "preview": "Hoe was je eerste week met Coach Watts?",
+    "heading": "Terugblik op je eerste week",
+    "intro": "Je gebruikt Coach Watts nu een week! Bekijk je bijgewerkte sportprofiel, je conditietrends en persoonlijke adviezen op je dashboard.",
+    "action": "Dashboard en trends bekijken"
+  },
+  "PaymentFailed": {
+    "preview": "De betaling voor je Coach Watts-abonnement is mislukt. Werk je betaalmethode bij.",
+    "heading": "Actie nodig: betaling mislukt",
+    "intro": "We konden de betaling{amount} voor je abonnement op {tier} niet verwerken. Werk je betaalmethode bij om toegang te houden.",
+    "action": "Betaalmethode bijwerken"
+  },
+  "PaymentSucceeded": {
+    "preview": "Je betaling voor je Coach Watts-abonnement is gelukt.",
+    "heading": "Betaling ontvangen",
+    "intro": "Bedankt voor je betaling{amount} voor je abonnement op {tier}. Je abonnement blijft actief.",
+    "action": "Facturatie-instellingen bekijken"
+  },
+  "SubscriptionStarted": {
+    "preview": "Je abonnement op {tier} is actief. Je hebt nu toegang tot geavanceerde coaching.",
+    "heading": "{tier} is actief",
+    "intro": "Je nieuwe abonnement is ingegaan.",
+    "changes": "Wat er verandert",
+    "sync": "Automatische synchronisatie met je gekoppelde apps",
+    "automatic": "Automatische analyse, in te stellen in je AI-instellingen",
+    "model": "Ons krachtigste AI-model, te kiezen in je AI-instellingen",
+    "limits": "Hogere limieten voor chat, trainingsanalyses en plannen",
+    "action": "Coach Watts openen"
+  },
+  "SubscriptionCanceled": {
+    "preview": "Je Coach Watts-abonnement is opgezegd.",
+    "heading": "Abonnement opgezegd",
+    "intro": "Je abonnement op {tier} is opgezegd. Je houdt toegang tot het einde van de huidige factureringsperiode. Daarna ga je terug naar het Free-abonnement.",
+    "action": "Abonnement opnieuw activeren"
+  }
+}

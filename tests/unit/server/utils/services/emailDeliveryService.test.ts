@@ -156,6 +156,10 @@ describe('dispatch consent revalidation', () => {
       props: { tier: 'SUPPORTER' }
     })
     expect(result?.status).toBe('QUEUED')
+    expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.metadata).toMatchObject({
+      lang: 'de',
+      copy: { heading: 'SUPPORTER ist aktiv', action: 'Coach Watts öffnen' }
+    })
     expect(vi.mocked(prisma.emailDelivery.create).mock.calls[0]![0].data.subject).toBe(
       'Willkommen bei Coach Watts Supporter!'
     )

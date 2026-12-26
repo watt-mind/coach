@@ -140,6 +140,7 @@ export const trialEndingReminderCron = task({
           subject: 'Your Coach Watts performance trial ends soon',
           props: {
             name: user.name || 'Athlete',
+            trialEndInstant: user.trialEndsAt.toISOString(),
             trialEndsAt: formatUserDate(user.trialEndsAt, user.timezone || 'UTC', 'EEEE, MMMM d'),
             usageHighlights,
             supporterHighlights: formatSupporterHighlights(),
