@@ -108,12 +108,14 @@ export default defineEventHandler(async (event) => {
       collectStrengthExercises(data.structuredWorkout),
       isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
-    if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
-    else if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
     }
   }
+
+  // An entered 0 is a load of its own, which nothing calculated replaces.
+  if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
 
   // Interval steps give their load too, so that a plan shows it as soon as the session is added.
   if (

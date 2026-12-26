@@ -777,7 +777,8 @@ export function usePlanArchitect(planId: string) {
           type: workout.type,
           category: workout.category,
           durationSec: workout.durationSec,
-          tss: workout.tss ?? undefined,
+          // A draft without a load holds 0, which is not one the coach entered.
+          tss: workout.tss || (workout.structuredWorkout?.isLoadHandSet ? 0 : undefined),
           structuredWorkout: workout.structuredWorkout || null
         }
       })

@@ -1,5 +1,5 @@
 import { estimateStrengthBlockDurationSec } from '../../shared/strength-duration'
-import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 
 export type StrengthPrescriptionMode =
   | 'reps'
@@ -199,17 +199,14 @@ function normalizeLegacyStructuredStepToStrengthBlock(
           : blockType === 'circuit'
             ? 'Circuit'
             : 'Single Exercise')
-  const children = Array.isArray(step?.steps) && step.steps.length > 0 ? step.steps : [step]
-  // A repeated parent repeats the sets of each child.
-  const rounds = children[0] === step ? 1 : plannedStepReps(step)
-
   return createStrengthBlock(blockType, {
     id:
       typeof step?.id === 'string' && step.id.trim()
         ? `block-${step.id.trim()}`
         : createStrengthId('block'),
     title,
-    steps: children.map((child: any, stepIndex: number) => {
+    // A repeated parent repeats the sets of each exercise below it.
+    steps: listRepeatedLeafSteps(step).map(({ step: child, reps }, stepIndex) => {
       const notes: string[] = []
       if (String(child?.description || '').trim()) {
         notes.push(String(child.description).trim())
@@ -239,7 +236,7 @@ function normalizeLegacyStructuredStepToStrengthBlock(
               value: durationSeconds ? String(durationSeconds) : ''
             }
           ],
-          rounds * plannedStepReps(child),
+          reps,
           {
             value: durationSeconds ? String(durationSeconds) : ''
           }
