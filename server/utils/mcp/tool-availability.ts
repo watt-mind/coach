@@ -18,7 +18,10 @@ export function listAvailableMcpToolNames(
   enabledPhases: Set<McpToolPhase>,
   extraTools: Record<string, unknown> = {}
 ): Set<string> {
-  const registryTools = getToolsWithContext(userId, timezone, aiSettings)
+  const registryTools = getToolsWithContext(userId, timezone, aiSettings, undefined, undefined, {
+    scopes: new Set(),
+    enabledPhases
+  })
   const merged = { ...registryTools, ...extraTools }
 
   return new Set(

@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto'
 import { prisma } from '../db'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getToolsWithContext } from '../ai-tools'
+import { getToolResultError } from '../chat/tool-execution'
+import { hashToolArgs } from '../chat/turns'
 import { isToolAllowedByPolicy, MCP_TOOL_POLICY_BY_NAME } from './tool-manifest'
 import type { getEnabledMcpPhases } from './tool-manifest'
 import { mapExecutionError, McpClientError, mcpSuccessResult } from './errors'
@@ -19,11 +20,8 @@ type RateBucket = { count: number; resetAt: number }
 const tokenRateBuckets = new Map<string, RateBucket>()
 const userRateBuckets = new Map<string, RateBucket>()
 
-function hashArgs(value: unknown): string {
-  return createHash('sha256')
-    .update(JSON.stringify(value ?? null))
-    .digest('hex')
-}
+/** The `error` of a job status is that of the job: reading the status worked. */
+const isJobStatus = (result: any) => Boolean(result?.job_id && result.status)
 
 function checkRateLimit(key: string, buckets: Map<string, RateBucket>, limit: number) {
   const now = Date.now()
@@ -60,12 +58,32 @@ async function enforceQuota(operation: string | undefined, userId: string) {
   }
 }
 
+/**
+ * `McpIdempotencyKey.responseHash` holds the arguments of the first request and, once it is
+ * completed, its response. Rows from before the arguments were added hold only the response.
+ */
+type StoredRequest = { argsHash: string; response?: McpToolCallResult }
+
+const storeRequest = (request: StoredRequest) => JSON.stringify(request)
+
+function readStoredRequest(stored: string | null): Partial<StoredRequest> {
+  if (!stored) return {}
+  try {
+    const value = JSON.parse(stored)
+    return typeof value?.argsHash === 'string' ? value : { response: value }
+  } catch {
+    return { response: mcpSuccessResult({ idempotentReplay: true }) }
+  }
+}
+
 async function reserveIdempotencyKey(params: {
   appId: string
   tokenId: string
   toolName: string
   idempotencyKey: string
+  argsHash: string
 }): Promise<McpToolCallResult | null> {
+  const responseHash = storeRequest({ argsHash: params.argsHash })
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
   try {
     await prisma.mcpIdempotencyKey.create({
@@ -75,6 +93,7 @@ async function reserveIdempotencyKey(params: {
         toolName: params.toolName,
         idempotencyKey: params.idempotencyKey,
         status: 'in_progress',
+        responseHash,
         expiresAt
       }
     })
@@ -98,18 +117,19 @@ async function reserveIdempotencyKey(params: {
       // One statement, so that only one of several simultaneous requests takes the key over.
       const takenOver = await prisma.mcpIdempotencyKey.updateMany({
         where: { id: existing.id, expiresAt: { lte: now } },
-        data: { status: 'in_progress', responseHash: null, expiresAt }
+        data: { status: 'in_progress', responseHash, expiresAt }
       })
       if (takenOver.count > 0) return null
       throw new McpClientError('Duplicate request in progress', 'idempotency_in_progress')
     }
-    if (existing.status === 'completed' && existing.responseHash) {
-      try {
-        return JSON.parse(existing.responseHash)
-      } catch {
-        return mcpSuccessResult({ idempotentReplay: true })
-      }
+    const stored = readStoredRequest(existing.responseHash)
+    if (stored.argsHash && stored.argsHash !== params.argsHash) {
+      throw new McpClientError(
+        'Idempotency key was already used with different arguments',
+        'idempotency_key_reused'
+      )
     }
+    if (existing.status === 'completed' && stored.response) return stored.response
     if (existing.status === 'in_progress') {
       throw new McpClientError('Duplicate request in progress', 'idempotency_in_progress')
     }
@@ -169,14 +189,15 @@ export async function executeMcpTool(
 
   const { idempotencyKey: argKey, args } = stripIdempotencyKey(rawArgs)
   const idempotencyKey = ctx.idempotencyKey || argKey
-  const argsHash = hashArgs(args)
+  const argsHash = hashToolArgs(args)
 
   if (policy.mutates && idempotencyKey) {
     const cachedResult = await reserveIdempotencyKey({
       appId: ctx.appId,
       tokenId: ctx.tokenId,
       toolName,
-      idempotencyKey
+      idempotencyKey,
+      argsHash
     })
     if (cachedResult) return cachedResult
   }
@@ -239,12 +260,16 @@ export async function executeMcpTool(
       })
     ])
 
-    const response = mcpSuccessResult(result)
+    // Tools report expected failures in their result. The client gets that result, as an error.
+    const failed = getToolResultError(result) !== null && !isJobStatus(result)
+    const response = { ...mcpSuccessResult(result), ...(failed ? { isError: true } : {}) }
+    const status = failed ? 'failed' : 'completed'
 
     await prisma.mcpToolExecution.update({
       where: { id: audit.id },
       data: {
-        status: 'completed',
+        status,
+        ...(failed ? { errorCode: 'tool_error' } : {}),
         durationMs: Date.now() - startedAt,
         completedAt: new Date()
       }
@@ -256,8 +281,8 @@ export async function executeMcpTool(
         tokenId: ctx.tokenId,
         toolName,
         idempotencyKey,
-        status: 'completed',
-        responseHash: JSON.stringify(response)
+        status,
+        ...(failed ? {} : { responseHash: storeRequest({ argsHash, response }) })
       })
     }
 
@@ -294,5 +319,3 @@ export async function executeMcpTool(
     return mapExecutionError(normalizedError)
   }
 }
-
-export { hashArgs as hashMcpToolArgs }
