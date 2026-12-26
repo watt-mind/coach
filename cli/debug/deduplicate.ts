@@ -4,9 +4,9 @@ import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { groupByRecording } from '../../server/utils/repeated-uploads'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
+import { loadWorkoutsToDeduplicate } from '../../server/utils/workouts-to-deduplicate'
 
 const deduplicateCommand = new Command('deduplicate')
 
@@ -51,14 +51,7 @@ deduplicateCommand
         actualUserId = user.id
       }
 
-      const workouts = await workoutRepository.getForUser(actualUserId, {
-        includeDuplicates: true,
-        orderBy: { date: 'desc' },
-        include: {
-          streams: { select: { id: true } },
-          exercises: { select: { id: true } }
-        }
-      })
+      const workouts = await loadWorkoutsToDeduplicate(prisma, actualUserId)
 
       console.log(`Loaded ${workouts.length} workouts`)
 

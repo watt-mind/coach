@@ -335,11 +335,11 @@ export default defineEventHandler(async (event) => {
   const hrRecovery = hasHr ? calculateHeartRateRecovery(time, hrStream!) : null
 
   // 3. ADVANCED METRICS
-  const decoupling =
-    workout.decoupling ??
-    (hasWatts && hasHr
-      ? (calculateAerobicDecoupling(time, wattsStream!, hrStream!) || 0) * 100
-      : null)
+  const drift =
+    workout.decoupling == null && hasWatts && hasHr
+      ? calculateAerobicDecoupling(time, wattsStream!, hrStream!)
+      : null
+  const decoupling = workout.decoupling ?? (drift === null ? null : drift * 100)
   const coasting = hasWatts
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
@@ -391,8 +391,10 @@ export default defineEventHandler(async (event) => {
 
       if (hasWatts && !stats.avg_power) {
         const vals = wattsStream!.slice(startIdx, endIdx + 1)
-        stats.avg_power = vals.reduce((a, b) => a + b, 0) / vals.length
-        stats.max_power = Math.max(...vals)
+        if (vals.length) {
+          stats.avg_power = vals.reduce((a, b) => a + b, 0) / vals.length
+          stats.max_power = Math.max(...vals)
+        }
       }
       if (hasHr && !stats.avg_heartrate) {
         // 0 means the sensor sent no reading
@@ -401,11 +403,11 @@ export default defineEventHandler(async (event) => {
       }
       if (velocityStream && !stats.avg_pace) {
         const vals = velocityStream!.slice(startIdx, endIdx + 1)
-        stats.avg_pace = vals.reduce((a, b) => a + b, 0) / vals.length
+        if (vals.length) stats.avg_pace = vals.reduce((a, b) => a + b, 0) / vals.length
       }
       if (hasCadence && !stats.avg_cadence) {
         const vals = cadenceStream!.slice(startIdx, endIdx + 1)
-        stats.avg_cadence = vals.reduce((a, b) => a + b, 0) / vals.length
+        if (vals.length) stats.avg_cadence = vals.reduce((a, b) => a + b, 0) / vals.length
       }
       return stats
     })

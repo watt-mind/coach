@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
-import { formatPace } from '../pacing'
+import { formatPromptPace } from '../ai-prompt-format'
 import { buildHeartRateChartSvg } from './hr-chart'
 import { buildStaticMapSvg } from './static-map'
 
@@ -12,6 +12,7 @@ interface WorkoutData {
   deviceName?: string | null
   date: Date
   durationSec: number
+  distanceUnits?: string | null
   distanceMeters: number | null
   averageHr: number | null
   averageWatts: number | null
@@ -206,21 +207,22 @@ export const imageGenerator = {
 
   prepareImageData(workout: WorkoutData, ratio: WorkoutImageRatio = 'story'): WorkoutImageTextData {
     const ratioScale = ratio === 'square' ? 0.74 : ratio === 'post' ? 0.86 : 1
-    const distanceKm = workout.distanceMeters ? (workout.distanceMeters / 1000).toFixed(1) : '0.0'
+    const miles = workout.distanceUnits === 'Miles'
+    const distance = ((workout.distanceMeters || 0) / (miles ? 1609.344 : 1000)).toFixed(1)
     const paceStr = getPaceString(workout)
     const fittedTitle = fitTitle(workout.title || 'Untitled Activity')
-    const heroScale = getHeroScale(distanceKm)
+    const heroScale = getHeroScale(distance)
 
     return {
       titleLine1: fittedTitle.line1,
       titleLine2: fittedTitle.line2,
       subtitle: [workout.type || 'Activity', getGarminCredit(workout)].filter(Boolean).join(' · '),
       heroLabel: 'Total Distance',
-      heroValue: distanceKm,
-      heroUnit: 'KM',
+      heroValue: distance,
+      heroUnit: miles ? 'MI' : 'KM',
       stat1Label: 'Avg Pace',
       stat1Value: paceStr,
-      stat1Unit: '/KM',
+      stat1Unit: miles ? '/MI' : '/KM',
       stat2Label: 'Heart Rate',
       stat2Value: workout.averageHr ? Math.round(workout.averageHr) : '--',
       stat2Unit: 'BPM',
@@ -908,17 +910,16 @@ function scaleFontByRatio(value: number, ratioScale = 1) {
 }
 
 function getPaceString(workout: WorkoutData) {
-  if (workout.averageSpeed && workout.averageSpeed > 0) {
-    const paceMinPerKm = 16.666667 / workout.averageSpeed
-    return formatPace(paceMinPerKm).replace('/km', '')
-  }
-
-  if (workout.durationSec > 0 && workout.distanceMeters && workout.distanceMeters > 0) {
-    const paceMinPerKm = workout.durationSec / 60 / (workout.distanceMeters / 1000)
-    return formatPace(paceMinPerKm).replace('/km', '')
-  }
-
-  return 'N/A'
+  const speed =
+    workout.averageSpeed && workout.averageSpeed > 0
+      ? workout.averageSpeed
+      : workout.durationSec > 0
+        ? (workout.distanceMeters || 0) / workout.durationSec
+        : 0
+  return formatPromptPace(speed > 0 ? 1000 / speed : null, workout.distanceUnits).replace(
+    /\/(km|mi)$/,
+    ''
+  )
 }
 
 function hasWorkoutMap(workout: WorkoutData) {

@@ -3,6 +3,10 @@ import { runGenerateReport } from '../../../trigger/generate-report'
 import { prisma } from '../../../server/utils/db'
 import { generateStructuredAnalysis } from '../../../server/utils/gemini'
 
+const linkDays = vi.hoisted(() => vi.fn())
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getForUser: async () => [{ id: 'n1', date: new Date(), calories: 2000 }] }
+}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   AbortTaskRunError: Error,
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -18,7 +22,14 @@ vi.mock('../../../server/utils/gemini', () => ({
   buildMetricsSummary: vi.fn()
 }))
 vi.mock('../../../server/utils/db', () => {
-  const user = { id: 'user-1', name: 'Alex Example', nickname: 'Lex', ftp: 250, timezone: 'UTC' }
+  const user = {
+    nutritionTrackingEnabled: true,
+    id: 'user-1',
+    name: 'Alex Example',
+    nickname: 'Lex',
+    ftp: 250,
+    timezone: 'UTC'
+  }
   const report = { update: vi.fn(), findUnique: vi.fn() }
   return {
     prisma: {
@@ -30,8 +41,10 @@ vi.mock('../../../server/utils/db', () => {
       },
       report,
       reportTemplate: { findFirst: vi.fn(async () => null) },
+      reportNutrition: { createMany: linkDays },
       goal: { findMany: vi.fn(async () => []) },
-      $transaction: (run: (client: unknown) => unknown) => run({ report })
+      $transaction: (run: (client: unknown) => unknown) =>
+        run({ report, reportNutrition: { createMany: linkDays } })
     }
   }
 })
@@ -103,5 +116,23 @@ it('rejects templates owned by another user in the background job', async () => 
       id: 'private-template',
       OR: [{ isSystem: true }, { userId: 'user-1' }]
     }
+  })
+})
+
+it('links the nutrition days included by a named template source', async () => {
+  vi.mocked(prisma.report.findUnique).mockResolvedValue({
+    id: 'r',
+    template: {
+      id: 't',
+      isSystem: true,
+      name: 'Nutrition',
+      inputConfig: { sources: [{ entity: 'nutrition', key: 'meals' }] },
+      outputConfig: { promptTemplate: 'Meals', schema: {} }
+    }
+  } as any)
+  await runGenerateReport({ userId: 'user-1', reportId: 'r' })
+  expect(linkDays).toHaveBeenCalledWith({
+    data: [{ reportId: 'r', nutritionId: 'n1' }],
+    skipDuplicates: true
   })
 })

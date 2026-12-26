@@ -285,7 +285,7 @@ export async function runGenerateRecommendations(
   const recentWorkouts = await attachZoneTimesToWorkouts(recentWorkoutRecords)
 
   const recentNutrition = await nutritionRepository.getForUser(userId, {
-    startDate,
+    startDate: getUserLocalDate(timezone, startDate),
     where: {
       aiAnalysis: { not: null }
     },

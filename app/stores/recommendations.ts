@@ -1,3 +1,4 @@
+import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 import { defineStore } from 'pinia'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 
@@ -143,11 +144,20 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   }
 
   // Listeners
-  onTaskCompleted('recommend-today-activity', async (run) => {
-    // Assuming the task output contains the recommendation or we fetch it
-    await fetchTodayRecommendation()
+  async function finishRecommendation(outcome: ReturnType<typeof generationOutcome>) {
     generating.value = false
     currentRecommendationId.value = null
+    await fetchTodayRecommendation()
+    if (outcome === 'skipped') return
+    if (outcome === 'failed') {
+      toast.add({
+        title: t('daily_checkin_generation_failed'),
+        description: t('store_rec_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+      return
+    }
     showDashboardProgressToast(
       toast,
       {
@@ -159,47 +169,33 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       },
       'recommendation.analysis.complete'
     )
-  })
+  }
 
-  // A run that is cancelled or times out leaves no result either
-  const ENDED_WITHOUT_RESULT = ['FAILED', 'TIMED_OUT', 'CANCELED', 'CRASHED', 'SYSTEM_FAILURE']
-
-  onTaskFailed(
-    'recommend-today-activity',
-    async () => {
-      generating.value = false
-      currentRecommendationId.value = null
-      await fetchTodayRecommendation()
-      toast.add({
-        title: t('daily_checkin_generation_failed'),
-        description: t('store_rec_failed_desc'),
-        color: 'error',
-        icon: 'i-ph-warning-circle-bold'
-      })
-    },
-    { statuses: ENDED_WITHOUT_RESULT }
-  )
-
-  onTaskCompleted('generate-ad-hoc-workout', async (run) => {
-    await fetchTodayWorkout()
+  async function finishWorkout(outcome: ReturnType<typeof generationOutcome>) {
     generatingAdHoc.value = false
-    toast.add({ title: t('store_workout_ready'), color: 'success' })
-    // Auto-generate recommendation for the new workout
-    await generateTodayRecommendation()
-  })
-
-  onTaskFailed(
-    'generate-ad-hoc-workout',
-    async (run) => {
-      generatingAdHoc.value = false
+    if (outcome === 'skipped') return
+    if (outcome === 'failed') {
       toast.add({
         title: t('store_workout_failed'),
-        description: run.error?.message || t('store_workout_failed_desc'),
+        description: t('store_workout_failed_desc'),
         color: 'error'
       })
-    },
-    { statuses: ENDED_WITHOUT_RESULT }
+      return
+    }
+    await fetchTodayWorkout()
+    toast.add({ title: t('store_workout_ready'), color: 'success' })
+    await generateTodayRecommendation()
+  }
+  onTaskCompleted('recommend-today-activity', (run) =>
+    finishRecommendation(generationOutcome(run.output))
   )
+  onTaskFailed('recommend-today-activity', () => finishRecommendation('failed'), {
+    statuses: GENERATION_FAILURE_STATUSES
+  })
+  onTaskCompleted('generate-ad-hoc-workout', (run) => finishWorkout(generationOutcome(run.output)))
+  onTaskFailed('generate-ad-hoc-workout', () => finishWorkout('failed'), {
+    statuses: GENERATION_FAILURE_STATUSES
+  })
 
   async function acceptRecommendation(id: string) {
     if (!id) return

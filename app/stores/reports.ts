@@ -1,7 +1,12 @@
+import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 import { defineStore } from 'pinia'
 
 export const useReportStore = defineStore('report', () => {
   const reports = ref<any[]>([])
+  const hasMore = ref(false)
+  const loadingMore = ref(false)
+  const pageSize = 20
+  const nextOffset = ref(0)
   const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   const generating = ref(false)
   const toast = useToast()
@@ -11,15 +16,33 @@ export const useReportStore = defineStore('report', () => {
   // Cache for single reports
   const currentReport = ref<any>(null)
 
-  async function fetchReports() {
-    status.value = 'pending'
+  async function fetchReports(append = false) {
+    if (append && (loadingMore.value || !hasMore.value)) return
+    if (append) loadingMore.value = true
+    else status.value = 'pending'
+    const offset = append ? nextOffset.value : 0
     try {
-      const data = await ($fetch as any)('/api/reports')
-      reports.value = data || []
+      const data = await ($fetch as any)('/api/reports', { query: { limit: pageSize + 1, offset } })
+      const page = data.slice(0, pageSize)
+      nextOffset.value = offset + page.length
+      if (append) {
+        const knownIds = new Set(reports.value.map((report) => report.id))
+        for (const report of page) {
+          if (knownIds.has(report.id)) continue
+          knownIds.add(report.id)
+          reports.value.push(report)
+        }
+      } else {
+        reports.value = page
+      }
+      hasMore.value = data.length > pageSize
       status.value = 'success'
     } catch (error) {
       console.error('Error fetching reports:', error)
-      status.value = 'error'
+      if (append) toast.add({ title: t('list_error_title'), color: 'error' })
+      else status.value = 'error'
+    } finally {
+      loadingMore.value = false
     }
   }
 
@@ -52,26 +75,20 @@ export const useReportStore = defineStore('report', () => {
   ]
 
   reportTasks.forEach((taskId) => {
-    onTaskCompleted(taskId, async () => {
+    async function finish(outcome: ReturnType<typeof generationOutcome>) {
+      generating.value = false
       await fetchReports()
-      generating.value = false
+      if (outcome === 'skipped') return
+      const success = outcome === 'success'
       toast.add({
-        title: t('store_ready'),
-        description: t('store_ready_desc'),
-        color: 'success',
-        icon: 'i-ph-check-circle-bold'
+        title: t(success ? 'store_ready' : 'store_failed'),
+        description: t(success ? 'store_ready_desc' : 'store_failed_desc'),
+        color: success ? 'success' : 'error',
+        icon: success ? 'i-ph-check-circle-bold' : 'i-ph-warning-circle-bold'
       })
-    })
-
-    onTaskFailed(taskId, async (run) => {
-      generating.value = false
-      toast.add({
-        title: t('store_failed'),
-        description: run.error?.message || t('store_failed_desc'),
-        color: 'error',
-        icon: 'i-ph-warning-circle-bold'
-      })
-    })
+    }
+    onTaskCompleted(taskId, (run) => finish(generationOutcome(run.output)))
+    onTaskFailed(taskId, () => finish('failed'), { statuses: GENERATION_FAILURE_STATUSES })
   })
 
   async function generateReport(type: string, config?: any) {
@@ -132,6 +149,9 @@ export const useReportStore = defineStore('report', () => {
 
   return {
     reports,
+    nextOffset,
+    hasMore,
+    loadingMore,
     status,
     generating,
     currentReport,

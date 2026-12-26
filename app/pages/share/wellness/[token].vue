@@ -219,7 +219,11 @@
     error: fetchError
   } = (await useAsyncData<any>(
     () => `share-resource-wellness-${token.value}`,
-    () => ($fetch as any)(`/api/share/${token.value}`),
+    async () => {
+      const resource = await ($fetch as any)(`/api/share/${token.value}`)
+      if (resource?.resourceType !== 'WELLNESS') throw createError({ statusCode: 404 })
+      return resource
+    },
     { watch: [token] }
   )) as any
 

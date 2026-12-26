@@ -353,6 +353,122 @@ describe('deduplicationService with separate recordings of one source (CW-1181)'
   })
 })
 
+describe('deduplicationService with two visible workouts that have copies (CW-1389)', () => {
+  const hike = (id: string, source: string, second: number, extra = {}) => ({
+    id,
+    source,
+    externalId: id,
+    title: `Hike ${id}`,
+    type: 'Hike',
+    durationSec: 8000,
+    date: new Date(Date.UTC(2026, 4, 3, 8, 0, second)),
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const upload = hike('upload', 'fit_file', 0, { averageHr: 120 })
+  const garmin = hike('garmin', 'garmin', 4)
+  // Resembles the upload by its title, and the Garmin workout not at all
+  const copy = hike('copy', 'fit_file', 10, {
+    title: 'Hike upload',
+    type: 'Run',
+    durationSec: 7000,
+    isDuplicate: true,
+    duplicateOf: 'upload'
+  })
+  const merge = (rows: any[]) => {
+    const groups = deduplicationService.findDuplicateGroups(rows)
+    return rows.map((w) => {
+      const group = groups.find((g) => g.workouts.some(({ id }) => id === w.id))
+      const isHidden = Boolean(group?.toDelete.includes(w.id))
+      if (!group || (group.keepWinnerHidden && !isHidden)) return w
+      return { ...w, isDuplicate: isHidden, duplicateOf: isHidden ? group.bestWorkoutId : null }
+    })
+  }
+
+  it.each([
+    ['first', [copy, garmin, upload]],
+    ['last', [garmin, upload, copy]]
+  ])('merges them when a copy that resembles only one of them comes %s', (_name, rows) => {
+    expect(deduplicationService.areDuplicates(copy, upload)).toBe(true)
+    expect(deduplicationService.areDuplicates(copy, garmin)).toBe(false)
+
+    const merged = merge(rows)
+    expect(merged.filter((w) => !w.isDuplicate)).toHaveLength(1)
+    expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
+  })
+
+  it('comes to rest when the visible workouts and a copy each resemble only some others', () => {
+    const walk = (
+      id: string,
+      time: string,
+      durationSec: number,
+      sizes: number[],
+      extra: object
+    ) => ({
+      ...hike(id, id, 0),
+      type: 'Walk',
+      date: new Date(`2026-05-03T${time}Z`),
+      durationSec,
+      streams: [{ id }],
+      recording: { time: 3000, heartRate: sizes[0], power: sizes[1], track: sizes[2] },
+      ...extra
+    })
+    const rows = [
+      walk('wahoo', '09:00:04', 8029, [500, 3000, 3000], {
+        isDuplicate: true,
+        duplicateOf: 'strava'
+      }),
+      walk('intervals', '08:01:00', 7226, [0, 0, 0], { distanceMeters: 24087, averageWatts: 200 }),
+      walk('strava', '08:00:00', 8029, [3000, 0, 3000], { distanceMeters: 24087, calories: 300 })
+    ]
+    let merged = rows as any[]
+    for (let run = 0; run < 3; run++) merged = merge(merged)
+    expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
+  })
+
+  it('waits for the new links before it compares what a hidden winner brings together', () => {
+    // The athlete separated `other` from `loner`. `best`, a hidden copy of `main`, takes over `loner`.
+    const hidden = (id: string, duplicateOf: string, extra: object) =>
+      hike(id, 'fit_file', 0, { isDuplicate: true, duplicateOf, ...extra })
+    const rows = [
+      hidden('best', 'main', {
+        title: 'Hike loner',
+        type: 'Run',
+        durationSec: 7000,
+        averageHr: 120
+      }),
+      hidden('own', 'other', { title: 'Hike other', type: 'Swim', durationSec: 6000 }),
+      hike('loner', 'fit_file', 0, { type: 'Row', durationSec: 5500, separatedFromIds: ['other'] }),
+      hike('main', 'fit_file', 0, { averageHr: 120 }),
+      hike('other', 'garmin', 4)
+    ]
+    let merged = rows as any[]
+    for (let run = 0; run < 3; run++) merged = merge(merged)
+    const rootOf = (id: string): string => {
+      const { duplicateOf } = merged.find((w) => w.id === id)
+      return duplicateOf ? rootOf(duplicateOf) : id
+    }
+    expect(rootOf('loner')).not.toBe(rootOf('other'))
+  })
+
+  it('keeps visible workouts apart that do not overlap', () => {
+    // An hour apart, they could be one workout in a wrong time zone
+    const run = hike('run', 'whoop', 0, { type: 'Run', durationSec: 3600 })
+    const next = hike('next', 'wahoo', 3700, { type: 'Workout', durationSec: 3610, averageHr: 120 })
+    const own = hike('own', 'fit_file', 3700, {
+      title: 'Hike next',
+      type: 'WeightTraining',
+      durationSec: 3000,
+      isDuplicate: true,
+      duplicateOf: 'next'
+    })
+    expect(deduplicationService.areDuplicates(run, next)).toBe(true)
+    const visible = merge([own, next, run]).filter((w) => !w.isDuplicate)
+    expect(visible).toHaveLength(2)
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)

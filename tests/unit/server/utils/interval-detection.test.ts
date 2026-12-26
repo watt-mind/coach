@@ -1766,3 +1766,8 @@ describe('stream math parity and stack safety (Finding 17)', () => {
     expect(intervals[0]!.max_power).toBe(612)
   })
 })
+
+it('uses power alone to detect coasting without cadence or velocity samples', async () => {
+  const { calculateCoastingStats } = await import('../../../../server/utils/interval-detection')
+  expect(calculateCoastingStats([0, 1, 2, 3], [180, 0, 0, 180], [], []).totalTime).toBe(2)
+})

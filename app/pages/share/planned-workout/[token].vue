@@ -122,7 +122,11 @@
 
   const { data, pending, error } = (await useAsyncData<any>(
     () => `share-resource-${token.value}`,
-    () => ($fetch as any)(`/api/share/${token.value}`),
+    async () => {
+      const resource = await ($fetch as any)(`/api/share/${token.value}`)
+      if (resource?.resourceType !== 'PLANNED_WORKOUT') throw createError({ statusCode: 404 })
+      return resource
+    },
     { watch: [token] }
   )) as any
 

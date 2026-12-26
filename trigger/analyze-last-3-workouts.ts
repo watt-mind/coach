@@ -250,8 +250,8 @@ export const analyzeLast3WorkoutsTask = task({
       }>(prompt, lastThreeWorkoutsAnalysisSchema, 'flash', {
         userId,
         operation: 'last_3_workouts_analysis',
-        entityType: 'Workout',
-        entityId: undefined
+        entityType: 'Report',
+        entityId: reportId
       })
 
       // Also generate markdown for fallback/export

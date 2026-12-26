@@ -15,13 +15,15 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'hu' } })
 }))
 
+const fetchReports = vi.hoisted(() => vi.fn())
 const statuses = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
 
 mockNuxtImport('useReportStore', () => () => ({
   status: 'success',
   generating: false,
   reports: statuses.map((status) => ({ id: status, type: 'CUSTOM', status })),
-  fetchReports: vi.fn()
+  hasMore: true,
+  fetchReports
 }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
@@ -38,7 +40,11 @@ describe('reports page status badge', () => {
     const wrapper = await mountSuspended(ReportsPage, {
       shallow: true,
       global: {
-        stubs: { UDashboardPanel: slots(['header', 'body']), UCard: slots(['default']) }
+        stubs: {
+          UDashboardPanel: slots(['header', 'body']),
+          UCard: slots(['default']),
+          UButton: defineComponent({ name: 'UButton', template: '<button><slot/></button>' })
+        }
       }
     })
 
@@ -52,6 +58,12 @@ describe('reports page status badge', () => {
       'On hold'
     ])
     expect(badges[2]!.classes()).toContain('text-success')
+    const more = wrapper
+      .findAllComponents({ name: 'UButton' })
+      .find((button) => button.text() === hu.list_load_more)
+    expect(more).toBeDefined()
+    more!.vm.$emit('click')
+    expect(fetchReports).toHaveBeenLastCalledWith(true)
     vi.unstubAllGlobals()
   })
 })
