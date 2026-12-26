@@ -312,15 +312,9 @@ async function buildIntervalsWellnessContext(userId: string, records: any[]) {
   const timezone = await getUserTimezone(userId)
   const localToday = getUserLocalDate(timezone)
 
-  // Except on the HRV4Training scale, only a small value is unclear.
-  const isUnclear = ({ readiness }: any) =>
-    typeof readiness === 'number' &&
-    (readinessScale === 'HRV4TRAINING' || (readiness > 0 && readiness <= 10))
   const days = records.flatMap((record) => parseIntervalsWellnessDate(record?.id) ?? [])
   const readinessHistory =
-    needsReadinessHistory(readinessScale) &&
-    days.length > 0 &&
-    records.some((record) => record && isUnclear(record))
+    days.length > 0 && needsReadinessHistory(readinessScale, records)
       ? await loadReadinessHistory(
           userId,
           new Date(Math.min(...days.map(Number))),
@@ -379,8 +373,13 @@ function readinessBefore(history: ReadinessHistory, day: Date): number[] {
 }
 
 /** Whether earlier raw values are needed to read a readiness. */
-function needsReadinessHistory(scale: string | undefined) {
-  return !scale || scale === 'STANDARD' || scale === 'HRV4TRAINING'
+function needsReadinessHistory(scale: string | undefined, records: any[]) {
+  if (scale && scale !== 'STANDARD' && scale !== 'HRV4TRAINING') return false
+  return records.some(
+    (record) =>
+      typeof record?.readiness === 'number' &&
+      (scale === 'HRV4TRAINING' || (record.readiness > 0 && record.readiness <= 10))
+  )
 }
 
 /**
@@ -482,8 +481,6 @@ async function upsertIntervalsWellnessSnapshot(
     normalizedWellness.weight = roundToTwoDecimals(normalizedWellness.weight)
   }
 
-  context.readinessHistory?.set(wellnessDate.getTime(), wellness.readiness)
-
   const { record, isChanged, stale } = await wellnessRepository.upsert(
     userId,
     wellnessDate,
@@ -498,6 +495,7 @@ async function upsertIntervalsWellnessSnapshot(
     }
   )
   if (stale) return false
+  context.readinessHistory?.set(wellnessDate.getTime(), wellness.readiness)
 
   await bodyMeasurementService.recordWellnessMetrics(
     userId,
@@ -1404,7 +1402,7 @@ export const IntervalsService = {
         )
       }
 
-      if (needsReadinessHistory(readinessScale) && sortedWellness.length > 0) {
+      if (needsReadinessHistory(readinessScale, sortedWellness)) {
         context.readinessHistory = await loadReadinessHistory(userId, effectiveStart, currentEnd)
       }
 

@@ -506,6 +506,17 @@ describe('wellnessRepository', () => {
       expect(row.sleepDeepSecs).toBeNull()
     })
 
+    it('does not rewrite an unchanged Intervals snapshot but retains raw corrections', async () => {
+      const sync = (updated: string) =>
+        save('intervals', { hrv: 61, rawJson: { hrv: 61, updated } }, { replaceRawJson: true })
+      await sync('2026-03-29T10:00Z')
+      const first = row.updatedAt
+      await sync('2026-03-29T10:00Z')
+      expect(row.updatedAt).toEqual(first)
+      await sync('2026-03-29T11:00Z')
+      expect(row.rawJson.updated).toBe('2026-03-29T11:00Z')
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })

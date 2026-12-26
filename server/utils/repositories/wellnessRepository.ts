@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
@@ -359,6 +360,16 @@ export const wellnessRepository = {
         source,
         options
       )
+      if (
+        existing &&
+        options.replaceRawJson &&
+        !isChanged &&
+        Object.entries(update).every(([key, value]) =>
+          isDeepStrictEqual(existing[key as keyof Wellness], value)
+        )
+      ) {
+        return { record: existing, isChanged: false, isNew: false }
+      }
       try {
         const record = existing
           ? await prisma.wellness.update({
