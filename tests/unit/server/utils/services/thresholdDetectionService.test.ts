@@ -1265,6 +1265,60 @@ describe('thresholdDetectionService', () => {
       ).toBe(false)
     })
 
+    it('accepts a clean effort even when the strap failed outside the window', () => {
+      const heartrate = times.map((t) => (t >= 100 && t <= 500 ? 165 : 250))
+      expect(
+        corroborateThresholdEffortWithHr({
+          times,
+          heartrate,
+          startSec: 100,
+          endSec: 500,
+          lthr: 170
+        })
+      ).toMatchObject({ corroborated: true, avgHr: 165 })
+    })
+
+    it('rejects artifacts concentrated in the effort even when the whole stream looks clean', () => {
+      const heartrate = times.map((t) => (t >= 200 && t < 210 ? 250 : 165))
+      expect(
+        corroborateThresholdEffortWithHr({
+          times,
+          heartrate,
+          startSec: 100,
+          endSec: 500,
+          lthr: 170
+        })
+      ).toMatchObject({ corroborated: false, reason: 'hr_artifacts' })
+    })
+
+    it('accepts a sustained 20 minute effort recorded every 30 seconds', () => {
+      const times = Array.from({ length: 41 }, (_, i) => i * 30)
+      const heartrate = times.map((_, i) => (i % 2 ? 155 : 180))
+      expect(
+        corroborateThresholdEffortWithHr({ times, heartrate, startSec: 0, endSec: 1200, lthr: 170 })
+      ).toMatchObject({ corroborated: true })
+    })
+
+    it('still rejects artifacts in a sparse effort', () => {
+      const times = Array.from({ length: 41 }, (_, i) => i * 30)
+      const heartrate = times.map((_, i) => (i === 20 ? 250 : 165))
+      expect(
+        corroborateThresholdEffortWithHr({ times, heartrate, startSec: 0, endSec: 1200, lthr: 170 })
+      ).toMatchObject({ corroborated: false, reason: 'hr_artifacts' })
+    })
+
+    it('rejects isolated readings that do not cover the effort', () => {
+      expect(
+        corroborateThresholdEffortWithHr({
+          times: [0, 1200],
+          heartrate: [165, 165],
+          startSec: 0,
+          endSec: 1200,
+          lthr: 170
+        })
+      ).toMatchObject({ corroborated: false })
+    })
+
     it('rejects a window whose heart rate mostly dropped out', () => {
       // 160 bpm where it recorded — but only over a fifth of the window.
       const heartrate = times.map((t) => (t > 480 ? 160 : 0))

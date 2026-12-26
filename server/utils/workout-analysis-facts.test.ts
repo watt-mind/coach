@@ -1,3 +1,5 @@
+import { applyTargetFormatPolicyToStep } from '../../trigger/utils/workout-targeting'
+import { normalizeTargetFormatPolicy } from './workout-target-format-policy'
 import { describe, expect, it } from 'vitest'
 import {
   alignPlannedToActualIntervals,
@@ -4473,6 +4475,94 @@ describe('target comparisons in recorded units', () => {
     expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
     expect(result.targetOvershootPct).toBeNull()
   })
+  it.each([
+    ['power', { value: 1, units: '%' }, { average_watts: 243 }],
+    ['heartRate', { value: 0.95, units: 'LTHR' }, { average_heartrate: 152 }],
+    ['pace', { value: 4, units: 'm/s' }, { average_speed: 3.9 }]
+  ] as const)('retains %s tolerance after default range formatting', (metric, target, actual) => {
+    const refs = {
+      ftp: 250,
+      lthr: 165,
+      maxHr: 190,
+      thresholdPace: 4,
+      powerZones: [],
+      hrZones: [],
+      paceZones: []
+    }
+    const step = { type: 'Active', [metric]: target }
+    applyTargetFormatPolicyToStep(step, normalizeTargetFormatPolicy(null), refs)
+    expect(step[metric]).toHaveProperty('range')
+    expect(score(step, actual, refs).workIntervalHitRate).toBe(100)
+  })
+  it('treats a ramp on the target as a progression', () => {
+    const power = { range: { start: 0.6, end: 1.2 }, units: '%', ramp: true }
+    expect(score({ power }, { average_watts: 270 }, { ftp: 250 })).toMatchObject({
+      workIntervalHitRate: 0,
+      executionClassification: 'intensity_inflated'
+    })
+  })
+  it.each([
+    [3, 4],
+    [4, 3]
+  ])('covers all zones from Z%d to Z%d with strict outer limits', (start, end) => {
+    const power = { range: { start, end }, units: 'power_zone' }
+    const powerZones = [
+      { min: 0, max: 140 },
+      { min: 141, max: 190 },
+      { min: 191, max: 220 },
+      { min: 221, max: 260 }
+    ]
+    const rate = (average_watts: number) =>
+      score({ power }, { average_watts }, { ftp: 250, powerZones }).workIntervalHitRate
+    expect([190, 200, 260, 261].map(rate)).toEqual([0, 100, 100, 0])
+  })
+  it('does not widen a narrow zone by the power tolerance', () => {
+    const power = { value: 2, units: 'power_zone' }
+    const powerZones = [
+      { min: 0, max: 190 },
+      { min: 191, max: 220 }
+    ]
+    expect(
+      score({ power }, { average_watts: 221 }, { ftp: 250, powerZones }).workIntervalHitRate
+    ).toBe(0)
+  })
+  it.each([
+    [{ heartRate: { value: 118, units: 'HR' } }, { average_heartrate: 118 }],
+    [
+      { type: 'Rest', hr: { range: { start: 110, end: 125 }, units: 'LTHR' } },
+      { type: 'RECOVERY', average_heartrate: 124 }
+    ],
+    [{ pace: { value: 3.6, units: 'Pace' } }, { average_speed: 3.6 }],
+    [{ pace: { value: 3.6 } }, { average_speed: 3.6 }]
+  ])('scores legacy absolute targets in %j', (target, actual) => {
+    const result = score(target, actual, { lthr: 165, maxHr: 190, thresholdPace: 4 })
+    expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
+    expect(result.targetOvershootPct).toBeNull()
+  })
+  it.each([
+    [480, 'WORK', 'not_assessable'],
+    [360, 'WORK', 'shortened'],
+    [480, 'RECOVERY', 'unstructured_substitution']
+  ] as const)(
+    'classifies unscorable work with %i seconds of %s as %s',
+    (durationSec, type, classification) => {
+      const step = {
+        type: 'Active',
+        durationSeconds: 240,
+        heartRate: { value: 0.95, units: 'LTHR' }
+      }
+      const lap = { type, moving_time: durationSec / 2, average_heartrate: 152 }
+      const { adherence } = buildWorkoutAnalysisFactsV2({
+        workout: makeWorkout({ durationSec, rawJson: { icu_intervals: [lap, lap] } }),
+        plannedWorkout: { durationSec: 480, structuredWorkout: { steps: [step, step] } }
+      })
+      expect(adherence.executionClassification).toBe(classification)
+      if (classification === 'not_assessable') {
+        expect(adherence.workIntervalHitRate).toBeNull()
+        expect(adherence.adherenceAssessable).toBe(false)
+      }
+    }
+  )
   it('keeps the normal pace tolerance for a single speed stored as equal bounds', () => {
     const result = score(
       { pace: { units: 'm/s', range: { start: 4, end: 4 } } },

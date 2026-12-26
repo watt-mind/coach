@@ -1,5 +1,6 @@
-import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
+  isLegacyPaceSpeed,
   isRunningCadenceFamily,
   resolveCadenceUnit,
   toCanonicalCadence
@@ -111,6 +112,7 @@ function formatPaceTarget(target: any): string | null {
   if (!target || typeof target !== 'object') return null
   const units = String(target.units || '').trim()
   const paceLabel = (value: number): string => {
+    if (isLegacyPaceSpeed(value, units)) return `${value} m/s`
     if (/zone/i.test(units)) return `Pace zone ${value}`
     if (
       isPercentUnits(units) ||
@@ -142,7 +144,7 @@ function formatLegacyTarget(step: AnyRecord): string | null {
 function extractTarget(step: AnyRecord, ftp?: number | null): string {
   const targets = new Map([
     ['power', formatPowerTarget(step.power, ftp)],
-    ['heartRate', formatHrTarget(step.heartRate || step.hr)],
+    ['heartRate', formatHrTarget(withPlausibleHeartRateUnit(step.heartRate || step.hr, step.type))],
     ['pace', formatPaceTarget(step.pace)],
     ['rpe', isFiniteNumber(step.rpe) ? `RPE ${step.rpe}` : null]
   ])

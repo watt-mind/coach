@@ -115,6 +115,10 @@ describe('formatStructuredPlanForPrompt', () => {
 })
 
 it.each([
+  [{ heartRate: { value: 118, units: 'HR' } }, '118 bpm'],
+  [{ type: 'Rest', hr: { range: { start: 110, end: 125 }, units: 'LTHR' } }, '110 bpm - 125 bpm'],
+  [{ pace: { value: 3.6, units: 'Pace' } }, '3.6 m/s'],
+  [{ pace: { value: 3.6 } }, '3.6 m/s'],
   [{ power: { value: 2, units: 'power_zone' } }, 'Power zone 2'],
   [{ heartRate: { value: 2, units: 'hr_zone' } }, 'HR zone 2'],
   [{ pace: { value: 1, units: 'pace_zone' } }, 'Pace zone 1'],

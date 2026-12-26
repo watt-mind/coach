@@ -6,6 +6,7 @@ export const useReportStore = defineStore('report', () => {
   const hasMore = ref(false)
   const loadingMore = ref(false)
   const pageSize = 20
+  const nextOffset = ref(0)
   const status = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
   const generating = ref(false)
   const toast = useToast()
@@ -19,11 +20,21 @@ export const useReportStore = defineStore('report', () => {
     if (append && (loadingMore.value || !hasMore.value)) return
     if (append) loadingMore.value = true
     else status.value = 'pending'
-    const offset = append ? reports.value.length : 0
+    const offset = append ? nextOffset.value : 0
     try {
       const data = await ($fetch as any)('/api/reports', { query: { limit: pageSize + 1, offset } })
       const page = data.slice(0, pageSize)
-      reports.value = append ? [...reports.value, ...page] : page
+      nextOffset.value = offset + page.length
+      if (append) {
+        const knownIds = new Set(reports.value.map((report) => report.id))
+        for (const report of page) {
+          if (knownIds.has(report.id)) continue
+          knownIds.add(report.id)
+          reports.value.push(report)
+        }
+      } else {
+        reports.value = page
+      }
       hasMore.value = data.length > pageSize
       status.value = 'success'
     } catch (error) {
@@ -138,6 +149,7 @@ export const useReportStore = defineStore('report', () => {
 
   return {
     reports,
+    nextOffset,
     hasMore,
     loadingMore,
     status,

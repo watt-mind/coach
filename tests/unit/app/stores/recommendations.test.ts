@@ -148,6 +148,23 @@ describe('generation outcomes', () => {
       expect(store.generatingAdHoc).toBe(false)
     }
   )
+  it('skips overlapping reports and advances by the number of rows fetched', async () => {
+    const reports = useReportStore()
+    const rows = Array.from({ length: 40 }, (_, id) => ({ id: String(id) }))
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce(rows.slice(0, 21))
+      .mockResolvedValueOnce(rows.slice(19, 40))
+      .mockResolvedValueOnce(rows.slice(39))
+    vi.stubGlobal('$fetch', fetchPage)
+    await reports.fetchReports()
+    await reports.fetchReports(true)
+    expect(reports.reports).toEqual(rows.slice(0, 39))
+    await reports.fetchReports(true)
+    expect(fetchPage).toHaveBeenLastCalledWith('/api/reports', { query: { limit: 21, offset: 40 } })
+    expect(reports.reports).toEqual(rows)
+    expect(reports.hasMore).toBe(false)
+  })
   it('loads older summaries without losing the first page', async () => {
     const reports = useReportStore()
     const rows = Array.from({ length: 21 }, (_, id) => ({ id }))
