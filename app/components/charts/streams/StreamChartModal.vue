@@ -107,6 +107,7 @@
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
+    convertTemperature,
     convertElevation,
     convertVelocity,
     isRideWorkoutType,
@@ -167,8 +168,8 @@
     if (showVelocityAsSpeed.value) return convertVelocity(value, distanceUnits.value)
     if (isDistanceStream.value) return convertDistance(value)
     if (props.streamKey === 'altitude') return convertElevation(value, distanceUnits.value)
-    if (props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit')
-      return (value * 9) / 5 + 32
+    if (props.streamKey === 'temp')
+      return convertTemperature(value, userStore.profile?.temperatureUnits)
     return value
   }
 

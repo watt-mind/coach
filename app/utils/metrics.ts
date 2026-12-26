@@ -114,10 +114,13 @@ export function formatDistance(meters: number | null | undefined, units: string)
 /**
  * Convert Celsius to Fahrenheit
  */
+export function convertTemperature(celsius: number, units?: string | null) {
+  return units === 'Fahrenheit' ? (celsius * 9) / 5 + 32 : celsius
+}
 export function formatTemperature(celsius: number | null | undefined, units: string): string {
   if (celsius === null || celsius === undefined) return 'N/A'
   if (units === 'Fahrenheit') {
-    const fahrenheit = (celsius * 9) / 5 + 32
+    const fahrenheit = convertTemperature(celsius, units)
     return `${formatNumber(fahrenheit, 1)}°F`
   }
   return `${formatNumber(celsius, 1)}°C`

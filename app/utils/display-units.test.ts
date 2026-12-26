@@ -68,3 +68,14 @@ describe('body measurements', () => {
     expect(bodyValueToStored(70.25, bodyWeightUnit('Kilograms'))).toBe(70.25)
   })
 })
+
+it('uses body and temperature preferences independently of distance', () => {
+  expect(localizeChartValue(70, 'kg', 'Kilometers', 'Pounds')).toEqual({
+    value: 154.3,
+    unit: 'lbs'
+  })
+  expect(localizeStream('temp', [20, null, 0], '°C', 'Kilometers', 'Fahrenheit')).toEqual({
+    data: [68, null, 32],
+    unit: '°F'
+  })
+})

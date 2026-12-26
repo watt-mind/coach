@@ -1,4 +1,9 @@
-import { convertElevation, LBS_TO_KG, usesImperialDistance } from '~/utils/metrics'
+import {
+  convertTemperature,
+  convertElevation,
+  LBS_TO_KG,
+  usesImperialDistance
+} from '~/utils/metrics'
 
 /**
  * Conversions between stored values (always metric) and what a miles user reads or types.
@@ -98,8 +103,13 @@ export function chartUnitForField(unit: string, field: string | null | undefined
 export function localizeChartValue(
   value: number,
   unit: string,
-  units: Units
+  units: Units,
+  weightUnits?: Units
 ): { value: number; unit: string } {
+  if (unit === 'kg' && weightUnits === 'Pounds') {
+    const weight = bodyWeightUnit(weightUnits)
+    return { value: bodyValue(value, weight), unit: weight.label }
+  }
   const imperial = usesImperialDistance(units)
   if (unit === 'elevation') {
     return imperial ? { value: convertElevation(value, units), unit: 'ft' } : { value, unit: 'm' }
@@ -114,8 +124,14 @@ export function localizeStream<T>(
   key: string,
   data: T,
   unit: string,
-  units: Units
+  units: Units,
+  temperatureUnits?: Units
 ): { data: T; unit: string } {
+  if (key === 'temp' && temperatureUnits === 'Fahrenheit') {
+    const convert = (point: unknown) =>
+      typeof point === 'number' ? convertTemperature(point, temperatureUnits) : point
+    return { data: (Array.isArray(data) ? data.map(convert) : convert(data)) as T, unit: '°F' }
+  }
   if (!usesImperialDistance(units) || (key !== 'altitude' && key !== 'distance')) {
     return { data, unit }
   }

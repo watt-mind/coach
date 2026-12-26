@@ -481,6 +481,11 @@
                 <client-only>
                   <StreamChart
                     :datasets="unifiedChartDatasets"
+                    :download-name="
+                      selectedStreamObjects.some((s) => s.value === 'temp')
+                        ? 'workout-streams'
+                        : undefined
+                    "
                     :labels="zoomedStreams.time"
                     :height-class="'h-full'"
                     :highlight-index="zoomedHoverIndex"
@@ -551,6 +556,7 @@
                       <client-only>
                         <StreamChart
                           :label="getStreamMetadata(streamObject.value).label"
+                          :download-name="streamObject.value === 'temp' ? 'temperature' : undefined"
                           :data-points="displayStreams[streamObject.value]"
                           :labels="zoomedStreams.time"
                           :color="getStreamMetadata(streamObject.value).color"
@@ -710,7 +716,13 @@
         key,
         key === 'cadence' && cadenceScale.value !== 1
           ? (data as number[]).map((value) => value * cadenceScale.value)
-          : localizeStream(key, data, '', userStore.profile?.distanceUnits).data
+          : localizeStream(
+              key,
+              data,
+              '',
+              userStore.profile?.distanceUnits,
+              userStore.profile?.temperatureUnits
+            ).data
       ])
     )
   )
@@ -891,7 +903,13 @@
       color: chartColors.gray,
       unit: ''
     }
-    const { unit } = localizeStream(key, null, metadata.unit, userStore.profile?.distanceUnits)
+    const { unit } = localizeStream(
+      key,
+      null,
+      metadata.unit,
+      userStore.profile?.distanceUnits,
+      userStore.profile?.temperatureUnits
+    )
     return { ...metadata, unit }
   }
 

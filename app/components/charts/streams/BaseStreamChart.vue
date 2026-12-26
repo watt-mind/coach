@@ -1,6 +1,6 @@
 <template>
   <div
-    :class="['w-full cursor-crosshair select-none', heightClass]"
+    :class="['relative w-full cursor-crosshair select-none', heightClass]"
     @mousedown="handleMouseDown"
     @mouseup="handleMouseUp"
     @mouseleave="handleMouseUp"
@@ -10,10 +10,12 @@
     @touchcancel="handleTouchEnd"
   >
     <Line ref="chartRef" :data="chartData" :options="chartOptions" :plugins="[crosshairPlugin]" />
+    <ChartDownload v-if="downloadName && chartRef" :chart="chartRef.chart" :name="downloadName" />
   </div>
 </template>
 
 <script setup lang="ts">
+  import ChartDownload from '../ChartDownload.vue'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -50,6 +52,7 @@
   }
 
   interface Props {
+    downloadName?: string
     label?: string
     dataPoints?: (number | null)[]
     labels: any[]
@@ -71,6 +74,7 @@
     showXAxis: true,
     xAxisType: 'linear',
     heightClass: 'h-64',
+    downloadName: undefined,
     label: '',
     dataPoints: () => [],
     color: chartColors.blue,

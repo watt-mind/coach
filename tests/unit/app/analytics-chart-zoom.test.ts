@@ -10,7 +10,12 @@ vi.mock('vue-chartjs', () => {
   const Line = {
     props: ['data', 'options'],
     setup(props: any, { expose }: any) {
-      expose({ chart: { resetZoom: () => chart.resetZoom() } })
+      expose({
+        chart: {
+          resetZoom: () => chart.resetZoom(),
+          toBase64Image: () => 'data:image/png;base64,AA=='
+        }
+      })
       return () => {
         chart.options = props.options
         return null
@@ -32,6 +37,7 @@ vi.mock('~/composables/useTheme', () => ({
 vi.mock('~/composables/useDistanceUnits', () => ({
   useDistanceUnits: () => ({ units: { value: 'Kilometers' } })
 }))
+vi.mock('~/stores/user', () => ({ useUserStore: () => ({ profile: { weightUnits: 'Pounds' } }) }))
 vi.mock('chartjs-plugin-zoom', () => ({ default: { id: 'zoom' } }))
 
 const zoomed = { chart: { scales: { x: { min: 60, max: 120 } } } }
@@ -137,4 +143,36 @@ it('has a second axis only for data that uses it (CW-1325)', async () => {
   await wrapper.setProps({ data: data('y1') })
   await flushPromises()
   expect(chart.options.scales).toHaveProperty('y1')
+})
+
+it('labels body mass ticks and tooltips in pounds and downloads the rendered chart', async () => {
+  const wrapper = mount(ChartRenderer, {
+    global: { stubs: { UButton: { template: '<button />' } } },
+    props: {
+      config: {},
+      axisUnits: { x: '', y: 'kg', y1: '' },
+      visualType: 'line',
+      data: { labels: ['Today'], datasets: [{ label: 'Weight', unit: 'kg', data: [70] }] }
+    }
+  })
+  expect(chart.options.scales.y.title.text).toBe('lbs')
+  expect(chart.options.scales.y.ticks.callback(70, 0, [])).toContain('154.3 lbs')
+  expect(
+    chart.options.plugins.tooltip.callbacks.label({
+      dataset: { label: 'Weight', unit: 'kg' },
+      parsed: { y: 70 }
+    })
+  ).toContain('154.3 lbs')
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    expect(download.mock.instances[0]).toMatchObject({
+      download: 'weight.png',
+      href: 'data:image/png;base64,AA=='
+    })
+  } finally {
+    download.mockRestore()
+  }
+  wrapper.unmount()
 })
