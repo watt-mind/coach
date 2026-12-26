@@ -565,6 +565,8 @@
   "error_page_home": "トップページへ",
   "share_link_failed": "共有リンクを作成できませんでした。もう一度お試しください。",
   "quick_capture_error_desc": "コーチに接続できませんでした。もう一度お試しください。",
+  "quick_capture_needs_approval": "完了するにはあなたの承認が必要です。",
+  "quick_capture_review_approval": "確認して承認",
   "please_try_again": "もう一度お試しください。",
   "common_cancel": "キャンセル",
   "common_close": "閉じる",
