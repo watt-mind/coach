@@ -616,13 +616,17 @@ type StreamPresenceRow = {
  * `latlng` (normalizeV2 derives latlng from lat/lng). Each disjunct is written
  * so it can only be TRUE/FALSE per column -- the outer COALESCE then turns the
  * all-NULL case (row exists, every probed column NULL) into FALSE.
+ *
+ * pg_column_size() instead of array_length(), which would read and decompress
+ * the whole series: an empty array takes up to 16 bytes, one with an element at
+ * least 25.
  */
 const V2_HAS_DATA_SQL = Prisma.sql`COALESCE(
-  COALESCE(array_length("time", 1), 0) > 0
-  OR COALESCE(array_length("heartrate", 1), 0) > 0
-  OR COALESCE(array_length("watts", 1), 0) > 0
-  OR COALESCE(array_length("velocity", 1), 0) > 0
-  OR COALESCE(array_length("lat", 1), 0) > 0
+  COALESCE(pg_column_size("time"), 0) > 16
+  OR COALESCE(pg_column_size("heartrate"), 0) > 16
+  OR COALESCE(pg_column_size("watts"), 0) > 16
+  OR COALESCE(pg_column_size("velocity"), 0) > 16
+  OR COALESCE(pg_column_size("lat"), 0) > 16
   OR ("hrZoneTimes" IS NOT NULL AND jsonb_typeof("hrZoneTimes") <> 'null')
   OR ("powerZoneTimes" IS NOT NULL AND jsonb_typeof("powerZoneTimes") <> 'null'),
   false

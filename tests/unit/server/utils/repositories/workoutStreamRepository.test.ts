@@ -441,7 +441,7 @@ describe('workoutStreamRepository', () => {
 
       const sql = rawSqlOf(0)
       expect(sql).toContain('"WorkoutStreamV2"')
-      expect(sql).toContain('array_length("time", 1)')
+      expect(sql).toContain('pg_column_size("time")')
       expect(sql).toContain('AS "hasData"')
       expect(rawValuesOf(0)).toEqual(['workout-1'])
 
