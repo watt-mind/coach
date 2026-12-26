@@ -66,14 +66,12 @@
   "paywall_none_left": "Nessuno rimasto",
   "paywall_left": "Rimasti: {count}",
   "bullet_higher_limits": "Limiti più alti",
-  "bullet_chat_1": "Risposte dell'IA più rapide",
   "bullet_chat_2": "Più contesto di allenamento",
   "bullet_workout_analysis_1": "Punteggio di esecuzione per ogni sessione",
   "bullet_workout_analysis_2": "Feedback più chiaro su gestione del ritmo e carico",
   "bullet_daily_checkin_1": "Rigenera quando cambia la tua giornata",
   "bullet_daily_checkin_2": "Indicazioni migliori sulla tua prontezza",
   "bullet_activity_recommendation_1": "Affina i consigli con il tuo feedback",
-  "bullet_activity_recommendation_2": "Modifiche al piano più rapide",
   "bullet_weekly_plan_generation_1": "Blocchi di allenamento strutturati",
   "bullet_weekly_plan_generation_2": "Aggiornamenti del piano dal tuo calendario",
   "bullet_generate_structured_workout_1": "Allenamenti specifici per sport",
@@ -84,6 +82,5 @@
   "bullet_custom_report_generation_2": "Riepiloghi delle prestazioni da condividere",
   "bullet_nutrition_analysis_1": "Feedback sui tempi dell'alimentazione",
   "bullet_nutrition_analysis_2": "Andamento del rispetto del piano",
-  "bullet_wellness_analysis_1": "Spiegazioni sull'andamento del recupero",
-  "bullet_wellness_analysis_2": "Avvisi per valori di benessere insoliti"
+  "bullet_wellness_analysis_1": "Spiegazioni sull'andamento del recupero"
 }

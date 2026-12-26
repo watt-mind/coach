@@ -110,38 +110,6 @@
         </div>
       </div>
 
-      <!-- Thoughtful Analysis (Pro+) -->
-      <div class="flex items-start justify-between">
-        <div class="flex-1">
-          <USwitch
-            v-model="localSettings.aiDeepAnalysisEnabled"
-            :label="t('automation_thoughtful_label')"
-            :description="t('automation_thoughtful_desc')"
-            :disabled="!canUseTier('PRO')"
-            @update:model-value="handleChange"
-          />
-        </div>
-        <div v-if="!canUseTier('PRO')" class="flex items-center gap-2">
-          <UBadge color="primary" variant="subtle" size="xs">{{ t('billing_tier_pro') }}</UBadge>
-          <UButton
-            :aria-label="$t({ key: 'a11y_locked', ns: 'common' })"
-            icon="i-ph-lock-simple-bold"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            @click="
-              () => {
-                upgradeModal.show({
-                  featureTitle: t('automation_thoughtful_label'),
-                  featureDescription: t('automation_thoughtful_upgrade_desc'),
-                  recommendedTier: 'pro'
-                })
-              }
-            "
-          />
-        </div>
-      </div>
-
       <USeparator class="my-2" />
 
       <div class="space-y-1">

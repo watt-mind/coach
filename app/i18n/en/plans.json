@@ -218,7 +218,7 @@
   "dashboard_block_failed_description": "Failed to generate training block",
   "dashboard_nothing_generated": "No workouts generated",
   "dashboard_nothing_generated_description": "The plan has ended, or this part of it no longer exists.",
-  "dashboard_bullet_weekly_plans": "2 AI weekly plans per week on Supporter",
+  "dashboard_bullet_weekly_plans": "5 AI weekly plans per week on Pro",
   "dashboard_bullet_blocks": "Advanced training block generation",
   "dashboard_bullet_analysis": "In-depth performance analysis",
   "dashboard_batch_started": "Batch generation started",

@@ -66,14 +66,12 @@
   "paywall_none_left": "None left",
   "paywall_left": "{count} left",
   "bullet_higher_limits": "Higher limits",
-  "bullet_chat_1": "Faster AI responses",
   "bullet_chat_2": "Deeper training context",
   "bullet_workout_analysis_1": "Execution score for every session",
   "bullet_workout_analysis_2": "Clearer pacing and load feedback",
   "bullet_daily_checkin_1": "Regenerate when your day changes",
   "bullet_daily_checkin_2": "Better readiness follow-ups",
   "bullet_activity_recommendation_1": "Refine recommendations with feedback",
-  "bullet_activity_recommendation_2": "Faster plan adjustments",
   "bullet_weekly_plan_generation_1": "Structured training blocks",
   "bullet_weekly_plan_generation_2": "Plan updates from your calendar",
   "bullet_generate_structured_workout_1": "Sport-specific workout design",
@@ -84,6 +82,5 @@
   "bullet_custom_report_generation_2": "Shareable performance summaries",
   "bullet_nutrition_analysis_1": "Fuel timing feedback",
   "bullet_nutrition_analysis_2": "Compliance trend tracking",
-  "bullet_wellness_analysis_1": "Recovery trend explanations",
-  "bullet_wellness_analysis_2": "Alerts for unusual wellness values"
+  "bullet_wellness_analysis_1": "Recovery trend explanations"
 }

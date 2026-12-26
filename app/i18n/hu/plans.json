@@ -218,7 +218,7 @@
   "dashboard_block_failed_description": "Nem sikerült generálni az edzésblokkot",
   "dashboard_nothing_generated": "Nem készült edzés",
   "dashboard_nothing_generated_description": "A terv véget ért, vagy ez a része már nem létezik.",
-  "dashboard_bullet_weekly_plans": "Hetente 2 AI-alapú heti terv a Supporter csomaggal",
+  "dashboard_bullet_weekly_plans": "Hetente 5 AI-alapú heti terv a Pro csomaggal",
   "dashboard_bullet_blocks": "Haladó edzésblokk-generálás",
   "dashboard_bullet_analysis": "Részletes teljesítményelemzés",
   "dashboard_batch_started": "Csoportos generálás elindítva",

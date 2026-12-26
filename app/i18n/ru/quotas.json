@@ -66,14 +66,12 @@
   "paywall_none_left": "Не осталось",
   "paywall_left": "Осталось: {count}",
   "bullet_higher_limits": "Более высокие лимиты",
-  "bullet_chat_1": "Более быстрые ответы ИИ",
   "bullet_chat_2": "Больше тренировочного контекста",
   "bullet_workout_analysis_1": "Оценка выполнения каждой тренировки",
   "bullet_workout_analysis_2": "Более понятная обратная связь о раскладке и нагрузке",
   "bullet_daily_checkin_1": "Обновление, если день изменился",
   "bullet_daily_checkin_2": "Более точное отслеживание готовности",
   "bullet_activity_recommendation_1": "Уточнение рекомендаций по вашим отзывам",
-  "bullet_activity_recommendation_2": "Более быстрая корректировка плана",
   "bullet_weekly_plan_generation_1": "Структурированные тренировочные блоки",
   "bullet_weekly_plan_generation_2": "Обновление плана из календаря",
   "bullet_generate_structured_workout_1": "Тренировки под ваш вид спорта",
@@ -84,6 +82,5 @@
   "bullet_custom_report_generation_2": "Сводки результатов, которыми можно поделиться",
   "bullet_nutrition_analysis_1": "Обратная связь о времени питания",
   "bullet_nutrition_analysis_2": "Динамика соблюдения плана",
-  "bullet_wellness_analysis_1": "Объяснение динамики восстановления",
-  "bullet_wellness_analysis_2": "Сообщения о необычных показателях самочувствия"
+  "bullet_wellness_analysis_1": "Объяснение динамики восстановления"
 }

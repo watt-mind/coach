@@ -66,14 +66,12 @@
   "paywall_none_left": "已用完",
   "paywall_left": "剩余 {count} 次",
   "bullet_higher_limits": "更高的上限",
-  "bullet_chat_1": "更快的 AI 回复",
   "bullet_chat_2": "更丰富的训练背景",
   "bullet_workout_analysis_1": "每次训练的执行评分",
   "bullet_workout_analysis_2": "更清晰的配速与负荷反馈",
   "bullet_daily_checkin_1": "日程变化时可重新生成",
   "bullet_daily_checkin_2": "更好的准备度跟进",
   "bullet_activity_recommendation_1": "通过反馈优化建议",
-  "bullet_activity_recommendation_2": "更快的计划调整",
   "bullet_weekly_plan_generation_1": "结构化训练周期",
   "bullet_weekly_plan_generation_2": "根据日历更新计划",
   "bullet_generate_structured_workout_1": "针对运动项目的训练设计",
@@ -84,6 +82,5 @@
   "bullet_custom_report_generation_2": "可分享的表现总结",
   "bullet_nutrition_analysis_1": "补给时机反馈",
   "bullet_nutrition_analysis_2": "计划执行趋势",
-  "bullet_wellness_analysis_1": "恢复趋势解读",
-  "bullet_wellness_analysis_2": "异常健康数值提醒"
+  "bullet_wellness_analysis_1": "恢复趋势解读"
 }

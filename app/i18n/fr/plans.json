@@ -218,7 +218,7 @@
   "dashboard_block_failed_description": "Impossible de générer le bloc d'entraînement",
   "dashboard_nothing_generated": "Aucune séance générée",
   "dashboard_nothing_generated_description": "Le plan est terminé ou cette partie n'existe plus.",
-  "dashboard_bullet_weekly_plans": "2 plans hebdomadaires IA par semaine avec Supporter",
+  "dashboard_bullet_weekly_plans": "5 plans hebdomadaires IA par semaine avec Pro",
   "dashboard_bullet_blocks": "Génération avancée de blocs d'entraînement",
   "dashboard_bullet_analysis": "Analyse approfondie des performances",
   "dashboard_batch_started": "Génération groupée lancée",
