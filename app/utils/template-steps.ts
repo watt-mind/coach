@@ -114,9 +114,10 @@ export function convertStepsToType(
     const metric = stepMetric(step)
     if (metric) {
       const isKnown = stepPercents(step) ?? absolutePercents(step, fromThresholds)
-      const isOpen = !isKnown && fromThresholds === undefined
+      // A pace of one sport is no target for another
+      const isOpen = !isKnown && fromThresholds === undefined && metric !== 'pace'
       if (!isOpen || !templateMetrics(to, thresholds).includes(metric)) {
-        const target = isKnown || isOpen ? defaultMetric(to, thresholds) : null
+        const target = isKnown || fromThresholds === undefined ? defaultMetric(to, thresholds) : null
         setStepMetric(step, target, fromThresholds)
       }
     }
