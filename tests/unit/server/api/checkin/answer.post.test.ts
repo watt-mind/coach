@@ -123,3 +123,43 @@ it('returns current questions if another device answered before removal', async 
     { ...questions[0], answer: null }
   ])
 })
+
+it('retries overlapping legacy check-in edits against the latest answers', async () => {
+  vi.stubGlobal('getRouterParam', () => 'c1')
+  vi.stubGlobal('createError', (error: any) => error)
+  const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const q = { id: 'a', text: 'Ready?', answer: 'YES' }
+  const before = { userId: 'user-1', questions: [q, { id: 'b', text: 'Rested?' }] }
+  const after = { ...before, questions: [{ ...q, answer: 'NO' }, before.questions[1]] }
+  vi.mocked(repo.findById)
+    .mockResolvedValueOnce(before as any)
+    .mockResolvedValueOnce(after as any)
+  update
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'P2025' })
+    .mockImplementationOnce((_, data) => data)
+  const result = await handler({ body: { questions: [q] } } as any)
+  expect(result.questions).toEqual([after.questions[0]])
+  expect(update).toHaveBeenLastCalledWith('c1', expect.anything(), after.questions)
+})
+
+it('does not reinsert questions concurrently removed by another legacy editor', async () => {
+  vi.stubGlobal('getRouterParam', () => 'c1')
+  vi.stubGlobal('createError', (error: any) => error)
+  const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const a = { id: 'a', text: 'Ready?' },
+    b = { id: 'b', text: 'Rested?' }
+  vi.mocked(repo.findById)
+    .mockResolvedValueOnce({ userId: 'user-1', questions: [a, b] } as any)
+    .mockResolvedValueOnce({ userId: 'user-1', questions: [b] } as any)
+  update
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'P2025' })
+    .mockImplementationOnce((_, data) => data)
+  const result = await handler({ body: { questions: [a] } } as any)
+  expect(result.questions).toEqual([])
+})
