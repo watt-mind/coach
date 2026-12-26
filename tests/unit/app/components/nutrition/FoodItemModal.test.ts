@@ -132,4 +132,20 @@ describe('FoodItemModal', () => {
     await flushPromises()
     expect(vm.state).toMatchObject({ calories: 380, carbs: 60, protein: 13, fat: 7, fiber: 10 })
   })
+
+  it('saves to the day it was opened for after the page has moved on (CW-1423)', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', nutritionId: 'yesterday', mode: 'add' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.state.name = 'Rice'
+    vm.state.logged_at = '23:59'
+    await wrapper.setProps({ date: '2026-07-22', nutritionId: 'today' })
+    await vm.onSubmit()
+
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/nutrition/yesterday/items')
+    expect(fetchMock.mock.calls[0]![1].body.item.logged_at).toBe('2026-07-21T23:59:00.000Z')
+  })
 })

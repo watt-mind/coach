@@ -23,7 +23,8 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        schema: { type: 'integer', default: 30 }
+        description: "Number of days including today, 'YTD', or 'all' for the whole history.",
+        schema: { type: ['integer', 'string'], default: 30 }
       },
       {
         name: 'sport',
@@ -119,7 +120,18 @@ export default defineEventHandler(async (event) => {
   const endDate = getUserLocalDate(timezone)
   const firstDay = getUserLocalDate(timezone)
 
-  if (query.days === 'YTD') {
+  if (query.days === 'all') {
+    // Back to the first workout of the choice, however old
+    const [oldest] = await workoutRepository.getForUser(userId, {
+      endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
+      tags,
+      where: sportTypeFilter(sport),
+      orderBy: { date: 'asc' },
+      limit: 1,
+      select: { date: true }
+    })
+    if (oldest) firstDay.setTime(Date.parse(getTimestampDateKey(oldest.date, timezone)))
+  } else if (query.days === 'YTD') {
     firstDay.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 30

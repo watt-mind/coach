@@ -32,6 +32,7 @@ import {
   loadRowsForUsers
 } from '../../../utils/training-stress'
 import { sampleCoverageSeconds } from '../../../utils/interval-detection'
+import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 
 type PresetRoute =
   | 'compliance'
@@ -1012,6 +1013,7 @@ async function buildPowerDurationChart(
       type: true,
       durationSec: true,
       ftp: true,
+      source: true,
       averageWatts: true,
       averageHr: true,
       intensity: true
@@ -1028,6 +1030,20 @@ async function buildPowerDurationChart(
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
     series: requiredSeries
   })
+
+  // A sport other than cycling is measured against its own threshold only, never the general FTP
+  const sportFtps = new Map<string, Promise<number | null>>()
+  const findSportFtp = (workout: (typeof workouts)[number]) => {
+    // Intervals.icu stores the one of the sport with the workout
+    if (workout.source === 'intervals' && workout.ftp) return Promise.resolve(workout.ftp)
+    const key = `${workout.userId}:${workout.type}`
+    let ftp = sportFtps.get(key)
+    if (!ftp) {
+      ftp = findWorkoutFtp(workout.userId, { ...workout, source: '', ftp: null })
+      sportFtps.set(key, ftp)
+    }
+    return ftp
+  }
 
   if (mode === 'weekly-power-zones' || mode === 'weekly-hr-zones' || mode === 'weekly-pace-zones') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
@@ -1071,6 +1087,15 @@ async function buildPowerDurationChart(
       const bucket = weeklyTotals.get(toWeekKey(workout.date))
       if (!bucket) continue
 
+      // The power zones are those of cycling. Another sport counts by the same share of its own
+      // threshold, and not at all without one.
+      let powerScale = 1
+      if (type === 'power' && !usesGeneralFtp(workout.type)) {
+        const sportFtp = await findSportFtp(workout)
+        if (!sportFtp || !referenceProfile?.ftp) continue
+        powerScale = referenceProfile.ftp / sportFtp
+      }
+
       const time = (workout.streams?.time as number[] | undefined) || []
       const values =
         type === 'power'
@@ -1084,13 +1109,18 @@ async function buildPowerDurationChart(
         for (let index = 0; index < time.length; index++) {
           const delta = covered[index]!
           if (delta <= 0) continue
-          const zoneIndex = sampleZoneIndex(values[index], zoneTemplate, type)
+          const value = values[index]
+          const zoneIndex = sampleZoneIndex(
+            powerScale === 1 || typeof value !== 'number' ? value : value * powerScale,
+            zoneTemplate,
+            type
+          )
           if (zoneIndex !== -1) bucket[zoneIndex]! += delta
         }
       } else {
         const fallbackValue =
           type === 'power'
-            ? Number(workout.averageWatts || 0)
+            ? Number(workout.averageWatts || 0) * powerScale
             : type === 'hr'
               ? Number(workout.averageHr || 0)
               : 0
@@ -1124,7 +1154,11 @@ async function buildPowerDurationChart(
 
     for (const workout of workouts) {
       let seconds = 0
-      const ftp = Number(workout.ftp || userProfiles.get(workout.userId)?.ftp || 0)
+      const ftp = Number(
+        usesGeneralFtp(workout.type)
+          ? workout.ftp || userProfiles.get(workout.userId)?.ftp || 0
+          : (await findSportFtp(workout)) || 0
+      )
       const watts = (workout.streams?.watts as number[] | undefined) || []
       const time = (workout.streams?.time as number[] | undefined) || []
 

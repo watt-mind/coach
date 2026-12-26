@@ -324,4 +324,20 @@ describe('analytics presets data', () => {
 
     expect(chart.datasets[0].data).toEqual([7])
   })
+
+  it('counts a run above its own threshold only (CW-1423)', async () => {
+    const hours = async (profile: Record<string, unknown>) => {
+      mocks.runSettings.mockResolvedValue(profile)
+      const chart = await run('power-duration', { mode: 'time-above-threshold' })
+      return chart.datasets[0].data[0]
+    }
+    mocks.workouts.mockResolvedValue([workout('run', { type: 'Run' })])
+    const time = Array.from({ length: 3601 }, (_, i) => i)
+    mocks.streams.set('run', { time, watts: time.map(() => 260) })
+
+    // The default profile holds the cycling FTP of 250 W
+    expect(await hours({ isDefault: true, ftp: 250 })).toBe(0)
+    expect(await hours({ types: ['Run'], source: 'intervals', ftp: 300 })).toBe(0)
+    expect(await hours({ types: ['Run'], source: 'intervals', ftp: 255 })).toBe(1)
+  })
 })
