@@ -521,6 +521,7 @@
       baselineStart.setUTCDate(endDate.getUTCDate() - (hrvSettings.value.baselineDays || 30))
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
+          compact: true,
           startDate: (startDate < baselineStart ? startDate : baselineStart).toISOString(),
           endDate: endDate.toISOString()
         }

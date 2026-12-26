@@ -1395,7 +1395,7 @@
     async () => {
       if (!nutritionEnabled.value || !calendarSettings.value.showMetabolicWave) return null
       return requestFetch('/api/nutrition/metabolic-wave', {
-        query: calendarRange.value
+        query: { ...calendarRange.value, compact: true }
       })
     },
     { watch: [currentDate, nutritionEnabled, () => calendarSettings.value.showMetabolicWave] }
