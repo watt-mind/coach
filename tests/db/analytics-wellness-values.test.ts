@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import {
   analyticsRepository,
   type AnalyticsQueryOptions
 } from '../../server/utils/repositories/analyticsRepository'
+import { wellnessFieldSql } from '../../server/utils/analytics/wellness-values'
 
 const userId = 'analytics-wellness-values'
 const clear = () => prisma.user.deleteMany({ where: { id: userId } })
@@ -61,6 +62,14 @@ afterAll(async () => {
 describe('wellness charts (CW-1458)', () => {
   it('averages the weight as corrected and deleted in Measurements', async () => {
     expect((await chart('weight')).datasets[0]!.data).toEqual([70])
+  })
+
+  it('looks for the corrections of all athletes at once', async () => {
+    const find = vi.spyOn(prisma.bodyMeasurementEntry, 'findMany')
+    const range = { startDate: new Date('2026-11-02'), endDate: new Date('2026-11-08') }
+    await wellnessFieldSql(['athlete-1', 'athlete-2', 'athlete-3'], range, ['weight'])
+    expect(find).toHaveBeenCalledTimes(1)
+    find.mockRestore()
   })
 
   it('filters by the corrected weight', async () => {

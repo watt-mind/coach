@@ -1,5 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { prisma } from '../server/utils/db'
 import {
   pbDetectionService,
   type ClearedBackfillMarker
@@ -22,6 +23,14 @@ export const rebuildPersonalBestsTask = task({
   maxDuration: 300,
   run: async (payload: RebuildPersonalBestsPayload) => {
     if (payload.mode === 'backfill') {
+      // A profile read during the rebuild after a deletion queues one that is no longer due.
+      const user = await prisma.user.findUnique({
+        where: { id: payload.userId },
+        select: { personalBestsBackfilledAt: true }
+      })
+      if (user?.personalBestsBackfilledAt) {
+        return { success: true, mode: 'backfill', processed: 0 }
+      }
       const processed = await pbDetectionService.backfillUserPBs(payload.userId)
       logger.log('Backfilled personal bests', { userId: payload.userId, processed })
       return { success: true, mode: 'backfill', processed }

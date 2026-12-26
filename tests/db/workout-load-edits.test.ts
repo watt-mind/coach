@@ -104,6 +104,12 @@ describe('a ride moved to a date with another FTP (CW-1458)', () => {
     expect(await read()).toMatchObject({ ftp: 250, intensity: 0.8, tss: 64 })
   })
 
+  it('keeps its FTP when only the time of day is corrected', async () => {
+    await editWorkout(userId, await read(), { date: new Date('2027-03-01T09:30:00Z') })
+
+    expect(await read()).toMatchObject({ ftp: 200, intensity: 1, tss: 100 })
+  })
+
   it('leaves a load of the provider', async () => {
     await prisma.workout.update({ where: { id }, data: { trainingLoad: 100 } })
 

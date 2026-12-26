@@ -6,8 +6,13 @@ import { rebuildPersonalBestsTask } from '../../../trigger/rebuild-personal-best
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userPersonalBestsQueue: {} }))
 vi.mock('@trigger.dev/sdk/v3', () => ({ logger: { log: vi.fn() }, task: (config: any) => config }))
+const user = vi.hoisted(() => ({ personalBestsBackfilledAt: null as Date | null }))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: { user: { findUnique: vi.fn(async () => user) } }
+}))
 vi.mock('../../../server/utils/services/pbDetectionService', () => ({
   pbDetectionService: {
+    backfillUserPBs: vi.fn(async () => 5),
     rebuildPBs: vi.fn(async () => true),
     detectPBs: vi.fn(),
     restoreBackfillMarker: vi.fn()
@@ -38,4 +43,16 @@ it('puts the backfill marker back only after a rebuild that worked', async () =>
     'user-1',
     clearedMarker
   )
+})
+
+it('skips a queued backfill when the marker is back (CW-1458)', async () => {
+  const run = (rebuildPersonalBestsTask as any).run
+
+  user.personalBestsBackfilledAt = new Date('2026-01-01')
+  await run({ userId: 'user-1', mode: 'backfill' })
+  expect(pbDetectionService.backfillUserPBs).not.toHaveBeenCalled()
+
+  user.personalBestsBackfilledAt = null
+  await run({ userId: 'user-1', mode: 'backfill' })
+  expect(pbDetectionService.backfillUserPBs).toHaveBeenCalledExactlyOnceWith('user-1')
 })

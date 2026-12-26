@@ -54,8 +54,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: {
       findUnique: vi.fn()
     },
-    workout: { findFirst: vi.fn() },
-    wellness: { findFirst: vi.fn() }
+    $queryRaw: vi.fn(async () => [])
   }
 }))
 
@@ -221,9 +220,9 @@ describe('GET /api/performance/pmc', () => {
   })
 
   it('starts all time at the first record of a longer history (CW-1458)', async () => {
-    vi.mocked(prisma.workout.findFirst).mockResolvedValueOnce({
-      date: new Date('2014-05-04T00:00:00Z')
-    } as any)
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+      { date: new Date('2014-05-04T00:00:00Z'), isWorkout: true }
+    ])
     const { getUserLocalDate } = await import('../../../../../server/utils/date')
     const { calculatePMCForDateRange, getCurrentFitnessSummary, getInitialPMCValues } =
       await import('../../../../../server/utils/training-stress')
