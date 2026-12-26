@@ -2,7 +2,7 @@ import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { formatUserDate, getUserTimezone } from './date'
+import { formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
@@ -144,7 +144,7 @@ export async function publishLinkEvents(
 export async function findMatchingPlannedWorkoutForWorkout(
   workout: WorkoutForPlannedLink
 ): Promise<PlannedWorkoutMatch | null> {
-  if (workout.autoLinkDisabledAt) {
+  if (workout.plannedWorkoutId || workout.autoLinkDisabledAt) {
     return null
   }
 
@@ -156,7 +156,8 @@ export async function findMatchingPlannedWorkoutForWorkout(
     where: {
       userId: workout.userId,
       date: plannedDate,
-      completed: false,
+      // Athletes can mark a plan complete before its recording arrives.
+      completedWorkouts: { none: { isDuplicate: false } },
       ...NOT_SKIPPED
     },
     select: {
@@ -164,6 +165,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
       title: true,
       type: true,
       durationSec: true,
+      startTime: true,
       date: true,
       completed: true,
       completionStatus: true
@@ -188,50 +190,19 @@ export async function findMatchingPlannedWorkoutForWorkout(
 
   const workoutType = (workout.type || '').toLowerCase()
 
-  if (candidates.length === 1) {
-    const soleCandidate = candidates[0]
-    if (
-      soleCandidate &&
-      workoutTypeMatchesPlan(workoutType, (soleCandidate.type || '').toLowerCase())
-    ) {
-      return soleCandidate
-    }
-
-    console.log(
-      `Single planned workout found for ${workout.date.toISOString()} but type '${workout.type}' does not match planned type '${soleCandidate?.type}'. Skipping auto-link.`
-    )
-    return null
-  }
-
-  const typeMatches = candidates.filter((plannedWorkout) =>
-    workoutTypeMatchesPlan(workoutType, (plannedWorkout.type || '').toLowerCase())
+  const matches = candidates.filter((plan) =>
+    workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
   )
+  if (matches.length < 2) return matches[0] ?? null
 
-  const firstTypeMatch = typeMatches[0]
-  if (typeMatches.length === 1 && firstTypeMatch) {
-    return firstTypeMatch
-  }
-
-  if (typeMatches.length > 1) {
-    const [bestMatch] = typeMatches
-      .map((plannedWorkout) => ({
-        plannedWorkout,
-        diff: Math.abs((plannedWorkout.durationSec || 0) - (workout.durationSec || 0))
-      }))
-      .sort((a, b) => a.diff - b.diff)
-
-    if (bestMatch) {
-      console.log(
-        `Multiple matching planned workouts found. Selected best duration match: ${bestMatch.plannedWorkout.id} (Diff: ${bestMatch.diff}s)`
-      )
-      return bestMatch.plannedWorkout
-    }
-  }
-
-  console.log(
-    `Multiple planned workouts found for ${workout.date.toISOString()} but none matched type '${workout.type}'. Skipping auto-link.`
-  )
-  return null
+  // Compare both differences in seconds. An unscheduled plan can still match by duration.
+  const ranked = matches.map((plan) => {
+    const start = parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
+    const startDiff = start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : 0
+    const durationDiff = Math.abs((plan.durationSec ?? 0) - workout.durationSec)
+    return { plan, diff: startDiff + durationDiff }
+  })
+  return ranked.sort((a, b) => a.diff - b.diff)[0]!.plan
 }
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {
@@ -276,7 +247,8 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       where: {
         id: plannedWorkout.id,
         userId: workout.userId,
-        completed: false,
+        completed: plannedWorkout.completed,
+        completedWorkouts: { none: { isDuplicate: false } },
         ...NOT_SKIPPED
       },
       data: {

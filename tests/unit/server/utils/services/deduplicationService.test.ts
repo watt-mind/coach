@@ -594,7 +594,7 @@ describe('deduplicationService.findProposedLink', () => {
       where: {
         userId: 'user-1',
         date: new Date('2026-03-29T00:00:00Z'),
-        completed: false,
+        completedWorkouts: { none: { isDuplicate: false } },
         completionStatus: { not: 'SKIPPED' }
       },
       select: {
@@ -602,6 +602,7 @@ describe('deduplicationService.findProposedLink', () => {
         title: true,
         type: true,
         durationSec: true,
+        startTime: true,
         date: true,
         completed: true,
         completionStatus: true
