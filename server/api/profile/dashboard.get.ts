@@ -487,6 +487,8 @@ export default defineEventHandler(async (event) => {
         wellnessProviders: uniqueProviders(wellnessProviders)
       },
       profile: {
+        id: user.id,
+        timezone,
         name: user.name,
         country: user.country,
         age: age,

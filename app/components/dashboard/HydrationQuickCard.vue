@@ -262,16 +262,21 @@
     }
   })
 
+  let submission = 0
+  watch(
+    () => props.date,
+    () => {
+      submission++
+      submitting.value = false
+      pendingVolume.value = null
+      optimisticWaterMl.value = null
+    }
+  )
   watch(
     () => props.nutrition?.waterMl,
-    (nextValue) => {
-      if (typeof nextValue === 'number') {
-        optimisticWaterMl.value = nextValue
-      } else if (!props.nutrition) {
-        optimisticWaterMl.value = null
-      }
-    },
-    { immediate: true }
+    () => {
+      optimisticWaterMl.value = null
+    }
   )
 
   const effectiveWaterMl = computed(() => optimisticWaterMl.value ?? props.nutrition?.waterMl ?? 0)
@@ -311,6 +316,7 @@
   async function quickAdd(volumeMl: number) {
     if (submitting.value) return
 
+    const request = ++submission
     const previousWaterMl = effectiveWaterMl.value
     optimisticWaterMl.value = previousWaterMl + volumeMl
     submitting.value = true
@@ -325,6 +331,7 @@
         }
       })
 
+      if (request !== submission) return
       if (typeof response?.totalWaterMl === 'number') {
         optimisticWaterMl.value = response.totalWaterMl
       }
@@ -336,15 +343,17 @@
       })
       emit('refresh')
     } catch (error: any) {
-      optimisticWaterMl.value = previousWaterMl
+      if (request === submission) optimisticWaterMl.value = previousWaterMl
       toast?.add({
         title: t.value('hydration_card_failed'),
         description: errorText(error) || t.value('recovery_context_try_again'),
         color: 'error'
       })
     } finally {
-      submitting.value = false
-      pendingVolume.value = null
+      if (request === submission) {
+        submitting.value = false
+        pendingVolume.value = null
+      }
     }
   }
 </script>

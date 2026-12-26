@@ -74,8 +74,7 @@ export function recoveryItemDay(
 }
 
 export function useRecoveryContext(period: Ref<string | number> | ComputedRef<string | number>) {
-  const normalizedPeriod = computed(() => unref(period))
-  const { getUserLocalDate, timezone } = useFormat()
+  const { dayKey, timezone } = useAthleteDay()
 
   const { data, pending, refresh, error } = (useFetch as any)('/api/recovery-context', {
     query: computed(() => ({
@@ -88,14 +87,12 @@ export function useRecoveryContext(period: Ref<string | number> | ComputedRef<st
   const items = computed(() => withLabels(data.value || []))
 
   const activeToday = computed(() => {
-    const today = getUserLocalDate().toISOString().slice(0, 10)
-    return (items.value as RecoveryContextItem[]).filter(
-      (item) =>
-        recoveryItemDay(item, timezone.value) <= today &&
-        (item.kind === 'journey_event'
-          ? recoveryItemDay(item, timezone.value)
-          : item.endAt.slice(0, 10)) >= today
-    )
+    const today = dayKey.value
+    return (items.value as RecoveryContextItem[]).filter((item) => {
+      const start = recoveryItemDay(item, timezone.value)
+      const end = item.kind === 'journey_event' ? start : item.endAt.slice(0, 10)
+      return start <= today && end >= today
+    })
   })
 
   return {

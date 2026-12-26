@@ -113,6 +113,7 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
     const result: any = await (await getHandler())({} as any)
     expect(result.profile.uiLanguage).toBe('fr')
+    expect(result.profile).toMatchObject({ id: 'athlete-1', timezone: 'America/New_York' })
   })
   it('requests exactly seven inclusive calendar days for average HRV', async () => {
     const date = new Date('2026-07-21')

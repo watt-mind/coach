@@ -1,3 +1,4 @@
+import { refreshNavigationSession } from '~/utils/navigation-session'
 export default defineNuxtRouteMiddleware(async (to) => {
   const config = useRuntimeConfig()
 
@@ -8,7 +9,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { status, data, getSession, signOut } = useAuth()
 
   // Always refresh so session deletion / deactivatedAt from the DB is observed.
-  await getSession().catch(() => null)
+  await refreshNavigationSession(to, getSession)
 
   if (status.value === 'loading') {
     return
