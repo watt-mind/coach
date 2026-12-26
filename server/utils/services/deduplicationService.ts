@@ -9,6 +9,12 @@ import {
 import { isEstimatedTSS, normalizeTSS } from '../normalize-tss'
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
+import {
+  compareRepeatedUploads,
+  countSamples,
+  coversRecording,
+  isRepeatedUpload
+} from '../repeated-uploads'
 import { pbDetectionService } from './pbDetectionService'
 
 export interface DuplicateGroup {
@@ -217,6 +223,23 @@ function preferWhole(copies: any[], isCandidate: (copy: any) => boolean = () => 
 }
 
 /**
+ * Moves the best of several uploads of one recording to the front, if one of them is there. It has
+ * to cover the fullest of them. Without the sizes of the recordings the order stays.
+ */
+function preferBestUpload(copies: any[], isCandidate: (copy: any) => boolean) {
+  const [first] = copies
+  if (!first.recording) return
+  const uploads = copies.filter(
+    (copy) => copy === first || (isRepeatedUpload(copy, first) && isCandidate(copy))
+  )
+  const fullest = uploads.reduce((a, b) => (countSamples(b) > countSamples(a) ? b : a))
+  const [best] = uploads
+    .filter((copy) => copy === fullest || coversRecording(copy, fullest))
+    .sort(compareRepeatedUploads)
+  if (best !== first) copies.unshift(...copies.splice(copies.indexOf(best), 1))
+}
+
+/**
  * Whether two visible workouts would count one activity twice: they overlap for at least half of
  * the shorter one, or one is the other with its start in a wrong time zone. Deduplication keeps
  * such a shifted copy apart when both come from one source. Expects all workouts, because equal
@@ -344,6 +367,8 @@ export const DEDUPLICATE_WORKOUT_SELECT = {
   feel: true,
   description: true,
   notes: true,
+  feedback: true,
+  feedbackText: true,
   deviceName: true,
   exercises: {
     select: { id: true }
@@ -534,6 +559,12 @@ export const deduplicationService = {
             scoredWorkouts,
             (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
           )
+          const groupIds = new Set(scoredWorkouts.map((w) => w.id))
+          const firstId = scoredWorkouts[0].id
+          preferBestUpload(scoredWorkouts, (w) => {
+            const primaryId = findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id
+            return !primaryId || (groupIds.has(primaryId) && primaryId !== firstId)
+          })
         }
 
         const bestWorkout = scoredWorkouts[0]
