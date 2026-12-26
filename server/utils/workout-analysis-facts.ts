@@ -1,3 +1,5 @@
+import { paceToMps } from '../../shared/structured-workout-contract'
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
   calculateStabilityMetrics,
@@ -500,7 +502,7 @@ export function getHrStats(workout: any) {
  *    a heart rate. Both sides are required on purpose: the start of a hard
  *    interval arrives just as abruptly, but it is then *held*, so it departs
  *    within the rate limit and is kept. A sample that arrives implausibly at the
- *    very end of the stream has nothing to corroborate it and is dropped.
+ *    very start or end of the stream has nothing to corroborate it and is dropped.
  *
  * Dropouts are skipped rather than compared against — a zero is a missing
  * sample, not a heart rate — and deltas are measured against real elapsed time
@@ -544,8 +546,7 @@ export function getPlausibleHrPeak(workout: any): number | null {
     const sample = live[index]!
     const previous = live[index - 1]
     const next = live[index + 1]
-    // The first live sample is the baseline: it has not jumped from anything.
-    const arrivedImplausibly = previous ? exceedsRate(previous, sample) : false
+    const arrivedImplausibly = previous ? exceedsRate(previous, sample) : true
     const departedImplausibly = next ? exceedsRate(sample, next) : true
     if (arrivedImplausibly && departedImplausibly) continue
     if (peak === null || sample.value > peak) peak = sample.value
@@ -761,7 +762,7 @@ function deriveDecoupling(
   const power = asNumberArray(workout?.streams?.watts)
   const paceProxy = asNumberArray(workout?.streams?.velocity)
   const hr = asNumberArray(workout?.streams?.heartrate)
-  const usePower = power.length > 0
+  const usePower = power.length === time.length && hasReadings(power)
   const workload = usePower ? power : paceProxy
 
   if (time.length > 0 && workload.length === time.length && hr.length === time.length) {
@@ -949,11 +950,11 @@ function detectErg(workout: any, plannedWorkout: any) {
           (sum, entry) => sum + Math.abs(entry.actual! - entry.target) / entry.target,
           0
         ) / active.length
-      const avgPower = active.reduce((sum, entry) => sum + entry.actual!, 0) / active.length
+      const ratios = active.map(({ actual, target }) => actual / target)
+      const meanRatio = ratios.reduce((sum, ratio) => sum + ratio, 0) / ratios.length
       const variance =
-        active.reduce((sum, entry) => sum + Math.pow(entry.actual! - avgPower, 2), 0) /
-        active.length
-      const cov = avgPower > 0 ? Math.sqrt(variance) / avgPower : 1
+        ratios.reduce((sum, ratio) => sum + (ratio - meanRatio) ** 2, 0) / ratios.length
+      const cov = Math.sqrt(variance) / meanRatio
       const cadenceSpread =
         cadence.length === watts.length ? Math.max(...cadence) - Math.min(...cadence) : 0
 
@@ -1399,6 +1400,7 @@ type FlattenedPlannedStep = {
   metric: 'power' | 'pace' | 'heartRate' | 'rpe' | null
   targetValue: number | null
   targetUnits: string | null
+  targetRange?: { start: number; end: number }
   intensityFactor: number | null
   cadence: number | null
   ramp: boolean
@@ -1751,16 +1753,8 @@ function flattenPlannedSteps(
     const stepType = String(step.type || 'Interval')
     const normalizedType = stepType.toLowerCase()
     const metric = resolvePlannedStepMetric(step, metricOrder, demotedMetrics)
-    const targetValue =
-      metric === 'power'
-        ? getTargetValue(step.power)
-        : metric === 'pace'
-          ? getTargetValue(step.pace)
-          : metric === 'heartRate'
-            ? getTargetValue(step.heartRate || step.hr)
-            : metric === 'rpe'
-              ? Number(step.rpe)
-              : null
+    const target = metric === 'heartRate' ? step.heartRate || step.hr : metric ? step[metric] : null
+    const targetValue = metric === 'rpe' ? Number(step.rpe) : getTargetValue(target)
     const intensityFactor = getPlannedStepIntensity(step, metric, refs)
 
     flattened.push({
@@ -1770,19 +1764,10 @@ function flattenPlannedSteps(
       metric,
       targetValue,
       targetUnits:
-        metric === 'power'
-          ? String(step.power?.units || '')
-              .trim()
-              .toLowerCase() || null
-          : metric === 'pace'
-            ? String(step.pace?.units || '')
-                .trim()
-                .toLowerCase() || null
-            : metric === 'heartRate'
-              ? String((step.heartRate || step.hr)?.units || '')
-                  .trim()
-                  .toLowerCase() || null
-              : null,
+        String(target?.units || '')
+          .trim()
+          .toLowerCase() || null,
+      targetRange: step.ramp ? undefined : target?.range,
       intensityFactor,
       cadence:
         typeof step.cadence === 'number' && Number.isFinite(step.cadence) ? step.cadence : null,
@@ -1881,12 +1866,14 @@ export function toIntervalIntensityFactor(value: unknown): number | null {
 
 /** A stream offset, or `null` when the source carries no usable one. */
 function toSampleIndex(value: unknown): number | null {
+  if (value == null || (typeof value === 'string' && !value.trim())) return null
   const numeric = Number(value)
   if (!Number.isFinite(numeric) || numeric < 0) return null
   return Math.floor(numeric)
 }
 
 function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
+  const hasPower = intervals.some((i) => (i?.average_watts ?? i?.avg_power) > 0)
   return intervals
     .map((interval) => {
       const type = String(interval?.type || 'INTERVAL')
@@ -1900,6 +1887,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
         lower.includes('enfriamiento')
           ? ('recovery' as const)
           : ('work' as const)
+      const watts = interval?.average_watts ?? interval?.avg_power
       const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {
         type,
@@ -1911,18 +1899,10 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
               interval?.durationSeconds ??
               0
           ) || 0,
-        avgPower: Number.isFinite(Number(interval?.average_watts ?? interval?.avg_power))
-          ? Number(interval?.average_watts ?? interval?.avg_power)
-          : null,
-        avgHr: Number.isFinite(Number(interval?.average_heartrate ?? interval?.avg_heartrate))
-          ? Number(interval?.average_heartrate ?? interval?.avg_heartrate)
-          : null,
-        avgSpeed: Number.isFinite(Number(interval?.average_speed ?? interval?.avg_pace))
-          ? Number(interval?.average_speed ?? interval?.avg_pace)
-          : null,
-        avgCadence: Number.isFinite(Number(interval?.average_cadence ?? interval?.avg_cadence))
-          ? Number(interval?.average_cadence ?? interval?.avg_cadence)
-          : null,
+        avgPower: hasPower && watts === 0 ? 0 : positiveOrNull(Number(watts)),
+        avgHr: positiveOrNull(Number(interval?.average_heartrate ?? interval?.avg_heartrate)),
+        avgSpeed: positiveOrNull(Number(interval?.average_speed ?? interval?.avg_pace)),
+        avgCadence: positiveOrNull(Number(interval?.average_cadence ?? interval?.avg_cadence)),
         intensity: toIntervalIntensityFactor(interval?.intensity),
         matchScore: Number.isFinite(Number(interval?.match_score))
           ? Number(interval.match_score)
@@ -2019,80 +1999,55 @@ function resolveComparableTargetBounds(
   planned: FlattenedPlannedStep,
   refs: AnalysisRefs
 ): { start: number; end: number } | null {
-  const zoneValue =
-    planned.targetValue !== null && Number.isFinite(planned.targetValue)
-      ? Math.max(1, Math.round(planned.targetValue))
-      : null
-  if (zoneValue === null) return null
-
-  if (planned.metric === 'power' && planned.targetUnits?.includes('zone')) {
-    const zone = refs.powerZones?.[zoneValue - 1]
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && Number.isFinite(max)) return { start: min, end: max }
+  const { targetRange, targetUnits, targetValue, metric } = planned
+  if (targetUnits?.includes('zone') && targetValue !== null) {
+    const zones =
+      metric === 'power' ? refs.powerZones : metric === 'heartRate' ? refs.hrZones : refs.paceZones
+    const zone = zones?.[Math.round(targetValue) - 1]
+    if (
+      zone?.min != null &&
+      zone.max != null &&
+      Number.isFinite(+zone.min) &&
+      Number.isFinite(+zone.max)
+    )
+      return { start: +zone.min, end: +zone.max }
   }
-
-  if (planned.metric === 'heartRate' && planned.targetUnits?.includes('zone')) {
-    const zone = refs.hrZones?.[zoneValue - 1]
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && Number.isFinite(max)) return { start: min, end: max }
-  }
-
-  if (planned.metric === 'pace' && planned.targetUnits?.includes('zone')) {
-    const zone = refs.paceZones?.[zoneValue - 1]
-    const min = Number(zone?.min)
-    const max = Number(zone?.max)
-    if (Number.isFinite(min) && Number.isFinite(max)) return { start: min, end: max }
-  }
-
-  return null
+  if (!targetRange || targetRange.start === targetRange.end) return null
+  const a = resolveComparableTargetValue(planned, refs, targetRange.start)
+  const b = resolveComparableTargetValue(planned, refs, targetRange.end)
+  return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
 }
 
 function resolveComparableTargetValue(
   planned: FlattenedPlannedStep,
-  refs: AnalysisRefs
+  refs: AnalysisRefs,
+  value = planned.targetValue
 ): number | null {
-  if (planned.metric === 'power') {
-    if (
-      planned.intensityFactor !== null &&
-      Number.isFinite(planned.intensityFactor) &&
-      refs.ftp > 0
-    ) {
-      return planned.intensityFactor * refs.ftp
-    }
-    if (planned.targetValue !== null && Number.isFinite(planned.targetValue)) {
-      if (planned.targetValue <= 2 && refs.ftp > 0) return planned.targetValue * refs.ftp
-      return planned.targetValue
-    }
-    return null
+  const { metric, targetUnits: units } = planned
+  if (metric === 'rpe') return planned.intensityFactor
+  if (value === null || !Number.isFinite(value) || units?.includes('zone')) return null
+  // Intensity factors are capped for load estimation. Adherence needs the actual prescription.
+  const share = value > 2 ? value / 100 : value
+  if (metric === 'power') {
+    if ((units && /^(w|watts?|power)$/.test(units)) || (!units && value > 2)) return value
+    return refs.ftp > 0 ? share * refs.ftp : null
   }
-
-  if (planned.metric === 'heartRate') {
-    if (
-      planned.intensityFactor !== null &&
-      Number.isFinite(planned.intensityFactor) &&
-      (refs.lthr > 0 || refs.maxHr > 0)
-    ) {
-      const denom = refs.lthr > 0 ? refs.lthr : refs.maxHr
-      return planned.intensityFactor * denom
-    }
-    return planned.targetValue
+  if (metric === 'heartRate') {
+    if (units === 'bpm' || (!units && value > 2)) return value
+    const reference = isMaxHeartRateUnit(units) ? refs.maxHr : refs.lthr
+    return reference > 0 ? share * reference : null
   }
-
-  if (planned.metric === 'pace') {
+  if (metric === 'pace') {
+    const absolute = paceToMps(value, units)
+    if (absolute !== null) return absolute
     if (
-      planned.intensityFactor !== null &&
-      Number.isFinite(planned.intensityFactor) &&
-      refs.thresholdPace > 0
-    ) {
-      return planned.intensityFactor * refs.thresholdPace
-    }
-    return planned.targetValue
+      units &&
+      !['pace', '%pace', '%', 'threshold_pace', 'percentpace', 'relative', 'pct'].includes(units)
+    )
+      return null
+    return refs.thresholdPace > 0 ? share * refs.thresholdPace : null
   }
-
-  if (planned.metric === 'rpe') return planned.intensityFactor
-  return planned.targetValue
+  return null
 }
 
 /**
@@ -2157,7 +2112,7 @@ export function buildDetectedIntervalCandidate(
   const velocity = asNumberArray(workout?.streams?.velocity)
   const hr = asNumberArray(workout?.streams?.heartrate)
   const cadenceValues = asNumberArray(workout?.streams?.cadence)
-  const cadence = cadenceValues.length > 0 ? cadenceValues : undefined
+  const cadence = hasReadings(cadenceValues) ? cadenceValues : undefined
   const family = getWorkoutFamily(workout?.type)
   // The plan has to go through `toDetectionPlannedSteps` — that is what applies the
   // CW-402 RECOVERY -> WORK promotion for absolute targets and the `hr` / `duration_s`
@@ -2884,9 +2839,9 @@ export function summarizeIntervalGroup(intervals: ActualInterval[]): IntervalGro
     repCount: intervals.length,
     totalDurationSeconds,
     avgDurationSeconds: totalDurationSeconds / intervals.length,
-    avgPower: durationWeightedMean(intervals, (interval) => interval.avgPower),
-    avgHr: durationWeightedMean(intervals, (interval) => interval.avgHr),
-    avgCadence: durationWeightedMean(intervals, (interval) => interval.avgCadence),
+    avgPower: positiveOrNull(durationWeightedMean(intervals, (interval) => interval.avgPower)),
+    avgHr: durationWeightedMean(intervals, (interval) => positiveOrNull(interval.avgHr)),
+    avgCadence: durationWeightedMean(intervals, (interval) => positiveOrNull(interval.avgCadence)),
     avgSpeed,
     avgPaceSecondsPerKm: avgSpeed !== null && avgSpeed > 0 ? 1000 / avgSpeed : null
   }
@@ -3838,10 +3793,9 @@ function deriveDurabilitySignals(params: {
   // Scoped to the comparable reps when there is a rep set, so first-vs-last is
   // a threshold rep against a threshold rep rather than against whatever block
   // happened to be classified as work last.
-  const firstVsLastIntervalDeltaPct =
-    repScope.reps.length >= 2
-      ? firstVsLastRepDeltaPct(repScope.reps, family)
-      : firstVsLastRepDeltaPct(actualIntervals, family)
+  const firstVsLastIntervalDeltaPct = repScope.active
+    ? firstVsLastRepDeltaPct(repScope.reps, family)
+    : firstVsLastRepDeltaPct(actualIntervals, family)
 
   const avgRecoveryDrop = Array.isArray(workout?.recoveryTrend)
     ? computeAverage(
@@ -4343,19 +4297,18 @@ function deriveAdherence(params: {
     return { deltaPct, hit: Math.abs(deltaPct) <= threshold, comparable: true }
   }
 
-  /**
-   * An RPE-planned step can only be scored when the actual side carries an
-   * intensity signal — engine-detected intervals never do, and not every
-   * provider lap does either. A missing measurement is not evidence of poor
-   * execution, so those steps drop out of the hit-rate denominator instead of
-   * being counted as misses. Other metrics keep their existing behaviour: an
-   * unmeasured power/pace/HR step still counts against the athlete.
-   */
-  const isUnmeasurableRpeStep = (
+  // Unresolved references and absent RPE evidence cannot establish a miss.
+  const isUnmeasurableStep = (
     planned: FlattenedPlannedStep,
     actual: ActualInterval | null,
     result: { comparable: boolean }
-  ) => actual !== null && planned.metric === 'rpe' && !result.comparable
+  ) =>
+    actual !== null &&
+    !result.comparable &&
+    (planned.metric === 'rpe' ||
+      (planned.metric !== null &&
+        resolveComparableTargetValue(planned, refs) === null &&
+        !resolveComparableTargetBounds(planned, refs)))
 
   /**
    * The same rule for cadence targets (CW-419). A cadence-prescribed step can
@@ -4394,7 +4347,7 @@ function deriveAdherence(params: {
   let recoveryHits = 0
   let cadenceHits = 0
   // Denominators start at every planned step and shrink only when the step
-  // turns out to be unmeasurable (see `isUnmeasurableRpeStep` /
+  // turns out to be unmeasurable (see `isUnmeasurableStep` /
   // `isUnmeasurableCadenceStep`).
   let scorableWorkSteps = plannedWork.length
   // Counted as misses above, although they show missing or doubtful data, not a missed interval
@@ -4417,7 +4370,7 @@ function deriveAdherence(params: {
   for (const { planned, actual } of alignment.pairs) {
     if (planned.classification !== 'work') continue
     const result = pairMetric(planned, actual)
-    if (isUnmeasurableRpeStep(planned, actual, result)) {
+    if (isUnmeasurableStep(planned, actual, result)) {
       scorableWorkSteps--
       continue
     }
@@ -4433,7 +4386,7 @@ function deriveAdherence(params: {
   for (const { planned, actual } of alignment.pairs) {
     if (!isPlannedRecovery(planned)) continue
     const result = pairMetric(planned, actual)
-    if (isUnmeasurableRpeStep(planned, actual, result)) {
+    if (isUnmeasurableStep(planned, actual, result)) {
       scorableRecoverySteps--
       continue
     }
@@ -5067,12 +5020,13 @@ export function buildWorkoutAnalysisFactsV2({
   const currentPowerZoneTimes =
     computeZoneTimesFromSamples(workout?.streams?.watts, refs.powerZones) ??
     workout?.streams?.powerZoneTimes
-  const currentHrZoneTimes =
-    computeZoneTimesFromSamples(
-      // 0 bpm is a sensor gap
-      asNumberArray(workout?.streams?.heartrate).filter((value) => value > 0),
-      refs.hrZones
-    ) ?? workout?.streams?.hrZoneTimes
+  const currentHrZoneTimes = !hrStats.usable
+    ? null
+    : (computeZoneTimesFromSamples(
+        // 0 bpm is a sensor gap
+        asNumberArray(workout?.streams?.heartrate).filter((value) => value > 0),
+        refs.hrZones
+      ) ?? workout?.streams?.hrZoneTimes)
 
   const performanceSignals: WorkoutAnalysisFactsV2['performanceSignals'] = {
     applicability,

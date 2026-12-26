@@ -612,21 +612,23 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     // Strava splits (lap pacing data)
     const splits = raw.splits_metric || raw.splits_standard
     if (splits && Array.isArray(splits) && splits.length > 0) {
-      data.lap_splits = splits.map((split: any, index: number) => {
-        const time = split.moving_time || split.elapsed_time
-        const paceMinPerKm = split.distance > 0 ? time / 60 / (split.distance / 1000) : 0
-        const paceMin = Math.floor(paceMinPerKm)
-        const paceSec = Math.round((paceMinPerKm - paceMin) * 60)
+      data.lap_splits = splits
+        .filter((s: any) => s.distance > 0 && (s.moving_time || s.elapsed_time) > 0)
+        .map((split: any, index: number) => {
+          const time = split.moving_time || split.elapsed_time
+          const paceSeconds = Math.round(time / (split.distance / 1000))
+          const paceMin = Math.floor(paceSeconds / 60)
+          const paceSec = paceSeconds % 60
 
-        return {
-          lap: index + 1,
-          distance_m: split.distance,
-          time_s: time,
-          pace_min_per_km: `${paceMin}:${paceSec.toString().padStart(2, '0')}`,
-          avg_speed_ms: split.average_speed,
-          avg_hr: split.average_heartrate
-        }
-      })
+          return {
+            lap: index + 1,
+            distance_m: split.distance,
+            time_s: time,
+            pace_min_per_km: `${paceMin}:${paceSec.toString().padStart(2, '0')}`,
+            avg_speed_ms: split.average_speed,
+            avg_hr: split.average_heartrate
+          }
+        })
 
       // Calculate pacing consistency
       const paces = data.lap_splits.map((s: any) => s.time_s / (s.distance_m / 1000))
@@ -1148,8 +1150,7 @@ export function formatIntervalGroupSummary(
  * Seconds per km over the first and second half of the distance. The split that
  * crosses the middle is shared in proportion, so a short last split counts as short.
  */
-function halfDistancePaces(splits: any[]): [number, number] {
-  const measured = splits.filter((split) => split.distance_m > 0)
+function halfDistancePaces(measured: any[]): [number, number] {
   const total = measured.reduce((sum, split) => sum + split.distance_m, 0)
   const half = total / 2
   let covered = 0
@@ -1231,6 +1232,8 @@ export function buildWorkoutAnalysisPrompt(
 
   recentContext?: WorkoutAnalysisPromptRecentContext
 ): string {
+  const measuredSplits =
+    workoutData.lap_splits?.filter((split: any) => split.distance_m > 0 && split.time_s > 0) ?? []
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
   }
@@ -1450,8 +1453,8 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
     if (workoutData.pace_stability) {
       prompt += `- Pace Stability (CoV): ${formatMetric(workoutData.pace_stability.overallCoV, 1)}%\n`
     }
-    if (workoutData.lap_splits?.length) {
-      prompt += `- Lap Splits Available: ${workoutData.lap_splits.length}\n`
+    if (measuredSplits.length) {
+      prompt += `- Lap Splits Available: ${measuredSplits.length}\n`
     }
   }
 
@@ -1561,12 +1564,19 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
       prompt += `- Power/HR Ratio: ${formatMetric(workoutData.power_hr_ratio, 2)}\n`
     }
     if (workoutData.lr_balance !== undefined && workoutData.lr_balance !== null) {
-      const rightPct = workoutData.lr_balance
-      const leftPct = 100 - rightPct
-      const dominantSide = leftPct > rightPct ? 'Left' : rightPct > leftPct ? 'Right' : 'Neither'
-      prompt += `- L/R Balance (Left%/Right%): ${formatMetric(leftPct, 1)}/${formatMetric(rightPct, 1)}\n`
-      prompt += `  - Interpretation: first value is LEFT leg share, second is RIGHT leg share\n`
-      prompt += `  - Dominant side in this workout: ${dominantSide}\n`
+      const balance = analysisFactsV2?.guardrails.lrBalance
+      if (balance?.interpretationMode === 'disabled') {
+        prompt += `- Balance Guardrail: ${balance.correctionReason}\n`
+      } else if (balance?.sourceSemantics === 'human_vs_motor') {
+        prompt += `- Human/Motor Balance (Corrected): ${formatMetric(balance.correctedLeftPct, 1)}/${formatMetric(balance.correctedRightPct, 1)}\n`
+      } else {
+        const rightPct = balance?.correctedRightPct ?? workoutData.lr_balance
+        const leftPct = balance?.correctedLeftPct ?? 100 - rightPct
+        const dominantSide = leftPct > rightPct ? 'Left' : rightPct > leftPct ? 'Right' : 'Neither'
+        prompt += `- L/R Balance (Left%/Right%): ${formatMetric(leftPct, 1)}/${formatMetric(rightPct, 1)}\n`
+        prompt += `  - Interpretation: first value is LEFT leg share, second is RIGHT leg share\n`
+        prompt += `  - Dominant side in this workout: ${dominantSide}\n`
+      }
     }
 
     if (workoutData.fatigue_sensitivity) {
@@ -1670,13 +1680,13 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   // athlete triggered and not the session's work intervals; the section used to
   // be headed "Lap Pacing Analysis", which invited the model to talk about
   // "laps" that never existed (CW-389).
-  if (workoutData.lap_splits && workoutData.lap_splits.length > 0) {
+  if (measuredSplits.length > 0) {
     const splitVerdict = resolveSplitPacingVerdictApplicability(analysisFactsV2)
 
     prompt += '\n## Distance Split Pacing\n'
     prompt += `Automatic per-distance splits (1 km / 1 mi) recorded for this session. These are not laps and not the workout's work intervals:\n\n`
 
-    workoutData.lap_splits.forEach((split: any) => {
+    measuredSplits.forEach((split: any) => {
       prompt += `**Split ${split.lap}**: `
       prompt += `${formatPromptDistance(split.distance_m, userProfile?.distanceUnits)} in ${Math.floor(split.time_s / 60)}:${(split.time_s % 60).toString().padStart(2, '0')} `
 
@@ -1701,8 +1711,8 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
     }
 
     // Add first/second half comparison
-    if (workoutData.lap_splits.length >= 2 && splitVerdict.applicable) {
-      const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(workoutData.lap_splits)
+    if (measuredSplits.length >= 2 && splitVerdict.applicable) {
+      const [firstHalfAvgPace, secondHalfAvgPace] = halfDistancePaces(measuredSplits)
 
       const splitDiff = secondHalfAvgPace - firstHalfAvgPace
       const splitType =
@@ -1718,7 +1728,7 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
       const isMiles = userProfile?.distanceUnits === 'Miles'
       const unitDiff = Math.abs(splitDiff) * (isMiles ? 1.609344 : 1)
       prompt += `- Difference: ${unitDiff.toFixed(1)}s${isMiles ? '/mi' : '/km'} ${splitDiff > 0 ? 'slower' : 'faster'} in second half\n`
-    } else if (workoutData.lap_splits.length >= 2) {
+    } else if (measuredSplits.length >= 2) {
       // Stated rather than left as a silent gap: "do not infer meaning from
       // omitted facts" is already a rule in the v2 facts contract, so a missing
       // section has to say why it is missing.

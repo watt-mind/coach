@@ -76,6 +76,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue({
       token: 'share-123',
       resourceType: 'WORKOUT',
+      user: { distanceUnits: 'Miles' },
       resourceId: 'workout-1',
       userId: 'user-1',
       expiresAt: null
@@ -101,6 +102,9 @@ describe('GET /api/share/workouts/[token]/image', () => {
       ratio: 'story'
     })
     expect(buildWorkoutImageCacheKey).toHaveBeenCalled()
+    expect(vi.mocked(imageGenerator.generateWorkoutImage).mock.calls[0]?.[0]).toMatchObject({
+      distanceUnits: 'Miles'
+    })
     expect(setCachedWorkoutImage).toHaveBeenCalledWith('share:image:test-key', pngBuffer)
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       { params: { token: 'share-123' } },
@@ -128,6 +132,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue({
       token: 'share-123',
       resourceType: 'WORKOUT',
+      user: { distanceUnits: 'Miles' },
       resourceId: 'workout-1',
       userId: 'user-1',
       expiresAt: null
@@ -158,6 +163,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue({
       token: 'share-123',
       resourceType: 'WORKOUT',
+      user: { distanceUnits: 'Miles' },
       resourceId: 'workout-1',
       userId: 'user-1',
       expiresAt: null
@@ -192,6 +198,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
     vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue({
       token: 'share-123',
       resourceType: 'WORKOUT',
+      user: { distanceUnits: 'Miles' },
       resourceId: 'workout-1',
       userId: 'user-1',
       expiresAt: new Date('2026-03-07T00:00:00Z')
@@ -230,6 +237,7 @@ describe('GET /api/share/workouts/[token]/image', () => {
       vi.mocked(prismaMock.shareToken.findUnique).mockResolvedValue({
         token: 'share-123',
         resourceType: 'WORKOUT',
+        user: { distanceUnits: 'Miles' },
         resourceId: 'workout-1',
         userId: 'user-1',
         expiresAt: new Date(Date.now() + validForMs)

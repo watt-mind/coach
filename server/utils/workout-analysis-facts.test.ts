@@ -8,6 +8,7 @@ import {
   deriveMetricUsabilitySignals,
   formatActualIntervalsForPrompt,
   formatCadenceWithUnit,
+  getPlausibleHrPeak,
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis,
   resolveAdherenceMetricOrder,
@@ -2361,6 +2362,7 @@ describe('rep-scoped durability and stability signals', () => {
     })
 
     expect(facts.guardrails.archetype.sessionSteadiness).toBe('intervalled')
+    expect(facts.performanceSignals.durability.firstVsLastIntervalDeltaPct).toBeNull()
     for (const signal of ['executionStability', 'repeatability', 'cadenceDrift'] as const) {
       expect(facts.performanceSignals.applicability[signal].applicable).toBe(false)
       expect(facts.performanceSignals.applicability[signal].reason).toContain(
@@ -3823,6 +3825,30 @@ describe('buildIntervalGroupSummaries', () => {
     }
   }
 
+  it('leaves channels with no readings out of interval group averages', () => {
+    const empty = makeInterval({ avgPower: 0, avgCadence: 0, avgHr: 0 })
+    expect(buildIntervalGroupSummaries([empty]).work).toMatchObject({
+      avgPower: null,
+      avgCadence: null,
+      avgHr: null
+    })
+  })
+
+  it('keeps real coasting in a power average when the meter also recorded work', () => {
+    const lap = { type: 'WORK', moving_time: 120 }
+    const intervals = getActualIntervalsForAnalysis(
+      makeWorkout({
+        rawJson: {
+          icu_intervals: [
+            { ...lap, average_watts: 200 },
+            { ...lap, average_watts: 0 }
+          ]
+        }
+      })
+    )
+    expect(intervals.map((i) => i.avgPower)).toEqual([200, 0])
+  })
+
   it('weights by duration, not by lap count', () => {
     // A 6-minute rep at 90 and a 2-minute rep at 60. The mean-of-lap-means is
     // 75; the duration-weighted mean is 82.5, because the athlete spent three
@@ -4410,4 +4436,117 @@ describe('comparing the felt and the measured load (CW-1249)', () => {
     })
     expect(facts.subjective.subjectiveObjectiveGap).toBe(expected)
   })
+})
+
+describe('target comparisons in recorded units', () => {
+  function score(target: object, actual: object, sportSettings = {}) {
+    const step = { type: 'Active', durationSeconds: 240, ...target }
+    const lap = { type: 'WORK', moving_time: 240, ...actual }
+    return buildWorkoutAnalysisFactsV2({
+      workout: makeWorkout({ durationSec: 480, rawJson: { icu_intervals: [lap, lap] } }),
+      plannedWorkout: { durationSec: 480, structuredWorkout: { steps: [step, step] } },
+      sportSettings
+    }).adherence
+  }
+  it.each([
+    [{ power: { value: 600, units: 'W' } }, { average_watts: 600 }, { ftp: 250 }],
+    [{ pace: { value: 5, units: 'min/km' } }, { average_speed: 1000 / 300 }, {}],
+    [{ pace: { value: 5, units: '/km' } }, { average_speed: 1000 / 300 }, { thresholdPace: 4 }],
+    [{ pace: { value: 300, units: 'sec/km' } }, { average_speed: 1000 / 300 }, {}],
+    [
+      { heartRate: { value: 85, units: 'HR' } },
+      { average_heartrate: 170 },
+      { lthr: 160, maxHr: 200 }
+    ],
+    [
+      { power: { range: { start: 55, end: 75 }, units: '%' } },
+      { average_watts: 148 },
+      { ftp: 200 }
+    ],
+    [
+      { heartRate: { range: { start: 125, end: 150 }, units: 'bpm' } },
+      { average_heartrate: 149 },
+      { lthr: 160 }
+    ]
+  ])('accepts a measured value within %j', (target, actual, refs) => {
+    const result = score(target, actual, refs)
+    expect(result.workIntervalHitRate ?? result.recoveryHitRate).toBe(100)
+    expect(result.targetOvershootPct).toBeNull()
+  })
+  it('keeps the normal pace tolerance for a single speed stored as equal bounds', () => {
+    const result = score(
+      { pace: { units: 'm/s', range: { start: 4, end: 4 } } },
+      { average_speed: 3.9 },
+      { thresholdPace: 4 }
+    )
+    expect(result.workIntervalHitRate).toBe(100)
+  })
+  it('uses the nearer bound outside a range and keeps a ramp as a progression', () => {
+    const power = { range: { start: 100, end: 200 }, units: 'W' }
+    expect(score({ power }, { average_watts: 220 }).targetOvershootPct).toBe(10)
+    expect(score({ power, ramp: true }, { average_watts: 180 }).targetOvershootPct).toBe(20)
+  })
+  it.each([
+    { power: { value: 85, units: '%' } },
+    { heartRate: { value: 85, units: 'HR' } },
+    { pace: { value: 2, units: 'pace_zone' } }
+  ])('does not score %j without a reference', (target) => {
+    expect(
+      score(target, { average_watts: 200, average_heartrate: 150, average_speed: 4 })
+    ).toMatchObject({ workIntervalHitRate: null, recoveryHitRate: null, targetOvershootPct: null })
+  })
+})
+
+it('rejects an isolated first heart rate peak', () => {
+  expect(getPlausibleHrPeak({ streams: { heartrate: [220, 135, 136, 137] } })).toBe(137)
+})
+it('omits zones from unusable heart rate in facts and summaries', async () => {
+  const workout = makeWorkout({
+    date: new Date(),
+    streams: { heartrate: Array(100).fill(0), hrZoneTimes: [0, 0, 0, 40, 60] }
+  })
+  const { buildWorkoutSummary } = await import('./gemini')
+  expect
+    .soft(buildWorkoutAnalysisFactsV2({ workout }).performanceSignals.zones)
+    .toMatchObject({ dominantHrZone: null, timeAboveThresholdPct: null })
+  expect(buildWorkoutSummary([workout])).not.toContain('Heart Rate Zones')
+})
+it('keeps absent sample offsets and empty channels out of interval summaries', () => {
+  const lap = {
+    type: 'WORK',
+    moving_time: 120,
+    start_index: null,
+    end_index: '',
+    average_watts: 0,
+    average_heartrate: 0,
+    average_cadence: 0
+  }
+  const workout = makeWorkout({ rawJson: { icu_intervals: [lap, lap] } })
+  expect.soft(getActualIntervalsForAnalysis(workout)[0]).toMatchObject({
+    startIndex: null,
+    endIndex: null,
+    avgPower: null,
+    avgHr: null,
+    avgCadence: null
+  })
+  expect(formatActualIntervalsForPrompt(workout)).not.toMatch(/\b0(W|bpm|rpm)/)
+})
+it('recognizes trainer control across jumps in target power', () => {
+  const targetPower = Array.from({ length: 300 }, (_, i) => (i % 100 < 50 ? 120 : 320))
+  const workout = makeWorkout({ trainer: true, streams: { targetPower, watts: targetPower } })
+  expect(buildWorkoutAnalysisFactsV2({ workout }).guardrails.erg.detected).toBe(true)
+})
+it('uses speed to measure drift when the power channel has no readings', () => {
+  const time = Array.from({ length: 3600 }, (_, i) => i)
+  const workout = makeWorkout({
+    type: 'Run',
+    durationSec: 3600,
+    streams: {
+      time,
+      watts: time.map(() => 0),
+      velocity: time.map(() => 4),
+      heartrate: time.map((t) => (t < 2100 ? 140 : 150))
+    }
+  })
+  expect(buildWorkoutAnalysisFacts({ workout }).physiology.decouplingEffective).toBeGreaterThan(0)
 })

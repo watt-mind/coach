@@ -28,6 +28,7 @@ export function buildWorkoutImageCacheKey(input: CacheKeyInput) {
     type: input.workout.type ?? null,
     date: normalizeDate(input.workout.date),
     durationSec: input.workout.durationSec ?? null,
+    distanceUnits: input.workout.distanceUnits ?? 'Kilometers',
     distanceMeters: input.workout.distanceMeters ?? null,
     averageHr: input.workout.averageHr ?? null,
     averageWatts: input.workout.averageWatts ?? null,

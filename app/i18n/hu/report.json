@@ -1,4 +1,10 @@
 {
+  "list_load_more": "További jelentések betöltése",
+  "nutrition_averages": "Átlagos napi tápanyagbevitel",
+  "nutrition_fiber": "{value} g rost",
+  "nutrition_calorie_goal": "A kalóriacél {value}%-a",
+  "nutrition_protein_goal": "A fehérjecél {value}%-a",
+  "nutrition_consistency": "Rendszerességi pontszám: {value}",
   "back_aria": "Vissza a jelentésekhez",
   "default_title": "Jelentés",
   "meta_description": "Részletes edzéselemzés és edzői észrevételek: {title}.",

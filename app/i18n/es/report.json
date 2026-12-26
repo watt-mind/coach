@@ -1,4 +1,10 @@
 {
+  "list_load_more": "Cargar más informes",
+  "nutrition_averages": "Media diaria de nutrientes",
+  "nutrition_fiber": "{value} g de fibra",
+  "nutrition_calorie_goal": "{value} % del objetivo de calorías",
+  "nutrition_protein_goal": "{value} % del objetivo de proteínas",
+  "nutrition_consistency": "Puntuación de constancia: {value}",
   "back_aria": "Volver a los informes",
   "default_title": "Informe",
   "meta_description": "Análisis detallado del entrenamiento y consejos de coaching para {title}.",

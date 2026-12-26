@@ -13,6 +13,7 @@ import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
+  getUserLocalDate,
   getEndOfDayUTC,
   formatUserDate,
   calculateAge,
@@ -98,8 +99,8 @@ export const generateWeeklyReportTask = task({
           includeDuplicates: false
         }),
         wellnessRepository.getForUser(userId, {
-          startDate,
-          endDate,
+          startDate: getUserLocalDate(timezone, startDate),
+          endDate: getUserLocalDate(timezone, endDate),
           orderBy: { date: 'asc' }
         }),
         prisma.user.findUnique({
