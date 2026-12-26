@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "Intervals.icu への公開に失敗しました",
   "detail_toast_published_rouvy": "ワークアウトを ROUVY に公開しました。",
   "detail_toast_publish_rouvy_failed": "ROUVY への公開に失敗しました",
-  "detail_toast_published_garmin": "ワークアウトを Garmin Training API に公開しました。",
+  "detail_toast_published_garmin": "Garmin に送信しました。次の同期でウォッチに届き、その後の変更も自動で反映されます。",
   "detail_toast_published_course": "ルートを Garmin Courses API に公開しました。",
   "detail_toast_publish_garmin_failed": "Garmin への公開に失敗しました",
   "detail_toast_ejected": "ワークアウトを外しました",

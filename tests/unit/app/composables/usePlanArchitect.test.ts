@@ -56,6 +56,21 @@ describe('usePlanArchitect Composable', () => {
     expect(viewMode.value).toBe('board')
   })
 
+  it.each([
+    ['hours lowered to 0', { volumeTargetMinutes: 0 }, 0],
+    ['a load entered with 0 hours', { volumeTargetMinutes: 0, tssTarget: 300 }, 300]
+  ])('handles %s in the week editor (CW-1381)', (_name, edit, tssTarget) => {
+    const { draftPlan, openWeekEditor, editingWeek, applyWeekEditor } = usePlanArchitect('plan-123')
+    const week = draftPlan.value.blocks[0].weeks[0]
+    Object.assign(week, { volumeTargetMinutes: 240, tssTarget: 150 })
+
+    openWeekEditor('block-1', week)
+    Object.assign(editingWeek.value, edit)
+    applyWeekEditor()
+
+    expect(week).toMatchObject({ volumeTargetMinutes: 0, tssTarget })
+  })
+
   it('names new items in the language of the page (CW-1176)', () => {
     const { draftPlan, addBlock } = usePlanArchitect('plan-123')
 

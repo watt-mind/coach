@@ -216,7 +216,7 @@
             </UDropdownMenu>
           </div>
           <p class="max-w-prose text-base">
-            {{ selectedWeek.focusLabel || selectedWeek.focus || selectedBlock.primaryFocus }}
+            {{ weekFocus(selectedWeek) || selectedBlock.primaryFocus }}
           </p>
           <p class="text-sm tabular-nums text-muted">{{ weekLoad }}</p>
           <div
@@ -363,6 +363,7 @@
   import PlanSettingsForm from '~/components/plans/PlanSettingsForm.vue'
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+  import { weekFocus } from '~/utils/week-focus'
 
   const { serverError } = useServerMessage()
 
@@ -471,7 +472,7 @@
   async function updateWeekFocus(value: string) {
     if (!selectedWeek.value) return
 
-    const focus = TRAINING_BLOCK_FOCUSES.find((f) => f.value === value)
+    const focus = focusOptions.value.find((option) => option.value === value)
 
     if (!focus) return
 

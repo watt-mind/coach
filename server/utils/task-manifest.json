@@ -136,6 +136,14 @@
     }
   },
   {
+    "id": "sync-garmin-workouts-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "*/15 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "export-intervals-nutrition-cron",
     "schedule": {
       "cron": "*/15 * * * *",

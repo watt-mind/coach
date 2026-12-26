@@ -137,7 +137,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { addWeeks } from 'date-fns'
   import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
 
   const { serverError } = useServerMessage()
@@ -194,9 +193,9 @@
   }
 
   function calculateBlockStartDate(index: number) {
-    let start = new Date(props.startDate)
+    const start = new Date(props.startDate)
     for (let i = 0; i < index; i++) {
-      start = addWeeks(start, localBlocks.value[i].durationWeeks)
+      start.setUTCDate(start.getUTCDate() + localBlocks.value[i].durationWeeks * 7)
     }
     return start
   }

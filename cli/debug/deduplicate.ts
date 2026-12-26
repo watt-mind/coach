@@ -1,13 +1,12 @@
-import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
-import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { groupByRecording } from '../../server/utils/repeated-uploads'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
+import { loadWorkoutsToDeduplicate } from '../../server/utils/workouts-to-deduplicate'
 
 const deduplicateCommand = new Command('deduplicate')
 
@@ -52,18 +51,11 @@ deduplicateCommand
         actualUserId = user.id
       }
 
-      const workouts = await workoutRepository.getForUser(actualUserId, {
-        includeDuplicates: true,
-        orderBy: { date: 'desc' },
-        include: {
-          exercises: { select: { id: true } }
-        }
-      })
+      const workouts = await loadWorkoutsToDeduplicate(prisma, actualUserId)
 
       console.log(`Loaded ${workouts.length} workouts`)
 
-      const withStreams = await attachStreamsToWorkouts(workouts, { fields: [] })
-      const groups = await groupByRecording(prisma, withStreams, (all) =>
+      const groups = await groupByRecording(prisma, workouts, (all) =>
         deduplicationService.findDuplicateGroups(all)
       )
       console.log(`Found ${groups.length} duplicate groups`)
