@@ -564,6 +564,43 @@ describe('planned workout linking', () => {
     }
   )
 
+  it.each([true, false])(
+    'looks for a second free plan once after a simultaneous link (free: %s)',
+    async (free) => {
+      const second = { ...runPlan, id: 'second' }
+      const find = vi
+        .mocked(prisma.plannedWorkout.findMany)
+        .mockResolvedValueOnce([runPlan] as any)
+        .mockResolvedValue([second] as any)
+      const tx = {
+        workout: {
+          findFirst: vi.fn().mockResolvedValue(workout),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 })
+        },
+        plannedWorkout: {
+          updateMany: vi
+            .fn()
+            .mockResolvedValueOnce({ count: 0 })
+            .mockResolvedValue({ count: free ? 1 : 0 })
+        },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+      const result = await linkWorkoutToMatchingPlannedWorkout({
+        ...workout,
+        autoLinkDisabledAt: null
+      })
+      expect(find).toHaveBeenCalledTimes(2)
+      expect(result).toEqual(
+        free
+          ? { linked: true, plannedWorkoutId: 'second' }
+          : { linked: false, reason: 'stale_match', plannedWorkoutId: 'second' }
+      )
+      expect(tx.workout.updateMany).toHaveBeenCalledTimes(free ? 1 : 0)
+      expect(publishActivityEvent).toHaveBeenCalledTimes(free ? 2 : 0)
+    }
+  )
+
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
     const tx = {

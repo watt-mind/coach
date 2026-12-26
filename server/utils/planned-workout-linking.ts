@@ -226,6 +226,15 @@ export async function findMatchingPlannedWorkoutForWorkout(
 }
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {
+  const result = await tryMatchingPlan(workout)
+  if (result.linked || result.reason !== 'stale_match') return result
+
+  // Another import may have taken the first choice while another session is still free.
+  const second = await tryMatchingPlan(workout)
+  return !second.linked && second.reason === 'no_match' ? result : second
+}
+
+async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
   if (workout.plannedWorkoutId) {
     return { linked: false, reason: 'already_linked' as const }
   }
