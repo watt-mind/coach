@@ -16,7 +16,7 @@ import {
   getEndOfDayUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { sportProfileTypes } from '../../../shared/ski-types'
+import { findSportProfile } from '../../../shared/sport-family'
 
 defineRouteMeta({
   openAPI: {
@@ -91,20 +91,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const defaultSettings =
-    allSportSettings.find((setting: any) => setting.isDefault) ||
-    (await sportSettingsRepository.getDefault(userId))
-
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
-  const matchingTypes = sport ? sportProfileTypes(sport) : []
-  const displaySettings = sport
-    ? allSportSettings.find(
-        (setting: any) =>
-          !setting.isDefault && setting.types?.some((type: string) => matchingTypes.includes(type))
-      ) || defaultSettings
-    : defaultSettings
+  const displaySettings =
+    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
   const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
   // 2. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),

@@ -3,7 +3,8 @@ import { createError } from 'h3'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { formatDateUTC, formatUserDate, getUserTimezone } from './date'
+import { runSerializable } from './serializable-transaction'
+import { formatDateUTC, formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
@@ -36,6 +37,25 @@ export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
 const NOT_SKIPPED = {
   completionStatus: { not: 'SKIPPED' }
 } satisfies Prisma.PlannedWorkoutWhereInput
+
+// A reopened plan may still have the recording from its previous date.
+const COMPLETED_WITHOUT_RECORDING = {
+  completed: true,
+  completedWorkouts: { none: { isDuplicate: false } }
+} satisfies Prisma.PlannedWorkoutWhereInput
+
+// Deleting a plan clears the foreign key but leaves the edit list intact. Remove only
+// the obsolete marker, and only if neither the link nor the other edits changed.
+function clearOrphanedLinkEdit(
+  workout?: Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> | null
+) {
+  const fields = workout?.manuallyEditedFields
+  if (workout?.plannedWorkoutId || !fields?.includes('plannedWorkoutId')) return null
+  return {
+    where: { plannedWorkoutId: null, manuallyEditedFields: { equals: fields } },
+    data: { manuallyEditedFields: fields.filter((field) => field !== 'plannedWorkoutId') }
+  }
+}
 
 const COPY_SEARCH_WINDOW_MS = 24 * 60 * 60 * 1000
 
@@ -132,7 +152,7 @@ export async function publishLinkEvents(
 export async function findMatchingPlannedWorkoutForWorkout(
   workout: WorkoutForPlannedLink
 ): Promise<PlannedWorkoutMatch | null> {
-  if (workout.autoLinkDisabledAt) {
+  if (workout.plannedWorkoutId || workout.autoLinkDisabledAt) {
     return null
   }
 
@@ -144,7 +164,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
     where: {
       userId: workout.userId,
       date: plannedDate,
-      completed: false,
+      OR: [{ completed: false }, COMPLETED_WITHOUT_RECORDING],
       ...NOT_SKIPPED
     },
     select: {
@@ -152,6 +172,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
       title: true,
       type: true,
       durationSec: true,
+      startTime: true,
       date: true,
       completed: true,
       completionStatus: true
@@ -176,53 +197,60 @@ export async function findMatchingPlannedWorkoutForWorkout(
 
   const workoutType = (workout.type || '').toLowerCase()
 
-  if (candidates.length === 1) {
-    const soleCandidate = candidates[0]
-    if (
-      soleCandidate &&
-      workoutTypeMatchesPlan(workoutType, (soleCandidate.type || '').toLowerCase())
-    ) {
-      return soleCandidate
-    }
-
-    console.log(
-      `Single planned workout found for ${workout.date.toISOString()} but type '${workout.type}' does not match planned type '${soleCandidate?.type}'. Skipping auto-link.`
+  const matches = candidates
+    .filter(
+      (plan) =>
+        plan.completed !== null &&
+        workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase())
     )
-    return null
+    .map((plan) => {
+      const start = plan.startTime
+        ? parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
+        : null
+      return {
+        plan,
+        startDiff: start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : null,
+        durationDiff: Math.abs((plan.durationSec ?? 0) - (workout.durationSec ?? 0))
+      }
+    })
+
+  function closestByDuration(options: typeof matches) {
+    options.sort((a, b) => a.durationDiff - b.durationDiff)
+    const best = options[0]
+    if (!best || !options.every((option) => option.startDiff !== null)) return best?.plan ?? null
+
+    const tolerance = Math.min(300, workout.durationSec * 0.1)
+    const tied = options.filter((option) => option.durationDiff <= best.durationDiff + tolerance)
+    return tied.reduce((a, b) => (b.startDiff! < a.startDiff! ? b : a), best).plan
   }
 
-  const typeMatches = candidates.filter((plannedWorkout) =>
-    workoutTypeMatchesPlan(workoutType, (plannedWorkout.type || '').toLowerCase())
-  )
-
-  const firstTypeMatch = typeMatches[0]
-  if (typeMatches.length === 1 && firstTypeMatch) {
-    return firstTypeMatch
+  const open = matches.filter(({ plan }) => !plan.completed)
+  const bestOpen = closestByDuration(open)
+  const hour = 3600
+  // Only a recording close to a specific completed session can displace an open plan.
+  if (open.some(({ startDiff }) => startDiff === null || startDiff <= 3 * hour)) {
+    return bestOpen
   }
 
-  if (typeMatches.length > 1) {
-    const [bestMatch] = typeMatches
-      .map((plannedWorkout) => ({
-        plannedWorkout,
-        diff: Math.abs((plannedWorkout.durationSec || 0) - (workout.durationSec || 0))
-      }))
-      .sort((a, b) => a.diff - b.diff)
-
-    if (bestMatch) {
-      console.log(
-        `Multiple matching planned workouts found. Selected best duration match: ${bestMatch.plannedWorkout.id} (Diff: ${bestMatch.diff}s)`
-      )
-      return bestMatch.plannedWorkout
-    }
-  }
-
-  console.log(
-    `Multiple planned workouts found for ${workout.date.toISOString()} but none matched type '${workout.type}'. Skipping auto-link.`
-  )
-  return null
+  const completed = matches.filter(({ plan, durationDiff, startDiff }) => {
+    if (!plan.completed || !plan.durationSec || durationDiff > plan.durationSec * 0.3) return false
+    return open.length
+      ? startDiff !== null && startDiff <= hour
+      : startDiff === null || startDiff <= 3 * hour
+  })
+  return closestByDuration(completed) ?? bestOpen
 }
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {
+  const result = await tryMatchingPlan(workout)
+  if (result.linked || result.reason !== 'stale_match') return result
+
+  // Another import may have taken the first choice while another session is still free.
+  const second = await tryMatchingPlan(workout)
+  return !second.linked && second.reason === 'no_match' ? result : second
+}
+
+async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
   if (workout.plannedWorkoutId) {
     return { linked: false, reason: 'already_linked' as const }
   }
@@ -236,14 +264,18 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
     return { linked: false, reason: 'no_match' as const }
   }
 
-  const linked = await prisma.$transaction(async (tx) => {
+  // Two simultaneous imports can both see a completed plan without a recording.
+  // On a conflict, retry the availability checks with a fresh snapshot.
+  const linked = await runSerializable(async (tx) => {
     const currentWorkout = await tx.workout.findFirst({
       where: {
         id: workout.id,
-        userId: workout.userId
+        userId: workout.userId,
+        date: workout.date
       },
       select: {
         plannedWorkoutId: true,
+        manuallyEditedFields: true,
         autoLinkDisabledAt: true,
         isDuplicate: true
       }
@@ -263,11 +295,14 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       where: {
         id: plannedWorkout.id,
         userId: workout.userId,
-        completed: false,
+        date: plannedWorkout.date,
+        ...(plannedWorkout.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),
         ...NOT_SKIPPED
       },
       data: {
         completed: true,
+        // A plan already complete without a recording may predate the manual flag.
+        ...(plannedWorkout.completed && { completedManually: true }),
         completionStatus: 'COMPLETED'
       }
     })
@@ -276,15 +311,19 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       return false
     }
 
+    const cleanup = clearOrphanedLinkEdit(currentWorkout)
     const workoutUpdate = await tx.workout.updateMany({
       where: {
+        ...cleanup?.where,
         id: workout.id,
+        date: workout.date,
         userId: workout.userId,
         plannedWorkoutId: null,
         autoLinkDisabledAt: null,
         isDuplicate: false
       },
       data: {
+        ...cleanup?.data,
         plannedWorkoutId: plannedWorkout.id
       }
     })
@@ -330,10 +369,17 @@ export async function linkWorkoutToPairedPlannedWorkout(
 
     const current = await tx.workout.findFirst({
       where: { id: workoutId, userId },
-      select: { plannedWorkoutId: true, isDuplicate: true }
+      select: { plannedWorkoutId: true, isDuplicate: true, manuallyEditedFields: true }
     })
     const targetId = current?.isDuplicate ? await findStoredPrimary(tx, workoutId) : workoutId
     if (!targetId) return null
+    const target = current?.isDuplicate
+      ? await tx.workout.findFirst({
+          where: { id: targetId, userId },
+          select: { plannedWorkoutId: true, manuallyEditedFields: true }
+        })
+      : current
+    const cleanup = clearOrphanedLinkEdit(target)
 
     const workoutUpdate = await tx.workout.updateMany({
       where: {
@@ -341,9 +387,10 @@ export async function linkWorkoutToPairedPlannedWorkout(
         userId,
         autoLinkDisabledAt: null,
         isDuplicate: false,
+        ...(cleanup?.where ?? { NOT: { manuallyEditedFields: { has: 'plannedWorkoutId' } } }),
         ...(current?.isDuplicate ? { plannedWorkoutId: null } : {})
       },
-      data: { plannedWorkoutId }
+      data: { plannedWorkoutId, ...cleanup?.data }
     })
     if (workoutUpdate.count !== 1) return null
     await discardOtherAdherence(tx, targetId, plannedWorkoutId)
@@ -382,12 +429,21 @@ export function assertSameDayAsPlan(
  */
 export async function linkWorkoutToPlannedWorkout(
   tx: Prisma.TransactionClient,
-  workout: Pick<Workout, 'id' | 'userId' | 'duplicateOf' | 'plannedWorkoutId'>,
+  workout: Pick<
+    Workout,
+    'id' | 'userId' | 'duplicateOf' | 'plannedWorkoutId' | 'manuallyEditedFields'
+  >,
   plannedWorkoutId: string
 ) {
   const updatedWorkout = await tx.workout.update({
     where: { id: workout.id },
-    data: { plannedWorkoutId, autoLinkDisabledAt: null }
+    data: {
+      plannedWorkoutId,
+      autoLinkDisabledAt: null,
+      manuallyEditedFields: [
+        ...new Set([...(workout.manuallyEditedFields ?? []), 'plannedWorkoutId'])
+      ]
+    }
   })
   await allowAutoLinkForCopies(tx, workout.userId, workout)
   await discardOtherAdherence(tx, workout.id, plannedWorkoutId)
@@ -426,9 +482,9 @@ export async function resetPlanWithoutActivities(
 
   // Two activities of one plan can be deleted at once: the count below must see the other.
   const plans = await tx.$queryRaw<
-    { completionStatus: string | null }[]
-  >`SELECT "completionStatus" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
-  if (plans?.[0]?.completionStatus === 'SKIPPED') return
+    { completionStatus: string | null; completedManually: boolean | null }[]
+  >`SELECT "completionStatus", "completedManually" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  if (plans?.[0]?.completionStatus === 'SKIPPED' || plans?.[0]?.completedManually) return
   const otherLinkedWorkouts = await tx.workout.count({
     // Merged-away duplicates keep their link but must not count as completions.
     where: { plannedWorkoutId, isDuplicate: false }

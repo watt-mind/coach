@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useActivityRealtime } from '../../../app/composables/useActivityRealtime'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
@@ -60,6 +61,20 @@ describe('Strava stream ingestion refresh events', () => {
     sendToUser.mockImplementation(async (_userId: string, message: any) =>
       subscribers.forEach((callback) => callback(message))
     )
+  })
+
+  it('clears previous pace and zone data when the replacement lacks those streams', async () => {
+    await ingestStravaStreamsForWorkout(payload)
+    expect(upsert.mock.calls[0]![1]).toMatchObject({
+      hrZoneTimes: Prisma.DbNull,
+      powerZoneTimes: Prisma.DbNull,
+      paceZones: Prisma.DbNull,
+      avgPacePerKm: null,
+      paceVariability: null,
+      lapSplits: Prisma.DbNull,
+      pacingStrategy: Prisma.DbNull,
+      surges: Prisma.DbNull
+    })
   })
 
   it('stores sport-specific totals with the Strava recording', async () => {

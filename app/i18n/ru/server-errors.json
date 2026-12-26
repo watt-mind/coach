@@ -125,6 +125,7 @@
   "strava_disconnect_unconfirmed": "Strava не подтвердила отключение. Повторите через несколько минут.",
   "integration_not_connected": "{provider} не подключён. Сначала подключите аккаунт.",
   "sync_in_progress": "Синхронизация уже выполняется.",
+  "garmin_partial_sync": "Garmin предоставил только часть запрошенных данных.",
   "garmin_cooldown": "Garmin синхронизируется автоматически; ручная синхронизация нужна только для восстановления. Подождите ещё {minutes} мин.",
   "garmin_workout_permission": "Garmin пока не разрешает Coach Watts добавлять тренировки в ваш аккаунт. Разрешите это в Garmin Connect или переподключите Garmin в разделе «Настройки», «Приложения».",
   "garmin_course_permission": "Нужно разрешение Garmin COURSE_IMPORT. Переподключите Garmin и выдайте его.",

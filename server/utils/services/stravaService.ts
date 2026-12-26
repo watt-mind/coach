@@ -34,7 +34,15 @@ const STRAVA_SUMMARY_FIELDS = [
   'total_elevation_gain',
   'commute',
   'private',
-  'gear_id'
+  'gear_id',
+  'trainer',
+  'average_watts',
+  'weighted_average_watts',
+  'max_watts',
+  'device_watts',
+  'has_heartrate',
+  'average_heartrate',
+  'max_heartrate'
 ] as const
 
 /**
@@ -42,7 +50,9 @@ const STRAVA_SUMMARY_FIELDS = [
  * corrections and values taken over from copies.
  */
 function hasStravaSummaryChanged(existing: { rawJson?: unknown }, activity: any): boolean {
-  const previous = existing.rawJson as Record<string, unknown> | null | undefined
+  const raw = existing.rawJson as Record<string, unknown> | null | undefined
+  const snapshot = raw?.stravaListSummary as Record<string, unknown> | undefined
+  const previous = snapshot ?? raw
   if (!previous || typeof previous !== 'object') return false
 
   const comparable = (value: unknown) => {
@@ -51,8 +61,7 @@ function hasStravaSummaryChanged(existing: { rawJson?: unknown }, activity: any)
   }
   return STRAVA_SUMMARY_FIELDS.some(
     (field) =>
-      field in previous &&
-      field in activity &&
+      (snapshot || field in activity) &&
       (comparable(previous[field]) || null) !== (comparable(activity[field]) || null)
   )
 }
@@ -189,7 +198,16 @@ export async function runIngestStrava(payload: {
       const detailedActivity = await fetchStravaActivityDetails(updatedIntegration, activity.id)
       detailsFetched++
 
-      const workout = normalizeStravaActivity(detailedActivity, userId)
+      // Detail values can differ from list values even when nothing has changed.
+      const workout = {
+        ...normalizeStravaActivity(detailedActivity, userId),
+        rawJson: {
+          ...detailedActivity,
+          stravaListSummary: Object.fromEntries(
+            STRAVA_SUMMARY_FIELDS.map((field) => [field, activity[field] ?? null])
+          )
+        }
+      }
 
       const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
         userId,

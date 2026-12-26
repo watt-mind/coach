@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
 import type { Integration } from '@prisma/client'
 import {
@@ -119,7 +120,7 @@ export const polarService = {
         'polar',
         exercise.id
       )
-      if (existing) continue
+      if (existing && isDeepStrictEqual(existing.rawJson, exercise)) continue
 
       const normalized = normalizePolarExercise(exercise, integration.userId)
       // normalizePolarExercise returns an object suitable for Prisma create
@@ -127,7 +128,19 @@ export const polarService = {
       if (!normalized) continue
 
       try {
-        const workout = await workoutRepository.create(normalized)
+        // Polar does not report ascent. Keep values obtained from another recording.
+        const { elevationGain: _elevationGain, ...summary } = normalized
+        const workout = existing
+          ? (
+              await workoutRepository.upsert(
+                integration.userId,
+                'polar',
+                exercise.id,
+                normalized,
+                summary
+              )
+            ).record
+          : await workoutRepository.create(normalized)
         count++
         try {
           await calculateWorkoutStress(workout.id, integration.userId)
@@ -136,7 +149,7 @@ export const polarService = {
         }
       } catch (error) {
         // Written since the check above (overlapping sync, or a repeated id): already imported.
-        if ((error as { code?: string } | null)?.code !== 'P2002') throw error
+        if (existing || (error as { code?: string } | null)?.code !== 'P2002') throw error
       }
     }
     return count

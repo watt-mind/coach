@@ -253,6 +253,7 @@ export async function calculateWorkoutStress(
       id: true,
       date: true,
       tss: true,
+      trainingLoad: true,
       trimp: true,
       ctl: true,
       atl: true,

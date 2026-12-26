@@ -1024,6 +1024,7 @@ model PlannedWorkout {
   tss               Float?
   workIntensity     Float?
   completed         Boolean?                 @default(false)
+  completedManually Boolean?
   rawJson           Json?
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt

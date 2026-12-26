@@ -120,6 +120,7 @@ export default defineEventHandler(async (event) => {
         where: {
           userId,
           id: { in: linked.map((workout) => workout.plannedWorkoutId!) },
+          OR: [{ completedManually: null }, { completedManually: false }],
           completedWorkouts: { none: { isDuplicate: false } }
         },
         data: { completed: false, completionStatus: 'PENDING' }

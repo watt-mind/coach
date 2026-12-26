@@ -1,3 +1,4 @@
+import { sleepQualityPercent } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getStressScore } from '../../shared/training-load'
@@ -473,7 +474,7 @@ export async function getCalendarDataForUser(
     wellnessByDate.set(dateKey, {
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      sleepScore: w.sleepQuality ?? w.sleepScore ?? existing.sleepScore,
+      sleepScore: w.sleepScore ?? sleepQualityPercent(w.sleepQuality) ?? existing.sleepScore,
       hoursSlept: w.sleepHours ?? existing.hoursSlept,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       weight: w.weight ?? existing.weight

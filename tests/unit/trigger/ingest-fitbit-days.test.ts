@@ -45,7 +45,21 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { getByDate }
 }))
 vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
-  wellnessRepository: { getByDate }
+  wellnessRepository: {
+    getByDate,
+    upsert: vi.fn(
+      async (
+        _user: string,
+        date: Date,
+        { weight, bodyFat }: { weight: number | null; bodyFat: number | null }
+      ) => ({
+        record: { id: 'day', date, weight, bodyFat }
+      })
+    )
+  }
+}))
+vi.mock('../../../server/utils/services/bodyMeasurementService', () => ({
+  bodyMeasurementService: { recordWellnessMetrics: vi.fn() }
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
@@ -70,7 +84,8 @@ vi.mock('../../../server/utils/fitbit', async (importOriginal) => {
     fetchFitbitBodyFatLog: vi.fn(),
     fetchFitbitSpO2Summary: vi.fn(),
     fetchFitbitBreathingRateSummary: vi.fn(),
-    normalizeFitbitWellness: () => null,
+    mainFitbitSleep: actual.mainFitbitSleep,
+    normalizeFitbitWellness: actual.normalizeFitbitWellness,
     normalizeFitbitNutrition: (...args: unknown[]) => ({ date: new Date(`${args[4]}T00:00:00Z`) }),
     mergeFitbitNutritionWithExisting: vi.fn(),
     hasStoredFitbitData
@@ -146,6 +161,112 @@ describe('Fitbit days to sync', () => {
     hasStoredFitbitData.mockReturnValue(true)
     await run()
     expect(saveDay).toHaveBeenCalledWith('u1', new Date('2026-07-21T00:00:00Z'), expect.anything())
+  })
+
+  it('uses the previous evening and wake morning for overnight heart rate', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    const { prisma } = await import('../../../server/utils/db')
+    const { wellnessRepository } =
+      await import('../../../server/utils/repositories/wellnessRepository')
+    const { fetchFitbitHeartRateIntraday } = await import('../../../server/utils/fitbit')
+    shouldIngestNutrition.mockReturnValue(false)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+      id: 'i1',
+      scope: 'heartrate'
+    } as any)
+    fetchFitbitSleepLog.mockResolvedValueOnce({
+      sleep: [
+        {
+          isMainSleep: true,
+          minutesAsleep: 420,
+          startTime: '2026-07-20T23:00:00.000',
+          endTime: '2026-07-21T06:00:00.000'
+        }
+      ]
+    } as any)
+    vi.mocked(fetchFitbitHeartRateIntraday).mockImplementation(async (_, date) => ({
+      'activities-heart-intraday': {
+        dataset:
+          date === '2026-07-20'
+            ? [{ time: '23:30:00', value: 40 }]
+            : [
+                { time: '01:00:00', value: 60 },
+                { time: '23:30:00', value: 130 }
+              ]
+      }
+    }))
+    vi.stubEnv('FITBIT_ENABLE_INTRADAY_HEART_RATE', 'true')
+    try {
+      await (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+      expect(vi.mocked(wellnessRepository.upsert).mock.calls[0]?.[2].avgSleepingHr).toBe(50)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.mocked(fetchFitbitHeartRateIntraday).mockReset()
+    }
+  })
+
+  it.each([
+    [70, 15, null, 15],
+    [72, 12, 72, null],
+    [70, 12, null, null]
+  ])(
+    'records only the Fitbit measurements retained after corrections to %i kg and %i%%',
+    async (weight, bodyFat, keptWeight, keptFat) => {
+      const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+      const { fetchFitbitWeightLog } = await import('../../../server/utils/fitbit')
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      const { bodyMeasurementService } =
+        await import('../../../server/utils/services/bodyMeasurementService')
+      shouldIngestNutrition.mockReturnValue(false)
+      vi.mocked(fetchFitbitWeightLog).mockResolvedValueOnce({ weight: [{ weight: 72, fat: 15 }] })
+      const record = { id: 'day', date: new Date('2026-07-21'), weight, bodyFat }
+      vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({ record } as any)
+      await (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+      if (keptWeight == null && keptFat == null) {
+        expect(bodyMeasurementService.recordWellnessMetrics).not.toHaveBeenCalled()
+      } else {
+        expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledWith(
+          'u1',
+          expect.objectContaining({ weight: keptWeight, bodyFat: keptFat, stored: record }),
+          'fitbit'
+        )
+      }
+    }
+  )
+
+  it('records Fitbit body metrics against the saved wellness day', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    const { fetchFitbitWeightLog } = await import('../../../server/utils/fitbit')
+    const { bodyMeasurementService } =
+      await import('../../../server/utils/services/bodyMeasurementService')
+    shouldIngestNutrition.mockReturnValue(false)
+    vi.mocked(fetchFitbitWeightLog).mockResolvedValueOnce({ weight: [{ weight: 71.4, fat: 15 }] })
+    await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-21T12:00:00Z',
+      endDate: '2026-07-21T12:00:00Z'
+    })
+    const date = new Date('2026-07-21T00:00:00Z')
+    expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        id: 'day',
+        date,
+        weight: 71.4,
+        bodyFat: 15,
+        stored: { id: 'day', date, weight: 71.4, bodyFat: 15 }
+      }),
+      'fitbit'
+    )
   })
 
   it('still syncs Fitbit wellness when nutrition ingestion is disabled', async () => {

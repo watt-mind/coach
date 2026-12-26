@@ -38,12 +38,17 @@ vi.mock('../../../../../server/utils/polar', () => ({
   listPolarNightlyRecharges: vi.fn(),
   normalizePolarNightlyRecharge: vi.fn((recharge) => ({ ...recharge })),
   normalizePolarSleep: vi.fn((sleep: { date: string }) => ({ date: sleep.date })),
-  normalizePolarExercise: vi.fn((exercise: { id: string }) => ({ externalId: exercise.id })),
+  normalizePolarExercise: vi.fn((exercise: { id: string; calories?: number }) => ({
+    externalId: exercise.id,
+    calories: exercise.calories,
+    rawJson: exercise,
+    elevationGain: null
+  })),
   ensureValidToken: vi.fn((integration) => integration)
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { getByExternalId: vi.fn(), create: vi.fn() }
+  workoutRepository: { getByExternalId: vi.fn(), create: vi.fn(), upsert: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
@@ -288,6 +293,33 @@ describe('polarService.syncExercises', () => {
     await expect(polarService.syncExercises(baseIntegration as any)).resolves.toBe(2)
     expect(calculateWorkoutStress).toHaveBeenCalledTimes(2)
     expect(calculateWorkoutStress).toHaveBeenCalledWith('workout-1', 'user-1')
+  })
+
+  it('updates only changed summaries through the edit-preserving upsert', async () => {
+    const changed = { id: 'a', calories: 200 }
+    vi.mocked(listPolarExercises).mockResolvedValue([changed, { id: 'b', calories: 300 }] as any)
+    vi.mocked(workoutRepository.getByExternalId)
+      .mockResolvedValueOnce({ id: 'wa', rawJson: { id: 'a', calories: 100 } } as any)
+      .mockResolvedValueOnce({
+        id: 'wb',
+        calories: 42,
+        manuallyEditedFields: ['calories'],
+        rawJson: { calories: 300, id: 'b' }
+      } as any)
+    vi.mocked(workoutRepository.upsert).mockResolvedValueOnce({
+      record: { id: 'wa' },
+      isNew: false
+    } as any)
+    await expect(polarService.syncExercises(baseIntegration as any)).resolves.toBe(1)
+    expect(workoutRepository.upsert).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      'polar',
+      'a',
+      expect.anything(),
+      { externalId: 'a', calories: 200, rawJson: changed }
+    )
+    expect(workoutRepository.create).not.toHaveBeenCalled()
+    expect(calculateWorkoutStress).toHaveBeenCalledWith('wa', 'user-1')
   })
 
   it('skips an exercise created concurrently and imports the rest', async () => {

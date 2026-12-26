@@ -1,4 +1,5 @@
 import { prisma } from './db'
+import { MEASURED_FIELDS } from './outdated-adherence'
 
 /**
  * Wahoo workouts with a FIT file used to be stored under the `fit_file` source. Give such a row
@@ -7,13 +8,13 @@ import { prisma } from './db'
 export async function restoreWahooIdentity(userId: string, externalId: string) {
   const current = await prisma.workout.findUnique({
     where: { userId_source_externalId: { userId, source: 'wahoo', externalId } },
-    select: { id: true }
+    select: { fitFile: { select: { id: true } } }
   })
-  if (current) return
+  if (current) return current
 
   const stored = await prisma.workout.findUnique({
     where: { userId_source_externalId: { userId, source: 'fit_file', externalId } },
-    select: { id: true, rawJson: true }
+    select: { id: true, rawJson: true, fitFile: { select: { id: true } } }
   })
   // Only the Wahoo import saves a Wahoo workout as the raw data of a FIT file.
   const raw = stored?.rawJson as Record<string, any> | null | undefined
@@ -21,10 +22,12 @@ export async function restoreWahooIdentity(userId: string, externalId: string) {
   if (String(raw.id) !== externalId.replace(/_session_\d+$/, '')) return
 
   await prisma.workout.update({ where: { id: stored.id }, data: { source: 'wahoo' } })
+  return stored
 }
 
 /** Values of the whole activity, which a multisport file splits between its sessions. */
 const SESSION_TOTALS = [
+  'date',
   'type',
   'durationSec',
   'elapsedTimeSec',
@@ -47,7 +50,8 @@ const SESSION_TOTALS = [
  */
 export async function buildWahooSummaryUpdate<T extends { externalId: string }>(
   userId: string,
-  normalized: T
+  normalized: T,
+  hasFitFile: boolean
 ): Promise<Partial<T>> {
   const update: Record<string, unknown> = Object.fromEntries(
     Object.entries(normalized).filter(([, value]) => value !== null)
@@ -64,6 +68,8 @@ export async function buildWahooSummaryUpdate<T extends { externalId: string }>(
   })
   if (secondSession) {
     for (const field of SESSION_TOTALS) Reflect.deleteProperty(update, field)
+  } else if (hasFitFile) {
+    for (const field of MEASURED_FIELDS) Reflect.deleteProperty(update, field)
   }
   return update as Partial<T>
 }

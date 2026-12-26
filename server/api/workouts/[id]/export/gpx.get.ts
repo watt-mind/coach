@@ -58,12 +58,13 @@ export default defineEventHandler(async (event) => {
   try {
     const gpxContent = generateGPX(
       workout.title || 'Workout',
-      getGpxStartTime(workout.date, streams.extrasMeta?.recordsStart),
+      getGpxStartTime(workout.date, streams.extrasMeta?.recordsStart, workout.manuallyEditedFields),
       latlngs,
       time,
       streams.altitude,
       streams.heartrate,
-      streams.watts
+      streams.watts,
+      streams.extrasMeta?.gpsSampleIndices
     )
 
     const filename = `${(workout.title || 'workout').replace(/\W/g, '_')}_${workout.id.slice(0, 8)}.gpx`
