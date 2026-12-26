@@ -37,6 +37,8 @@ export async function findKeptChanges(
     if (
       !isMutatingChatTool(toolName) ||
       toolName.startsWith('sync_') ||
+      // A chart is part of the answer that was discarded, so it has to be drawn again.
+      toolName === 'create_chart' ||
       details.cachedResult ||
       getToolResultError(result)
     ) {
@@ -60,6 +62,39 @@ export function keepChanges(messageMetadata: Record<string, any>, changes: KeptC
     ...messageMetadata,
     keptChanges: toPrismaInputJsonValue([...earlier, ...changes].slice(-MAX_KEPT_CHANGES))
   }
+}
+
+/** Tools that add one more entry with every call. */
+const ADDING_TOOLS = new Set([
+  'log_nutrition_meal',
+  'log_hydration_intake',
+  'create_planned_workout',
+  'create_manual_workout',
+  'record_wellness_event',
+  'save_to_workout_library',
+  'ticket_create'
+])
+
+/** The adding tools whose entries from before an edit of this message are still saved. */
+export function findKeptAdditions(messageMetadata: unknown): string[] {
+  const changes = getJsonObject(messageMetadata as Prisma.JsonValue)?.keptChanges
+  if (!Array.isArray(changes)) return []
+  const names = (changes as KeptChange[]).map(({ toolName }) => toolName)
+  return [...new Set(names)].filter((toolName) => ADDING_TOOLS.has(toolName))
+}
+
+/**
+ * Makes these tools wait for the athlete, whatever the settings say: the note alone can't keep the
+ * model from saving the same entry twice.
+ */
+export function askBeforeAddingAgain<T extends Record<string, any>>(tools: T, toolNames: unknown) {
+  if (!Array.isArray(toolNames) || toolNames.length === 0) return tools
+  return Object.fromEntries(
+    Object.entries(tools).map(([toolName, definition]) => [
+      toolName,
+      toolNames.includes(toolName) ? { ...definition, needsApproval: async () => true } : definition
+    ])
+  ) as T
 }
 
 const describe = (value: unknown) => {

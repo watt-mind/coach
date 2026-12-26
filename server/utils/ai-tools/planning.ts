@@ -119,6 +119,35 @@ function getMovedMeanwhileError(workout: { date: Date }, observedDate: Date) {
   return `This workout is on ${formatDateUTC(workout.date)} now, not on ${formatDateUTC(observedDate)}. Nothing was changed. Tell the user, and ask before you move it from there.`
 }
 
+/**
+ * Moves a workout that was just read, unless someone else moves it before the save. The check runs
+ * under the same row lock as the update.
+ */
+async function moveUnlessMovedMeanwhile(
+  userId: string,
+  workout: { id: string; date: Date; startTime: string | null },
+  changes: Record<string, unknown>,
+  options: Parameters<typeof updatePlannedWorkoutForUser>[3]
+) {
+  try {
+    return await updatePlannedWorkoutForUser(
+      userId,
+      workout.id,
+      {
+        ...changes,
+        sourceDate: formatDateUTC(workout.date),
+        sourceStartTime: workout.startTime ?? null
+      },
+      options
+    )
+  } catch (error: any) {
+    if (error?.statusCode !== 409) throw error
+    return {
+      refused: { success: false, error: `${error.message} Nothing was changed.` }
+    }
+  }
+}
+
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
 const completionField = ({ completionStatus }: { completionStatus?: string | null }) =>
   completionStatus && completionStatus !== 'PENDING' ? { completion_status: completionStatus } : {}
@@ -947,7 +976,12 @@ export const planningTools = (
       if (focus_key !== undefined && focus_label === undefined && focus_key !== week.focusKey) {
         updateData.focusLabel = focus?.label ?? null
       }
-      if (is_recovery === undefined && (focus_key !== undefined || focus)) {
+      // A focus that is only repeated leaves the flag: a week of any focus can be a recovery week.
+      const isNewFocus =
+        focus_key !== undefined
+          ? focus_key !== week.focusKey
+          : !!focus && focus.value !== week.focusKey
+      if (is_recovery === undefined && isNewFocus) {
         updateData.isRecovery = focus?.value === 'RECOVERY'
       }
 
@@ -1355,7 +1389,11 @@ export const planningTools = (
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
-      const requestedGenerate = !args.structured_workout && args.generate_structure !== false
+      // A structure that only holds a description names no steps.
+      const namedStructure = hasRenderableStructure(args.structured_workout)
+        ? args.structured_workout
+        : undefined
+      const requestedGenerate = !namedStructure && args.generate_structure !== false
       const shouldGenerate = requestedGenerate && canGenerateStructure
       const generationSkippedByPolicy = requestedGenerate && !canGenerateStructure
 
@@ -1445,13 +1483,8 @@ export const planningTools = (
       }
 
       const plannedDurationSec = args.duration_minutes * 60
-      const structure = args.structured_workout
-        ? await buildNewWorkoutStructure(
-            userId,
-            args.structured_workout,
-            args.type,
-            plannedDurationSec
-          )
+      const structure = namedStructure
+        ? await buildNewWorkoutStructure(userId, namedStructure, args.type, plannedDurationSec)
         : null
       if (structure?.refused) return structure.refused
       const durationSec = Number(structure?.fields.durationSec || plannedDurationSec)
@@ -1544,11 +1577,14 @@ export const planningTools = (
           ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
           : structure
             ? 'Planned workout created with the steps you named.'
-            : buildStructureGenerationMessage({
-                outcome: 'created',
-                requested: shouldGenerate,
-                status: structureStatus
-              })
+            : !requestedGenerate && args.type !== 'Rest'
+              ? // Approvals from before structured_workout was added leave out the named steps.
+                'Planned workout created without steps. If you named steps or intervals, ask me to add them now.'
+              : buildStructureGenerationMessage({
+                  outcome: 'created',
+                  requested: shouldGenerate,
+                  status: structureStatus
+                })
       }
     }
   }),
@@ -1594,7 +1630,7 @@ export const planningTools = (
       }
 
       const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-        select: { id: true, date: true }
+        select: { id: true, date: true, startTime: true }
       })
       if (!existing) return { success: false, error: 'Planned workout not found' }
 
@@ -1618,15 +1654,12 @@ export const planningTools = (
         }
       }
 
-      const { workout, syncStatus } = await updatePlannedWorkoutForUser(
-        userId,
-        args.workout_id,
-        changes,
-        {
-          publishLocal: false,
-          restartGeneration: !shouldRegenerateStructure
-        }
-      )
+      const options = { publishLocal: false, restartGeneration: !shouldRegenerateStructure }
+      const saved = args.date
+        ? await moveUnlessMovedMeanwhile(userId, existing, changes, options)
+        : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
+      if ('refused' in saved) return saved.refused
+      const { workout, syncStatus } = saved
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
@@ -1763,12 +1796,14 @@ export const planningTools = (
         if (movedError) return { success: false, error: movedError }
       }
 
-      const { workout: updated, syncStatus } = await updatePlannedWorkoutForUser(
+      const saved = await moveUnlessMovedMeanwhile(
         userId,
-        existing.id,
+        existing,
         { date: parsedNewDate.date, startTime: args.new_time_of_day },
         { publishLocal: false }
       )
+      if ('refused' in saved) return saved.refused
+      const { workout: updated, syncStatus } = saved
 
       return {
         success: true,

@@ -1363,7 +1363,12 @@ describe('planningTools', () => {
       expect(updatePlannedWorkoutForUser).toHaveBeenCalledWith(
         userId,
         'pw-r1',
-        { date: new Date('2026-02-21T00:00:00Z'), startTime: '09:30' },
+        {
+          date: new Date('2026-02-21T00:00:00Z'),
+          startTime: '09:30',
+          sourceDate: '2026-02-20',
+          sourceStartTime: '08:00'
+        },
         { publishLocal: false }
       )
       expect(result).toEqual(
@@ -1703,6 +1708,24 @@ describe('changes from the chat (CW-1411)', () => {
       expect(plannedWorkoutRepository.create).not.toHaveBeenCalled()
     })
 
+    it('says that a workout approved before steps could be named has none', async () => {
+      const run = (extra: object) =>
+        tools.create_planned_workout.execute({ ...args, generate_structure: false, ...extra }, call)
+
+      expect((await run({})).message).toContain('without steps')
+      expect((await run({ type: 'Rest' })).message).toBe('Planned workout created.')
+    })
+
+    it('does not claim named steps when the structure holds only a description', async () => {
+      const result = await tools.create_planned_workout.execute(
+        { ...args, generate_structure: false, structured_workout: { description: 'Easy' } },
+        call
+      )
+
+      expect(result.structure_generation).not.toBe('exists')
+      expect(result.message).toContain('without steps')
+    })
+
     it('starts in a free slot of the day', async () => {
       vi.mocked(prisma.trainingAvailability.findFirst).mockResolvedValue({
         dayOfWeek: 1,
@@ -1827,6 +1850,47 @@ describe('changes from the chat (CW-1411)', () => {
     })
   })
 
+  describe('moves that overlap with another one', () => {
+    const stored = { id: 'pw-1', title: 'Ride', date: day('2027-01-06'), startTime: '07:00' }
+    const moves = [
+      ['reschedule_planned_workout', { new_date: '2027-01-08' }],
+      ['update_planned_workout', { date: '2027-01-08' }]
+    ] as const
+
+    beforeEach(() => {
+      vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
+    })
+
+    it.each(moves)('%s has the schedule checked together with the save', async (name, args) => {
+      vi.mocked(updatePlannedWorkoutForUser).mockRejectedValueOnce(
+        Object.assign(new Error('This workout was rescheduled in the meantime.'), {
+          statusCode: 409
+        })
+      )
+
+      const result = await tools[name].execute(
+        { workout_id: 'pw-1', current_date: '2027-01-06', ...args },
+        call
+      )
+
+      expect(vi.mocked(updatePlannedWorkoutForUser).mock.calls[0]![2]).toMatchObject({
+        sourceDate: '2027-01-06',
+        sourceStartTime: '07:00'
+      })
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining('meantime') })
+    })
+
+    it('does not hide other errors', async () => {
+      vi.mocked(updatePlannedWorkoutForUser).mockRejectedValueOnce(new Error('database down'))
+      await expect(
+        tools.reschedule_planned_workout.execute(
+          { workout_id: 'pw-1', current_date: '2027-01-06', new_date: '2027-01-08' },
+          call
+        )
+      ).rejects.toThrow('database down')
+    })
+  })
+
   describe('get_current_plan', () => {
     const plan = {
       id: 'plan-1',
@@ -1881,7 +1945,12 @@ describe('changes from the chat (CW-1411)', () => {
         { focus_key: 'RECOVERY', is_recovery: false },
         { focusKey: 'RECOVERY', focusLabel: 'Recovery', isRecovery: false }
       ],
-      [{ tss_target: 100 }, { tssTarget: 100 }]
+      [{ tss_target: 100 }, { tssTarget: 100 }],
+      // Repeating the focus must not end a recovery week.
+      [
+        { focus_key: 'THRESHOLD', tss_target: 100 },
+        { focusKey: 'THRESHOLD', tssTarget: 100 }
+      ]
     ])('saves %j as %j', async (args, saved) => {
       vi.mocked(trainingWeekRepository.getById).mockResolvedValue(week as any)
       vi.mocked(trainingWeekRepository.update).mockResolvedValue(week as any)

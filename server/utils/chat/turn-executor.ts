@@ -38,6 +38,7 @@ import {
 import { signChatMessages } from '../chat-files'
 import { denyCancelledApproval } from './approval-continuation'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
+import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
 import { findToolNameRepair } from './tool-call-repair'
 import { getToolResultError } from './tool-execution'
@@ -1257,7 +1258,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
       const { tools, selectedToolNames, systemInstruction } = await buildTurnExecutionSkillConfig({
-        allTools,
+        allTools: askBeforeAddingAgain(allTools, lastMessage?.metadata?.keptAdditions),
         baseSystemInstruction: finalSystemInstruction,
         skillSelection,
         aiRequireToolApproval: !!aiSettings?.aiRequireToolApproval,

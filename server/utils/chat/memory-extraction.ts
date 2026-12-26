@@ -8,7 +8,6 @@ import { LLM_TEXT_LIMIT_HEADROOM, shortenText } from '../llm-text-limits'
 import {
   buildMemoryCandidate,
   isSameMemory,
-  userMemoryService,
   type MemoryCandidate
 } from '../services/userMemoryService'
 
@@ -76,11 +75,6 @@ export async function extractMemoryCandidatesFromConversation(input: {
     }
   }
 
-  const forgottenMemories = await userMemoryService.listForgottenMemories({
-    userId: input.userId,
-    roomId: input.roomId
-  })
-
   const google = createGeminiProvider()
 
   const prompt = `You extract durable conversation memory from multilingual athlete coaching chats.
@@ -99,7 +93,6 @@ Do not save:
 - one-off requests for this message only
 - assistant speculation
 - facts already present in the existing memory list unless the new turn clearly updates them
-- anything listed under "Removed by the user", also in other words or another language
 - verbose paraphrases; write concise canonical memory statements
 
 When the user repeats, in other words or another language, something they already told you never
@@ -112,9 +105,6 @@ Choose scope carefully:
 
 Existing memories:
 ${formatExistingMemoryList(input.existingMemories || [])}
-
-Removed by the user:
-${forgottenMemories.map(({ content }) => `- ${content}`).join('\n') || '(none)'}
 
 Conversation:
 ${formatConversation(normalizedMessages)}`

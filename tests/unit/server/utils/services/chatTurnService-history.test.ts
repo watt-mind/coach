@@ -212,5 +212,6 @@ describe('chat turn execution history', () => {
     expect(question.parts[1].text).toContain('log_hydration_intake with {"volume_ml":500}: saved')
     expect(question.parts[1].text).toContain('drink-1')
     expect(question.metadata).not.toHaveProperty('keptChanges')
+    expect(question.metadata.keptAdditions).toEqual(['log_hydration_intake'])
   })
 })
