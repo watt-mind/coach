@@ -57,17 +57,22 @@ describe('GET /api/nutrition/metabolic-wave range bounds (CW-73)', () => {
       time: '12:00',
       timestamp: 42,
       dateKey: params.startDate,
-      level: 75,
-      isFuture: false,
-      dataType: 'current'
+      level: 75
     }
     vi.mocked(metabolicService.getWaveRange).mockResolvedValue({
-      points: [{ ...point, event: 'meal' }],
+      points: [
+        { ...point, event: 'meal', eventType: 'meal', intakeProvenance: 'assumed' },
+        { ...point, event: 'Ride', eventType: 'workout', intakeProvenance: 'assumed' }
+      ],
       journeyEvents: [{}]
     } as any)
-    expect(await get({ ...params, compact: 'true' })).toEqual({ success: true, points: [point] })
+    expect(await get({ ...params, compact: 'true' })).toEqual({
+      success: true,
+      points: [point, point],
+      days: [{ dateKey: params.startDate, intake: 'assumed', hasWorkout: true }]
+    })
     expect(await get(params)).toMatchObject({
-      points: [{ ...point, event: 'meal' }],
+      points: [{ ...point, event: 'meal' }, { event: 'Ride' }],
       journeyEvents: [{}]
     })
   })

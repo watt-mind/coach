@@ -72,6 +72,17 @@ function parseDateOnlyUtc(value: unknown, field: string) {
   return parsed
 }
 
+/** Once per day what the compact points leave out: what the curve rests on, and whether there is training. */
+function summariseDays(points: any[]) {
+  const days = new Map<string, { dateKey: string; intake: string; hasWorkout: boolean }>()
+  for (const { dateKey, intakeProvenance, eventType } of points) {
+    const day = days.get(dateKey) ?? { dateKey, intake: intakeProvenance, hasWorkout: false }
+    if (eventType === 'workout') day.hasWorkout = true
+    days.set(dateKey, day)
+  }
+  return [...days.values()]
+}
+
 defineRouteMeta({
   openAPI: {
     tags: ['Nutrition'],
@@ -152,14 +163,13 @@ export default defineEventHandler(async (event) => {
   if (query.compact === 'true')
     return {
       success: true,
-      points: points.map(({ time, timestamp, dateKey, level, isFuture, dataType }) => ({
+      points: points.map(({ time, timestamp, dateKey, level }) => ({
         time,
         timestamp,
         dateKey,
-        level,
-        isFuture,
-        dataType
-      }))
+        level
+      })),
+      days: summariseDays(points)
     }
   return {
     success: true,
