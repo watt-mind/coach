@@ -534,6 +534,7 @@
             size="xl"
             color="primary"
             :loading="saving"
+            :disabled="!form.title.trim()"
             icon="i-ph-check-bold"
             class="px-10"
             @click="

@@ -64,6 +64,11 @@ describe('PATCH /api/goals/:id event IDOR', () => {
       expect.objectContaining({ data: expect.objectContaining({ title: 'Edited' }) })
     )
   })
+  it('rejects an empty title', async () => {
+    await expect(
+      (await getHandler())({ context: { params: { id: 'goal-1' } }, body: { title: ' ' } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+  })
   it('rejects turning a goal into an event goal without an event', async () => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({
       ...ownedGoal,

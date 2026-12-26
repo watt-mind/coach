@@ -74,7 +74,7 @@ defineRouteMeta({
 
 const goalSchema = z.object({
   type: z.enum(['BODY_COMPOSITION', 'EVENT', 'PERFORMANCE', 'CONSISTENCY']),
-  title: z.string(),
+  title: z.string().trim().min(1),
   description: z.string().optional(),
   targetDate: z.string().optional(), // ISO string
   eventDate: z.string().optional(), // Added for other goals

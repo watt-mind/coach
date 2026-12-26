@@ -41,6 +41,13 @@ describe('POST /api/goals event IDOR', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
   })
 
+  it('rejects a goal without a title', async () => {
+    await expect(
+      (await getHandler())({ body: { type: 'PERFORMANCE', title: '  ' } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.create).not.toHaveBeenCalled()
+  })
+
   it('rejects foreign eventIds and never creates the goal', async () => {
     const handler = await getHandler()
     vi.mocked(prisma.event.findMany).mockResolvedValue([])

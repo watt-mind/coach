@@ -85,7 +85,7 @@ const goalEventDataSchema = z.object({
 
 const goalPatchSchema = z.object({
   type: z.string().optional(),
-  title: z.string().optional(),
+  title: z.string().trim().min(1).optional(),
   description: z.string().nullable().optional(),
   metric: z.string().nullable().optional(),
   currentValue: z.number().finite().nullable().optional(),
