@@ -7,7 +7,7 @@ import {
   queueDailyRecommendationEmail,
   wantsDailyEmail
 } from '../server/utils/daily-recommendation-email'
-import { formatDateUTC, getUserLocalDate, getStartOfLocalDateUTC } from '../server/utils/date'
+import { formatDateUTC, getUserLocalDate, getEndOfLocalDateUTC } from '../server/utils/date'
 import { prisma } from '../server/utils/db'
 import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import {
@@ -57,6 +57,10 @@ const MEASURED_WELLNESS = {
     { motivation: { not: null } },
     { steps: { gt: 0 } }
   ]
+}
+
+export function dailyEmailDeadline(timezone: string, today: Date) {
+  return getEndOfLocalDateUTC(timezone, formatDateUTC(today)).getTime() + 1
 }
 
 async function findDueAthletes(now: Date) {
@@ -112,10 +116,7 @@ async function findDueAthletes(now: Date) {
         now: new Date(now.getTime() + RUN_INTERVAL_MS),
         leadMinutes: LEAD_MINUTES
       })
-      const deadline = getStartOfLocalDateUTC(
-        timezone,
-        formatDateUTC(new Date(+today + DAY_MS))
-      ).getTime()
+      const deadline = dailyEmailDeadline(timezone, today)
       return [{ ...user, today, day: formatDateUTC(today, 'yyyy-MM-dd'), isLastRun, deadline }]
     } catch (error) {
       logger.warn('Skipping daily email: unusable timezone', { userId: user.id, timezone, error })

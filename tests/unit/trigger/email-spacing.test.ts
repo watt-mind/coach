@@ -1,5 +1,9 @@
 import { it, expect, vi } from 'vitest'
-import { dailyStartDelays, remainingDelay } from '../../../trigger/daily-recommendation-email'
+import {
+  dailyEmailDeadline,
+  dailyStartDelays,
+  remainingDelay
+} from '../../../trigger/daily-recommendation-email'
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 it('keeps normal spacing but schedules all 80 starts before local midnight', () => {
@@ -26,4 +30,13 @@ it('keeps spacing for other zones and checks the clock again after slow requests
   } finally {
     clock.mockRestore()
   }
+})
+
+it.each([
+  ['America/Santiago', '2026-09-05', '2026-09-06T04:00Z'],
+  ['Africa/Cairo', '2026-04-23', '2026-04-23T22:00Z'],
+  ['Asia/Beirut', '2026-03-28', '2026-03-28T22:00Z'],
+  ['America/Havana', '2026-03-07', '2026-03-08T05:00Z']
+] as const)('keeps the last hour before the midnight clock change in %s', (zone, day, deadline) => {
+  expect(dailyEmailDeadline(zone, new Date(day))).toBe(Date.parse(deadline))
 })
