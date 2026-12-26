@@ -258,13 +258,15 @@ const isUnscored = (summary: Record<string, number | null>) =>
   Object.entries(summary).every(([key, value]) => key === 'total' || value === null)
 
 function summarizeNutrition(allNutrition: any[]) {
+  // The pages average only days with an overall score, and show no text of another average.
+  const scored = allNutrition.filter((n: any) => n.overallScore != null)
   const summary = {
     total: allNutrition.filter((n: any) => n.overallScore != null || hasLoggedIntake(n)).length,
-    avgOverall: averageScore(allNutrition, 'overallScore'),
-    avgMacroBalance: averageScore(allNutrition, 'macroBalanceScore'),
-    avgQuality: averageScore(allNutrition, 'qualityScore'),
-    avgAdherence: averageScore(allNutrition, 'adherenceScore'),
-    avgHydration: averageScore(allNutrition, 'hydrationScore')
+    avgOverall: averageScore(scored, 'overallScore'),
+    avgMacroBalance: averageScore(scored, 'macroBalanceScore'),
+    avgQuality: averageScore(scored, 'qualityScore'),
+    avgAdherence: averageScore(scored, 'adherenceScore'),
+    avgHydration: averageScore(scored, 'hydrationScore')
   }
   return isUnscored(summary) ? null : summary
 }

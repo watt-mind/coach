@@ -14,7 +14,7 @@ import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
-import { getEffectiveTss, type WorkoutLoad } from '../../../../shared/training-load'
+import { getStressScoreFields, type WorkoutLoad } from '../../../../shared/training-load'
 import {
   averageByTime,
   calculateAerobicDecoupling,
@@ -556,7 +556,7 @@ export default defineEventHandler(async (event) => {
                 (workout as any).source
               )
             : field === 'tss' && !range
-              ? getEffectiveTss(workout as WorkoutLoad)
+              ? getStressScoreFields(workout as WorkoutLoad).tss
               : (workout as any)[field]
         )
       ]

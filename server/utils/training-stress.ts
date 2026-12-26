@@ -7,7 +7,7 @@
  * - TSB (Training Stress Balance) - CTL - ATL representing "Form"
  */
 import type { Prisma } from '@prisma/client'
-import { getStressScore, isOutOfTraining } from '../../shared/training-load'
+import { getStressScore, getStressScoreUnit, isOutOfTraining } from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { MAX_FITNESS, readIntervalsFitness } from './intervals-loads'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
@@ -17,9 +17,13 @@ export interface PMCMetrics {
   ctl: number
   atl: number
   tsb: number
+  /** The load that CTL and ATL follow, with TRIMP where a workout has nothing else. */
   tss: number
   /** Completed workouts with a load on this day; only set for recorded days. */
   workoutCount?: number
+  /** The part of `tss` from workouts with TRIMP alone, and how many of them there are. */
+  trimpLoad?: number
+  trimpWorkoutCount?: number
 }
 
 export interface FormStatus {
@@ -479,6 +483,7 @@ export async function calculatePMCForDateRange(
   const exactLoads = options.exactProviderLoads && (await readIntervalsLoads(prisma, workouts))
   const dailyTSS = new Map<number, number>()
   const dailyWorkouts = new Map<number, number>()
+  const dailyTrimp = new Map<number, { load: number; count: number }>()
   // Stored CTL/ATL: wellness is the source of truth, the day's last workout the fallback
   const storedLoads = new Map<number, Loads>()
 
@@ -488,6 +493,10 @@ export async function calculatePMCForDateRange(
     dailyTSS.set(day, (dailyTSS.get(day) || 0) + load)
     // A session without load is still a session in the average per workout
     dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
+    if (getStressScoreUnit(workout) === 'TRIMP') {
+      const trimp = dailyTrimp.get(day)
+      dailyTrimp.set(day, { load: (trimp?.load || 0) + load, count: (trimp?.count || 0) + 1 })
+    }
     const loads = exactLoads ? exactLoads.get(workout.id) : workout
     if (day >= firstDay.getTime() && loads && hasRealLoads(loads)) {
       storedLoads.set(day, { ctl: loads.ctl, atl: loads.atl })
@@ -534,7 +543,16 @@ export async function calculatePMCForDateRange(
     ;({ ctl, atl } = { ctl, atl, ...enteredLoads.get(dayKey) })
 
     const workoutCount = dailyWorkouts.get(dayKey) || 0
-    results.push({ date: day, ctl, atl, tsb: calculateTSB(ctl, atl)!, tss, workoutCount })
+    const trimp = dailyTrimp.get(dayKey)
+    results.push({
+      date: day,
+      ctl,
+      atl,
+      tsb: calculateTSB(ctl, atl)!,
+      tss,
+      workoutCount,
+      ...(trimp && { trimpLoad: trimp.load, trimpWorkoutCount: trimp.count })
+    })
   }
 
   return results

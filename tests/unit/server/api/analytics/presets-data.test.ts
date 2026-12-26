@@ -388,7 +388,9 @@ describe('prior block vs current block (CW-1431)', () => {
       .mockResolvedValueOnce([workout('now', { date: new Date('2026-01-06T12:00:00Z'), tss: 50 })])
       .mockResolvedValueOnce([
         workout('sun', { date: new Date('2026-01-04T12:00:00Z'), tss: 10 }),
-        workout('mon', { date: new Date('2026-01-05T12:00:00Z'), tss: 90 })
+        workout('mon', { date: new Date('2026-01-05T12:00:00Z'), tss: 90 }),
+        // Not on an axis called TSS
+        workout('trimp', { date: new Date('2026-01-05T15:00:00Z'), tss: null, trimp: 60 })
       ])
 
     const chart = await run(
