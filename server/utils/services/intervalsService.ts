@@ -28,10 +28,7 @@ import {
   readIntervalsLoad
 } from '../intervals-loads'
 import { workoutRepository } from '../repositories/workoutRepository'
-import {
-  attachStreamsToWorkouts,
-  workoutStreamRepository
-} from '../repositories/workoutStreamRepository'
+import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository } from '../repositories/eventRepository'
@@ -57,9 +54,8 @@ import {
 } from '../pacing'
 import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from '../training-metrics'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
-import { deduplicationService } from './deduplicationService'
+import { promoteBestDuplicate } from '../duplicate-promotion'
 import {
-  completeLinkedPlan,
   linkWorkoutToPairedPlannedWorkout,
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
@@ -1747,71 +1743,16 @@ export const IntervalsService = {
    */
   async deleteActivity(userId: string, activityId: string) {
     const workoutToDelete = await prisma.workout.findFirst({
-      where: {
-        userId,
-        source: 'intervals',
-        externalId: activityId
-      },
-      include: {
-        duplicates: {
-          include: {
-            exercises: true
-          }
-        }
-      }
+      where: { userId, source: 'intervals', externalId: activityId }
     })
 
     if (!workoutToDelete) return
 
-    // deduplicationService.calculateCompletenessScore only checks whether
-    // `streams` is truthy (never reads a specific field), so we don't need
-    // any of the optional stream columns here -- just the mandatory baseline
-    // that findManyByWorkoutIds always fetches to determine "usable" streams.
-    const duplicatesWithStreams = workoutToDelete.duplicates.length
-      ? await attachStreamsToWorkouts(workoutToDelete.duplicates, { fields: [] })
-      : []
-
-    let earliestDate = workoutToDelete.date
+    let recalculateFrom: Date | null = null
     let pbTypes: string[] = []
 
     await prisma.$transaction(async (tx) => {
-      // If the workout has duplicates, we need to promote one of them
-      if (duplicatesWithStreams.length > 0) {
-        const [newPrimary, ...remainingDuplicates] =
-          deduplicationService.rankCopies(duplicatesWithStreams)
-
-        if (newPrimary) {
-          if (newPrimary.date < earliestDate) earliestDate = newPrimary.date
-
-          // 1. Promote the best duplicate
-          await tx.workout.update({
-            where: { id: newPrimary.id },
-            data: {
-              isDuplicate: false,
-              duplicateOf: null,
-              // If the old primary was linked to a planned workout, transfer the link
-              plannedWorkoutId: newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
-            }
-          })
-          await completeLinkedPlan(
-            tx,
-            newPrimary.plannedWorkoutId || workoutToDelete.plannedWorkoutId
-          )
-
-          // 2. Update all OTHER duplicates to point to the new primary
-          if (remainingDuplicates.length > 0) {
-            await tx.workout.updateMany({
-              where: {
-                id: { in: remainingDuplicates.map((d) => d.id) }
-              },
-              data: {
-                duplicateOf: newPrimary.id
-              }
-            })
-          }
-        }
-      }
-
+      recalculateFrom = await promoteBestDuplicate(tx, workoutToDelete)
       pbTypes = await pbDetectionService.removeForWorkout(userId, workoutToDelete.id, tx)
 
       // Finally, delete the workout
@@ -1823,9 +1764,9 @@ export const IntervalsService = {
 
     await pbDetectionService.rebuildPBs(userId, pbTypes)
 
-    if (!workoutToDelete.isDuplicate) {
+    if (recalculateFrom) {
       try {
-        await recalculateStressAfterDate(userId, earliestDate)
+        await recalculateStressAfterDate(userId, recalculateFrom)
       } catch (error) {
         console.error('[IntervalsService] Failed to recalculate training load after delete:', error)
       }

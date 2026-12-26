@@ -1,0 +1,92 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import { IntervalsService } from '../../server/utils/services/intervalsService'
+
+const recalculate = vi.hoisted(() => vi.fn())
+vi.mock('../../server/utils/calculate-workout-stress', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  recalculateStressAfterDate: recalculate
+}))
+
+const userId = 'hidden-copy-deletion-user'
+
+const add = (id: string, duplicateOf: string | null, extra: object = {}) =>
+  prisma.workout.create({
+    data: {
+      id,
+      userId,
+      source: 'intervals',
+      externalId: id,
+      type: 'Ride',
+      title: 'Ride',
+      date: new Date('2026-11-20T08:00:00Z'),
+      durationSec: 1200,
+      isDuplicate: duplicateOf !== null,
+      duplicateOf,
+      ...extra
+    }
+  })
+const links = async () =>
+  Object.fromEntries(
+    (await prisma.workout.findMany({ where: { userId } })).map((w) => [
+      w.id,
+      w.isDuplicate ? w.duplicateOf : 'visible'
+    ])
+  )
+
+describe('deleting an activity with copies (CW-1397)', () => {
+  const clear = () => prisma.user.deleteMany({ where: { id: userId } })
+  beforeEach(async () => {
+    recalculate.mockClear()
+    await clear()
+    await prisma.user.create({ data: { id: userId, email: 'hidden-copy@example.test' } })
+  })
+  afterAll(async () => {
+    await clear()
+    await prisma.$disconnect()
+  })
+
+  it('links the copies of a hidden one to the visible one', async () => {
+    await add('visible-one', null)
+    await add('hidden', 'visible-one')
+    await add('copy', 'hidden')
+
+    await IntervalsService.deleteActivity(userId, 'hidden')
+    expect(await links()).toEqual({ 'visible-one': 'visible', copy: 'visible-one' })
+    expect(recalculate).not.toHaveBeenCalled()
+
+    // So the activity stays when the visible one goes too
+    await IntervalsService.deleteActivity(userId, 'visible-one')
+    expect(await links()).toEqual({ copy: 'visible' })
+  })
+
+  it('shows a copy when no visible workout stands for the deleted one', async () => {
+    await add('hidden', null, { isDuplicate: true })
+    await add('copy', 'hidden')
+    await IntervalsService.deleteActivity(userId, 'hidden')
+    expect(await links()).toEqual({ copy: 'visible' })
+    expect(recalculate).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the other one of two that point at each other', async () => {
+    await add('a', null, { isDuplicate: true })
+    await add('b', 'a')
+    await prisma.workout.update({ where: { id: 'a' }, data: { duplicateOf: 'b' } })
+    await IntervalsService.deleteActivity(userId, 'a')
+    expect(await links()).toEqual({ b: 'visible' })
+  })
+
+  it('shows the best copy of a visible one and links the others to it', async () => {
+    await add('visible-one', null)
+    await add('good', 'visible-one', {
+      averageHr: 140,
+      averageWatts: 200,
+      date: new Date('2026-11-20T07:59:00Z')
+    })
+    await add('other', 'visible-one')
+
+    await IntervalsService.deleteActivity(userId, 'visible-one')
+    expect(await links()).toEqual({ good: 'visible', other: 'good' })
+    expect(recalculate).toHaveBeenCalledWith(userId, new Date('2026-11-20T07:59:00Z'))
+  })
+})
