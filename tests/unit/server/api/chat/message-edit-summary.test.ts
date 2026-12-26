@@ -7,7 +7,11 @@ vi.stubGlobal('readBody', async (event: any) => event.body)
 const { db, tx, checkQuota } = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
-    chatTurn: { findFirst: vi.fn(), deleteMany: vi.fn() },
+    chatTurn: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(async (): Promise<any[]> => []),
+      deleteMany: vi.fn()
+    },
     chatTurnToolExecution: { findMany: vi.fn(async (): Promise<any[]> => []) },
     chatMessage: {
       findUnique: vi.fn(),
@@ -344,6 +348,81 @@ describe('PATCH /api/chat/messages/:id changes that are already saved (CW-1411)'
       expect(tx.chatMessage.findMany.mock.invocationCallOrder[0]).toBeLessThan(
         tx.chatMessage.deleteMany.mock.invocationCallOrder[0]!
       )
+    })
+  })
+})
+
+describe('PATCH /api/chat/messages/:id answers to an earlier question (CW-1437)', () => {
+  const later = (id: string, senderId: string, questionId: string | null, metadata: any = {}) => ({
+    id,
+    senderId,
+    metadata,
+    files: null,
+    createdAt: createdAt['msg-3'],
+    turn: questionId && { userMessageId: questionId }
+  })
+
+  const edit = async (messages: any[], turns: any[] = []) => {
+    vi.clearAllMocks()
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'msg-2',
+      roomId: 'room-1',
+      senderId: 'user-1',
+      content: 'Original',
+      metadata: {},
+      createdAt: createdAt['msg-2']
+    })
+    db.chatParticipant.findUnique.mockResolvedValue({
+      room: { id: 'room-1', deletedAt: null, createdAt: new Date('2026-05-01T00:00:00Z') }
+    })
+    tx.chatRoom.findUnique.mockResolvedValue({ metadata: {} })
+    tx.chatMessage.findMany.mockResolvedValueOnce(messages)
+    tx.chatTurn.findMany.mockResolvedValueOnce(turns)
+    await handler({
+      context: { params: { id: 'msg-2' } },
+      body: { content: 'Edited', roomId: 'room-1', regenerateFromEdit: true }
+    })
+    return tx.chatMessage.deleteMany.mock.calls[0]![0].where.id.in
+  }
+
+  it('keeps an answer that was saved after the edited message was sent', async () => {
+    const deleted = await edit([
+      later('answer-1', 'ai_agent', 'msg-1'),
+      later('result-1', 'system_tool', 'msg-1'),
+      later('answer-2', 'ai_agent', 'msg-2'),
+      later('msg-3', 'user-1', 'msg-3'),
+      later('answer-3', 'ai_agent', 'msg-3'),
+      later('no-turn', 'ai_agent', null)
+    ])
+
+    expect(deleted).toEqual(['answer-2', 'msg-3', 'answer-3', 'no-turn'])
+  })
+
+  it('keeps the approval of an action with the answer that prepared it', async () => {
+    const pending = (toolCallId: string) => ({ pendingApprovals: [{ toolCallId }] })
+    const approval = (toolCallId: string) => ({
+      toolResponse: [{ type: 'tool-approval-response', toolCallId }]
+    })
+    const deleted = await edit(
+      [
+        later('answer-1', 'ai_agent', 'msg-1', pending('call-1')),
+        later('answer-2', 'ai_agent', 'msg-2', pending('call-2')),
+        later('approval-1', 'system_tool', 'approval-1', approval('call-1')),
+        later('done-1', 'ai_agent', 'approval-1'),
+        later('approval-2', 'system_tool', 'approval-2', approval('call-2')),
+        later('done-2', 'ai_agent', 'approval-2')
+      ],
+      [
+        { id: 'turn-1', userMessageId: 'msg-1' },
+        { id: 'turn-2', userMessageId: 'msg-2' },
+        { id: 'turn-a1', userMessageId: 'approval-1' },
+        { id: 'turn-a2', userMessageId: 'approval-2' }
+      ]
+    )
+
+    expect(deleted).toEqual(['answer-2', 'approval-2', 'done-2'])
+    expect(tx.chatTurn.deleteMany.mock.calls[0]![0].where.id).toEqual({
+      notIn: ['turn-1', 'turn-a1']
     })
   })
 })

@@ -2,7 +2,7 @@
  * Shared chart/editor render helpers. Uses canonical envelope fields only; never
  * infers pace units from numeric magnitude.
  */
-import { heartRateShareOfThreshold } from './heart-rate-units'
+import { heartRateShareOfThreshold, isMaxHeartRateUnit } from './heart-rate-units'
 import { powerZoneTargetWatts, zoneTargetBounds } from './step-zone-targets'
 import { paceToMps, type ZoneProfileSnapshot } from './structured-workout-contract'
 
@@ -139,12 +139,17 @@ export function formatStepTargetLabel(
     const units = String(hr?.units || '').toLowerCase()
     if (units.includes('zone')) return zoneLabel(hr)
     const mid = finiteMidpoint(hr?.value, hr?.range)
-    return mid !== null ? `${Math.round(mid)}% LTHR` : 'Unresolved HR'
+    if (mid === null) return 'Unresolved HR'
+    if (units === 'bpm') return `${Math.round(mid)} bpm`
+    const percent = Math.round(mid > 3 ? mid : mid * 100)
+    return `${percent}% ${isMaxHeartRateUnit(units) ? 'max HR' : 'LTHR'}`
   }
   const power = step?.power
   if (isUnresolvedTarget(power)) return 'Unresolved power'
   const units = String(power?.units || '').toLowerCase()
   if (units.includes('zone')) return zoneLabel(power)
   const mid = finiteMidpoint(power?.value, power?.range)
-  return mid !== null ? `${Math.round(mid > 3 ? mid : mid * 100)}% FTP` : 'Unresolved power'
+  if (mid === null) return 'Unresolved power'
+  if (units === 'w' || units === 'watts') return `${Math.round(mid)} W`
+  return `${Math.round(mid > 3 ? mid : mid * 100)}% FTP`
 }

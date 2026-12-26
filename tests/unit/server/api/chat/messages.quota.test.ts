@@ -6,14 +6,18 @@ const {
   createTurnOnce,
   findLatestTurnForMessage,
   enqueueTurn,
-  deleteMany
+  deleteMany,
+  updateMany,
+  findExistingApproval
 } = vi.hoisted(() => ({
   checkQuota: vi.fn(),
   saveUserMessage: vi.fn(),
   createTurnOnce: vi.fn(),
   findLatestTurnForMessage: vi.fn(),
   enqueueTurn: vi.fn(),
-  deleteMany: vi.fn()
+  deleteMany: vi.fn(),
+  updateMany: vi.fn(async (_query: any) => ({ count: 1 })),
+  findExistingApproval: vi.fn(async (): Promise<any> => null)
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -22,7 +26,11 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    chatMessage: { findUnique: async () => null, updateMany: async () => ({}), deleteMany }
+    chatMessage: { findUnique: async () => null, updateMany, deleteMany },
+    chatTurn: {
+      findUnique: async ({ where }: any) => ({ ...where, status: 'COMPLETED' }),
+      findFirst: async () => null
+    }
   }
 }))
 vi.mock('../../../../../server/utils/services/chatService', () => ({
@@ -38,7 +46,7 @@ vi.mock('../../../../../server/utils/services/chatTurnService', () => ({
 }))
 vi.mock('../../../../../server/utils/chat/approval-continuation', async (importOriginal) => ({
   ...(await importOriginal<any>()),
-  findExistingApprovalResponseMessage: async () => null,
+  findExistingApprovalResponseMessage: findExistingApproval,
   resolveApprovalOriginLineageId: async () => 'turn-1',
   buildCanonicalApprovalResponse: async (response: any) => response
 }))
@@ -118,5 +126,51 @@ describe('POST /api/chat/messages sent twice at once', () => {
 
     expect(enqueueTurn).not.toHaveBeenCalled()
     expect(deleteMany).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/chat/messages for an approval that is already saved (CW-1437)', () => {
+  const saved = (part: any, turnId: string | null = null) =>
+    findExistingApproval.mockResolvedValueOnce({
+      id: 'tool-0',
+      turnId,
+      metadata: { toolResponse: [{ toolCallId: 'call-1', ...part }] }
+    })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    checkQuota.mockResolvedValue(undefined)
+    findLatestTurnForMessage.mockResolvedValue(null)
+    createTurnOnce.mockResolvedValue({
+      turn: { id: 'turn-2', status: 'QUEUED', userMessageId: 'tool-0' },
+      created: true
+    })
+  })
+
+  it.each([true, false])(
+    'carries out the latest answer (approved: %s) when the saved one never got a turn',
+    async (approved) => {
+      saved({ type: 'tool-approval-response', approved: true })
+      await send(answer(approved))
+
+      expect(updateMany.mock.calls[0]![0]).toMatchObject({
+        where: { id: 'tool-0', turnId: null },
+        data: { metadata: { toolResponse: [{ approvalId: 'call-1', approved }] } }
+      })
+      expect(saveUserMessage).not.toHaveBeenCalled()
+      expect(createTurnOnce).toHaveBeenCalledWith(
+        expect.objectContaining({ userMessageId: 'tool-0', approvalId: 'call-1' })
+      )
+      expect(enqueueTurn).toHaveBeenCalledWith('turn-2', 'user-1')
+    }
+  )
+
+  it.each([
+    ['has a turn', { type: 'tool-approval-response', approved: true }, 'turn-1'],
+    ['has a result', { type: 'tool-result', result: { success: true } }, null]
+  ])('does nothing again when the saved one %s', async (_name, part, turnId) => {
+    saved(part, turnId)
+    await send(answer(true))
+    expect(createTurnOnce).not.toHaveBeenCalled()
   })
 })

@@ -16,6 +16,7 @@ import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
 import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../../chat/sanitize-tool-approval'
 import { checkQuota } from '../../../utils/quotas/engine'
+import { waitForSharedLock } from '../../../utils/shared-lock'
 
 const APPROVAL_NEEDED_REPLY =
   "This needs your approval, which Telegram can't show, so I haven't done it. Ask me again in the chat of the web or mobile app."
@@ -45,6 +46,9 @@ const ANSWERING = 'PROCESSING'
 const ANSWER_LIMIT_MS = 5 * 60 * 1000
 const UNFINISHED_REPLY =
   "I was interrupted and couldn't finish your last request. Part of it may already be saved, so please check and ask me again."
+
+/** An answer that takes longer makes Telegram deliver the waiting message again. */
+const LOCK_WAIT_MS = 60 * 1000
 
 /** Closes an update whose answer was cut off. Returns false while it is still being answered. */
 async function closeUnfinishedUpdate(updateId: number, chatId: string) {
@@ -260,7 +264,27 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
 
   // 3. Process Chat
   await sendTelegramAction(chatId, 'typing')
+  if (text === '/help' || text === '/roominfo') return await answerInRoom(chatId, text, userId)
 
+  // Telegram sends messages in parallel. Each one has to see the answer to the one before it,
+  // or both requests are read, and carried out, together.
+  const release = await waitForSharedLock(`telegram-chat:${chatId}`, {
+    waitMs: LOCK_WAIT_MS,
+    busyError: () =>
+      createError({ statusCode: 503, message: 'The previous message is still being answered' })
+  })
+  try {
+    return await answerInRoom(chatId, text, userId)
+  } finally {
+    await release?.()
+  }
+}
+
+async function answerInRoom(
+  chatId: string,
+  text: string,
+  userId: string
+): Promise<{ status: string; error?: string }> {
   // Find or Create Chat Room for Telegram
   // We use session-based rooms to avoid large context windows and partition conversations.
   const SESSION_TIMEOUT_MS = 6 * 60 * 60 * 1000 // 6 hours
@@ -338,7 +362,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
 
   // 5. Process Chat Message
   // Save User Message
-  await chatService.saveUserMessage({
+  const question = await chatService.saveUserMessage({
     userId,
     roomId,
     content: text,
@@ -352,7 +376,8 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
       chatService.prepareAI(userId, roomId),
       // Build History (Last 25 messages)
       prisma.chatMessage.findMany({
-        where: { roomId },
+        // Up to this message: without the lock, a later one can be saved already.
+        where: { roomId, ...(question ? { createdAt: { lte: question.createdAt } } : {}) },
         orderBy: { createdAt: 'desc' },
         take: 25,
         select: {

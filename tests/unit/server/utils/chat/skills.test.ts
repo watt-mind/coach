@@ -281,3 +281,94 @@ describe('expandSkillSelectionForRequest', () => {
     expect(selection.skillIds).toContain('workout_read')
   })
 })
+
+describe('routing by the latest message (CW-1437)', () => {
+  const route = (skillIds: string[], useTools = true) =>
+    generateObjectMock.mockResolvedValueOnce({
+      object: { skillIds, confidence: 0.9, useTools },
+      usage: {}
+    })
+  const classify = (messages: any[]) => classifyChatSkills({ userId: 'user-1', messages })
+  const toolNames = async (text: string) => {
+    const selection = expandSkillSelectionForRequest(
+      await classify([{ role: 'user', content: text }]),
+      text
+    )
+    const all = Object.fromEntries(
+      ['get_current_time', 'get_planned_workouts', 'log_hydration_intake'].map((name) => [name, {}])
+    )
+    return Object.keys(selectToolsForSkills(all, selection.skillIds, selection)).sort()
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it.each(['What time is it? Log 250 ml of water.', 'What time is it and log 250 ml of water'])(
+    'keeps the tools for the rest of "%s"',
+    async (text) => {
+      route(['nutrition'])
+      await expect(toolNames(text)).resolves.toEqual(['get_current_time', 'log_hydration_intake'])
+    }
+  )
+
+  it.each([
+    [['planning_read'], true, ['get_current_time', 'get_planned_workouts']],
+    [['general_chat'], false, ['get_current_time']]
+  ])('keeps the clock when the router chooses %s', async (skillIds, useTools, expected) => {
+    route(skillIds, useTools)
+    await expect(toolNames('What time is it? Should I ride now?')).resolves.toEqual(expected)
+  })
+
+  it.each(['Hey coach, what time is it right now?', 'Quelle heure est-il ?', '¿Qué hora es?'])(
+    'answers "%s" without the router',
+    async (text) => {
+      await expect(toolNames(text)).resolves.toEqual(['get_current_time'])
+      expect(generateObjectMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it('does not answer an older question when the new message is only a photo', async () => {
+    route(['nutrition'])
+    const selection = await classify([
+      { role: 'user', content: 'What time is it?' },
+      { role: 'assistant', content: 'It is 12:00.' },
+      { role: 'user', content: '', parts: [{ type: 'file', mediaType: 'image/jpeg', url: 'x' }] }
+    ])
+
+    expect(selection.skillIds).toEqual(['nutrition'])
+    expect(generateObjectMock.mock.calls[0]![0].prompt).toContain(
+      'Latest user message:\n(no text)\nAttached files: image/jpeg'
+    )
+  })
+
+  describe('after a prepared action', () => {
+    const history = (answer?: any) => [
+      {
+        role: 'assistant',
+        metadata: { pendingApprovals: [{ toolName: 'update_workout_notes', toolCallId: 'c1' }] },
+        parts: [
+          { type: 'tool-update_workout_notes', toolCallId: 'c1', state: 'approval-requested' }
+        ]
+      },
+      ...(answer ? [{ role: 'tool', parts: [{ toolCallId: 'c1', ...answer }] }] : []),
+      { role: 'user', content: 'My breakfast is missing. Log an apple for breakfast today.' }
+    ]
+
+    it.each([
+      ['approved', { type: 'tool-approval-response', approved: true }],
+      ['denied', { type: 'tool-approval-response', approved: false }],
+      ['carried out', { type: 'tool-result', result: { success: true } }]
+    ])('leaves the next message to the router once it was %s', async (_name, answer) => {
+      route(['nutrition'])
+      expect((await classify(history(answer))).skillIds).toEqual(['nutrition'])
+    })
+
+    it.each([
+      ['open', undefined],
+      ['refused', { type: 'tool-result', result: { success: false } }]
+    ])('keeps its tools while it is %s', async (_name, answer) => {
+      expect((await classify(history(answer))).source).toBe('pending_approval')
+    })
+  })
+})
