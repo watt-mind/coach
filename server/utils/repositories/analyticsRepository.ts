@@ -336,7 +336,7 @@ export const analyticsRepository = {
     const join = (rows: any[], metrics: AnalyticsQueryOptions['metrics']) => {
       for (const row of rows) {
         const key = toDateKey(row.bucket)
-        const target = merged.get(key) ?? { bucket: row.bucket }
+        const target: Record<string, unknown> = merged.get(key) ?? { bucket: row.bucket }
         metrics.forEach((metric, index) => {
           target[`metric_${options.metrics.indexOf(metric)}`] = row[`metric_${index}`]
         })

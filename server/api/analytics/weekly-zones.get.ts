@@ -62,7 +62,8 @@ export default defineEventHandler(async (event) => {
   } else {
     const numWeeks = parseInt(query.weeks as string) || 12
     const firstDay = new Date(today)
-    firstDay.setUTCDate(firstDay.getUTCDate() - numWeeks * 7)
+    // Today is one of the days, as in the other charts
+    firstDay.setUTCDate(firstDay.getUTCDate() - (numWeeks * 7 - 1))
     startDate = getStartOfLocalDateUTC(timezone, firstDay.toISOString().slice(0, 10))
   }
 

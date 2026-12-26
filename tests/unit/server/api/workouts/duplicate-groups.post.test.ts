@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
-import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -21,7 +21,15 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
-  pbDetectionService: { detectPBs: vi.fn(async () => []), rebuildUnsupported: vi.fn() }
+  pbDetectionService: {
+    detectPBs: vi.fn(async () => []),
+    removeUnsupported: vi.fn(async (_userId: string, id: string) =>
+      id === 'c' ? [] : [`OF_${id}`]
+    )
+  }
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({}))
 }))
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
@@ -72,6 +80,7 @@ const copy = (id: string, duplicateOf: string | null = null) => ({
 const merge = (primaryWorkoutId: string, secondaryWorkoutId: string) =>
   (mergeHandler as any)({ body: { primaryWorkoutId, secondaryWorkoutId } })
 const promote = (id: string) => (promoteHandler as any)({ context: { params: { id } } })
+const queued = () => vi.mocked(dispatchTask).mock.lastCall?.[1].types
 const links = () => Object.fromEntries(db.workouts.map((w) => [w.id, w.duplicateOf]))
 
 describe('manual duplicate groups', () => {
@@ -95,11 +104,24 @@ describe('manual duplicate groups', () => {
   it('moves the records to the visible workout', async () => {
     await merge('a', 'b')
     expect(db.records[0].workoutId).toBe('a')
-    expect(pbDetectionService.rebuildUnsupported).toHaveBeenLastCalledWith(expect.anything(), 'a')
+    expect(queued()).toEqual(['OF_a'])
 
     await promote('b')
     expect(db.records[0].workoutId).toBe('b')
-    expect(pbDetectionService.rebuildUnsupported).toHaveBeenLastCalledWith(expect.anything(), 'b')
+    expect(queued()).toEqual(['OF_b'])
+  })
+
+  it('leaves the search through all workouts to the worker, and only when it is needed', async () => {
+    vi.mocked(dispatchTask).mockClear()
+    await merge('c', 'b')
+    expect(dispatchTask).not.toHaveBeenCalled()
+
+    await merge('a', 'c')
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'rebuild-personal-bests',
+      { userId: 'user-1', mode: 'rebuild', types: ['OF_a'] },
+      expect.objectContaining({ concurrencyKey: 'user-1' })
+    )
   })
 
   const completedPlans = () => db.plans.filter((plan) => plan.completed).map(({ id }) => id)

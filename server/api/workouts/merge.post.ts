@@ -3,6 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
+import { queueUnsupportedRecords } from '../../utils/merged-records'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -158,7 +159,7 @@ export default defineEventHandler(async (event) => {
     await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
-    await pbDetectionService.rebuildUnsupported(primaryWorkout.userId, primaryWorkoutId)
+    await queueUnsupportedRecords(primaryWorkout.userId, primaryWorkoutId)
 
     // Recalculate stress scores for the user after the earliest workout date in the merge
     const earliestDate =

@@ -386,14 +386,15 @@ export const pbDetectionService = {
   },
 
   /**
-   * Work out again the records that a merge moved to a workout that has nothing to show for them:
-   * no power or distance stream, or no climbing. The copy that held the effort no longer counts.
+   * Remove the records that a merge moved to a workout that has nothing to show for them: no
+   * power or distance stream, or no climbing. The copy that held the effort no longer counts.
+   * Returns the types to work out again. Never throws: the merge already happened.
    */
-  async rebuildUnsupported(userId: string, workoutId: string): Promise<void> {
+  async removeUnsupported(userId: string, workoutId: string): Promise<string[]> {
     try {
       const where = { userId, workoutId }
       const records = await globalPrisma.personalBest.findMany({ where, select: { type: true } })
-      if (records.length === 0) return
+      if (records.length === 0) return []
 
       const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
       const workout = await globalPrisma.workout.findUnique({
@@ -408,16 +409,23 @@ export const pbDetectionService = {
           const isStreamType = baseType?.startsWith('POWER_') || RUN_DISTANCE_TYPE.test(type)
           return isStreamType && !canSupport(type, streams)
         })
-      if (types.length === 0) return
-
-      await globalPrisma.personalBest.deleteMany({ where: { ...where, type: { in: types } } })
-      await this.rebuildPBs(userId, types)
+      if (types.length > 0) {
+        await globalPrisma.personalBest.deleteMany({ where: { ...where, type: { in: types } } })
+      }
+      return types
     } catch (error) {
       console.error('[PBDetection] Failed to check the records of a merged workout', {
         workoutId,
         error
       })
+      return []
     }
+  },
+
+  /** Work those records out again. This reads all workouts, so requests leave it to the worker. */
+  async rebuildUnsupported(userId: string, workoutId: string): Promise<void> {
+    const types = await this.removeUnsupported(userId, workoutId)
+    if (types.length > 0) await this.rebuildPBs(userId, types)
   },
 
   /** Work the records of a workout out again after an edit of its sport or climbing. */
