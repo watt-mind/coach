@@ -378,6 +378,10 @@ describe('recommendTodayActivityTask', () => {
         required: ['id'],
         properties: { id: { enum: ['ride', 'run'] } }
       })
+      // A planned session of any sport can keep it.
+      expect(schema.properties.suggested_modifications.properties.new_type.enum).toEqual(
+        expect.arrayContaining(['Handcycle', 'Rowing', 'Walk', 'Rest'])
+      )
       const data = activityRecommendationCreate.mock.calls[0]![0]
       if (id === 'run') {
         expect(data.plannedWorkout.connect.id).toBe('run')

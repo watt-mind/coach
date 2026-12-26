@@ -1,3 +1,4 @@
+import { selectedSportTypes } from '../../../shared/sport-family'
 import { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
@@ -104,7 +105,7 @@ export default defineEventHandler(async (event) => {
   ]
 
   if (sport) {
-    conditions.push(Prisma.sql`"type" = ${sport}`)
+    conditions.push(Prisma.sql`"type" = ANY(${selectedSportTypes(sport)}::text[])`)
   }
   if (tags.length > 0) {
     conditions.push(Prisma.sql`"tags" && ${tags}::text[]`)

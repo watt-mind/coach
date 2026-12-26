@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { sportFamily, sportProfileMatches, sportSearchFilter } from '../../../shared/sport-family'
+import {
+  selectableSports,
+  sportFamily,
+  sportProfileMatches,
+  sportSearchFilter,
+  sportTypeFilter
+} from '../../../shared/sport-family'
 import { workoutTypeMatchesPlan } from '../../../server/utils/planned-workout-linking'
 import { getSportSettingsForActivity } from '../../../app/utils/sportSettings'
 
@@ -76,5 +82,15 @@ describe('sport family', () => {
 
   it('lists no default profile', () => {
     expect(sportProfileMatches([fallback], 'Ride')).toEqual([])
+  })
+})
+
+describe('sport selector', () => {
+  it('offers rowing once and finds it under its former name too', () => {
+    expect(selectableSports(['Rowing', 'Run', 'Row'])).toEqual(['Rowing', 'Run'])
+    expect(selectableSports(['Row'])).toEqual(['Rowing'])
+    expect(sportTypeFilter('Rowing')).toEqual({ type: { in: ['Rowing', 'Row'] } })
+    expect(sportTypeFilter('Run')).toEqual({ type: 'Run' })
+    expect(sportTypeFilter('all')).toBeUndefined()
   })
 })
