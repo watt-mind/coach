@@ -80,6 +80,45 @@ describe('Billing amount query (CW-904)', () => {
     await vi.waitFor(() => expect(subscription.refresh).toHaveBeenCalledTimes(1), 5000)
     expect(fetchMock).toHaveBeenCalledWith('/api/stripe/sync', { method: 'POST' })
   })
+
+  it('shows the verifying banner and hides free pricing cards while polling after checkout', async () => {
+    let resolveSync!: () => void
+    const userStore = useUserStore()
+    userStore.user = { subscriptionStatus: 'NONE', subscriptionTier: 'FREE' } as any
+    vi.spyOn(userStore, 'fetchUser').mockResolvedValue(undefined as any)
+
+    const wrapper = await mountSuspended(BillingPage, {
+      global: {
+        stubs: {
+          UCard: { template: '<div><slot name="header" /><slot /><slot name="footer" /></div>' },
+          UAlert: { props: ['title'], template: '<div>{{ title }}</div>' },
+          UButton: { template: '<button><slot /></button>' },
+          UModal: { props: ['open'], template: '<div v-if="open"><slot name="body" /></div>' },
+          SettingsBillingPlans: { template: '<div data-testid="free-pricing-grid" />' }
+        }
+      }
+    })
+
+    await vi.waitFor(() => expect(subscription.refresh).toHaveBeenCalledTimes(1))
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSync = resolve
+        })
+    )
+
+    const pollPromise = (wrapper.vm as any).pollSubscription(1, 0)
+    await wrapper.vm.$nextTick()
+
+    expect((wrapper.vm as any).polling).toBe(true)
+    expect(wrapper.find('[data-testid="billing-verifying-alert"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="free-pricing-grid"]').exists()).toBe(false)
+
+    userStore.user = { subscriptionStatus: 'ACTIVE', subscriptionTier: 'PRO' } as any
+    resolveSync()
+    await pollPromise
+    expect((wrapper.vm as any).polling).toBe(false)
+  })
 })
 
 describe('Billing page for a plan from the old Stripe account (CW-1191)', () => {

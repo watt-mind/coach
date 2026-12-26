@@ -694,7 +694,8 @@
         </UCard>
 
         <UAlert
-          v-if="(showSuccessMessage || showRefreshMessage) && polling"
+          v-if="polling"
+          data-testid="billing-verifying-alert"
           :title="t('billing_verifying_title')"
           color="info"
           variant="soft"
@@ -983,6 +984,7 @@
           v-if="
             !isPremium &&
             !showSuccessMessage &&
+            !polling &&
             userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'
           "
           class="space-y-4 order-1"
