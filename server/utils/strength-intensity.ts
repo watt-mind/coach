@@ -32,7 +32,7 @@ function normalizeExerciseName(value: unknown) {
     .trim()
 }
 
-function weightToKg(weight: unknown, unit: unknown): number | null {
+export function weightToKg(weight: unknown, unit: unknown): number | null {
   const value = Number(weight)
   if (!Number.isFinite(value) || value <= 0) return null
 

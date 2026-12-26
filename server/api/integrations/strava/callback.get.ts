@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -124,6 +125,7 @@ export default defineEventHandler(async (event) => {
           externalUserId: athleteId,
           expiresAt,
           syncStatus: 'SUCCESS',
+          errorMessage: null,
           ingestWorkouts: true
         }
       })
@@ -137,6 +139,7 @@ export default defineEventHandler(async (event) => {
           externalUserId: athleteId,
           expiresAt,
           syncStatus: 'SUCCESS',
+          errorMessage: null,
           ingestWorkouts: true
         }
       })
@@ -149,7 +152,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to connect Strava:', error)
     return sendRedirect(
       event,
-      '/settings?strava_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings?strava_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })

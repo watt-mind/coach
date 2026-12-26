@@ -65,8 +65,14 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 
-const link = (headers: Record<string, string> = { 'x-telegram-bot-api-secret-token': 'secret' }) =>
-  (webhook as any)({ headers, body: { message: { text: '/start token', chat: { id: 1 } } } })
+const link = (
+  headers: Record<string, string> = { 'x-telegram-bot-api-secret-token': 'secret' },
+  chatType = 'private'
+) =>
+  (webhook as any)({
+    headers,
+    body: { message: { text: '/start token', chat: { id: 1, type: chatType } } }
+  })
 
 describe('Telegram webhook linking (CW-1112)', () => {
   beforeEach(() => {
@@ -102,7 +108,7 @@ describe('Telegram webhook linking (CW-1112)', () => {
     db.links = [{ userId: 'user-2', provider: 'telegram', externalUserId: '1' }]
     const message = (webhook as any)({
       headers: { 'x-telegram-bot-api-secret-token': 'secret' },
-      body: { message: { text: 'How did my ride go?', chat: { id: 1 } } }
+      body: { message: { text: 'How did my ride go?', chat: { id: 1, type: 'private' } } }
     })
     await expect(message).resolves.toEqual({ status: 'deactivated' })
   })
@@ -122,4 +128,17 @@ describe('Telegram webhook linking (CW-1112)', () => {
       statusCode: 403
     })
   })
+
+  it.each(['group', 'supergroup', 'channel', undefined])(
+    'answers only in private chats (ignores %j)',
+    async (chatType) => {
+      await expect(
+        (webhook as any)({
+          headers: { 'x-telegram-bot-api-secret-token': 'secret' },
+          body: { message: { text: '/start token', chat: { id: 1, type: chatType } } }
+        })
+      ).resolves.toEqual({ status: 'ignored' })
+      expect(db.links).toEqual([])
+    }
+  )
 })

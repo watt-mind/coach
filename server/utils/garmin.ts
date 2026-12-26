@@ -1,5 +1,6 @@
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface GarminTokenResponse {
@@ -43,10 +44,10 @@ export const GARMIN_USER_PERMISSIONS = new Set([
   'MCT_EXPORT'
 ])
 const GARMIN_TOKEN_REFRESH_BUFFER_MS = 10 * 60 * 1000
-const GARMIN_TOKEN_REQUEST_TIMEOUT_MS = 10_000
 /** For all tries of one permissions request together. */
 const GARMIN_PERMISSIONS_TIMEOUT_MS = 30_000
-const GARMIN_TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
+const GARMIN_RECONNECT_MESSAGE =
+  'Garmin authorization expired or was revoked. Please reconnect Garmin.'
 
 export function parseGarminScope(scope: string | null | undefined): Set<string> {
   if (!scope) return new Set()
@@ -182,28 +183,9 @@ export async function refreshGarminToken(integration: Integration): Promise<Inte
     throw new Error('Garmin credentials not configured')
   }
 
-  const result = await prisma.$transaction(
-    async (transaction) => {
-      // Garmin rotates the refresh token on every refresh. Lock the integration row so refreshes
-      // are serialized across Trigger workers and web processes, not only within this process.
-      await transaction.$queryRaw`SELECT "id" FROM "Integration" WHERE "id" = ${integration.id} FOR UPDATE`
-
-      const latest = await transaction.integration.findUnique({
-        where: { id: integration.id }
-      })
-      if (!latest) {
-        throw new Error('Garmin integration no longer exists')
-      }
-
-      // A caller that waited for the lock must reuse credentials written by the winner. In
-      // particular, it must not retry with the now-invalid refresh token it originally received.
-      if (
-        latest.accessToken !== integration.accessToken ||
-        latest.refreshToken !== integration.refreshToken
-      ) {
-        return { integration: latest }
-      }
-
+  return refreshRotatingToken(
+    integration,
+    async (latest, signal) => {
       if (!latest.refreshToken) {
         throw new Error('No refresh token available for Garmin integration')
       }
@@ -219,79 +201,46 @@ export async function refreshGarminToken(integration: Integration): Promise<Inte
           client_id: clientId,
           client_secret: clientSecret
         }).toString(),
-        signal: AbortSignal.timeout(GARMIN_TOKEN_REQUEST_TIMEOUT_MS)
+        signal
       })
 
       if (!response.ok) {
         const errorBody = await response.json().catch(() => ({}))
         const errorMessage = extractGarminErrorMessage(response, errorBody)
-
-        if (response.status === 400 || response.status === 401) {
-          try {
-            await transaction.integration.update({
-              where: { id: integration.id },
-              data: {
-                syncStatus: 'FAILED',
-                errorMessage:
-                  'Garmin authorization expired or was revoked. Please reconnect Garmin.'
-              }
-            })
-          } catch (updateError) {
-            console.error('[Garmin] Failed to mark integration as reconnect required', {
-              integrationId: integration.id,
-              updateError
-            })
-          }
-        }
-
-        // Return the error so the transaction can commit the FAILED status before it is thrown.
+        const message = `Failed to refresh Garmin token: ${errorMessage}`
         // `invalid_client` is about our own credentials, not about the athlete.
         const rejected =
           (response.status === 400 || response.status === 401) &&
           errorBody?.error !== 'invalid_client'
-        return { errorMessage, rejected }
+        throw rejected ? new GarminAuthorizationRejectedError(message) : new Error(message)
       }
 
       const tokenData: GarminTokenResponse = await response.json()
-
-      const updated = await transaction.integration.update({
-        where: { id: integration.id },
-        data: {
-          accessToken: tokenData.access_token,
-          refreshToken: tokenData.refresh_token,
-          expiresAt: new Date(Date.now() + tokenData.expires_in * 1000)
-        }
-      })
-      return { integration: updated }
+      return {
+        accessToken: tokenData.access_token,
+        refreshToken: tokenData.refresh_token,
+        expiresAt: new Date(Date.now() + tokenData.expires_in * 1000)
+      }
     },
-    { maxWait: GARMIN_TOKEN_TRANSACTION_TIMEOUT_MS, timeout: GARMIN_TOKEN_TRANSACTION_TIMEOUT_MS }
+    {
+      getFailureMessage: (error) =>
+        error instanceof GarminAuthorizationRejectedError ? GARMIN_RECONNECT_MESSAGE : null
+    }
   )
+}
 
-  if ('errorMessage' in result) {
-    const message = `Failed to refresh Garmin token: ${result.errorMessage}`
-    throw result.rejected ? new GarminAuthorizationRejectedError(message) : new Error(message)
-  }
-
-  return result.integration
+function isGarminTokenExpired(integration: Integration): boolean {
+  return (
+    !integration.expiresAt ||
+    new Date() >= new Date(integration.expiresAt.getTime() - GARMIN_TOKEN_REFRESH_BUFFER_MS)
+  )
 }
 
 /**
  * Ensures a valid token, refreshing if necessary
  */
 export async function ensureValidGarminToken(integration: Integration): Promise<Integration> {
-  // Re-fetch to get the latest token from DB in case another parallel request refreshed it
-  const latest = await prisma.integration.findUnique({
-    where: { id: integration.id }
-  })
-  if (!latest) return integration
-
-  if (
-    !latest.expiresAt ||
-    new Date() >= new Date(latest.expiresAt.getTime() - GARMIN_TOKEN_REFRESH_BUFFER_MS)
-  ) {
-    return await refreshGarminToken(latest)
-  }
-  return latest
+  return ensureCurrentToken(integration, isGarminTokenExpired, refreshGarminToken)
 }
 
 function extractGarminErrorMessage(
@@ -341,6 +290,26 @@ function shouldRetryGarminAuth(
 /**
  * Generic fetch with retry logic
  */
+const GARMIN_MAX_INLINE_RETRY_MS = 15_000
+
+function parseGarminRetryAfterMs(header: string | null, now = Date.now()): number | null {
+  if (!header) return null
+  const trimmed = header.trim()
+  if (!trimmed) return null
+
+  const seconds = Number(trimmed)
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1000)
+  }
+
+  const asDate = Date.parse(trimmed)
+  if (!Number.isNaN(asDate)) {
+    return Math.max(0, asDate - now)
+  }
+
+  return null
+}
+
 async function fetchWithRetry(
   url: string,
   options: RequestInit,
@@ -351,9 +320,13 @@ async function fetchWithRetry(
     const response = await fetch(url, options)
 
     // Handle rate limiting (429)
-    if (response.status === 429 && retries > 0) {
-      const retryAfter = response.headers.get('Retry-After')
-      const waitTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : backoff
+    if (response.status === 429 && retries > 0 && !options.signal?.aborted) {
+      const retryAfterMs = parseGarminRetryAfterMs(response.headers.get('Retry-After'))
+      if (retryAfterMs !== null && retryAfterMs > GARMIN_MAX_INLINE_RETRY_MS) {
+        return response
+      }
+
+      const waitTime = Math.min(retryAfterMs ?? backoff, GARMIN_MAX_INLINE_RETRY_MS)
 
       console.warn(
         `[Garmin API] 429 Too Many Requests. Retrying in ${waitTime}ms... (${retries} retries left)`
@@ -365,7 +338,7 @@ async function fetchWithRetry(
 
     return response
   } catch (error) {
-    if (retries > 0) {
+    if (retries > 0 && !options.signal?.aborted) {
       console.warn(
         `[Garmin API] Network error: ${error}. Retrying in ${backoff}ms... (${retries} retries left)`
       )

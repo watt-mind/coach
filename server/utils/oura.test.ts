@@ -32,6 +32,8 @@ describe('normalizeOuraWellness', () => {
       sleepLightSecs: 14580,
       sleepAwakeSecs: 4630,
       restingHr: 58,
+      avgSleepingHr: 63,
+      respiration: 14.125,
       hrv: 22,
       readiness: 9,
       recoveryScore: 91

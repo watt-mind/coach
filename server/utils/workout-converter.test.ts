@@ -908,4 +908,67 @@ describe('WorkoutConverter', () => {
       expect(result[1].weight).toBe('Bodyweight')
     })
   })
+
+  describe('downloadPower percentage and unit normalization', () => {
+    it('normalizes 0-100+ % and %ftp values while keeping fractions and watts intact across ZWO, MRC, and ERG', () => {
+      const workout = {
+        title: 'Mixed Power Units',
+        description: 'Mixed units',
+        ftp: 250,
+        steps: [
+          { type: 'Active', durationSeconds: 300, power: { value: 90, units: '%' }, name: 'Pct' },
+          {
+            type: 'Active',
+            durationSeconds: 300,
+            power: { value: 120, units: '%ftp' },
+            name: 'Over100'
+          },
+          {
+            type: 'Active',
+            durationSeconds: 300,
+            power: { range: { start: 85, end: 105 }, units: '%ftp' },
+            name: 'RangePct'
+          },
+          {
+            type: 'Active',
+            durationSeconds: 300,
+            power: { value: 0.9, units: '%' },
+            name: 'Fraction'
+          },
+          {
+            type: 'Active',
+            durationSeconds: 300,
+            power: { value: 1.5, units: '%ftp' },
+            name: 'HighFraction'
+          },
+          { type: 'Active', durationSeconds: 300, power: { value: 200, units: 'w' }, name: 'Watts' }
+        ]
+      }
+
+      const zwo = WorkoutConverter.toZWO(workout as any)
+      expect(zwo).toContain('Power="0.9"')
+      expect(zwo).toContain('Power="1.2"')
+      expect(zwo).toContain('PowerLow="0.85" PowerHigh="1.05"')
+      expect(zwo).toContain('Power="1.5"')
+      expect(zwo).toContain('Power="0.8"')
+      expect(zwo).not.toContain('Power="90')
+      expect(zwo).not.toContain('Power="120')
+
+      const mrc = WorkoutConverter.toMRC(workout as any)
+      expect(mrc).toContain('0.00\t90\r\n')
+      expect(mrc).toContain('5.00\t120\r\n')
+      expect(mrc).toContain('10.00\t85\r\n')
+      expect(mrc).toContain('15.00\t105\r\n')
+      expect(mrc).toContain('20.00\t150\r\n')
+      expect(mrc).toContain('25.00\t80\r\n')
+      expect(mrc).not.toContain('\t9000')
+
+      const erg = WorkoutConverter.toERG(workout as any)
+      expect(erg).toContain('0.00\t225\r\n')
+      expect(erg).toContain('5.00\t300\r\n')
+      expect(erg).toContain('20.00\t375\r\n')
+      expect(erg).toContain('25.00\t200\r\n')
+      expect(erg).not.toContain('\t22500')
+    })
+  })
 })

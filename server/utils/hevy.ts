@@ -4,12 +4,18 @@ const HEVY_API_BASE = 'https://api.hevyapp.com/v1'
 
 export interface HevySet {
   index: number
-  indicator: string // "normal", "warmup", "dropset", "failure"
+  type?: string // Hevy v1 API: "normal", "warmup", "dropset", "failure"
+  indicator?: string // Legacy alias
   weight_kg: number
   reps: number
   distance_meters?: number
   duration_seconds?: number
   rpe?: number
+}
+
+export function normalizeHevySetType(hevySet: Pick<HevySet, 'type' | 'indicator'>): string {
+  const raw = hevySet.type || hevySet.indicator
+  return raw ? raw.toUpperCase() : 'NORMAL'
 }
 
 export interface HevyExerciseTemplate {
@@ -83,6 +89,9 @@ export async function fetchHevyWorkouts(
   })
 
   if (!response.ok) {
+    if (page > 1 && response.status === 404) {
+      return { page_count: page - 1, workouts: [] }
+    }
     const errorText = await response.text()
     throw new Error(`Hevy API Error (${response.status}): ${errorText}`)
   }

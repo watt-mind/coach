@@ -1183,6 +1183,7 @@
   "upload_queue_title": "Очередь загрузки",
   "upload_ready_label": "Готово к обработке",
   "upload_reset": "Сбросить",
+  "upload_result_summary": "Принято файлов: {processed}. Уже есть: {duplicates}. С ошибкой: {failed}.",
   "upload_select_files": "Выбрать файлы",
   "upload_session_count": "{count, plural, one {# тренировка} few {# тренировки} many {# тренировок} other {# тренировки}}",
   "upload_submit": "Загрузить",

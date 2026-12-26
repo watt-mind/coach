@@ -51,8 +51,7 @@ export async function fetchAllWahooWorkouts(
 
     allWorkouts.push(...result.workouts)
 
-    if (result.workouts.length === 0 || result.workouts.length < WAHOO_PAGE_SIZE) {
-      // Short (or empty) page means we've reached the end, regardless of what `total` says.
+    if (result.workouts.length === 0) {
       break
     }
 
