@@ -2,7 +2,7 @@ import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { refreshImportedStrengthStress } from '../server/utils/calculate-workout-stress'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
 import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
@@ -137,6 +137,7 @@ export const ingestLiftosaurTask = task({
     let skipped = 0
     let wellnessCount = 0
 
+    const loads = strengthImportLoads(userId)
     try {
       if (ingestWorkouts) {
         const records = await fetchAllLiftosaurHistory(integration.accessToken, {
@@ -283,8 +284,8 @@ export const ingestLiftosaurTask = task({
             }
             return workout
           })
+          loads.record(existing, saved)
           await discardAdherenceIfRemeasured(existing, saved)
-          await refreshImportedStrengthStress(userId, existing, saved)
 
           if (!existing) newWorkouts++
           if (parsed.warnings.length > 0) {
@@ -396,6 +397,8 @@ export const ingestLiftosaurTask = task({
         }
       })
       throw normalizedError
+    } finally {
+      await loads.refresh()
     }
   })
 })

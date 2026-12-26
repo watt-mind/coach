@@ -42,7 +42,7 @@ vi.mock('../../../server/utils/normalize-tss', () => ({
   normalizeTSS: async () => ({ tss: null })
 }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({
-  refreshImportedStrengthStress: vi.fn(),
+  recalculateStressAfterDate: vi.fn(),
   calculateWorkoutStress: vi.fn()
 }))
 vi.mock('../../../server/utils/whoop', async (importOriginal) => ({
@@ -159,7 +159,11 @@ describe('ingest-hevy', () => {
         }
       ]
     })
-    mocks.workoutUpsert.mockResolvedValue({ id: 'w-1' })
+    mocks.workoutUpsert.mockResolvedValue({
+      id: 'w-1',
+      date: new Date('2026-12-10T08:00:00Z'),
+      tss: 40
+    })
 
     await (ingestHevyTask as unknown as { run: (p: typeof payload) => Promise<unknown> }).run(
       payload

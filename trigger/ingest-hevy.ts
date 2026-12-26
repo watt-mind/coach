@@ -3,7 +3,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import type { Prisma } from '@prisma/client'
-import { refreshImportedStrengthStress } from '../server/utils/calculate-workout-stress'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
 import { discardAdherenceIfRemeasured } from '../server/utils/outdated-adherence'
 import { keepManualEdits } from '../server/utils/workout-edits'
@@ -88,6 +88,7 @@ export const ingestHevyTask = task({
       return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
     }
 
+    const loads = strengthImportLoads(userId)
     try {
       while (keepFetching) {
         console.log(`Fetching Hevy workouts page ${page}...`)
@@ -153,8 +154,8 @@ export const ingestHevyTask = task({
             ),
             create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
           })
+          loads.record(existingWorkout, workout)
           await discardAdherenceIfRemeasured(existingWorkout, workout)
-          await refreshImportedStrengthStress(userId, existingWorkout, workout)
 
           if (!existingWorkout) newWorkouts++
 
@@ -272,6 +273,8 @@ export const ingestHevyTask = task({
       }
 
       throw error
+    } finally {
+      await loads.refresh()
     }
   })
 })
