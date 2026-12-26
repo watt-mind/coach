@@ -1,4 +1,10 @@
 {
+  "list_load_more": "Загрузить ещё отчёты",
+  "nutrition_averages": "Среднее потребление за день",
+  "nutrition_fiber": "{value} г клетчатки",
+  "nutrition_calorie_goal": "{value} % от цели по калориям",
+  "nutrition_protein_goal": "{value} % от цели по белку",
+  "nutrition_consistency": "Оценка регулярности: {value}",
   "back_aria": "Назад к отчётам",
   "default_title": "Отчёт",
   "meta_description": "Подробный анализ тренировок и рекомендации тренера: {title}.",

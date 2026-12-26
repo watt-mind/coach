@@ -526,121 +526,148 @@ export const deduplicationService = {
     for (const id of wholeCopyIds) processed.add(id)
     const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
 
-    for (let i = 0; i < workouts.length; i++) {
-      if (processed.has(workouts[i].id)) continue
+    const collect = (rows: any[], mayJoin: (members: any[], other: any) => boolean) => {
+      const starts = rows.map((w) => new Date(w.date).getTime())
+      for (let i = 0; i < rows.length; i++) {
+        if (processed.has(rows[i].id)) continue
 
-      const workout = workouts[i]
-      const duplicates = [workout]
-      processed.add(workout.id)
+        const workout = rows[i]
+        const duplicates = [workout]
+        processed.add(workout.id)
 
-      for (let j = i + 1; j < workouts.length; j++) {
-        if (processed.has(workouts[j].id)) continue
+        for (let j = i + 1; j < rows.length; j++) {
+          if (Math.abs(starts[i]! - starts[j]!) > MAX_COPY_START_GAP_MS) continue
+          if (processed.has(rows[j].id)) continue
 
-        const other = workouts[j]
+          const other = rows[j]
 
-        // Different legs of one file, or their copies, never share a group.
-        const otherLeg = legs.get(other.id)
-        const isOtherLeg = duplicates.some((member) => {
-          const memberLeg = legs.get(member.id)
-          return otherLeg && memberLeg && areSameActivityParts(otherLeg, memberLeg)
-        })
-        if (isOtherLeg) continue
-        if (duplicates.some((member) => areSeparated(member, other))) continue
-
-        if (
-          this.areDuplicates(workout, other) &&
-          !duplicates.some((member) => areOfSeparateRecordings(member, other))
-        ) {
-          duplicates.push(other)
-          processed.add(other.id)
-        }
-      }
-
-      const wholeCopies = duplicates.flatMap((w) => copiesByLeg.get(w.id) ?? [])
-      const isWholeCopy = (w: any) => wholeCopies.some((copy) => copy.id === w.id)
-      duplicates.push(...wholeCopies)
-      if (wholeCopies.length === 0 && isSettledRepeatedUpload(duplicates)) continue
-
-      if (duplicates.length > 1) {
-        // Calculate scores for all duplicates
-        const scoredWorkouts = duplicates.map((w) => {
-          // Create a copy with the calculated score
-          return {
-            ...w,
-            completenessScore: this.calculateCompletenessScore(w)
-          }
-        })
-
-        scoredWorkouts.sort(
-          (a, b) =>
-            Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
-            b.completenessScore - a.completenessScore
-        )
-
-        // Parts of a multisport activity are shorter than a copy of several parts, so they are left
-        // out here, like merges that were settled before or point to a workout outside the group.
-        const mostDataId = scoredWorkouts[0].id
-        const settledId = findVisiblePrimary(scoredWorkouts[0], workoutsById)?.id
-        const isLeg = duplicates.some((w) => legs.has(w.id))
-        if (!isLeg && (!settledId || duplicates.some((w) => w.id === settledId))) {
-          preferWhole(
-            scoredWorkouts,
-            (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
-          )
-          const groupIds = new Set(scoredWorkouts.map((w) => w.id))
-          // Neither one that was merged elsewhere, nor one that was merged into the first
-          const isFree = (w: any) => {
-            const primaryId = findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id
-            return !primaryId || (groupIds.has(primaryId) && primaryId !== scoredWorkouts[0].id)
-          }
-          preferBestUpload(scoredWorkouts, isFree)
-          preferFullRecording(scoredWorkouts, isFree)
-        }
-
-        const bestWorkout = scoredWorkouts[0]
-        // The user may have merged the winner into a workout that is not in this group.
-        // A link through a whole copy that gets hidden does not count: this part must show again.
-        const primary = findVisiblePrimary(bestWorkout, workoutsById)
-        const keepWinnerHidden =
-          Boolean(primary) &&
-          !scoredWorkouts.some((w) => w.id === primary.id) &&
-          !followDuplicateLinks(bestWorkout, workoutsById).some((w) => copiesToHide.has(w))
-        const toShow = duplicates
-          .flatMap((w) => legsToShow.get(w.id) ?? [])
-          .filter((id) => !scoredWorkouts.some((w) => w.id === id))
-        const toDelete = scoredWorkouts
-          .slice(1)
-          .filter(
-            (w) =>
-              !keepWinnerHidden ||
-              findVisiblePrimary(w, workoutsById) !== primary ||
-              (toShow.length > 0 && isWholeCopy(w))
-          )
-          .map((w) => w.id)
-
-        // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
-        // This prevents re-surfacing resolved groups in the UI
-        // A hidden winner is not resolved: merging the group makes it visible again.
-        const alreadyResolved = keepWinnerHidden
-          ? toDelete.length === 0
-          : !bestWorkout.isDuplicate &&
-            scoredWorkouts
-              .slice(1)
-              .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id) &&
-            toShow.length === 0
-
-        if (!alreadyResolved) {
-          groups.push({
-            workouts: scoredWorkouts,
-            bestWorkoutId: bestWorkout.id,
-            toDelete,
-            ...(keepWinnerHidden ? { keepWinnerHidden } : {}),
-            ...(wholeCopies.length > 0 ? { wholeCopyIds: wholeCopies.map((w) => w.id) } : {}),
-            ...(toShow.length > 0 ? { toShow } : {})
+          // Different legs of one file, or their copies, never share a group.
+          const otherLeg = legs.get(other.id)
+          const isOtherLeg = duplicates.some((member) => {
+            const memberLeg = legs.get(member.id)
+            return otherLeg && memberLeg && areSameActivityParts(otherLeg, memberLeg)
           })
+          if (isOtherLeg) continue
+          if (duplicates.some((member) => areSeparated(member, other))) continue
+
+          if (
+            this.areDuplicates(workout, other) &&
+            !duplicates.some((member) => areOfSeparateRecordings(member, other)) &&
+            mayJoin(duplicates, other)
+          ) {
+            duplicates.push(other)
+            processed.add(other.id)
+          }
+        }
+
+        const wholeCopies = duplicates.flatMap((w) => copiesByLeg.get(w.id) ?? [])
+        const isWholeCopy = (w: any) => wholeCopies.some((copy) => copy.id === w.id)
+        duplicates.push(...wholeCopies)
+        if (wholeCopies.length === 0 && isSettledRepeatedUpload(duplicates)) continue
+
+        if (duplicates.length > 1) {
+          // Calculate scores for all duplicates
+          const scoredWorkouts = duplicates.map((w) => {
+            // Create a copy with the calculated score
+            return {
+              ...w,
+              completenessScore: this.calculateCompletenessScore(w)
+            }
+          })
+
+          scoredWorkouts.sort(
+            (a, b) =>
+              Number(isWholeCopy(a)) - Number(isWholeCopy(b)) ||
+              b.completenessScore - a.completenessScore
+          )
+
+          // Parts of a multisport activity are shorter than a copy of several parts, so they are left
+          // out here, like merges that were settled before or point to a workout outside the group.
+          const mostDataId = scoredWorkouts[0].id
+          const settledId = findVisiblePrimary(scoredWorkouts[0], workoutsById)?.id
+          const isLeg = duplicates.some((w) => legs.has(w.id))
+          if (!isLeg && (!settledId || duplicates.some((w) => w.id === settledId))) {
+            preferWhole(
+              scoredWorkouts,
+              (w) => findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id !== mostDataId
+            )
+            const groupIds = new Set(scoredWorkouts.map((w) => w.id))
+            // Neither one that was merged elsewhere, nor one that was merged into the first
+            const isFree = (w: any) => {
+              const primaryId = findVisiblePrimary(workoutsById.get(w.id), workoutsById)?.id
+              return !primaryId || (groupIds.has(primaryId) && primaryId !== scoredWorkouts[0].id)
+            }
+            preferBestUpload(scoredWorkouts, isFree)
+            preferFullRecording(scoredWorkouts, isFree)
+          }
+
+          const bestWorkout = scoredWorkouts[0]
+          // The user may have merged the winner into a workout that is not in this group.
+          // A link through a whole copy that gets hidden does not count: this part must show again.
+          const primary = findVisiblePrimary(bestWorkout, workoutsById)
+          const keepWinnerHidden =
+            Boolean(primary) &&
+            !scoredWorkouts.some((w) => w.id === primary.id) &&
+            !followDuplicateLinks(bestWorkout, workoutsById).some((w) => copiesToHide.has(w))
+          const toShow = duplicates
+            .flatMap((w) => legsToShow.get(w.id) ?? [])
+            .filter((id) => !scoredWorkouts.some((w) => w.id === id))
+          const toDelete = scoredWorkouts
+            .slice(1)
+            .filter(
+              (w) =>
+                !keepWinnerHidden ||
+                findVisiblePrimary(w, workoutsById) !== primary ||
+                (toShow.length > 0 && isWholeCopy(w))
+            )
+            .map((w) => w.id)
+
+          // Filter out groups where all 'toDelete' are ALREADY duplicates of 'bestWorkout'
+          // This prevents re-surfacing resolved groups in the UI
+          // A hidden winner is not resolved: merging the group makes it visible again.
+          const alreadyResolved = keepWinnerHidden
+            ? toDelete.length === 0
+            : !bestWorkout.isDuplicate &&
+              scoredWorkouts
+                .slice(1)
+                .every((w) => w.isDuplicate && w.duplicateOf === bestWorkout.id) &&
+              toShow.length === 0
+
+          if (!alreadyResolved) {
+            groups.push({
+              workouts: scoredWorkouts,
+              bestWorkoutId: bestWorkout.id,
+              toDelete,
+              ...(keepWinnerHidden ? { keepWinnerHidden } : {}),
+              ...(wholeCopies.length > 0 ? { wholeCopyIds: wholeCopies.map((w) => w.id) } : {}),
+              ...(toShow.length > 0 ? { toShow } : {})
+            })
+          }
         }
       }
     }
+    collect(workouts, () => true)
+
+    // A hidden copy that resembles only one of two visible workouts can claim that one above, so
+    // that the two are never compared. Their copies can hide the evidence against it, so these have
+    // to overlap as well. The parts of a multisport activity are left to the first pass. What a group
+    // changes, also behind a hidden winner, waits for the next run, which knows the new links.
+    const grouped = new Set(
+      groups.flatMap((g) => [
+        ...g.workouts.map((w) => w.id),
+        ...(g.toShow ?? []),
+        ...(g.keepWinnerHidden
+          ? [findVisiblePrimary(workoutsById.get(g.bestWorkoutId), workoutsById)?.id]
+          : [])
+      ])
+    )
+    const left = workouts.filter(
+      (w) => !w.isDuplicate && !grouped.has(w.id) && !wholeCopyIds.has(w.id) && !legs.has(w.id)
+    )
+    for (const { id } of left) processed.delete(id)
+    collect(left, (members, other) =>
+      members.every((w) => countsTwice(w, other, workouts) && countsTwice(other, w, workouts))
+    )
 
     return groups
   },

@@ -349,6 +349,19 @@ describe('GET /api/share/workouts/[token]/streams pacing verdict gate (CW-441)',
       })
     })
 
+    it('omits empty Strava splits on both endpoints', async () => {
+      const workout = makeRawSplitsWorkout()
+      workout.rawJson.splits_metric.forEach((s) => (s.distance = 0))
+      workoutFindFirst.mockResolvedValue(workout)
+      workoutFindUnique.mockResolvedValue(workout)
+      findByWorkoutId.mockResolvedValue(null)
+      for (const call of [callShareStreams, callOwnerStreams]) {
+        const response: any = await call()
+        expect.soft(response.avgPacePerKm).toBeNull()
+        expect.soft(response.pacingStrategy.strategy).toBe('insufficient_data')
+      }
+    })
+
     it('withholds the verdict on both endpoints for the same intervalled workout', async () => {
       buildWorkoutAnalysisFactsV2.mockReturnValue(factsWithSteadiness('intervalled'))
 

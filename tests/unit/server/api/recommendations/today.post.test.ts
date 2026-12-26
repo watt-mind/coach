@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ calls: [] as string[] }))
+const h = vi.hoisted(() => ({ calls: [] as string[], fail: vi.fn(), dispatch: vi.fn() }))
 const step =
   (name: string, result?: unknown) =>
   async (..._args: unknown[]) => {
@@ -23,10 +23,13 @@ vi.mock('../../../../../server/utils/recommendation-inputs', () => ({
   logManualRecommendation: step('log')
 }))
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
-  activityRecommendationRepository: { createProcessingPlaceholder: step('store', { id: 'rec-1' }) }
+  activityRecommendationRepository: {
+    failUnfinished: h.fail,
+    createProcessingPlaceholder: step('store', { id: 'rec-1' })
+  }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: step('start', { id: 'job-1' })
+  dispatchTask: h.dispatch.mockImplementation(step('start', { id: 'job-1' }))
 }))
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
@@ -38,4 +41,11 @@ it('logs the data of a manual request before its advice is stored (CW-1349)', as
   await expect((handler as any)({})).resolves.toMatchObject({ recommendationId: 'rec-1' })
   // A sync takes advice for the result of the logged run only when it was stored after it.
   expect(h.calls).toEqual(['log', 'store', 'start'])
+})
+
+it('fails the pending record when dispatch fails', async () => {
+  const { default: handler } = await import('../../../../../server/api/recommendations/today.post')
+  h.dispatch.mockRejectedValueOnce(new Error('queue down'))
+  await expect((handler as any)({})).rejects.toThrow('queue down')
+  expect(h.fail).toHaveBeenCalledWith('rec-1', 'user-1')
 })

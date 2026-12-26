@@ -4,7 +4,11 @@ import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { formatUserDate, getUserTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
-import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
+import {
+  DEDUPLICATE_WORKOUT_SELECT,
+  deduplicationService,
+  findStoredPrimary
+} from './services/deduplicationService'
 
 type WorkoutForPlannedLink = Pick<
   Workout,
@@ -66,21 +70,7 @@ async function findNearbyWorkouts(db: Prisma.TransactionClient, userId: string, 
         ...mergedCopies(workout)
       ]
     },
-    select: {
-      id: true,
-      source: true,
-      externalId: true,
-      rawJson: true,
-      title: true,
-      type: true,
-      date: true,
-      durationSec: true,
-      isDuplicate: true,
-      duplicateOf: true,
-      autoLinkDisabledAt: true,
-      plannedWorkoutId: true,
-      separatedFromIds: true
-    },
+    select: { ...DEDUPLICATE_WORKOUT_SELECT, rawJson: true },
     // Groups depend on the order: use the one of the deduplication task.
     orderBy: { date: 'desc' }
   })

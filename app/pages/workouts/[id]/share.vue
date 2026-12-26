@@ -263,9 +263,21 @@
   const config = useRuntimeConfig()
 
   const workoutId = computed(() => route.params.id as string)
-  const workout = ref<any>(null)
-  const loading = ref(true)
-  const error = ref<string | null>(null)
+  const requestFetch = useRequestFetch()
+  const {
+    data: workout,
+    pending: loading,
+    error: loadError,
+    refresh: refreshAll
+  } = await useAsyncData(
+    () => `workout-share-${workoutId.value}`,
+    () => requestFetch<any, string & {}>(`/api/workouts/${workoutId.value}`),
+    { watch: [workoutId] }
+  )
+  const linkError = ref<string | null>(null)
+  const error = computed(() =>
+    loadError.value ? errorText(loadError.value) || t.value('share_load_failed') : linkError.value
+  )
   const selectedRatio = ref<ShareRatio>('story')
   const imageRenderVersion = '2026-03-08c'
 
@@ -432,21 +444,20 @@
     }
   }
 
-  async function fetchWorkout() {
-    loading.value = true
-    error.value = null
-    try {
-      workout.value = await $fetch<any, string & {}>(`/api/workouts/${workoutId.value}`)
-      await generateShareLink({ expiresIn: null, forceNew: false })
-    } catch (e: any) {
-      error.value = errorText(e) || t.value('share_load_failed')
-    } finally {
-      loading.value = false
-    }
-  }
-
-  async function refreshAll() {
-    await fetchWorkout()
+  if (import.meta.client) {
+    watch(
+      workout,
+      async (value) => {
+        linkError.value = null
+        if (!value || value.id !== workoutId.value) return
+        try {
+          await generateShareLink({ expiresIn: null, forceNew: false })
+        } catch (e) {
+          linkError.value = errorText(e) || t.value('share_load_failed')
+        }
+      },
+      { immediate: true }
+    )
   }
 
   function slugify(value: string) {
@@ -455,6 +466,4 @@
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
   }
-
-  await fetchWorkout()
 </script>

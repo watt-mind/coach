@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { findThresholdTarget } from '../threshold-target'
-import { findPeakEfforts } from '../interval-detection'
+import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
 import { logger } from '@trigger.dev/sdk/v3'
@@ -125,6 +125,7 @@ export interface ThresholdEffortHrEvidence {
   reason:
     | 'no_hr_stream'
     | 'no_hr_reference'
+    | 'hr_artifacts'
     | 'insufficient_hr_coverage'
     | 'below_threshold_band'
     | 'in_threshold_band'
@@ -171,11 +172,33 @@ export function corroborateThresholdEffortWithHr(args: {
     return { corroborated: false, reason: 'no_hr_reference' }
   }
 
+  const time: number[] = []
+  const effortHr: number[] = []
+  times.forEach((second, index) => {
+    if (second >= startSec && second <= endSec) {
+      time.push(second)
+      effortHr.push(heartrate[index] ?? 0)
+    }
+  })
   // A zero is a dropped sample, not a resting heart rate, so it is not averaged.
-  const avgHr = averageOverWindow(times, heartrate, startSec, endSec, (hr) => hr > 0)
+  const avgHr = averageOverWindow(time, effortHr, startSec, endSec, (hr) => hr > 0)
 
   if (avgHr === null) {
     return { corroborated: false, reason: 'insufficient_hr_coverage', floorHr }
+  }
+
+  const stats = getHrStats({ streams: { time, heartrate: effortHr } })
+  if (stats.artifactFlag) return { corroborated: false, reason: 'hr_artifacts', floorHr }
+
+  // At coarse recording intervals a complete effort can fall below the 60-reading
+  // floor. Require actual time coverage and credit at most a minute per reading.
+  if (!stats.usable) {
+    const covered = sampleCoverageSeconds(time).reduce(
+      (sum, seconds, i) => sum + (effortHr[i]! > 0 ? Math.min(seconds, 60) : 0),
+      0
+    )
+    if (covered < Math.max(60, (endSec - startSec) * THRESHOLD_EFFORT_COVERAGE_MIN))
+      return { corroborated: false, reason: 'insufficient_hr_coverage', floorHr }
   }
 
   return {
