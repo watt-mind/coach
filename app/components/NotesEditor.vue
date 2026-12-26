@@ -252,7 +252,7 @@
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
   import { renderSafeNotes } from '~/utils/publicRichText'
-  import { unsavedNotes } from '~/utils/unsaved-notes'
+  import { unsavedNotes, unsavedNotesKey, type SavedNotes } from '~/utils/unsaved-notes'
 
   const { errorText } = useServerMessage()
 
@@ -302,9 +302,9 @@
   })
 
   const userStore = useUserStore()
-  // The notes of a nutrition day have the same address for everyone
-  const draftKey = () => `${userStore.user?.id ?? ''}:${props.apiEndpoint}`
+  const draftKey = () => unsavedNotesKey(userStore.user?.id, props.apiEndpoint)
   let openedHtml = ''
+  let runningSave: Promise<SavedNotes | null> | undefined
   let isUnmounted = false
 
   // Registered before `useEditor`, which destroys the editor in the same hook
@@ -312,7 +312,9 @@
     isUnmounted = true
     if (!isEditing.value || !editor.value) return
     const html = editor.value.getHTML()
-    if (html !== openedHtml) unsavedNotes.set(draftKey(), html)
+    if (html !== openedHtml) {
+      unsavedNotes.set(draftKey(), { html, openedHtml, saving: runningSave })
+    }
   })
 
   const editor = useEditor({
@@ -339,12 +341,16 @@
     }
   })
 
-  onMounted(() => {
+  onMounted(async () => {
     const draft = unsavedNotes.get(draftKey())
-    if (draft === undefined) return
+    if (!draft) return
     unsavedNotes.delete(draftKey())
     isEditing.value = true
-    void nextTick(() => editor.value?.commands.setContent(draft))
+    openedHtml = draft.openedHtml
+    runningSave = draft.saving
+    await nextTick()
+    editor.value?.commands.setContent(draft.html)
+    if (draft.saving) await finishSave(draft.saving)
   })
 
   function startEditing() {
@@ -367,48 +373,53 @@
     }
   }
 
+  /** Waits for a save, also one that an earlier editor of these notes started. */
+  async function finishSave(save: Promise<SavedNotes | null>) {
+    const key = draftKey()
+    runningSave = save
+    saving.value = true
+    const saved = await save
+    runningSave = undefined
+    saving.value = false
+    if (!saved) return
+
+    if (isUnmounted) {
+      if (unsavedNotes.get(key)?.html === saved.html) unsavedNotes.delete(key)
+      return
+    }
+    emit('update:modelValue', saved.content)
+    if (saved.updatedAt) emit('update:notesUpdatedAt', saved.updatedAt)
+    if (editor.value?.getHTML() === saved.html) isEditing.value = false
+    // Typed on while saving: the rest is still to be saved
+    else openedHtml = saved.html
+  }
+
   async function saveNotes() {
     if (!editor.value) return
+    const html = editor.value.getHTML()
+    // Convert HTML to Markdown before saving
+    const content = editor.value.getText().trim() ? toMarkdown(html) : null
+    await finishSave(sendNotes(html, content))
+  }
 
-    saving.value = true
+  async function sendNotes(html: string, content: string | null): Promise<SavedNotes | null> {
     try {
-      const html = editor.value.getHTML()
-      const key = draftKey()
-      // Convert HTML to Markdown before saving
-      const content = editor.value.getText().trim() ? toMarkdown(html) : null
-
       const response = await $fetch<any, string & {}>(props.apiEndpoint, {
         method: 'PATCH',
         body: {
           notes: content
         }
       })
+      if (!response?.success) return null
 
-      if (response?.success) {
-        emit('update:modelValue', content)
-
-        if (response.workout?.notesUpdatedAt) {
-          emit('update:notesUpdatedAt', response.workout.notesUpdatedAt)
-        } else if (response.nutrition?.notesUpdatedAt) {
-          emit('update:notesUpdatedAt', response.nutrition.notesUpdatedAt)
-        }
-
-        if (isUnmounted) {
-          if (unsavedNotes.get(key) === html) unsavedNotes.delete(key)
-        } else if (editor.value?.getHTML() === html) {
-          isEditing.value = false
-        } else {
-          // Typed on while saving: the rest is still to be saved
-          openedHtml = html
-        }
-
-        toast.add({
-          title: t.value('notes_saved_title'),
-          description: t.value('notes_saved_description'),
-          color: 'success',
-          icon: 'i-ph-check-circle-bold'
-        })
-      }
+      toast.add({
+        title: t.value('notes_saved_title'),
+        description: t.value('notes_saved_description'),
+        color: 'success',
+        icon: 'i-ph-check-circle-bold'
+      })
+      const { notesUpdatedAt } = response.workout ?? response.nutrition ?? {}
+      return { html, content, updatedAt: notesUpdatedAt }
     } catch (e: any) {
       console.error('Error saving notes:', e)
       toast.add({
@@ -417,8 +428,7 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
-    } finally {
-      saving.value = false
+      return null
     }
   }
 

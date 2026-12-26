@@ -19,9 +19,12 @@ import {
 /** A value that must not be saved; the message is for the athlete. */
 export class ProfileInputError extends Error {}
 
-function assertPossibleThresholds(entry: Record<string, any>, stored: any) {
+function assertInRange(entry: Record<string, any>, stored: any) {
   const [field] = impossibleSportSettings(entry, stored)
   if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+}
+
+function assertLthrBelowMaxHr(entry: Record<string, any>, stored: any) {
   if (isLthrAboveMaxHr(entry, stored)) throw new ProfileInputError(LTHR_ABOVE_MAX_HR_ERROR)
 }
 
@@ -35,7 +38,8 @@ export function assertPossibleSportSettings(settings: any[], stored: any[]) {
           other.externalId === setting.externalId &&
           other.source === setting.source
     )
-    assertPossibleThresholds(setting, before)
+    assertInRange(setting, before)
+    assertLthrBelowMaxHr(setting, before)
 
     // Forms send the stored pace back, sometimes rounded
     const { thresholdPace } = setting
@@ -70,24 +74,24 @@ export const profileUpdateService = {
     const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
     // Stored as whole centimetres. The database would cut off the fraction of converted inches.
     if (fields.height != null) fields.height = Math.round(fields.height)
-    const currentUser = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        name: true,
-        weight: true,
-        height: true,
-        dob: true,
-        ftp: true,
-        maxHr: true,
-        lthr: true,
-        restingHr: true,
-        sportSettings: {
-          where: { isDefault: true },
-          select: { ftp: true, maxHr: true, lthr: true },
-          take: 1
+    const entered = { ftp, maxHr, lthr, restingHr }
+    const hasThresholds = Object.values(entered).some((value) => value != null)
+    const [currentUser, defaultProfile] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          weight: true,
+          height: true,
+          dob: true,
+          ftp: true,
+          maxHr: true,
+          lthr: true,
+          restingHr: true
         }
-      }
-    })
+      }),
+      hasThresholds ? sportSettingsRepository.getDefault(userId) : null
+    ])
 
     if (fields.name !== undefined && !fields.name) {
       if (currentUser?.name?.trim()) throw new ProfileInputError('Enter your name.')
@@ -109,14 +113,16 @@ export const profileUpdateService = {
       throw new ProfileInputError(BODY_RANGE_ERRORS.height)
     }
 
-    // Clients show the values of the Default sport profile, and send them back
-    const shown = currentUser?.sportSettings?.[0]
-    const entered = Object.fromEntries(
-      Object.entries({ ftp, maxHr, lthr }).filter(([field, value]) => {
-        return value == null || value !== shown?.[field as keyof typeof shown]
-      })
+    // Clients show the values of the Default sport profile where it has them, and send them back
+    const shown: Record<string, any> = Object.fromEntries(
+      (Object.keys(entered) as (keyof typeof entered)[]).map((field) => [
+        field,
+        defaultProfile?.[field] || currentUser?.[field]
+      ])
     )
-    assertPossibleThresholds({ ...entered, restingHr }, currentUser)
+    const changed = Object.entries(entered).filter(([field, value]) => value !== shown[field])
+    assertInRange(Object.fromEntries(changed), currentUser)
+    assertLthrBelowMaxHr(entered, shown)
 
     if (typeof fields.dob === 'string' && fields.dob) {
       const birthDate = fields.dob.slice(0, 10)

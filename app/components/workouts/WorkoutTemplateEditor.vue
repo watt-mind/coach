@@ -338,7 +338,9 @@
   /** The targets of the sport, and the one a step has already. */
   function metricOptions(step: any) {
     const current = stepMetric(step)
-    const metrics = new Set(templateMetrics(localTemplate.value.type, thresholdsFor(localTemplate.value.type)))
+    const metrics = new Set(
+      templateMetrics(localTemplate.value.type, thresholdsFor(localTemplate.value.type))
+    )
     if (current) metrics.add(current)
     return [
       ...[...metrics].map((metric) => ({ label: tp.value(METRIC_LABELS[metric]), value: metric })),

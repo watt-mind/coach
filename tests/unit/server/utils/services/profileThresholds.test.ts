@@ -6,7 +6,11 @@ import {
 } from '../../../../../server/utils/services/profileUpdateService'
 
 const findUser = vi.hoisted(() => vi.fn())
+const getDefault = vi.hoisted(() => vi.fn())
 vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique: findUser } } }))
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getDefault }
+}))
 vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
   athleteMetricsService: { updateMetrics: vi.fn() }
 }))
@@ -41,11 +45,27 @@ describe('thresholds of a sport profile', () => {
   })
 
   it('lets the values of the Default sport profile pass with other changes', async () => {
-    findUser.mockResolvedValue({ ftp: null, sportSettings: [{ ftp: 720, maxHr: 190, lthr: 170 }] })
+    findUser.mockResolvedValue({ ftp: null })
+    getDefault.mockResolvedValue({ ftp: 720, maxHr: 190, lthr: 170 })
 
     const update = profileUpdateService.updateProfile('u1', { ftp: 720, maxHr: 190, restingHr: 50 })
     await expect(update).resolves.toBeUndefined()
     await expect(profileUpdateService.updateProfile('u1', { ftp: 730 })).rejects.toThrow('FTP')
+  })
+
+  it('compares the threshold with the maximum that is shown', async () => {
+    findUser.mockResolvedValue({ maxHr: 175, lthr: 160, ftp: 710 })
+    getDefault.mockResolvedValue({ maxHr: 195, lthr: null })
+    const save = (update: any) => profileUpdateService.updateProfile('u1', update)
+
+    await expect(save({ lthr: 180 })).resolves.toBeUndefined()
+    await expect(save({ lthr: 196 })).rejects.toThrow('not be higher')
+    // Without a threshold in the profile, the one of the user is shown
+    await expect(save({ maxHr: 150 })).rejects.toThrow('not be higher')
+    await expect(save({ ftp: 710 })).resolves.toBeUndefined()
+
+    getDefault.mockResolvedValue({ maxHr: 170, lthr: 180 })
+    await expect(save({ maxHr: 170, lthr: 180, restingHr: 50 })).resolves.toBeUndefined()
   })
 
   it('leaves odd stored values alone', () => {

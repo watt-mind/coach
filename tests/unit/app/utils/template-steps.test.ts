@@ -181,6 +181,26 @@ describe('the target of a template step', () => {
     expect(stepMetric(steps[0])).toBeNull()
   })
 
+  it('plans a coach template without the thresholds of anyone', () => {
+    const nobodys = () => undefined
+    expect(newTemplateStep('A', 'Run').pace).toEqual({ value: 0.8, units: 'Pace' })
+    expect(newTemplateStep('A', 'Swim')).toMatchObject({ distance: 400, pace: { value: 0.8 } })
+
+    const steps = [
+      { durationSeconds: 600, power: { value: 0.9 } },
+      { durationSeconds: 600, power: { value: 200, units: 'w' } },
+      { durationSeconds: 600, heartRate: { value: 150, units: 'bpm' } }
+    ]
+    const swim = createStepsConverter()(steps, 'Ride', 'Swim', nobodys)!
+    expect(swim[0].pace).toEqual({ value: 0.9, units: 'Pace' })
+    // A swim has no power, and nobody knows what share of an FTP 200 W is
+    expect(swim[1].pace).toEqual({ value: 0.8, units: 'Pace' })
+    expect(swim[2].heartRate).toEqual({ value: 150, units: 'bpm' })
+
+    const run = createStepsConverter()(steps, 'Ride', 'Run', nobodys)!
+    expect(run[1].power).toEqual({ value: 200, units: 'w' })
+  })
+
   it('fits the steps to another sport', () => {
     const steps: any[] = [
       { durationSeconds: 600, power: { value: 0.8 } },

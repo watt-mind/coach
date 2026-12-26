@@ -1728,6 +1728,7 @@
   import { namedWorkoutSport } from '#shared/workout-support-matrix'
   import {
     impossibleSportSettings,
+    isLthrAboveMaxHr,
     SPORT_SETTING_RANGES,
     type SportSettingField
   } from '#shared/sport-setting-ranges'
@@ -1737,6 +1738,7 @@
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
+  const { t: tServer } = useTranslate('server-errors')
   const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
@@ -2113,7 +2115,20 @@
     }
   }
 
-  function handleThresholdChange(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
+  /**
+   * The server keeps zones that went away with their threshold, and brings them back in the
+   * athlete's own model when it is entered again. New ones from here would replace them.
+   */
+  function bringsBackZones(key: 'powerZones' | 'hrZones') {
+    return (
+      !openedForm[key]?.length &&
+      !editForm.value[key]?.length &&
+      Boolean(openedForm.zoneConfiguration?.clearedZones?.[key])
+    )
+  }
+
+  function handleThresholdChange(type: 'power' | 'hr', mode: 'add' | 'edit') {
+    if (mode === 'edit' && bringsBackZones(type === 'hr' ? 'hrZones' : 'powerZones')) return
     recalculateZones(type, mode)
   }
 
@@ -2257,13 +2272,15 @@
   type FieldErrors = Partial<Record<SportSettingField, string>>
 
   function rangeErrors(form: any, stored?: any): FieldErrors {
-    return Object.fromEntries(
+    const errors: FieldErrors = Object.fromEntries(
       impossibleSportSettings(form, stored).map((field) => {
         const { min, max, unit } = SPORT_SETTING_RANGES[field]
         const limits = { min: `${formatNumber(min)} ${unit}`, max: `${formatNumber(max)} ${unit}` }
         return [field, t.value('basic_error_range', limits)]
       })
     )
+    if (isLthrAboveMaxHr(form, stored)) errors.lthr ??= tServer.value('lthr_above_max_hr')
+    return errors
   }
 
   const editErrors = computed(() =>

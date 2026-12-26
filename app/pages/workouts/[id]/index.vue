@@ -558,6 +558,7 @@
           <UiFold
             v-if="isSectionEnabled('notes')"
             v-bind="foldProps('notes')"
+            :open="hasUnsavedNotes()"
             :summary="notesSummary"
           >
             <LazyNotesEditor
@@ -881,6 +882,7 @@
   import WorkoutVerdict from '~/components/workouts/detail/WorkoutVerdict.vue'
   import WorkoutVersions from '~/components/workouts/detail/WorkoutVersions.vue'
   import { notesFirstLine } from '~/utils/publicRichText'
+  import { unsavedNotes, unsavedNotesKey } from '~/utils/unsaved-notes'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -2641,6 +2643,11 @@
     )
   })
 
+  /** Notes that were being edited when the page reloaded its data stay in view. */
+  const hasUnsavedNotes = () =>
+    unsavedNotes.has(
+      unsavedNotesKey(userStore.user?.id, `/api/workouts/${workout.value?.id}/notes`)
+    )
   const notesSummary = computed(
     () => notesFirstLine(workout.value?.notes) || t.value('notes_empty_title')
   )

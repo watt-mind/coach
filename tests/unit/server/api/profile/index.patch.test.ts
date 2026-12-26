@@ -37,7 +37,7 @@ vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
   bodyMeasurementService: { recordProfileMetrics }
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]) }
+  sportSettingsRepository: { getByUserId: vi.fn().mockResolvedValue([]), getDefault: vi.fn() }
 }))
 
 async function patch(body: Record<string, unknown>) {

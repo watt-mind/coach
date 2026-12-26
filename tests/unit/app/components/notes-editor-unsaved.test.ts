@@ -96,4 +96,46 @@ describe('unsaved notes', () => {
     expect(patch.mock.calls[1]![1].body).toEqual({ notes: 'Heavy legs, better later' })
     expect(wrapper.find('.ProseMirror').exists()).toBe(false)
   })
+
+  it.each([
+    ['close when the save that ran during a page reload succeeds', '', false],
+    ['keep only what was typed after that save', ', better later', true]
+  ])('%s', async (_name, typedOn, isOpen) => {
+    let answer!: (value: unknown) => void
+    patch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const endpoint = `/notes/reload${isOpen}`
+    const first = await mount(endpoint)
+    await click(first, 'notes_edit')
+    type(first, 'Saved')
+    await click(first, 'notes_save')
+    if (typedOn) type(first, `Saved${typedOn}`)
+    first.unmount()
+
+    const second = await mount(endpoint)
+    expect(second.find('.ProseMirror').text()).toBe(`Saved${typedOn}`)
+    answer({ success: true })
+    await flushPromises()
+    expect(second.emitted('update:modelValue')).toEqual([['Saved']])
+    expect(second.find('.ProseMirror').exists()).toBe(isOpen)
+    second.unmount()
+
+    expect((await mount(endpoint)).find('.ProseMirror').exists()).toBe(isOpen)
+  })
+
+  it('stay unsaved when the save that ran during a page reload fails', async () => {
+    let refuse!: (error: unknown) => void
+    patch.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+    const first = await mount('/notes/failed')
+    await click(first, 'notes_edit')
+    type(first, 'Better later')
+    await click(first, 'notes_save')
+    first.unmount()
+
+    const second = await mount('/notes/failed')
+    refuse(new Error('offline'))
+    await flushPromises()
+    expect(second.find('.ProseMirror').text()).toBe('Better later')
+    await click(second, 'notes_save')
+    expect(patch).toHaveBeenCalledTimes(2)
+  })
 })

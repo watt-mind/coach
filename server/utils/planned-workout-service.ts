@@ -68,12 +68,18 @@ export function normalizePlannedWorkoutDate(value: string | Date) {
 /** One day, the same limit as for adjusting a workout and in the chat tools. */
 const MAX_PLANNED_DURATION_SEC = 1440 * 60
 
-/** Checks the duration, and the load, in the body of a request that creates or updates a planned workout. */
-export function assertPlannedDuration(body: any) {
+type StoredPlannedValues = { durationSec?: number | null; tss?: number | null } | null
+
+/**
+ * Checks the duration, and the load, in the body of a request that creates or updates a planned
+ * workout. Forms send every field back, so what is `stored` already passes.
+ */
+export function assertPlannedDuration(body: any, stored?: StoredPlannedValues) {
   const isValid = (value: unknown, max: number) =>
     value == null || (typeof value === 'number' && value >= 0 && value <= max)
   if (
-    !isValid(body?.durationSec, MAX_PLANNED_DURATION_SEC) ||
+    (!isValid(body?.durationSec, MAX_PLANNED_DURATION_SEC) &&
+      body.durationSec !== stored?.durationSec) ||
     !isValid(body?.duration_minutes, MAX_PLANNED_DURATION_SEC / 60)
   ) {
     throw createError({
@@ -81,8 +87,20 @@ export function assertPlannedDuration(body: any) {
       message: 'The duration of a planned workout must be between 0 and 24 hours.'
     })
   }
-  const loadError = body?.tss == null ? null : workoutValueError({ tss: Number(body.tss) })
+  const loadError =
+    body?.tss == null ? null : workoutValueError({ tss: Number(body.tss) }, { tss: stored?.tss })
   if (loadError) throw createError({ statusCode: 400, message: loadError })
+}
+
+/** The same check for a change of a stored planned workout. */
+export async function assertPlannedChange(userId: string, workoutId: string, body: any) {
+  const hasValues = body?.durationSec != null || body?.tss != null
+  const stored = hasValues
+    ? await plannedWorkoutRepository.getById(workoutId, userId, {
+        select: { durationSec: true, tss: true }
+      })
+    : null
+  assertPlannedDuration(body, stored)
 }
 
 type IntervalsSyncResult = Awaited<ReturnType<typeof syncPlannedWorkoutToIntervals>>

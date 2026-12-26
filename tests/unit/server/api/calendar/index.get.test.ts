@@ -300,7 +300,7 @@ describe('GET /api/calendar threshold milestones', () => {
 
     const activity = result.activities.find((a: any) => a.id === 'w-late')
     expect(activity).toMatchObject({ id: 'w-late', dateKey: '2026-07-16' })
-    expect(result.daySummaries['2026-07-16']).toMatchObject({ completedCount: 1 })
+    expect(result.daySummaries['2026-07-16']).toMatchObject({ completedTss: 60 })
   })
 
   it('asks for notes from the start of the first calendar day, also west of UTC', async () => {

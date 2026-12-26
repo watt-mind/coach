@@ -65,13 +65,18 @@ export function templateMetrics(
   )
 }
 
-/** The target of a new step: a pace for a run or a swim, unless there is no threshold for it. */
+/**
+ * The target of a new step: a pace for a run or a swim, unless there is no threshold for it.
+ * Without `thresholds` nobody's are known yet, as in a coach's template, and every target is on offer.
+ */
 export function defaultMetric(
   type: string | null | undefined,
   thresholds?: Thresholds | null
 ): StepMetric | null {
   const [first] = templateMetrics(type)
-  if (first !== 'pace' || Number(thresholds?.thresholdPace) > 0) return first ?? null
+  if (thresholds === undefined || first !== 'pace' || Number(thresholds?.thresholdPace) > 0) {
+    return first ?? null
+  }
   return Number(thresholds?.lthr) > 0 ? 'hr' : null
 }
 
@@ -90,7 +95,8 @@ export function newTemplateStep(name: string, type: string, thresholds?: Thresho
 
 /**
  * Fits the steps to another sport: they keep their effort, but not a target it does not have. A
- * target in watts, beats or a speed needs the threshold of the sport it was entered for.
+ * target in watts, beats or a speed needs the threshold of the sport it was entered for. Where no
+ * thresholds are given, as in a coach's template, it stays if the new sport has that kind of target.
  */
 export function convertStepsToType(
   steps: any[] | null | undefined,
@@ -105,9 +111,14 @@ export function convertStepsToType(
       convertStepsToType(step.steps, from, to, thresholds, fromThresholds)
       continue
     }
-    if (stepMetric(step)) {
+    const metric = stepMetric(step)
+    if (metric) {
       const isKnown = stepPercents(step) ?? absolutePercents(step, fromThresholds)
-      setStepMetric(step, isKnown ? defaultMetric(to, thresholds) : null, fromThresholds)
+      const isOpen = !isKnown && fromThresholds === undefined
+      if (!isOpen || !templateMetrics(to, thresholds).includes(metric)) {
+        const target = isKnown || isOpen ? defaultMetric(to, thresholds) : null
+        setStepMetric(step, target, fromThresholds)
+      }
     }
     if (step.distance && !plansByDistance(to)) {
       const refs = { thresholdPace: 0 }

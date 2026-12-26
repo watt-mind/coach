@@ -42,11 +42,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Forbidden' })
   }
 
-  // An event stored on a wrong day can still be corrected in its other fields
   const timestamp = new Date(body.timestamp)
-  if (timestamp.getTime() !== existing.timestamp.getTime()) {
-    await assertNotFutureRecoveryEvent(user.id, timestamp)
-  }
+  await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
 
   const updated = await prisma.athleteJourneyEvent.update({
     where: { id },

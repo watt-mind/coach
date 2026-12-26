@@ -132,3 +132,37 @@ it('opens a focused profile with existing power zones on first render', async ()
   })
   expect((wrapper.vm as any).editForm.ftp).toBe(250)
 })
+
+it('names a threshold heart rate above the maximum before it is sent', async () => {
+  const { wrapper, vm } = await edit([{ ...run, lthr: 170, maxHr: 190 }])
+  vm.editForm.lthr = 195
+  vm.saveEdit(0)
+  expect(saved(wrapper)).toBeUndefined()
+  expect(vm.editErrors).toEqual({ lthr: 'lthr_above_max_hr' })
+  expect(vm.editForm.lthr).toBe(195)
+
+  vm.editForm.maxHr = 200
+  vm.saveEdit(0)
+  expect(saved(wrapper)[0]).toMatchObject({ lthr: 195, maxHr: 200 })
+})
+
+it('leaves zones that the server brings back to the server', async () => {
+  const cleared = { powerZones: { ftp: 250, powerZones: [{ name: 'Mine', min: 0, max: 200 }] } }
+  const { wrapper, vm } = await edit([{ ...run, zoneConfiguration: { clearedZones: cleared } }])
+  vm.editForm.ftp = 260
+  vm.handleThresholdChange('power', 'edit')
+  expect(vm.editForm.powerZones).toEqual([])
+  vm.editForm.lthr = 170
+  vm.handleThresholdChange('hr', 'edit')
+  expect(vm.editForm.hrZones.length).toBeGreaterThan(0)
+
+  // The button builds new ones, which then follow the threshold
+  vm.recalculateZones('power', 'edit')
+  const built = JSON.stringify(vm.editForm.powerZones)
+  vm.editForm.ftp = 280
+  vm.handleThresholdChange('power', 'edit')
+  expect(vm.editForm.powerZones.length).toBeGreaterThan(0)
+  expect(JSON.stringify(vm.editForm.powerZones)).not.toBe(built)
+  vm.saveEdit(0)
+  expect(saved(wrapper)[0].powerZones.length).toBeGreaterThan(0)
+})
