@@ -525,6 +525,7 @@
   "trigger_monitor_header": "Tareas en segundo plano",
   "trigger_monitor_load_more": "Cargar ejecuciones anteriores",
   "trigger_monitor_running": "{count} en ejecución",
+  "trigger_monitor_stop_failed": "No se pudo detener la tarea. Puede que ya haya empezado o terminado.",
   "trigger_monitor_stop_task": "Detener tarea",
   "trigger_monitor_unknown_error": "Error desconocido",
   "next_up_header": "A continuación",

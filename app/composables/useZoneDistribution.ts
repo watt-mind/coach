@@ -1,5 +1,11 @@
 import { chartColors } from '~/utils/chart-colors'
 import { ZONE_COLORS } from '~/utils/zone-colors'
+import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+import { findZoneIndex, getStepZones } from '~/utils/step-zones'
+import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
+import { targetMidpoint, toThresholdShare, type TargetMetric } from '~/utils/workout-target-share'
+import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
+
 export interface Zone {
   name: string
   min: number
@@ -8,13 +14,23 @@ export interface Zone {
   color: string
 }
 
+interface StepTarget {
+  value?: number
+  range?: { start: number; end: number }
+  units?: string
+}
+
 export interface ZoneDistributionWorkout {
   type?: string | null
   durationSec?: number | null
   structuredWorkout?: {
     steps?: Array<{
-      power?: number | { value: number }
-      heartRate?: number | { value: number }
+      power?: number | StepTarget
+      heartRate?: number | StepTarget
+      pace?: StepTarget
+      steps?: unknown[]
+      reps?: number
+      type?: string
       durationSeconds?: number
       duration?: number
     }>
@@ -26,6 +42,37 @@ export interface ZoneDistributionWorkout {
     }>
     duration?: number
   } | null
+}
+
+const METRICS = [
+  { key: 'power', metric: 'power', zones: 'powerZones' },
+  { key: 'heartRate', metric: 'hr', zones: 'hrZones' },
+  { key: 'pace', metric: 'pace', zones: 'paceZones' }
+] as const satisfies { key: TargetMetric; metric: string; zones: string }[]
+
+/** Index of the zone a step is planned in. A step without a target counts as easy. */
+function getStepZoneIndex(step: any, settings: any): number {
+  const hasTarget = (target: any) =>
+    typeof target === 'number' || typeof target?.value === 'number' || Boolean(target?.range)
+  const targeted = METRICS.filter(({ key }) => hasTarget(step[key]))
+  const chosen = targeted.find(({ key }) => key === step.primaryTarget) ?? targeted[0]
+  if (!chosen) return 0
+
+  const target = step[chosen.key]
+  const own = settings[chosen.zones]
+  const share = toThresholdShare(
+    typeof target === 'number' ? { value: target } : target,
+    chosen.key,
+    settings,
+    own
+  )
+  if (typeof share.zone === 'number') return share.zone - 1
+  if (share.absolute) {
+    // Watts, bpm or m/s of an athlete without a threshold: their zones are in the same unit.
+    // Without zones either, nothing tells how hard the step is, and it counts as endurance.
+    return own?.length ? findZoneIndex(targetMidpoint(share), own) : 1
+  }
+  return findZoneIndex(targetMidpoint(share), getStepZones(chosen.metric, settings))
 }
 
 export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefined | null) {
@@ -84,41 +131,19 @@ export function useZoneDistribution(workouts: ZoneDistributionWorkout[] | undefi
 
     // Existing Cardio Logic
     if (w.structuredWorkout?.steps && Array.isArray(w.structuredWorkout.steps)) {
-      w.structuredWorkout.steps.forEach((step: any) => {
-        let intensity = 0
+      const settings = resolveWorkoutChartSportSettings(w)
+      const intensityZones = distribution.filter((z) => z.name !== 'Strength')
 
-        // Priority 1: Power (Cycling / Running Power)
-        // Usually provided as a decimal ratio (0.75 = 75% FTP) or a 'value' object
-        if (typeof step.power === 'number') {
-          intensity = step.power
-        } else if (step.power?.value) {
-          intensity = step.power.value
-        }
-        // Priority 2: Heart Rate (Running / Cardio)
-        // Usually provided as decimal ratio of LTHR/MaxHR
-        else if (typeof step.heartRate === 'number') {
-          intensity = step.heartRate
-        } else if (step.heartRate?.value) {
-          intensity = step.heartRate.value
-        }
-
-        // Intensity 0 means rest or undefined, often Z1
-
-        const duration = step.durationSeconds || step.duration || 0
-
-        // Find matching zone based on intensity
-        // Filter out Strength zone
-        const intensityZones = distribution.filter((z) => z.name !== 'Strength')
-
-        // Z1: 0 - 0.55
-        // ...
-        // Z6: 1.20+
-        const zone =
-          intensityZones.find((z) => intensity <= z.max) ||
-          intensityZones[intensityZones.length - 1]
-        if (zone) {
-          zone.duration += duration
-        }
+      flattenWorkoutSteps(w.structuredWorkout.steps).forEach((step: any) => {
+        const duration =
+          getStepDuration(step) ||
+          estimateDistanceStepSeconds(step, {
+            refs: { thresholdPace: settings.thresholdPace },
+            workoutType: w.type
+          })
+        const index = getStepZoneIndex(step, settings)
+        const zone = intensityZones[Math.min(index, intensityZones.length - 1)]
+        if (zone) zone.duration += duration
       })
     }
   })

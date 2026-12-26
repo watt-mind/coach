@@ -3,6 +3,7 @@
     <div class="mb-4 flex items-center justify-between gap-2">
       <h2 class="text-base font-semibold text-highlighted">{{ t('strength_title') }}</h2>
       <WorkoutStructureActions
+        v-if="!readOnly"
         :editing="activeTab === 'edit'"
         :can-edit="allowEdit"
         :generating="generating"
@@ -337,6 +338,8 @@
     generating?: boolean
     saving?: boolean
     allowEdit?: boolean
+    /** Only shows the exercises, without the menu of actions. */
+    readOnly?: boolean
     stepsTab?: 'view' | 'edit'
     isBlueprint?: boolean
   }>()

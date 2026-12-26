@@ -70,6 +70,15 @@ describe('nutrition analysis and the intake it describes', () => {
     expect(mocks.updateAnalysis).not.toHaveBeenCalled()
   })
 
+  it('keeps the earlier analysis when the answer is empty', async () => {
+    mocks.generate.mockResolvedValue({ ...analysis, executive_summary: ' ' })
+
+    await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).rejects.toThrow('empty')
+    for (const [, , data] of mocks.updateAnalysis.mock.calls) {
+      expect(data).not.toHaveProperty('aiAnalysisJson')
+    }
+  })
+
   it('does not save over an entry that was reset meanwhile', async () => {
     await runAnalyzeNutrition({ nutritionId: 'n1' })
 

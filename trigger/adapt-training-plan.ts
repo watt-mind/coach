@@ -53,7 +53,7 @@ export async function runAdaptTrainingPlan(payload: {
   const lastDay = formatDateUTC(weekEnd)
 
   // No user tag: the dashboard reports on this adaptation run, not on the child run.
-  const run = await dispatchTaskAndWait<{ success: boolean; reason?: string }>(
+  const run = await dispatchTaskAndWait<{ success: boolean; reason?: string; planId?: string }>(
     'generate-weekly-plan',
     {
       userId,
@@ -78,7 +78,10 @@ export async function runAdaptTrainingPlan(payload: {
     }
   })
 
-  if (workoutsCreated === 0) {
+  // A week set to 0 hours gets no workouts. The generator names a plan only once its changes are
+  // saved, so the old workouts are gone then.
+  const isSaved = run.ok && run.output?.success && Boolean(run.output.planId)
+  if (workoutsCreated === 0 && !isSaved) {
     logger.error('Week recalculation saved no workouts', {
       trainingWeekId: currentWeek.id,
       result: run.ok ? run.output : String(run.error)

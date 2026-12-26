@@ -22,6 +22,8 @@ const SOURCE_NAMES: Record<string, string> = {
   fit_file: 'FIT'
 }
 
+export const getSourceName = (source: string) => SOURCE_NAMES[source] ?? source
+
 /**
  * Source label for lists and shared pages, which show no other credit. Garmin is named with the
  * device model, also when its data came through another service.

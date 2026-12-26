@@ -121,6 +121,47 @@ describe('plan adherence after a relink', () => {
   })
 })
 
+describe('plan adherence of a plan that is edited during the analysis', () => {
+  const run = () =>
+    (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+  const plan = (changes: object) => ({ title: 'Easy', durationSec: 3600, ...changes }) as any
+
+  it('saves no comparison with the old prescription', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.findUnique)
+      .mockResolvedValueOnce(plan({}))
+      .mockResolvedValueOnce(plan({ durationSec: 5400 }))
+
+    await expect(run()).rejects.toThrow('The planned workout changed')
+    for (const [{ data }] of vi.mocked(prisma.planAdherence.updateMany).mock.calls) {
+      expect(data).not.toHaveProperty('overallScore')
+    }
+  })
+
+  it('saves it when only the sync state changed', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.findUnique)
+      .mockResolvedValueOnce(plan({ syncStatus: 'PENDING' }))
+      .mockResolvedValueOnce(plan({ syncStatus: 'SYNCED' }))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+  })
+})
+
+describe('plan adherence of a plan that is changed during the analysis', () => {
+  it('reads the plan after its record exists, so that a change is seen or deletes it', async () => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+
+    await (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+
+    const order = (mock: any) => vi.mocked(mock).mock.invocationCallOrder[0]!
+    expect(order(prisma.plannedWorkout.findUnique)).toBeGreaterThan(
+      order(prisma.planAdherence.upsert)
+    )
+  })
+})
+
 describe('plan adherence of an activity that is corrected during the analysis', () => {
   const run = () =>
     (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })

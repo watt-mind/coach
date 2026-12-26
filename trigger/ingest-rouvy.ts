@@ -10,7 +10,7 @@ import {
 } from '../server/utils/integration-sync-status'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
-import { withFuelingRefresh } from '../server/utils/nutrition/refresh-stored-fueling'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
@@ -90,7 +90,7 @@ export const ingestRouvyTask = task({
   id: 'ingest-rouvy',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: withFuelingRefresh('IngestRouvy', async (payload: Payload): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestRouvy', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
 
     logger.log('Starting ROUVY ingestion', { userId, startDate, endDate })

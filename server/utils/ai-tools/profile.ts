@@ -10,6 +10,7 @@ import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { profileUpdateService } from '../services/profileUpdateService'
 import { findUnmovedZones, movePaceZones, resolveZonesForUpdate } from '../sport-zone-update'
 import type { AiSettings } from '../ai-user-settings'
+import { bodyMetricResolver } from '../services/bodyMetricResolver'
 
 /** Tells the coach which zones did not follow a new threshold. */
 function unmovedZonesNote(before: any, after: any) {
@@ -51,6 +52,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         }
       })
       if (!user) return { error: 'Profile not found' }
+      user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
       return {
         name: user.name,
         ftp: user.ftp,

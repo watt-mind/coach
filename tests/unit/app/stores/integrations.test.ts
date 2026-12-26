@@ -3,9 +3,11 @@
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { useUserRuns } from '../../../../app/composables/useUserRuns'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
 
-mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: vi.fn(), update: vi.fn(), toasts: { value: [] } }))
+mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useUserRunsState', () => () => ({
   onTaskCompleted: vi.fn(),
   onTaskFailed: vi.fn()
@@ -50,5 +52,14 @@ describe('useIntegrationStore Pinia Store', () => {
     expect(store.fitbitConnected).toBe(false)
     expect(store.oauthAppCount).toBe(2)
     expect(store.lastSyncTime).toBe('2026-03-10T10:00:00Z')
+  })
+
+  it('follows the sync it started even when no live update announces it', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ jobId: 'redis:sync' }))
+    const { runs } = useUserRuns()
+    await useIntegrationStore().syncAllData()
+    expect(runs.value).toContainEqual(
+      expect.objectContaining({ id: 'redis:sync', taskIdentifier: 'ingest-all', status: 'QUEUED' })
+    )
   })
 })

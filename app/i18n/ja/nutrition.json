@@ -524,6 +524,9 @@
   "item_muscle_desc": "持久系アスリートの修復を支える標準的な推奨値。",
   "item_weight": "アスリートの体重",
   "item_weight_desc": "体重ベースの計算に使う現在の体重。",
+  "assumed_weight_note": "体重がまだ分からないため、この目標は {weight} kg と仮定して計算しています。",
+  "assumed_weight_link": "プロフィールで体重を入力",
+  "item_weight_assumed_desc": "体重を入力するまでの仮の値です。",
   "item_recovery_alloc": "ワークアウト回復の配分",
   "item_recovery_alloc_desc": "トレーニング枠の前後に配分したタンパク質。",
   "item_meal_alloc": "基本食の配分",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "軽めで十分です。炭水化物の軽い補食を。",
   "prep_carbs": "炭水化物 {grams} g",
   "prep_protein": "たんぱく質 {grams} g",
-  "explanation_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。"
+  "explanation_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。",
+  "rule_volume": "持久系トレーニング {hours} 時間\n→ 補給状態 {state}",
+  "selected_rule_volume_desc": "長時間の日は、強度が高くなくてもより多くの糖質が必要です。"
 }

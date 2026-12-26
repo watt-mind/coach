@@ -106,6 +106,7 @@
               color="neutral"
               variant="outline"
               icon="i-ph-upload-simple-bold"
+              @click="emit('connect-later')"
             >
               {{ t('fallback_upload_fit') }}
             </UButton>

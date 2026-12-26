@@ -1,5 +1,3 @@
-import { KG_TO_LBS, LBS_TO_KG } from './metrics'
-
 export type StrengthPrescriptionMode =
   | 'reps'
   | 'reps_per_side'
@@ -588,6 +586,34 @@ export function formatStrengthSetValue(
   }
 }
 
+const LB_PER_KG = 2.2046226218
+const loadUnit = (mode: StrengthLoadMode) => mode.match(/_(lb|kg)$/)?.[1]
+const isPerSide = (mode: StrengthLoadMode) => mode.startsWith('weight_per_side')
+
+/**
+ * The load of a set after its column changes to another kind of load, so that the weight stays the
+ * same. Empty when it cannot be known: a weight per side can be a dumbbell or the plates on a bar.
+ */
+export function convertStrengthLoad(load: string, from: StrengthLoadMode, to: StrengthLoadMode) {
+  if (from === to || !load) return load
+  if (to === 'none') return ''
+  const fromUnit = loadUnit(from)
+  const toUnit = loadUnit(to)
+  // A generic load has no unit that could be wrong.
+  if (!fromUnit) return load
+  if (!toUnit) {
+    return isBareNumber(load) ? `${load} ${fromUnit}${isPerSide(from) ? '/side' : ''}` : load
+  }
+  if (isPerSide(from) !== isPerSide(to)) return ''
+  // "40 lb", "75%" and "RPE 8" say themselves what they mean.
+  if (fromUnit === toUnit || /kg|lb|%|rpe/i.test(load)) return load
+  const factor = toUnit === 'kg' ? 1 / LB_PER_KG : LB_PER_KG
+  return load.replace(/\d+(?:[.,]\d+)?/g, (number) => {
+    const converted = String(Number((Number(number.replace(',', '.')) * factor).toFixed(2)))
+    return number.includes(',') ? converted.replace('.', ',') : converted
+  })
+}
+
 /** A load with its unit, for places without a column header that names it. */
 export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Translate) {
   if (!isBareNumber(load)) return load
@@ -665,32 +691,14 @@ export function changeStrengthLoad(
 ) {
   const from = target.loadMode
   if (from === mode) return
-  const changesBasis =
-    from.startsWith('weight_') &&
-    mode.startsWith('weight_') &&
-    from.includes('per_side') !== mode.includes('per_side')
-  for (const row of target.setRows) {
-    const text = row.loadValue ?? ''
-    if (mode === 'none' || changesBasis || /%|\b(?:rpe|percent)/i.test(text)) {
-      row.loadValue = ''
-      continue
-    }
-    if (!mode.startsWith('weight_') || !/\d/.test(text)) continue
-    const unit = mode.endsWith('_lb') ? 'lb' : 'kg'
-    const source =
-      text
-        .match(/(?:kg|lb)s?\b/i)?.[0]
-        ?.toLowerCase()
-        .slice(0, 2) ?? (from.startsWith('weight_') ? from.slice(-2) : undefined)
-    if (!source || source === unit) continue
-    const factor = unit === 'lb' ? KG_TO_LBS : LBS_TO_KG
-    row.loadValue = text
-      .replace(/\d+(?:[.,]\d+)?/g, (amount) =>
-        String(Math.round(Number(amount.replace(',', '.')) * factor * 2) / 2)
-      )
-      .replace(/(?:kg|lb)s?\b/gi, unit)
-  }
   target.loadMode = mode
+  target.setRows = normalizeStrengthSetRows(
+    target.setRows.map((row) => ({
+      ...row,
+      loadValue: convertStrengthLoad(row.loadValue || '', from, mode)
+    })),
+    target.setRows.length
+  )
 }
 
 export function canOfferStrengthParameter(selected: string[], value: string) {

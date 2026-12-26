@@ -338,6 +338,16 @@ describe('Training Metrics Utils', () => {
       expect(context.loadTrend.trend).toBe('increasing')
     })
 
+    it('counts activities that have no duration', async () => {
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+
+      await generateTrainingContext('user1', new Date('2023-01-01'), new Date('2023-01-07'))
+
+      for (const [args] of vi.mocked(prisma.workout.findMany).mock.calls) {
+        expect(args?.where).not.toHaveProperty('durationSec')
+      }
+    })
+
     it('should detect increasing trend', async () => {
       vi.mocked(prisma.workout.findMany).mockResolvedValue([
         { id: 'w1', date: new Date('2023-01-07'), ctl: 56, atl: 50, durationSec: 100 },

@@ -4,7 +4,12 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import type { SyncQueue } from '@prisma/client'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { describeEventDates, multiDayEventGuidance } from '../server/utils/event-schedule'
-import { formatPromptDistanceUnitRule, formatPromptHeight } from '../server/utils/ai-prompt-format'
+import {
+  formatPromptDistanceUnitRule,
+  formatPromptHeight,
+  formatPromptWeight
+} from '../server/utils/ai-prompt-format'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
 import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
@@ -160,7 +165,9 @@ export async function runGenerateTrainingBlock(
           weekNumber: true,
           volumeTargetMinutes: true,
           tssTarget: true,
-          isRecovery: true
+          isRecovery: true,
+          focusKey: true,
+          focusLabel: true
         },
         orderBy: { weekNumber: 'asc' }
       }
@@ -185,6 +192,7 @@ export async function runGenerateTrainingBlock(
       defaultWorkoutStartTime: true,
       weight: true,
       weightUnits: true,
+      weightSourceMode: true,
       height: true,
       heightUnits: true,
       maxHr: true,
@@ -194,6 +202,11 @@ export async function runGenerateTrainingBlock(
       language: true,
       distanceUnits: true
     }
+  })
+  const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+    weight: user?.weight,
+    weightSourceMode: user?.weightSourceMode,
+    weightUnits: user?.weightUnits
   })
   const availability = await availabilityRepository.getFullSchedule(userId)
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
@@ -446,7 +459,7 @@ ${formatAthleteIdentity(aiSettings)}
 - Sex: ${user?.sex || 'Unknown'}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}
 - FTP: ${user?.ftp || 'Unknown'} W
-- Weight: ${user?.weight || 'Unknown'} ${user?.weightUnits === 'Pounds' ? 'lbs' : 'kg'}
+- Weight: ${formatPromptWeight(effectiveWeight.value, user?.weightUnits)}
 - Coach Persona: ${aiSettings.aiPersona}
 - Allowed Workout Types: ${allowedTypesString} (ONLY schedule these types + Rest/Recovery)
 ${athleteProfileContext}
@@ -726,9 +739,27 @@ Return valid JSON matching the schema provided.`
             weekNumber: true,
             volumeTargetMinutes: true,
             tssTarget: true,
-            isRecovery: true
+            isRecovery: true,
+            focusKey: true,
+            focusLabel: true
           }
         })
+
+        // The answer was checked against the targets from before the generation. Weeks whose targets
+        // the athlete changed meanwhile must fit the new ones.
+        const changedTargets = weekTargets.flatMap((target) => {
+          const current = existingWeeks.find((w) => w.weekNumber === target.weekNumber)
+          if (
+            !current ||
+            (current.volumeTargetMinutes === target.volumeTargetMinutes &&
+              current.tssTarget === target.tssTarget)
+          ) {
+            return []
+          }
+          const { volumeTargetMinutes, tssTarget, isRecovery } = current
+          return [{ ...target, volumeTargetMinutes, tssTarget, isRecovery }]
+        })
+        const weeksToSave = clampGeneratedBlockWeeks(generatedWeeks, changedTargets).weeks
 
         const weekIds = existingWeeks.map((w) => w.id)
 
@@ -846,19 +877,24 @@ Return valid JSON matching the schema provided.`
           if (!schedule) continue
           const globalWeekNumber = globalWeekStart + i
 
-          const weekData = generatedWeeks.find((w) => w.weekNumber === schedule.weekNumber)
+          const weekData = weeksToSave.find((w) => w.weekNumber === schedule.weekNumber)
 
           // Validate Focus Key
           let focusKey = (weekData?.focus_key || '').toUpperCase()
           const isValidKey = TRAINING_BLOCK_FOCUSES.some((f) => f.value === focusKey)
           if (!isValidKey) focusKey = block.primaryFocus.replace(/_WITH_RACE.*/, '')
 
-          const focusLabel = weekData?.focus_label || weekData?.focus_key || 'Training Week'
+          let focusLabel = weekData?.focus_label || weekData?.focus_key || 'Training Week'
 
           // Wizard-defined targets are the source of truth; the AI's self-reported
           // volume target can silently diverge from what it actually scheduled. (CW-316)
           // Read again above, because the athlete can change them during the generation.
           const originalWeek = existingWeeks.find((w) => w.weekNumber === schedule.weekNumber)
+          const weekBefore = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+          if (originalWeek?.focusKey && originalWeek.focusKey !== weekBefore?.focusKey) {
+            focusKey = originalWeek.focusKey
+            focusLabel = originalWeek.focusLabel || focusKey
+          }
 
           const createdWeek = await tx.trainingWeek.create({
             data: {

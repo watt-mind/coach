@@ -3,6 +3,7 @@ import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -180,7 +181,8 @@ export const suggestGoalsTask = task({
       const now = new Date()
       const todayEnd = getEndOfDayUTC(timezone, now)
       const sevenDaysAgo = getStartOfDaysAgoUTC(timezone, 7)
-      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+      // Today is the last of the 30 days.
+      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
 
       logger.log('Fetching athlete data for goal suggestions', {
         timezone,
@@ -327,12 +329,6 @@ export const suggestGoalsTask = task({
           : 0
       const workoutTypes = [...new Set(recentWorkouts.map((w) => w.type))]
 
-      const avgRecovery =
-        recentWellness.length > 0
-          ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) /
-            recentWellness.length
-          : null
-
       const existingGoalsSummary =
         existingGoals.length > 0
           ? existingGoals.map((g) => `${g.type}: ${g.title} (Priority: ${g.priority})`).join('\n')
@@ -385,7 +381,7 @@ RECENT TRAINING (Last 30 days):
 - Workout types: ${workoutTypes.join(', ')}
 
 RECOVERY TRENDS:
-- Average Recovery Score: ${avgRecovery ? avgRecovery.toFixed(0) + '%' : 'N/A'}
+- Average Recovery Score: ${formatAverageRecovery(recentWellness)}
 - Recent HRV (rMSSD) trend: ${recentWellness
         .slice(0, 7)
         .map((w) => w.hrv || 'N/A')

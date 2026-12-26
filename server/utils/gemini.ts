@@ -1217,7 +1217,9 @@ export function buildWorkoutSummary(
           const times = w.streams.hrZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {
-            lines.push(`\n**Heart Rate Zones**:`)
+            lines.push(
+              `\n**Heart Rate Zones** (as stored; the boundaries can be older than the current zones):`
+            )
             times.forEach((time, i) => {
               if (time > 0) {
                 const pct = ((time / totalTime) * 100).toFixed(1)
@@ -1231,7 +1233,9 @@ export function buildWorkoutSummary(
           const times = w.streams.powerZoneTimes as number[]
           const totalTime = times.reduce((a, b) => a + b, 0)
           if (totalTime > 0) {
-            lines.push(`\n**Power Zones**:`)
+            lines.push(
+              `\n**Power Zones** (as stored; the boundaries can be older than the current zones):`
+            )
             times.forEach((time, i) => {
               if (time > 0) {
                 const pct = ((time / totalTime) * 100).toFixed(1)

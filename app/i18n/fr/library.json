@@ -311,6 +311,7 @@
   "workout_title_fallback": "Modèle de séance",
   "workout_toast_generation_started": "Génération lancée",
   "workout_toast_generation_failed": "Échec de la génération",
+  "workout_toast_edits_kept": "Vous avez modifié la séance entre-temps, le résultat de l'IA n'a donc pas été utilisé.",
   "workout_toast_generate_failed_desc": "Impossible de générer la structure de la séance",
   "workout_toast_building": "L'IA construit la structure de la séance.",
   "workout_toast_trigger_failed": "Impossible de lancer la génération",

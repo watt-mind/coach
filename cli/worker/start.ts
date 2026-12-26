@@ -4,6 +4,7 @@ import IORedis from 'ioredis'
 import chalk from 'chalk'
 import http from 'http'
 import v8 from 'node:v8'
+import { randomUUID } from 'node:crypto'
 import { WORKER_MAX_OLD_SPACE_SIZE_MB } from './ensure-heap'
 import { acquireExclusiveLock } from '../../server/utils/exclusive-lock'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
@@ -48,7 +49,7 @@ import {
   touchUserRunIndex
 } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
-import { isAbortTaskError } from '../../server/utils/task-retry'
+import { isAbortTaskError, runWithDeadline } from '../../server/utils/task-retry'
 import { getGeminiErrorTags } from '../../server/utils/gemini-error-tag'
 import { startWorkerHeartbeat } from '../../server/utils/worker-heartbeat'
 import { Command } from 'commander'
@@ -1057,33 +1058,6 @@ export function handleMainTaskFailure(job: Job | undefined, err: Error) {
   }
 }
 
-/** Aborts the signal once a task has run for `maxDurationSec`. Waiting for a slot does not count. */
-async function runWithDeadline<T>(
-  taskId: string,
-  maxDurationSec: number,
-  work: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
-  const abortController = new AbortController()
-  const timer =
-    maxDurationSec > 0
-      ? setTimeout(
-          () =>
-            abortController.abort(
-              new DOMException(
-                `Task ${taskId} exceeded its time limit of ${maxDurationSec}s`,
-                'TimeoutError'
-              )
-            ),
-          maxDurationSec * 1000
-        )
-      : undefined
-  try {
-    return await work(abortController.signal)
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 /** How long a job of a full queue waits in Redis before it asks for a slot again. */
 export const FULL_QUEUE_DELAY_MS = 10_000
 /** The same for the limit of one user, who may be watching the screen for the result. */
@@ -1165,6 +1139,11 @@ export function resolveScheduledJobTimestamp(
   )
 }
 
+/** A single file or activity has a shorter time limit and somebody may be waiting for it. */
+const LONG_IMPORT_SEC = 600
+// Unique, because each worker process counts its own slots.
+const IMPORT_SLOTS_KEY = `imports:${randomUUID()}`
+
 export async function processMainTaskJob(
   job: Job,
   runWithConcurrencyKey: <T>(
@@ -1173,7 +1152,9 @@ export async function processMainTaskJob(
     work: () => Promise<T>,
     onFull?: () => Promise<never>
   ) => Promise<T>,
-  token?: string
+  token?: string,
+  /** How many long imports may run in this process at once, so that other work finds a slot. */
+  importLimit = 0
 ) {
   const taskId = job.name
   const scheduled = job.data?.schedule
@@ -1216,23 +1197,29 @@ export async function processMainTaskJob(
           throw new DelayedError()
         }
       : undefined
+    const runTask = async () => {
+      console.log(
+        chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
+      )
+      await publishRunning()
+      return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
+        executeRegisteredTask(taskId, payload, {
+          runId,
+          signal,
+          attemptNumber: job.attemptsMade + 1,
+          maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
+        })
+      )
+    }
+    const isLongImport =
+      taskId.startsWith('ingest-') && Number(options.maxDuration) > LONG_IMPORT_SEC
+    const limitsImport = importLimit > 0 && deferJob && isLongImport
     const result = await runWithConcurrencyKey(
       queueScope,
       concurrencyLimit,
-      async () => {
-        console.log(
-          chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
-        )
-        await publishRunning()
-        return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
-          executeRegisteredTask(taskId, payload, {
-            runId,
-            signal,
-            attemptNumber: job.attemptsMade + 1,
-            maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-          })
-        )
-      },
+      limitsImport
+        ? () => runWithConcurrencyKey(IMPORT_SLOTS_KEY, importLimit, runTask, deferJob)
+        : runTask,
       deferJob
     )
     const finishedAt = new Date().toISOString()
@@ -1817,9 +1804,12 @@ export const startCommand = new Command('start')
     })
 
     const taskConcurrency = parseInt(process.env.CW_WORKER_QUEUE_TASK_CONCURRENCY || '3')
+    // Below two, the shared lock of a single slot would hold back the other worker processes.
+    const importLimit = taskConcurrency > 2 ? taskConcurrency - 1 : 0
     const mainTaskWorker = new Worker(
       'mainTaskQueue',
-      (job: Job, token?: string) => processMainTaskJob(job, runWithConcurrencyKey, token),
+      (job: Job, token?: string) =>
+        processMainTaskJob(job, runWithConcurrencyKey, token, importLimit),
       {
         connection,
         concurrency: taskConcurrency,

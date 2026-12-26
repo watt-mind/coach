@@ -9,7 +9,8 @@ vi.mock('../../../../server/utils/db', () => ({
     auditLog: {
       deleteMany: auditLogDeleteMany,
       findFirst: auditLogFindFirst
-    }
+    },
+    integration: { findMany: vi.fn(async () => [{ provider: 'strava' }]) }
   }
 }))
 
@@ -59,6 +60,7 @@ describe('restartOnboarding during impersonation (CW-1163)', () => {
         metadata: {
           mode: 'full',
           source: 'restart_url',
+          providers: ['strava'],
           impersonation: { actorUserId: 'admin-1' }
         }
       })

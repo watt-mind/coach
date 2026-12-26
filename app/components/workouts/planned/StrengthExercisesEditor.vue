@@ -1051,6 +1051,11 @@
   const draftText = () =>
     JSON.stringify([localBlocks.value, manualDurationMinutes.value, manualTssInput.value])
   let initialDraft = ''
+  let initialTssInput = ''
+
+  const toTssInput = (tss?: number | null) =>
+    tss != null && Number.isFinite(Number(tss)) ? String(Math.round(Number(tss))) : ''
+  const isTssEdited = () => String(manualTssInput.value ?? '').trim() !== initialTssInput
 
   function resetFromProps() {
     localBlocks.value = normalizeStrengthBlocks({
@@ -1070,10 +1075,8 @@
         ? Number((initialDurationSec / 60).toFixed(2))
         : Math.round(summarizeStrengthBlocks(localBlocks.value).durationSec / 60) || 1
     )
-    manualTssInput.value =
-      props.initialTss != null && Number.isFinite(Number(props.initialTss))
-        ? String(Math.round(Number(props.initialTss)))
-        : ''
+    initialTssInput = toTssInput(props.initialTss)
+    manualTssInput.value = initialTssInput
     initialDraft = draftText()
   }
 
@@ -1081,6 +1084,18 @@
     immediate: true,
     deep: true
   })
+
+  // The load can also be changed in the page header while the exercises are being edited.
+  watch(
+    () => props.initialTss,
+    (tss) => {
+      if (isTssEdited()) return
+      initialTssInput = toTssInput(tss)
+      manualTssInput.value = initialTssInput
+      const [blocks, minutes] = JSON.parse(initialDraft)
+      initialDraft = JSON.stringify([blocks, minutes, initialTssInput])
+    }
+  )
 
   watch(
     [localBlocks, manualDurationMinutes, manualTssInput],
@@ -1448,11 +1463,16 @@
     const currentStep = pickerTarget.stepIndex !== null ? block.steps[pickerTarget.stepIndex] : null
     const mapped = mapLibraryExerciseToWorkoutStep(source)
 
+    // Notes and video explain one exercise, so they only stay when the same one is chosen again.
+    const isSameExercise =
+      Boolean(mapped.libraryExerciseId) &&
+      currentStep?.libraryExerciseId === mapped.libraryExerciseId
+
     const nextStep = {
       ...mapped,
       id: currentStep?.id || mapped.id,
-      notes: currentStep?.notes || mapped.notes,
-      videoUrl: currentStep?.videoUrl || mapped.videoUrl,
+      notes: (isSameExercise && currentStep?.notes) || mapped.notes,
+      videoUrl: (isSameExercise && currentStep?.videoUrl) || mapped.videoUrl,
       showRestColumn: currentStep?.showRestColumn ?? mapped.showRestColumn
     }
 
@@ -1739,14 +1759,15 @@
     )
     const exercises = flattenStrengthBlocksToExercises(blocks as any)
     const durationSec = Math.max(60, Math.round(Number(manualDurationMinutes.value || 0) * 60))
-    const parsedTss = String(manualTssInput.value || '').trim()
+    const parsedTss = String(manualTssInput.value ?? '').trim()
     const tss = parsedTss ? Number(parsedTss) : undefined
 
     return {
       blocks,
       exercises,
       durationSec,
-      tss: Number.isFinite(tss) && tss !== undefined ? tss : undefined
+      tss: Number.isFinite(tss) && tss !== undefined ? tss : undefined,
+      tssEdited: isTssEdited()
     }
   }
 

@@ -5,6 +5,11 @@ import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('getQuery', (event: any) => event.query || {})

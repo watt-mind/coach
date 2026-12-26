@@ -17,10 +17,19 @@ export async function restartOnboarding(
     }
   })
 
+  // What was connected before, so that a later connection can be told apart
+  const integrations = await prisma.integration.findMany({
+    where: { userId },
+    select: { provider: true }
+  })
+
   await auditLogRepository.log({
     userId,
     action: 'ONBOARDING_RESTARTED',
-    metadata: withActingAdmin({ mode, source: 'restart_url' }, event)
+    metadata: withActingAdmin(
+      { mode, source: 'restart_url', providers: integrations.map(({ provider }) => provider) },
+      event
+    )
   })
 
   return { success: true as const, mode }

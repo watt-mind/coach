@@ -70,11 +70,15 @@ const run = (task: any, now: string) => {
   return task.run()
 }
 const short = (id: string) => id.slice(prefix.length)
+/** The queue starts one run per id, also when a waiting report is queued again. */
 const started = () =>
-  vi
-    .mocked(dispatchTask)
-    .mock.calls.map(([, payload]) => short(payload.userId))
-    .sort()
+  [
+    ...new Map(
+      vi
+        .mocked(dispatchTask)
+        .mock.calls.map(([, payload, options]) => [options!.id, short(payload.userId)])
+    ).values()
+  ].sort()
 const notified = async () =>
   (await prisma.userNotification.findMany({ where: { userId: { startsWith: prefix } } }))
     .map(({ userId }) => short(userId))

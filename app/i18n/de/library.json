@@ -311,6 +311,7 @@
   "workout_title_fallback": "Workout-Vorlage",
   "workout_toast_generation_started": "Generierung gestartet",
   "workout_toast_generation_failed": "Generierung fehlgeschlagen",
+  "workout_toast_edits_kept": "Du hast das Workout inzwischen bearbeitet, daher wurde das KI-Ergebnis nicht übernommen.",
   "workout_toast_generate_failed_desc": "Workout-Struktur konnte nicht generiert werden",
   "workout_toast_building": "Die KI erstellt die Workout-Struktur.",
   "workout_toast_trigger_failed": "Generierung konnte nicht gestartet werden",

@@ -51,6 +51,7 @@
   "setup_progress_insight_ready_desc": "A beállítás befejezéséhez tekintsd át a személyre szabott edzői elemzésedet.",
   "setup_progress_view_insight": "Elemzés megtekintése",
   "setup_progress_retry_sync": "Szinkronizálás újrapróbálása",
+  "setup_progress_partial_failed": "Az importálás nem sikerült innen: {providers}. A többi adatod készen áll.",
   "setup_progress_connect_apps": "Alkalmazások csatlakoztatása",
   "setup_progress_data_summary": "Eddig {workouts} edzést és {wellness} közérzeti bejegyzést találtunk.",
   "setup_progress_dismiss": "Beállítási folyamat elrejtése",
