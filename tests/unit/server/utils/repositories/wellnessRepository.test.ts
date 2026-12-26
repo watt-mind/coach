@@ -627,6 +627,28 @@ describe('wellnessRepository', () => {
     })
 
     describe('one night from one source', () => {
+      it('accepts and updates an Intervals rating without changing the Garmin night', async () => {
+        await save('garmin', sleep(8, { sleepScore: 90 }))
+        await save('intervals', { sleepQuality: 8 })
+        expect(row.sleepQuality).toBe(8)
+        await save('intervals', { sleepQuality: 4 })
+        expect(row).toMatchObject({ sleepQuality: 4, sleepScore: 90, sleepHours: 8 })
+      })
+
+      it('preserves the Intervals rating through a device takeover and subsequent corrections', async () => {
+        await save('intervals', sleep(7, { sleepQuality: 8 }))
+        await save('garmin', sleep(8))
+        expect(row).toMatchObject({ sleepQuality: 8, sleepHours: 8 })
+        await save('intervals', sleep(7, { sleepQuality: 4 }))
+        expect(row).toMatchObject({ sleepQuality: 4, sleepHours: 8 })
+      })
+
+      it('keeps measured Fitbit quality with its recording', async () => {
+        await save('garmin', sleep(8))
+        await save('fitbit', sleep(5, { sleepQuality: 9 }))
+        expect(row.sleepQuality).toBeUndefined()
+      })
+
       it('stays with the device that recorded it first, in any number of syncs', async () => {
         await save('oura', oura)
         for (const _sync of [1, 2]) {

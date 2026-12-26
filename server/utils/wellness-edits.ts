@@ -99,7 +99,6 @@ export function valueWithoutSource(
 
 export const SLEEP_DETAILS = [
   'sleepScore',
-  'sleepQuality',
   'sleepDeepSecs',
   'sleepRemSecs',
   'sleepLightSecs',
@@ -171,7 +170,9 @@ export function mergeSleep(
   isDurationEdited: boolean
 ): { isTakenOver: boolean; cleared: string[] } {
   const unchanged = { isTakenOver: false, cleared: [] }
-  const fields = ['sleepSecs', 'sleepHours', ...SLEEP_DETAILS]
+  // Fitbit reports measured efficiency. Other providers send the athlete's own rating.
+  const details = source === 'fitbit' ? [...SLEEP_DETAILS, 'sleepQuality'] : SLEEP_DETAILS
+  const fields = ['sleepSecs', 'sleepHours', ...details]
   if (incoming.rawJson?.sleep === null || incoming.rawJson?.sleepLog === null) {
     incoming.rawJson = { ...incoming.rawJson }
     if (incoming.rawJson.sleep === null) delete incoming.rawJson.sleep
@@ -210,7 +211,7 @@ export function mergeSleep(
   if (!mayWrite) {
     omitSleepPayload(incoming, source)
     for (const field of fields) {
-      const fillsGap = isSameNight && SLEEP_DETAILS.includes(field) && existing[field] == null
+      const fillsGap = isSameNight && details.includes(field) && existing[field] == null
       if (!fillsGap) Reflect.deleteProperty(incoming, field)
     }
     return unchanged
@@ -220,7 +221,7 @@ export function mergeSleep(
   // Details that this source does not send described the night it replaces.
   const isReplaced = !isDurationEdited && !isSameNight && (owner !== source || stored !== null)
   const cleared = isReplaced
-    ? SLEEP_DETAILS.filter((field) => incoming[field] == null && existing[field] != null)
+    ? details.filter((field) => incoming[field] == null && existing[field] != null)
     : []
   for (const field of cleared) incoming[field] = null
   return { isTakenOver: owner !== source, cleared }
