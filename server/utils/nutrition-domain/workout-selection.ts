@@ -3,7 +3,6 @@
  * Decides which workouts to include in metabolic simulation for a given day.
  */
 import { sportFamily } from '../../../shared/sport-family'
-import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 
 /** A planned session the athlete says they did. */
 export function isMarkedDone(planned: any): boolean {
@@ -13,10 +12,9 @@ export function isMarkedDone(planned: any): boolean {
   )
 }
 
-/** The sport by any of its names: a planned `Gym` is recorded as `WeightTraining`. */
+/** The sport by any of its names: a planned `WeightTraining` can be recorded as `Gym`. */
 function sportKey(type: unknown): string {
   const name = String(type || '').toLowerCase()
-  if (normalizeWorkoutSport(name) === 'strength') return 'strength'
   return sportFamily(name) ?? name
 }
 

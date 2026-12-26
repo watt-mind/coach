@@ -13,8 +13,10 @@ vi.mock('@tolgee/vue', () => ({
 }))
 
 const sent: any[] = []
+let failures = 0
 vi.stubGlobal('$fetch', async (_url: string, options: any) => {
   sent.push(options.body)
+  if (failures-- > 0) throw new Error('No answer')
   return { success: true }
 })
 
@@ -34,6 +36,7 @@ async function open(date: string, defaultType?: string) {
 describe('logging an activity by hand', () => {
   beforeEach(() => {
     sent.length = 0
+    failures = 0
   })
 
   it('sends the workout for its day', async () => {
@@ -52,6 +55,29 @@ describe('logging an activity by hand', () => {
       distanceMeters: null
     })
     expect(wrapper.emitted('created')).toHaveLength(1)
+  })
+
+  it('sends an entry again with the same id, and the next one with another', async () => {
+    failures = 1
+    const { wrapper, type, submit } = await open('2026-01-14')
+    const enter = async () => {
+      await type('input[aria-required]', 'Yoga')
+      await type('input[placeholder="60"]', '30')
+      await submit()
+      await flushPromises()
+    }
+    await enter()
+    await submit()
+    await flushPromises()
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await enter()
+
+    const [first, again, next] = sent.map(({ entryId }) => entryId)
+    expect(first).toMatch(/^[\w-]{36}$/)
+    expect(again).toBe(first)
+    expect(next).toBeTruthy()
+    expect(next).not.toBe(first)
   })
 
   it('starts with the sport of the latest workout, if it is on offer', async () => {

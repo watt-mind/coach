@@ -309,6 +309,12 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
 /** Between the end of one leg and the start of the next: transitions, and stops that a leg leaves out. */
 const MAX_LEG_GAP_MS = 60 * 60 * 1000
 
+/** The sport of an activity that can be a leg of a multisport session. Lifting weights is none. */
+const legSport = (type?: string | null) => {
+  const family = sportFamily(type)
+  return family === 'Strength' ? null : family
+}
+
 const isRaceSport = (type?: string | null) =>
   ['Swim', 'Ride', 'Run'].includes(sportFamily(type) ?? '')
 
@@ -324,7 +330,7 @@ function findLegsAround(workoutId: string, nearby: NearbyWorkout[]) {
   const isAfter = (w: NearbyWorkout, earlier: NearbyWorkout) =>
     startOf(w) >= endOf(earlier) - 60 * 1000 && startOf(w) - endOf(earlier) <= MAX_LEG_GAP_MS
   const others = nearby
-    .filter((w) => w !== self && !w.isDuplicate && sportFamily(w.type))
+    .filter((w) => w !== self && !w.isDuplicate && legSport(w.type))
     .sort((a, b) => startOf(a) - startOf(b))
 
   const legs = [self]
@@ -338,7 +344,7 @@ function findLegsAround(workoutId: string, nearby: NearbyWorkout[]) {
  * the last of them is stored. All of them get the plan, so that it counts once and next to all legs.
  */
 export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
-  if (!sportFamily(workout.type)) return null
+  if (!legSport(workout.type)) return null
 
   const dayMs = 24 * 60 * 60 * 1000
   const plans = (
@@ -384,7 +390,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   }
 
   const timezone = await getUserTimezone(workout.userId)
-  const sports = new Set(legs.map((leg) => sportFamily(leg.type)))
+  const sports = new Set(legs.map((leg) => legSport(leg.type)))
   const plan = plans.find((candidate) => {
     if (isLaterLeg) return linkedPlanIds.has(candidate.id)
     if (candidate.completed && candidate.completedWorkouts.length > 0) return false

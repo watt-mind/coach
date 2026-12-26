@@ -979,6 +979,11 @@ describe('planned workout linking', () => {
       expect((await importAll(plan, [bike(), run()])).sort()).toEqual(['2', '3'])
     })
 
+    it('takes no strength session for a leg', async () => {
+      const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
+      expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])
+    })
+
     it('adds the last run of a duathlon that two legs completed before', async () => {
       const legs = [leg('1', 'Running', 0, 20), leg('2', 'Cycling', 22, 60)]
       const plan = race({ title: 'Duathlon', type: 'Duathlon' })

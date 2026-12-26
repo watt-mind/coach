@@ -231,6 +231,7 @@
   "week_zones_actual": "Real: {time}",
   "week_zones_by_type": "Tiempo por tipo de entrenamiento",
   "week_zones_type_count": "{count, plural, one {# entrenamiento} other {# entrenamientos}}",
+  "week_zones_marked_done": "Marcados como hechos sin grabación: {count, plural, one {# entrenamiento} other {# entrenamientos}}, {time}",
   "week_zones_unknown": "Desconocido",
   "week_zones_close": "Cerrar",
   "note_fallback_title": "Nota",

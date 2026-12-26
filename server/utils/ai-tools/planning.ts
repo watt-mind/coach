@@ -60,6 +60,7 @@ import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
+import { sportSearchFilter } from '../../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import {
   buildCanonicalPlannedWorkoutWriteData,
@@ -1029,7 +1030,7 @@ export const planningTools = (
       }
 
       if (type) {
-        where.type = { contains: type, mode: 'insensitive' }
+        where.AND = [sportSearchFilter(type)]
       }
 
       const [workouts, total] = await Promise.all([

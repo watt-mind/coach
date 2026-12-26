@@ -231,6 +231,7 @@
   "week_zones_actual": "实际：{time}",
   "week_zones_by_type": "按训练类型统计时间",
   "week_zones_type_count": "{count} 次训练",
+  "week_zones_marked_done": "未记录但标记为完成：{count} 次训练，{time}",
   "week_zones_unknown": "未知",
   "week_zones_close": "关闭",
   "note_fallback_title": "备注",
