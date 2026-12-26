@@ -402,6 +402,16 @@ describe('checkout with a customer that another application uses too', () => {
 
     await expect(checkout()).rejects.toMatchObject({ statusCode: 409 })
   })
+
+  it('refuses checkout with 503 when subscriptionsEnabled is false', async () => {
+    ;(config.public as any).subscriptionsEnabled = false
+    try {
+      await expect(checkout()).rejects.toMatchObject({ statusCode: 503 })
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+    } finally {
+      delete (config.public as any).subscriptionsEnabled
+    }
+  })
 })
 
 describe('lifetime access', () => {

@@ -196,7 +196,12 @@
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
             :disabled="
-              isCurrentPlan(plan) || loading || isLifetime || isAccountUnknown || isCoachingMode
+              isCurrentPlan(plan) ||
+              loading ||
+              isLifetime ||
+              isAccountUnknown ||
+              isCoachingMode ||
+              (!subscriptionsEnabled && plan.key !== 'free')
             "
             @click.stop="handlePlanSelect(plan)"
           >
@@ -268,6 +273,8 @@
   }>()
 
   const route = useRoute()
+  const config = useRuntimeConfig()
+  const subscriptionsEnabled = computed(() => config.public.subscriptionsEnabled !== false)
   const { status } = useAuth()
   const userStore = useUserStore()
   const coachingStore = useCoachingStore()
@@ -480,6 +487,7 @@
 
   function getButtonLabel(plan: PricingPlan): string {
     if (isCurrentPlan(plan)) return translate('btn.current_plan')
+    if (!subscriptionsEnabled.value && plan.key !== 'free') return translate('btn.unavailable')
     if (status.value !== 'authenticated') {
       if (plan.key === 'free') return translate('btn.start_free')
       if (plan.key === 'supporter') return translate('btn.get_supporter')
@@ -541,6 +549,7 @@
 
   async function handlePlanSelect(plan: PricingPlan) {
     if (isCoachingMode.value) return
+    if (!subscriptionsEnabled.value && plan.key !== 'free') return
     // A plan from the old Stripe account can't be changed there: another one is a new purchase.
     const isNewPurchase = currentSubscription.value?.oldStripeAccount && plan.key !== 'free'
     if (!isNewPurchase && userStore.user?.stripeCustomerId && currentTier.value !== 'FREE') {
