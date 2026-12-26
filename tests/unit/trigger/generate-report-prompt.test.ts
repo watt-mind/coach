@@ -124,6 +124,7 @@ it('links the nutrition days included by a named template source', async () => {
     id: 'r',
     template: {
       id: 't',
+      isSystem: true,
       name: 'Nutrition',
       inputConfig: { sources: [{ entity: 'nutrition', key: 'meals' }] },
       outputConfig: { promptTemplate: 'Meals', schema: {} }
