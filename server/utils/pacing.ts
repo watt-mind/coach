@@ -280,6 +280,12 @@ export function analyzePacingStrategy(
 ): PacingStrategyAnalysis {
   const splitVerdict = resolveSplitPacingVerdictApplicability(analysisFacts)
 
+  lapSplits = lapSplits.filter(
+    (lap) =>
+      (lap.distance == null || lap.distance > 0) &&
+      Number.isFinite(lap.paceSeconds) &&
+      lap.paceSeconds > 0
+  )
   if (lapSplits.length < 2) {
     return {
       strategy: 'insufficient_data',

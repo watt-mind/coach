@@ -40,7 +40,9 @@ vi.mock('../../../server/utils/gemini', () => ({
 
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
-  getUserLocalDate: vi.fn(() => new Date('2026-08-15T00:00:00.000Z')),
+  getUserLocalDate: vi.fn((_tz: string, date?: Date) =>
+    date ? new Date('2026-08-08T00:00:00Z') : new Date('2026-08-15T00:00:00.000Z')
+  ),
   getStartOfDaysAgoUTC: vi.fn().mockReturnValue(new Date('2026-08-01T00:00:00.000Z'))
 }))
 
@@ -534,7 +536,15 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
 
   it("reads check-ins and workouts by the athlete's day (CW-1361)", async () => {
     vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Tokyo')
+    const { nutritionRepository } =
+      await import('../../../server/utils/repositories/nutritionRepository')
+    const { getStartOfDaysAgoUTC } = await import('../../../server/utils/date')
+    vi.mocked(getStartOfDaysAgoUTC).mockReturnValueOnce(new Date('2026-08-07T15:00:00Z'))
     await run({})
+    expect(nutritionRepository.getForUser).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({ startDate: new Date('2026-08-08T00:00:00Z') })
+    )
 
     expect(getCheckinHistoryContext).toHaveBeenCalledWith(
       USER_ID,

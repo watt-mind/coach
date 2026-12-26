@@ -81,7 +81,10 @@ export default defineEventHandler(async (event) => {
         concurrencyKey: userId,
         tags: [`user:${userId}`, `recommendation:${recommendation.id}`]
       }
-    )
+    ).catch(async (error) => {
+      await activityRecommendationRepository.failUnfinished(recommendation.id, userId)
+      throw error
+    })
 
     await publishTaskRunStartedEvent(userId, 'recommend-today-activity', handle)
 

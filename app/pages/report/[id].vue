@@ -121,6 +121,17 @@
               </p>
             </UCard>
 
+            <UCard v-if="nutritionSummary.length" :ui="mobileListCardUi">
+              <template #header>
+                <h2 class="text-base font-semibold text-highlighted">
+                  {{ tr('nutrition_averages', 'Daily nutrition averages') }}
+                </h2>
+              </template>
+              <ul class="grid gap-2 sm:grid-cols-2 tabular-nums">
+                <li v-for="line in nutritionSummary" :key="line">{{ line }}</li>
+              </ul>
+            </UCard>
+
             <!-- Athlete Profile Sections -->
             <template v-if="report.analysisJson.type === 'athlete_profile'">
               <!-- Current Fitness -->
@@ -844,7 +855,7 @@
           </UCard>
 
           <!-- Actions -->
-          <div class="mt-6 flex justify-between items-center">
+          <div class="actions mt-6 flex justify-between items-center">
             <div class="flex gap-4">
               <UButton
                 color="neutral"
@@ -909,6 +920,7 @@
     status: string
     dateRangeStart: string
     dateRangeEnd: string
+    template?: { name: string } | null
     analysisJson?: any
     markdown?: string
     nutrition?: any[]
@@ -964,8 +976,29 @@
     middleware: 'auth'
   })
 
+  const nutritionSummary = computed(() => {
+    const summary = report.value?.analysisJson?.nutrition_summary
+    if (!summary) return []
+    const fields = [
+      ['avg_calories', 'nutrition_calories', '{value} cal'],
+      ['avg_protein', 'nutrition_protein', '{value} g protein'],
+      ['avg_carbs', 'nutrition_carbs', '{value} g carbs'],
+      ['avg_fat', 'nutrition_fat', '{value} g fat'],
+      ['avg_fiber', 'nutrition_fiber', '{value} g fiber'],
+      ['calories_vs_goal_pct', 'nutrition_calorie_goal', '{value}% of calorie goal'],
+      ['protein_vs_goal_pct', 'nutrition_protein_goal', '{value}% of protein goal'],
+      ['consistency_score', 'nutrition_consistency', 'Consistency score: {value}']
+    ] as const
+    return fields
+      .filter(([field]) => Number.isFinite(summary[field]))
+      .map(([field, key, label]) =>
+        tr(key, label, { value: formatNumber(summary[field], 1, { trimZeros: true }) })
+      )
+  })
+
   const reportTitle = computed(() => {
     if (!report.value) return ''
+    if (report.value.template?.name) return report.value.template.name
     const titles: Record<string, string> = {
       WEEKLY_ANALYSIS: tr('type_weekly_analysis', 'Weekly Training Analysis'),
       LAST_3_WORKOUTS: tr('type_last_3_workouts', 'Last 3 Workouts Analysis'),

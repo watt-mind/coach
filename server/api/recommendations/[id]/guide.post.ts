@@ -1,5 +1,6 @@
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { AI_FEATURE_QUOTA_MESSAGE } from '../../../utils/quotas/messages'
+import { recommendationRepository } from '../../../utils/repositories/recommendationRepository'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
@@ -46,6 +47,10 @@ export default defineEventHandler(async (event) => {
 
   if (!user) throw createError({ statusCode: 404, message: 'User not found' })
 
+  if (!id || !(await recommendationRepository.findById(id, user.id))) {
+    throw createError({ statusCode: 404, message: 'Recommendation not found' })
+  }
+
   await assertQuotaAllowed(
     user.id,
     'generate_implementation_guide',
@@ -58,7 +63,7 @@ export default defineEventHandler(async (event) => {
     'generate-implementation-guide',
     {
       userId: user.id,
-      recommendationId: id!,
+      recommendationId: id,
       requestedAt: new Date().toISOString()
     },
     {

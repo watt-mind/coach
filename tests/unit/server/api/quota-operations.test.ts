@@ -22,6 +22,9 @@ vi.mock('../../../../server/utils/task-run-events', () => ({
 vi.mock('../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
+vi.mock('../../../../server/utils/repositories/recommendationRepository', () => ({
+  recommendationRepository: { findById: vi.fn(async () => ({ id: 'w1' })) }
+}))
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1', email: 'a@example.com' } }))
 }))

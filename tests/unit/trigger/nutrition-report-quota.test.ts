@@ -45,7 +45,9 @@ vi.mock('../../../server/utils/date', () => ({
   formatDateUTC: vi.fn((date: Date) => date.toISOString().slice(0, 10)),
   getStartOfLocalDateUTC: vi.fn((_zone: string, day: string) => new Date(`${day}T05:00:00Z`)),
   getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z')),
-  getUserLocalDate: vi.fn(() => new Date('2026-03-08T00:00:00.000Z'))
+  getUserLocalDate: vi.fn((_zone: string, date?: Date) =>
+    date ? new Date('2026-03-01T00:00:00Z') : new Date('2026-03-08T00:00:00.000Z')
+  )
 }))
 
 vi.mock('../../../server/utils/gemini', () => ({
@@ -114,6 +116,22 @@ describe('nutrition report quota tracking (CW-846)', () => {
     generateStructuredAnalysis.mockResolvedValue(mockAnalysis)
   })
 
+  it.each([3, 7])('uses calendar days for the last %i days west of UTC', async (days) => {
+    const date = await import('../../../server/utils/date')
+    vi.mocked(date.getUserTimezone).mockResolvedValueOnce('America/New_York')
+    vi.mocked(getStartOfDaysAgoUTC).mockReturnValueOnce(new Date('2026-03-01T05:00:00Z'))
+    nutritionGetForUser.mockResolvedValue([])
+    const task =
+      days === 3
+        ? (await import('../../../trigger/analyze-last-3-nutrition')).analyzeLast3NutritionTask
+        : (await import('../../../trigger/analyze-last-7-nutrition')).analyzeLast7NutritionTask
+    await (task as any).run({ userId: 'user-1', reportId: 'r' })
+    expect(nutritionGetForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date('2026-03-01T00:00:00Z') })
+    )
+  })
+
   it('tracks last-3 nutrition generation as unified_report_generation and completes the report', async () => {
     nutritionGetForUser.mockResolvedValue([
       nutritionDay('n-3', '2026-03-07T00:00:00.000Z'),
@@ -135,7 +153,8 @@ describe('nutrition report quota tracking (CW-846)', () => {
     expect(trackingContext).toMatchObject({
       userId: 'user-1',
       operation: 'unified_report_generation',
-      entityType: 'Nutrition'
+      entityType: 'Report',
+      entityId: 'report-3'
     })
     expect(txReportUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -187,7 +206,8 @@ describe('nutrition report quota tracking (CW-846)', () => {
     expect(trackingContext).toMatchObject({
       userId: 'user-1',
       operation: 'unified_report_generation',
-      entityType: 'Nutrition'
+      entityType: 'Report',
+      entityId: 'report-7'
     })
     expect(txReportUpdate).toHaveBeenCalledWith(
       expect.objectContaining({

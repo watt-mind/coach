@@ -1,4 +1,10 @@
 {
+  "list_load_more": "Weitere Berichte laden",
+  "nutrition_averages": "Tagesdurchschnitt der Nährwerte",
+  "nutrition_fiber": "{value} g Ballaststoffe",
+  "nutrition_calorie_goal": "{value} % des Kalorienziels",
+  "nutrition_protein_goal": "{value} % des Proteinziels",
+  "nutrition_consistency": "Regelmäßigkeit: {value}",
   "back_aria": "Zurück zu den Berichten",
   "default_title": "Bericht",
   "meta_description": "Detaillierte Trainingsanalyse und Coaching-Erkenntnisse für {title}.",

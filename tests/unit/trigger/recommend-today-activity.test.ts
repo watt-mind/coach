@@ -213,13 +213,21 @@ describe('recommendTodayActivityTask', () => {
       await import('../../../server/utils/repositories/workoutRepository')
     const { recommendTodayActivityTask } = await import('../../../trigger/recommend-today-activity')
 
-    await expect(
-      (recommendTodayActivityTask as any).run({
-        userId: 'user-1',
-        date: new Date('2026-03-10T00:00:00.000Z')
-      })
-    ).rejects.toThrow('Gemini unavailable')
+    const { availabilityRepository } =
+      await import('../../../server/utils/repositories/availabilityRepository')
+    const localDay = vi.spyOn(Date.prototype, 'getDay').mockReturnValue(1)
+    try {
+      await expect(
+        (recommendTodayActivityTask as any).run({
+          userId: 'user-1',
+          date: new Date('2026-03-10T00:00:00.000Z')
+        })
+      ).rejects.toThrow('Gemini unavailable')
 
+      expect(availabilityRepository.getForDay).toHaveBeenCalledWith('user-1', 2)
+    } finally {
+      localDay.mockRestore()
+    }
     expect(workoutRepository.getForUser).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({

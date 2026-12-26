@@ -1,0 +1,60 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { expect, it, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
+import Nutrition from '../../../../app/pages/share/nutrition/[token].vue'
+import Wellness from '../../../../app/pages/share/wellness/[token].vue'
+import Planned from '../../../../app/pages/share/planned-workout/[token].vue'
+import WorkoutShare from '../../../../app/pages/workouts/[id]/share.vue'
+
+const calls = vi.hoisted(() => ({
+  request: vi.fn(),
+  link: vi.fn(),
+  error: null as any,
+  options: null as any
+}))
+mockNuxtImport('useRoute', () => () => ({ params: { id: 'ride', token: 'abc' } }))
+mockNuxtImport('useRequestFetch', () => () => calls.request)
+mockNuxtImport('useResourceShare', () => () => ({
+  shareLink: ref(''),
+  generatingShareLink: ref(false),
+  generateShareLink: calls.link
+}))
+mockNuxtImport('useAsyncData', () => async (_key: any, load: any, options: any) => {
+  calls.options = options
+  const data = ref(),
+    error = ref()
+  try {
+    data.value = await load()
+  } catch (e) {
+    calls.error = e
+    error.value = e
+  }
+  return { data, error, pending: ref(false), refresh: vi.fn() }
+})
+beforeEach(() => {
+  calls.error = null
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue({ resourceType: 'WORKOUT', data: { id: 'wrong' } })
+  )
+})
+it.each([Nutrition, Wellness, Planned])(
+  'rejects a workout token on another share page',
+  async (page) => {
+    await mountSuspended(page, { shallow: true })
+    expect(calls.error).toMatchObject({ statusCode: 404 })
+  }
+)
+it('loads the signed-in workout through the request fetcher and watches its id', async () => {
+  calls.request.mockResolvedValue({ id: 'ride', title: 'Morning' })
+  await mountSuspended(WorkoutShare, { shallow: true })
+  expect(calls.request).toHaveBeenCalledWith('/api/workouts/ride')
+  expect(calls.options.watch[0].value).toBe('ride')
+  expect(calls.link).toHaveBeenCalledTimes(1)
+})
+
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: ref((key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))

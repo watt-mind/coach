@@ -2060,3 +2060,43 @@ describe('metric priority agrees with the facts block (CW-397)', () => {
     expect(prompt).toContain('**Hard Rule**: Base most conclusions on HR evidence')
   })
 })
+
+it.each([40, 70])('respects e-bike balance semantics at %i percent', (lrBalance) => {
+  const workout = { ...RIDE_WORKOUT, deviceName: 'Bosch', lrBalance }
+  const facts = buildWorkoutAnalysisFactsV2({ workout })
+  const prompt = buildWorkoutAnalysisPrompt(
+    buildWorkoutAnalysisData(workout),
+    'UTC',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    facts
+  )
+  expect(prompt).not.toContain('L/R Balance (Left%/Right%)')
+  if (lrBalance === 70) expect(prompt).toContain('Human/Motor Balance (Corrected): 70.0/30.0')
+})
+
+it('ignores zero-distance splits and rounds seconds before formatting pace', () => {
+  const data = buildWorkoutAnalysisData({
+    ...RIDE_WORKOUT,
+    rawJson: {
+      splits_metric: [
+        { distance: 0, moving_time: 30 },
+        { distance: 1001, moving_time: 300 }
+      ]
+    }
+  })
+  expect.soft(data.lap_splits.at(-1).pace_min_per_km).toBe('5:00')
+  expect(data.lap_splits).toHaveLength(1)
+  expect(data.pace_variability_seconds).toBeUndefined()
+})
+
+it('withholds split strategy for existing rows with no measured distance', () => {
+  const data = buildWorkoutAnalysisData(RIDE_WORKOUT)
+  data.lap_splits = [1, 2].map((lap) => ({ lap, distance_m: 0, time_s: 60 }))
+  const prompt = buildWorkoutAnalysisPrompt(data, 'UTC')
+  expect(prompt).not.toContain('**Split Strategy**')
+  expect(prompt).not.toMatch(/NaN|Infinity/)
+})
