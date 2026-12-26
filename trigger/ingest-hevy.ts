@@ -9,6 +9,7 @@ import {
   readRecordedSets
 } from '../server/utils/outdated-adherence'
 import { scheduleLoadsAfterDateChange } from '../server/utils/calculate-workout-stress'
+import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -236,6 +237,8 @@ export const ingestHevyTask = task({
           // 3. Save the workout, its exercises and what that outdates in one step, so a failure
           // can't leave half of them
           const workout = await prisma.$transaction(async (tx) => {
+            // First, as in a merge of copies: that one locks the sets before this workout
+            await lockUser(tx, userId)
             const workout = await tx.workout.upsert({
               where: {
                 userId_source_externalId: {
@@ -255,7 +258,7 @@ export const ingestHevyTask = task({
             }
             await discardAdherenceIfSetsChanged(storedSets, workout, tx)
             return workout
-          })
+          }, USER_LOCK_TRANSACTION)
           await scheduleLoadsAfterDateChange(userId, existingWorkout?.date, workout.date)
 
           if (!existingWorkout) newWorkouts++

@@ -1610,7 +1610,7 @@ export const WorkoutConverter = {
         const lengthStr = nameHasLength ? '' : distanceStr || durationStr
         const isLengthFirst = isSetName || (isSwim && Boolean(distanceStr))
         if (workout.exactTargets && name) {
-          name = protectNameTargets(name, !intensityStr || nameHasLength || isLengthFirst)
+          name = protectNameTargets(name, !intensityStr || nameHasLength || isLengthFirst || isSwim)
         }
         if (isLengthFirst && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`

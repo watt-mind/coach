@@ -34,6 +34,7 @@ vi.mock('../../../server/utils/db', () => ({
     workoutExercise: { deleteMany: vi.fn() },
     $transaction: vi.fn(async (run: any) =>
       run({
+        $queryRaw: vi.fn(),
         workout: { upsert: mocks.workoutUpsert },
         workoutExercise: { deleteMany: vi.fn() }
       })

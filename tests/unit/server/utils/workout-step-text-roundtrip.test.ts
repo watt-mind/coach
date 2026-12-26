@@ -69,6 +69,9 @@ const LINES: [string, string, Record<string, unknown>][] = [
   ['Ride', '- 1 h 30 m 65 %', { durationSeconds: 5400, ...power(0.65) }],
   ['Ride', '- 90 s 150 %', { durationSeconds: 90, ...power(1.5) }],
   ['Ride', '- 2,5 m 110 %', { durationSeconds: 150, ...power(1.1) }],
+  ['Ride', '- 45 m 65 %', { durationSeconds: 2700, ...power(0.65) }],
+  ['Ride', '- 400 m 150%', { distance: 400, ...power(1.5) }],
+  ['Ride', '- 10m 200w/90rpm', { cadence: 90, power: { value: 200, units: 'w' } }],
   ['Ride', '- 10m 200 W', { name: undefined, power: { value: 200, units: 'w' } }],
   ['Ride', '- 10m 90% (225 W)', { name: '(225 W)', ...power(0.9) }],
   ['Ride', '- 10m 200 watts', { name: undefined, power: { value: 200, units: 'w' } }],
@@ -97,14 +100,22 @@ const LINES: [string, string, Record<string, unknown>][] = [
   ['Run', '- 8x 400 m 4:30/km rest 90 s', { distance: 400, ...speed(3.7037) }],
   ['Rowing', '- 10m 2:00/500m', { durationSeconds: 600, name: undefined, ...speed(4.1667) }],
   ['Run', '- 10m 5:00/km (12 km/h)', { name: '(12 km/h)', ...speed(3.3333) }],
+  ['Ride', '- Warm up / 10m 60%', { name: 'Warm up /', durationSeconds: 600, ...power(0.6) }],
+  ['Run', '- Steady / 5 km 4:30/km', { name: 'Steady /', distance: 5000, ...speed(3.7037) }],
+  ['Run', '- Build 1/4 mile 10m', { name: 'Build 1/4 mile', durationSeconds: 600 }],
+  ['Run', '- 1km / easy', { distance: 1000 }],
+  ['Run', '- 400y 4:30/km', { distance: 366, ...speed(3.7037) }],
+  ['Rowing', '- 500m 200w', { distance: 500, power: { value: 200, units: 'w' } }],
   ['Rowing', '- 500m 1:50/500m', { distance: 500, ...speed(4.5455) }],
   ['Rowing', '- 2km 1:55-2:00 / 500 m', { distance: 2000, ...speeds(4.1667, 4.3478) }],
   ['Rowing', '- 4x 500mtr 1:50/500m rest 2m', { distance: 500, ...speed(4.5455) }],
   ['Swim', '- 100 yards at 1:40/100 yards', { distance: 91.44, ...speed(0.9144) }],
   ['Swim', '- 100yd 1:40 per 100 yards', { distance: 91.44, ...speed(0.9144) }],
   ['Swim', '- 100m 1:40/100 meters', { distance: 100, ...speed(1) }],
+  ['Swim', '- Pull / 200m 1:40 / 100m', { name: 'Pull /', distance: 200, ...speed(1) }],
   ['Swim', '- 12,5 m Sprint', { distance: 12.5, name: 'Sprint' }],
   ['Swim', '- 8x 100 yards 1:40/100 yards on 2:00', { distance: 91.44, sendoffSeconds: 120 }],
+  ['Swim', '- 8x 25y on 0:30', { distance: 22.86, sendoffSeconds: 30 }],
   ['Swim', '- 8x 100m Smooth 1:40/100m on 2:00', { distance: 100, sendoffSeconds: 120 }],
   ['Swim', '- 200m 80 % LTHR', { heartRate: { value: 0.8, units: 'LTHR' } }]
 ]
@@ -154,6 +165,8 @@ describe('a line of the text editor', () => {
 
   it.each([
     ['Ride', '- 10m 3,5 W/kg'],
+    ['Ride', '- 10m 3.5W/kg'],
+    ['Ride', '- 10m 5W/kg'],
     ['Ride', '- 10m 2:00/500m'],
     ['Ride', '- 10m Zone 2'],
     ['Ride', '- 10m RPE 6-7'],
@@ -180,18 +193,35 @@ describe('a name with a target in it', () => {
     ['Run', 'Slower than 5:00 min/km'],
     ['Run', 'Zone 2'],
     ['Rowing', 'Around 2:00/500m'],
+    ['Ride', 'Ramp Zone 2 to Zone 3'],
+    ['Ride', 'Keep the HR below 140'],
+    ['Run', 'Pace yourself'],
     ['Swim', 'Z2 drill'],
     ['Swim', 'Faster than 1:40/100m']
   ])('%s %j stays a name, with a target or without one', (type, name) => {
     const length = type === 'Swim' ? { distance: 100 } : { durationSeconds: 600 }
-    for (const target of [{}, { heartRate: { value: 0.8, units: 'LTHR' } }]) {
+    const targets = [
+      {},
+      { heartRate: { value: 0.8, units: 'LTHR' } },
+      ...(type === 'Ride' ? [power(0.8)] : [])
+    ]
+    for (const target of targets) {
       const written = write(type, { steps: [{ type: 'Active', name, ...length, ...target }] })
       expect(unread(written, type), written).toEqual([])
       const [step] = parse(written, type)
       expect(step, written).toMatchObject({ name, ...length, ...target })
-      const targets = ['power', 'heartRate', 'pace', 'cadence', 'rpe'].filter((key) => step[key])
-      expect(targets, written).toEqual(Object.keys(target))
+      const read = ['power', 'heartRate', 'pace', 'cadence', 'rpe'].filter((key) => step[key])
+      expect(read, written).toEqual(Object.keys(target))
     }
+  })
+})
+
+describe('a timed swim', () => {
+  it.each(['RPE 7 effort', 'At 1:40/100m'])('keeps the name %j', (name) => {
+    const steps = [{ type: 'Active', name, durationSeconds: 600, pace: { value: 1, units: 'm/s' } }]
+    const [step] = parse(write('Swim', { steps }), 'Swim')
+    expect(step).toMatchObject({ name, durationSeconds: 600, ...speed(1) })
+    expect(step.rpe).toBeUndefined()
   })
 })
 

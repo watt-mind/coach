@@ -154,6 +154,7 @@ describe('Liftosaur resync with a set that can not be read', () => {
       findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }])
     }
     const tx = {
+      $queryRaw: vi.fn(),
       workout: { upsert: vi.fn(async (_args: any) => ({ id: 'w' })) },
       workoutExercise: { deleteMany: vi.fn(), create: vi.fn(async () => ({ id: 'we' })) },
       exercise: { upsert: vi.fn(async () => ({ id: 'squat' })) },
@@ -167,6 +168,9 @@ describe('Liftosaur resync with a set that can not be read', () => {
       endDate: '2026-03-03'
     })
 
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.workout.upsert.mock.invocationCallOrder[0]!
+    )
     expect(tx.workoutExercise.deleteMany).toHaveBeenCalledTimes(replaces ? 1 : 0)
     const { rawJson } = tx.workout.upsert.mock.calls[0]![0].update
     expect(rawJson.liftosaur.warnings).toHaveLength(notation.includes('not-a-set') ? 1 : 0)

@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { v5 as uuidv5 } from 'uuid'
-import { findRaceIds, RACE_CATEGORIES } from '../planned-sessions'
+import { findRaceIds, isAthleteRace } from '../planned-sessions'
 import { architectWorkoutWrite, changedSessionFields } from './architect-workout'
 import type { ArchitectWorkout } from './architect-workout'
 import { planRevision } from './plan-revision'
@@ -171,10 +171,7 @@ export async function isPlanAlreadySaved(
     const { fields } = architectWorkoutWrite(workout, stored, profiles, request.sendsNullLoads)
     // These keep their day when the weeks move, and so end up in the week that has it then.
     const isDone = plan.isTemplate === false && isCompletedInPlan(stored)
-    const isRace =
-      mayShiftWeeks &&
-      plan.isTemplate === false &&
-      (raceIds.has(stored.externalId) || RACE_CATEGORIES.includes(stored.category ?? ''))
+    const isRace = mayShiftWeeks && plan.isTemplate === false && isAthleteRace(stored, raceIds)
     const week = weeks.get(isDone || isRace ? stored.week.id : (weekId ?? ''))
     const weekday = isDone ? planWeekday(plan, stored) : workout.dayIndex
     week?.workouts.push({

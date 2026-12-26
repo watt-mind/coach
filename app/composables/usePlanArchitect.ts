@@ -24,6 +24,17 @@ function toLoad(value: unknown) {
   return value === null || value === undefined || value === '' ? null : Number(value) || 0
 }
 
+/**
+ * A session with steps can hold a 0 that stands for no load; an entered one is marked. A saved
+ * session keeps its 0, but a copy of it must not make it an entered one.
+ */
+const isUnsetZero = (session: any) =>
+  Boolean(session.structuredWorkout) &&
+  Number(session.tss) === 0 &&
+  !session.structuredWorkout.isLoadHandSet
+
+const copiedLoad = (workout: any) => (workout.hasUnsetZero && !workout.tss ? null : workout.tss)
+
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
   const { t } = useTranslate('library')
@@ -259,6 +270,7 @@ export function usePlanArchitect(planId: string) {
             type: workout.type || 'Workout',
             durationSec: workout.durationSec || 0,
             tss: toLoad(workout.tss),
+            hasUnsetZero: toLoad(workout.tss) === 0 && isUnsetZero(workout),
             category: workout.category || 'Workout'
           }))
         }))
@@ -517,6 +529,8 @@ export function usePlanArchitect(planId: string) {
     clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
       id: tempId('workout'),
+      tss: copiedLoad(workout),
+      hasUnsetZero: false,
       completed: false,
       completionStatus: 'PENDING',
       weekIndex: clone.weekNumber,
@@ -531,13 +545,7 @@ export function usePlanArchitect(planId: string) {
 
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
     const isNote = kind === 'note'
-    // A library session with steps can hold 0 for no load; only a marked one was entered.
-    const isUnsetZero =
-      Boolean(source.structuredWorkout) &&
-      Number(source.tss) === 0 &&
-      !source.structuredWorkout.isLoadHandSet
-    const hasTss =
-      source.tss !== undefined && source.tss !== null && source.tss !== '' && !isUnsetZero
+    const hasTss = toLoad(source.tss) !== null && !isUnsetZero(source)
     const item = {
       id: tempId('workout'),
       dayIndex,
@@ -785,7 +793,7 @@ export function usePlanArchitect(planId: string) {
           type: workout.type,
           category: workout.category,
           durationSec: workout.durationSec,
-          tss: workout.tss ?? undefined,
+          tss: copiedLoad(workout) ?? undefined,
           structuredWorkout: workout.structuredWorkout || null
         }
       })

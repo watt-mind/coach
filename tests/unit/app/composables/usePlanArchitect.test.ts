@@ -594,6 +594,25 @@ describe('usePlanArchitect saving new items', () => {
     ])
   })
 
+  it('does not make the 0 of an old session without a load an entered one in its copies', async () => {
+    const structuredWorkout = { steps: [{ durationSeconds: 600 }] }
+    const old = { id: 'old', dayIndex: 0, title: 'Old', type: 'Ride', tss: 0, structuredWorkout }
+    const plan = structuredClone(server.plan)
+    plan.blocks[0].weeks[0].workouts = [old]
+    api.response.value = plan
+    await nextTick()
+    architect.duplicateWeek('block-1', 'week-1')
+    await save()
+
+    const sent = server.architectBodies[0].blocks[0].weeks.map((week: any) => week.workouts[0].tss)
+    expect(sent).toEqual([0, null])
+
+    vi.mocked(globalThis.$fetch).mockClear()
+    await architect.copyWorkoutToLibrary(weeks()[0].workouts[0])
+    const [, request] = vi.mocked(globalThis.$fetch).mock.calls[0]! as any[]
+    expect(request.body.tss).toBeUndefined()
+  })
+
   it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
     const plan = architect.draftPlan.value
     plan.isTemplate = false

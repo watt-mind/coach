@@ -53,7 +53,7 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
 import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
-import { findRaceIds, RACE_CATEGORIES } from '../../../../utils/planned-sessions'
+import { findRaceIds, isAthleteRace } from '../../../../utils/planned-sessions'
 import { lockUser } from '../../../../utils/user-lock'
 
 const architectPatchSchema = z.object({
@@ -365,6 +365,7 @@ export default defineEventHandler(async (event) => {
           date: Date
           externalId: string
           category: string | null
+          managedBy: string
         }
       >()
       for (const week of existingWeeksById.values()) {
@@ -381,7 +382,8 @@ export default defineEventHandler(async (event) => {
             completed: isCompletedInPlan(workout),
             date: workout.date,
             externalId: workout.externalId,
-            category: workout.category
+            category: workout.category,
+            managedBy: workout.managedBy
           })
         }
       }
@@ -594,15 +596,14 @@ export default defineEventHandler(async (event) => {
               // A finished session stays on its day; only its other fields follow the editor.
               const keepsSlot = slotChanged && previous?.completed
               const moved = slotChanged && !keepsSlot
-              // An unfinished session goes along with its week. A race has its own date.
+              // An unfinished session goes along with its week. A race of the athlete has its own date.
               const isInShiftedWeek = isActivePlan && shiftedWeekIds.has(previous?.weekId ?? '')
               const shifts =
                 isInShiftedWeek &&
                 !slotChanged &&
                 !previous!.completed &&
                 toUtcMidnight(previous!.date) >= today &&
-                !RACE_CATEGORIES.includes(previous!.category ?? '') &&
-                !raceIds.has(previous!.externalId)
+                !isAthleteRace(previous!, raceIds)
               if (isInShiftedWeek && !moved && !shifts) keptInPlaceIds.push(woData.id)
               const newDate = moved
                 ? templateWorkoutDate(weekStartDate, woData.dayIndex)

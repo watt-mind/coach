@@ -45,6 +45,30 @@ const TIMED_PACE = new RegExp(
   'i'
 )
 
+/**
+ * Not the "500m" of "2:00/500m", also in a protected name, nor the "4 mile" of "1/4 mile", but the
+ * "10m" of "Warm up / 10m".
+ */
+const NOT_PER = String.raw`(?<!(?::\d{2}-?|\bx)\s*(?:min\s*)?\/\s*|\d\/|\bper\s*)`
+/** Not the "12 km" of "12 km/h". */
+const NOT_SPEED = String.raw`(?!\s*\/\s*(?:h|s|min)\b)`
+const SPACED_TIME = new RegExp(
+  String.raw`${NOT_PER}(?<![\w.:])(\d+(?:\.\d+)?)\s+([hms])(?![\w/])`,
+  'gi'
+)
+const LENGTH = new RegExp(
+  String.raw`${NOT_PER}\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mi(?:les?)?|mtrs?|y(?:r?ds?|ards?)?)${NOT_SPEED})\b`,
+  'i'
+)
+const TIMES = new RegExp(
+  String.raw`${NOT_PER}\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m(?:\d+s)?|\d+s)\b`,
+  'gi'
+)
+const DISTANCE = new RegExp(
+  String.raw`${NOT_PER}\b(\d+(\.\d+)?)\s*(km|mi(?:les?)?|y(?:r?ds?|ards?)?|mtr|mtrs|m)\b${NOT_SPEED}`,
+  'i'
+)
+
 function paceMeters(amount: string | undefined, unit: string): number {
   const name = unit.toLowerCase()
   if (name.startsWith('k')) return (Number(amount) || 1) * 1000
@@ -82,7 +106,7 @@ const SECTION_HEADER = /^(?:Warmup|Cooldown|Main Set|Intervls|Workout)$/i
 const REPEAT_LINE = /^(?:-\s*)?\d+\s*x$/i
 
 const AMOUNT =
-  /(?<![\w.,:/])(?:\d{1,2}:\d{2}(?::\d{2})?(?![\d:]|\s*(?:-\s*\d{1,2}:\d{2}\s*)?(?:min\s*)?(?:\/|per\b))|(?:\d+(?:[.,]\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|kilomet(?:er|re)s?|km|met(?:er|re)s?|mtrs?|miles?|mi|yards?|yr?ds?|m)(?![a-z])\s*)+|(?:\d+\s*['′’](?:\s*\d+\s*(?:"|″|''))?|\d+\s*(?:"|″)))/giu
+  /(?<![\w.,:/])(?:\d{1,2}:\d{2}(?::\d{2})?(?![\d:]|\s*(?:-\s*\d{1,2}:\d{2}\s*)?(?:min\s*)?(?:\/|per\b))|(?:\d+(?:[.,]\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|kilomet(?:er|re)s?|km|met(?:er|re)s?|mtrs?|miles?|mi|y(?:r?ds?|ards?)?|m)(?![a-z])\s*)+|(?:\d+\s*['′’](?:\s*\d+\s*(?:"|″|''))?|\d+\s*(?:"|″)))/giu
 const TARGET = new RegExp(
   String.raw`(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?\d+(?:[.,]\d+)?\s*(?:%|w(?:atts?)?\b|bpm\b|rpm\b|m\/s\b)|\bz(?:one\s*)?[1-9](?:\s*[-–]\s*z?[1-9])?\b|\brpe\s*\d+(?:[.,]\d+)?|\d{1,2}:\d{2}(?:\s*[-–]\s*\d{1,2}:\d{2})?\s*(?:min\s*)?(?:\/|per\b)\s*\d*\s*(?:${PACE_UNITS})\b`,
   'giu'
@@ -165,11 +189,16 @@ function hasUnreadTarget({ name, power, heartRate, pace, rpe }: ParsedWorkoutSte
 const NAME_UNIT = String.raw`(?=\s*(?:%|(?:w(?:atts?)?|bpm|rpm|m\/s)(?![a-z])))`
 const NAME_PER_DISTANCE = String.raw`(?=\s*(?:min\s*)?(?:\/|per\b))`
 const NAME_ZONE = String.raw`\b(z(?:one)?|rpe)`
+/** "HR" and "Pace" in a name would say what the percentage behind the length is of. */
+const NAME_METRIC = String.raw`\b(lthr|hr|pace)`
 
 /** `withLabels` also keeps paces, zones and efforts, which are read only in some places. */
 export function protectNameTargets(name: string, withLabels: boolean) {
-  const text = name.replace(new RegExp(String.raw`(\d)${NAME_UNIT}`, 'gi'), '$1-')
-  if (!withLabels) return text
+  const text = name
+    .replace(new RegExp(String.raw`(\d)${NAME_UNIT}`, 'gi'), '$1-')
+    .replace(new RegExp(String.raw`${NAME_METRIC}\b(?!-)`, 'gi'), '$1-')
+  // A ramp with a zone left in the name is refused, see `hasUnreadTarget`.
+  if (!withLabels && !/\bramp\b/i.test(name)) return text
   return text
     .replace(new RegExp(String.raw`(\d:\d{2})${NAME_PER_DISTANCE}`, 'gi'), '$1-')
     .replace(new RegExp(String.raw`${NAME_ZONE}(?=\s*\d)`, 'gi'), '$1-')
@@ -180,6 +209,7 @@ const replaceProtected = (text: string, replacement: string) =>
     .replace(new RegExp(String.raw`(\d)-${NAME_UNIT}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`(\d:\d{2})-${NAME_PER_DISTANCE}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`${NAME_ZONE}-(?=\s*\d)`, 'gi'), replacement)
+    .replace(new RegExp(String.raw`${NAME_METRIC}-(?![\p{L}\d])`, 'giu'), replacement)
 
 /** A word that a number belongs to, or "5 x"; not a unit, nor a word in front of a target. */
 const NAME_BEFORE_NUMBER =
@@ -189,7 +219,7 @@ const NAME_BEFORE_NUMBER =
  * Writes numbers the way the patterns below read them: a point as the decimal sign, and whole
  * numbers for watts, beats and percentages, which the text of a workout has no decimals for.
  */
-function normalizeNumbers(text: string, isSwim: boolean) {
+function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
   const seen = new Set<string>()
   return (
     text
@@ -211,12 +241,12 @@ function normalizeNumbers(text: string, isSwim: boolean) {
         '$1.$2'
       )
       .replace(/(\bRPE\s+\d),(\d)/gi, '$1.$2')
-      // "10 m" is ten minutes like "10m", but "400 m" are metres.
+      // "10 m" is ten minutes like "10m", but "400 m" are metres. Nobody rides 45 of them.
       .replace(/(?<![\w.:/])(\d+)\s*h\s+(\d{1,2})\s*m(?![\w/])/gi, '$1h$2m')
       .replace(
-        /(?<!(?:\/|\bper)\s*)(?<![\w.:])(\d+(?:\.\d+)?)\s+([hms])(?![\w/])/gi,
+        SPACED_TIME,
         (_, amount, unit) =>
-          `${amount}${/m/i.test(unit) && Number(amount) >= 25 ? 'mtr' : unit.toLowerCase()}`
+          `${amount}${/m/i.test(unit) && Number(amount) >= (isRide ? 100 : 25) ? 'mtr' : unit.toLowerCase()}`
       )
       // Ranges are read with a plain hyphen and no spaces.
       .replace(/(?<=\d:\d{2})\s*–\s*(?=\d{1,2}:\d{2})/g, '-')
@@ -480,11 +510,11 @@ export const WorkoutParser = {
         return ''
       })
     }
-    text = normalizeNumbers(text, isSwim)
-    const originalText = text
     const sport = normalizeWorkoutSport(options?.workoutType)
     const isRun = sport === 'run'
     const isRide = sport === 'ride' || !options?.workoutType
+    text = normalizeNumbers(text, isSwim, isRide)
+    const originalText = text
     const step: ParsedWorkoutStep = {
       type: defaultType,
       name: '',
@@ -532,9 +562,7 @@ export const WorkoutParser = {
 
     // Zones are targets where the serializer writes targets: behind the duration or
     // distance, or else at the end of the line. Anywhere else they are part of the name.
-    const amount = text.match(
-      /(?<!(?:\/|\bper)\s*)\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mi(?:les?)?|mtrs?|yr?ds?|yards?)(?!\s*\/))\b/i
-    )
+    const amount = text.match(LENGTH)
     const split = amount
       ? amount.index! + amount[0].length
       : text.search(/(?:(?<![\w-])Z[1-9](?:-Z?[1-9])?(?:\s+(?:HR|Pace))?\s*)+$/i)
@@ -579,10 +607,10 @@ export const WorkoutParser = {
     }
 
     // 3. Extract Duration: "10m", "30s", "1h", and compound tokens such as "1h15m"
-    const amounts =
-      text.match(/(?<!(?:\/|\bper)\s*)\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m(?:\d+s)?|\d+s)\b/gi) || []
+    const amounts = text.match(TIMES) || []
     const hasPace = Boolean(step.pace) || /%\s*pace\b/i.test(text)
-    const hasMeters = isRun || (!isRide && !isSwim && step.pace?.units === 'm/s')
+    const isRow = sport === 'other' && /row/i.test(options?.workoutType || '')
+    const hasMeters = isRun || isRow || (!isRide && !isSwim && step.pace?.units === 'm/s')
     const metersOf = (token: string) =>
       hasMeters ? runMeters(token, hasPace, options?.reps) : null
     const intervalsDurationMatch = amounts.filter((token) => metersOf(token) === null)
@@ -608,9 +636,7 @@ export const WorkoutParser = {
 
     // 4. Extract Distance: "1000m", "1.5km", "400mtr"
     if (!step.distance && !(meters && step.durationSeconds)) {
-      const distanceMatch = text.match(
-        /(?<!(?:\/|\bper)\s*)\b(\d+(\.\d+)?)\s*(km|mi(?:les?)?|yr?ds?|yards?|mtr|mtrs|m)\b(?!\s*\/)/i
-      )
+      const distanceMatch = text.match(DISTANCE)
       if (distanceMatch) {
         const val = parseFloat(distanceMatch[1] || '0')
         const unit = (distanceMatch[3] || 'm').toLowerCase()
@@ -627,7 +653,7 @@ export const WorkoutParser = {
     // The label behind the percentage decides; other words on the line are only a fallback.
     const percentLabel = (match: RegExpMatchArray) => {
       const behind = text.slice(match.index! + match[0].length).match(/^\s*(lthr|hr|pace)\b/i)
-      const label = behind?.[1] || text.match(/\b(lthr|hr|pace)\b/i)?.[1]
+      const label = behind?.[1] || text.match(/\b(lthr|hr|pace)\b(?!-)/i)?.[1]
       return label?.toLowerCase()
     }
     const rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
@@ -663,8 +689,8 @@ export const WorkoutParser = {
     }
 
     // Absolute values: "200w", "200-220w", "150bpm"
-    const wattRangeMatch = text.match(/(ramp\s+)?(\d+)\s*-\s*(\d+)\s*w\b/i)
-    const wattMatch = wattRangeMatch ? null : text.match(/(\d+)w/i)
+    const wattRangeMatch = text.match(/(ramp\s+)?(\d+)\s*-\s*(\d+)\s*w\b(?!\s*\/\s*kg)/i)
+    const wattMatch = wattRangeMatch ? null : text.match(/(?<![\d.])(\d+)w(?!\s*\/\s*kg)/i)
     if (wattRangeMatch) {
       step.power = {
         range: {
@@ -706,9 +732,9 @@ export const WorkoutParser = {
     // Remove metric labels left behind after intensity extraction so they do not
     // pollute the user-facing step name during round-trip sync.
     text = text
-      .replace(/\bLTHR\b/gi, '')
-      .replace(/\bHR\b/gi, '')
-      .replace(/\bPACE\b/gi, '')
+      .replace(/\bLTHR\b(?!-)/gi, '')
+      .replace(/\bHR\b(?!-)/gi, '')
+      .replace(/\bPACE\b(?!-)/gi, '')
       .replace(/\s{2,}/g, ' ')
       .trim()
 

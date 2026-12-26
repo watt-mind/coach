@@ -1064,7 +1064,7 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     plan.targetDate = day('2027-01-23')
     plan.goal = { targetDate: null, eventDate: null, events: [{ date: day('2027-01-23') }] }
     plan.blocks[1].weeks[0].workouts = [
-      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A' }),
+      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A', managedBy: 'USER' }),
       workout('listed', '2027-01-19', { dayIndex: 1 }),
       workout('done', '2027-01-20', { dayIndex: 2, completed: true })
     ]
@@ -1084,6 +1084,20 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     expect(vi.mocked(prisma.$executeRaw).mock.calls[0]).toContainEqual(['w3', 'listed', 'done'])
     expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
     expect(result).toMatchObject({ raceBeforeLastWeek: '2027-01-23' })
+  })
+
+  it('moves a race copied from a template with its week, as on the timeline', async () => {
+    plan.blocks[1].weeks[0].workouts = [
+      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A', managedBy: 'COACH_WATTS' })
+    ]
+    const blocks = withCopyAt(2)
+    blocks[1]!.weeks[0]!.workouts = [
+      { ...sentWorkout, id: 'w3', dayIndex: 5, category: 'RACE_A' }
+    ] as any
+
+    await save(blocks)
+
+    expect(written(prisma.plannedWorkout, 'w3').date).toEqual(day('2027-01-30'))
   })
 
   describe('from an editor that may be older than the plan (CW-1441)', () => {
@@ -1146,7 +1160,9 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     })
 
     it('does not call a race moved that is still in its old week (CW-1446)', async () => {
-      plan.blocks[0].weeks[0].workouts = [workout('w1', '2027-01-06', { category: 'RACE_A' })]
+      plan.blocks[0].weeks[0].workouts = [
+        workout('w1', '2027-01-06', { category: 'RACE_A', managedBy: 'USER' })
+      ]
       const race = { ...sentWorkout, id: 'w1', dayIndex: 2, category: 'RACE_A' }
       const sent = (raceWeek: number) => {
         const blocks = unchanged()

@@ -46,6 +46,7 @@ vi.mock('../../../server/utils/db', () => ({
       deleteMany: mocks.workoutExerciseDeleteMany,
       create: mocks.workoutExerciseCreate
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => {
       const { prisma } = await import('../../../server/utils/db')
       return run(prisma)
@@ -187,6 +188,7 @@ describe('ingest-hevy', () => {
     const before = new Date('2026-07-01T10:00:00.000Z')
     mocks.workoutFindUnique.mockResolvedValue({ id: 'w', date: before, plannedWorkoutId: 'p' })
     const tx = {
+      $queryRaw: vi.fn(),
       workout: { upsert: vi.fn(async () => ({ id: 'w', date: new Date('2026-07-10') })) },
       workoutExercise: { deleteMany: vi.fn(), create: vi.fn() }
     }
@@ -196,6 +198,12 @@ describe('ingest-hevy', () => {
     await (ingestHevyTask as any).run({ userId: 'user-1' })
 
     expect(tx.workoutExercise.create).toHaveBeenCalled()
+    // A merge of copies locks the athlete and then the sets, before the workout
+    expect(tx.$queryRaw.mock.calls[0]![0].join('?')).toContain('FROM "User"')
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.workout.upsert.mock.invocationCallOrder[0]!
+    )
+    expect(vi.mocked(prisma.$transaction).mock.lastCall![1]).toMatchObject({ timeout: 30_000 })
     expect(mocks.discardSets.mock.calls[0]![2]).toBe(tx)
     expect(mocks.scheduleLoads).toHaveBeenCalledWith('user-1', before, new Date('2026-07-10'))
   })
