@@ -72,6 +72,26 @@ describe('dispatch consent revalidation', () => {
     )
   })
 
+  it.each([
+    ['2026-12-25', ['SATURDAY'], 'SUPPRESSED'],
+    ['2026-12-26', ['FRIDAY'], 'SUPPRESSED'],
+    ['2026-12-26', ['SATURDAY'], 'SENT']
+  ] as const)(
+    'checks the local day %s and weekdays %j at delivery',
+    async (localDay, days, status) => {
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime(new Date('2026-12-25T23:10:00Z'))
+        user.timezone = 'Europe/Berlin'
+        Object.assign(user.emailPreferences[0], { dailyCoach: true, dailyCoachDays: days })
+        Object.assign(row, { templateKey: 'DailyRecommendation', metadata: { localDay } })
+        expect((await EmailDeliveryService.dispatch(row.id)).status).toBe(status)
+        expect(send).toHaveBeenCalledTimes(status === 'SENT' ? 1 : 0)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
   it('queues a localized subscription subject for the purchased tier', async () => {
     vi.stubEnv('DISABLE_EMAILS', 'true')
     user.uiLanguage = 'de-DE'

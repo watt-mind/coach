@@ -1,3 +1,4 @@
+import { getUserLocalDate, formatDateUTC } from '../date'
 import { dailyEmailProps, dailyRecommendationLocale } from '../daily-recommendation-i18n'
 import { prisma } from '../db'
 import { isUniqueConflict } from '../unique-conflict'
@@ -142,6 +143,15 @@ async function getOptOutReason(delivery: EmailDelivery) {
   const key = getEmailTemplateDefinition(delivery.templateKey)?.preferenceKey
   if (key && preference && !(preference as any)[key]) {
     return 'Recipient disabled this email preference'
+  }
+
+  if (delivery.templateKey === 'DailyRecommendation') {
+    const today = getUserLocalDate(user?.timezone || 'UTC')
+    const metadata = delivery.metadata as { localDay?: string } | null
+    if (metadata?.localDay !== formatDateUTC(today, 'yyyy-MM-dd'))
+      return 'Daily recommendation expired'
+    if (!preference?.dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase()))
+      return 'Daily coaching disabled for this weekday'
   }
 
   const suppression = await prisma.emailSuppression.findFirst({
