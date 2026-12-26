@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../plan-leg'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { prisma } from '../db'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
@@ -134,7 +135,8 @@ export async function runWorkoutAnalysis(
       throw new AbortTaskRunError('Workout not found')
     }
 
-    const workout = await attachStreamToWorkout(workoutRecord)
+    const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+    const workout = await attachStreamToWorkout(withPlan)
     const timezone = await getUserTimezone(workout.userId)
     const today = getUserLocalDate(timezone)
     const todayLocalDate = formatUserDate(new Date(), timezone, 'yyyy-MM-dd')

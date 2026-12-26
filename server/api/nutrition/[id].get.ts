@@ -217,7 +217,8 @@ export default defineEventHandler(async (event) => {
     ? await prisma.llmUsage.findFirst({
         where: {
           entityId: nutrition.id,
-          entityType: 'Nutrition'
+          entityType: 'Nutrition',
+          success: true
         },
         orderBy: { createdAt: 'desc' },
         select: {

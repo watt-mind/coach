@@ -1,4 +1,5 @@
 import './init'
+import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { attachStreamToWorkout } from '../server/utils/repositories/workoutStreamRepository'
@@ -114,7 +115,8 @@ export const analyzeWorkoutTask = task({
         throw new AbortTaskRunError('Workout not found')
       }
 
-      const workout = await attachStreamToWorkout(workoutRecord)
+      const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
+      const workout = await attachStreamToWorkout(withPlan)
 
       const timezone = await getUserTimezone(workout.userId)
       const today = getUserLocalDate(timezone)

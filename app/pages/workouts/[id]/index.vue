@@ -441,6 +441,7 @@
               :workout="workout"
               :estimate="nutritionEstimate"
               :planned-kilojoules="plannedKilojoules"
+              @rated="workout.customMetrics = { ...workout.customMetrics, stomachFeel: $event }"
             />
           </UiFold>
 

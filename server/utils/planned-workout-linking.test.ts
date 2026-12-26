@@ -5,7 +5,8 @@ import {
   linkWorkoutToMatchingPlannedWorkout,
   linkWorkoutToPlannedWorkout,
   linkWorkoutToPairedPlannedWorkout,
-  assertSameDayAsPlan
+  assertSameDayAsPlan,
+  unlinkMovedWorkout
 } from './planned-workout-linking'
 import { prisma } from './db'
 import { publishActivityEvent } from './activity-realtime'
@@ -40,6 +41,69 @@ describe('planned workout linking', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'Europe/Budapest' } as any)
+  })
+
+  describe('after an edit of the date', () => {
+    const from = new Date('2026-04-17T05:41:08Z')
+    const day = (date: string, category = 'WORKOUT') => ({
+      id: 'plan-1',
+      date: new Date(`${date}T00:00:00Z`),
+      category
+    })
+
+    async function move(to: string, plan: object, { rawJson = null as object | null, legs = 0 }) {
+      const tx = {
+        $queryRaw: vi.fn(async () => []),
+        workout: {
+          findFirst: vi.fn(async () => ({
+            ...workout,
+            date: new Date(to),
+            duplicateOf: null,
+            rawJson,
+            plannedWorkout: plan
+          })),
+          findMany: vi.fn(async () => []),
+          count: vi.fn(async () => legs),
+          update: vi.fn(),
+          updateMany: vi.fn()
+        },
+        plannedWorkout: { update: vi.fn() },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation((async (run: any) => run(tx)) as any)
+      return { tx, unlinked: await unlinkMovedWorkout('user-1', 'workout-1', from) }
+    }
+
+    it('plans the session again that the recording was moved away from', async () => {
+      const { tx, unlinked } = await move('2026-04-19T05:41:08Z', day('2026-04-17'), {})
+      expect(unlinked).toBe(true)
+      expect(tx.workout.update).toHaveBeenCalledWith({
+        where: { id: 'workout-1' },
+        data: { plannedWorkoutId: null, autoLinkDisabledAt: expect.any(Date) }
+      })
+      expect(tx.plannedWorkout.update).toHaveBeenCalledWith({
+        where: { id: 'plan-1' },
+        data: { completed: false, completionStatus: 'PENDING' }
+      })
+      expect(tx.planAdherence.deleteMany).toHaveBeenCalled()
+    })
+
+    it.each([
+      // 23:41 and 00:06 in Budapest
+      ['stays on the local day', '2026-04-17T21:41:00Z', day('2026-04-17'), {}],
+      ['was linked across days before', '2026-04-19T05:41:08Z', day('2026-04-16'), {}],
+      ['is a leg after midnight', '2026-04-17T22:06:00Z', day('2026-04-17'), { legs: 1 }],
+      [
+        'is a race on the day of its venue',
+        '2026-04-17T05:50:00Z',
+        day('2026-04-16', 'RACE_A'),
+        { rawJson: { start_date_local: '2026-04-16T19:41:08' } }
+      ]
+    ])('keeps the link when it %s', async (_name, to, plan, options) => {
+      const { tx, unlinked } = await move(to, plan, options)
+      expect(unlinked).toBe(false)
+      expect(tx.workout.update).not.toHaveBeenCalled()
+    })
   })
 
   it.each([

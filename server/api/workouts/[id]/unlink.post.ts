@@ -3,10 +3,7 @@ import { prisma } from '../../../utils/db'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
-import {
-  publishLinkEvents,
-  resetPlanWithoutActivities
-} from '../../../utils/planned-workout-linking'
+import { publishLinkEvents, unlinkFromPlan } from '../../../utils/planned-workout-linking'
 
 defineRouteMeta({
   openAPI: {
@@ -99,44 +96,7 @@ export default defineEventHandler(async (event) => {
           message: 'This activity is now linked to another planned workout. Nothing was unlinked.'
         })
       }
-      const { duplicateOf } = current
-
-      // Unlink the workout and keep automatic matching from linking it again
-      const autoLinkDisabledAt = new Date()
-      await tx.workout.update({
-        where: { id: workoutId },
-        data: {
-          plannedWorkoutId: null,
-          autoLinkDisabledAt
-        }
-      })
-
-      // Merged copies are the same activity: they must not bring the link back
-      const copies = {
-        userId,
-        OR: [
-          { duplicateOf: workoutId },
-          ...(duplicateOf ? [{ id: duplicateOf }, { duplicateOf }] : [])
-        ],
-        id: { not: workoutId }
-      }
-      const linkedCopies = await tx.workout.findMany({
-        where: { ...copies, plannedWorkoutId },
-        select: { id: true }
-      })
-      await tx.workout.updateMany({
-        where: { ...copies, plannedWorkoutId },
-        data: { plannedWorkoutId: null }
-      })
-      await tx.workout.updateMany({ where: copies, data: { autoLinkDisabledAt } })
-
-      // The comparison with the plan goes with the link
-      await tx.planAdherence.deleteMany({
-        where: { workoutId, plannedWorkoutId }
-      })
-
-      await resetPlanWithoutActivities(tx, plannedWorkoutId)
-      return { plannedWorkoutId, ids: [workoutId, ...linkedCopies.map(({ id }) => id)] }
+      return { plannedWorkoutId, ids: await unlinkFromPlan(tx, current, plannedWorkoutId) }
     })
     if (!unlinked) return { success: true }
     await markAnalysesOutdatedByPlan(unlinked.ids)

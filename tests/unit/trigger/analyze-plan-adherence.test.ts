@@ -27,7 +27,8 @@ vi.mock('../../../server/utils/db', () => {
     llmUsage: { findFirst: usageFindFirst },
     workout: {
       findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {}, plannedWorkoutId: 'p1' }),
-      count: vi.fn().mockResolvedValue(0)
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn().mockResolvedValue([])
     },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
@@ -106,6 +107,25 @@ describe('plan adherence allowance (CW-1242)', () => {
 describe('plan adherence results', () => {
   const run = () =>
     (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+
+  it('asks for no score of one leg of a race', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      id: 'p1',
+      type: 'Triathlon',
+      title: 'Race'
+    } as any)
+    const stored = { id: 'w1', type: 'Swim', userId: 'u1', user: {}, plannedWorkoutId: 'p1' }
+    vi.mocked(prisma.workout.findUnique)
+      .mockResolvedValueOnce(stored as any)
+      .mockResolvedValueOnce(stored as any)
+
+    expect(await run()).toEqual({ success: false, reason: 'NOT_COMPARABLE' })
+    expect(generate).not.toHaveBeenCalled()
+    expect(prisma.planAdherence.deleteMany).toHaveBeenLastCalledWith({
+      where: { id: 'record-1' }
+    })
+  })
 
   it('clears what the new answer leaves out', async () => {
     vi.clearAllMocks()

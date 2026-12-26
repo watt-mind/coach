@@ -66,7 +66,8 @@ it.each([
   ['Duration', 3000],
   ['Distance', 10000],
   ['Elevation', 120],
-  ['Average Pace', 250],
+  ['Average Pace', 300],
+  ['Average Speed', 10000 / 3000],
   ['Avg Temp', 22],
   ['Calories', 700],
   ['Work (kJ)', 650]

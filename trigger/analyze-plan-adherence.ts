@@ -1,3 +1,4 @@
+import { withPlanOfLeg } from '../server/utils/plan-leg'
 import { formatStressScore } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
@@ -428,7 +429,16 @@ export const analyzePlanAdherenceTask = task({
         prisma.plannedWorkout.findUnique({ where: { id: plannedWorkoutId } })
       ])
       if (!workoutRecord || !plan) throw new AbortTaskRunError('Workout or Plan not found')
-      const workout = await attachStreamToWorkout(workoutRecord)
+      const leg = await withPlanOfLeg(
+        { ...workoutRecord, plannedWorkout: plan },
+        { explained: true }
+      )
+      if (!leg.isPlanComparable) {
+        logger.log('The plan names no part for this leg', { workoutId, plannedWorkoutId })
+        await prisma.planAdherence.deleteMany({ where: { id: recordId } })
+        return { success: false, reason: 'NOT_COMPARABLE' }
+      }
+      const workout = await attachStreamToWorkout(leg.workout)
 
       // One threshold for the whole comparison: that of the sport on the day of the workout
       const ftp = await findWorkoutFtp(workout.userId, workout)
@@ -464,7 +474,11 @@ export const analyzePlanAdherenceTask = task({
         throw quotaError
       }
 
-      const prompt = buildPlanAdherencePrompt({ ...workout, ftp }, plan, sportSettings)
+      const prompt = buildPlanAdherencePrompt(
+        { ...workout, ftp },
+        workout.plannedWorkout,
+        sportSettings
+      )
 
       const analysis = await generateStructuredAnalysis<AdherenceAnalysis>(
         prompt,
