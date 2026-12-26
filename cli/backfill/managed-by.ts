@@ -13,6 +13,7 @@ backfillManagedByCommand
   .action(async (options) => {
     const isProd = options.prod
     const isDryRun = options.dryRun
+    const eligible = { notIn: ['USER', 'COACH_WATTS'] }
 
     const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
 
@@ -45,7 +46,7 @@ backfillManagedByCommand
             { externalId: { startsWith: 'ai_gen_' } },
             { externalId: { startsWith: 'adhoc-' } }
           ],
-          managedBy: { not: 'COACH_WATTS' } // Only find those not yet set
+          managedBy: eligible
         },
         select: { id: true, externalId: true, title: true }
       })
@@ -60,7 +61,7 @@ backfillManagedByCommand
         if (prefixCandidates.length > 0) {
           const ids = prefixCandidates.map((w) => w.id)
           const result = await prisma.plannedWorkout.updateMany({
-            where: { id: { in: ids } },
+            where: { id: { in: ids }, managedBy: eligible },
             data: { managedBy: 'COACH_WATTS' }
           })
           console.log(chalk.green(`Updated ${result.count} workouts based on ID prefix.`))
@@ -72,7 +73,7 @@ backfillManagedByCommand
       const tagCandidates = await prisma.plannedWorkout.findMany({
         where: {
           description: { contains: '[CoachWatts]' },
-          managedBy: { not: 'COACH_WATTS' } // Only find those not yet set (and not covered by previous step if we ran sequentially)
+          managedBy: eligible
         },
         select: { id: true, externalId: true, title: true }
       })
@@ -87,7 +88,7 @@ backfillManagedByCommand
         if (tagCandidates.length > 0) {
           const ids = tagCandidates.map((w) => w.id)
           const result = await prisma.plannedWorkout.updateMany({
-            where: { id: { in: ids } },
+            where: { id: { in: ids }, managedBy: eligible },
             data: { managedBy: 'COACH_WATTS' }
           })
           console.log(chalk.green(`Updated ${result.count} workouts based on description tag.`))
@@ -98,7 +99,7 @@ backfillManagedByCommand
       const planCandidates = await prisma.plannedWorkout.findMany({
         where: {
           trainingWeekId: { not: null },
-          managedBy: { not: 'COACH_WATTS' }
+          managedBy: eligible
         },
         select: { id: true, externalId: true, title: true }
       })
@@ -113,7 +114,7 @@ backfillManagedByCommand
         if (planCandidates.length > 0) {
           const ids = planCandidates.map((w) => w.id)
           const result = await prisma.plannedWorkout.updateMany({
-            where: { id: { in: ids } },
+            where: { id: { in: ids }, managedBy: eligible },
             data: { managedBy: 'COACH_WATTS' }
           })
           console.log(chalk.green(`Updated ${result.count} workouts based on Training Plan link.`))
