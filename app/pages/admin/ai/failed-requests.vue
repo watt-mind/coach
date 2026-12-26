@@ -40,7 +40,7 @@
   )
 
   // Fetch Data - strictly failures
-  const { data, pending, refresh } = await useFetch('/api/admin/ai/logs', {
+  const { data, pending, error, refresh } = await useFetch('/api/admin/ai/logs', {
     query: computed(() => ({
       page: page.value,
       limit: limit.value,
@@ -309,7 +309,19 @@
                   </tr>
                 </template>
 
-                <tr v-if="!data?.logs.length && !pending">
+                <tr v-if="error">
+                  <td colspan="7" class="p-8 text-center">
+                    {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+                    <UButton
+                      color="neutral"
+                      variant="outline"
+                      :loading="pending"
+                      @click="() => refresh()"
+                      >{{ $t({ key: 'retry', ns: 'common' }) }}</UButton
+                    >
+                  </td>
+                </tr>
+                <tr v-else-if="!data?.logs.length && !pending">
                   <td colspan="7" class="p-8 text-center text-gray-500">
                     <UIcon
                       name="i-ph-magnifying-glass-bold"
