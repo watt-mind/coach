@@ -235,6 +235,7 @@ export async function getCalendarDataForUser(
         source: true,
         startDate: true,
         endDate: true,
+        rawJson: true,
         isWeeklyNote: true,
         title: true,
         description: true,

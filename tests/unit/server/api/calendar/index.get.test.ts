@@ -104,10 +104,6 @@ vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/calendar-notes', () => ({
-  getCalendarNoteDisplayEndDate: vi.fn()
-}))
-
 const getHandler = async () => {
   const mod = await import('../../../../../server/api/calendar/index.get')
   return mod.default
@@ -172,6 +168,27 @@ describe('GET /api/calendar threshold milestones', () => {
     const result = await (await getHandler())({ query: { includeNutrition: 'false' } } as any)
     expect(nutritionRepository.getForUser).not.toHaveBeenCalled()
     expect(result.nutritionByDate).toEqual({})
+  })
+  it('selects imported all-day metadata without exposing it', async () => {
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(calendarNoteRepository.getForUser).mockResolvedValueOnce([
+      {
+        id: 'sick',
+        startDate: new Date('2026-01-01'),
+        endDate: new Date('2026-01-03'),
+        source: 'intervals',
+        rawJson: { end_date_local: '2026-01-03T00:00:00' }
+      }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-03' } } as any)
+    expect(calendarNoteRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ select: expect.objectContaining({ rawJson: true }) })
+    )
+    expect(result.activities[0].displayEndDate).toBe('2026-01-02T00:00:00.000Z')
+    expect(result.activities[0]).not.toHaveProperty('rawJson')
   })
   it.each([
     ['POWER_20M', 'CYCLE', 'POWER_20M', '20M Power (250W)'],
