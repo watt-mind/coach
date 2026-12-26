@@ -86,7 +86,7 @@ describe('WorkoutsEditModal', () => {
     await wrapper.find(distance).setValue('-5')
     await save()
 
-    await vi.waitFor(() => expect(wrapper.text()).toContain('editor_error_negative'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('editor_error_number_range'))
     expect(sent()).toBeUndefined()
   })
 })

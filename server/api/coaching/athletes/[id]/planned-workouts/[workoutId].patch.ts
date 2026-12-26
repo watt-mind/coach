@@ -2,7 +2,7 @@ import { requireAuth } from '../../../../../utils/auth-guard'
 import { z } from 'zod/v3'
 import { requireCoachAccessToAthlete } from '../../../../../utils/coaching-auth'
 import {
-  assertPlannedDuration,
+  assertPlannedChange,
   updatePlannedWorkoutForUser
 } from '../../../../../utils/planned-workout-service'
 
@@ -16,6 +16,6 @@ export default defineEventHandler(async (event) => {
   const { id: athleteId, workoutId } = await getValidatedRouterParams(event, paramsSchema.parse)
   await requireCoachAccessToAthlete(event, athleteId, ['coaching:write'])
   const body = await readBody(event)
-  assertPlannedDuration(body)
+  await assertPlannedChange(athleteId, workoutId, body)
   return await updatePlannedWorkoutForUser(athleteId, workoutId, body)
 })

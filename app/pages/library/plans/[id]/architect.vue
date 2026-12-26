@@ -434,7 +434,11 @@
           </UFormField>
         </section>
 
-        <PlanPublicationSettings v-model:plan="draftPlan" :week-options="publicationWeekOptions" />
+        <PlanPublicationSettings
+          v-model:plan="draftPlan"
+          :week-options="publicationWeekOptions"
+          :show-errors="showPublicationErrors"
+        />
       </div>
     </template>
     <template v-if="draftPlan" #footer>
@@ -452,7 +456,7 @@
         color="primary"
         @click="
           () => {
-            isPlanEditorOpen = false
+            applyPlanDetails()
           }
         "
         >{{ t('architect_apply_changes') }}</UButton
@@ -825,10 +829,17 @@
     saveEditingWorkoutToLibrary,
     workoutEditorMode,
     savePlan,
+    showPublicationErrors,
+    applyPlanDetails,
     findWeek,
     findBlock,
     orderedWeeks
   } = usePlanArchitect(planId)
+
+  // "Edit details & publishing" of the overview leads straight to the details.
+  onMounted(() => {
+    if (route.query.details) isPlanEditorOpen.value = true
+  })
 
   const { t: tPlans } = useTranslate('plans')
   const planLabel = (value: string, ...prefixes: string[]) => {

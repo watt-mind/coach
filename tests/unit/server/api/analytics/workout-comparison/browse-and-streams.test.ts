@@ -85,6 +85,30 @@ describe('compared streams', () => {
     ])
   })
 
+  it('leaves out heart rate dropouts without moving the other samples', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map([
+        ['a', { time: [0, 1, 2, 3], heartrate: [120, 0, null, 140] }],
+        ['b', { time: [0, 1], heartrate: [0, 0] }]
+      ])
+    )
+    body = {
+      comparison: { type: 'workouts', mode: 'stream', workoutIds: ['a', 'b'], field: 'heartrate' }
+    }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets.map((set: any) => set.data)).toEqual([
+      [
+        { x: 0, y: 120 },
+        { x: 3, y: 140 }
+      ]
+    ])
+  })
+
   it('keeps the first and the last sample of a long recording', async () => {
     const { default: handler } =
       await import('../../../../../../server/api/analytics/workout-comparison/streams.post')

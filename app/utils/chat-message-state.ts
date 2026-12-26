@@ -98,6 +98,17 @@ export function showFailedTurns(messages: any[]) {
   })
 }
 
+/** A line of the app itself in the chat. It has parts, because the list leaves out messages without. */
+export function buildSystemNotice(systemNotice: string, text: string) {
+  return {
+    id: `notice-${systemNotice}`,
+    role: 'assistant',
+    content: text,
+    parts: [{ type: 'text', text }],
+    metadata: { systemNotice }
+  }
+}
+
 /** Whether a scrolled list shows its end, give or take a few lines. */
 export function isNearBottom(
   element: { scrollTop: number; scrollHeight: number; clientHeight: number },

@@ -1442,7 +1442,7 @@
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {
-                    void addWidget({ ...widget.config, name: widget.name, id: widget.id })
+                    void addWidget(widget)
                   }
                 "
               >
@@ -1456,8 +1456,8 @@
                     {{ presetText(widget.name) }}
                   </p>
                   <p class="text-xs text-muted font-medium">
-                    {{ t(widget.config.source || 'workouts') }} ·
-                    {{ t(widget.config.grouping || 'weekly') }}
+                    {{ t(widget.source || 'workouts') }} ·
+                    {{ t(widget.grouping || 'weekly') }}
                   </p>
                 </div>
                 <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />

@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "Widget vastzetten mislukt",
   "toast_preset_readonly": "Systeemvoorinstellingen kunnen niet worden bewerkt",
   "browse_edit_source": "Bron bewerken",
+  "browse_delete": "Grafiek verwijderen",
+  "browse_delete_description": "‘{name}’ wordt uit je grafieken verwijderd en kan niet worden hersteld. Kopieën die je aan een dashboard hebt vastgemaakt, blijven staan.",
+  "browse_toast_deleted": "Grafiek verwijderd",
+  "browse_toast_delete_failed": "De grafiek kon niet worden verwijderd",
   "pin_to_dashboard": "Vastzetten op dashboard",
   "viewing": "Weergave:",
   "source": "Bron:",
@@ -873,5 +877,6 @@
   "preset_source_summary": "Samenvatting van training",
   "preset_source_zones": "Zones van training",
   "preset_source_intervals": "Intervallen van training",
-  "comparison_choose_workouts": "Trainingen kiezen"
+  "comparison_choose_workouts": "Trainingen kiezen",
+  "builder_toast_field_required": "Kies voor elke metriek een veld."
 }

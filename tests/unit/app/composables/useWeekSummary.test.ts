@@ -94,7 +94,7 @@ describe('getWeekSummary', () => {
       targetDistance: 0
     })
   })
-  it('keeps a manually completed plan in the target only', () => {
+  it('counts a plan that was marked done as planned and as done', () => {
     const activities = [
       {
         id: 'p',
@@ -112,8 +112,10 @@ describe('getWeekSummary', () => {
       plannedDuration: 0,
       plannedTss: 0,
       plannedDistance: 0,
-      duration: 0,
-      tss: 0
+      duration: 3600,
+      tss: 60,
+      distance: 25000,
+      hasCompleted: true
     })
   })
   it.each([

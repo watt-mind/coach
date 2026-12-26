@@ -7,6 +7,12 @@ import {
   hasOnlySteps,
   scaleStructureToDuration
 } from '#shared/planned-step-scaling'
+import {
+  isUnchangedLegacyPublication,
+  isUnusablePlanSlug,
+  missingPublicationFields
+} from '#shared/public-plans'
+import { missingPublicationText } from '~/utils/plan-publication'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
@@ -822,6 +828,32 @@ export function usePlanArchitect(planId: string) {
     remap(workoutEditorSnapshot.value, 'id')
   }
 
+  const showPublicationErrors = ref(false)
+
+  /** What keeps the publishing settings from being saved, or undefined. Marks the fields. */
+  function publicationProblem(publication = buildPublicationPayload(draftPlan.value)) {
+    const saved = JSON.parse(lastSavedSnapshot.value).publication
+    let problem: string | undefined
+    if (JSON.stringify(saved) !== JSON.stringify(publication)) {
+      if (publication.slug !== saved.slug && isUnusablePlanSlug(publication.slug)) {
+        problem = tPlans.value('public_slug_invalid')
+      } else if (!isUnchangedLegacyPublication(publication, saved)) {
+        // The server makes an address from the name when there is none.
+        const missing = missingPublicationFields(publication).filter((field) => field !== 'slug')
+        problem = missingPublicationText((key, params) => tPlans.value(key, params), missing)
+      }
+    }
+    showPublicationErrors.value = !!problem
+    return problem
+  }
+
+  /** Closes the details of the plan, unless something is missing in them. */
+  function applyPlanDetails() {
+    const problem = publicationProblem()
+    if (problem) toast.add({ title: problem, color: 'error' })
+    else isPlanEditorOpen.value = false
+  }
+
   async function savePlan() {
     if (!draftPlan.value) return
     saving.value = true
@@ -839,6 +871,16 @@ export function usePlanArchitect(planId: string) {
         architect: sent.architect,
         publication: previousPublication
       })
+      const problem = publicationProblem(sent.publication)
+      if (problem) {
+        isPlanEditorOpen.value = true
+        toast.add({
+          title: t.value('architect_publication_not_saved'),
+          description: problem,
+          color: 'error'
+        })
+        return
+      }
       if (JSON.stringify(previousPublication) !== JSON.stringify(sent.publication)) {
         await fetchAny(`/api/library/plans/${planId}/publication`, {
           method: 'PATCH',
@@ -924,6 +966,8 @@ export function usePlanArchitect(planId: string) {
     saveEditingWorkoutToLibrary,
     workoutEditorMode,
     savePlan,
+    showPublicationErrors,
+    applyPlanDetails,
     findWeek,
     findBlock,
     orderedWeeks,

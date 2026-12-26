@@ -308,4 +308,36 @@ describe('journeyTools', () => {
       expect(journeyService.recordEvent).not.toHaveBeenCalled()
     })
   })
+
+  describe('an event on a day that has not begun', () => {
+    const options = { toolCallId: '1', messages: [], context: {} }
+    const tools = () => journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+    const stored = { id: 'e1', timestamp: new Date('2026-08-02T10:00:42Z') }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-07-28T12:00:00Z'))
+      vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(stored as any)
+      vi.mocked(prisma.athleteJourneyEvent.update).mockResolvedValue(stored as any)
+    })
+
+    it('is not recorded', async () => {
+      const event = { event_type: 'SYMPTOM', category: 'FATIGUE', severity: 5 }
+      const result = await tools().record_wellness_event.execute(
+        { ...event, timestamp: '2026-07-29T09:00:00Z' } as any,
+        options
+      )
+      expect(result).toMatchObject({ error: expect.stringContaining('future day') })
+      expect(journeyService.recordEvent).not.toHaveBeenCalled()
+    })
+
+    it('is no target for a move, but its other fields can be corrected', async () => {
+      const update = (changes: object) =>
+        tools().update_wellness_event.execute({ id: 'e1', ...changes } as any, options)
+      expect(await update({ timestamp: '2026-07-30' })).toHaveProperty('error')
+      expect(prisma.athleteJourneyEvent.update).not.toHaveBeenCalled()
+      await update({ severity: 3 })
+      expect(prisma.athleteJourneyEvent.update).toHaveBeenCalledOnce()
+    })
+  })
 })

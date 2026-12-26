@@ -90,16 +90,22 @@ describe('sanitizeSharedWorkout', () => {
     const workout = Object.fromEntries(
       pageFields.map((field) => [field, relations.includes(field) ? {} : `value of ${field}`])
     )
-    expect(sanitizeSharedWorkout(workout)).toEqual(workout)
+    // Not stored, but worked out from the status, which stays private
+    const analysisOutdated = true
+    expect(sanitizeSharedWorkout({ ...workout, aiAnalysisStatus: 'OUTDATED' })).toEqual({
+      ...workout,
+      analysisOutdated
+    })
   })
 
-  it('hides an assessment of an earlier version of the workout', () => {
+  it('marks an assessment of an earlier version of the workout', () => {
     const analysis = { aiAnalysisJson: { scores: { overall: 8 } }, title: 'Ride' }
 
     const outdated = { ...analysis, aiAnalysisStatus: 'OUTDATED', overallScore: null }
-    expect(sanitizeSharedWorkout(outdated)).toMatchObject({ title: 'Ride', aiAnalysisJson: null })
+    expect(sanitizeSharedWorkout(outdated)).toMatchObject({ ...analysis, analysisOutdated: true })
     const current = { ...analysis, aiAnalysisStatus: 'COMPLETED', overallScore: 8 }
     expect(sanitizeSharedWorkout(current)).toMatchObject(analysis)
+    expect(sanitizeSharedWorkout(current)).not.toHaveProperty('analysisOutdated')
   })
 
   it('hides the stored error of a failed comparison', () => {
@@ -200,6 +206,20 @@ describe('sanitizeSharedPlannedWorkout allowlist (CW-821)', () => {
       title: 'Tempo Run',
       trainingWeek: context,
       previewMode: true
+    })
+  })
+})
+
+describe('sanitizeSharedWorkout and analyses of older data (CW-1301)', () => {
+  it.each([
+    ['OUTDATED', true],
+    ['COMPLETED', undefined]
+  ])('%s', (aiAnalysisStatus, analysisOutdated) => {
+    const shared = sanitizeSharedWorkout({ id: 'w', aiAnalysisJson: {}, aiAnalysisStatus })
+    expect(shared).toEqual({
+      id: 'w',
+      aiAnalysisJson: {},
+      ...(analysisOutdated && { analysisOutdated })
     })
   })
 })

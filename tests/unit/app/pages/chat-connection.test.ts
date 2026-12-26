@@ -89,6 +89,7 @@ beforeEach(() => {
       return [...rooms]
     }
     if (url.startsWith('/api/chat/messages?')) return history[url.split('roomId=')[1]!] ?? []
+    if (url === '/api/profile/quotas') return { quotas: [] }
     return {}
   })
   vi.stubGlobal('$fetch', api)

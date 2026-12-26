@@ -23,6 +23,14 @@ describe('fitBlocksToWeeks', () => {
   })
 })
 
+it('names the blocks in the language of the athlete', () => {
+  expect(linearBlocks(8, 'de').map((block) => block.name)).toEqual([
+    'Grundlagenphase',
+    'Aufbauphase',
+    'Peak und Tapering'
+  ])
+})
+
 it('fills every plan length with the simple structure', () => {
   for (let total = 4; total <= 52; total++) {
     const durations = weeks(linearBlocks(total))!

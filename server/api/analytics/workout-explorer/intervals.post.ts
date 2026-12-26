@@ -6,7 +6,7 @@ import {
   attachStreamToWorkout,
   type WorkoutStreamSeriesField
 } from '../../../utils/repositories/workoutStreamRepository'
-import { getLapMetricValues } from '../../../utils/analytics/lap-metrics'
+import { getLapMetricValues, withAthleteSplits } from '../../../utils/analytics/lap-metrics'
 import { formatUserDate } from '../../../utils/date'
 
 const schema = z.object({
@@ -42,6 +42,7 @@ export default defineEventHandler(async (event) => {
       select: {
         id: true,
         title: true,
+        type: true,
         date: true,
         user: { select: { name: true, timezone: true } }
       }
@@ -54,13 +55,13 @@ export default defineEventHandler(async (event) => {
 
   const requiredSeries: WorkoutStreamSeriesField[] =
     analysis.field === 'avgPower'
-      ? ['lapSplits', 'time', 'watts']
+      ? ['lapSplits', 'time', 'distance', 'watts']
       : analysis.field === 'avgHr'
-        ? ['lapSplits', 'time', 'heartrate']
-        : ['lapSplits']
+        ? ['lapSplits', 'time', 'distance', 'heartrate']
+        : ['lapSplits', 'time', 'distance']
   const workout = await attachStreamToWorkout(workoutRecord, { series: requiredSeries })
 
-  const values = getLapMetricValues(workout.streams, analysis.field)
+  const values = getLapMetricValues(withAthleteSplits(workout, user.distanceUnits), analysis.field)
   if (values.length === 0) {
     return {
       labels: [],

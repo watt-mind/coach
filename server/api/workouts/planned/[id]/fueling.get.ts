@@ -73,7 +73,7 @@ export default defineEventHandler(async (event) => {
   const fuelingPlan = calculateFuelingStrategy(profile, context)
 
   // The same targets as on the nutrition page, which depend on the other sessions of the day. A
-  // session that its day no longer counts, such as a missed one, has only its own.
+  // session that its day no longer counts, such as a missed one, has only its own windows.
   const { plan } = await metabolicService.calculateFuelingPlanForDate(userId, workout.date, {
     persist: false
   })
@@ -85,6 +85,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     workoutId,
-    fuelingPlan: windows?.length ? { ...dayPlan, windows, notes: fuelingPlan.notes } : fuelingPlan
+    fuelingPlan: windows?.length
+      ? { ...dayPlan, windows, notes: fuelingPlan.notes }
+      : { ...fuelingPlan, dailyTotals: dayPlan?.dailyTotals ?? fuelingPlan.dailyTotals }
   }
 })

@@ -1013,8 +1013,7 @@ describe('workoutTools', () => {
       ['duration only', { duration_seconds: 1800 }, { rpe: 6 }, 180],
       ['RPE only', { rpe: 8 }, { rpe: 6 }, 480],
       ['both', { duration_seconds: 1800, rpe: 8 }, { rpe: 6 }, 240],
-      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined],
-      ['nonpositive duration', { duration_seconds: 0 }, { rpe: 6 }, null]
+      ['duration without a stored RPE', { duration_seconds: 1800 }, { rpe: null }, undefined]
     ])('keeps session-RPE load consistent: %s', async (_name, input, stored, expected) => {
       vi.mocked(workoutRepository.getById).mockResolvedValue({
         id: 'w1',

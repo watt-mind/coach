@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
+import { assertNotFutureRecoveryEvent } from '../../utils/recovery-event-day'
 import { journeyService } from '../../utils/services/journeyService'
 
 const bodySchema = z.object({
@@ -22,6 +23,8 @@ const bodySchema = z.object({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:write'])
   const body = bodySchema.parse(await readBody(event))
+
+  await assertNotFutureRecoveryEvent(user.id, new Date(body.timestamp))
 
   const result = await journeyService.recordEvent({
     userId: user.id,

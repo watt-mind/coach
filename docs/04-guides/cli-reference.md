@@ -115,6 +115,7 @@ A large collection of specialized scripts for fixing data issues, migrating sche
 - `repeated-uploads [--user <email_or_id>] [--expect <n>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Hide exact copies of workouts that were uploaded as a FIT file more than once, then recalculate fitness and fatigue. Only lists them unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run.
 - `fitness [--user <email_or_id>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Recalculate the fitness and fatigue of all workouts, after the other repairs of loads. Leaves accounts alone whose result nobody can reach. Only counts them unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run.
 - `sport-records [--user <email_or_id>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Move power and climbing records of other sports out of the cycling records, then work out the best ride for those. Only lists them unless `--apply` is given, which also saves an undo file; read `--help` before running it on production.
+- `fit-sports [--user <email_or_id>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Give uploaded FIT files the sport names of the app, such as `Run` for `Running`. Only counts them unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run.
 - `chat-rooms`: Maintain or migrate chat room data.
 
 #### 5. Nutrition & Metabolism (`nutrition`)

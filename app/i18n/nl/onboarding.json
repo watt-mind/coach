@@ -53,7 +53,7 @@
   "setup_progress_retry_sync": "Opnieuw synchroniseren",
   "setup_progress_partial_failed": "Importeren uit {providers} is mislukt. Je andere gegevens staan klaar.",
   "setup_progress_connect_apps": "Apps koppelen",
-  "setup_progress_data_summary": "Tot nu toe zijn {workouts} trainingen en {wellness} welzijnsgegevens gevonden.",
+  "setup_progress_data_summary": "Tot nu toe gevonden: {workouts, plural, one {# training} other {# trainingen}} en {wellness, plural, one {# welzijnsgegeven} other {# welzijnsgegevens}}.",
   "setup_progress_dismiss": "Installatievoortgang verbergen",
   "restart_working": "Onboarding wordt opnieuw gestart…",
   "restart_retry": "Opnieuw proberen",

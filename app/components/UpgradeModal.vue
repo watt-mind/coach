@@ -222,9 +222,11 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const userStore = useUserStore()
   const { currency, setCurrency } = useCurrency()
-  const { bestAnnualSavings } = useLivePricing()
-  // Real saving across paid plans; the badge used to assert a flat -33%.
-  const toggleSavings = computed(() => bestAnnualSavings(PRICING_PLANS, currency.value))
+  const { annualSavings } = useLivePricing()
+  // The saving of the one plan this window offers
+  const toggleSavings = computed(() =>
+    recommendedPlan.value ? annualSavings(recommendedPlan.value, currency.value) : null
+  )
   const { createCheckoutSession, openCustomerPortal } = useStripe()
   const config = useRuntimeConfig()
   const {

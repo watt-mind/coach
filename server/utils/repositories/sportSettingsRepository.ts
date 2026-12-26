@@ -7,7 +7,7 @@ import {
   toLegacyLoadPreference
 } from '../workout-target-policy'
 import { normalizeTargetFormatPolicy } from '../workout-target-format-policy'
-import { resolveZonesForUpdate } from '../sport-zone-update'
+import { resolveZoneConfiguration, resolveZonesForUpdate } from '../sport-zone-update'
 import { rememberDeletedSportProfiles } from '../deleted-sport-profiles'
 import { findSportProfile } from '../../../shared/sport-family'
 
@@ -310,7 +310,7 @@ export const sportSettingsRepository = {
             paceZones: zones.paceZones,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            zoneConfiguration: setting.zoneConfiguration || undefined,
+            zoneConfiguration: resolveZoneConfiguration(normalizePace(existing), setting, zones),
             ...convertedPace(existing, setting, zones),
             ...resolveTargetUpdate(existing, setting)
           }
@@ -371,7 +371,14 @@ export const sportSettingsRepository = {
             paceZones: zones.paceZones || undefined,
             warmupTime: setting.warmupTime,
             cooldownTime: setting.cooldownTime,
-            zoneConfiguration: setting.zoneConfiguration || undefined,
+            // Emptied power and heart rate zones stay stored here, so only the pace zones go
+            zoneConfiguration: resolveZoneConfiguration(
+              current && normalizePace(current),
+              setting,
+              {
+                paceZones: zones.paceZones
+              }
+            ),
             ...(current ? convertedPace(current, setting, zones) : {}),
             ...resolveTargetUpdate(current, setting)
           },

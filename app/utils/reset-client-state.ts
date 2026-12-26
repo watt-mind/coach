@@ -72,6 +72,7 @@ export function resetClientState() {
   userStore.profile = null
   userStore.dataSyncStatus = null
   userStore.missingFields = []
+  userStore.usesPower = true
   userStore.loading = false
   userStore.generating = false
   userStore.userLoading = false

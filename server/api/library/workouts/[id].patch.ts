@@ -2,8 +2,9 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   computeStructuredWorkoutDurationSec,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics,
-  collectStrengthExercises
+  isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
 import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import {
@@ -147,7 +148,8 @@ export default defineEventHandler(async (event) => {
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     const strengthMetrics = computeStrengthExerciseMetrics(
-      collectStrengthExercises(data.structuredWorkout)
+      collectStrengthExercises(data.structuredWorkout),
+      isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
     // An emptied load is calculated again; one that was not sent stays.
     const needsLoad = data.tss === undefined ? !existing.tss : !data.tss
@@ -158,14 +160,20 @@ export default defineEventHandler(async (event) => {
   }
 
   const changesType = data.type !== undefined && data.type !== existing.type
+  // The load of a strength session follows its length, which can change alone.
+  const changesLength = data.durationSec && !hasTemplateSteps(existing.structuredWorkout)
   const loadStructure =
-    changesType && data.structuredWorkout === undefined
+    (changesType || changesLength) && data.structuredWorkout === undefined
       ? existing.structuredWorkout
       : data.structuredWorkout
   if (loadStructure) {
     const { isHandSet, load } = await recalculateTemplateLoad(
       existing,
-      { type: data.type ?? existing.type, structuredWorkout: loadStructure },
+      {
+        type: data.type ?? existing.type,
+        structuredWorkout: loadStructure,
+        durationSec: data.durationSec ?? existing.durationSec
+      },
       [ownerUserId, context.effectiveUserId]
     )
     if (load) {

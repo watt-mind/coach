@@ -54,7 +54,7 @@
           class="max-h-[45dvh] space-y-2 overflow-y-auto"
         >
           <div
-            v-for="planned in plannedWorkouts"
+            v-for="planned in linkablePlans"
             :key="planned.id"
             v-press
             :aria-pressed="selectedPlanned?.id === planned.id"
@@ -79,7 +79,7 @@
               </template>
             </div>
           </div>
-          <div v-if="plannedWorkouts.length === 0" class="text-center py-10 text-muted text-sm">
+          <div v-if="linkablePlans.length === 0" class="text-center py-10 text-muted text-sm">
             {{ t('matcher_no_planned') }}
           </div>
         </div>
@@ -119,6 +119,7 @@
   import { formatStressScore } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { getCalendarActivityDateKey } from '~/utils/calendar'
 
   const { activityTypeLabel } = useEnumLabel()
 
@@ -136,6 +137,7 @@
   // A planned workout belongs to a day, not to a time.
   const formatDay = (date: string | Date) =>
     formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const { serverError } = useServerMessage()
   const toast = useToast()
 
   const props = defineProps<{
@@ -149,10 +151,23 @@
   const selectedPlanned = ref<any>(null)
   const matching = ref(false)
 
+  /** Only plans of the same day can be linked, so a chosen workout leaves just those. */
+  const linkablePlans = computed(() => {
+    const completed = selectedCompleted.value
+    if (!completed) return props.plannedWorkouts
+    const day = getCalendarActivityDateKey(completed, timezone.value)
+    return props.plannedWorkouts.filter(
+      (planned) => getCalendarActivityDateKey(planned, timezone.value) === day
+    )
+  })
+  watch(linkablePlans, (plans) => {
+    if (!plans.includes(selectedPlanned.value)) selectedPlanned.value = null
+  })
+
   const canMatch = computed(() => selectedCompleted.value && selectedPlanned.value)
 
   async function matchWorkouts() {
-    if (!canMatch.value) return
+    if (!canMatch.value || matching.value) return
 
     matching.value = true
     try {
@@ -168,7 +183,7 @@
       console.error('Failed to link workouts', error)
       toast.add({
         title: t.value('matcher_link_failed'),
-        description: t.value('map_try_again'),
+        description: serverError(error) || t.value('map_try_again'),
         color: 'error'
       })
     } finally {

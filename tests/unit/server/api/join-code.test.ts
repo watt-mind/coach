@@ -13,6 +13,7 @@ const teamInviteFindUnique = vi.fn()
 const coachingInviteFindUnique = vi.fn()
 const userFindUnique = vi.fn()
 const getCoachAthleteInviteByCode = vi.fn()
+const checkRelationship = vi.fn()
 
 const getServerSession = vi.fn()
 
@@ -32,7 +33,8 @@ vi.mock('../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../server/utils/repositories/coachingRepository', () => ({
   coachingRepository: {
-    getCoachAthleteInviteByCode
+    getCoachAthleteInviteByCode,
+    checkRelationship
   }
 }))
 
@@ -134,6 +136,8 @@ describe('join code endpoint', () => {
     await expect(get()).resolves.toMatchObject({ isOwnInvite: true })
 
     getServerSession.mockResolvedValue({ user: { id: 'athlete-1' } })
-    await expect(get()).resolves.toMatchObject({ isOwnInvite: false })
+    checkRelationship.mockResolvedValue(true)
+    await expect(get()).resolves.toMatchObject({ isOwnInvite: false, isConnected: true })
+    expect(checkRelationship).toHaveBeenCalledExactlyOnceWith('coach-1', 'athlete-1')
   })
 })

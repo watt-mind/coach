@@ -142,11 +142,13 @@
   import {
     convertDistance,
     convertElevation,
+    convertPaceSeconds,
     convertVelocity,
-    formatPace,
+    formatActivityPace,
     formatTemperature,
     getDistanceUnitLabel,
     getElevationUnitLabel,
+    getPaceUnitLabel,
     getVelocityUnitLabel,
     isRideWorkoutType,
     metricDefinitions,
@@ -359,9 +361,10 @@
         }
       case 'average pace':
         return {
-          unit: `min/${getDistanceUnitLabel(units)}`,
-          convert: (secondsPerKm) => secondsPerKm / 60 / convertDistance(1000, units),
-          format: (secondsPerKm) => formatPace(secondsPerKm, units)
+          unit: `min${getPaceUnitLabel(units, props.activityType)}`,
+          convert: (secondsPerKm) =>
+            convertPaceSeconds(secondsPerKm, units, props.activityType) / 60,
+          format: (secondsPerKm) => formatActivityPace(secondsPerKm, units, props.activityType)
         }
       case 'avg temp':
       case 'avg temperature': {

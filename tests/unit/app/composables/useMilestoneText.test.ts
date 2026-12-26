@@ -13,6 +13,7 @@ vi.mock('@tolgee/vue', () => ({
 
 vi.mock('../../../../app/composables/useDistanceUnits', () => ({
   useDistanceUnits: () => ({
+    units: { value: 'Miles' },
     elevationValue: (value: number) => value,
     elevationUnit: { value: 'm' }
   })
@@ -27,4 +28,9 @@ it.each([
 ])('names the calendar milestone %s', (metric, unit, title) => {
   const milestone = { source: 'pb', metric, unit, value: 250, title: metric } as any
   expect(useMilestoneText().milestoneTitle(milestone)).toBe(title)
+})
+
+it('writes a threshold pace in the units of the athlete', () => {
+  const milestone = { source: 'threshold', metric: 'THRESHOLD_PACE', value: 300, title: '' } as any
+  expect(useMilestoneText().milestoneTitle(milestone)).toContain('8:03/mi')
 })

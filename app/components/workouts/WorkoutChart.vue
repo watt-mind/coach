@@ -376,6 +376,7 @@
     toCanonicalCadence
   } from '#shared/cadence'
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { useZoneLabel } from '~/composables/useZoneLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { findMainSet } from '~/utils/main-set'
@@ -400,6 +401,7 @@
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
   const { enumLabel } = useEnumLabel()
+  const zoneLabel = useZoneLabel()
 
   const { t } = useTranslate('workout')
 
@@ -753,7 +755,7 @@
       props.userFtp
     ).map((zone, index) => ({
       ...zone,
-      longName: zone.longName || t.value('chart_zone_number', { number: index + 1 }),
+      longName: zoneLabel(zone.longName) || t.value('chart_zone_number', { number: index + 1 }),
       duration: 0,
       color: ZONE_COLORS[index] || chartColors.gray
     }))

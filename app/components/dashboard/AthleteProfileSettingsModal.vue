@@ -208,7 +208,7 @@
     vo2max: t.value('athlete_profile_metric_vo2max')
   }))
 
-  const defaultSettings = {
+  const defaultSettings = computed(() => ({
     profileInfo: {
       metrics: [
         { key: 'maxHr', label: 'Max HR', visible: false },
@@ -227,13 +227,13 @@
     },
     corePerformance: {
       metrics: [
-        { key: 'ftp', label: 'Default FTP', visible: true },
+        { key: 'ftp', label: 'Default FTP', visible: userStore.usesPower },
         { key: 'rideFtp', label: 'Ride FTP', visible: false },
         { key: 'runFtp', label: 'Run FTP', visible: false },
         { key: 'swimFtp', label: 'Swim FTP', visible: false },
         { key: 'skiFtp', label: 'Ski FTP', visible: false },
         { key: 'weight', label: 'Weight', visible: true },
-        { key: 'wKg', label: 'Default W/kg', visible: true },
+        { key: 'wKg', label: 'Default W/kg', visible: userStore.usesPower },
         { key: 'wPrime', label: "W' (W-Prime)", visible: false },
         { key: 'thresholdPace', label: 'Threshold Pace', visible: false }
       ]
@@ -262,7 +262,7 @@
     upcomingEvents: {
       enabled: false
     }
-  }
+  }))
 
   // Fetch PMC data for values only when the modal is open
   const { data: pmcData, execute: fetchPmcData } = (useFetch as any)('/api/performance/pmc', {
@@ -489,7 +489,7 @@
 
   function buildSettings() {
     const current = userStore.user?.dashboardSettings?.athleteProfile || {}
-    const merged = JSON.parse(JSON.stringify(defaultSettings))
+    const merged = JSON.parse(JSON.stringify(defaultSettings.value))
 
     for (const sectionKey of Object.keys(merged)) {
       if (sectionKey === 'hydration') {
@@ -565,6 +565,6 @@
   )
 
   function resetDefaults() {
-    settings.value = JSON.parse(JSON.stringify(defaultSettings))
+    settings.value = JSON.parse(JSON.stringify(defaultSettings.value))
   }
 </script>

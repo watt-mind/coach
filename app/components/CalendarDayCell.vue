@@ -362,10 +362,14 @@
 
           if (sourceActivity.id === targetActivity.id) return
 
-          // Dropped on a card that it can't be linked to: it means the day. A note links to nothing.
+          // Dropped on a card that it can't be linked to: it means the day. A note links to nothing,
+          // and a plan only to a workout of its own day.
           if (
             sourceActivity.source === 'planned' &&
-            (targetActivity.source !== 'completed' || sourceActivity.status === 'note')
+            (targetActivity.source !== 'completed' ||
+              sourceActivity.status === 'note' ||
+              formatDateUTC(new Date(sourceActivity.date), 'yyyy-MM-dd') !==
+                formatDateUTC(props.date, 'yyyy-MM-dd'))
           ) {
             onDayDrop(event)
             return

@@ -3,6 +3,7 @@ import {
   isTemplateSessionEdited,
   markHandSetLoad
 } from '../server/utils/template-load'
+import { strengthSessionTss } from '../shared/strength-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -1695,6 +1696,11 @@ OUTPUT JSON matching the schema.`
       const handSetLoad = await findAdjustedHandSetLoad(current, canonicalStructure, [
         workout.userId
       ])
+      // A strength session is rated by its length, which the athlete just chose.
+      const calculatedTss =
+        adjustments.durationMinutes && !structure.steps?.length
+          ? strengthSessionTss(adjustments.durationMinutes * 60)
+          : Math.round(totalTSS)
       const updatedTemplate = await (prisma as any).workoutTemplate
         .update({
           where: { id: workoutTemplateId!, updatedAt: current.updatedAt },
@@ -1705,7 +1711,7 @@ OUTPUT JSON matching the schema.`
               : totalDuration > 0
                 ? totalDuration
                 : null,
-            tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
+            tss: handSetLoad ?? (calculatedTss > 0 ? calculatedTss : null),
             workIntensity: adjustments.intensity
               ? getIntensityScore(adjustments.intensity)
               : totalTSS > 0 && totalDuration > 0
