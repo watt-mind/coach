@@ -3,7 +3,14 @@ import { isKeySession } from './proactive-alerts'
 
 export type PlanProposalKind = 'MISSED' | 'UNWELL' | 'LOW_WEEK'
 
-type ChangedSession = { workoutId: string; title: string; type: string | null; date: string }
+type ChangedSession = {
+  fromSec?: number | null
+  fromTss?: number | null
+  workoutId: string
+  title: string
+  type: string | null
+  date: string
+}
 export type PlanChange = ChangedSession &
   // The times are only there when the session gets another one.
   (
@@ -199,7 +206,8 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
     )
     .sort((a, b) => (b.tss ?? 0) - (a.tss ?? 0))
   // Nobody who was ill or away is asked to catch up.
-  if (!missed || inputs.unwellDays.size > 0 || inputs.isAway) return []
+  if (!missed || [...inputs.unwellDays].some((date) => date <= day(today)) || inputs.isAway)
+    return []
 
   const isTaken = (date: Date) => plannedDays.has(day(date)) || trainedDays.has(day(date))
   for (let offset = 0; offset <= MOVE_WITHIN_DAYS; offset++) {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isKeySession } from '../../../../server/utils/proactive-alerts'
+import { findStartTime, type DayAvailability } from '../../../../server/utils/start-time-slots'
+import { formatDateUTC } from '../../../../server/utils/date'
 import {
   buildPlanProposal,
   type PlanSession,
@@ -233,4 +235,23 @@ describe('a week far below the plan', () => {
     expect(propose([...missed, ...next], { weekTss: 200, monthTss: 800 })).toBeNull()
     expect(propose([...missed, ...next], { weekTss: 0, monthTss: 0 })).toBeNull()
   })
+})
+
+it('keeps moved sessions within remaining compatible availability', () => {
+  const ride = hard(-1, { startTime: '06:00' })
+  const slot = { startTime: '06:00', duration: 90, activityTypes: ['Ride'] }
+  // The first of the days is today, at 09:15
+  const findStart = (availability: DayAvailability[]) => (session: PlanSession, date: Date) =>
+    findStartTime(availability, date, session, key(0) === formatDateUTC(date) ? 555 : 0)
+  const inputs = {
+    findStart: findStart([
+      { dayOfWeek: 3, slots: [slot] },
+      { dayOfWeek: 4, slots: [{ ...slot, duration: 30 }] },
+      { dayOfWeek: 5, slots: [{ ...slot, activityTypes: ['Run'] }] },
+      { dayOfWeek: 6, slots: [slot] }
+    ])
+  }
+  expect(propose([ride], inputs)?.changes[0]).toMatchObject({ to: key(3) })
+  // Without any set times, today still has the afternoon
+  expect(propose([ride], { findStart: findStart([]) })?.changes[0]).toMatchObject({ to: key(0) })
 })

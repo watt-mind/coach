@@ -9,6 +9,7 @@ import { runSerializable } from './serializable-transaction'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 import { formatDateUTC, formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
+import { markAnalysesOutdatedByPlan } from './workout-analysis-result'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
   deduplicationService,
@@ -563,8 +564,10 @@ export async function linkWorkoutToPairedPlannedWorkout(
   workoutId: string,
   plannedWorkoutId: string
 ) {
+  let replacesPlan = false
   const linkedId = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
+    replacesPlan = false
     if (await hasUnlinkedCopy(tx, userId, workoutId)) return null
 
     const plan = await tx.plannedWorkout.findUnique({
@@ -604,10 +607,12 @@ export async function linkWorkoutToPairedPlannedWorkout(
     await completeLinkedPlan(tx, plannedWorkoutId)
     if (!current?.isDuplicate && current?.plannedWorkoutId !== plannedWorkoutId) {
       await resetPlanWithoutActivities(tx, current?.plannedWorkoutId)
+      replacesPlan = Boolean(current?.plannedWorkoutId)
     }
     return targetId
   }, USER_LOCK_TRANSACTION)
 
+  if (linkedId && replacesPlan) await markAnalysesOutdatedByPlan([linkedId])
   if (linkedId) await publishLinkEvents(userId, linkedId, plannedWorkoutId)
 }
 

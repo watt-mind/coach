@@ -13,10 +13,13 @@ const mocks = vi.hoisted(() => ({
   workoutExerciseDeleteMany: vi.fn(),
   exerciseUpdate: vi.fn(),
   discardSets: vi.fn(),
-  scheduleLoads: vi.fn(),
+  recalculateLoads: vi.fn(),
   writeSyncStatus: vi.fn(async () => true)
 }))
 
+vi.mock('../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: mocks.recalculateLoads
+}))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: vi.fn((config) => config),
@@ -61,9 +64,6 @@ vi.mock('../../../server/utils/outdated-adherence', () => ({
   discardAdherenceIfRemeasured: vi.fn(),
   discardAdherenceIfSetsChanged: mocks.discardSets,
   readRecordedSets: vi.fn()
-}))
-vi.mock('../../../server/utils/calculate-workout-stress', () => ({
-  scheduleLoadsAfterDateChange: mocks.scheduleLoads
 }))
 vi.mock('../../../server/utils/hevy', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/hevy')>()),
@@ -122,6 +122,10 @@ describe('ingest-hevy', () => {
 
     expect(result.success).toBe(true)
     expect(result.counts.workouts).toBe(10)
+    expect(mocks.workoutUpsert.mock.calls[0]![0]).toMatchObject({
+      create: { tss: 40 },
+      update: { tss: 40 }
+    })
     expect(mocks.fetchHevyWorkouts).toHaveBeenCalledTimes(1)
   })
 
@@ -205,7 +209,7 @@ describe('ingest-hevy', () => {
     )
     expect(vi.mocked(prisma.$transaction).mock.lastCall![1]).toMatchObject({ timeout: 30_000 })
     expect(mocks.discardSets.mock.calls[0]![2]).toBe(tx)
-    expect(mocks.scheduleLoads).toHaveBeenCalledWith('user-1', before, new Date('2026-07-10'))
+    expect(mocks.recalculateLoads).toHaveBeenCalledWith('user-1', before)
   })
 
   it('looks up the template again for an exercise that was stored without it', async () => {

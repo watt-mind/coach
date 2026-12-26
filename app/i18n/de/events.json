@@ -147,6 +147,7 @@
   "race_plan_basis_run": "Basiert auf {distance} in {time} am {date}:",
   "race_plan_basis_threshold": "Basiert auf deinem Schwellentempo, weil es in den letzten 12 Wochen keinen Lauf ab 5 km gibt.",
   "race_plan_today": "Diese Zeit gilt für deine heutige Form.",
+  "race_plan_no_long_run": "Ohne einen langen Lauf in letzter Zeit ist eine Zeit am langsameren Ende der Spanne wahrscheinlicher.",
   "race_plan_long_run": "Dein längster Lauf der letzten Wochen war {distance}. Das ist wenig für diese Distanz, daher ist das langsamere Ende wahrscheinlicher.",
   "race_plan_none_distance_missing": "Trage die Distanz des Rennens ein, um eine voraussichtliche Zielzeit zu sehen.",
   "race_plan_none_distance_range": "Eine voraussichtliche Zielzeit gibt es für Straßenläufe von 5 km bis Marathon.",

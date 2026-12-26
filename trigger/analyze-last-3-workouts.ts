@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../shared/sport-family'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -170,22 +171,9 @@ export const analyzeLast3WorkoutsTask = task({
 
     try {
       const timezone = await getUserTimezone(userId)
-      // Fetch last 3 cycling workouts
-      // TODO: Repository needs support for 'type' filtering or dynamic where
-      // We will use the repo getForUser and filter in memory if volume is low, OR extend repo.
-      // But repo getForUser doesn't support 'in' array for type.
-      // I'll stick to prisma call here as it's specific analysis query or add a method to repo.
-      // Actually, let's use the repo and filter in memory since we are fetching recent workouts.
-      // But we use 'take: 3' which implies we need the *last 3 cycling workouts*, not just last 3 workouts.
-      // So fetching general last 10-20 and filtering might work if the user trains frequently.
-      // A better approach is to add a specialized method or keep using prisma for complex queries.
-      // However, to follow the pattern strictly, I should use the repo.
-      // I'll add a 'getRecentCyclingWorkouts' method to repo or just use prisma here as an exception?
-      // No, the rule is "No Direct Prisma Calls".
-      // I will use getForUser and filter, assuming 20 recent workouts cover 3 cycling ones.
-
       const recentWorkouts = await workoutRepository.getForUser(userId, {
-        limit: 20,
+        limit: 3,
+        where: { type: { in: expandSportTypes(['Ride', 'Cycling']) }, durationSec: { gt: 0 } },
         orderBy: { date: 'desc' },
         includeDuplicates: false,
         include: {
@@ -193,13 +181,7 @@ export const analyzeLast3WorkoutsTask = task({
         }
       })
 
-      const workouts = await attachZoneTimesToWorkouts(
-        recentWorkouts
-          .filter(
-            (w) => ['Ride', 'VirtualRide', 'Cycling'].includes(w.type || '') && w.durationSec > 0
-          )
-          .slice(0, 3)
-      )
+      const workouts = await attachZoneTimesToWorkouts(recentWorkouts)
 
       if (workouts.length === 0) {
         logger.warn('No cycling workouts found for analysis', { userId })

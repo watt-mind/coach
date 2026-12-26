@@ -296,6 +296,7 @@
   "macro_pro": "Feh.",
   "target_exceeds": "A cél meghaladja a felső határt:",
   "target_capped": "Ennek az étkezésnek a felső határa {carbs} g. A maradék {debt} g az edzés utáni időablakba kerül.",
+  "food_nutrients_unscaled": "A tápértékek nem változtak az adaggal. Mentés előtt ellenőrizd őket.",
   "food_edit_title": "Ételbejegyzés szerkesztése",
   "food_add_title": "Ételbejegyzés hozzáadása",
   "food_modal_desc": "Javítsd vagy frissítsd a tétel tápértékadatait.",

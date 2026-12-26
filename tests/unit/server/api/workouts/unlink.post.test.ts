@@ -47,7 +47,10 @@ vi.mock('../../../../../server/utils/db', () => {
   const client: any = {
     workout: {
       findUnique: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
-      findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
+      findFirst: vi.fn(async ({ where }) => {
+        const row = db.workouts.find((w) => matches(w, where))
+        return row ? { ...row } : null
+      }),
       findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
       update: vi.fn(async ({ where, data }) =>
@@ -164,8 +167,10 @@ describe('POST /api/workouts/[id]/unlink', () => {
       plannedWorkoutId: 'plan-1',
       manuallyEditedFields: ['title']
     })
+    expect(markAnalysisOutdated).not.toHaveBeenCalled()
     await pair('plan-2')
     expect(db.workouts[0].plannedWorkoutId).toBe('plan-2')
+    expect(markAnalysisOutdated.mock.calls).toEqual([['a', ['COMPLETED']]])
   })
 
   it('keeps the athlete’s plan when a manual merge is followed by provider pairing', async () => {

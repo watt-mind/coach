@@ -34,12 +34,7 @@ import {
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
 import { isAnalysisProcessing } from '../shared/analysis-status'
-import {
-  formatCadenceWithUnit,
-  isRunningCadenceFamily,
-  resolveCadenceUnit,
-  toCanonicalCadence
-} from '../shared/cadence'
+import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '../shared/cadence'
 
 interface AdherenceAnalysis {
   overallScore: number
@@ -319,11 +314,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
       - Training load: ${formatStressScore(workout) || 'N/A'}
       - Avg Power: ${workout.averageWatts || 'N/A'}W
       - Avg Cadence: ${formatCadenceWithUnit(
-        toCanonicalCadence(
-          workout.averageCadence || null,
-          isRunningCadenceFamily(workout.type),
-          workout.source
-        ),
+        workoutCadence(workout, workout.averageCadence || null),
         workout.type,
         ''
       )}

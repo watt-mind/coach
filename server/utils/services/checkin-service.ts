@@ -306,6 +306,7 @@ export async function runGenerateDailyCheckin(
     const userTimezone = await getUserTimezone(userId)
 
     const [
+      markedDone,
       todayMetric,
       recentWorkouts,
       user,
@@ -321,6 +322,11 @@ export async function runGenerateDailyCheckin(
       completedFitness,
       openWorkouts
     ] = await Promise.all([
+      prisma.plannedWorkout.findMany({
+        where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE, completed: true },
+        select: { title: true }
+      }),
+
       wellnessRepository.getByDate(userId, today),
 
       workoutRepository.getForUser(userId, {
@@ -567,6 +573,9 @@ ${formatAthleteIdentity(aiSettings)}
       prompt += `- No wellness metrics logged yet today.\n`
     }
 
+    for (const { title } of markedDone) {
+      prompt += `\nCOMPLETED TODAY (marked done without a recording): ${title}\n`
+    }
     for (const plannedWorkout of openWorkouts) {
       prompt += `\nPLANNED WORKOUT FOR TODAY:\n`
       prompt += `- Title: ${plannedWorkout.title}\n`

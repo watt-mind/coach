@@ -2106,3 +2106,21 @@ it('withholds split strategy for existing rows with no measured distance', () =>
   expect(prompt).not.toContain('**Split Strategy**')
   expect(prompt).not.toMatch(/NaN|Infinity/)
 })
+
+it.each([
+  ['garmin', 106, 178],
+  ['garmin', 102, 116],
+  ['intervals', 106, 178]
+])(
+  'keeps both-feet %s run cadence %s below its maximum %s',
+  (source, averageCadence, maxCadence) => {
+    const data = buildWorkoutAnalysisData({
+      source,
+      type: 'Run',
+      averageCadence,
+      maxCadence,
+      durationSec: 3600
+    })
+    expect([data.avg_cadence, data.max_cadence]).toEqual([averageCadence, maxCadence])
+  }
+)
