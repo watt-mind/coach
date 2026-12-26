@@ -54,6 +54,11 @@
   const event = computed(() => payload.value?.event)
   const enrollment = computed(() => payload.value?.enrollment)
 
+  if (import.meta.server && !event.value) {
+    const reqEvent = useRequestEvent()
+    if (reqEvent) setResponseStatus(reqEvent, fetchError.value?.statusCode ?? 404)
+  }
+
   const locationLabel = computed(() => {
     if (!event.value) return null
     if (event.value.isVirtual) return t.value('virtual')
@@ -136,7 +141,7 @@
   })
 
   useHead(() => ({
-    link: [{ rel: 'canonical', href: canonicalUrl.value }]
+    link: event.value ? [{ rel: 'canonical', href: canonicalUrl.value }] : []
   }))
 
   const callbackPath = computed(() =>
