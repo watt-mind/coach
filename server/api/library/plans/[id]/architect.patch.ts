@@ -5,7 +5,12 @@ import {
   getLibraryAccessContext,
   getReadableLibraryOwnerIds
 } from '../../../../utils/library-access'
-import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
+import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
+import {
+  planWeekday,
+  templateWeekday,
+  templateWorkoutDate
+} from '../../../../utils/plans/template-dates'
 import { z } from 'zod/v3'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
 import { buildTemplateStructureWriteData } from '../../../../utils/canonical-planned-workout-write'
@@ -25,6 +30,8 @@ import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks
 import { RACE_CATEGORIES } from '../../../../utils/planned-sessions'
 
 const architectPatchSchema = z.object({
+  // Of the plan as the editor loaded it. Pages opened before a release leave it out.
+  revision: z.string().optional(),
   name: z.string().optional(),
   description: z.string().optional(),
   coachNotes: z.string().optional(),
@@ -73,6 +80,13 @@ const architectPatchSchema = z.object({
   )
 })
 
+const planChangedError = () =>
+  createError({
+    statusCode: 409,
+    message:
+      'This plan was changed in the meantime. Your entries are still here, but not saved. Note down what you need, reload the page and make your change again.'
+  })
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user?.id) {
@@ -113,6 +127,7 @@ export default defineEventHandler(async (event) => {
   const planOwnerId = plan.userId || session.user.id
 
   const {
+    revision,
     name,
     description,
     coachNotes,
@@ -123,6 +138,9 @@ export default defineEventHandler(async (event) => {
     isPublic,
     blocks: incomingBlocks
   } = validation.data
+
+  // Everything missing from the request is deleted, so an older editor must not save.
+  if (revision !== undefined && planRevision(plan) !== revision) throw planChangedError()
 
   // Nested ids in the body must belong to this ownership-verified plan.
   // Reject foreign block/week/workout ids before any mutation (IDOR guard).
@@ -236,7 +254,8 @@ export default defineEventHandler(async (event) => {
     for (const workout of week.workouts) {
       previousSlots.set(workout.id, {
         weekId: week.id,
-        dayIndex: templateWeekday(workout),
+        // Without a revision, the editor still shows the stored weekday.
+        dayIndex: revision === undefined ? templateWeekday(workout) : planWeekday(plan, workout),
         completed: Boolean(
           workout.completed ||
           workout.completionStatus === 'COMPLETED' ||
@@ -313,6 +332,12 @@ export default defineEventHandler(async (event) => {
   let movedDates: Date[] = []
   const result = await prisma.$transaction(
     async (tx) => {
+      if (revision !== undefined) {
+        // Two saves at the same time take turns; the second one sees the plan of the first.
+        await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${id} FOR UPDATE`
+        if ((await readPlanRevision(tx, id!)) !== revision) throw planChangedError()
+      }
+
       // Client temp ID -> database ID, so the editor can keep referring to new rows
       const idMap: Record<string, string> = {}
       const usedTemplateIds: string[] = []
@@ -581,7 +606,12 @@ export default defineEventHandler(async (event) => {
       // Last, so that the library sessions are locked only briefly
       await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
-      return { success: true, idMap, ...(raceBeforeLastWeek ? { raceBeforeLastWeek } : {}) }
+      return {
+        success: true,
+        idMap,
+        revision: await readPlanRevision(tx, id!),
+        ...(raceBeforeLastWeek ? { raceBeforeLastWeek } : {})
+      }
     },
     { timeout: 30_000 }
   )

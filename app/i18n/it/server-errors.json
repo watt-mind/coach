@@ -164,6 +164,7 @@
   "workout_rescheduled": "Questo allenamento è stato riprogrammato nel frattempo. Controlla il nuovo orario e riprova.",
   "event_changed": "Questo evento è stato modificato nel frattempo. Ricarica la pagina e ripeti la modifica.",
   "plan_timeline_changed": "La struttura di questo piano è stata modificata nel frattempo. Ricarica la pagina e ripeti la modifica.",
+  "plan_changed": "Questo piano è stato modificato nel frattempo. I dati che hai inserito sono ancora qui, ma non sono salvati. Annota ciò che ti serve, ricarica la pagina e ripeti la modifica.",
   "not_a_duplicate": "Questo allenamento non è un duplicato e non può essere promosso.",
   "segment_too_short": "Il segmento selezionato è troppo corto.",
   "no_gps": "Nessuna coordinata GPS per questo allenamento.",

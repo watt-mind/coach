@@ -13,6 +13,7 @@ import {
   sanitizeSharedWorkout
 } from '../../utils/share-response'
 import { weekFocus } from '../../../app/utils/week-focus'
+import { planWeekday } from '../../utils/plans/template-dates'
 
 defineRouteMeta({
   openAPI: {
@@ -198,6 +199,7 @@ export default defineEventHandler(async (event) => {
           week.workouts.forEach((workout: any) => {
             const token = tokenMap.get(workout.id)
             workout.shareToken = token ? { token } : null
+            if (plan.isTemplate === false) workout.dayIndex = planWeekday(plan, workout)
           })
         })
       })
