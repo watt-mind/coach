@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-workout'
+import { computeStructuredWorkoutMetrics } from '../../../server/utils/structured-workout-persistence'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../server/utils/canonical-planned-workout-write'
 
 const mocks = vi.hoisted(() => ({
@@ -382,14 +383,29 @@ describe('adjusting a workout the athlete made (CW-1375)', () => {
     }
   )
 
-  it('keeps the day, the title and a load entered by hand', async () => {
+  it('keeps the day and the title, and changes a load entered by hand like the steps', async () => {
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(answer))
 
     await adjust('legacy_json')
 
     const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
-    expect(extra).toMatchObject({ tss: 90 })
+    // The steps go from 43 to 38 TSS.
+    expect(extra).toMatchObject({ tss: 80 })
     expect(extra).not.toHaveProperty('title')
     expect(extra).not.toHaveProperty('date')
+  })
+
+  it('leaves the load of a workout that was not set by hand to the steps', async () => {
+    const calculated = computeStructuredWorkoutMetrics(handMade, {
+      refs: { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['power', 'heartRate', 'pace', 'rpe']
+    })
+    mocks.findPlanned.mockResolvedValue({ ...structuredClone(planned), ...calculated })
+    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(answer))
+
+    await adjust('legacy_json')
+
+    const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    expect(extra).not.toHaveProperty('tss')
   })
 })

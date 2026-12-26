@@ -350,7 +350,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { secondsFromDistance } from '#shared/planned-step-distance'
-  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
+  import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
@@ -792,13 +792,14 @@
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
   )
-  const normalizedSteps = computed(() =>
-    flattenWorkoutSteps(
+  const normalizedSteps = computed(() => {
+    ensureStepUids(workoutData.value?.steps)
+    return flattenWorkoutSteps(
       expandWallRests(workoutData.value?.steps, {
         thresholdPace: props.sportSettings?.thresholdPace
       })
     )
-  )
+  })
 
   watch(selectedStepUid, (uid) => {
     if (!uid) return

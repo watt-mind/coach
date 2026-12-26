@@ -147,6 +147,8 @@
   "export_ride_only": "ROUVY、ZWO、MRC 和 ERG 仅支持骑行训练。请对此训练使用 FIT 或 Intervals.icu。",
   "export_garmin_strength": "力量训练暂时无法发送到 Garmin，请改为发布到 Intervals.icu。",
   "export_open_step_power": "步骤“{step}”没有功率目标，MRC 和 ERG 文件无法表示。请使用 FIT 或 ZWO。",
+  "step_pace_unresolved": "无法计算步骤 {step} 的配速。请重新设置配速，或在运动设置中添加你的阈值配速。",
+  "step_out_of_range": "步骤 {step} 的长度或配速超出可能范围。请更正后再保存。",
   "link_same_day": "训练与计划训练必须在同一天才能关联。",
   "not_a_duplicate": "该训练不是重复项,无法提升为主记录。",
   "segment_too_short": "所选路段过短。",

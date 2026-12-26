@@ -393,7 +393,7 @@
   } from '~/utils/workout-target-share'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
-  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
+  import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
@@ -569,13 +569,14 @@
     maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
     thresholdPace: Number(effectiveSportSettings.value?.thresholdPace || 0)
   }))
-  const normalizedSteps = computed(() =>
-    flattenWorkoutSteps(
+  const normalizedSteps = computed(() => {
+    ensureStepUids(workoutData.value?.steps)
+    return flattenWorkoutSteps(
       expandWallRests(workoutData.value?.steps, {
         thresholdPace: effectiveSportSettings.value?.thresholdPace
       })
     )
-  )
+  })
 
   const chartPreference = computed(() => {
     const steps = workoutData.value?.steps || []

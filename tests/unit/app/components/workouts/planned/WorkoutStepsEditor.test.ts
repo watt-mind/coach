@@ -7,6 +7,7 @@ import {
   confirmStructureDiscard,
   hasStructureDraft
 } from '../../../../../../app/utils/structure-draft'
+import { computeStructuredWorkoutMetrics } from '../../../../../../server/utils/structured-workout-persistence'
 import StructureActions from '../../../../../../app/components/workouts/planned/StructureActions.vue'
 import WorkoutStepRow from '../../../../../../app/components/workouts/planned/WorkoutStepRow.vue'
 import WorkoutStepsEditor from '../../../../../../app/components/workouts/planned/WorkoutStepsEditor.vue'
@@ -449,6 +450,55 @@ describe('WorkoutStepsEditor length and metric', () => {
 
     await inputs.find((i) => (i.element as HTMLInputElement).value === '4.52')!.setValue('')
     expect((await save(wrapper))[0].distance).toBe(1000)
+  })
+
+  it('times a step planned by distance by its pace, as saving does', async () => {
+    const thresholdPace = 4
+    const pace = { value: 4, units: 'm/s' }
+    const rep = {
+      type: 'Active',
+      name: 'Rep',
+      distance: 1200,
+      durationSeconds: 300,
+      prescribedBy: 'distance',
+      pace,
+      primaryTarget: 'pace'
+    }
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Set', reps: 3, steps: [rep] }],
+      preference: 'pace',
+      workoutType: 'Run',
+      sportSettings: { thresholdPace }
+    })
+    const input = wrapper
+      .findAll('input')
+      .find((i) => (i.element as HTMLInputElement).value === '100')!
+    await input.setValue('80')
+
+    const saved = await save(wrapper)
+    const stored = computeStructuredWorkoutMetrics(
+      { steps: saved },
+      {
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace },
+        fallbackOrder: ['pace'],
+        workoutType: 'Run'
+      }
+    )
+    expect(saved[0].steps[0]).toMatchObject({ distance: 1200, durationSeconds: 375 })
+    expect((wrapper.vm as any).totalDuration).toBe(1125)
+    expect(stored.durationSec).toBe(1125)
+  })
+
+  it('counts wall rests in the total and does not write them into the steps', async () => {
+    const wrapper = mountEditor({
+      steps: [step('100', { reps: 4, durationSeconds: 100, restSeconds: 20 })],
+      workoutType: 'Swim'
+    })
+    expect((wrapper.vm as any).totalDuration).toBe(480)
+    await nameInputs(wrapper)[0]!.setValue('Hundreds')
+    const saved = await save(wrapper)
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ reps: 4, durationSeconds: 100, restSeconds: 20 })
   })
 
   it('opens in the metric the steps name, over the preference', () => {

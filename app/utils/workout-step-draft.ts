@@ -1,4 +1,5 @@
 import { plannedStepReps } from '#shared/planned-step-traversal'
+import { prescribedStepLength, targetDistanceStepSeconds } from '#shared/planned-step-distance'
 import type { StepMetric } from '~/utils/step-target-units'
 
 type Step = Record<string, any>
@@ -35,6 +36,40 @@ export function rescaleSteps(steps: Step[], from: number, to: number): Step[] {
     if (Array.isArray(step.steps)) next.steps = rescaleSteps(step.steps, from, to)
     return next
   })
+}
+
+/**
+ * Brings the time of steps planned by distance up to date with their target, as saving them does.
+ * A step without a time, such as one whose input was just emptied, stays without.
+ */
+export function settleDraftLengths(
+  steps: Step[],
+  context: { thresholdPace?: number | null; workoutType?: string | null }
+): Step[] {
+  const refs = { thresholdPace: Number(context.thresholdPace || 0) }
+  return steps.map((step) => {
+    if (step.steps?.length) return { ...step, steps: settleDraftLengths(step.steps, context) }
+    const seconds = Number(step.durationSeconds || step.duration) || 0
+    if (!seconds || prescribedStepLength(step, context.workoutType).type !== 'distance') return step
+    const settled = targetDistanceStepSeconds(step, { refs, workoutType: context.workoutType })
+    if (!settled || settled === seconds) return step
+    return {
+      ...step,
+      durationSeconds: settled,
+      ...(step.duration === undefined ? {} : { duration: settled }),
+      _durationMin: toDurationMin(settled)
+    }
+  })
+}
+
+/** Gives the stored steps an id, so that a copy drawn in a chart leads back to its step. */
+export function ensureStepUids(steps: Step[] | null | undefined) {
+  if (!Array.isArray(steps)) return
+  for (const step of steps) {
+    if (!step || typeof step !== 'object') continue
+    step.uid ||= `step-${Math.random().toString(36).substring(7)}`
+    ensureStepUids(step.steps)
+  }
 }
 
 /** The steps as they are saved, without the values only the editor uses. */
