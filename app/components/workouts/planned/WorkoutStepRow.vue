@@ -580,6 +580,12 @@
     if (localDurationMin.value !== (props.step._durationMin || 0)) {
       updatedStep.durationSeconds = Math.round(localDurationMin.value * 60)
       updatedStep.duration = updatedStep.durationSeconds
+      // A typed time replaces the distance, which would otherwise still set the length.
+      // An emptied input is no time yet, and the step would be left without any length.
+      if (updatedStep.durationSeconds > 0) {
+        delete updatedStep.distance
+        if (updatedStep._base) updatedStep._base = { ...updatedStep._base, distance: undefined }
+      }
     }
 
     // Internal state for editor

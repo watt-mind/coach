@@ -52,7 +52,11 @@ import {
   buildPlannedWorkoutSettingsSnapshot,
   buildPlannedWorkoutGenerationContext
 } from './utils/workout-targeting'
-import { buildStructurePublishFields } from '../server/utils/planned-workout-structure-sync'
+import {
+  buildStructurePublishFields,
+  computeStructuredWorkoutHash,
+  CONFLICT_CLOSED
+} from '../server/utils/planned-workout-structure-sync'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import {
   failStructureGenerationTaskFromPayload,
@@ -185,7 +189,7 @@ const workoutStructureSchema = {
                   description: 'Target cadence range for this step (e.g. 85-95 RPM).'
                 }
               },
-              required: ['type', 'name', 'durationSeconds']
+              required: ['type', 'name']
             }
           },
           reps: {
@@ -761,6 +765,7 @@ type GenerateStructuredWorkoutPayload = {
   workoutTemplateId?: string
   generationRevision?: number
   generationRunId?: string
+  resolvedConflictHash?: string
   targetingOverride?: WorkoutTargetingOverride | null
   generatorOverride?: StructuredWorkoutGeneratorMode | null
   quotaCheckedAtEnqueue?: boolean
@@ -1726,6 +1731,10 @@ OUTPUT JSON matching the schema.`
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
         preservePlannedDuration: workout.durationSec,
         extra: {
+          ...(payload.resolvedConflictHash &&
+            payload.resolvedConflictHash ===
+              computeStructuredWorkoutHash((workout as any).pendingRemoteStructuredWorkout) &&
+            CONFLICT_CLOSED),
           lastGenerationSettingsSnapshot: settingsSnapshot,
           lastGenerationContext: generationContext,
           ...(!(workout as any).createdFromSettingsSnapshot
@@ -1812,12 +1821,16 @@ OUTPUT JSON matching the schema.`
 
           if (syncResult.synced) {
             const syncedWrite = await (prisma as any).plannedWorkout.updateMany({
-              where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
+              where: {
+                id: entityId,
+                structureRevision: updatedWorkout.structureRevision,
+                syncConflict: false
+              },
               data: {
                 ...(syncResult.result?.id && { externalId: String(syncResult.result.id) }),
-                ...buildStructurePublishFields(canonicalStructure),
+                ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
                 syncStatus: 'SYNCED',
-                lastSyncedAt: new Date(),
+                lastSyncedAt: syncResult.publishedAt ?? new Date(),
                 syncError: null
               }
             })
@@ -1861,7 +1874,8 @@ OUTPUT JSON matching the schema.`
               where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
               data: {
                 syncStatus: 'PENDING',
-                syncError: syncResult.error || 'Failed to publish structured workout'
+                syncError:
+                  syncResult.error || syncResult.message || 'Failed to publish structured workout'
               }
             })
             if (failedWrite.count > 0) {
@@ -1914,11 +1928,15 @@ OUTPUT JSON matching the schema.`
 
         if (syncResult.synced) {
           const syncedWrite = await (prisma as any).plannedWorkout.updateMany({
-            where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
+            where: {
+              id: entityId,
+              structureRevision: updatedWorkout.structureRevision,
+              syncConflict: false
+            },
             data: {
-              ...buildStructurePublishFields(canonicalStructure),
+              ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
               syncStatus: 'SYNCED',
-              lastSyncedAt: new Date(),
+              lastSyncedAt: syncResult.publishedAt ?? new Date(),
               syncError: null
             }
           })
@@ -1938,7 +1956,10 @@ OUTPUT JSON matching the schema.`
         } else {
           const failedWrite = await (prisma as any).plannedWorkout.updateMany({
             where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
-            data: { syncError: syncResult.error || 'Failed to sync structured intervals' }
+            data: {
+              syncError:
+                syncResult.error || syncResult.message || 'Failed to sync structured intervals'
+            }
           })
           if (failedWrite.count > 0) {
             const failedWorkout = await (prisma as any).plannedWorkout.findUnique({

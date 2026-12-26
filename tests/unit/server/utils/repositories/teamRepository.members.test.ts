@@ -7,7 +7,8 @@ const members = vi.hoisted(() => new Map<string, any>())
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    $transaction: vi.fn(async (steps: any[]) => Promise.all(steps)),
+    $transaction: vi.fn(async (run: any) => run(prisma)),
+    $queryRaw: vi.fn(async () => []),
     athleteGroup: { findMany: vi.fn() },
     coachingRelationship: { findMany: vi.fn(async () => [{ athleteId: 'coached' }]) },
     athleteGroupMember: { deleteMany: vi.fn(async () => ({ count: 1 })) },
@@ -76,12 +77,12 @@ describe.each(Object.entries(paths))('teamRepository %s', (_name, add) => {
   })
 })
 
-describe('teamRepository.removeTeamMember', () => {
+describe('teamRepository.removeTeamMemberSafely', () => {
   it("also takes the athlete out of the team's groups", async () => {
     members.set('target', { userId: 'target', role: 'ATHLETE', status: 'ACTIVE' })
 
-    await expect(teamRepository.removeTeamMember('team-1', 'target')).resolves.toMatchObject({
-      userId: 'target'
+    await expect(teamRepository.removeTeamMemberSafely('team-1', 'target')).resolves.toMatchObject({
+      ok: true
     })
 
     expect(members.has('target')).toBe(false)

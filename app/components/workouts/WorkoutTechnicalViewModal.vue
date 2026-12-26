@@ -140,13 +140,15 @@
     }
   }
 
-  watch(
-    () => props.workout?.id,
-    (newId) => {
-      if (newId) fetchPreview()
-    },
-    { immediate: true }
-  )
+  onMounted(() => {
+    watch(
+      () => props.workout?.id,
+      (newId) => {
+        if (newId) fetchPreview()
+      },
+      { immediate: true }
+    )
+  })
 
   watch(isOpen, (val) => {
     if (!val) emit('update:open', false)

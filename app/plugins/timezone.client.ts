@@ -1,6 +1,25 @@
+import { TIMEZONE_COOKIE_NAME } from '~/composables/useFormat'
+
 export default defineNuxtPlugin((nuxtApp) => {
   // Only run on client-side
   if (import.meta.server) return
+
+  // Persist the browser timezone in a cookie after hydration so SSR and client agree on subsequent loads.
+  onNuxtReady(() => {
+    try {
+      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
+      if (!detected) return
+      const tzCookie = useCookie<string | null>(TIMEZONE_COOKIE_NAME, {
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: 'lax'
+      })
+      if (tzCookie.value !== detected) {
+        tzCookie.value = detected
+      }
+    } catch {
+      // Ignore environments without Intl timezone support
+    }
+  })
 
   nuxtApp.hook('app:mounted', async () => {
     const { data, getSession } = useAuth()

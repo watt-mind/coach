@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { getServerSessionMock, findFirstMock, teamMemberFindManyMock } = vi.hoisted(() => ({
+  getServerSessionMock: vi.fn(),
+  findFirstMock: vi.fn(),
+  teamMemberFindManyMock: vi.fn()
+}))
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('getRouterParam', () => 'plan-1')
+vi.stubGlobal('createError', (err: any) =>
+  Object.assign(new Error(err.message), { statusCode: err.statusCode })
+)
+
+vi.mock('../../../../../../server/utils/session', () => ({
+  getServerSession: getServerSessionMock
+}))
+vi.mock('../../../../../../server/utils/db', () => ({
+  prisma: {
+    trainingPlan: { findFirst: findFirstMock, findUnique: findFirstMock },
+    teamMember: { findMany: teamMemberFindManyMock }
+  }
+}))
+
+describe('GET /api/library/plans/[id]/architect readability', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    teamMemberFindManyMock.mockResolvedValue([])
+  })
+
+  it('lets a coach read their own template while acting as an athlete', async () => {
+    getServerSessionMock.mockResolvedValue({
+      user: { id: 'athlete-1', originalUserId: 'coach-1', isCoaching: true }
+    })
+    findFirstMock.mockResolvedValue({
+      id: 'plan-1',
+      userId: 'coach-1',
+      isTemplate: true,
+      visibility: 'PRIVATE',
+      accessState: 'PRIVATE',
+      coachNotes: 'Coach private note',
+      sampleWeeks: [],
+      blocks: []
+    })
+
+    const { default: handler } =
+      await import('../../../../../../server/api/library/plans/[id]/architect.get')
+    const result = await handler({} as any)
+
+    expect(result.id).toBe('plan-1')
+    expect(result.coachNotes).toBe('Coach private note')
+    expect(findFirstMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'plan-1',
+          OR: expect.arrayContaining([{ userId: { in: ['coach-1', 'athlete-1'] } }])
+        })
+      })
+    )
+  })
+
+  it('allows active team members to read a TEAM template', async () => {
+    getServerSessionMock.mockResolvedValue({ user: { id: 'member-1' } })
+    teamMemberFindManyMock.mockResolvedValue([{ teamId: 'team-1' }])
+    findFirstMock.mockResolvedValue({
+      id: 'plan-1',
+      userId: 'coach-9',
+      isTemplate: true,
+      visibility: 'TEAM',
+      teamId: 'team-1',
+      accessState: 'PRIVATE',
+      sampleWeeks: [],
+      blocks: [{ id: 'b1', weeks: [{ id: 'w1', workouts: [] }] }]
+    })
+
+    const { default: handler } =
+      await import('../../../../../../server/api/library/plans/[id]/architect.get')
+    const result = await handler({} as any)
+
+    expect(result.blocks).toHaveLength(1)
+  })
+
+  it('strips author notes and non-sample weeks on a RESTRICTED PUBLIC template for non-owners', async () => {
+    getServerSessionMock.mockResolvedValue({ user: { id: 'viewer-1' } })
+    findFirstMock.mockResolvedValue({
+      id: 'plan-1',
+      userId: 'author-1',
+      isTemplate: true,
+      visibility: 'PUBLIC',
+      accessState: 'RESTRICTED',
+      coachNotes: 'private-note',
+      athleteNotes: 'athlete-note',
+      customInstructions: 'secret-instructions',
+      folderId: 'folder-1',
+      goalId: 'goal-1',
+      sampleWeeks: [{ weekId: 'w1' }],
+      blocks: [
+        {
+          id: 'b1',
+          weeks: [
+            {
+              id: 'w1',
+              weekNumber: 1,
+              workouts: [{ id: 'wo1', title: 'Easy', userId: 'author-1', date: '1970-01-01' }]
+            },
+            { id: 'w2', weekNumber: 2, workouts: [] }
+          ]
+        }
+      ]
+    })
+
+    const { default: handler } =
+      await import('../../../../../../server/api/library/plans/[id]/architect.get')
+    const result = await handler({} as any)
+
+    expect(result.coachNotes).toBeNull()
+    expect(result.athleteNotes).toBeNull()
+    expect(result.customInstructions).toBeNull()
+    expect(result.folderId).toBeNull()
+    expect(result.goalId).toBeNull()
+    expect(result.blocks[0].weeks.map((w: any) => w.id)).toEqual(['w1'])
+    expect(result.blocks[0].weeks[0].workouts[0]).toMatchObject({ title: 'Easy' })
+    expect(result.blocks[0].weeks[0].workouts[0]).not.toHaveProperty('userId')
+  })
+})

@@ -118,11 +118,18 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
-  const { data, pending, error } = (await useAsyncData<any>(`share-resource-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  const { data, pending, error } = (await useAsyncData<any>(
+    () => `share-resource-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!data.value?.data || error.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
+  }
 
   const workout = computed(() => data.value?.data)
   const user = computed(() => data.value?.user)

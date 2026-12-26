@@ -44,7 +44,7 @@ describe('coachingRepository.acceptAthleteInviteForCoach', () => {
       email: 'athlete@example.com'
     } as any)
 
-    const executeRaw = vi.fn()
+    const executeRaw = vi.fn().mockResolvedValue(1)
     const upsert = vi.fn().mockResolvedValue({ coachId: 'coach-1', athleteId: 'athlete-1' })
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
@@ -60,7 +60,54 @@ describe('coachingRepository.acceptAthleteInviteForCoach', () => {
     expect(upsert).toHaveBeenCalled()
     const sql = executeRaw.mock.calls[0][0].strings.join('')
     expect(sql).toContain('UPDATE "CoachAthleteInvite"')
+    expect(sql).toContain('"status" = \'PENDING\'')
+    expect(sql).toContain('"expiresAt" > NOW()')
     expect(sql).not.toContain('"status" = \'ACCEPTED\'')
+  })
+
+  it.each([
+    ['email-bound invite', 'athlete@example.com'],
+    ['public invite', null]
+  ])('creates no relationship when claiming a %s matches no active row', async (_label, email) => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      {
+        id: 'invite-race',
+        coachId: 'coach-1',
+        email,
+        code: 'RACECODE12',
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() + 60_000),
+        acceptedBy: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        coach_id: 'coach-1',
+        coach_name: 'Coach',
+        coach_email: 'coach@example.com',
+        coach_image: null
+      }
+    ] as any)
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'athlete-1',
+      email: 'athlete@example.com'
+    } as any)
+
+    const executeRaw = vi.fn().mockResolvedValue(0)
+    const upsert = vi.fn()
+
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
+      callback({
+        coachingRequest: { updateMany: vi.fn() },
+        coachingRelationship: { upsert },
+        $executeRaw: executeRaw
+      })
+    )
+
+    await expect(
+      coachingRepository.acceptAthleteInviteForCoach('athlete-1', 'RACECODE12')
+    ).rejects.toThrow('Invalid or expired invite code')
+
+    expect(upsert).not.toHaveBeenCalled()
   })
 })
 

@@ -86,10 +86,11 @@ export default defineEventHandler(async (event) => {
 
     return workouts
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error fetching workouts by date:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch workouts'
+      message: 'Failed to fetch workouts'
     })
   }
 })

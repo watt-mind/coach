@@ -556,6 +556,8 @@
   "error_page_failed_title": "无法加载此页面",
   "error_page_failed_text": "请稍后重试。如果再次发生，请联系我们。",
   "error_page_reload": "重新加载页面",
+  "page_part_failed_title": "页面的一部分无法加载",
+  "page_part_failed_description": "Coach Watts 可能已更新。请先保存正在编辑的内容，再重新加载页面。",
   "error_page_home": "返回首页",
   "share_link_failed": "无法创建分享链接，请重试。",
   "quick_capture_error_desc": "无法连接到教练，请重试。",

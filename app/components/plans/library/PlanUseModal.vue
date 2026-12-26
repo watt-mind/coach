@@ -11,7 +11,7 @@
         </UFormField>
 
         <UFormField
-          v-if="isCoachingMode && athleteTargetOptions.length > 1"
+          v-if="!isCoachingMode && athleteTargetOptions.length > 1"
           :label="t('overview_apply_to')"
         >
           <USelectMenu
@@ -77,11 +77,11 @@
 
   const { data: coachedAthletes } = useAsyncData<any[]>(
     'coached-athletes',
-    () => ($fetch as any)('/api/coaching/athletes'),
+    () => ($fetch as any)('/api/coaching/athletes').catch(() => []),
     {
       server: false,
       default: () => [],
-      immediate: coachingStore.isCoachingMode
+      immediate: !coachingStore.isCoachingMode
     }
   ) as any
 

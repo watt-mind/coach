@@ -126,6 +126,29 @@ describe.each(Object.entries(readEndpoints))('public %s page visibility', (_name
   })
 })
 
+describe('public profile viewer ownership while acting as an athlete', () => {
+  it.each([
+    ['coach', readEndpoints.coach],
+    ['athlete', readEndpoints.athlete]
+  ])(
+    'does not mark the coach as owner on %s profile while acting as another user',
+    async (_, load) => {
+      findFirst.mockResolvedValue(owner('Public'))
+      session.userId = 'owner-1'
+
+      const response = await call(load, {
+        node: {
+          req: {
+            headers: { cookie: 'coach_wattz_act_as_user=athlete-1' }
+          }
+        }
+      })
+
+      expect(response.viewer.isOwner).toBe(false)
+    }
+  )
+})
+
 describe('public coach start request visibility', () => {
   const load = () => import('../../../../../server/api/public/coaches/[slug]/start/request.post')
 

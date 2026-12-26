@@ -1191,14 +1191,16 @@
     }
   }
 
-  watch(
-    () => [props.startDate, props.endDate],
-    () => {
-      planLoaded.value = false
-      fetchPlan()
-    },
-    { immediate: true }
-  )
+  onMounted(() => {
+    watch(
+      () => [props.startDate, props.endDate],
+      () => {
+        planLoaded.value = false
+        fetchPlan()
+      },
+      { immediate: true }
+    )
+  })
 
   defineExpose({ refresh })
 </script>

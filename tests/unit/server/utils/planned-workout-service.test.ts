@@ -713,11 +713,17 @@ describe('movePlannedWorkoutForUser sync', () => {
     )
   })
 
-  it.each([
-    ['sync is off', { settings: { importPlannedWorkouts: false } }],
-    ['the day is unchanged', { date: '2026-07-13' }]
-  ])('only writes dates when %s', async (_name, options) => {
-    const { tx, queueSyncOperation } = await move(options)
+  it('marks a move but queues nothing when sync is off', async () => {
+    const { tx, queueSyncOperation } = await move({ settings: { importPlannedWorkouts: false } })
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: ['w1'] } },
+      data: { syncStatus: 'PENDING', modifiedLocally: true }
+    })
+    expect(queueSyncOperation).not.toHaveBeenCalled()
+  })
+
+  it('only writes dates when the day is unchanged', async () => {
+    const { tx, queueSyncOperation } = await move({ date: '2026-07-13' })
     expect(tx.plannedWorkout.update).toHaveBeenCalled()
     expect(tx.plannedWorkout.updateMany).not.toHaveBeenCalled()
     expect(queueSyncOperation).not.toHaveBeenCalled()

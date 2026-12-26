@@ -73,3 +73,27 @@ it('shows a one-leg cadence as steps per minute', async () => {
   expect(wrapper.text()).toContain('170 spm')
   expect(wrapper.text()).not.toContain('88 ')
 })
+
+it('shows the planned distance when a step has no known speed', async () => {
+  const total = async (distanceMeters?: number) => {
+    const wrapper = await mountSuspended(RunView, {
+      shallow: true,
+      props: {
+        workout: {
+          type: 'Run',
+          distanceMeters,
+          structuredWorkout: {
+            steps: [
+              { type: 'Warmup', durationSeconds: 600, rpe: 3 },
+              { type: 'Active', distance: 1000 }
+            ]
+          }
+        },
+        sportSettings
+      }
+    })
+    return wrapper.findAll('dd')[0]!.text()
+  }
+  expect(await total(5000)).toMatch(/^5(\.0)? /)
+  expect(await total()).toBe('-')
+})

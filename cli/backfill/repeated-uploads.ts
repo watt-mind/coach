@@ -1,6 +1,6 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
-import type { PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import {
   deduplicationService,
   type DuplicateGroup
@@ -22,7 +22,7 @@ const SAME_FIELDS = [
   'maxWatts'
 ] as const
 
-const isSameRecording = (copy: any, kept: any) =>
+const hasSameSummary = (copy: any, kept: any) =>
   SAME_FIELDS.every(
     (field) =>
       !copy[field] ||
@@ -35,6 +35,26 @@ const isSameRecording = (copy: any, kept: any) =>
 const isEdited = (workout: any) =>
   workout.manuallyEditedFields.length > 0 ||
   Boolean(workout.notes || workout.feedback || workout.feedbackText)
+
+/** What the athlete worked on stays in any case, otherwise a copy with more sensors does too. */
+const isCopyOf = (copy: any, kept: any) =>
+  !isEdited(copy) &&
+  hasSameSummary(copy, kept) &&
+  (isEdited(kept) ||
+    ((!copy.averageHr || kept.averageHr) && (!copy.averageWatts || kept.averageWatts)))
+
+/** The workouts whose recording has a GPS track. */
+async function findWithTrack(prisma: PrismaClient, ids: string[]): Promise<Set<string>> {
+  const rows = await prisma.$queryRaw<{ workoutId: string }[]>`
+    SELECT "workoutId" FROM "WorkoutStreamV2"
+    WHERE "workoutId" IN (${Prisma.join(ids)}) AND cardinality("lat") > 0
+    UNION
+    SELECT "workoutId" FROM "WorkoutStream"
+    WHERE "workoutId" IN (${Prisma.join(ids)})
+      AND jsonb_typeof("latlng") = 'array' AND "latlng" <> '[]'::jsonb
+  `
+  return new Set(rows.map(({ workoutId }) => workoutId))
+}
 
 /** Whether anything about the workouts is different from when they were read. */
 async function hasChangedSince(prisma: PrismaClient, workouts: any[]): Promise<boolean> {
@@ -68,23 +88,35 @@ export async function findRepeatedUploads(
       include: { exercises: { select: { id: true } } },
       orderBy: { createdAt: 'asc' }
     })
+    if (records.length < 2) continue // changed meanwhile
     const workouts = await attachStreamsToWorkouts(records, { fields: [] })
+    const withTrack = await findWithTrack(
+      prisma,
+      workouts.map((w) => w.id)
+    )
+    // A merge doesn't move the track, and what the athlete corrected or wrote about stays visible.
+    const rank = (w: any) => (isEdited(w) ? 2 : withTrack.has(w.id) ? 1 : 0)
     let grouped = 0
     // The deduplication decides which ones belong together and which one has the most data.
     for (const group of deduplicationService.findDuplicateGroups(workouts)) {
-      // What the athlete corrected or wrote about stays visible.
-      const best =
-        group.workouts.find(isEdited) ?? group.workouts.find((w) => w.id === group.bestWorkoutId)
-      const copies = group.workouts.filter(
-        (w) => w.id !== best.id && !isEdited(w) && isSameRecording(w, best)
+      let rest = [...group.workouts].sort(
+        (a, b) =>
+          rank(b) - rank(a) ||
+          Number(b.id === group.bestWorkoutId) - Number(a.id === group.bestWorkoutId)
       )
-      if (copies.length === 0) continue
-      grouped += copies.length + 1
-      groups.push({
-        workouts: [best, ...copies],
-        bestWorkoutId: best.id,
-        toDelete: copies.map((w) => w.id)
-      })
+      // Uploads that only look alike can have copies of their own.
+      while (rest.length > 0) {
+        const [best, ...others] = rest
+        const copies = others.filter((w) => isCopyOf(w, best))
+        rest = others.filter((w) => !copies.includes(w))
+        if (copies.length === 0) continue
+        grouped += copies.length + 1
+        groups.push({
+          workouts: [best, ...copies],
+          bestWorkoutId: best.id,
+          toDelete: copies.map((w) => w.id)
+        })
+      }
     }
     kept += workouts.length - grouped
   }
@@ -159,8 +191,9 @@ repeatedUploadsCommand
     'after',
     `
 Covers visible uploads of one account that have the same start, duration and summary. One of them
-stays, the others are linked to it as duplicates, and nothing is deleted. Uploads that only look
-alike, that the athlete separated, corrected or wrote about, and other sources stay as they are.
+stays, if possible one with a GPS track. The others are linked to it, and nothing is deleted.
+Uploads with another summary keep one upload each. Uploads that the athlete separated, corrected
+or wrote about, and other sources stay as they are.
 A comparison with the plan is worked out again if the workout that stays gets new data.
 
 Fitness and fatigue of each changed account are recalculated and fall, because each copy counted.

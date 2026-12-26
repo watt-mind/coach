@@ -59,6 +59,9 @@ describe('WorkoutParser', () => {
     ['200m at 1:40/100m', 200, { value: 1, units: 'm/s' }, undefined],
     ['Pull 400m 2:00 /100m', 400, { value: 0.8333, units: 'm/s' }, 'Pull'],
     ['100m @ 1:40-2:05/100m', 100, { range: { start: 0.8, end: 1 }, units: 'm/s' }, undefined],
+    ['200yd at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
+    ['100 yards at 1:40/100yd', 91, { value: 0.9144, units: 'm/s' }, undefined],
+    ['200y at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
     ['200m 1:40 per 100yd', 200, { value: 0.9144, units: 'm/s' }, undefined]
   ])('reads the split of the swim step %s', (text, distance, pace, name) => {
     const [step] = WorkoutParser.parseIntervalsICU(`- ${text}`, { workoutType: 'Swim' })
@@ -255,5 +258,31 @@ describe('WorkoutParser', () => {
       expect(pace).toMatchObject({ range: { start: 0.75, end: 0.875 }, units: 'Pace' })
     }
     expect(save({ pace: { value: 4, units: 'm/s' } }, 0).pace).toEqual({ value: 4, units: 'm/s' })
+  })
+
+  it.each([
+    ['- 20m 5:00/km Pace', { value: 3.3333, units: 'm/s' }],
+    ['- 20m 5:00-4:45/km Pace', { range: { start: 3.3333, end: 3.5088 }, units: 'm/s' }],
+    ['- 20m 5:00/km-4:45/km', { range: { start: 3.3333, end: 3.5088 }, units: 'm/s' }],
+    ['- 20m 4:45–5:00/km', { range: { start: 3.3333, end: 3.5088 }, units: 'm/s' }],
+    ['- 20m 5:00 min/km - 4:45 min/km', { range: { start: 3.3333, end: 3.5088 }, units: 'm/s' }],
+    ['- 20m 8:00/mile-7:30/mile', { range: { start: 3.3528, end: 3.5763 }, units: 'm/s' }],
+    ['- 20m 8:00/mi', { value: 3.3528, units: 'm/s' }]
+  ])('reads a pace in time per distance: %s', (text, pace) => {
+    const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' }) as any[]
+    expect(step).toMatchObject({ durationSeconds: 1200, pace })
+    expect(step.distance).toBeUndefined()
+    expect(step.name || '').not.toMatch(/km|mi|:/)
+  })
+
+  it.each([
+    ['Ride', '- 20m 200w 2:00/km', { power: { value: 200, units: 'w' } }],
+    ['Run', '- Easy, slower than 5:00/km 20m 2.50-2.70 m/s', { name: 'Easy, slower than 5:00/km' }],
+    ['Run', '- 5:00/km float 1m 95% LTHR', { name: '5:00/km float', heartRate: { value: 0.95 } }]
+  ])('leaves a pace that is not a target in the text of a %s: %s', (workoutType, text, step) => {
+    const [parsed] = WorkoutParser.parseIntervalsICU(text, { workoutType }) as any[]
+    expect(parsed).toMatchObject(step)
+    expect(parsed.pace?.value).toBeUndefined()
+    if (parsed.pace) expect(parsed.pace.range).toEqual({ start: 2.5, end: 2.7 })
   })
 })

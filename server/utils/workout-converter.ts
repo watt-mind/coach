@@ -4,6 +4,8 @@ import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
+import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 
@@ -53,6 +55,8 @@ interface WorkoutData {
   exercises?: any[]
   messages?: WorkoutMessage[]
   ftp?: number // Optional, for calculating absolute watts if needed
+  /** Steps were edited by hand: the target each one names goes before the profile policy. */
+  keepPrimaryTarget?: boolean
   thresholdPace?: number // m/s, for estimating how long a distance step takes
   sportSettings?: {
     loadPreference?: string | null
@@ -98,21 +102,9 @@ function downloadPower(
   if (units.includes('zone')) {
     const snapshotZones = workout?.generationSettingsSnapshot?.zones?.power
     const zones = snapshotZones?.length ? snapshotZones : workout?.sportSettings?.powerZones || []
-    const from = Number(target.range ? target.range.start : target.value)
-    const to = Number(target.range ? target.range.end : target.value)
-    if (!Number.isFinite(from) || !Number.isFinite(to) || zones.length === 0) return null
-
-    const lowZone = zones[Math.round(Math.min(from, to)) - 1]
-    const highZone = zones[Math.round(Math.max(from, to)) - 1]
-    const lowWatts = Number(lowZone?.min)
-    const topWatts = Number(highZone?.max)
-    if (!lowZone || !highZone || !Number.isFinite(lowWatts) || !(topWatts > 0)) return null
-    // The last zone has no real end, only a placeholder like 2000 W
-    const lastZoneLimit =
-      highZone === zones[zones.length - 1] && Number(highZone.min) > 0
-        ? Number(highZone.min) * 1.5
-        : Infinity
-    const highWatts = topWatts > lastZoneLimit ? Math.round(lastZoneLimit * 0.8) : topWatts
+    const bounds = powerZoneTargetWatts(target, zones)
+    if (!bounds) return null
+    const { low: lowWatts, high: highWatts, from, to } = bounds
 
     const wattsStart = target.ramp === true && from > to ? highWatts : lowWatts
     const wattsEnd = target.ramp === true && from > to ? lowWatts : highWatts
@@ -467,7 +459,7 @@ export const WorkoutConverter = {
       const power = downloadPower(step.power, workout.ftp, false, workout)
       const duration = downloadSeconds(step, workout)
       // Without a power target, a power of 0 would tell the trainer to drop all resistance.
-      if (!power || (!step.power && step.heartRate)) {
+      if (!step.power || !power) {
         const el = root.ele('FreeRide').att('Duration', String(duration))
         if (step.cadence) el.att('Cadence', String(step.cadence))
         if (step.name) el.att('Text', step.name)
@@ -608,15 +600,17 @@ export const WorkoutConverter = {
         customTargetValueHigh = target.high
       }
 
-      const seconds = step.durationSeconds || step.duration || 0
-      const byDistance = !seconds && !!step.distance
+      const length = prescribedStepLength(step, workout.type)
 
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
         wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
-        duration_type: byDistance ? 'distance' : 'time',
+        duration_type: length.type,
         // Raw FIT units: centimetres for distance, milliseconds for time.
-        duration_value: byDistance ? Math.round(step.distance! * 100) : seconds * 1000,
+        duration_value:
+          length.type === 'open'
+            ? undefined
+            : Math.round(length.value * (length.type === 'distance' ? 100 : 1000)),
         target_type: targetType,
         custom_target_value_low: customTargetValueLow,
         custom_target_value_high: customTargetValueHigh,
@@ -1344,7 +1338,22 @@ export const WorkoutConverter = {
           rawPace || deriveRunPaceTargetFromPower(power),
           step.type
         )
-        const primaryExportMetric = normalizedPolicy.primaryMetric
+        const chosenTargets: Record<string, unknown> = {
+          power,
+          heartRate,
+          pace,
+          rpe: typeof step.rpe === 'number'
+        }
+        const chosenMetric =
+          workout.keepPrimaryTarget && chosenTargets[String(step.primaryTarget)]
+            ? String(step.primaryTarget)
+            : null
+        if (chosenMetric === 'power') {
+          // Derived from the power, so they say nothing the athlete chose.
+          if (!rawHeartRate) heartRate = null
+          if (!rawPace) pace = null
+        }
+        const primaryExportMetric = chosenMetric || normalizedPolicy.primaryMetric
         const missingPrimaryTarget =
           (primaryExportMetric === 'power' && !power) ||
           (primaryExportMetric === 'heartRate' && !heartRate) ||
@@ -1368,11 +1377,15 @@ export const WorkoutConverter = {
         const getPaceStr = () => formatMetric(pace, 'pace')
         const getRpeStr = () =>
           typeof step.rpe === 'number' && Number.isFinite(step.rpe) ? `RPE ${step.rpe}` : ''
-        const metrics = metricPriority
+        const chosenToken = chosenMetric === 'heartRate' ? 'hr' : chosenMetric
+        const metrics = chosenToken
+          ? [chosenToken, ...metricPriority.filter((metric) => metric !== chosenToken)]
+          : metricPriority
         const shouldExportSinglePrimaryMetric =
           normalizedPolicy.strictPrimary || !normalizedPolicy.allowMixedTargetsPerStep
+        // A run by heart rate also shows its pace, unless the athlete chose another metric.
         const prefersRunDualMetricExport =
-          isRun && metricPriority[0] === 'hr' && metricPriority[1] === 'pace'
+          isRun && metrics[0] === 'hr' && metricPriority[0] === 'hr' && metricPriority[1] === 'pace'
         const suppressPowerForRunDualMetric =
           prefersRunDualMetricExport && Boolean(heartRate || pace)
         const maxMetricsToExport = prefersRunDualMetricExport

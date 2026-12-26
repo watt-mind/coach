@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { prisma } from '../../utils/db'
 import { requireAuth } from '../../utils/auth-guard'
 
@@ -38,7 +39,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['goal:write'])
 
-  const id = event.context.params?.id
+  const id = getRouterParam(event, 'id')
 
   if (!id) {
     throw createError({

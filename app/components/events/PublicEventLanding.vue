@@ -211,9 +211,19 @@
     }
   })
 
+  let autoPromptHandled = false
+
+  watch(
+    () => [props.slug, route.query.join],
+    () => {
+      autoPromptHandled = false
+    }
+  )
+
   watchEffect(() => {
     if (
       import.meta.client &&
+      !autoPromptHandled &&
       session.value &&
       payload.value &&
       !loading.value &&
@@ -222,6 +232,7 @@
       !joining.value &&
       !showConfirm.value
     ) {
+      autoPromptHandled = true
       showConfirm.value = true
     }
   })
