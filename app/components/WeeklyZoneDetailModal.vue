@@ -156,7 +156,7 @@
 
 <script setup lang="ts">
   import CalendarRecordingError from './activities/CalendarRecordingError.vue'
-  import { plannedZoneSeconds } from './activities/plannedZoneSeconds'
+  import { plannedPowerZone, plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
   import { getSportSettingsForActivity, getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
@@ -289,7 +289,7 @@
 
   function calculatePlannedZones() {
     return plannedZoneSeconds(props.weekData?.plannedActivities ?? [], props.ftp, (watts) =>
-      getZoneIndex(watts, props.userZones.powerZones)
+      plannedPowerZone(watts, props.userZones.powerZones)
     )
   }
   function sampleDuration(stream: any, index: number) {

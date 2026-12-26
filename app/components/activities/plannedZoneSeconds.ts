@@ -2,6 +2,14 @@ import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
 } from '../../../shared/planned-step-traversal'
+export function plannedPowerZone(watts: number, zones: { max: number }[] | undefined) {
+  if (!zones?.length || !Number.isFinite(watts)) return -1
+  // FTP fractions can fall between adjacent whole-watt zone limits.
+  const target = Math.round(watts)
+  const index = zones.findIndex((zone) => target <= zone.max)
+  return index < 0 ? zones.length - 1 : index
+}
+
 export function plannedZoneSeconds(
   workouts: { status?: string; structuredWorkout?: { steps?: unknown } }[],
   ftp: number | undefined,
