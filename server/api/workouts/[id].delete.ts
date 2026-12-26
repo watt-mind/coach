@@ -6,6 +6,7 @@ import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import { resetPlanWithoutActivities } from '../../utils/planned-workout-linking'
 import { promoteBestDuplicate } from '../../utils/duplicate-promotion'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
+import { dispatchTask } from '../../utils/task-dispatcher'
 
 defineRouteMeta({
   openAPI: {
@@ -90,7 +91,19 @@ export default defineEventHandler(async (event) => {
       await resetPlanWithoutActivities(tx, plannedWorkoutId)
     })
 
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
+    if (pbTypes.length > 0) {
+      await dispatchTask(
+        'rebuild-personal-bests',
+        { userId, mode: 'rebuild', types: pbTypes },
+        { concurrencyKey: userId, tags: [`user:${userId}`] }
+      ).catch(async (err) => {
+        console.error('[WorkoutDelete] Failed to enqueue personal best rebuild:', err)
+        // The next visit of the records then rebuilds them all.
+        await prisma.user
+          .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
+          .catch(() => {})
+      })
+    }
 
     if (recalculateFrom) {
       try {

@@ -162,7 +162,6 @@ describe('GET /api/profile/dashboard', () => {
       .mockResolvedValueOnce(currentWellness as any)
       .mockResolvedValueOnce(previousSleep as any)
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
     vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValueOnce(null).mockResolvedValueOnce(null)
 
     const handler = await getHandler()

@@ -7,7 +7,10 @@ import {
 } from '~/utils/nutrition-timeline'
 
 /** One day of nutrition: the record with its plan, the day's workouts and the merged timeline. */
-export const useNutritionDay = (id: () => string) => {
+export const useNutritionDay = (
+  id: () => string,
+  options?: { fetchCalendar?: (date: string) => Promise<any> }
+) => {
   const { t } = useTranslate('nutrition')
   const { timezone } = useFormat()
   const userStore = useUserStore()
@@ -29,8 +32,21 @@ export const useNutritionDay = (id: () => string) => {
     loading.value = true
     error.value = null
 
+    const dayId = id()
+    const isDateKey = /^\d{4}-\d{2}-\d{2}$/.test(dayId)
+    const fetchCalendar =
+      options?.fetchCalendar ||
+      ((date: string) =>
+        ($fetch as any)('/api/calendar', { query: { startDate: date, endDate: date } }))
+
+    const profilePromise = ($fetch as any)('/api/profile/nutrition')
+    const eagerCalendarPromise = isDateKey ? fetchCalendar(dayId) : null
+    // Handled below, unless the day itself fails first
+    profilePromise.catch(() => {})
+    eagerCalendarPromise?.catch(() => {})
+
     try {
-      const day = await ($fetch as any)(`/api/nutrition/${id()}`, {
+      const day = await ($fetch as any)(`/api/nutrition/${dayId}`, {
         query: { currentTime: new Date().toISOString() }
       })
       if (isStale()) return
@@ -46,8 +62,8 @@ export const useNutritionDay = (id: () => string) => {
     const date = nutrition.value.date
     const dayKey = new Date(date).toISOString().slice(0, 10)
     const [calendar, profile] = await Promise.allSettled([
-      ($fetch as any)('/api/calendar', { query: { startDate: date, endDate: date } }),
-      ($fetch as any)('/api/profile/nutrition')
+      eagerCalendarPromise ?? fetchCalendar(date),
+      profilePromise
     ])
     if (isStale()) return
 

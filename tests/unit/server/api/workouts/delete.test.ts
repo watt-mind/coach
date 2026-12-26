@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import deleteHandler from '../../../../../server/api/workouts/[id].delete'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 // Hoisted so the globals exist when the handler module is evaluated.
 const db = vi.hoisted(() => {
@@ -29,6 +31,9 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
@@ -172,8 +177,18 @@ describe('DELETE /api/workouts/:id', () => {
       db.history = []
     })
 
-    it('restores the best of the remaining workouts', async () => {
+    it('removes the deleted workout record immediately and restores the next best in the background job', async () => {
       await remove('spike')
+
+      expect(power()).toBeUndefined()
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+        'rebuild-personal-bests',
+        { userId: 'user-1', mode: 'rebuild', types: ['POWER_5S'] },
+        { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+      )
+
+      const [, payload] = vi.mocked(dispatchTask).mock.calls[0]!
+      await pbDetectionService.rebuildPBs(payload.userId, payload.types)
 
       expect(power()).toMatchObject({ value: 400, workoutId: 'good' })
       expect(db.bests).toHaveLength(4)
@@ -186,15 +201,20 @@ describe('DELETE /api/workouts/:id', () => {
       await remove('spike')
 
       expect(power()).toBeUndefined()
+      const [, payload] = vi.mocked(dispatchTask).mock.calls[0]!
+      await pbDetectionService.rebuildPBs(payload.userId, payload.types)
+
+      expect(power()).toBeUndefined()
       expect(db.bests).toHaveLength(3)
     })
 
-    it('leaves records alone when the deleted workout set none', async () => {
+    it('leaves records alone and skips the job when the deleted workout set none', async () => {
       const before = [...db.bests]
 
       await remove('easy')
 
       expect(db.bests).toEqual(before)
+      expect(dispatchTask).not.toHaveBeenCalled()
     })
   })
 })

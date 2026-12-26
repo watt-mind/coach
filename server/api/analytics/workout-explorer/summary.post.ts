@@ -1,9 +1,12 @@
 import { z } from 'zod/v3'
 import { zoneColorNames, type ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
-import { assertSingleWorkoutAccess, getAccessibleWorkout } from '../../../utils/analyticsScope'
+import { assertSingleWorkoutAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
-import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import {
+  attachStreamToWorkout,
+  type WorkoutStreamSeriesField
+} from '../../../utils/repositories/workoutStreamRepository'
 import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analytics/segment-summary'
 import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
@@ -153,9 +156,21 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    // CW-379: `streams` reads the legacy V1 table only, so every advanced
-    // summary mode degraded to "requires stream data" for V2-only workouts.
-    const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
+    const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts'])
+    if (range?.alignment === 'distance') requiredSeries.add('distance')
+    if (advancedMode === 'half_split_power_hr') {
+      requiredSeries.add('heartrate')
+    } else if (advancedMode === 'coasting_breakdown') {
+      requiredSeries.add('cadence')
+      requiredSeries.add('velocity')
+    } else if (advancedMode === 'session_signature_radar') {
+      requiredSeries.add('heartrate')
+      requiredSeries.add('cadence')
+      requiredSeries.add('velocity')
+    }
+
+    const workoutRecord = await prisma.workout.findFirst({
+      where: { id: workoutId, userId: ownerId },
       select: {
         id: true,
         type: true,
@@ -170,7 +185,9 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    const workout = workoutRecord ? await attachStreamToWorkout(workoutRecord) : null
+    const workout = workoutRecord
+      ? await attachStreamToWorkout(workoutRecord, { series: [...requiredSeries] })
+      : null
 
     if (!workout || !workout.streams) {
       return {
@@ -450,7 +467,8 @@ export default defineEventHandler(async (event) => {
 
   const workout = range
     ? await calculateSegmentSummary(ownerId, workoutId, range)
-    : await getAccessibleWorkout(user.id, analysis.workoutId, {
+    : await prisma.workout.findFirst({
+        where: { id: workoutId, userId: ownerId },
         select: {
           id: true,
           trainingLoad: true,

@@ -71,23 +71,18 @@ export const bodyMeasurementRepository = {
   },
 
   async getLatestByMetricKeys(userId: string, metricKeys: string[]) {
+    if (metricKeys.length === 0) return new Map()
     const entries = await prisma.bodyMeasurementEntry.findMany({
       where: {
         userId,
         metricKey: { in: metricKeys },
         isDeleted: false
       },
+      distinct: ['metricKey'],
       orderBy: [{ metricKey: 'asc' }, { recordedAt: 'desc' }]
     })
 
-    const latest = new Map<string, (typeof entries)[number]>()
-    for (const entry of entries) {
-      if (!latest.has(entry.metricKey)) {
-        latest.set(entry.metricKey, entry)
-      }
-    }
-
-    return latest
+    return new Map(entries.map((entry) => [entry.metricKey, entry]))
   },
 
   async getByIdForUser(id: string, userId: string) {

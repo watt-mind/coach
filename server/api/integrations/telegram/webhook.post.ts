@@ -4,7 +4,13 @@ import { chatService } from '../../../utils/services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from '../../../utils/telegram'
 import { secretsMatch } from '../../../utils/secret-compare'
 import { generateText, isStepCount } from 'ai'
-import { buildPersistedToolCalls, expandStoredChatMessages } from '../../../utils/chat/history'
+import {
+  boundMessagesForModel,
+  buildPersistedToolCalls,
+  expandStoredChatMessages
+} from '../../../utils/chat/history'
+import { classifyChatSkills, expandSkillSelectionForRequest } from '../../../utils/chat/skills'
+import { buildTurnExecutionSkillConfig } from '../../../utils/chat/turn-executor'
 import { signChatMessages } from '../../../utils/chat-files'
 import { transformHistoryToCoreMessages } from '../../../utils/ai-history'
 import { normalizeCoreMessagesForGemini } from '../../../utils/chat/core-message-normalizer'
@@ -342,30 +348,57 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
   // Prepare AI
   try {
     const startTime = Date.now()
-    const { google, modelName, tools, systemInstruction } = await chatService.prepareAI(
-      userId,
-      roomId
+    const [prepared, history] = await Promise.all([
+      chatService.prepareAI(userId, roomId),
+      // Build History (Last 25 messages)
+      prisma.chatMessage.findMany({
+        where: { roomId },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        select: {
+          id: true,
+          content: true,
+          senderId: true,
+          createdAt: true,
+          files: true,
+          metadata: true
+        }
+      })
+    ])
+    const {
+      google,
+      modelName,
+      tools: allTools,
+      systemInstruction: baseSystemInstruction,
+      aiSettings
+    } = prepared
+
+    const expandedHistory = boundMessagesForModel(
+      await signChatMessages(expandStoredChatMessages(history.reverse()), userId)
     )
 
-    // Build History (Last 20 messages)
-    const history = await prisma.chatMessage.findMany({
-      where: { roomId },
-      orderBy: { createdAt: 'desc' },
-      take: 25,
-      select: {
-        id: true,
-        content: true,
-        senderId: true,
-        createdAt: true,
-        files: true,
-        metadata: true
-      }
-    })
-
-    const expandedHistory = await signChatMessages(
-      expandStoredChatMessages(history.reverse()),
-      userId
-    )
+    let tools = allTools
+    let systemInstruction = baseSystemInstruction
+    let usedSkillSelection: Awaited<ReturnType<typeof classifyChatSkills>> | undefined
+    if (aiSettings && allTools && Object.keys(allTools).length > 0) {
+      const routedSkillSelection = await classifyChatSkills({
+        userId,
+        messages: expandedHistory,
+        requireToolApproval: !!aiSettings.aiRequireToolApproval,
+        nutritionTrackingEnabled: aiSettings.nutritionTrackingEnabled !== false
+      })
+      const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, text)
+      usedSkillSelection = skillSelection
+      const skillConfig = await buildTurnExecutionSkillConfig({
+        allTools,
+        baseSystemInstruction,
+        skillSelection,
+        aiRequireToolApproval: !!aiSettings.aiRequireToolApproval,
+        nutritionTrackingEnabled: aiSettings.nutritionTrackingEnabled !== false
+      })
+      tools = skillConfig.tools
+      systemInstruction = skillConfig.systemInstruction
+    }
     // Parity with the main chat turn executor, which applies this same guard in this same
     // position. Malformed `tool-approval-response` parts crash `standardizePrompt` with
     // AI_TypeValidationError (CW-209 / CW-293); no history shape this handler can build
@@ -446,6 +479,7 @@ async function answerMessage(message: any): Promise<{ status: string; error?: st
       content: responseText,
       metadata: {
         source: 'telegram',
+        ...(usedSkillSelection ? { skillSelection: usedSkillSelection } : {}),
         toolCalls: toolCallsUsed,
         toolsUsed: toolCallsUsed.map((toolCall: any) => toolCall.name),
         toolCallCount: toolCallsUsed.length

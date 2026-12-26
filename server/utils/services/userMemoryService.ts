@@ -496,43 +496,44 @@ class UserMemoryService {
     const promptEligible = (memories: UserMemory[]) =>
       memories.filter((memory) => !isStaleTemporaryMemory(memory, now))
 
-    const rankedGlobal = promptEligible(
-      await this.listMemories({
+    const [rawGlobal, rawRoom] = await Promise.all([
+      this.listMemories({
         userId: params.userId,
         scope: 'GLOBAL',
         roomId: null
-      })
-    ).sort((left, right) => rankMemory(right) - rankMemory(left))
+      }),
+      params.roomId
+        ? this.listMemories({
+            userId: params.userId,
+            scope: 'ROOM',
+            roomId: params.roomId
+          })
+        : Promise.resolve([])
+    ])
+
+    const rankedGlobal = promptEligible(rawGlobal).sort(
+      (left, right) => rankMemory(right) - rankMemory(left)
+    )
     const prohibitions = rankedGlobal.filter(isProhibitionMemory).slice(0, PROMPT_PROHIBITION_LIMIT)
     const others = rankedGlobal
       .filter((memory) => !isProhibitionMemory(memory))
       .slice(0, Math.max(PROMPT_MIN_OTHER_LIMIT, PROMPT_GLOBAL_LIMIT - prohibitions.length))
     const globalMemories = [...prohibitions, ...others]
 
-    const roomMemories = params.roomId
-      ? promptEligible(
-          await this.listMemories({
-            userId: params.userId,
-            scope: 'ROOM',
-            roomId: params.roomId
-          })
-        )
-          .sort((left, right) => rankMemory(right) - rankMemory(left))
-          .slice(0, PROMPT_ROOM_LIMIT)
-      : []
+    const roomMemories = promptEligible(rawRoom)
+      .sort((left, right) => rankMemory(right) - rankMemory(left))
+      .slice(0, PROMPT_ROOM_LIMIT)
 
-    // updatedAt marks when a fact was last written and drives TEMPORARY expiry,
-    // so it is passed back unchanged to stop Prisma advancing it on usage. The
-    // filter on it keeps a concurrent edit from being rolled back.
-    const usedAt = new Date()
-    await Promise.all(
-      [...globalMemories, ...roomMemories].map(({ id, updatedAt }) =>
-        prisma.userMemory.updateMany({
-          where: { id, updatedAt },
-          data: { lastUsedAt: usedAt, updatedAt }
-        })
-      )
-    )
+    // Raw UPDATE touches only lastUsedAt so updatedAt (which drives TEMPORARY expiry) is preserved.
+    const usedIds = [...globalMemories, ...roomMemories].map(({ id }) => id)
+    if (usedIds.length > 0) {
+      const usedAt = new Date()
+      await prisma.$executeRaw`
+        UPDATE "UserMemory"
+        SET "lastUsedAt" = ${usedAt}
+        WHERE "id" = ANY(${usedIds})
+      `
+    }
 
     return {
       globalBlock: globalMemories.length
