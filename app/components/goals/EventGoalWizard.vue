@@ -318,7 +318,7 @@
 
           <div v-else-if="selectedType === 'BODY_COMPOSITION'" class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <UFormField :error="errors.startValue">
+              <UFormField :error="isWeightGoal ? errors.startValue : errors.currentValue">
                 <template #label>
                   <div class="flex items-center gap-2 font-medium">
                     <UIcon name="i-ph-scales-bold" class="w-4 h-4 text-muted" />
@@ -326,7 +326,7 @@
                   </div>
                 </template>
                 <UInputNumber
-                  v-model="startWeight"
+                  v-model="bodyValue"
                   :aria-label="bodyFieldLabels.start"
                   size="xl"
                   :placeholder="inPounds ? '200.0' : '90.0'"
@@ -367,6 +367,11 @@
                 :items="metricItems"
                 size="xl"
                 class="w-full"
+                @update:model-value="
+                  () => {
+                    resetValuesOfOtherMetric()
+                  }
+                "
               />
             </UFormField>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -441,7 +446,17 @@
                 />
               </UFormField>
               <UFormField :label="t('wizard_metric')">
-                <USelect v-model="form.metric" :items="unitItems" size="xl" class="w-full" />
+                <USelect
+                  v-model="form.metric"
+                  :items="unitItems"
+                  size="xl"
+                  class="w-full"
+                  @update:model-value="
+                    () => {
+                      resetValuesOfOtherMetric()
+                    }
+                  "
+                />
               </UFormField>
             </div>
             <p class="text-xs text-muted flex items-center gap-1">
@@ -580,7 +595,11 @@
   import { findGoalErrors } from '#shared/goal-checks'
   import type { CheckedGoalField, GoalError } from '#shared/goal-checks'
   import { eventTypeLabel } from '~/utils/event-labels'
-  import { getGoalLiveMetric } from '../../../shared/goal-current-value'
+  import {
+    getGoalLiveMetric,
+    isActiveGoal,
+    measuresSomethingElse
+  } from '../../../shared/goal-current-value'
   import { sportForRaceType } from '../../../shared/race-types'
 
   import { LBS_TO_KG } from '~/utils/metrics'
@@ -600,6 +619,9 @@
       description?: string
       priority?: string
       rationale?: string
+      metric?: string
+      currentValue?: number
+      targetValue?: number
     } | null
   }>()
 
@@ -705,8 +727,33 @@
     }
   })
 
+  const isWeightGoal = computed(
+    () => getGoalLiveMetric({ type: selectedType.value, metric: form.metric }) === 'weight'
+  )
+  // A weight goal asks for its starting weight; the form calls any other value the current one.
+  const bodyValue = computed({
+    get: () => (isWeightGoal.value ? startWeight.value : performanceValue.value),
+    set: (value) => {
+      if (isWeightGoal.value) startWeight.value = value
+      else performanceValue.value = value
+    }
+  })
+
+  const isOtherMeasure = () =>
+    isEditMode.value && measuresSomethingElse(props.goal, { ...form, type: selectedType.value })
+
+  /** The values of the old metric say nothing about the new one, so a changed goal starts anew. */
+  function resetValuesOfOtherMetric() {
+    if (!isEditMode.value) return
+    const isOther = isOtherMeasure()
+    form.startValue = isOther ? undefined : props.goal.startValue
+    form.currentValue = isOther ? undefined : initialCurrentValue
+  }
+
   /** Set when the current value follows the profile, so that a value typed here would not show. */
   const liveCurrentValue = computed(() => {
+    // A goal that has ended keeps the value it ended with.
+    if (props.goal && !isActiveGoal(props.goal)) return null
     const metric = getGoalLiveMetric({ ...form, type: selectedType.value })
     const value = metric && props.liveValues?.[metric]
     if (!value) return null
@@ -727,7 +774,7 @@
 
   // Without a weight behind it, a body goal has plain values.
   const bodyFieldLabels = computed(() =>
-    getGoalLiveMetric({ type: selectedType.value, metric: form.metric }) === 'weight'
+    isWeightGoal.value
       ? {
           start: `${t.value('wizard_start_weight')} (${weightUnit.value})`,
           target: `${t.value('wizard_target_weight')} (${weightUnit.value})`
@@ -1045,6 +1092,17 @@
     form.title = props.prefill.title
     form.description = props.prefill.description || ''
     form.priority = props.prefill.priority || 'MEDIUM'
+    const objective = {
+      metric: props.prefill.metric || '',
+      startValue: props.prefill.currentValue ?? undefined,
+      targetValue: props.prefill.targetValue ?? undefined
+    }
+    // This form does not show these values, so impossible ones could not be corrected here.
+    const { title: _title, ...impossible } = findGoalErrors(
+      { type: 'EVENT', title: form.title, ...objective },
+      ''
+    )
+    if (Object.keys(impossible).length === 0) Object.assign(form, objective)
     selectType('EVENT')
   })
 
@@ -1119,6 +1177,12 @@
       payload.currentValue = form.currentValue
     }
 
+    // A goal that measures something else now starts from the value entered for it.
+    if (isOtherMeasure()) {
+      payload.startValue = liveCurrentValue.value?.value ?? form.currentValue ?? null
+      payload.currentValue = payload.startValue
+    }
+
     // A deadline that was not touched is left out: the race may have moved since the form was opened.
     if (isEditMode.value && (form.targetDate || undefined) === openedTargetDate) {
       delete payload.targetDate
@@ -1132,14 +1196,22 @@
       const hasSameEvents =
         openedIds.length === form.eventIds.length &&
         openedIds.every((id: string) => form.eventIds.includes(id))
-      // A race type that was picked belongs to the event named here.
-      if (isEditMode.value && hasSameEvents && !(raceTypeChosen.value && form.eventId)) {
+      if (isEditMode.value && hasSameEvents) {
         delete payload.eventId
         delete payload.eventIds
       }
       if (raceTypeChosen.value) {
         payload.eventType = form.eventType
         payload.raceTypeChosen = true
+        // The race it was picked for: the goal may have another one by now.
+        if (isEditMode.value) {
+          payload.raceTypeEventId =
+            form.eventId && form.eventIds.includes(form.eventId)
+              ? form.eventId
+              : form.eventIds.length === 1
+                ? form.eventIds[0]
+                : undefined
+        }
       }
 
       // Only send event metadata during creation. In edit mode, a newly picked race type is the

@@ -204,6 +204,7 @@
   "plan_too_short": "Plan trop court (4 semaines minimum).",
   "goal_needs_date": "L’objectif doit avoir une date cible.",
   "goal_needs_event": "Un objectif lié à un événement doit avoir au moins un événement.",
+  "goal_race_changed": "La course de cet objectif a changé depuis que tu l’as ouvert. Recharge la page et choisis à nouveau le type de course.",
   "goals_none_to_review": "Aucun objectif actif à examiner. Créez d’abord des objectifs.",
   "goals_all_past": "Aucun objectif en cours à examiner. Donnez d’abord une nouvelle date aux objectifs dépassés.",
   "goal_delete_linked": "Seuls les brouillons et modèles peuvent être supprimés définitivement. Abandonnez ou archivez les plans liés avant de supprimer cet objectif.",

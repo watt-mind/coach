@@ -256,6 +256,8 @@ export const SERVER_MESSAGES = {
   plan_too_short: 'Plan duration too short (min 4 weeks)',
   goal_needs_date: 'Goal must have a target date',
   goal_needs_event: 'Event driven goals must have at least one event attached.',
+  goal_race_changed:
+    'The race of this goal has changed since you opened it. Reload the page and choose the race type again.',
   goals_none_to_review: 'No active goals to review. Create some goals first.',
   goals_all_past: 'No current goal to review. Give your past-dated goals a new date first.',
   goal_delete_linked:

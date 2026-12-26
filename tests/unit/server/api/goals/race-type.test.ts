@@ -55,6 +55,18 @@ describe('goal race type on the linked event', () => {
     saved('event-1', { type: 'Run', subType: 'Half Marathon' })
   })
 
+  it('refuses a race type picked for a race that the goal has lost since', async () => {
+    const choice = { eventType: 'Half Marathon', raceTypeChosen: true }
+    await expect(patch({ ...choice, raceTypeEventId: 'old-race' })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+    expect(updateEventForUser).not.toHaveBeenCalled()
+
+    await patch({ ...choice, raceTypeEventId: 'event-1' })
+    saved('event-1', { type: 'Run', subType: 'Half Marathon' })
+  })
+
   it.each([
     ['sends a changed sport of an Intervals.icu race there', { priority: 'A' }, true],
     ['keeps an event without a priority from becoming a workout there', { priority: null }, false],

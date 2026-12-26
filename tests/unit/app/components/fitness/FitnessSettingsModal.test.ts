@@ -76,6 +76,26 @@ describe('fitness settings', () => {
     expect(finish).toHaveLength(2)
   })
 
+  it('leaves the automatic weight target alone when something else changes', async () => {
+    const wrapper = await mountSuspended(ChartModal, {
+      shallow: true,
+      props: { open: true, metricKey: 'weight', title: 'Weight', weightGoal: { targetValue: 76 } }
+    })
+    const vm = wrapper.vm as any
+    expect(vm.settings.showTarget).toBe(true)
+
+    vm.settings.showPoints = true
+    await nextTick()
+    expect(store.updateDashboardSettings).toHaveBeenLastCalledWith({
+      fitnessCharts: { weight: { showPoints: true, unit: 'Kilograms' } }
+    })
+
+    vm.settings.showTarget = false
+    await nextTick()
+    const [saved] = store.updateDashboardSettings.mock.lastCall!
+    expect(saved.fitnessCharts.weight.showTarget).toBe(false)
+  })
+
   it('sends only the chart that was changed', async () => {
     const wrapper = await mountSuspended(Modal, { shallow: true, props: { open: true } })
     const vm = wrapper.vm as any

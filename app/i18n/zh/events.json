@@ -37,6 +37,7 @@
   "page_detail_start_time": "开始时间",
   "page_detail_status_done": "已完成",
   "page_detail_status_active": "进行中",
+  "page_detail_status_archived": "已归档",
   "page_detail_visit_website": "访问网站",
   "page_meta_description": "管理你的比赛日历和训练里程碑。",
   "form_title": "赛事名称",

@@ -16,6 +16,7 @@
   "card_event_completed": "¡Evento completado!",
   "card_edit": "Editar objetivo",
   "card_progress": "Ahora {current}, objetivo {target}",
+  "card_progress_week": "{unit} esta semana: {current}, objetivo {target}",
   "description": "Tanto si buscas un podio, un objetivo de potencia o perder peso, Coach Watts te mantiene en el buen camino con un entrenamiento adaptativo personalizado.",
   "event_badge": "Para el 12 oct",
   "event_example": "Gran Fondo New York",

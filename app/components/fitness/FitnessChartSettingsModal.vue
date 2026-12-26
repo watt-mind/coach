@@ -298,7 +298,6 @@
     show30dAvg: false,
     showStdDev: false,
     showMedian: false,
-    showTarget: false,
     targetValue: undefined
   }
 
@@ -329,6 +328,8 @@
   function storedSettings() {
     const stored = {
       ...defaultSettings,
+      // The chart shows the target of a weight goal until the athlete turns it off
+      showTarget: props.metricKey === 'weight' && Boolean(props.weightGoal),
       ...(userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] || {})
     }
     return props.metricKey === 'weight'
@@ -357,15 +358,26 @@
     const current = JSON.stringify(settings.value)
     if (current === savedSettings) return
     const previous = savedSettings
+    const before = JSON.parse(previous)
     // Before the request, so that a change made back while it runs is saved too
     savedSettings = current
+
+    const stored = userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey] ?? {}
 
     try {
       await userStore.updateDashboardSettings({
         fitnessCharts: {
           [props.metricKey]: {
-            ...userStore.user?.dashboardSettings?.fitnessCharts?.[props.metricKey],
-            ...settings.value
+            ...stored,
+            // Only what was changed: a default that is saved along would stay when the default changes
+            ...Object.fromEntries(
+              Object.entries(settings.value).filter(
+                ([key, value]) =>
+                  key === 'unit' ||
+                  key in stored ||
+                  JSON.stringify(value) !== JSON.stringify(before[key])
+              )
+            )
           }
         }
       })

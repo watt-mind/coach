@@ -76,7 +76,8 @@ const goalSuggestionsSchema = {
           },
           metric: {
             type: 'string',
-            description: "Metric to track (e.g., 'weight_kg', 'ftp_watts', 'weekly_hours')"
+            description:
+              "Metric to track (e.g., 'weight_kg', 'ftp_watts'). For a weekly amount of training in all sports together, exactly 'Hours', 'Workouts' or 'TSS'"
           },
           currentValue: {
             type: 'number',

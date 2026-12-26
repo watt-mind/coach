@@ -37,6 +37,7 @@
   "page_detail_goal_target": "Target: {date}",
   "page_detail_status_done": "Done",
   "page_detail_status_active": "Active",
+  "page_detail_status_archived": "Archived",
   "page_detail_no_goals": "No linked goals",
   "page_detail_no_goals_hint": "Connect this event to a training goal to track specific progress.",
   "form_title": "Event title",

@@ -204,6 +204,7 @@
   "plan_too_short": "计划周期过短(至少 4 周)。",
   "goal_needs_date": "目标需要设置目标日期。",
   "goal_needs_event": "赛事目标至少需要关联一个赛事。",
+  "goal_race_changed": "打开此目标后，其关联的赛事已更改。请重新加载页面并再次选择赛事类型。",
   "goals_none_to_review": "没有可评估的进行中目标。请先创建目标。",
   "goals_all_past": "没有当前目标可评估。请先为过期目标设置新日期。",
   "goal_delete_linked": "只有草稿或模板可以永久删除。删除此目标前请先放弃或归档关联计划。",

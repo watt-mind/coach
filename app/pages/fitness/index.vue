@@ -224,6 +224,7 @@
   import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
   import { trailingDayWindows } from '~/utils/wellness'
   import { calendarDaysBetween } from '#shared/event-dates'
+  import { findWeightGoal } from '#shared/goal-current-value'
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
@@ -603,13 +604,7 @@
     return withHRV.reduce((sum, w) => sum + w.hrv, 0) / withHRV.length
   })
 
-  const weightGoal = computed(() => {
-    if (!goalsData.value?.goals) return null
-    return goalsData.value.goals.find(
-      (g: any) =>
-        g.status === 'ACTIVE' && (g.metric === 'weight_kg' || g.type === 'BODY_COMPOSITION')
-    )
-  })
+  const weightGoal = computed<any>(() => findWeightGoal(goalsData.value?.goals))
 
   const toDisplayWeight = (weightKg: number) => {
     if (userStore.profile?.weightUnits === 'Pounds') {

@@ -4,6 +4,12 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
+import { loadGoalProfile } from '../../utils/goal-live-values'
+import {
+  getGoalLiveMetric,
+  isActiveGoal,
+  measuresSomethingElse
+} from '../../../shared/goal-current-value'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { eventRepository } from '../../utils/repositories/eventRepository'
@@ -33,6 +39,12 @@ defineRouteMeta({
             properties: {
               title: { type: 'string' },
               description: { type: 'string' },
+              metric: { type: 'string' },
+              startValue: {
+                type: 'number',
+                description:
+                  'Without it and currentValue, a goal that gets another metric starts from the value of the profile, or from none.'
+              },
               currentValue: { type: 'number' },
               status: { type: 'string', enum: ['ACTIVE', 'COMPLETED', 'ARCHIVED'] },
               targetDate: { type: 'string', format: 'date-time' },
@@ -42,7 +54,14 @@ defineRouteMeta({
               elevation: { type: 'number' },
               duration: { type: 'number' },
               terrain: { type: 'string' },
-              phase: { type: 'string' }
+              phase: { type: 'string' },
+              eventType: { type: 'string' },
+              raceTypeChosen: { type: 'boolean' },
+              raceTypeEventId: {
+                type: 'string',
+                description:
+                  'The race that eventType was picked for. The update is refused with 409 when the goal is not linked to it any more.'
+              }
             }
           }
         }
@@ -65,7 +84,8 @@ defineRouteMeta({
       },
       401: { description: 'Unauthorized' },
       403: { description: 'Forbidden' },
-      404: { description: 'Goal not found' }
+      404: { description: 'Goal not found' },
+      409: { description: 'The goal has other races than the client knows' }
     }
   }
 })
@@ -99,6 +119,7 @@ const goalPatchSchema = z.object({
   eventDate: validDateInput.nullable().optional(),
   eventType: z.string().nullable().optional(),
   raceTypeChosen: z.boolean().optional(),
+  raceTypeEventId: z.string().min(1).optional(),
   status: z.string().optional(),
   priority: z.string().optional(),
   aiContext: z.string().nullable().optional(),
@@ -202,15 +223,52 @@ export default defineEventHandler(async (event) => {
   const requestedEventIds: string[] | null =
     eventIds && Array.isArray(eventIds) ? eventIds : eventId ? [eventId] : null
 
+  const linkedEventIds = existingGoal.events.map((e) => e.id)
+  const nextEventIds = requestedEventIds ?? linkedEventIds
+  const bringsEvent = Boolean(
+    eventData?.date && (eventData.title || (eventData.externalId && eventData.source))
+  )
   if (
     (body.type ?? existingGoal.type) === 'EVENT' &&
-    (existingGoal.type !== 'EVENT' || existingGoal.events.length > 0) &&
-    requestedEventIds?.length === 0
+    (existingGoal.type !== 'EVENT' || linkedEventIds.length > 0) &&
+    nextEventIds.length === 0 &&
+    !bringsEvent
   ) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Event driven goals must have at least one event attached.'
     })
+  }
+
+  if (body.raceTypeEventId && !nextEventIds.includes(body.raceTypeEventId)) {
+    const message =
+      'The race of this goal has changed since you opened it. Reload the page and choose the race type again.'
+    throw createError({ statusCode: 409, statusMessage: 'Conflict', message })
+  }
+
+  const nextGoal = {
+    type: body.type ?? existingGoal.type,
+    title: body.title ?? existingGoal.title,
+    metric: body.metric === undefined ? existingGoal.metric : body.metric
+  }
+  const liveMetric = getGoalLiveMetric(nextGoal)
+  const loadLiveValue = async () =>
+    (liveMetric && (await loadGoalProfile(userId))[liveMetric]) || null
+  if (measuresSomethingElse(existingGoal, nextGoal)) {
+    // The values of the old metric say nothing about the new one.
+    if (body.startValue === undefined)
+      data.startValue = body.currentValue ?? (await loadLiveValue())
+    if (body.currentValue === undefined) data.currentValue = data.startValue
+  } else if (
+    // A goal that ends keeps what was reached by then.
+    liveMetric &&
+    body.currentValue === undefined &&
+    isActiveGoal(existingGoal) &&
+    body.status &&
+    !isActiveGoal(body)
+  ) {
+    const reached = await loadLiveValue()
+    if (reached !== null) data.currentValue = reached
   }
 
   if (requestedEventIds) {
@@ -334,7 +392,6 @@ export default defineEventHandler(async (event) => {
   }
   data.updatedAt = new Date()
 
-  const linkedEventIds = existingGoal.events.map((e) => e.id)
   const changedLinks = requestedEventIds
     ? [
         ...linkedEventIds.filter((eventId) => !requestedEventIds.includes(eventId)),
@@ -362,8 +419,8 @@ export default defineEventHandler(async (event) => {
         userId,
         raceType: data.eventType,
         isChosen: body.raceTypeChosen,
-        linkedEventIds: requestedEventIds ?? linkedEventIds,
-        eventId
+        linkedEventIds: nextEventIds,
+        eventId: body.raceTypeEventId ?? eventId
       })
     }
 

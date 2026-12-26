@@ -114,10 +114,10 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { calendarDaysBetween, isMultiDayEventRunning } from '#shared/event-dates'
-  import { getGoalLiveMetric } from '#shared/goal-current-value'
+  import { getGoalLiveMetric, getWeeklyMetric, isActiveGoal } from '#shared/goal-current-value'
+  import { getGoalProgress } from '#shared/goal-progress'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
-  import { calculateGoalProgress } from '~/utils/goal-progress'
   import { LBS_TO_KG } from '~/utils/metrics'
 
   const { formatDateUTC, timezone } = useFormat()
@@ -212,7 +212,24 @@
   // Weights are stored in kilograms.
   const progress = computed(() => {
     const { startValue, currentValue, targetValue } = props.goal
-    // The server keeps only weight and FTP current; other values are still those of day one.
+    const formatNumber = (value: number) =>
+      value.toLocaleString(currentDateLocale().code, { maximumFractionDigits: 1 })
+
+    const weeklyMetric = getWeeklyMetric(props.goal)
+    if (weeklyMetric) {
+      // One week says nothing about a goal that has ended.
+      if (currentValue == null || !targetValue || !isActiveGoal(props.goal)) return null
+      return {
+        text: t.value('card_progress_week', {
+          unit: weeklyMetric === 'tss' ? 'TSS' : t.value(`metric_${weeklyMetric}`),
+          current: formatNumber(currentValue),
+          target: formatNumber(targetValue)
+        }),
+        percent: getGoalProgress(props.goal)
+      }
+    }
+
+    // Of the others, the server keeps only weight and FTP current; the rest are those of day one.
     const liveMetric = getGoalLiveMetric(props.goal)
     if (!liveMetric) return null
     const isWeight = liveMetric === 'weight'
@@ -220,16 +237,14 @@
 
     const factor = isWeight && userStore.profile?.weightUnits === 'Pounds' ? 1 / LBS_TO_KG : 1
     const unit = isWeight ? userStore.weightUnitLabel : 'W'
-    const format = (value: number) =>
-      `${(value * factor).toLocaleString(currentDateLocale().code, { maximumFractionDigits: 1 })} ${unit}`.trim()
+    const format = (value: number) => `${formatNumber(value * factor)} ${unit}`.trim()
 
     return {
       text: t.value('card_progress', {
         current: format(currentValue),
         target: format(targetValue)
       }),
-      percent:
-        startValue == null ? null : calculateGoalProgress(startValue, currentValue, targetValue)
+      percent: getGoalProgress(props.goal)
     }
   })
 

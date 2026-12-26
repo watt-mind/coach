@@ -37,7 +37,8 @@ import { checkQuota } from '../server/utils/quotas/engine'
 import { recommendTodayActivityTask } from './recommend-today-activity'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { raceTypesOfGoal } from '../shared/race-types'
-import { resolveGoalCurrentValue } from '../shared/goal-current-value'
+import { describeGoalProgress } from '../server/utils/goal-target'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
 import { LBS_TO_KG } from '../server/utils/number'
 import {
   formatPromptWeight,
@@ -664,6 +665,7 @@ export async function runGenerateAthleteProfile(
       sportSettingsRepository.getByUserId(userId)
     ])
     const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, todayEnd)
+    const goalWeek = await loadGoalWeek(userId, activeGoals, timezone, now)
 
     const userAge = calculateAge(user?.dob, timezone)
 
@@ -800,12 +802,11 @@ Recent sleep: ${recentWellness
               if (g.description) goalInfo += `\n  Description: ${g.description}`
               if (g.metric && g.targetValue) {
                 goalInfo += `\n  Target: ${g.metric} = ${g.targetValue}`
-                const currentValue = resolveGoalCurrentValue(g, {
+                goalInfo += describeGoalProgress(g, {
                   weight: effectiveWeight.value,
-                  ftp: user?.ftp
+                  ftp: user?.ftp,
+                  week: goalWeek
                 })
-                if (currentValue)
-                  goalInfo += ` (Current: ${currentValue}, Start: ${g.startValue || 'N/A'})`
               }
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
