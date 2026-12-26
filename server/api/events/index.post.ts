@@ -47,7 +47,7 @@ defineRouteMeta({
                 type: 'string',
                 format: 'uuid',
                 description:
-                  'Optional id chosen by the client. Sending the same one again updates the event instead of creating another one.'
+                  'Optional id chosen by the client. Sending the same one again finds the event instead of creating another one, and updates it unless it was changed since (409).'
               },
               title: { type: 'string' },
               date: { type: 'string', format: 'date-time' },

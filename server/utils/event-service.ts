@@ -52,12 +52,37 @@ async function calendarChanged(userId: string, days: Date[]) {
 }
 
 /**
- * Creates an event. With an `id` chosen by the form, sending it again after a lost answer changes
+ * Answers a creation that was sent again after a lost answer. The athlete may have corrected the
+ * form since, which changes the event, unless it was changed elsewhere after it was created.
+ */
+async function repeatCreation(userId: string, id: string, input: EventInput) {
+  const stored = await prisma.event.findUnique({
+    where: { id },
+    include: { goals: { select: { id: true } } }
+  })
+  if (!stored || stored.userId !== userId) {
+    throw new Error('Not authorized to update this event')
+  }
+  const { goals, ...event } = stored
+  const { goalIds = [], ...fields } = input
+  const plain = (value: unknown) => JSON.stringify(value || null)
+  const isSame =
+    Object.entries(fields).every(
+      ([key, value]) => plain(value) === plain(event[key as keyof Event])
+    ) && plain([...new Set(goalIds)].sort()) === plain(goals.map((goal) => goal.id).sort())
+  if (isSame) return publishEvent(userId, event, 'CREATE')
+
+  // Publishing keeps `updatedAt`, so an event that nobody changed still has both times equal.
+  return updateEventForUser(userId, id, input, event.createdAt)
+}
+
+/**
+ * Creates an event. With an `id` chosen by the form, sending it again after a lost answer finds
  * the event that was already created instead of adding another one.
  */
 export async function createEventForUser(userId: string, input: EventInput, id?: string) {
   if (id && (await prisma.event.findUnique({ where: { id }, select: { id: true } }))) {
-    return updateEventForUser(userId, id, input)
+    return repeatCreation(userId, id, input)
   }
 
   const data = {
@@ -79,7 +104,7 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
   } catch (error: any) {
     // The same request arrived twice at once.
     if (!id || error?.code !== 'P2002') throw error
-    return updateEventForUser(userId, id, input)
+    return repeatCreation(userId, id, input)
   }
   return publishEvent(userId, created, 'CREATE')
 }
@@ -96,8 +121,9 @@ export async function updateEventForUser(
 ) {
   const isConnected = await hasIntervals(userId)
   const { updated, changedDays } = await prisma.$transaction(async (tx) => {
+    await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
+    // Read after the lock, which may have waited for another change of the race.
     const before = await tx.event.findUnique({ where: { id } })
-    await lockWorkoutOfRace(tx, userId, before)
     // A race from another source, such as the public catalog, keeps its identity there. One from
     // Intervals.icu waits also without a connection: importing it again must not undo the edit.
     const isPublishable = before?.source ? before.source === 'intervals' : isConnected
