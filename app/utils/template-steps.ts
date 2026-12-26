@@ -56,3 +56,10 @@ export function setStepPercent(step: any, percent: number) {
     value: Math.min(MAX_PERCENT, Math.max(0, percent || 0)) / 100
   }
 }
+
+export function matchesTemplateDuration(seconds: number | null, range: string) {
+  const minutes = (seconds || 0) / 60
+  if (range === 'short') return minutes < 30
+  if (range === 'medium') return minutes >= 30 && minutes < 60
+  return range !== 'long' || minutes >= 60
+}

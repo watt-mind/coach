@@ -1,3 +1,7 @@
+import {
+  dailyRecommendationCopy,
+  dailyRecommendationLocale
+} from '../server/utils/daily-recommendation-i18n'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -53,7 +57,7 @@ import {
   emailNewRecommendation,
   getDecisionLabel
 } from '../server/utils/daily-recommendation-email'
-import { createUserNotification } from '../server/utils/notifications'
+import { createUserNotification, notificationEventId } from '../server/utils/notifications'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import {
@@ -97,6 +101,7 @@ interface RecommendationAnalysis {
   confidence: number
   reasoning: string
   planned_workout?: {
+    id?: string
     original_title: string
     original_tss: number
     original_duration_min: number
@@ -138,6 +143,7 @@ const recommendationSchema = {
     planned_workout: {
       type: 'object',
       properties: {
+        id: { type: 'string' },
         original_title: { type: 'string' },
         original_tss: { type: 'number' },
         original_duration_min: { type: 'number' }
@@ -185,6 +191,22 @@ const recommendationSchema = {
   required: ['recommendation', 'confidence', 'reasoning']
 }
 
+function plannedRecommendationSchema(ids: string[]) {
+  const planned = recommendationSchema.properties.planned_workout
+  return {
+    ...recommendationSchema,
+    required: [...recommendationSchema.required, 'planned_workout'],
+    properties: {
+      ...recommendationSchema.properties,
+      planned_workout: {
+        ...planned,
+        required: ['id'],
+        properties: { ...planned.properties, id: { type: 'string', enum: ids } }
+      }
+    }
+  }
+}
+
 const { planned_workout: _plannedWorkout, ...unplannedProperties } = recommendationSchema.properties
 
 /** For a day without a planned workout: there is nothing to proceed with or to reduce. */
@@ -196,30 +218,20 @@ const unplannedRecommendationSchema = {
   }
 }
 
-const READY_TITLE = "Today's recommendation is ready"
+function recommendationEvent(today: Date) {
+  return 'recommendation-ready:' + today.toISOString().slice(0, 10)
+}
 
-/** Whether the athlete was already told about advice for this day. `today` is a stored day. */
-async function wasNotifiedToday(
-  userId: string,
-  today: Date,
-  timezone: string,
-  recommendationId: string
-) {
-  // A run that ended after midnight notified on this day about the advice of the day before.
+async function wasNotifiedToday(userId: string, today: Date, recommendationId: string) {
   const earlier = await prisma.activityRecommendation.findFirst({
     where: { userId, date: today, status: 'COMPLETED', id: { not: recommendationId } },
     select: { id: true }
   })
   if (!earlier) return false
-  const notification = await prisma.userNotification.findFirst({
-    where: {
-      userId,
-      title: READY_TITLE,
-      createdAt: { gte: getStartOfLocalDateUTC(timezone, formatDateUTC(today)) }
-    },
+  return !!(await prisma.userNotification.findFirst({
+    where: { userId, id: notificationEventId(userId, recommendationEvent(today)) },
     select: { id: true }
-  })
-  return !!notification
+  }))
 }
 
 export async function runRecommendTodayActivity(
@@ -291,6 +303,7 @@ export async function runRecommendTodayActivity(
         dob: true,
         sex: true,
         language: true,
+        uiLanguage: true,
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
         aiConsentGranted: true,
@@ -938,6 +951,7 @@ ${
         .map(
           (pw, i) => `
 WORKOUT ${i + 1}${i === 0 ? ' (Primary)' : ''}:
+- ID: ${pw.id}
 - Title: ${pw.title}
 - Duration: ${pw.durationSec ? Math.round(pw.durationSec / 60) : 'Unknown'} minutes
 - TSS: ${pw.tss || 'Unknown'}
@@ -1020,7 +1034,7 @@ When suggesting modifications (e.g. "Ride in Zone 2"), target ONLY the user's de
 TASK:
 ${
   primaryPlannedWorkout
-    ? "Analyze whether the athlete should proceed with today's planned workout or modify it"
+    ? "Return planned_workout.id exactly as listed for the workout you are discussing. Analyze whether the athlete should proceed with today's planned workout or modify it"
     : 'No open workout is planned for today. Advise whether the athlete should rest or could do an optional session'
 } based on their current recovery state, recent training load, AND FUTURE PLANS. 
 
@@ -1122,7 +1136,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     // Generate recommendation
     const generated = await generateStructuredAnalysis<RecommendationAnalysis>(
       prompt,
-      primaryPlannedWorkout ? recommendationSchema : unplannedRecommendationSchema,
+      primaryPlannedWorkout
+        ? plannedRecommendationSchema(plannedWorkouts.map((w) => w.id))
+        : unplannedRecommendationSchema,
       aiSettings.aiModelPreference, // Use user preference
       {
         userId,
@@ -1136,14 +1152,42 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     const analysis: RecommendationAnalysis = primaryPlannedWorkout
       ? generated
       : withoutPlannedWorkout(generated)
+    const target =
+      plannedWorkouts.find((w) => w.id === analysis.planned_workout?.id) ??
+      (plannedWorkouts.length === 1 ||
+      (analysis.recommendation === 'rest' && !analysis.planned_workout?.id)
+        ? primaryPlannedWorkout
+        : null)
+    if (target) {
+      if (analysis.recommendation === 'rest' && !analysis.suggested_modifications) {
+        analysis.suggested_modifications = {
+          action: 'rest',
+          new_type: 'Rest',
+          new_title: dailyRecommendationCopy(dailyRecommendationLocale(user), 'REST').label,
+          new_duration_min: 0,
+          new_tss: 0,
+          zone_adjustments: '',
+          description: analysis.reasoning
+        }
+      }
+      analysis.planned_workout = {
+        id: target.id,
+        original_title: target.title,
+        original_tss: target.tss ?? 0,
+        original_duration_min: Math.round((target.durationSec ?? 0) / 60)
+      }
+    } else if (plannedWorkouts.length) {
+      delete analysis.planned_workout
+      delete analysis.suggested_modifications
+    }
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
     // The planned workout may have been deleted while the model ran (CW-1062)
-    const linkedWorkout = primaryPlannedWorkout?.id
+    const linkedWorkout = target?.id
       ? await prisma.plannedWorkout.findFirst({
-          where: { id: primaryPlannedWorkout.id, userId },
+          where: { id: target.id, userId },
           select: { id: true }
         })
       : null
@@ -1168,7 +1212,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reasoning: analysis.reasoning,
         analysisJson: attachRecommendationGuardrails(
           analysis as any,
-          primaryPlannedWorkout,
+          target,
           plannedWorkouts
         ) as any,
         plannedWorkout: plannedWorkoutLink,
@@ -1185,7 +1229,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         reasoning: analysis.reasoning,
         analysisJson: attachRecommendationGuardrails(
           analysis as any,
-          primaryPlannedWorkout,
+          target,
           plannedWorkouts
         ) as any,
         plannedWorkout: plannedWorkoutLink,
@@ -1201,16 +1245,22 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
     if (source === 'AUTOMATIC') {
-      const pushTitle = READY_TITLE
-      const pushBody = `Coach Watts suggests: ${decisionLabel}`
+      const { ready: pushTitle, label: pushBody } = dailyRecommendationCopy(
+        dailyRecommendationLocale(user),
+        decisionLabel
+      )
       try {
-        if (!(await wasNotifiedToday(userId, today, userTimezone, recommendation.id))) {
-          const notification = await createUserNotification(userId, {
-            title: pushTitle,
-            message: pushBody,
-            icon: 'i-lucide-zap',
-            link: '/today'
-          })
+        if (!(await wasNotifiedToday(userId, today, recommendation.id))) {
+          const notification = await createUserNotification(
+            userId,
+            {
+              title: pushTitle,
+              message: pushBody,
+              icon: 'i-lucide-zap',
+              link: '/today'
+            },
+            recommendationEvent(today)
+          )
           await sendExpoPushToUser(userId, {
             title: pushTitle,
             body: pushBody,
@@ -1221,10 +1271,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           })
         }
       } catch (pushError) {
-        logger.warn('Failed to notify mobile about recommendation', {
-          recommendationId: recommendation.id,
-          error: pushError
-        })
+        if ((pushError as { code?: string })?.code !== 'P2002')
+          logger.warn('Failed to notify mobile about recommendation', {
+            recommendationId: recommendation.id,
+            error: pushError
+          })
       }
     }
 

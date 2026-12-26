@@ -1021,6 +1021,7 @@
 </template>
 
 <script setup lang="ts">
+  import { libraryDefaultRest } from '~/utils/strengthExerciseLibrary'
   import { useTranslate } from '@tolgee/vue'
   import {
     getYouTubeEmbedUrl,
@@ -1033,6 +1034,8 @@
     DEFAULT_PRESCRIPTION_MODE,
     createStrengthSetRow,
     normalizeStrengthSetRows,
+    changeStrengthLoad,
+    canOfferStrengthParameter,
     type StrengthLoadMode,
     type StrengthPrescriptionMode,
     type StrengthSetRow
@@ -1473,7 +1476,9 @@
       { label: t.value('exercises_rest_override'), value: 'rest' as ParameterToken }
     ]
 
-    return options.filter((option) => option.value === current || !selected.includes(option.value))
+    return options.filter(
+      (option) => option.value === current || canOfferStrengthParameter(selected, option.value)
+    )
   }
 
   function canAddParameter(target: {
@@ -1493,13 +1498,7 @@
   }
 
   function updateLoadMode(target: EditableLibraryExercise, value: unknown) {
-    target.loadMode = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
-    if (target.loadMode === 'none') {
-      target.setRows = normalizeStrengthSetRows(
-        target.setRows.map((row) => ({ ...row, loadValue: '' })),
-        target.setRows.length
-      )
-    }
+    changeStrengthLoad(target, String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode)
   }
 
   function toggleRestOverrideColumn(target: EditableLibraryExercise, value: unknown) {
@@ -1605,7 +1604,7 @@
       ownerScope: exercise.ownerScope === 'coach' && isCoachingMode.value ? 'coach' : 'athlete',
       prescriptionMode: exercise.prescriptionMode || DEFAULT_PRESCRIPTION_MODE,
       loadMode: exercise.loadMode || DEFAULT_LOAD_MODE,
-      defaultRest: exercise.defaultRest || exercise.rest || '',
+      defaultRest: libraryDefaultRest(exercise),
       showRestColumn: Boolean(
         exercise.setRows?.some((row) => String(row.restOverride || '').trim())
       ),

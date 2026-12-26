@@ -153,7 +153,7 @@ export function mapLibraryExerciseToWorkoutStep(
     videoUrl: exercise.videoUrl || '',
     prescriptionMode,
     loadMode,
-    defaultRest: exercise.defaultRest || exercise.rest || '',
+    defaultRest: libraryDefaultRest(exercise),
     showRestColumn: Array.isArray(exercise.setRows)
       ? exercise.setRows.some((row) => String(row?.restOverride || '').trim())
       : false,
@@ -163,4 +163,8 @@ export function mapLibraryExerciseToWorkoutStep(
       restOverride: ''
     })
   })
+}
+
+export function libraryDefaultRest(exercise: StrengthLibraryExercise) {
+  return exercise.defaultRest || (exercise.setRows?.length ? '' : exercise.rest || '')
 }

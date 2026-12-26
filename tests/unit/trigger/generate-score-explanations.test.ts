@@ -54,7 +54,7 @@ describe('generate-score-explanations (CW-850)', () => {
   let controller: AbortController
 
   // As the worker does it: the handler reads the run from `ctx` and the signal from the registry.
-  const run = (payload: { userId?: string; force?: boolean } = {}) => {
+  const run = (payload: { userId?: string; force?: boolean; requestedAt?: string } = {}) => {
     registerCanonicalTaskHandler('generate-score-explanations', (p, context) =>
       (generateScoreExplanationsTask as any).run(p, { ctx: { run: { id: context?.runId } } })
     )
@@ -102,6 +102,15 @@ describe('generate-score-explanations (CW-850)', () => {
     expect(generateStructuredAnalysis).toHaveBeenCalledTimes(16)
     const ids = vi.mocked(dispatchTask).mock.calls.map(([, , options]) => options?.id)
     expect(ids).toEqual(['score-explanations:run-1', 'score-explanations:run-1'])
+  })
+
+  it('passes the original request time to the follow-up batch', async () => {
+    const requestedAt = '2026-12-20T08:03:00.000Z'
+    await run({ requestedAt })
+    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({
+      requestedAt,
+      isFollowUp: true
+    })
   })
 
   it('takes one unit for a run, however many batches it generates (CW-1246)', async () => {

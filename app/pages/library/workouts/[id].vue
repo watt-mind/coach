@@ -309,7 +309,7 @@
     }
   })
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
   const { runs, refresh: refreshRuns } = useUserRuns()
 
   async function fetchTemplate() {
@@ -413,6 +413,7 @@
         },
         body: {
           structuredWorkout,
+          expectedUpdatedAt: template.value?.updatedAt,
           ...(isStrength && Number(payload?.durationSec) > 0
             ? { durationSec: Number(payload.durationSec) }
             : {}),

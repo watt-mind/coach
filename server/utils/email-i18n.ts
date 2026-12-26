@@ -8,6 +8,7 @@ import ja from '../../app/i18n/ja/email-subjects.json' with { type: 'json' }
 import nl from '../../app/i18n/nl/email-subjects.json' with { type: 'json' }
 import ru from '../../app/i18n/ru/email-subjects.json' with { type: 'json' }
 import zh from '../../app/i18n/zh/email-subjects.json' with { type: 'json' }
+import { dailyCopy } from './daily-recommendation-i18n'
 
 const subjectsWithData: Record<string, typeof en> = { de, en, es, fr, hu, it, ja, nl, ru, zh }
 
@@ -94,13 +95,9 @@ export const LOCALIZED_SUBJECTS: Record<string, Record<string, string>> = {
     es: '¡Nivel arriba! Nuevo umbral detectado',
     fr: 'Niveau supérieur ! Nouveau seuil détecté'
   },
-  DailyRecommendation: {
-    en: "Today's Training",
-    hu: 'Mai edzésajánlás',
-    de: 'Heutiges Training',
-    es: 'Entrenamiento de hoy',
-    fr: 'Entraînement du jour'
-  },
+  DailyRecommendation: Object.fromEntries(
+    Object.entries(dailyCopy).map(([lang, c]) => [lang, c.subject])
+  ),
   AccountDeletionScheduled: {
     en: 'Your Coach Watts account deletion has been scheduled',
     hu: 'Fiókod törlése ütemezve lett a Coach Watts rendszerében',

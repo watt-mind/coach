@@ -41,3 +41,19 @@ describe('MiniWorkoutChart cadence', () => {
     expect((wrapper.vm as any).tooltipText(step)).toContain(expected)
   })
 })
+
+vi.mock('~/utils/strengthWorkout', { spy: true })
+it('renders ordinary intervals without constructing strength blocks', async () => {
+  const { normalizeStrengthBlocks } = await import('~/utils/strengthWorkout')
+  vi.mocked(normalizeStrengthBlocks).mockClear()
+  await mountSuspended(MiniWorkoutChart, {
+    props: {
+      workout: {
+        type: 'Ride',
+        structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 120 }] }
+      }
+    },
+    shallow: true
+  })
+  expect(normalizeStrengthBlocks).not.toHaveBeenCalled()
+})

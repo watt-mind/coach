@@ -532,6 +532,43 @@ function separationCheck(workouts: any[], workoutsById: Map<string, any>): Separ
   return (w1, w2) => separatedRoots.get(rootOf(w1))?.has(rootOf(w2)) ?? false
 }
 
+/**
+ * A group behind a hidden winner adds its copies to a workout that other groups of the run can
+ * change too. Together they could join two workouts that the athlete separated (CW-1397), so such a
+ * group is left out. The next run knows the new links and compares again.
+ */
+function leaveOutJoinedSeparations(
+  groups: DuplicateGroup[],
+  workouts: any[],
+  areSeparated: SeparationCheck
+): DuplicateGroup[] {
+  if (!workouts.some((w) => w.separatedFromIds?.length > 0)) return groups
+
+  // The links as they will be after the groups that are kept
+  const after = new Map(workouts.map((w) => [w.id, { ...w }]))
+  const rootOf = (id: string) => followDuplicateLinks(after.get(id), after).at(-1).id
+  const apply = ({ bestWorkoutId, toDelete, toShow = [], keepWinnerHidden }: DuplicateGroup) => {
+    const show = keepWinnerHidden ? toShow : [bestWorkoutId, ...toShow]
+    for (const id of show) Object.assign(after.get(id), { isDuplicate: false, duplicateOf: null })
+    for (const id of toDelete) {
+      Object.assign(after.get(id), { isDuplicate: true, duplicateOf: bestWorkoutId })
+    }
+  }
+
+  const leftOut = new Set<DuplicateGroup>()
+  for (const group of groups) if (!group.keepWinnerHidden) apply(group)
+  for (const group of groups) {
+    if (!group.keepWinnerHidden) continue
+    const winnerRoot = rootOf(group.bestWorkoutId)
+    const addedRoots = new Set(group.toDelete.map(rootOf))
+    const behindWinner = workouts.filter((w) => rootOf(w.id) === winnerRoot)
+    const added = workouts.filter((w) => addedRoots.has(rootOf(w.id)))
+    if (added.some((a) => behindWinner.some((b) => areSeparated(a, b)))) leftOut.add(group)
+    else apply(group)
+  }
+  return groups.filter((group) => !leftOut.has(group))
+}
+
 export const deduplicationService = {
   /**
    * Identifies duplicate groups from a list of workouts. Visible workouts that nothing brought
@@ -706,7 +743,7 @@ export const deduplicationService = {
     )
     for (const group of groups.slice(firstCount)) group.comparedAgain = true
 
-    return groups
+    return leaveOutJoinedSeparations(groups, workouts, areSeparated)
   },
 
   /**

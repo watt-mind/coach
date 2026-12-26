@@ -1,12 +1,14 @@
 import type { Prisma } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { completeLinkedPlan } from './planned-workout-linking'
-import { deduplicationService } from './services/deduplicationService'
+import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
 
 /**
  * Before a visible workout is deleted, make its most complete copy visible in its place and link
- * the other copies to that one. Returns the earliest date whose training load changes, or null
- * for a hidden workout, which counts for nothing.
+ * the other copies to that one. A hidden workout can have copies of its own (CW-1397): these stay
+ * hidden behind the visible workout at the end of its links. Where there is none, as in older data,
+ * the best of them becomes visible. Returns the earliest date whose training load changes, or null
+ * when it stays the same.
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
@@ -18,9 +20,19 @@ export async function promoteBestDuplicate(
     plannedWorkoutId: string | null
   }
 ): Promise<Date | null> {
-  if (workout.isDuplicate) return null
-
   const { userId } = workout
+  if (workout.isDuplicate) {
+    // Deleting it would clear their link, and then nothing would show them again.
+    const primaryId = await findStoredPrimary(tx, workout.id)
+    if (primaryId) {
+      await tx.workout.updateMany({
+        where: { userId, duplicateOf: workout.id },
+        data: { duplicateOf: primaryId }
+      })
+      return null
+    }
+  }
+
   const duplicates = await tx.workout.findMany({
     where: { userId, duplicateOf: workout.id },
     include: { exercises: true }
@@ -30,7 +42,7 @@ export async function promoteBestDuplicate(
     : []
   const ranked = deduplicationService.rankCopies(hydrated)
   const survivor = ranked[0]
-  if (!survivor) return workout.date
+  if (!survivor) return workout.isDuplicate ? null : workout.date
 
   const plannedWorkoutId = survivor.plannedWorkoutId || workout.plannedWorkoutId
   await tx.workout.update({

@@ -15,7 +15,9 @@ vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 
 vi.mock('../../../../server/utils/db', () => {
   const prisma: any = {
+    $executeRaw: vi.fn(),
     activityRecommendation: {
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -205,6 +207,36 @@ describe('acceptActivityRecommendation at the same time (CW-1327)', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(1 as any)
     stubRecommendation('Run')
+  })
+
+  it('refuses an older recommendation under the day lock before changing the plan', async () => {
+    vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValueOnce({ id: 'newer' } as any)
+    expect(await acceptActivityRecommendation('user-1', 'rec-1')).toMatchObject({
+      code: 'conflict'
+    })
+    expect(prisma.$executeRaw).toHaveBeenCalledBefore(
+      vi.mocked(prisma.activityRecommendation.findFirst)
+    )
+    expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
+  it('refuses advice across local midnight even while the UTC day is unchanged', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-03-12T15:00:00Z'))
+      stubRecommendation('Run', { status: 'COMPLETED', user: { timezone: 'Asia/Tokyo' } })
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValueOnce({
+        id: 'rec-1'
+      } as any)
+      expect(await acceptActivityRecommendation('user-1', 'rec-1')).toMatchObject({
+        code: 'conflict',
+        error: expect.stringContaining('out of date')
+      })
+      expect(prisma.activityRecommendation.updateMany).not.toHaveBeenCalled()
+      expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('changes the workout and starts the work after it once', async () => {

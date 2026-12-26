@@ -42,6 +42,8 @@ vi.mock('../../../server/utils/db', () => ({
       count: mocks.countReleased
     },
     workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
+    strengthExerciseLibraryItem: { findMany: async () => [] },
+    workoutSet: { findMany: async () => [] },
     workoutTemplate: {
       findUnique: vi.fn(async () => ({
         id: 'template-1',
@@ -690,6 +692,45 @@ describe('generate structured workout FTP handling', () => {
   const returns = (structure: unknown) =>
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
 
+  it.each([
+    ['Plank', 'duration', '60', 5, 450, 5],
+    ['Sled push', 'distance_meters', '100', 4, 627, 7]
+  ] as const)(
+    'saves the validated totals for %s',
+    async (name, prescriptionMode, value, sets, durationSec, tss) => {
+      const template = {
+        id: 'template-1',
+        userId: 'user-1',
+        type: 'WeightTraining',
+        title: name,
+        durationSec,
+        structuredWorkout: null,
+        user: { ftp: null }
+      }
+      vi.mocked(prisma.workoutTemplate.findUnique)
+        .mockResolvedValueOnce(template as any)
+        .mockResolvedValueOnce(template as any)
+      returns({
+        blocks: [
+          {
+            type: 'single_exercise',
+            title: 'Work',
+            steps: [
+              {
+                name,
+                prescriptionMode,
+                loadMode: 'none',
+                defaultRest: sets === 5 ? '30s' : '',
+                setRows: Array.from({ length: sets }, () => ({ value }))
+              }
+            ]
+          }
+        ]
+      })
+      await run()
+      expect(saved()).toMatchObject({ durationSec, tss })
+    }
+  )
   it('keeps a load that was set by hand on a library template', async () => {
     const template = {
       id: 'template-1',

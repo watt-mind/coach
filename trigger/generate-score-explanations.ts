@@ -552,7 +552,7 @@ export async function runGenerateScoreExplanations(
   logger.log('\n🚀 Triggering Recommendation Generation...')
   await dispatchTask(
     'generate-recommendations',
-    { userId, isFollowUp: true },
+    { userId, isFollowUp: true, requestedAt: requestedAt ?? now.toISOString() },
     {
       // A retry of this run must not start the recommendations again.
       ...(context?.runId && { id: `score-explanations:${context.runId}` }),
