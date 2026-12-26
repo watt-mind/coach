@@ -297,13 +297,19 @@
     if (!type) return ''
     return mappedLabel(`wizard_block_type_${type.toLowerCase()}`, enumLabel(type))
   }
-  const slug = (props.overrideSlug || route.params.planSlug || route.params.slug) as string
+  const slug = computed(
+    () => (props.overrideSlug || route.params.planSlug || route.params.slug) as string
+  )
 
-  const { data, pending } = await useFetch(`/api/public/plans/${slug}`)
+  const { data, pending } = await useFetch(() => `/api/public/plans/${slug.value}`)
   const plan = computed(() => (data.value as any)?.plan)
 
   const expandedBlockIds = ref<string[]>([])
   const selectedWeekIdMap = ref<Record<string, string>>({})
+  watch(slug, () => {
+    expandedBlockIds.value = []
+    selectedWeekIdMap.value = {}
+  })
   const chartMetric = ref<'tss' | 'minutes'>('tss')
 
   const sportLabel = computed(() => label('sport', plan.value?.primarySport))
@@ -600,7 +606,8 @@
     if (
       canonicalPath.value &&
       route.path !== canonicalPath.value &&
-      route.path === `/training-plans/${slug}`
+      plan.value?.slug === slug.value &&
+      route.path === `/training-plans/${slug.value}`
     ) {
       navigateTo(canonicalPath.value, { replace: true, redirectCode: 301 })
     }
