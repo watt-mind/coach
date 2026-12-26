@@ -1,6 +1,19 @@
 /** Fewer readings than this say nothing about what is usual. */
 export const MIN_BASELINE_READINGS = 7
 
+/**
+ * The records that say what is usual: those of the last `days` calendar days, however many of them
+ * have a reading.
+ */
+export function inBaselineWindow<T extends { date: string | Date }>(
+  records: T[],
+  today: Date,
+  days: number
+): T[] {
+  const from = today.getTime() - days * 86_400_000
+  return records.filter(({ date }) => new Date(date).getTime() >= from)
+}
+
 export interface UsualRange {
   mean: number
   low: number

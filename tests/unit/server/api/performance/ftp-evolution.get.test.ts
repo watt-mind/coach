@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { prisma } from '../../../../../server/utils/db'
+import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 const queryState = vi.hoisted(() => ({
   query: { months: '12' } as Record<string, string>
 }))
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
-  requireAuth: vi.fn().mockResolvedValue({ id: 'user', ftp: 280 })
+  requireAuth: vi.fn().mockResolvedValue({ id: 'user', ftp: 280, timezone: 'UTC' })
 }))
 vi.mock('h3', () => ({
   defineEventHandler: (handler: unknown) => handler,
@@ -172,5 +173,87 @@ describe('FTP stream storage compatibility', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled()
     expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
     expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
+  })
+
+  const estimate = async (workouts: any[], streams: any[] = []) => {
+    const updatedAt = new Date('2026-03-01T00:00:00Z')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce(workouts)
+    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) =>
+      String(sql?.strings?.join('') ?? '').includes('WorkoutStreamV2')
+        ? streams.map(({ workoutId }) => ({ workoutId, updatedAt }))
+        : []) as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
+      streams.map((stream) => ({ ...stream, updatedAt })) as any
+    )
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default
+    return (await handler({} as any)) as any
+  }
+
+  it('estimates from the measured best efforts, not the summary of a surging ride', async () => {
+    // 20 minutes at 260 W within an hour at 210 W or less.
+    const watts = [...Array(1200).fill(260), ...Array(2400).fill(185)]
+    const ride = {
+      id: 'ride',
+      date: new Date(),
+      durationSec: 3600,
+      normalizedPower: 290,
+      averageWatts: 210
+    }
+
+    const result = await estimate([ride], [{ workoutId: 'ride', watts }])
+
+    expect(result.estimatedData[0].estimatedFtp).toBe(247)
+    expect(result.freshness.state).toBe('unknown')
+  })
+
+  it('does not take normalized power for a steady effort without streams', async () => {
+    const ride = {
+      id: 'ride',
+      date: new Date(),
+      durationSec: 3600,
+      normalizedPower: 290,
+      averageWatts: 210
+    }
+
+    const result = await estimate([ride])
+
+    expect(result.estimatedData[0].estimatedFtp).toBe(210)
+  })
+
+  it('files rides under the month of the athlete, not of UTC', async () => {
+    vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z') })
+    vi.mocked(requireAuth).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'America/Los_Angeles'
+    } as any)
+    // The evening of March 31 in Los Angeles.
+    const ride = {
+      id: 'ride',
+      date: new Date('2026-04-01T03:00:00Z'),
+      durationSec: 3600,
+      ftp: 250,
+      averageWatts: 200
+    }
+
+    const result = await estimate([ride]).finally(() => vi.useRealTimers())
+
+    expect(result.data[0]).toMatchObject({
+      monthKey: '2026-03',
+      month: 'Mar 2026',
+      day: '2026-03-31'
+    })
+    expect(result.estimatedData[0]).toMatchObject({ monthKey: '2026-03', month: 'Mar 2026' })
+  })
+
+  it('filters by the chosen sport alone, like the other Performance charts', async () => {
+    queryState.query = { months: '12', sport: 'Ride' }
+
+    await estimate([])
+
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user',
+      expect.objectContaining({ where: { type: 'Ride' } })
+    )
   })
 })

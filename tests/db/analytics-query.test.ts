@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import {
+  analyticsRepository,
+  type AnalyticsQueryOptions
+} from '../../server/utils/repositories/analyticsRepository'
+import { getStressScore } from '../../shared/training-load'
+
+const west = 'analytics-west'
+const east = 'analytics-east'
+const ids = { in: [west, east] }
+
+const workout = (userId: string, id: string, date: string, data: object = {}) => ({
+  id,
+  userId,
+  date: new Date(date),
+  title: id,
+  durationSec: 3600,
+  source: 'manual',
+  externalId: id,
+  ...data
+})
+
+// Each workout has another set of loads. The first two are Sunday evening and Monday morning in Los Angeles.
+const loads = [
+  { id: 'tss', date: '2026-11-09T05:00:00Z', tss: 50, trainingLoad: 90, workAboveFtp: 12500 },
+  { id: 'load', date: '2026-11-09T18:00:00Z', trainingLoad: 40.5, hrLoad: 70, workAboveFtp: 500 },
+  { id: 'heart', date: '2026-11-10T18:00:00Z', trainingLoad: 0, hrLoad: 30.25, trimp: 99 },
+  { id: 'trimp', date: '2026-11-11T18:00:00Z', trimp: 20 },
+  { id: 'rest', date: '2026-11-12T18:00:00Z', tss: 0, trainingLoad: 60 },
+  { id: 'none', date: '2026-11-13T18:00:00Z' }
+]
+
+const query = (
+  metrics: AnalyticsQueryOptions['metrics'],
+  options: Partial<AnalyticsQueryOptions> = {}
+) =>
+  analyticsRepository.query(west, {
+    source: 'workouts',
+    scope: { target: 'self' },
+    timeRange: {
+      startDate: new Date('2026-11-02T00:00:00.000Z'),
+      endDate: new Date('2026-11-22T23:59:59.999Z')
+    },
+    grouping: 'weekly',
+    metrics,
+    ...options
+  })
+const values = (chart: Awaited<ReturnType<typeof query>>) =>
+  chart.datasets.map((dataset: any) => dataset.data)
+
+describe('analytics query on Postgres (CW-1405)', () => {
+  beforeAll(async () => {
+    await prisma.user.deleteMany({ where: { id: ids } })
+    await prisma.user.createMany({
+      data: [
+        { id: west, email: 'west@example.test', timezone: 'America/Los_Angeles' },
+        { id: east, email: 'east@example.test', timezone: 'Pacific/Auckland' }
+      ]
+    })
+    await prisma.workout.createMany({
+      data: [
+        ...loads.map(({ id, date, ...data }) => workout(west, id, date, data)),
+        // Monday morning in Auckland
+        workout(east, 'far', '2026-11-08T18:00:00Z', { tss: 10 })
+      ]
+    })
+    await prisma.wellness.createMany({
+      data: [
+        { userId: west, date: new Date('2026-11-08'), weight: 70, ctl: 50, atl: 60 },
+        { userId: west, date: new Date('2026-11-09'), weight: 72, ctl: 51, atl: 65 }
+      ]
+    })
+    await prisma.nutrition.createMany({
+      data: [{ userId: west, date: new Date('2026-11-09'), calories: 2000 }]
+    })
+  })
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { id: ids } })
+    await prisma.$disconnect()
+  })
+
+  it('adds up the same load as the shared definition, in weeks of the athlete', async () => {
+    const chart = await query([
+      { field: 'tss', aggregation: 'sum' },
+      { field: 'tss', aggregation: 'count' },
+      { field: 'workAboveFtp', aggregation: 'sum' },
+      { field: 'workAboveFtp', aggregation: 'max' }
+    ])
+
+    const inWeek = loads.slice(1).reduce((sum, load) => sum + getStressScore(load), 0)
+    expect(chart.labels).toEqual(['2026-11-02', '2026-11-09', '2026-11-16'])
+    expect(values(chart)).toEqual([
+      [50, inWeek, 0],
+      [1, 4, 0],
+      [12.5, 0.5, 0],
+      [12.5, 0.5, null]
+    ])
+  })
+
+  it('files the workouts of each athlete under their own days', async () => {
+    const chart = await query([{ field: 'tss', aggregation: 'sum' }], {
+      scope: { target: 'athletes', targetIds: [west, east] },
+      grouping: 'daily',
+      timeRange: {
+        startDate: new Date('2026-11-08T00:00:00.000Z'),
+        endDate: new Date('2026-11-09T23:59:59.999Z')
+      }
+    })
+
+    expect(chart.labels).toEqual(['2026-11-08', '2026-11-09'])
+    expect(values(chart)).toEqual([
+      [50, 40.5],
+      [0, 10]
+    ])
+  })
+
+  it('compares the work above threshold in the unit that the chart shows', async () => {
+    const chart = await query([{ field: 'workAboveFtp', aggregation: 'count' }], {
+      filters: [{ field: 'workAboveFtp', operator: 'gt', value: 0.75 }]
+    })
+
+    expect(values(chart)).toEqual([[1, 0, 0]])
+  })
+
+  it('joins the calculated fitness with the stored weight', async () => {
+    const chart = await query(
+      [
+        { field: 'weight', aggregation: 'avg' },
+        { field: 'ctl', aggregation: 'max' }
+      ],
+      { source: 'wellness' }
+    )
+
+    expect(chart.labels).toEqual(['2026-11-02', '2026-11-09', '2026-11-16'])
+    expect(values(chart)[0]).toEqual([70, 72, null])
+    expect(values(chart)[1]!.every((ctl: number) => ctl > 0)).toBe(true)
+  })
+
+  it('reads the days of wellness and nutrition as they are stored', async () => {
+    const daily = {
+      grouping: 'daily' as const,
+      timeRange: {
+        startDate: new Date('2026-11-08T00:00:00.000Z'),
+        endDate: new Date('2026-11-10T23:59:59.999Z')
+      }
+    }
+    const wellness = await query(
+      [
+        { field: 'weight', aggregation: 'avg' },
+        { field: 'tsb', aggregation: 'count' }
+      ],
+      { source: 'wellness', ...daily }
+    )
+    const nutrition = await query([{ field: 'calories', aggregation: 'avg' }], {
+      source: 'nutrition',
+      ...daily
+    })
+
+    expect(wellness.labels).toEqual(['2026-11-08', '2026-11-09', '2026-11-10'])
+    expect(values(wellness)).toEqual([
+      [70, 72, null],
+      [1, 1, 0]
+    ])
+    expect(nutrition.labels).toEqual(wellness.labels)
+    expect(values(nutrition)).toEqual([[null, 2000, null]])
+  })
+})

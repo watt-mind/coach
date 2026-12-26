@@ -47,3 +47,34 @@ describe('useRecoveryReading', () => {
     expect(empty.isFromToday.value).toBe(false)
   })
 })
+
+describe('useRecoveryReading with gaps and seconds', () => {
+  let scope: ReturnType<typeof effectScope>
+  beforeEach(() => (scope = effectScope()))
+  afterEach(() => scope.stop())
+
+  async function read(wellness: any[], baselineDays: number) {
+    const { useRecoveryReading } = await import('../../../app/composables/useRecoveryReading')
+    return scope.run(() => useRecoveryReading(() => ({ wellness, baselineDays, deviations: 1 })))!
+  }
+
+  // HRV every second day: a longer period on screen must not reach further back than the window
+  const everySecondDay = Array.from({ length: 15 }, (_, index) => ({
+    date: day(index * 2),
+    hrv: index ? 70 : 40
+  }))
+
+  it('counts the readings of the calendar window, whatever else is loaded', async () => {
+    const reading = await read(everySecondDay, 7)
+    expect(reading.hrvWindow.value).toHaveLength(4)
+    expect(reading.status.value).toBeNull()
+
+    const inWindowOnly = await read(everySecondDay.slice(0, 4), 7)
+    expect(inWindowOnly.status.value).toBeNull()
+  })
+
+  it('shows sleep that is stored in seconds only', async () => {
+    const reading = await read([{ date: day(0), sleepSecs: 27000, sleepHours: null }], 30)
+    expect(reading.latest.value.sleepHours).toBe(7.5)
+  })
+})

@@ -12,6 +12,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { sportTypeFilter } from '../../../shared/sport-family'
 
 defineRouteMeta({
   openAPI: {
@@ -130,7 +131,7 @@ export default defineEventHandler(async (event) => {
     startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(firstDay)),
     endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
     tags,
-    where: sport ? { type: sport } : undefined,
+    where: sportTypeFilter(sport),
     orderBy: { date: 'asc' },
     select: {
       id: true,

@@ -836,6 +836,12 @@ const LONG_RECOVERY_MAX_SEC = 300
 const LONG_RECOVERY_MIN_GAP = 0.25
 /** Heart rate and pace differ less between effort and recovery than power does. */
 const LONG_RECOVERY_MIN_GAP_HR_PACE = 0.2
+/** The easy part of a repeat can be this long, and up to this fraction of threshold. */
+const REPEAT_RECOVERY_MAX_SEC = 600
+const REPEAT_RECOVERY_MAX_FACTOR = { power: 0.65, heartRate: 0.75, pace: 0.75, rpe: 0.4 }
+/** Only power this low makes it recovery when it is longer than the effort, up to this ratio. */
+const REPEAT_RECOVERY_LONGER_MAX_FACTOR = 0.6
+const REPEAT_RECOVERY_LONGER_MAX_RATIO = 1.5
 /** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
 const EASY_STEP_ZONE_1_FACTOR = 0.55
 /** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
@@ -882,7 +888,8 @@ export type PlannedStepContextEvidence = PlannedStepTypeEvidence & {
  * a recovery label against their neighbours: plans often type the easy part of a
  * repeat `Active`. Such a step is recovery when its target is clearly below a
  * work-intensity step (`PLANNED_WORK_INTENSITY_FACTOR` or more) on both sides, or
- * directly next to one at the start or end of the efforts.
+ * directly next to one at the start or end of the efforts. A longer one is recovery when
+ * it is the easy part of a repeated pattern and not much longer than the effort (CW-1363).
  *
  * A session with a main set of repeated efforts (CW-1298) has more that is not one of
  * its intervals: easy steps and ramps of any length before and after the efforts, and a
@@ -938,24 +945,56 @@ export function resolvePlannedStepTypes(
     return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
   }
 
+  const longRecoveryMinGap = (index: number) => {
+    const { metric } = steps[index]!
+    return metric === 'heartRate' || metric === 'pace'
+      ? LONG_RECOVERY_MIN_GAP_HR_PACE
+      : LONG_RECOVERY_MIN_GAP
+  }
   const isLongRecovery = (index: number, level: number) => {
-    const { durationSeconds, metric, ramp } = steps[index]!
-    const minGap =
-      metric === 'heartRate' || metric === 'pace'
-        ? LONG_RECOVERY_MIN_GAP_HR_PACE
-        : LONG_RECOVERY_MIN_GAP
+    const { durationSeconds, ramp } = steps[index]!
     return (
       isWork(index) &&
       !ramp &&
       Number(durationSeconds) <= LONG_RECOVERY_MAX_SEC &&
-      isEasyNextTo(index, level, minGap)
+      isEasyNextTo(index, level, longRecoveryMinGap(index))
     )
   }
+
+  // The easy part of a repeat, such as 6 minutes after each of three 12-minute efforts: far
+  // easier than the effort before it, about as long at most, and in a pattern that repeats
+  // (CW-1363)
+  const isEasyPartOfRepeat = (index: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    const seconds = Number(durationSeconds) || 0
+    const factor = factors[index]
+    if (!isWork(index) || ramp || typeof factor !== 'number' || seconds <= 0) return false
+    // An effort can have several steps, such as 8 minutes and then 4 harder ones
+    let effortSeconds = 0
+    for (let step = index - 1; hardLevels[step]! > 0; step--) {
+      effortSeconds += Number(steps[step]!.durationSeconds) || 0
+    }
+    const isVeryEasy = metric === 'power' && factor <= REPEAT_RECOVERY_LONGER_MAX_FACTOR + 1e-9
+    return (
+      seconds <= REPEAT_RECOVERY_MAX_SEC &&
+      seconds <= effortSeconds * (isVeryEasy ? REPEAT_RECOVERY_LONGER_MAX_RATIO : 1) &&
+      factor <= REPEAT_RECOVERY_MAX_FACTOR[metric ?? 'power'] + 1e-9 &&
+      isEasyNextTo(index, hardLevels[index - 1]!, longRecoveryMinGap(index))
+    )
+  }
+  const easyParts = steps.flatMap((_, index) => (isEasyPartOfRepeat(index) ? [index] : []))
+  const isRepeatRecovery = (index: number) =>
+    easyParts.includes(index) &&
+    ((hardLevels[index + 1]! > 0 && areSameEffort(steps, factors, index - 1, index + 1)) ||
+      easyParts.some((other) => other !== index && areSameEffort(steps, factors, index, other)))
+  const repeatRecoveries = steps.map((_, index) => isRepeatRecovery(index))
 
   const isBetween = steps.map((_, index) => {
     const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
     return (
-      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) || isLongRecovery(index, level)
+      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) ||
+      isLongRecovery(index, level) ||
+      repeatRecoveries[index]!
     )
   })
   isBetween.forEach((between, index) => {
@@ -2497,6 +2536,30 @@ export function sampleCoverageSeconds(times: number[]): number[] {
   })
 }
 
+/** The index at which the second half of the recorded time starts. */
+export function halfTimeIndex(seconds: number[]): number {
+  const half = seconds.reduce((sum, value) => sum + value, 0) / 2
+  let elapsed = 0
+  for (let i = 0; i < seconds.length; i++) {
+    if (elapsed + seconds[i]! / 2 >= half) return i
+    elapsed += seconds[i]!
+  }
+  return seconds.length
+}
+
+/** The average of samples that each stand for a number of seconds, or null without any. */
+export function averageByTime(values: number[], seconds: number[]): number | null {
+  let sum = 0
+  let total = 0
+  for (let i = 0; i < values.length; i++) {
+    const weight = seconds[i] ?? 0
+    if (!Number.isFinite(values[i]) || weight <= 0) continue
+    sum += values[i]! * weight
+    total += weight
+  }
+  return total > 0 ? sum / total : null
+}
+
 export interface BestWindow {
   average: number
   startTime: number
@@ -3108,43 +3171,42 @@ export function calculateAerobicDecoupling(
   powerValues: number[],
   hrValues: number[]
 ): number | null {
-  if (
-    !powerValues ||
-    !hrValues ||
-    powerValues.length !== hrValues.length ||
-    powerValues.length < 600
-  ) {
-    // Need at least 10 minutes of data
-    return null
-  }
+  if (!powerValues || !hrValues || powerValues.length !== hrValues.length) return null
+
+  const covered =
+    times?.length === powerValues.length ? sampleCoverageSeconds(times) : powerValues.map(() => 1)
+  const total = (seconds: number[]) => seconds.reduce((sum, value) => sum + value, 0)
+  // Need at least 10 minutes of data
+  if (total(covered) < 600) return null
 
   // Filter out zeros and non-moving time (simplification: just zeros in power/hr)
-  const validData: { p: number; h: number }[] = []
+  const power: number[] = []
+  const hr: number[] = []
+  const seconds: number[] = []
   for (let i = 0; i < powerValues.length; i++) {
     const p = powerValues[i]
     const h = hrValues[i]
     if (p !== undefined && h !== undefined && p > 10 && h > 40) {
-      validData.push({ p, h })
+      power.push(p)
+      hr.push(h)
+      seconds.push(covered[i]!)
     }
   }
 
-  if (validData.length < 300) return null
+  if (total(seconds) < 300) return null
 
-  // Split into two halves
-  const midPoint = Math.floor(validData.length / 2)
-  const firstHalf = validData.slice(0, midPoint)
-  const secondHalf = validData.slice(midPoint)
+  const half = halfTimeIndex(seconds)
 
   // Calculate Efficiency Factor (EF) = AvgPower / AvgHR
-  const getEF = (data: { p: number; h: number }[]) => {
-    if (data.length === 0) return 0
-    const avgP = data.reduce((sum, d) => sum + d.p, 0) / data.length
-    const avgH = data.reduce((sum, d) => sum + d.h, 0) / data.length
-    return avgH > 0 ? avgP / avgH : 0
+  const getEF = (from: number, to?: number) => {
+    const weights = seconds.slice(from, to)
+    const avgP = averageByTime(power.slice(from, to), weights)
+    const avgH = averageByTime(hr.slice(from, to), weights)
+    return avgP && avgH ? avgP / avgH : 0
   }
 
-  const ef1 = getEF(firstHalf)
-  const ef2 = getEF(secondHalf)
+  const ef1 = getEF(0, half)
+  const ef2 = getEF(half)
 
   if (ef1 === 0) return null
 

@@ -220,6 +220,8 @@
   "detail_toast_deleted": "Training verwijderd",
   "detail_toast_deleted_desc": "De geplande training is verwijderd.",
   "toast_removal_pending_desc": "Verwijderd uit Coach Watts. De training wordt binnenkort ook uit Intervals.icu verwijderd.",
+  "toast_schedule_pending_desc": "Opgeslagen in Coach Watts. De wijziging wordt automatisch naar Intervals.icu gestuurd.",
+  "toast_schedule_conflict_desc": "Opgeslagen in Coach Watts. Los het synchronisatieconflict op om de wijziging naar Intervals.icu te sturen.",
   "detail_toast_delete_failed": "Verwijderen mislukt",
   "detail_toast_delete_failed_desc": "Training verwijderen mislukt",
   "detail_toast_published": "Gepubliceerd",

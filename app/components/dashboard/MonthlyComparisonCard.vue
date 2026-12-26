@@ -298,6 +298,8 @@
     watch: [selectedSport]
   })
 
+  watch(useTodayVersion(), () => refresh())
+
   // Computed values for display
   // The API names the months in English, so format them here.
   const { getUserLocalDate } = useFormat()

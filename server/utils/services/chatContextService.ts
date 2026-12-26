@@ -8,7 +8,7 @@ import {
 } from '../../../shared/training-load'
 import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
 import { prisma } from '../db'
-import { NOT_A_DRAFT_PREVIEW } from '../plans/draft-preview'
+import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
   getUserLocalDate,
@@ -163,11 +163,6 @@ export async function buildAthleteContext(
   const fourteenDaysAhead = new Date(todayDate)
   fourteenDaysAhead.setUTCDate(fourteenDaysAhead.getUTCDate() + 14)
 
-  const currentWeekStart = new Date(todayDate)
-  const dayOfWeek = currentWeekStart.getUTCDay()
-  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
-  currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() + diffToMonday)
-
   // 2. Fetch all date-dependent context queries in parallel
   const [
     recentWellnessRaw,
@@ -178,7 +173,7 @@ export async function buildAthleteContext(
     journeyEvents,
     plannedWorkouts,
     lastPlannedWorkout,
-    currentPlan,
+    latestWeeklyPlan,
     trainingContext
   ] = await Promise.all([
     readinessScale === 'HRV4TRAINING'
@@ -289,7 +284,8 @@ export async function buildAthleteContext(
           gte: todayDate,
           lte: fourteenDaysAhead
         },
-        completed: false
+        completed: false,
+        completionStatus: { not: 'SKIPPED' }
       },
       orderBy: { date: 'asc' },
       take: 21,
@@ -305,18 +301,16 @@ export async function buildAthleteContext(
       }
     }),
     prisma.plannedWorkout.findFirst({
-      where: { userId, completed: false, date: { gte: todayDate } },
+      where: {
+        userId,
+        completed: false,
+        completionStatus: { not: 'SKIPPED' },
+        date: { gte: todayDate }
+      },
       orderBy: { date: 'desc' },
       select: { date: true }
     }),
-    prisma.weeklyTrainingPlan.findFirst({
-      where: {
-        userId,
-        ...NOT_A_DRAFT_PREVIEW,
-        weekStartDate: { lte: currentWeekStart }
-      },
-      orderBy: [{ status: 'asc' }, { weekStartDate: 'desc' }]
-    }),
+    findWeeklyPlan(userId, todayDate),
     generateTrainingContext(userId, fourteenDaysStart, getEndOfDayUTC(userTimezone), {
       includeZones: false, // Skip expensive zone calculation for chat context
       period: 'Last 14 Days',
@@ -643,6 +637,8 @@ export async function buildAthleteContext(
   athleteContext += '\n\n## Training Plan & Schedule\n'
 
   // Current Training Plan
+  const { plan: weeklyPlan, isCurrent } = latestWeeklyPlan
+  const currentPlan = isCurrent ? weeklyPlan : null
   if (currentPlan) {
     athleteContext += `\n### Current Training Plan\n`
     athleteContext += `- **Week**: ${formatDateUTC(currentPlan.weekStartDate)} - ${formatDateUTC(currentPlan.weekEndDate)}\n`
@@ -659,6 +655,9 @@ export async function buildAthleteContext(
     }
   } else {
     athleteContext += '\n### Current Training Plan\nNo active training plan\n'
+    if (weeklyPlan) {
+      athleteContext += `The last weekly plan has ended: ${formatDateUTC(weeklyPlan.weekStartDate)} - ${formatDateUTC(weeklyPlan.weekEndDate)}\n`
+    }
   }
 
   // Training Availability

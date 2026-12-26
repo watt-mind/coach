@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "Failed to load explanation. Please try again.",
   "ftp_evolution_title": "FTP evolution",
   "ftp_no_data": "No progression data available",
+  "ftp_not_set": "No FTP set. The chart shows estimates from your rides.",
   "ftp_current": "Current",
   "ftp_dataset_configured": "Configured FTP (W)",
   "ftp_dataset_estimated": "Estimated FTP (W)",

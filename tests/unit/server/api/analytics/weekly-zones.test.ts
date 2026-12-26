@@ -204,8 +204,8 @@ describe('weekly zones athlete-local buckets (CW-914)', () => {
   }
 
   it.each([
-    ['America/New_York', '2026-11-09T17:00:00Z', '2026-08-17T04:00:00.000Z'],
-    ['Asia/Tokyo', '2026-11-09T03:00:00Z', '2026-08-16T15:00:00.000Z']
+    ['America/New_York', '2026-11-09T17:00:00Z', '2026-08-18T04:00:00.000Z'],
+    ['Asia/Tokyo', '2026-11-09T03:00:00Z', '2026-08-17T15:00:00.000Z']
   ])('starts the rolling range at local midnight in %s', async (timezone, now, start) => {
     const beforeStart = new Date(new Date(start).getTime() - 1).toISOString()
     const result = await run(timezone, now, '12', [start, beforeStart])
@@ -213,6 +213,13 @@ describe('weekly zones athlete-local buckets (CW-914)', () => {
     expect(result.weeks).toHaveLength(13)
     expect(result.weeks[0]!.weekStart).toBe('2026-08-17')
     expect(result.hours).toEqual({ '2026-08-17': 0.1 })
+  })
+
+  it('has twelve whole weeks on a Sunday', async () => {
+    const result = await run('UTC', '2026-11-15T12:00:00Z', '12', [])
+
+    expect(result.weeks).toHaveLength(12)
+    expect(result.weeks[0]!.weekStart).toBe('2026-08-24')
   })
 
   it('starts YTD on the local year east of UTC', async () => {

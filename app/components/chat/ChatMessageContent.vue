@@ -7,6 +7,7 @@
   import ChatDomainToolCard from '~/components/chat/ChatDomainToolCard.vue'
   import ChatPlannedWorkoutCard from '~/components/chat/ChatPlannedWorkoutCard.vue'
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
+  import { getToolPartStatus, isApprovalRequestPart } from '~/utils/chat-message-state'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const ChatChart = defineAsyncComponent(() => import('~/components/ChatChart.vue'))
@@ -122,6 +123,8 @@
 
   const getPartToolResponse = (part: any) => (part as any).result || (part as any).output
 
+  const getPartStatus = (part: any) => getToolPartStatus(part, props.message.metadata?.turnStatus)
+
   const plannedWorkoutToolNames = new Set([
     'create_planned_workout',
     'update_planned_workout',
@@ -157,6 +160,8 @@
     if (!plannedWorkoutToolNames.has(toolName)) return false
     const args = getPartToolArgs(part)
     const response = getPartToolResponse(part)
+    // Without a result this card would wait for the workout forever.
+    if (!response && getPartStatus(part) === 'error') return false
     if (hasPlannedWorkoutStructure(response)) return true
     if (toolName === 'create_planned_workout' && args?.date) return true
     return Boolean(response?.workout_id || args?.workout_id)
@@ -311,11 +316,7 @@
 
       <!-- Tool Approval Request -->
       <ChatToolApproval
-        v-else-if="
-          showApprovals &&
-          (part.type === 'tool-approval-request' ||
-            (part.type.startsWith('tool-') && (part as any).state === 'approval-requested'))
-        "
+        v-else-if="showApprovals && isApprovalRequestPart(part)"
         :approval-id="
           (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
         "
@@ -335,6 +336,9 @@
         @deny="(e) => emit('tool-approval', { ...e, approved: false })"
       />
 
+      <!-- The surrounding view tells that an approval is needed -->
+      <div v-else-if="isApprovalRequestPart(part)" class="hidden"></div>
+
       <!-- Tool Invocation Part -->
       <ChatPlannedWorkoutCard
         v-else-if="showTools && shouldRenderPlannedWorkoutCard(part)"
@@ -349,15 +353,7 @@
         :tool-name="getPartToolName(part)"
         :response="getPartToolResponse(part)"
         :args="getPartToolArgs(part)"
-        :status="
-          (part as any).state === 'result' || (part as any).state === 'output-available'
-            ? 'success'
-            : (part as any).state === 'error' ||
-                (part as any).state === 'output-error' ||
-                (part as any).state === 'output-denied'
-              ? 'error'
-              : 'loading'
-        "
+        :status="getPartStatus(part)"
       />
 
       <!-- Tool Invocation Part -->
@@ -366,15 +362,7 @@
         :tool-name="getPartToolName(part)"
         :response="getPartToolResponse(part)"
         :args="getPartToolArgs(part)"
-        :status="
-          (part as any).state === 'result' || (part as any).state === 'output-available'
-            ? 'success'
-            : (part as any).state === 'error' ||
-                (part as any).state === 'output-error' ||
-                (part as any).state === 'output-denied'
-              ? 'error'
-              : 'loading'
-        "
+        :status="getPartStatus(part)"
       />
 
       <!-- Tool Invocation Part -->
@@ -389,14 +377,7 @@
             (message as any).createdAt && !isNaN(new Date((message as any).createdAt).getTime())
               ? new Date((message as any).createdAt).toISOString()
               : new Date().toISOString(),
-          status:
-            (part as any).state === 'result' || (part as any).state === 'output-available'
-              ? 'success'
-              : (part as any).state === 'error' ||
-                  (part as any).state === 'output-error' ||
-                  (part as any).state === 'output-denied'
-                ? 'error'
-                : 'loading'
+          status: getPartStatus(part)
         }"
       />
 

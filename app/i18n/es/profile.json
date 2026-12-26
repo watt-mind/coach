@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "TMB calculada",
   "nutrition_toast_missing_data_desc": "Asegúrate de que el peso, la altura, la fecha de nacimiento y el sexo estén definidos en Ajustes básicos.",
   "nutrition_toast_missing_data_title": "Faltan datos del perfil",
+  "nutrition_toast_quick_add_range": "Cada tamaño de botella debe estar entre 50 y 2000 ml.",
   "nutrition_toast_save_failed_title": "No se pudieron guardar los ajustes de nutrición",
   "nutrition_toast_saved_desc": "Se han actualizado tus ajustes de nutrición.",
   "nutrition_toast_saved_title": "Ajustes de nutrición guardados",
