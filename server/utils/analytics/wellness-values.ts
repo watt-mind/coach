@@ -25,18 +25,16 @@ async function correctedWeightSql(
   timeRange: { startDate: Date; endDate: Date }
 ) {
   const overrides: Record<string, number | null> = {}
-  for (const userId of userIds) {
-    const corrections = await prisma.bodyMeasurementEntry.findMany({
-      where: {
-        userId,
-        sourceRefType: 'wellness',
-        metricKey: 'weight',
-        OR: [{ isDeleted: true }, { customMetrics: { path: [USER_EDITED_KEY], equals: true } }]
-      },
-      select: { sourceRefId: true, recordedAt: true, isDeleted: true }
-    })
-    if (corrections.length === 0) continue
-
+  const allCorrections = await prisma.bodyMeasurementEntry.findMany({
+    where: {
+      userId: { in: userIds },
+      sourceRefType: 'wellness',
+      metricKey: 'weight',
+      OR: [{ isDeleted: true }, { customMetrics: { path: [USER_EDITED_KEY], equals: true } }]
+    },
+    select: { userId: true, sourceRefId: true, recordedAt: true, isDeleted: true }
+  })
+  for (const [userId, corrections] of Map.groupBy(allCorrections, (entry) => entry.userId)) {
     const rows = await prisma.wellness.findMany({
       where: {
         userId,

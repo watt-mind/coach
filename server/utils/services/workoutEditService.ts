@@ -2,6 +2,7 @@ import type { Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
+import { getTimestampDateKey, getUserTimezone } from '../date'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
@@ -64,6 +65,11 @@ async function saveEditedFields(
   }
 }
 
+async function isOtherDay(userId: string, before: Date, after: Date) {
+  const timezone = await getUserTimezone(userId)
+  return getTimestampDateKey(before, timezone) !== getTimestampDateKey(after, timezone)
+}
+
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
  * everything that depends on them up to date. `extra` holds other columns to save with them.
@@ -123,7 +129,8 @@ export async function editWorkout(
     editedFields.includes('date') &&
     Boolean(workout.ftp) &&
     !hasProviderFtp &&
-    usesGeneralFtp(updateData.type ?? workout.type)
+    usesGeneralFtp(updateData.type ?? workout.type) &&
+    (await isOtherDay(userId, workout.date, updateData.date))
 
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
   const isLoadOutdated =

@@ -5,8 +5,7 @@ const days = vi.hoisted(() => vi.fn(async (..._args: any[]) => []))
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: async () => ({ timezone: 'UTC' }) },
-    workout: { findFirst: async () => ({ date: new Date('2015-01-07T09:00:00Z') }) },
-    wellness: { findFirst: async () => null }
+    $queryRaw: async () => [{ date: new Date('2015-01-07T09:00:00Z'), isWorkout: true }]
   }
 }))
 vi.mock('../../../../server/utils/training-stress', async (original) => ({

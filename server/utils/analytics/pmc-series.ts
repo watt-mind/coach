@@ -19,24 +19,26 @@ interface LoadMetric {
   aggregation: 'sum' | 'avg' | 'max' | 'min' | 'count'
 }
 
-/** The calendar day of the athlete's first workout or stored fitness. */
+/**
+ * The calendar day of the athlete's first workout or stored fitness. Records with more than ten
+ * empty years after them have a wrong date, such as 1970 from a device without a clock.
+ */
 export async function findFirstLoadDay(userId: string, timezone: string) {
-  const [workout, wellness] = await Promise.all([
-    prisma.workout.findFirst({
-      where: { userId, isDuplicate: false },
-      orderBy: { date: 'asc' },
-      select: { date: true }
-    }),
-    prisma.wellness.findFirst({
-      where: { userId, ctl: { not: null } },
-      orderBy: { date: 'asc' },
-      select: { date: true }
-    })
-  ])
-  const days = [workout && getUserLocalDate(timezone, workout.date), wellness?.date]
-    .filter((day) => day != null)
-    .map((day) => day.getTime())
-  return days.length > 0 ? new Date(Math.min(...days)) : null
+  const [first] = await prisma.$queryRaw<{ date: Date; isWorkout: boolean }[]>`
+    SELECT "date", "isWorkout" FROM (
+      SELECT "date", "isWorkout", "date" - LAG("date") OVER (ORDER BY "date") AS "gap" FROM (
+        SELECT "date", TRUE AS "isWorkout" FROM "Workout"
+        WHERE "userId" = ${userId} AND "isDuplicate" = FALSE AND "date" <= ${new Date()}
+        UNION ALL
+        SELECT "date"::timestamp, FALSE FROM "Wellness"
+        WHERE "userId" = ${userId} AND "ctl" IS NOT NULL AND "date" <= ${new Date()}
+      ) AS "records"
+    ) AS "gaps"
+    WHERE "gap" IS NULL OR "gap" > ${MAX_DAYS} * INTERVAL '1 day'
+    ORDER BY "date" DESC
+    LIMIT 1`
+  if (!first) return null
+  return first.isWorkout ? getUserLocalDate(timezone, first.date) : first.date
 }
 
 /**
