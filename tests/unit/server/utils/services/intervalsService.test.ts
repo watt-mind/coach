@@ -398,7 +398,21 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     )
   })
 
+  it('retries a new undated activity after a failed detail request', async () => {
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(null)
+    vi.mocked(fetchIntervalsActivity).mockRejectedValueOnce(new Error('timeout'))
+    await expect(
+      IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPLOADED', {
+        activity: { id: 'i503' }
+      })
+    ).rejects.toThrow('timeout')
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+  })
+
   it('skips full sync when payload is thin and workout does not exist locally', async () => {
+    vi.mocked(fetchIntervalsActivity).mockRejectedValueOnce(
+      Object.assign(new Error('gone'), { status: 404 })
+    )
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(null)
 
     const syncSpy = vi.spyOn(IntervalsService, 'syncActivities').mockResolvedValue(0)

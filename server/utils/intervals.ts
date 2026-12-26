@@ -657,7 +657,9 @@ export async function fetchIntervalsActivity(
     console.error(
       `[Intervals Sync] ❌ Error fetching activity ${activityId}: ${excerptUpstreamBody(errorText)}`
     )
-    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
+    throw Object.assign(new Error(`Intervals API error: ${response.status} ${response.statusText}`), {
+      status: response.status
+    })
   }
 
   const activity = await response.json()

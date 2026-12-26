@@ -242,7 +242,7 @@ async function fetchDetailedIntervalsActivityIfNeeded(
     }
   })
 
-  if (!integration) return fallbackActivity
+  if (!integration) return { activity: fallbackActivity }
 
   try {
     const detailedActivity = await fetchIntervalsActivity(integration, activityId)
@@ -251,19 +251,21 @@ async function fetchDetailedIntervalsActivityIfNeeded(
       console.info(
         `[IntervalsService] Recovered sparse activity webhook payload via detailed fetch for activity ${activityId}`
       )
-      return detailedActivity
+      return { activity: detailedActivity }
     }
 
     console.warn(
       `[IntervalsService] Detailed fetch still missing usable activity date for activity ${activityId}`
     )
-    return fallbackActivity
+    return { activity: fallbackActivity }
   } catch (error) {
     console.warn(
       `[IntervalsService] Failed to fetch detailed activity ${activityId} for webhook fallback`,
       error
     )
-    return fallbackActivity
+    const status = (error as { status?: number })?.status
+    if (status === 404 || status === 410) return { activity: fallbackActivity }
+    return { activity: fallbackActivity, failure: error }
   }
 }
 
@@ -1903,8 +1905,11 @@ export const IntervalsService = {
           )
         }
         // Without stream_types nothing says whether there are streams to read.
+        let detailFailure: unknown
         if (!hasDate || activity.stream_types === undefined) {
-          activity = await fetchDetailedIntervalsActivityIfNeeded(userId, activityId, activity)
+          const detail = await fetchDetailedIntervalsActivityIfNeeded(userId, activityId, activity)
+          activity = detail.activity
+          detailFailure = detail.failure
         }
 
         if (await isLeftOutOfImport(userId, activity)) break
@@ -2132,6 +2137,7 @@ export const IntervalsService = {
               )
               await updateWorkoutLoad(userId, record.id)
             } else {
+              if (detailFailure) throw detailFailure
               console.warn(
                 `[IntervalsService] ${type} has unknown activity date for ${activityId}; skipping without full sync`
               )
