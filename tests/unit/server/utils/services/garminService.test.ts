@@ -405,6 +405,23 @@ describe('GarminService.getActivityFileExternalIds', () => {
     expect(GarminService.getPrimaryActivityFileExternalId({ activityId: 999 })).toBe('999')
   })
 
+  it('stores body composition and metrics before a file failure reaches the worker', async () => {
+    prismaMock.integration.findMany.mockResolvedValueOnce([garminRow()])
+    const body = vi.spyOn(GarminService, 'processBodyComp').mockResolvedValue(undefined)
+    const metrics = vi.spyOn(GarminService, 'processUserMetrics').mockResolvedValue(undefined)
+    vi.spyOn(GarminService, 'processActivityFiles').mockRejectedValue(new Error('download failed'))
+    const payload = {
+      bodyComps: [{ weightInGrams: 70000 }],
+      userMetrics: [{ vo2Max: 50 }],
+      activityFiles: [{ activityId: 1 }]
+    }
+    await expect(GarminService.processUserSummaries('garmin-1', payload, null)).rejects.toThrow(
+      'download failed'
+    )
+    expect(body).toHaveBeenCalledWith('user-1', payload.bodyComps)
+    expect(metrics).toHaveBeenCalledWith('user-1', payload.userMetrics)
+  })
+
   it('processes both activities and manuallyUpdatedActivities in the same push payload', async () => {
     prismaMock.integration.findMany.mockResolvedValueOnce([garminRow()])
     const processActivitiesSpy = vi

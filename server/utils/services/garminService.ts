@@ -576,6 +576,10 @@ export const GarminService = {
     if (wellnessEnabled && sleeps.length > 0) await this.processSleep(userId, sleeps)
     if (wellnessEnabled && hrv.length > 0) await this.processHRV(userId, hrv)
     if (wellnessEnabled && stress.length > 0) await this.processStressDetails(userId, stress)
+    if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
+    if (wellnessEnabled && userMetrics.length > 0) {
+      await this.processUserMetrics(userId, userMetrics)
+    }
     if (activitiesEnabled && (activities.length > 0 || activityFiles.length > 0)) {
       await refreshFuelingAfterImport(userId, 'GarminWebhook', async () => {
         if (activities.length > 0) {
@@ -585,10 +589,6 @@ export const GarminService = {
           await this.processActivityFiles(userId, activityFiles, integration)
         }
       })
-    }
-    if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
-    if (wellnessEnabled && userMetrics.length > 0) {
-      await this.processUserMetrics(userId, userMetrics)
     }
 
     return `Processed: ${activities.length} activities, ${activityFiles.length} activity files, ${dailies.length} dailies, ${sleeps.length} sleeps, ${hrv.length} hrv`

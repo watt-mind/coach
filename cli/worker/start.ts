@@ -418,15 +418,17 @@ export const STRAVA_WEBHOOK_JOB_OPTIONS: JobsOptions = {
   backoff: { type: 'exponential', delay: 5 * 60 * 1000 }
 }
 
-/** A Fitbit job only starts syncs, so it can be repeated soon. */
-const FITBIT_WEBHOOK_JOB_OPTIONS: JobsOptions = {
+/** Retry transient failures quickly while download tokens are still valid. */
+const SHORT_WEBHOOK_RETRY_OPTIONS: JobsOptions = {
   attempts: 5,
   backoff: { type: 'exponential', delay: 30_000 }
 }
 
 const WEBHOOK_RETRY_OPTIONS: Record<string, JobsOptions | undefined> = {
   strava: STRAVA_WEBHOOK_JOB_OPTIONS,
-  fitbit: FITBIT_WEBHOOK_JOB_OPTIONS
+  fitbit: SHORT_WEBHOOK_RETRY_OPTIONS,
+  garmin: SHORT_WEBHOOK_RETRY_OPTIONS,
+  intervals: SHORT_WEBHOOK_RETRY_OPTIONS
 }
 
 /**
@@ -502,7 +504,7 @@ export async function drainClaimedWebhookLogs(
     try {
       await waitForEnqueue(
         queue.add(queueJobName, jobData, {
-          ...WEBHOOK_RETRY_OPTIONS[log.provider],
+          ...WEBHOOK_RETRY_OPTIONS[String(jobData.provider)],
           jobId: webhookJobId(log.id)
         })
       )
@@ -977,7 +979,10 @@ export async function processIntervalsBulkJob(
       await queue.add(
         'intervals-webhook',
         { provider: 'intervals', type: eventType, userId, event: intervalEvent, logId: childLogId },
-        childLogId ? { jobId: webhookJobId(childLogId) } : undefined
+        {
+          ...WEBHOOK_RETRY_OPTIONS.intervals,
+          ...(childLogId && { jobId: webhookJobId(childLogId) })
+        }
       )
       queuedCount++
     } catch (error) {
@@ -1664,9 +1669,10 @@ export const startCommand = new Command('start')
               query,
               headers,
               // A retry is repeated by its own job attempts.
-              retryAdminEvents: adminRetry
-                ? undefined
-                : (events) => queueGarminAdminRetry(webhookQueue, events, logId)
+              retryAdminEvents:
+                adminRetry || job.attemptsMade > 0
+                  ? undefined
+                  : (events) => queueGarminAdminRetry(webhookQueue, events, logId)
             })
 
             console.log(chalk.green(`[GarminJob ${job.id}] Completed: ${result.message}`))
