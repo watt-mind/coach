@@ -43,6 +43,10 @@ describe('FTP stream storage compatibility', () => {
     const rows = [{ workoutId: 'ride', watts: Array(1200).fill(320), updatedAt }]
     vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) => {
       const text = String(sql?.strings?.join('') ?? '')
+      if (text.includes('array_to_json'))
+        return storage === 'v2'
+          ? rows.map((row) => ({ ...row, watts: JSON.stringify(row.watts) }))
+          : []
       if (text.includes('WorkoutStreamV2')) {
         return storage === 'v2' ? [{ workoutId: 'ride', updatedAt }] : []
       }
@@ -78,10 +82,14 @@ describe('FTP stream storage compatibility', () => {
         })
       })
     )
+    const reads = vi
+      .mocked(prisma.$queryRaw)
+      .mock.calls.filter(([sql]) => String((sql as any).sql).includes('array_to_json'))
+    expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
     if (storage === 'absent') {
-      expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
+      expect(reads).toHaveLength(0)
     } else {
-      expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledTimes(1)
+      expect(reads).toHaveLength(1)
     }
     for (const [, options] of vi.mocked(workoutRepository.getForUser).mock.calls) {
       expect(options).not.toHaveProperty('include.streams')
@@ -128,17 +136,18 @@ describe('FTP stream storage compatibility', () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([longRide, shortRide] as any)
     vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) => {
       const text = String(sql?.strings?.join('') ?? '')
+      if (text.includes('array_to_json'))
+        return [
+          {
+            workoutId: 'ride',
+            watts: JSON.stringify(Array(240).fill(320)),
+            time: JSON.stringify(Array.from({ length: 240 }, (_, i) => i * 5)),
+            updatedAt
+          }
+        ]
       if (text.includes('WorkoutStreamV2')) return [{ workoutId: 'ride', updatedAt }]
       return []
     }) as any)
-    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue([
-      {
-        workoutId: 'ride',
-        watts: Array(240).fill(320),
-        time: Array.from({ length: 240 }, (_, i) => i * 5),
-        updatedAt
-      }
-    ] as any)
     const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
       .default
 
@@ -146,11 +155,11 @@ describe('FTP stream storage compatibility', () => {
 
     expect(result.estimatedData[0]?.estimatedFtp).toBe(304)
     expect(result.freshness.state).toBe('fresh')
-    expect(prisma.workoutStreamV2.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { workoutId: { in: ['ride'] } }
-      })
-    )
+    const reads = vi
+      .mocked(prisma.$queryRaw)
+      .mock.calls.filter(([sql]) => String((sql as any).sql).includes('array_to_json'))
+    expect(reads).toHaveLength(1)
+    expect((reads[0]![0] as any).values).toEqual(['ride'])
   })
 
   it('skips power stream queries when includeEstimates=false', async () => {
@@ -178,13 +187,18 @@ describe('FTP stream storage compatibility', () => {
   const estimate = async (workouts: any[], streams: any[] = []) => {
     const updatedAt = new Date('2026-03-01T00:00:00Z')
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce(workouts)
-    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) =>
-      String(sql?.strings?.join('') ?? '').includes('WorkoutStreamV2')
+    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) => {
+      const text = String(sql?.strings?.join('') ?? '')
+      if (text.includes('array_to_json'))
+        return streams.map((stream) => ({
+          ...stream,
+          watts: JSON.stringify(stream.watts),
+          updatedAt
+        }))
+      return text.includes('WorkoutStreamV2')
         ? streams.map(({ workoutId }) => ({ workoutId, updatedAt }))
-        : []) as any)
-    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
-      streams.map((stream) => ({ ...stream, updatedAt })) as any
-    )
+        : []
+    }) as any)
     const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
       .default
     return (await handler({} as any)) as any

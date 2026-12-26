@@ -1,3 +1,4 @@
+import { measuredPower } from '../../../shared/power-gaps'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { userRepository } from '../../utils/repositories/userRepository'
@@ -55,9 +56,11 @@ export default defineEventHandler(async (event) => {
   const tags = parseTagQueryParam(query.tags)
   const today = getUserLocalDate(timezone)
   const endDate = getEndOfDayUTC(timezone)
+  const allTime = query.weeks === '3650'
   let startDate: Date
 
-  if (query.weeks === 'YTD') {
+  if (allTime) startDate = endDate
+  else if (query.weeks === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
   } else {
     const numWeeks = parseInt(query.weeks as string) || 12
@@ -72,7 +75,7 @@ export default defineEventHandler(async (event) => {
     userRepository.getById(userId),
     sportSettingsRepository.getByUserId(userId),
     workoutRepository.getForUser(userId, {
-      startDate,
+      startDate: allTime ? undefined : startDate,
       endDate,
       tags,
       where: sport ? { type: sport } : undefined,
@@ -104,11 +107,12 @@ export default defineEventHandler(async (event) => {
     : defaultSettings
   const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
-  // 2. Fetch only the three series actually aggregated below (time/watts/heartrate),
+  // 2. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),
   // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
   const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
     workoutRecords.map((workout: any) => workout.id),
-    ['time', 'watts', 'heartrate']
+    ['time', 'watts', 'heartrate', 'extrasMeta'],
+    { numericJson: true }
   )
   const workouts = workoutRecords.map((workout: any) => ({
     ...workout,
@@ -127,6 +131,14 @@ export default defineEventHandler(async (event) => {
   >()
 
   // Pre-fill weeks to ensure gaps are shown. Buckets are athlete-local weeks.
+  if (allTime) {
+    if (!workoutRecords.length)
+      return {
+        weeks: [],
+        zoneLabels: { power: powerZones.map((z) => z.name), hr: hrZones.map((z) => z.name) }
+      }
+    startDate = workoutRecords.reduce((first, w) => (w.date < first ? w.date : first), endDate)
+  }
   const firstWeek = getWeekStart(getUserLocalDate(timezone, startDate))
   for (const d = firstWeek; d <= today; d.setUTCDate(d.getUTCDate() + 7)) {
     const key = d.toISOString().split('T')[0]
@@ -154,7 +166,7 @@ export default defineEventHandler(async (event) => {
 
     const streams = workout.streams
     const time = (streams.time as number[]) || []
-    const watts = (streams.watts as number[]) || []
+    const watts = measuredPower(streams)
     const hr = (streams.heartrate as number[]) || []
 
     const covered = sampleCoverageSeconds(time)

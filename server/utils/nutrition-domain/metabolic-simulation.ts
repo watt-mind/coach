@@ -1038,8 +1038,9 @@ export function simulateEnergyDay(
     const totalEventCarbs = intervalEvents.reduce((sum, e) => sum + (e.carbs || 0), 0)
     const totalEventFluid = intervalEvents.reduce((sum, e) => sum + (e.fluid || 0), 0)
 
+    const local = formatInTimeZone(currentTime, timezone, 'yyyy-MM-dd-HH:mm')
     points.push({
-      time: formatInTimeZone(currentTime, timezone, 'HH:mm'),
+      time: local.slice(-5),
       timestamp: currentTime.getTime(),
       level: Math.round((currentGrams / C_cap) * 100),
       kcalBalance: Math.round(cumulativeKcalDelta),
@@ -1088,8 +1089,8 @@ export function simulateEnergyDay(
       let intervalGramsIn = 0
       let intervalKcalIn = 0
       let intervalFluidIn = 0
-      const hourKey = formatInTimeZone(currentTime, timezone, 'yyyy-MM-dd-HH')
-      const localHour = parseInt(formatInTimeZone(currentTime, timezone, 'H'), 10)
+      const hourKey = local.slice(0, -3)
+      const localHour = Number(local.slice(-5, -3))
       const isPassiveWindow =
         localHour >= PASSIVE_REHYDRATION_START_HOUR && localHour < PASSIVE_REHYDRATION_END_HOUR
 
