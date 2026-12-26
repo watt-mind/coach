@@ -31,6 +31,15 @@ describe('triggerInitialProviderIngest date anchoring', () => {
     vi.useRealTimers()
   })
 
+  it.each([
+    ['wahoo', '2026-04-21T15:00:00.000Z'],
+    ['oura', '2026-04-22T00:00:00.000Z']
+  ])('anchors the first %s day in Tokyo', async (provider, startDate) => {
+    getUserTimezone.mockResolvedValueOnce('Asia/Tokyo')
+    await triggerInitialProviderIngest('user-1', provider)
+    expect(dispatchTask.mock.calls[0]![1].startDate).toBe(startDate)
+  })
+
   it('anchors startDate at local-day midnight so Yazio and Ultrahuman include today', async () => {
     await triggerInitialProviderIngest('user-1', 'yazio')
     expect(dispatchTask).toHaveBeenCalledWith(

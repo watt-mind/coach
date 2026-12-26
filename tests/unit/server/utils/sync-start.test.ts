@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { isHevyWorkoutInDateWindow } from '../../../../server/utils/hevy'
 import { getSyncStart } from '../../../../server/utils/sync-range'
 
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`)
@@ -32,6 +33,21 @@ describe('getSyncStart', () => {
   ])('keeps the first window of %s until a sync has succeeded', (provider, expected) => {
     expect(start({ provider, lastSyncAt: null })).toEqual(day(expected))
     expect(start({ provider, lastSyncAt: new Date() })).toEqual(requested)
+  })
+
+  it('includes the first second of the first Hevy day in Tokyo', () => {
+    const from = getSyncStart({ provider: 'hevy' }, requested, 'Asia/Tokyo').toISOString()
+    expect(from).toBe('2025-12-29T15:00:00.000Z')
+    const includes = (start_time: string) =>
+      isHevyWorkoutInDateWindow({ start_time } as any, from).inWindow
+    expect(includes('2025-12-30T00:00:00+09:00')).toBe(true)
+    expect(includes('2025-12-29T23:59:59+09:00')).toBe(false)
+  })
+
+  it('uses the winter offset for a first day before daylight saving starts', () => {
+    expect(getSyncStart({ provider: 'strava' }, requested, 'Europe/Berlin').toISOString()).toBe(
+      '2026-02-27T23:00:00.000Z'
+    )
   })
 
   it('leaves Garmin and an already longer range alone', () => {

@@ -1,10 +1,8 @@
-import { getUserLocalDate, getUserTimezone } from './date'
+import { getUserTimezone } from './date'
 import { prisma } from './db'
 import { PROVIDER_INGEST_TASKS } from './integration-sync-guard'
-import { FIRST_IMPORT_DAYS, getSyncEnd } from './sync-range'
+import { FIRST_IMPORT_DAYS, getFirstImportStart, getSyncEnd } from './sync-range'
 import { dispatchTask } from './task-dispatcher'
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * Days of history that the first import asks for. Short where the service limits how much an app
@@ -42,7 +40,7 @@ export async function triggerInitialProviderIngest(userId: string, provider: str
 
   const timezone = await getUserTimezone(userId)
   const endDate = getSyncEnd(provider, timezone)
-  const startDate = new Date(getUserLocalDate(timezone).getTime() - windowDays * DAY_MS)
+  const startDate = getFirstImportStart(provider, windowDays, timezone)
 
   // Set before the job is queued, so that a quick job can't be overwritten. Until the job starts,
   // the athlete would otherwise read that nothing was found.
