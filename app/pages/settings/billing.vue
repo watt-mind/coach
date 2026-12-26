@@ -8,6 +8,8 @@
   const { t } = useTranslate('settings')
   const { t: tPricing } = useTranslate('pricing')
   const { formatDate } = useFormat()
+  const coachingStore = useCoachingStore()
+  const isCoachingMode = computed(() => coachingStore.isCoachingMode)
 
   type CurrentSubscription = {
     amount: number | null
@@ -22,9 +24,48 @@
   const { data: currentSubscription, refresh: refreshSubscription } =
     useAsyncData<CurrentSubscription>(
       'billing-current-subscription',
-      () => ($fetch as any)('/api/stripe/subscription'),
+      () =>
+        coachingStore.isCoachingMode
+          ? Promise.resolve({ amount: null, currency: null, interval: null })
+          : ($fetch as any)('/api/stripe/subscription'),
       { lazy: true, server: false }
     )
+
+  type SubscriptionSummary = {
+    tier?: SubscriptionTier
+    subscriptions?: Array<{
+      provider: 'STRIPE' | 'APPLE' | 'GOOGLE'
+      status: string
+      entitlementEnd?: string | null
+      managementUrl?: string | null
+    }>
+  }
+
+  const { data: subscriptionSummary, refresh: refreshSubscriptionSummary } =
+    useAsyncData<SubscriptionSummary | null>(
+      'billing-subscription-summary',
+      () =>
+        coachingStore.isCoachingMode
+          ? Promise.resolve(null)
+          : ($fetch as any)('/api/subscriptions/me').catch(() => null),
+      { lazy: true, server: false }
+    )
+
+  const activeStoreSubscription = computed(() => {
+    const subs = subscriptionSummary.value?.subscriptions
+    if (!Array.isArray(subs)) return null
+    return (
+      subs.find(
+        (item) =>
+          (item.provider === 'APPLE' || item.provider === 'GOOGLE') &&
+          item.status !== 'EXPIRED' &&
+          item.status !== 'REVOKED' &&
+          (item.entitlementEnd
+            ? new Date(item.entitlementEnd).getTime() > Date.now()
+            : item.status === 'ACTIVE')
+      ) ?? null
+    )
+  })
 
   /** A plan from the old Stripe account has nothing to manage or to look up in the portal. */
   const isOldStripePlan = computed(() => Boolean(currentSubscription.value?.oldStripeAccount))
@@ -120,6 +161,8 @@
       window.addEventListener('focus', handleFocus)
     }
 
+    if (coachingStore.isCoachingMode) return
+
     const hasSuccessQuery = route.query.success === 'true'
     if (hasSuccessQuery || showRefreshMessage.value) {
       await pollSubscription()
@@ -147,6 +190,7 @@
 
     // The sync above may have changed which subscription is billed
     await refreshSubscription()
+    await refreshSubscriptionSummary()
   })
 
   onUnmounted(() => {
@@ -173,8 +217,9 @@
   const polling = ref(false)
 
   usePastDuePolling(
-    () => userStore.user?.subscriptionStatus,
+    () => (coachingStore.isCoachingMode ? undefined : userStore.user?.subscriptionStatus),
     async () => {
+      if (coachingStore.isCoachingMode) return
       try {
         await $fetch<any, string & {}>('/api/stripe/sync', { method: 'POST' })
         await userStore.fetchUser(true)
@@ -412,6 +457,7 @@
   }
 
   async function handleSync(silent = false) {
+    if (coachingStore.isCoachingMode) return
     const wasActivePaid =
       userStore.user?.subscriptionStatus === 'ACTIVE' && userStore.user?.subscriptionTier !== 'FREE'
     if (!silent) syncing.value = true
@@ -505,565 +551,622 @@
       </p>
     </header>
 
-    <!-- Success/Canceled Alerts -->
-    <div class="space-y-4">
-      <UAlert
-        v-if="userStore.user?.subscriptionStatus === 'PAST_DUE'"
-        :title="t('billing_past_due_title')"
-        icon="i-ph-warning-bold"
-        color="error"
-        variant="subtle"
-        class="animate-pulse-subtle"
-        :ui="{
-          title: 'text-error font-semibold',
-          description: 'text-error'
-        }"
-      >
-        <template #description>
-          {{ t('billing_past_due_desc') }}
-        </template>
-        <template #actions>
-          <UButton
-            color="error"
-            variant="solid"
-            size="sm"
-            :loading="loadingPortal"
-            @click="
-              () => {
-                void handleManageSubscription()
-              }
-            "
-          >
-            {{ t('billing_past_due_action') }}
-          </UButton>
-        </template>
-      </UAlert>
+    <UAlert
+      v-if="isCoachingMode"
+      data-testid="billing-coaching-mode-note"
+      color="info"
+      variant="soft"
+      icon="i-ph-info-bold"
+      :title="t('billing_coaching_mode_title')"
+      :description="t('billing_coaching_mode_desc')"
+    />
 
-      <UCard v-if="showSuccessMessage" :ui="profileSettingsCardUi" class="relative overflow-hidden">
-        <div class="absolute inset-0 pointer-events-none">
-          <div
-            v-for="piece in confettiPieces"
-            :key="piece.id"
-            class="success-confetti-piece"
-            :style="{
-              left: `${piece.left}%`,
-              '--drift-x': `${piece.driftX}px`,
-              '--delay': `${piece.delay}ms`,
-              '--duration': `${piece.duration}ms`,
-              '--rotation': `${piece.rotation}deg`,
-              '--scale': piece.scale,
-              '--color': piece.color
-            }"
-          />
-        </div>
-
-        <div class="relative z-10 space-y-5">
-          <div class="flex items-start justify-between gap-3">
-            <div class="space-y-2">
-              <UBadge color="success" variant="soft" size="sm">{{
-                t('billing_success_badge')
-              }}</UBadge>
-              <h2 class="text-base font-semibold text-highlighted">
-                {{ t('billing_success_title', { name: welcomeName }) }}
-              </h2>
-              <p class="text-sm text-toned">
-                {{ t('billing_success_desc') }}
-              </p>
-            </div>
+    <template v-else>
+      <!-- Success/Canceled Alerts -->
+      <div class="space-y-4">
+        <UAlert
+          v-if="userStore.user?.subscriptionStatus === 'PAST_DUE'"
+          :title="t('billing_past_due_title')"
+          icon="i-ph-warning-bold"
+          color="error"
+          variant="subtle"
+          class="animate-pulse-subtle"
+          :ui="{
+            title: 'text-error font-semibold',
+            description: 'text-error'
+          }"
+        >
+          <template #description>
+            {{ t('billing_past_due_desc') }}
+          </template>
+          <template #actions>
             <UButton
-              color="neutral"
-              variant="ghost"
-              icon="i-ph-x-bold"
-              :aria-label="t('billing_dismiss')"
+              color="error"
+              variant="solid"
+              size="sm"
+              :loading="loadingPortal"
               @click="
                 () => {
-                  void dismissSuccessMessage()
-                }
-              "
-            />
-          </div>
-
-          <div class="grid gap-2 sm:grid-cols-2">
-            <div class="rounded-lg bg-muted p-3">
-              <div class="text-xs text-success">
-                {{ t('billing_success_card_automations') }}
-              </div>
-              <div class="text-sm font-semibold">
-                {{ t('billing_success_card_automations_desc') }}
-              </div>
-            </div>
-            <div class="rounded-lg bg-muted p-3">
-              <div class="text-xs text-success">
-                {{ t('billing_success_card_models') }}
-              </div>
-              <div class="text-sm font-semibold">
-                {{ t('billing_success_card_models_desc') }}
-              </div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3">
-            <UButton
-              to="/settings/ai?success=true"
-              color="primary"
-              icon="i-ph-sparkle-bold"
-              trailing-icon="i-ph-arrow-right-bold"
-            >
-              {{ t('billing_success_open_ai_settings') }}
-            </UButton>
-            <UButton
-              color="neutral"
-              variant="ghost"
-              @click="
-                () => {
-                  void dismissSuccessMessage()
+                  void handleManageSubscription()
                 }
               "
             >
-              {{ t('billing_dismiss') }}
+              {{ t('billing_past_due_action') }}
             </UButton>
-          </div>
+          </template>
+        </UAlert>
 
-          <div class="space-y-2">
-            <div class="text-xs text-muted">
-              {{ t('billing_quick_start_title') }}
-            </div>
-            <div class="space-y-1 text-sm">
-              <div class="flex items-center gap-2">
-                <UIcon name="i-ph-check-circle-bold" class="h-4 w-4 text-success" />
-                <span>{{ t('billing_quick_start_item_1') }}</span>
-              </div>
-              <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-ph-database-bold" class="h-4 w-4" />
-                <span>{{ t('billing_quick_start_item_2') }}</span>
-              </div>
-              <div class="flex items-center gap-2 text-toned">
-                <UIcon name="i-ph-sparkle-bold" class="h-4 w-4" />
-                <span>{{ t('billing_quick_start_item_3') }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </UCard>
-
-      <UAlert
-        v-if="(showSuccessMessage || showRefreshMessage) && polling"
-        :title="t('billing_verifying_title')"
-        color="info"
-        variant="soft"
-        :close="{ color: 'info', variant: 'link' }"
-        :description="t('billing_verifying_desc')"
-        @update:open="dismissSuccessMessage"
-      >
-        <template #icon>
-          <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin" />
-        </template>
-      </UAlert>
-
-      <UAlert
-        v-if="showPendingActivationMessage && !isPremium && !polling"
-        :title="tr('billing_activation_pending_title', 'Subscription Activation Pending')"
-        icon="i-ph-clock-bold"
-        color="warning"
-        variant="soft"
-        :close="{ color: 'warning', variant: 'link' }"
-        :description="
-          tr(
-            'billing_activation_pending_desc',
-            'Your checkout was received, but account activation is taking a moment. If your tier has not updated yet, click Sync to refresh status.'
-          )
-        "
-        @update:open="dismissSuccessMessage"
-      >
-        <template #actions>
-          <UButton
-            color="warning"
-            variant="solid"
-            size="sm"
-            :loading="syncing"
-            @click="() => handleSync(false)"
-          >
-            {{ t('billing_button_sync') }}
-          </UButton>
-        </template>
-      </UAlert>
-
-      <UAlert
-        v-if="showCanceledMessage"
-        :title="t('billing_checkout_canceled_title')"
-        icon="i-ph-info-bold"
-        color="info"
-        variant="soft"
-        :close="{ color: 'info', variant: 'link' }"
-        :description="t('billing_checkout_canceled_desc')"
-        @update:open="showCanceledMessage = false"
-      />
-    </div>
-
-    <!-- Main Content Wrapper -->
-    <div class="flex flex-col lg:flex-col gap-8">
-      <!-- 2. Subscription Management (Active Sub + Entitlements) -->
-      <!-- Show FIRST on mobile, SECOND on desktop (if not premium) -->
-      <div
-        v-if="!polling"
-        class="grid grid-cols-1 lg:grid-cols-3 gap-6"
-        :class="{ 'order-2 lg:order-2': !isPremium, 'order-1': isPremium }"
-      >
-        <!-- Detailed Status Card -->
-        <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
-          <div class="space-y-6">
-            <UAlert
-              v-if="isOldStripePlan"
-              data-testid="old-stripe-plan-note"
-              icon="i-ph-info-bold"
-              color="info"
-              variant="soft"
-              :title="t('billing_old_account_title')"
-              :description="t('billing_old_account_desc')"
+        <UCard
+          v-if="showSuccessMessage"
+          :ui="profileSettingsCardUi"
+          class="relative overflow-hidden"
+        >
+          <div class="absolute inset-0 pointer-events-none">
+            <div
+              v-for="piece in confettiPieces"
+              :key="piece.id"
+              class="success-confetti-piece"
+              :style="{
+                left: `${piece.left}%`,
+                '--drift-x': `${piece.driftX}px`,
+                '--delay': `${piece.delay}ms`,
+                '--duration': `${piece.duration}ms`,
+                '--rotation': `${piece.rotation}deg`,
+                '--scale': piece.scale,
+                '--color': piece.color
+              }"
             />
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-xl font-semibold text-highlighted">
-                  {{
-                    t('billing_plan_name', { tier: formatTier(userStore.user?.subscriptionTier) })
-                  }}
+          </div>
+
+          <div class="relative z-10 space-y-5">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-2">
+                <UBadge color="success" variant="soft" size="sm">{{
+                  t('billing_success_badge')
+                }}</UBadge>
+                <h2 class="text-base font-semibold text-highlighted">
+                  {{ t('billing_success_title', { name: welcomeName }) }}
                 </h2>
-                <UBadge
-                  v-if="userStore.user?.subscriptionStatus"
-                  :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
-                  variant="subtle"
-                >
-                  {{ formatStatus(userStore.user?.subscriptionStatus) }}
-                </UBadge>
-                <UTooltip
-                  v-if="userStore.user?.pendingSubscriptionTier"
-                  :text="t('billing_pending_change_tooltip')"
-                >
-                  <UIcon
-                    name="i-ph-info-bold"
-                    class="w-4 h-4 text-dimmed"
-                    tabindex="0"
-                    role="img"
-                    aria-hidden="false"
-                    :aria-label="t('billing_pending_change_tooltip')"
-                  />
-                </UTooltip>
+                <p class="text-sm text-toned">
+                  {{ t('billing_success_desc') }}
+                </p>
               </div>
-              <p class="mt-1 text-sm text-muted">
-                {{ getTierDescription(userStore.user?.subscriptionTier) }}
-              </p>
-              <!-- Pending Change Indicator -->
-              <div
-                v-if="userStore.user?.pendingSubscriptionTier"
-                class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted text-xs font-semibold text-primary"
-              >
-                <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin-slow" />
-                {{
-                  t('billing_scheduled_switch_to', {
-                    tier: formatTier(userStore.user?.pendingSubscriptionTier)
-                  })
-                }}
+              <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-ph-x-bold"
+                :aria-label="t('billing_dismiss')"
+                @click="
+                  () => {
+                    void dismissSuccessMessage()
+                  }
+                "
+              />
+            </div>
+
+            <div class="grid gap-2 sm:grid-cols-2">
+              <div class="rounded-lg bg-muted p-3">
+                <div class="text-xs text-success">
+                  {{ t('billing_success_card_automations') }}
+                </div>
+                <div class="text-sm font-semibold">
+                  {{ t('billing_success_card_automations_desc') }}
+                </div>
+              </div>
+              <div class="rounded-lg bg-muted p-3">
+                <div class="text-xs text-success">
+                  {{ t('billing_success_card_models') }}
+                </div>
+                <div class="text-sm font-semibold">
+                  {{ t('billing_success_card_models_desc') }}
+                </div>
               </div>
             </div>
 
-            <dl
-              v-if="
-                currentSubscription?.amount != null ||
-                userStore.user?.subscriptionPeriodEnd ||
-                userStore.user?.stripeCustomerId
-              "
-              class="grid grid-cols-1 gap-6 border-t border-default pt-4 sm:grid-cols-2"
+            <div class="flex flex-wrap items-center gap-3">
+              <UButton
+                to="/settings/ai?success=true"
+                color="primary"
+                icon="i-ph-sparkle-bold"
+                trailing-icon="i-ph-arrow-right-bold"
+              >
+                {{ t('billing_success_open_ai_settings') }}
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="ghost"
+                @click="
+                  () => {
+                    void dismissSuccessMessage()
+                  }
+                "
+              >
+                {{ t('billing_dismiss') }}
+              </UButton>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-xs text-muted">
+                {{ t('billing_quick_start_title') }}
+              </div>
+              <div class="space-y-1 text-sm">
+                <div class="flex items-center gap-2">
+                  <UIcon name="i-ph-check-circle-bold" class="h-4 w-4 text-success" />
+                  <span>{{ t('billing_quick_start_item_1') }}</span>
+                </div>
+                <div class="flex items-center gap-2 text-toned">
+                  <UIcon name="i-ph-database-bold" class="h-4 w-4" />
+                  <span>{{ t('billing_quick_start_item_2') }}</span>
+                </div>
+                <div class="flex items-center gap-2 text-toned">
+                  <UIcon name="i-ph-sparkle-bold" class="h-4 w-4" />
+                  <span>{{ t('billing_quick_start_item_3') }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </UCard>
+
+        <UAlert
+          v-if="polling"
+          data-testid="billing-verifying-alert"
+          :title="t('billing_verifying_title')"
+          color="info"
+          variant="soft"
+          :description="t('billing_verifying_desc')"
+        >
+          <template #icon>
+            <UIcon name="i-ph-circle-notch-bold" class="w-5 h-5 animate-spin" />
+          </template>
+        </UAlert>
+
+        <UAlert
+          v-if="showPendingActivationMessage && !isPremium && !polling"
+          :title="tr('billing_activation_pending_title', 'Subscription Activation Pending')"
+          icon="i-ph-clock-bold"
+          color="warning"
+          variant="soft"
+          :close="{ color: 'warning', variant: 'link' }"
+          :description="
+            tr(
+              'billing_activation_pending_desc',
+              'Your checkout was received, but account activation is taking a moment. If your tier has not updated yet, click Sync to refresh status.'
+            )
+          "
+          @update:open="dismissSuccessMessage"
+        >
+          <template #actions>
+            <UButton
+              color="warning"
+              variant="solid"
+              size="sm"
+              :loading="syncing"
+              @click="() => handleSync(false)"
             >
-              <div v-if="currentSubscription?.amount != null">
-                <dt class="text-xs font-medium text-muted">
-                  {{ t('billing_amount') }}
-                </dt>
-                <dd class="mt-1 text-sm font-medium text-highlighted">
-                  {{ formatSubscriptionAmount(currentSubscription) }}
-                </dd>
-              </div>
-              <div v-if="userStore.user?.subscriptionPeriodEnd">
-                <dt class="text-xs font-medium text-muted">
+              {{ t('billing_button_sync') }}
+            </UButton>
+          </template>
+        </UAlert>
+
+        <UAlert
+          v-if="showCanceledMessage"
+          :title="t('billing_checkout_canceled_title')"
+          icon="i-ph-info-bold"
+          color="info"
+          variant="soft"
+          :close="{ color: 'info', variant: 'link' }"
+          :description="t('billing_checkout_canceled_desc')"
+          @update:open="showCanceledMessage = false"
+        />
+      </div>
+
+      <!-- Main Content Wrapper -->
+      <div class="flex flex-col lg:flex-col gap-8">
+        <!-- 2. Subscription Management (Active Sub + Entitlements) -->
+        <!-- Show FIRST on mobile, SECOND on desktop (if not premium) -->
+        <div
+          v-if="!polling"
+          class="grid grid-cols-1 lg:grid-cols-3 gap-6"
+          :class="{ 'order-2 lg:order-2': !isPremium, 'order-1': isPremium }"
+        >
+          <!-- Detailed Status Card -->
+          <UCard class="lg:col-span-2" :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
+            <div class="space-y-6">
+              <UAlert
+                v-if="activeStoreSubscription"
+                data-testid="store-subscription-note"
+                icon="i-ph-info-bold"
+                color="info"
+                variant="soft"
+                :title="t('billing_store_plan_title')"
+                :description="
+                  activeStoreSubscription.provider === 'APPLE'
+                    ? t('billing_store_plan_desc_apple')
+                    : t('billing_store_plan_desc_google')
+                "
+              >
+                <template v-if="activeStoreSubscription.managementUrl" #actions>
+                  <UButton
+                    :to="activeStoreSubscription.managementUrl"
+                    target="_blank"
+                    external
+                    color="info"
+                    variant="outline"
+                    size="sm"
+                  >
+                    {{ t('billing_store_manage_button') }}
+                  </UButton>
+                </template>
+              </UAlert>
+              <UAlert
+                v-if="isOldStripePlan"
+                data-testid="old-stripe-plan-note"
+                icon="i-ph-info-bold"
+                color="info"
+                variant="soft"
+                :title="t('billing_old_account_title')"
+                :description="t('billing_old_account_desc')"
+              />
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-xl font-semibold text-highlighted">
+                    {{
+                      t('billing_plan_name', { tier: formatTier(userStore.user?.subscriptionTier) })
+                    }}
+                  </h2>
+                  <UBadge
+                    v-if="userStore.user?.subscriptionStatus"
+                    :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
+                    variant="subtle"
+                  >
+                    {{ formatStatus(userStore.user?.subscriptionStatus) }}
+                  </UBadge>
+                  <UTooltip
+                    v-if="userStore.user?.pendingSubscriptionTier"
+                    :text="t('billing_pending_change_tooltip')"
+                  >
+                    <UIcon
+                      name="i-ph-info-bold"
+                      class="w-4 h-4 text-dimmed"
+                      tabindex="0"
+                      role="img"
+                      aria-hidden="false"
+                      :aria-label="t('billing_pending_change_tooltip')"
+                    />
+                  </UTooltip>
+                </div>
+                <p class="mt-1 text-sm text-muted">
+                  {{ getTierDescription(userStore.user?.subscriptionTier) }}
+                </p>
+                <!-- Pending Change Indicator -->
+                <div
+                  v-if="userStore.user?.pendingSubscriptionTier"
+                  class="mt-2 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted text-xs font-semibold text-primary"
+                >
+                  <UIcon name="i-ph-circle-notch-bold" class="w-3 h-3 animate-spin-slow" />
                   {{
-                    userStore.user?.subscriptionStatus === 'CANCELED' ||
-                    userStore.user?.pendingSubscriptionTier
-                      ? t('billing_access_expires')
-                      : t('billing_period_end')
+                    t('billing_scheduled_switch_to', {
+                      tier: formatTier(userStore.user?.pendingSubscriptionTier)
+                    })
                   }}
-                </dt>
-                <dd class="mt-1 text-sm font-medium text-highlighted">
-                  {{ formatPeriodEnd(userStore.user.subscriptionPeriodEnd) }}
-                </dd>
+                </div>
               </div>
-              <div v-if="userStore.user?.stripeCustomerId">
-                <dt class="text-xs font-medium text-muted">
-                  {{ t('billing_customer_id') }}
-                </dt>
-                <dd class="mt-1 text-xs font-mono text-muted">
-                  {{ userStore.user.stripeCustomerId }}
+
+              <dl
+                v-if="
+                  currentSubscription?.amount != null ||
+                  userStore.user?.subscriptionPeriodEnd ||
+                  userStore.user?.stripeCustomerId
+                "
+                class="grid grid-cols-1 gap-6 border-t border-default pt-4 sm:grid-cols-2"
+              >
+                <div v-if="currentSubscription?.amount != null">
+                  <dt class="text-xs font-medium text-muted">
+                    {{ t('billing_amount') }}
+                  </dt>
+                  <dd class="mt-1 text-sm font-medium text-highlighted">
+                    {{ formatSubscriptionAmount(currentSubscription) }}
+                  </dd>
+                </div>
+                <div v-if="userStore.user?.subscriptionPeriodEnd">
+                  <dt class="text-xs font-medium text-muted">
+                    {{
+                      userStore.user?.subscriptionStatus === 'CANCELED' ||
+                      userStore.user?.pendingSubscriptionTier
+                        ? t('billing_access_expires')
+                        : t('billing_period_end')
+                    }}
+                  </dt>
+                  <dd class="mt-1 text-sm font-medium text-highlighted">
+                    {{ formatPeriodEnd(userStore.user.subscriptionPeriodEnd) }}
+                  </dd>
+                </div>
+                <div v-if="userStore.user?.stripeCustomerId">
+                  <dt class="text-xs font-medium text-muted">
+                    {{ t('billing_customer_id') }}
+                  </dt>
+                  <dd class="mt-1 text-xs font-mono text-muted">
+                    {{ userStore.user.stripeCustomerId }}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <template #footer>
+              <div class="space-y-3">
+                <div class="flex flex-wrap gap-3">
+                  <UButton
+                    v-if="
+                      userStore.user?.stripeCustomerId &&
+                      userStore.user?.subscriptionTier !== 'FREE' &&
+                      !isOldStripePlan &&
+                      !activeStoreSubscription
+                    "
+                    color="primary"
+                    variant="solid"
+                    :loading="loadingPortal"
+                    @click="
+                      () => {
+                        void handleManageSubscription()
+                      }
+                    "
+                  >
+                    <UIcon name="i-ph-gear-six-bold" class="w-4 h-4" />
+                    {{ t('billing_button_portal_manage') }}
+                  </UButton>
+
+                  <!-- New Change Plan Button for Premium Users -->
+                  <UButton
+                    v-if="
+                      isPremium &&
+                      userStore.user?.subscriptionStatus !== 'CONTRIBUTOR' &&
+                      !activeStoreSubscription
+                    "
+                    color="neutral"
+                    variant="outline"
+                    @click="
+                      () => {
+                        showPlansModal = true
+                      }
+                    "
+                  >
+                    <UIcon name="i-ph-repeat-bold" class="w-4 h-4" />
+                    {{ t('billing_button_change_plan') }}
+                  </UButton>
+
+                  <UButton
+                    v-if="
+                      userStore.user?.stripeCustomerId &&
+                      !isOldStripePlan &&
+                      !activeStoreSubscription
+                    "
+                    color="neutral"
+                    variant="outline"
+                    :loading="loadingPortal"
+                    @click="
+                      () => {
+                        void handleViewInvoices()
+                      }
+                    "
+                  >
+                    <UIcon name="i-ph-file-text-bold" class="w-4 h-4" />
+                    {{ t('billing_button_invoices') }}
+                  </UButton>
+
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    :loading="syncing"
+                    @click="
+                      () => {
+                        void handleSync()
+                      }
+                    "
+                  >
+                    <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4" />
+                    {{ t('billing_button_sync') }}
+                  </UButton>
+
+                  <p
+                    v-if="userStore.user?.subscriptionTier === 'FREE'"
+                    class="text-xs text-muted mt-2 w-full"
+                  >
+                    {{ t('billing_subscribe_hint') }}
+                  </p>
+                </div>
+
+                <div
+                  v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
+                  class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted"
+                >
+                  <span>{{ t('billing_portal_hint') }}</span>
+                  <UButton
+                    color="primary"
+                    variant="link"
+                    class="px-0"
+                    :loading="loadingPortal"
+                    @click="
+                      () => {
+                        void handleManageSubscription()
+                      }
+                    "
+                  >
+                    {{ t('billing_button_portal') }}
+                  </UButton>
+                </div>
+              </div>
+            </template>
+          </UCard>
+
+          <!-- Entitlements Summary -->
+          <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
+            <template #header>
+              <h2 class="text-base font-semibold text-highlighted">
+                {{ t('billing_entitlements_title') }}
+              </h2>
+            </template>
+
+            <dl class="divide-y divide-default">
+              <div
+                v-for="row in planContents"
+                :key="row.label"
+                class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+              >
+                <dt class="text-sm">{{ row.label }}</dt>
+                <dd class="text-right text-sm font-medium text-highlighted">
+                  {{ row.value }}
                 </dd>
               </div>
             </dl>
-          </div>
-
-          <template #footer>
-            <div class="space-y-3">
-              <div class="flex flex-wrap gap-3">
-                <UButton
-                  v-if="
-                    userStore.user?.stripeCustomerId &&
-                    userStore.user?.subscriptionTier !== 'FREE' &&
-                    !isOldStripePlan
-                  "
-                  color="primary"
-                  variant="solid"
-                  :loading="loadingPortal"
-                  @click="
-                    () => {
-                      void handleManageSubscription()
-                    }
-                  "
-                >
-                  <UIcon name="i-ph-gear-six-bold" class="w-4 h-4" />
-                  {{ t('billing_button_portal_manage') }}
-                </UButton>
-
-                <!-- New Change Plan Button for Premium Users -->
-                <UButton
-                  v-if="isPremium && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'"
-                  color="neutral"
-                  variant="outline"
-                  @click="
-                    () => {
-                      showPlansModal = true
-                    }
-                  "
-                >
-                  <UIcon name="i-ph-repeat-bold" class="w-4 h-4" />
-                  {{ t('billing_button_change_plan') }}
-                </UButton>
-
-                <UButton
-                  v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
-                  color="neutral"
-                  variant="outline"
-                  :loading="loadingPortal"
-                  @click="
-                    () => {
-                      void handleViewInvoices()
-                    }
-                  "
-                >
-                  <UIcon name="i-ph-file-text-bold" class="w-4 h-4" />
-                  {{ t('billing_button_invoices') }}
-                </UButton>
-
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  :loading="syncing"
-                  @click="
-                    () => {
-                      void handleSync()
-                    }
-                  "
-                >
-                  <UIcon name="i-ph-arrows-clockwise-bold" class="w-4 h-4" />
-                  {{ t('billing_button_sync') }}
-                </UButton>
-
-                <p
-                  v-if="userStore.user?.subscriptionTier === 'FREE'"
-                  class="text-xs text-muted mt-2 w-full"
-                >
-                  {{ t('billing_subscribe_hint') }}
-                </p>
-              </div>
-
-              <div
-                v-if="userStore.user?.stripeCustomerId && !isOldStripePlan"
-                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted"
-              >
-                <span>{{ t('billing_portal_hint') }}</span>
-                <UButton
-                  color="primary"
-                  variant="link"
-                  class="px-0"
-                  :loading="loadingPortal"
-                  @click="
-                    () => {
-                      void handleManageSubscription()
-                    }
-                  "
-                >
-                  {{ t('billing_button_portal') }}
-                </UButton>
-              </div>
-            </div>
-          </template>
-        </UCard>
-
-        <!-- Entitlements Summary -->
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
-          <template #header>
-            <h2 class="text-base font-semibold text-highlighted">
-              {{ t('billing_entitlements_title') }}
-            </h2>
-          </template>
-
-          <dl class="divide-y divide-default">
-            <div
-              v-for="row in planContents"
-              :key="row.label"
-              class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
-            >
-              <dt class="text-sm">{{ row.label }}</dt>
-              <dd class="text-right text-sm font-medium text-highlighted">
-                {{ row.value }}
-              </dd>
-            </div>
-          </dl>
-        </UCard>
-      </div>
-
-      <!-- 1. Pricing & Comparison -->
-      <!-- Show ONLY if NOT premium (or in modal) -->
-      <div
-        v-if="
-          !isPremium && !showSuccessMessage && userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'
-        "
-        class="space-y-4 order-1"
-      >
-        <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
-          <h2 class="text-base font-semibold text-highlighted">
-            {{ t('billing_plans_title') }}
-          </h2>
-          <p
-            v-if="userStore.user?.subscriptionTier !== 'PRO'"
-            class="text-sm text-primary font-medium"
-          >
-            {{ t('billing_button_upgrade') }}
-          </p>
+          </UCard>
         </div>
 
-        <div class="pb-6 sm:pb-8">
+        <!-- 1. Pricing & Comparison -->
+        <!-- Show ONLY if NOT premium (or in modal) -->
+        <div
+          v-if="
+            !isPremium &&
+            !showSuccessMessage &&
+            !polling &&
+            userStore.user?.subscriptionStatus !== 'CONTRIBUTOR'
+          "
+          class="space-y-4 order-1"
+        >
+          <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+            <h2 class="text-base font-semibold text-highlighted">
+              {{ t('billing_plans_title') }}
+            </h2>
+            <p
+              v-if="userStore.user?.subscriptionTier !== 'PRO'"
+              class="text-sm text-primary font-medium"
+            >
+              {{ t('billing_button_upgrade') }}
+            </p>
+          </div>
+
+          <div class="pb-6 sm:pb-8">
+            <SettingsBillingPlans
+              conversion-goal="pro"
+              @close="showPlansModal = false"
+              @changed="handlePlanChanged"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div
+              v-for="item in billingTrustSignals"
+              :key="item.title"
+              class="rounded-lg border border-default p-4 bg-default"
+            >
+              <div class="flex items-start gap-3">
+                <UIcon :name="item.icon" class="w-5 h-5 text-primary mt-0.5" />
+                <div>
+                  <div class="text-sm font-semibold">{{ item.title }}</div>
+                  <p class="text-xs text-toned mt-1">{{ item.description }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <details class="billing-details rounded-lg border border-default">
+            <summary
+              class="billing-summary cursor-pointer list-none px-4 py-3 text-sm font-semibold flex items-center justify-between"
+            >
+              {{ t('billing_compare_header') }}
+              <UIcon name="i-ph-caret-down-bold" class="billing-chevron w-4 h-4 text-muted" />
+            </summary>
+            <div class="billing-details-content">
+              <div class="billing-details-inner px-4 pb-4 overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead>
+                    <tr class="text-left border-b border-default">
+                      <th class="py-2 font-semibold">{{ t('billing_compare_feature') }}</th>
+                      <th class="py-2 font-semibold">{{ t('billing_tier_free') }}</th>
+                      <th class="py-2 font-semibold">{{ t('billing_tier_supporter') }}</th>
+                      <th class="py-2 font-semibold text-primary">{{ t('billing_tier_pro') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="row in billingComparisonRows"
+                      :key="row.feature"
+                      class="border-b border-default"
+                    >
+                      <td class="py-2 font-medium">{{ row.feature }}</td>
+                      <td class="py-2 text-toned">{{ row.free }}</td>
+                      <td class="py-2 text-toned">{{ row.supporter }}</td>
+                      <td class="py-2 text-primary font-medium">{{ row.pro }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
+            <template #header>
+              <h3 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h3>
+            </template>
+            <div class="divide-y divide-default">
+              <details
+                v-for="item in billingFaqs"
+                :key="item.question"
+                class="billing-faq-item py-3"
+              >
+                <summary
+                  class="billing-summary cursor-pointer list-none text-sm font-medium flex items-center justify-between gap-2"
+                >
+                  <span>{{ item.question }}</span>
+                  <UIcon
+                    name="i-ph-caret-down-bold"
+                    class="billing-chevron w-4 h-4 text-muted shrink-0"
+                  />
+                </summary>
+                <div class="billing-faq-content">
+                  <p class="mt-2 text-sm text-toned">{{ item.answer }}</p>
+                </div>
+              </details>
+            </div>
+          </UCard>
+
+          <!-- Maintenance Message when Subscriptions are Disabled -->
+          <div v-if="!subscriptionsEnabled" class="mt-4">
+            <UAlert
+              icon="i-ph-info-bold"
+              color="info"
+              variant="soft"
+              :title="t('billing_unavailable_title')"
+              :description="t('billing_unavailable_desc')"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Change Plan Modal -->
+      <UModal
+        v-model:open="showPlansModal"
+        :ui="{ content: 'sm:max-w-6xl' }"
+        :title="t('billing_modal_change_title')"
+      >
+        <template #body>
           <SettingsBillingPlans
             conversion-goal="pro"
             @close="showPlansModal = false"
             @changed="handlePlanChanged"
           />
-        </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div
-            v-for="item in billingTrustSignals"
-            :key="item.title"
-            class="rounded-lg border border-default p-4 bg-default"
-          >
-            <div class="flex items-start gap-3">
-              <UIcon :name="item.icon" class="w-5 h-5 text-primary mt-0.5" />
-              <div>
-                <div class="text-sm font-semibold">{{ item.title }}</div>
-                <p class="text-xs text-toned mt-1">{{ item.description }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <details class="billing-details rounded-lg border border-default">
-          <summary
-            class="billing-summary cursor-pointer list-none px-4 py-3 text-sm font-semibold flex items-center justify-between"
-          >
-            {{ t('billing_compare_header') }}
-            <UIcon name="i-ph-caret-down-bold" class="billing-chevron w-4 h-4 text-muted" />
-          </summary>
-          <div class="billing-details-content">
-            <div class="billing-details-inner px-4 pb-4 overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead>
-                  <tr class="text-left border-b border-default">
-                    <th class="py-2 font-semibold">{{ t('billing_compare_feature') }}</th>
-                    <th class="py-2 font-semibold">{{ t('billing_tier_free') }}</th>
-                    <th class="py-2 font-semibold">{{ t('billing_tier_supporter') }}</th>
-                    <th class="py-2 font-semibold text-primary">{{ t('billing_tier_pro') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in billingComparisonRows"
-                    :key="row.feature"
-                    class="border-b border-default"
-                  >
-                    <td class="py-2 font-medium">{{ row.feature }}</td>
-                    <td class="py-2 text-toned">{{ row.free }}</td>
-                    <td class="py-2 text-toned">{{ row.supporter }}</td>
-                    <td class="py-2 text-primary font-medium">{{ row.pro }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </details>
-
-        <UCard :ui="{ ...profileSettingsCardUi, body: 'p-4 sm:p-5' }">
-          <template #header>
-            <h3 class="text-sm font-semibold text-highlighted">{{ t('billing_faq_header') }}</h3>
-          </template>
-          <div class="divide-y divide-default">
-            <details v-for="item in billingFaqs" :key="item.question" class="billing-faq-item py-3">
-              <summary
-                class="billing-summary cursor-pointer list-none text-sm font-medium flex items-center justify-between gap-2"
-              >
-                <span>{{ item.question }}</span>
-                <UIcon
-                  name="i-ph-caret-down-bold"
-                  class="billing-chevron w-4 h-4 text-muted shrink-0"
-                />
-              </summary>
-              <div class="billing-faq-content">
-                <p class="mt-2 text-sm text-toned">{{ item.answer }}</p>
-              </div>
-            </details>
-          </div>
-        </UCard>
-
-        <!-- Maintenance Message when Subscriptions are Disabled -->
-        <div v-if="!subscriptionsEnabled" class="mt-4">
           <UAlert
+            v-if="!subscriptionsEnabled"
+            class="mt-6"
             icon="i-ph-info-bold"
             color="info"
             variant="soft"
             :title="t('billing_unavailable_title')"
-            :description="t('billing_unavailable_desc')"
+            :description="t('billing_unavailable_modal_desc')"
           />
-        </div>
-      </div>
-    </div>
-
-    <!-- Change Plan Modal -->
-    <UModal
-      v-model:open="showPlansModal"
-      :ui="{ content: 'sm:max-w-6xl' }"
-      :title="t('billing_modal_change_title')"
-    >
-      <template #body>
-        <SettingsBillingPlans
-          conversion-goal="pro"
-          @close="showPlansModal = false"
-          @changed="handlePlanChanged"
-        />
-
-        <UAlert
-          v-if="!subscriptionsEnabled"
-          class="mt-6"
-          icon="i-ph-info-bold"
-          color="info"
-          variant="soft"
-          :title="t('billing_unavailable_title')"
-          :description="t('billing_unavailable_modal_desc')"
-        />
-      </template>
-    </UModal>
+        </template>
+      </UModal>
+    </template>
   </div>
 </template>
 

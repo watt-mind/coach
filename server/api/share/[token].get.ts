@@ -70,13 +70,14 @@ export default defineEventHandler(async (event) => {
         select: {
           name: true,
           image: true,
-          weightUnits: true
+          weightUnits: true,
+          deactivatedAt: true
         }
       }
     }
   })
 
-  if (!shareToken) {
+  if (!shareToken || shareToken.user?.deactivatedAt) {
     throw createError({
       statusCode: 404,
       message: 'Share link not found'
@@ -214,9 +215,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const publicUser = shareToken.user
+    ? {
+        name: shareToken.user.name,
+        image: shareToken.user.image,
+        weightUnits: shareToken.user.weightUnits
+      }
+    : shareToken.user
+
   return {
     resourceType: shareToken.resourceType,
     data,
-    user: shareToken.user
+    user: publicUser
   }
 })

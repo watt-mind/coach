@@ -82,5 +82,7 @@
   "bullet_custom_report_generation_2": "Сводки результатов, которыми можно поделиться",
   "bullet_nutrition_analysis_1": "Обратная связь о времени питания",
   "bullet_nutrition_analysis_2": "Динамика соблюдения плана",
-  "bullet_wellness_analysis_1": "Объяснение динамики восстановления"
+  "bullet_wellness_analysis_1": "Объяснение динамики восстановления",
+  "paywall_unavailable_title": "Не удалось проверить лимиты использования",
+  "paywall_unavailable_desc": "Пожалуйста, попробуйте снова через мгновение."
 }

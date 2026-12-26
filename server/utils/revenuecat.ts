@@ -19,6 +19,7 @@ import {
   revenueCatAccessEnd,
   upsertProviderSubscription
 } from './provider-subscriptions'
+import { preservePaidPlanWithoutStripeData } from './old-stripe-plan'
 
 type RevenueCatSubscription = {
   expires_date?: string | null
@@ -177,6 +178,7 @@ export async function reconcileRevenueCatSubscriber(
   })
   // Store rows recompute the plan below, which would drop a Stripe plan that has no row yet.
   await ensureLegacyStripeSubscription(userId)
+  await preservePaidPlanWithoutStripeData(userId)
   const listed: {
     productId: string
     planId: string

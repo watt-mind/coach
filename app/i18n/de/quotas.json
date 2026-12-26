@@ -82,5 +82,7 @@
   "bullet_custom_report_generation_2": "Teilbare Leistungsübersichten",
   "bullet_nutrition_analysis_1": "Feedback zum Zeitpunkt der Verpflegung",
   "bullet_nutrition_analysis_2": "Trends, wie gut du dich an den Plan hältst",
-  "bullet_wellness_analysis_1": "Erklärungen zu Erholungstrends"
+  "bullet_wellness_analysis_1": "Erklärungen zu Erholungstrends",
+  "paywall_unavailable_title": "Nutzungslimits konnten nicht geprüft werden",
+  "paywall_unavailable_desc": "Bitte versuche es in einem Moment erneut."
 }

@@ -283,6 +283,7 @@
             :sport-settings="sportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
+            :is-import="isIntervalsImport(getStructuredWorkoutPayload(workout))"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
@@ -368,6 +369,7 @@
 </template>
 
 <script setup lang="ts">
+  import { expandWallRests } from '#shared/planned-wall-rests'
   import {
     formatCadenceWithUnit,
     isRunningCadenceFamily,
@@ -391,8 +393,8 @@
     type TargetMetric
   } from '~/utils/workout-target-share'
   import { getStepRepeats } from '~/utils/workout-analytics'
-  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
-  import { moveTargetTop, targetTop } from '~/utils/workout-step-draft'
+  import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
+  import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
 
@@ -568,7 +570,14 @@
     maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
     thresholdPace: Number(effectiveSportSettings.value?.thresholdPace || 0)
   }))
-  const normalizedSteps = computed(() => flattenWorkoutSteps(workoutData.value?.steps || []))
+  const normalizedSteps = computed(() => {
+    ensureStepUids(workoutData.value?.steps)
+    return flattenWorkoutSteps(
+      expandWallRests(workoutData.value?.steps, {
+        thresholdPace: effectiveSportSettings.value?.thresholdPace
+      })
+    )
+  })
 
   const chartPreference = computed(() => {
     const steps = workoutData.value?.steps || []

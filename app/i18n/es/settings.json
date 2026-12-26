@@ -658,5 +658,11 @@
   "quotas_other_limits": "Otros límites",
   "quotas_none_used": "Todavía no has usado nada.",
   "quotas_row_limit": "{used} de {limit} {period}",
-  "dev_section_mcp_desc": "Conecta asistentes de IA a tu cuenta de Coach Watts."
+  "dev_section_mcp_desc": "Conecta asistentes de IA a tu cuenta de Coach Watts.",
+  "billing_coaching_mode_title": "La facturación pertenece a tu propia cuenta",
+  "billing_coaching_mode_desc": "Sal del modo entrenador para ver o gestionar tu suscripción y tus facturas.",
+  "billing_store_plan_title": "Gestionada a través de tu tienda de aplicaciones",
+  "billing_store_plan_desc_apple": "Tu suscripción se factura a través de App Store. Gestiónala o cancélala en los ajustes de suscripciones de tu ID de Apple.",
+  "billing_store_plan_desc_google": "Tu suscripción se factura a través de Google Play. Gestiónala o cancélala en los ajustes de suscripciones de Google Play.",
+  "billing_store_manage_button": "Gestionar suscripción"
 }

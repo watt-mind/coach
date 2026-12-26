@@ -82,5 +82,7 @@
   "bullet_custom_report_generation_2": "Deelbare prestatieoverzichten",
   "bullet_nutrition_analysis_1": "Feedback over de timing van je voeding",
   "bullet_nutrition_analysis_2": "Trends in hoe goed je het plan volgt",
-  "bullet_wellness_analysis_1": "Uitleg bij hersteltrends"
+  "bullet_wellness_analysis_1": "Uitleg bij hersteltrends",
+  "paywall_unavailable_title": "Kon gebruikslimieten niet controleren",
+  "paywall_unavailable_desc": "Probeer het over een ogenblik opnieuw."
 }

@@ -1,5 +1,10 @@
 import type Stripe from 'stripe'
-import type { ProviderSubscription, SubscriptionTier, User } from '@prisma/client'
+import type {
+  ProviderSubscription,
+  ProviderSubscriptionStatus,
+  SubscriptionTier,
+  User
+} from '@prisma/client'
 import { isProviderSubscriptionEntitled } from '../../shared/provider-subscriptions'
 import { prisma } from './db'
 import {
@@ -237,7 +242,58 @@ export async function keepOldStripePlan(
   if (write) {
     if (stored.plan === 'kept') await markPlanAsKept(userId, stored, knownIds)
     // A recompute would drop a plan that has no row yet.
-    else await ensureLegacyStripeSubscription(userId)
+    else if (stored.subscriptionId) await ensureLegacyStripeSubscription(userId)
+    else await preservePaidPlanWithoutStripeData(userId)
   }
   return { plan: stored.plan }
+}
+
+/**
+ * Keep a paid plan stored only on the user record when no Stripe subscription id is stored,
+ * so store webhooks and reconciliation do not overwrite it. Reuses OLD_STRIPE_ACCOUNT_STATUS.
+ */
+export async function preservePaidPlanWithoutStripeData(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: PLAN_FIELDS })
+  if (!user || user.stripeSubscriptionId) return
+  if (user.subscriptionTier === 'FREE' || user.subscriptionStatus === 'CONTRIBUTOR') return
+  // A row that is running, or that the user's own fields were copied from, accounts for the plan.
+  const periodEnd = user.subscriptionPeriodEnd?.getTime()
+  const accountsForPlan = user.providerSubscriptions.some(
+    (row) =>
+      row.provider === 'STRIPE' &&
+      (isProviderSubscriptionEntitled(row) ||
+        (row.tier === user.subscriptionTier && row.entitlementEnd?.getTime() === periodEnd))
+  )
+  if (accountsForPlan) return
+
+  const stored = findStoredStripePlan(user)
+  if (!stored || stored.subscriptionId) return
+
+  if (stored.plan === 'kept') {
+    await markPlanAsKept(userId, stored)
+    return
+  }
+
+  const status: ProviderSubscriptionStatus =
+    user.subscriptionStatus === 'CANCELED'
+      ? 'CANCELED'
+      : user.subscriptionStatus === 'PAST_DUE'
+        ? 'PAST_DUE'
+        : 'UNKNOWN'
+  await prisma.providerSubscription.createMany({
+    data: [
+      {
+        userId,
+        provider: 'STRIPE',
+        externalId: placeholderId(userId),
+        productId: `legacy:${stored.tier.toLowerCase()}`,
+        tier: stored.tier,
+        status,
+        rawStatus: OLD_STRIPE_ACCOUNT_STATUS,
+        entitlementEnd: user.subscriptionPeriodEnd,
+        environment: 'PRODUCTION'
+      }
+    ],
+    skipDuplicates: true
+  })
 }

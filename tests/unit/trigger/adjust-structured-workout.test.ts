@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-workout'
+import { computeStructuredWorkoutMetrics } from '../../../server/utils/structured-workout-persistence'
+import { writeCanonicalPlannedWorkoutStructure } from '../../../server/utils/canonical-planned-workout-write'
 
 const mocks = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn(),
@@ -292,4 +294,118 @@ describe('adjusting a published planned workout (CW-1272)', () => {
       })
     }
   )
+})
+
+describe('adjusting a workout the athlete made (CW-1375)', () => {
+  const handMade = {
+    steps: [
+      { type: 'Warmup', name: 'Warm up', durationSeconds: 900, power: { value: 0.5, units: '%' } },
+      {
+        type: 'Active',
+        name: 'Main set',
+        reps: 4,
+        steps: [
+          {
+            type: 'Active',
+            name: 'Over',
+            durationSeconds: 300,
+            power: { value: 235, units: 'w' },
+            cadence: 95
+          },
+          { type: 'Rest', durationSeconds: 120, power: { value: 120, units: 'w' } }
+        ]
+      },
+      { type: 'Cooldown', durationSeconds: 1020, power: { value: 0.4, units: '%' } }
+    ]
+  }
+  const planned = {
+    id: 'planned-1',
+    userId: 'user-1',
+    externalId: 'adhoc-1',
+    syncStatus: 'LOCAL_ONLY',
+    structureRevision: 1,
+    type: 'Ride',
+    title: 'My intervals',
+    date: new Date('2026-03-16T00:00:00Z'),
+    durationSec: 3600,
+    tss: 90,
+    workIntensity: null,
+    structuredWorkout: handMade,
+    user: { ftp: 250 }
+  }
+  const answer = ride({
+    type: 'Active',
+    name: 'Main set',
+    reps: 4,
+    steps: [
+      { type: 'Active', durationSeconds: 300, power: { value: 235, units: 'w' } },
+      { type: 'Rest', durationSeconds: 120, power: { value: 120, units: 'w' } }
+    ]
+  })
+
+  const adjust = (generatorOverride: 'legacy_json' | 'draft_json_v1') =>
+    runAdjustStructuredWorkout({
+      plannedWorkoutId: 'planned-1',
+      generationRevision: 3,
+      adjustments: { durationMinutes: 45, feedback: 'Keep the main set' },
+      generatorOverride,
+      quotaCheckedAtEnqueue: true
+    })
+
+  beforeEach(() => {
+    mocks.sportSettings.mockReset().mockResolvedValue({ ftp: 250, powerZones })
+    mocks.findPlanned.mockReset().mockImplementation(async () => structuredClone(planned))
+    mocks.generateStructuredAnalysis.mockReset()
+    mocks.sync.mockReset()
+    vi.mocked(writeCanonicalPlannedWorkoutStructure).mockClear()
+  })
+
+  it.each(['legacy_json', 'draft_json_v1'] as const)(
+    'gives the %s prompt the saved steps to keep',
+    async (generatorMode) => {
+      mocks.generateStructuredAnalysis
+        .mockRejectedValueOnce(new Error('timeout'))
+        .mockImplementation(async () => structuredClone(answer))
+
+      await adjust(generatorMode)
+
+      // The corrective retry replaces the prompt, so it needs the steps as well.
+      expect(prompts()).toHaveLength(2)
+      for (const prompt of prompts()) {
+        expect(prompt).toContain('keep everything else exactly as written')
+        expect(prompt).toContain('- 4x Active "Main set":')
+        expect(prompt).toContain('- Active "Over" | 5m | 235 W | cadence 95')
+        expect(prompt).toContain('Keep the main set')
+        expect(prompt).not.toContain('Build the full session from scratch')
+        expect(prompt).not.toContain('Create a NEW structure')
+      }
+      expect(prompts()[0]).toContain('- Duration: 60 minutes\n- Requested duration: 45 minutes')
+    }
+  )
+
+  it('keeps the day and the title, and changes a load entered by hand like the steps', async () => {
+    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(answer))
+
+    await adjust('legacy_json')
+
+    const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    // The steps go from 43 to 38 TSS.
+    expect(extra).toMatchObject({ tss: 80 })
+    expect(extra).not.toHaveProperty('title')
+    expect(extra).not.toHaveProperty('date')
+  })
+
+  it('leaves the load of a workout that was not set by hand to the steps', async () => {
+    const calculated = computeStructuredWorkoutMetrics(handMade, {
+      refs: { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['power', 'heartRate', 'pace', 'rpe']
+    })
+    mocks.findPlanned.mockResolvedValue({ ...structuredClone(planned), ...calculated })
+    mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(answer))
+
+    await adjust('legacy_json')
+
+    const { extra } = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0]
+    expect(extra).not.toHaveProperty('tss')
+  })
 })

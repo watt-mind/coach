@@ -72,4 +72,29 @@ describe('repairMissingRecovery', () => {
     expect(repairMissingRecovery(steps, { plannedDurationSec: 100 })).toBe(0)
     expect(steps).toEqual(before)
   })
+
+  it.each([
+    ['send-off', { sendoffSeconds: 120 }],
+    ['send-off and split', { sendoffSeconds: 120, targetSplit: '1:40/100m' }],
+    ['wall rest', { restSeconds: 20 }]
+  ])('accepts a swim set with a %s, written as a set or out in full', (_name, rest) => {
+    const swim = { type: 'Active', distance: 100, ...rest }
+    const { sendoffSeconds: _sendoff, ...inner } = swim as any
+    for (const steps of [
+      [{ ...swim, reps: 10 }],
+      [{ reps: 10, steps: [swim] }],
+      [swim, swim, swim],
+      ...('sendoffSeconds' in rest ? [[{ reps: 10, ...rest, steps: [inner] }]] : [])
+    ]) {
+      expect(hasValidRepeatBlockRecovery(steps)).toEqual({ valid: true, reason: null })
+      const before = structuredClone(steps)
+      repairMissingRecovery(steps, { plannedDurationSec: 0, workoutType: 'Swim' })
+      expect(steps).toEqual(before)
+    }
+  })
+
+  it('refuses a send-off that leaves no time to rest', () => {
+    const swim = { type: 'Active', distance: 100, reps: 10, targetSplit: '2:00/100m' }
+    expect(hasValidRepeatBlockRecovery([{ ...swim, sendoffSeconds: 110 }]).valid).toBe(false)
+  })
 })

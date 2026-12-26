@@ -1,12 +1,14 @@
 import { prisma } from './db'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { hasRenderableStructure } from './structured-workout-persistence'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
 
 export async function buildWorkoutDoc(userId: string, workout: any, body: any) {
   const structuredWorkout = body?.structuredWorkout ?? workout?.structuredWorkout
-  if (!structuredWorkout) return ''
+  // Without steps there is nothing to send, so only the event itself is synced.
+  if (!hasRenderableStructure(structuredWorkout)) return ''
 
   const intervalsType = normalizeIntervalsSportType(body?.type || workout?.type || 'Ride')
   const sportSettings = await sportSettingsRepository.getForActivityType(userId, intervalsType)

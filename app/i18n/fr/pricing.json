@@ -105,5 +105,9 @@
     "generate_structured_workout": "Séances générées par semaine",
     "weekly_plan_generation": "Plans hebdomadaires générés par semaine",
     "nutrition_analysis": "Analyses nutritionnelles par semaine"
-  }
+  },
+  "coaching_mode_title": "Les formules appartiennent à votre propre compte",
+  "coaching_mode_desc": "Quittez le mode coach pour modifier votre abonnement.",
+  "store_downgrade_title": "Gérez votre offre là où vous vous êtes abonné",
+  "store_downgrade_desc": "Pour annuler ou passer à Gratuit, ouvrez les réglages d’abonnement de votre identifiant Apple ou de Google Play, ou contactez le support si votre offre n’est pas facturée via Stripe."
 }

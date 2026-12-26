@@ -28,33 +28,33 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Update preferences to global unsubscribe
-  await prisma.emailPreference.upsert({
-    where: {
-      userId_channel: {
-        userId,
-        channel: 'EMAIL'
-      }
-    },
-    update: {
-      globalUnsubscribe: true,
-      consentUpdatedAt: new Date()
-    },
-    create: {
-      userId,
-      channel: 'EMAIL',
-      globalUnsubscribe: true,
-      consentUpdatedAt: new Date()
-    }
-  })
-
-  // Also add to suppression list for good measure (MANUAL reason)
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { email: true }
   })
 
   if (user) {
+    // Update preferences to global unsubscribe
+    await prisma.emailPreference.upsert({
+      where: {
+        userId_channel: {
+          userId,
+          channel: 'EMAIL'
+        }
+      },
+      update: {
+        globalUnsubscribe: true,
+        consentUpdatedAt: new Date()
+      },
+      create: {
+        userId,
+        channel: 'EMAIL',
+        globalUnsubscribe: true,
+        consentUpdatedAt: new Date()
+      }
+    })
+
+    // Also add to suppression list for good measure (MANUAL reason)
     await prisma.emailSuppression.upsert({
       where: {
         email_reason_active: {

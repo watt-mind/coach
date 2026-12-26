@@ -82,5 +82,7 @@
   "bullet_custom_report_generation_2": "Shareable performance summaries",
   "bullet_nutrition_analysis_1": "Fuel timing feedback",
   "bullet_nutrition_analysis_2": "Compliance trend tracking",
-  "bullet_wellness_analysis_1": "Recovery trend explanations"
+  "bullet_wellness_analysis_1": "Recovery trend explanations",
+  "paywall_unavailable_title": "Could not check usage limits",
+  "paywall_unavailable_desc": "Please try again in a moment."
 }

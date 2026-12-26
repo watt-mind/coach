@@ -366,7 +366,8 @@ export async function upsertProviderSubscription(
     const isRefundHeld =
       input.provider === 'STRIPE' &&
       existing?.rawStatus === STRIPE_REFUNDED_STATUS &&
-      !paymentSettled
+      !paymentSettled &&
+      input.status !== 'EXPIRED'
     const payload: ProviderSubscriptionInput = {
       ...input,
       externalId,
@@ -510,10 +511,18 @@ export async function subscriptionSummary(userId: string) {
   }).tier
   const ranks = { FREE: 0, SUPPORTER: 1, PRO: 2 }
   const tier = ranks[legacyTier] > ranks[projection.tier] ? legacyTier : projection.tier
+  const hasRunningLegacyPlan =
+    user.subscriptionTier !== 'FREE' &&
+    !isStorePlan(subscriptions, user.subscriptionTier, user.subscriptionPeriodEnd) &&
+    (user.subscriptionStatus === 'ACTIVE' ||
+      Boolean(user.subscriptionPeriodEnd && new Date() < new Date(user.subscriptionPeriodEnd)))
   return {
     tier,
     hasCollision: projection.hasCollision,
-    acquisitionSuppressed: projection.valid.length > 0 || user.subscriptionStatus === 'CONTRIBUTOR',
+    acquisitionSuppressed:
+      projection.valid.length > 0 ||
+      user.subscriptionStatus === 'CONTRIBUTOR' ||
+      hasRunningLegacyPlan,
     subscriptions: subscriptions.map((item) => ({
       provider: item.provider,
       productId: item.productId,

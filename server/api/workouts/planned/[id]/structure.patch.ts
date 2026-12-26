@@ -15,6 +15,7 @@ import {
   createZoneProfileSnapshot,
   validateStructuredWorkoutLimits
 } from '../../../../../shared/structured-workout-contract'
+import { unresolvedPaceMessage } from '../../../../utils/step-issue-message'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../utils/structure-generation-run'
 import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
@@ -168,6 +169,8 @@ export default defineEventHandler(async (event) => {
   const structuredWorkout = {
     ...((workout.structuredWorkout as any) || {}),
     ...(Array.isArray(providedSteps) || typeof text === 'string' ? { steps } : {}),
+    // What the athlete typed says itself how long a step is, also in a workout that was imported.
+    ...(Array.isArray(providedSteps) || typeof text !== 'string' ? {} : { source: 'MANUAL_EDIT' }),
     ...(normalizedStrengthStructure || {})
   }
   const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
@@ -196,7 +199,7 @@ export default defineEventHandler(async (event) => {
   if (!canonical || canonical.diagnostics?.length) {
     throw createError({
       statusCode: 422,
-      message: 'Structure has unresolved targets. Declare target units before saving.',
+      message: unresolvedPaceMessage(canonical, canonical?.diagnostics),
       data: { diagnostics: canonical?.diagnostics || [] }
     })
   }

@@ -105,5 +105,9 @@
     "generate_structured_workout": "生成训练（每周）",
     "weekly_plan_generation": "生成周计划（每周）",
     "nutrition_analysis": "营养分析（每周）"
-  }
+  },
+  "coaching_mode_title": "套餐归属于你自己的账号",
+  "coaching_mode_desc": "退出教练模式即可更改你的订阅。",
+  "store_downgrade_title": "请在订阅渠道管理你的套餐",
+  "store_downgrade_desc": "如需取消或切换到免费版，请前往 Apple ID 或 Google Play 的订阅设置；如果你的套餐不通过 Stripe 计费，请联系支持团队。"
 }

@@ -4,7 +4,11 @@
  * numeric value: returning `null` means the target is unresolved.
  */
 
+import { paceToMps } from './pace-units'
+import { markImportedLengths } from './planned-step-distance'
 import { plannedStepReps } from './planned-step-traversal'
+
+export { paceToMps }
 
 export const STRUCTURED_WORKOUT_SCHEMA_VERSION = 1
 export const DEFAULT_WORKOUT_LIMITS = {
@@ -77,35 +81,6 @@ function normalizedUnit(unit: unknown): string {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, '')
-}
-
-/** Converts an explicitly-declared pace to m/s. */
-export function paceToMps(value: unknown, unit: unknown): number | null {
-  const pace = finitePositive(value)
-  if (pace === null) return null
-
-  switch (normalizedUnit(unit)) {
-    case 'm/s':
-    case 'mps':
-    case 'metres/second':
-    case 'meters/second':
-      return pace
-    case 'm/min':
-    case 'mpm':
-    case 'metres/minute':
-    case 'meters/minute':
-      return pace / 60
-    case '/km':
-    case 'min/km':
-    case 'minutes/km':
-      return 1000 / (pace * 60)
-    case 's/km':
-    case 'sec/km':
-    case 'seconds/km':
-      return 1000 / pace
-    default:
-      return null
-  }
 }
 
 export function paceTargetToCanonical(
@@ -291,7 +266,7 @@ export function adaptStructuredWorkout(
   } = {}
 ): CanonicalStructuredWorkout | null {
   if (!structure || typeof structure !== 'object') return null
-  const input: any = structure
+  const input: any = markImportedLengths(structure)
   if (isCanonicalStructuredWorkout(input) && !options.forceReadapt) return input
 
   const snapshot = options.zoneProfileSnapshot || createZoneProfileSnapshot({})

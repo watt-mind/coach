@@ -658,5 +658,11 @@
   "quotas_other_limits": "Altri limiti",
   "quotas_none_used": "Ancora nessun utilizzo.",
   "quotas_row_limit": "{used} di {limit} {period}",
-  "dev_section_mcp_desc": "Collega gli assistenti IA al tuo account Coach Watts."
+  "dev_section_mcp_desc": "Collega gli assistenti IA al tuo account Coach Watts.",
+  "billing_coaching_mode_title": "La fatturazione appartiene al tuo account",
+  "billing_coaching_mode_desc": "Esci dalla modalità allenatore per visualizzare o gestire il tuo abbonamento e le fatture.",
+  "billing_store_plan_title": "Gestito tramite il tuo app store",
+  "billing_store_plan_desc_apple": "Il tuo abbonamento è fatturato tramite App Store. Gestiscilo o annullalo nelle impostazioni degli abbonamenti del tuo ID Apple.",
+  "billing_store_plan_desc_google": "Il tuo abbonamento è fatturato tramite Google Play. Gestiscilo o annullalo nelle impostazioni degli abbonamenti di Google Play.",
+  "billing_store_manage_button": "Gestisci abbonamento"
 }
