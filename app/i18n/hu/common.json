@@ -556,6 +556,8 @@
   "error_page_failed_title": "Ezt az oldalt nem sikerült betölteni",
   "error_page_failed_text": "Próbáld újra egy kicsit később. Ha megint előfordul, írj nekünk.",
   "error_page_reload": "Oldal újratöltése",
+  "page_part_failed_title": "Az oldal egy része nem töltődött be",
+  "page_part_failed_description": "Lehet, hogy frissült a Coach Watts. Mentsd el, amin dolgozol, majd töltsd újra az oldalt.",
   "error_page_home": "Ugrás a kezdőlapra",
   "share_link_failed": "Nem sikerült létrehozni a megosztó linket. Próbáld újra.",
   "quick_capture_error_desc": "Nem sikerült kapcsolódni az edzőhöz. Próbáld újra.",
