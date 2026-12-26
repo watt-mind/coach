@@ -108,6 +108,6 @@ export default defineEventHandler(async (event) => {
     planAdherence && planAdherence.plannedWorkoutId === plannedWorkoutId ? planAdherence : null
 
   return sanitizeSharedWorkout(
-    await attachStreamToWorkout({ ...workoutRecord, planAdherence: current })
+    await attachStreamToWorkout({ ...workoutRecord, planAdherence: current }, { fields: [] })
   )
 })

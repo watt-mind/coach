@@ -28,6 +28,7 @@ import {
 } from '../../server/utils/realtime-bus'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../server/utils/db'
+import { recoverInterruptedTelegramReplies } from '../../server/utils/telegram-recovery'
 import { webhookQueue, pingQueue, streamsQueue, mainTaskQueue } from '../../server/utils/queue'
 import { executeRegisteredTask, getRegisteredTaskIds } from '../../server/utils/task-registry'
 import {
@@ -1687,6 +1688,11 @@ export const startCommand = new Command('start')
         }
       } catch (err) {
         console.error(chalk.red('[Poller] Failed to recover webhooks without a job:'), err)
+      }
+      try {
+        await recoverInterruptedTelegramReplies()
+      } catch {
+        console.error(chalk.red('[Poller] Failed to recover Telegram replies'))
       }
     }, 60_000)
 

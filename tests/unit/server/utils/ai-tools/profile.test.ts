@@ -177,6 +177,17 @@ describe('profileTools', () => {
   })
 
   describe('update_user_profile', () => {
+    it('keeps a successful update if checking the zones afterwards fails', async () => {
+      sportSettings.getDefault
+        .mockResolvedValueOnce({ ftp: 220 })
+        .mockResolvedValueOnce({ ftp: 220 })
+        .mockRejectedValueOnce(new Error('offline'))
+      const result = await tools.update_user_profile.execute!({ ftp: 250 }, {
+        toolCallId: '1',
+        messages: []
+      } as any)
+      expect(result).toMatchObject({ success: true, warning: expect.any(String) })
+    })
     it('should map gender to sex in update payload', async () => {
       vi.mocked(userRepository.update).mockResolvedValue({ id: userId, sex: 'Male' } as any)
 

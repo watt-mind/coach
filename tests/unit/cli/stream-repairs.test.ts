@@ -12,6 +12,7 @@ const db = vi.hoisted(() => ({
   update: vi.fn(),
   workouts: vi.fn(),
   fitFiles: vi.fn(),
+  binary: vi.fn(async () => ({ fileData: Buffer.alloc(1) })),
   attach: vi.fn(),
   upsert: vi.fn(),
   presence: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('@prisma/client', async (original) => ({
     workout = { update: db.update, findMany: db.workouts, count: async () => 1 }
     workoutStream = { update: db.legacy }
     workoutStreamV2 = { update: db.v2 }
-    fitFile = { findMany: db.fitFiles }
+    fitFile = { findMany: db.fitFiles, findUniqueOrThrow: db.binary }
     $queryRaw = db.query
     $queryRawUnsafe = db.powerQuery
     $disconnect = vi.fn()
@@ -156,4 +157,29 @@ it('uses V2 watts across count, preview and repair and preserves manual power ed
     expect(sql).toContain('cardinality(ws2.watts)')
   }
   expect(db.update.mock.calls).toEqual([[{ where: { id: 'w' }, data: { averageWatts: 70 } }]])
+})
+
+it('pages past completed FIT files before counting the limit and reads only eligible binaries', async () => {
+  const row = (id: string, extrasMeta: unknown) => ({
+    id,
+    workoutId: id,
+    workout: { streams: { id, extrasMeta } }
+  })
+  db.fitFiles
+    .mockResolvedValueOnce([row('a', {})])
+    .mockResolvedValueOnce([row('b', null)])
+    .mockResolvedValue([])
+  db.presence.mockResolvedValue(new Map(['a', 'b'].map((id) => [id, { id, workoutId: id }])))
+  await fitExtras.parseAsync(['--limit', '1'], { from: 'user' })
+  expect(db.fitFiles.mock.calls[1]?.[0]).toMatchObject({
+    cursor: { id: 'a' },
+    skip: 1,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
+  })
+  expect(db.fitFiles.mock.calls[0]![0].select).not.toHaveProperty('fileData')
+  expect(db.binary).toHaveBeenCalledExactlyOnceWith({
+    where: { id: 'b' },
+    select: { fileData: true }
+  })
+  expect(db.legacy).toHaveBeenCalledOnce()
 })

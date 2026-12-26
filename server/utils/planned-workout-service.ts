@@ -769,7 +769,11 @@ export async function updatePlannedWorkoutForUser(
   userId: string,
   workoutId: string,
   body: any,
-  options: { publishLocal?: boolean; restartGeneration?: boolean } = {}
+  options: {
+    publishLocal?: boolean
+    restartGeneration?: boolean
+    returnPendingOnSyncError?: boolean
+  } = {}
 ) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
     include: { publishTargets: PUBLISHED_EVENT_TARGETS }
@@ -900,12 +904,22 @@ export async function updatePlannedWorkoutForUser(
     await refreshFueling(userId, leftDate ? [newDate, existing.date] : [newDate], 'Update')
 
     if (importPlannedWorkouts) {
-      const syncResult = await syncPlannedWorkoutToIntervals(
-        isLocal ? 'CREATE' : 'UPDATE',
-        await buildIntervalsSyncPayload(userId, updated, body),
-        userId
-      )
-
+      let syncResult
+      try {
+        syncResult = await syncPlannedWorkoutToIntervals(
+          isLocal ? 'CREATE' : 'UPDATE',
+          await buildIntervalsSyncPayload(userId, updated, body),
+          userId
+        )
+      } catch (error) {
+        if (!options.returnPendingOnSyncError) throw error
+        return {
+          success: true,
+          workout: updated,
+          syncStatus: 'pending' as const,
+          message: 'Workout saved. Intervals.icu sync is pending.'
+        }
+      }
       const finalWorkout = await saveIntervalsSyncResult(userId, workoutId, syncResult)
 
       return {

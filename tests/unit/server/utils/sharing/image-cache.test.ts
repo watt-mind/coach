@@ -86,3 +86,15 @@ it('renders and caches distance and pace in the owner’s units', async () => {
     })
   }
 })
+
+it('keys images by recording revision without serializing any samples', () => {
+  const key = (updatedAt: string, heartrate: number[]) =>
+    buildWorkoutImageCacheKey({
+      workout: { ...baseWorkout, streams: { id: 's', updatedAt, heartrate } },
+      style: 'pulse',
+      variant: 'default',
+      ratio: 'story'
+    })
+  expect(key('2026-01-01', [90])).not.toBe(key('2026-01-02', [90]))
+  expect(key('2026-01-01', [90])).toBe(key('2026-01-01', []))
+})

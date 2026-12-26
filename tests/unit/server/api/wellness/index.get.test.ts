@@ -47,6 +47,24 @@ describe('GET /api/wellness', () => {
     vi.mocked(prisma.llmUsage.findMany).mockResolvedValue([] as any)
   })
 
+  it('anchors both default dates to the athlete day after midnight in Tokyo', async () => {
+    const handler = await getHandler()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-03-31T16:00:00Z'))
+      vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', timezone: 'Asia/Tokyo' } as any)
+      await handler({ query: {} } as any)
+      expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({
+          startDate: new Date('2026-01-01'),
+          endDate: new Date('2026-04-01')
+        })
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('projects Fitness readings and skips feedback only on request', async () => {
     const handler = await getHandler()
     await handler({ query: { compact: 'true' } } as any)
@@ -84,11 +102,11 @@ describe('GET /api/wellness', () => {
 
   it('defaults to the last 90 days when startDate/endDate are omitted', async () => {
     const handler = await getHandler()
-    const before = Date.now()
+    const before = new Date().setUTCHours(0, 0, 0, 0)
 
     await handler({ query: {} } as any)
 
-    const after = Date.now()
+    const after = new Date().setUTCHours(0, 0, 0, 0)
     expect(wellnessRepository.getForUser).toHaveBeenCalledTimes(1)
     const [, options] = vi.mocked(wellnessRepository.getForUser).mock.calls[0]
     expect(options!.orderBy).toEqual({ date: 'desc' })
@@ -97,8 +115,8 @@ describe('GET /api/wellness', () => {
     const spanDays =
       (options!.endDate!.getTime() - options!.startDate!.getTime()) / (24 * 60 * 60 * 1000)
     expect(spanDays).toBe(90)
-    expect(options!.endDate!.getTime()).toBeGreaterThanOrEqual(before - 1000)
-    expect(options!.endDate!.getTime()).toBeLessThanOrEqual(after + 1000)
+    expect(options!.endDate!.getTime()).toBeGreaterThanOrEqual(before)
+    expect(options!.endDate!.getTime()).toBeLessThanOrEqual(after)
   })
 
   it('forwards custom startDate and endDate to the repository', async () => {

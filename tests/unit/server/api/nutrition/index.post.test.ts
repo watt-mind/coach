@@ -90,6 +90,74 @@ describe('POST /api/nutrition meal bucketing', () => {
     expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it.each([null, 'legacy-id', 123])('ignores a legacy item ID %j', async (id) => {
+    await bucketsFor([], [{ ...item('snack', '16:00'), meal: 'SNACK', id }])
+    const saved = vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3] as any
+    expect(saved.snacks[0].id).toMatch(/^[a-f0-9-]{36}$/)
+  })
+  it.each([500, 50])(
+    'applies day overrides and keeps %i calories when every food ID was already saved',
+    async (calories) => {
+      const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+      const snack = { ...item('snack', '16:00'), meal: 'SNACK', id: crypto.randomUUID() }
+      vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+        snacks: [snack],
+        calories,
+        waterMl: 250
+      } as any)
+      await handler({
+        context: { authType: 'oauth' },
+        body: { date: '2026-07-21', items: [snack], waterMl: 750, protein: 0 }
+      } as any)
+      expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledOnce()
+      expect(vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3]).toMatchObject({
+        snacks: [snack],
+        calories,
+        waterMl: 750,
+        protein: 0
+      })
+    }
+  )
+  it('counts each UUID once across buckets, including a retry after a competing save', async () => {
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    const snack = { ...item('Snack', '16:00'), meal: 'SNACK', id: crypto.randomUUID() }
+    const send = () =>
+      handler({
+        context: { authType: 'oauth' },
+        body: {
+          date: '2026-07-21',
+          items: [snack, { ...snack, meal: 'BREAKFAST' }, { ...snack, id: crypto.randomUUID() }]
+        }
+      } as any)
+    await send()
+    const saved = vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3] as any
+    expect(saved.snacks).toHaveLength(2)
+    expect(saved.breakfast).toEqual([])
+    expect(saved.calories).toBe(200)
+    expect(saved.snacks[0].id).toBe(snack.id)
+    const retry = { context: { authType: 'oauth' }, body: { date: '2026-07-21', items: [snack] } }
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockResolvedValueOnce(
+      CONCURRENT_UPDATE_CONFLICT
+    )
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValueOnce(null).mockResolvedValue(saved)
+    expect(await handler(retry as any)).toEqual({ success: true, data: saved })
+    expect(nutritionRepository.saveWithVersionCheck).toHaveBeenCalledTimes(2)
+  })
+  it('keeps distinct identified snacks across requests even when their content matches', async () => {
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    const snack = { ...item('Snack', '16:00'), meal: 'SNACK', source: 'manual' }
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValueOnce({
+      snacks: [{ ...snack, id: crypto.randomUUID() }],
+      calories: 100
+    } as any)
+    await handler({
+      context: {},
+      body: { date: '2026-07-21', items: [{ ...snack, id: crypto.randomUUID() }] }
+    } as any)
+    expect(vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3]).toMatchObject({
+      calories: 200
+    })
+  })
   it('buckets by the times an English meal pattern configures', async () => {
     const buckets = await bucketsFor(
       [

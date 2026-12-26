@@ -20,6 +20,7 @@ defineRouteMeta({
             type: 'object',
             required: ['title', 'date', 'durationSec'],
             properties: {
+              clientId: { type: 'string', format: 'uuid' },
               title: { type: 'string' },
               description: { type: 'string' },
               notes: { type: 'string', description: "The athlete's own notes on the workout" },
@@ -66,6 +67,17 @@ export default defineEventHandler(async (event) => {
   const userId = user.id
   const body = await readBody(event)
 
+  const id = z.string().uuid().optional().safeParse(body.clientId)
+  if (!id.success) throw createError({ statusCode: 400, message: 'clientId must be a UUID' })
+  const externalId = id.data ? 'manual-client-' + id.data.toLowerCase() : undefined
+  const replay = () =>
+    externalId
+      ? prisma.workout.findUnique({
+          where: { userId_source_externalId: { userId, source: 'manual', externalId } }
+        })
+      : null
+  const existing = await replay()
+  if (existing) return { success: true, workout: existing }
   // Validate required fields
   if (!body.title || !body.date || !body.durationSec) {
     throw createError({
@@ -125,7 +137,7 @@ export default defineEventHandler(async (event) => {
     // Create a manual workout entry
     const data = {
       userId,
-      externalId: `manual-${Date.now()}`, // Unique ID for manual entries
+      externalId: externalId ?? `manual-${Date.now()}`,
       source: 'manual',
       title: body.title,
       description: body.description || null,
@@ -165,6 +177,11 @@ export default defineEventHandler(async (event) => {
       workout
     }
   } catch (error: any) {
+    if (error?.code === 'P2002' && externalId) {
+      const winner = await replay()
+      if (winner) return { success: true, workout: winner }
+    }
+    if (error?.statusCode === 400) throw error
     console.error('Error creating manual workout:', error)
     throw createError({
       statusCode: 500,

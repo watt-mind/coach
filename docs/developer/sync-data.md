@@ -15,6 +15,10 @@ To write data, your application must request the following scopes during the aut
 
 ---
 
+## Manual activities
+
+Send `title`, `date` and `durationSec` to `POST /api/workouts/manual` with the `workout:write` scope. You can include a `clientId` UUID. Reuse it for retries of one request. Coach Watts returns the saved workout for this athlete, even when requests arrive together. Use a new UUID for each new activity. Without a UUID each request creates an activity as before.
+
 ## 1. Activities (FIT Files)
 
 Coach Watts is built to process high-resolution training data. We recommend uploading original `.fit` files whenever possible.
@@ -102,6 +106,8 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 ## 3. Nutrition & Fueling
 
+Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay keeps the stored item and still applies any supplied daily totals. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
+
 Nutrition sync is critical for our **Metabolic Wave** engine. We use exact timestamps to calculate glycogen availability for future workouts.
 
 - **Endpoint:** `POST /api/nutrition`
@@ -129,6 +135,7 @@ Instead of categorizing items into "Breakfast" or "Dinner," send a flat list of 
 | Field            | Type       | Description                                                     |
 | :--------------- | :--------- | :-------------------------------------------------------------- |
 | `name`           | **String** | (Optional) Name of the food/meal. Defaults to `Unknown item`.   |
+| `id`             | **String** | Optional UUID for retrying this item on the same athlete day.   |
 | `logged_at`      | **String** | **Required.** ISO 8601 timestamp of consumption.                |
 | `calories`       | **Number** | Energy content in kcal.                                         |
 | `carbs`          | **Number** | Carbohydrates in grams.                                         |
