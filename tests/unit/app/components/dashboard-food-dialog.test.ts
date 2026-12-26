@@ -11,7 +11,10 @@ vi.mock('@tolgee/vue', () => ({
 it.each(['journal', undefined])(
   'keeps the original food journal and day across midnight (%s)',
   async (id) => {
-    const dialog = defineComponent({ props: ['nutritionId', 'date', 'open'], render: () => null })
+    const dialog = defineComponent({
+      props: ['nutritionId', 'date', 'open', 'initialData'],
+      render: () => null
+    })
     const window = defineComponent({ emits: ['log'], render: () => null })
     const card = await mountSuspended(FuelingCard, {
       shallow: true,
@@ -30,7 +33,14 @@ it.each(['journal', undefined])(
     await card.vm.$nextTick()
     expect(card.getComponent(dialog).props()).toMatchObject({
       nutritionId: 'next',
-      date: '2026-08-01'
+      date: '2026-08-01',
+      initialData: { mealType: 'breakfast', mealChosen: false }
+    })
+    card.getComponent(window).vm.$emit('log', { type: 'DAILY_BASE', slotName: 'Dinner' })
+    await card.vm.$nextTick()
+    expect(card.getComponent(dialog).props('initialData')).toEqual({
+      mealType: 'dinner',
+      mealChosen: true
     })
     card.unmount()
   }

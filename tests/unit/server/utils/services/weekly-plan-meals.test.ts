@@ -770,6 +770,22 @@ describe('a meal that is eaten in part or replaced', () => {
     expect(state.meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'pasta' })
   })
 
+  it.each(['replace', 'lock'])('nor the food of a meal eaten in part (%s)', async (how) => {
+    const { id } = savedMeal({ ...lunch, targetCarbs: 150 })
+    log(lunch, { lunch: [food('rice', 60, '12:10')] })
+    await reconcile()
+    expect(state.meals[0].status).toBe('PLANNED')
+
+    const meal = { title: 'Pasta', totals: { carbs: 60 } }
+    if (how === 'replace') {
+      await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', { meal })
+    } else {
+      await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    }
+    await reconcile()
+    expect(state.meals[0]).toMatchObject({ status: 'PLANNED', mealJson: { title: 'Pasta' } })
+  })
+
   it('keeps an eaten meal done when the same one is locked again', async () => {
     savedMeal(lunch)
     log(lunch, { lunch: [food('rice', 60, '12:10')] })

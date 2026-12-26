@@ -696,6 +696,8 @@ describe('mealRecommendationService', () => {
     it('suggests no carbohydrate when the day has none left', async () => {
       expect((await ask(window, 0, 5, 0)).status).toBe('error')
       expect((await ask(window, 0, 0, 0)).status).toBe('ready')
+      // Eggs or meat with vegetables
+      expect((await ask(window, 0, 3, 0)).status).toBe('ready')
     })
 
     it('asks for the protein, fat and energy of the window', async () => {
