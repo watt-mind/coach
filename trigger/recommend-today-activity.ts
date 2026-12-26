@@ -318,7 +318,7 @@ export async function runRecommendTodayActivity(
 
     const userTimezone = user?.timezone || 'UTC'
     const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, userTimezone)
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
       weight: user?.weight,
       weightSourceMode: user?.weightSourceMode,

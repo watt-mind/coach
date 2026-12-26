@@ -70,7 +70,7 @@ async function recentRunEfforts(userId: string, now: Date) {
       const samples = Array.isArray(time) && Array.isArray(distance) ? distance.map(Number) : []
       // By the clock and not by the stored duration, which can leave out rests between intervals.
       const recorded = {
-        distanceM: samples.reduce((max, meters) => Math.max(max, meters), 0) - (samples[0] ?? 0),
+        distanceM: pbDetectionService.recordedDistance(time as number[], samples),
         durationSec: Number(time?.at(-1)) - Number(time?.[0])
       }
       if (!(recorded.distanceM >= MIN_EFFORT_M) || !(recorded.durationSec > 0)) {

@@ -727,7 +727,7 @@
       if (requestId !== activeRequestId.value) return
 
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
-        ? resolvePreviousTimeRange(timeRange)
+        ? resolvePreviousTimeRange(timeRange, props.config.grouping)
         : null
       const previousResponse =
         previousRange && !isHeatmap.value

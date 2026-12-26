@@ -941,8 +941,10 @@
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { ftInToCm, cmToFtIn, LBS_TO_KG } from '~/utils/metrics'
+  import { ageOn } from '~~/shared/age'
 
   const { errorText } = useServerMessage()
+  const { getUserLocalDate } = useFormat()
   const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('profile')
@@ -1371,14 +1373,7 @@
     // Height is already in cm in the profile (as per heightUnits="cm" default)
     const heightCm = p.height
 
-    // Calculate age
-    const birthDate = new Date(p.dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const m = today.getMonth() - birthDate.getMonth()
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
+    const age = ageOn(p.dob, getUserLocalDate())!
 
     // Mifflin-St Jeor
     let bmr = 10 * weightKg + 6.25 * heightCm - 5 * age

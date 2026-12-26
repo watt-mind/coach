@@ -3,6 +3,7 @@ import { formatDistanceToNow, type Locale } from 'date-fns'
 import { currentDateLocale, localizedPattern } from '~/utils/date-locale'
 import { LBS_TO_KG } from '~/utils/metrics'
 import { formatActivityType } from '~/utils/enum-label'
+import { ageOn } from '../../shared/age'
 
 /**
  * Format a date in UTC without timezone shifting.
@@ -61,19 +62,9 @@ export const formatStoredDay = (
 }
 
 export const calculateAge = (dob: Date | string | null | undefined): number => {
-  if (!dob) return 0
-  try {
-    const birthDate = new Date(dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const m = today.getMonth() - birthDate.getMonth()
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
-    return age
-  } catch (e) {
-    return 0
-  }
+  const now = new Date()
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+  return ageOn(dob, today) ?? 0
 }
 
 export const formatDuration = (seconds: number) => {

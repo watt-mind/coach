@@ -218,7 +218,7 @@ export async function runGenerateTrainingBlock(
   const availability = await availabilityRepository.getFullSchedule(userId)
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
-  const userAge = calculateAge(user?.dob)
+  const userAge = calculateAge(user?.dob, timezone)
   logger.log('[GenerateBlock] Block fetched', {
     blockId,
     durationWeeks: block.durationWeeks,

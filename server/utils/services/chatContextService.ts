@@ -18,7 +18,8 @@ import {
   daysUntilStoredDay,
   getEndOfDayUTC,
   getEndOfLocalDateUTC,
-  getStartOfDaysAgoUTC
+  getStartOfDaysAgoUTC,
+  calculateAge
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -26,6 +27,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
 import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
+import { resolveGoalCurrentValue } from '../../../shared/goal-current-value'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getLastBegunDay } from '../planned-workout-completion'
@@ -373,10 +375,7 @@ export async function buildAthleteContext(
       metrics.push(`Height: ${formatPromptHeight(userProfile.height, userProfile.heightUnits)}`)
     }
     if (userProfile.dob) {
-      const age = Math.floor(
-        (Date.now() - new Date(userProfile.dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-      )
-      metrics.push(`Age: ${age}`)
+      metrics.push(`Age: ${calculateAge(userProfile.dob, userTimezone)}`)
     }
     if (userProfile.sex) metrics.push(`Sex: ${userProfile.sex}`)
     if (metrics.length > 0) {
@@ -489,8 +488,9 @@ export async function buildAthleteContext(
 
       if (goal.metric && goal.targetValue) {
         athleteContext += `- **Target**: ${goal.metric} = ${goal.targetValue}`
-        if (goal.currentValue)
-          athleteContext += ` (Current: ${goal.currentValue}, Start: ${goal.startValue || 'N/A'})`
+        const currentValue = resolveGoalCurrentValue(goal, userProfile ?? {})
+        if (currentValue)
+          athleteContext += ` (Current: ${currentValue}, Start: ${goal.startValue || 'N/A'})`
         athleteContext += '\n'
       }
 

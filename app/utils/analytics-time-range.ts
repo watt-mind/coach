@@ -37,17 +37,49 @@ export function resolveAnalyticsTimeRange(
   return { startDate: timeRange?.startDate, endDate: timeRange?.endDate }
 }
 
-/** The range of the same length that ends right before this one. */
-export function resolvePreviousTimeRange(current: ResolvedTimeRange) {
+/** The same moment `months` earlier; a day that the month lacks becomes its last one. */
+function monthsBefore(date: Date, months: number, isEnd: boolean) {
+  const lastDayOf = (year: number, month: number) =>
+    new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  const year = date.getUTCFullYear()
+  const month = date.getUTCMonth()
+  const target = new Date(date)
+  target.setUTCFullYear(year, month - months, 1)
+  const length = lastDayOf(target.getUTCFullYear(), target.getUTCMonth())
+  // A range that ends with its month still does so a month earlier
+  const isMonthEnd = isEnd && date.getUTCDate() === lastDayOf(year, month)
+  target.setUTCDate(isMonthEnd ? length : Math.min(date.getUTCDate(), length))
+  return target
+}
+
+/**
+ * The range of the same length that ends right before this one. Weekly and monthly charts compare
+ * bucket by bucket, so theirs is moved back by whole weeks or months and has as many buckets.
+ */
+export function resolvePreviousTimeRange(current: ResolvedTimeRange, grouping?: string) {
   if (!current.startDate || !current.endDate) return null
 
-  const start = new Date(current.startDate).getTime()
-  const span = new Date(current.endDate).getTime() - start
-  const previousEnd = start - 1
+  const start = new Date(current.startDate)
+  const end = new Date(current.endDate)
+  const span = end.getTime() - start.getTime()
+  let previous = [start.getTime() - 1 - span, start.getTime() - 1]
+
+  if (grouping === 'weekly') {
+    const shift = Math.ceil((span + 1) / (7 * DAY_MS)) * 7 * DAY_MS
+    previous = [start.getTime() - shift, end.getTime() - shift]
+  } else if (grouping === 'monthly') {
+    const firstDay = new Date(start).setUTCHours(0, 0, 0, 0)
+    let months = 1
+    while (monthsBefore(end, months, true).getTime() >= firstDay) months++
+    previous = [
+      monthsBefore(start, months, false).getTime(),
+      monthsBefore(end, months, true).getTime()
+    ]
+  }
 
   return {
-    startDate: new Date(previousEnd - span).toISOString(),
-    endDate: new Date(previousEnd).toISOString()
+    startDate: new Date(previous[0]!).toISOString(),
+    endDate: new Date(previous[1]!).toISOString()
   }
 }
 

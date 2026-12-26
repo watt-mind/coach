@@ -231,7 +231,7 @@ export async function runWorkoutAnalysis(
     }
 
     const aiSettings = await getUserAiSettings(workout.userId)
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, timezone)
 
     const sportSettings = await sportSettingsRepository.getForActivityType(
       workout.userId,
