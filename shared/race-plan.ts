@@ -167,6 +167,11 @@ export function isPlausibleEffort({ distanceM, durationSec }: RaceEffort) {
   return durationSec >= FASTEST_5K_SEC * (distanceM / 5000) ** RIEGEL
 }
 
+/** The longest run for endurance, without the recordings that the prediction rejects too. */
+export function longestRunMeters(runs: { distanceM: number; durationSec: number }[]) {
+  return Math.max(0, ...runs.filter(isPlausibleEffort).map((run) => run.distanceM))
+}
+
 /** What an athlete holds for about an hour, for athletes without a run to go by. */
 export function thresholdEffort(thresholdPaceMps: number | null | undefined): RaceEffort | null {
   if (!thresholdPaceMps) return null
@@ -309,7 +314,9 @@ export function raceFueling(options: {
   sodiumMgPerLiter: number
 }): RaceFueling {
   const { seconds, weightKg } = options
-  const carbs = roundTo(carbsPerHour(seconds, options.carbLimitPerHour), 5)
+  // Rounding must not lift either number over the athlete's maximum.
+  const limit = options.carbLimitPerHour
+  const carbs = Math.min(roundTo(carbsPerHour(seconds, limit), 5), limit)
 
   // Drinking more than is sweated out is the bigger danger, most of all for light and slow athletes.
   const isAtRisk = seconds > 4 * HOUR || (weightKg !== null && weightKg < 60)
@@ -328,7 +335,10 @@ export function raceFueling(options: {
   return {
     isShort: seconds < 0.75 * HOUR,
     carbsPerHour: carbs,
-    carbsTotal: roundTo((carbs * seconds) / HOUR, 5),
+    carbsTotal: Math.min(
+      roundTo((carbs * seconds) / HOUR, 5),
+      Math.floor((limit * seconds) / HOUR)
+    ),
     fluidPerHourMl: seconds >= 0.75 * HOUR ? fluid : null,
     sodiumPerHourMg: seconds >= 2 * HOUR ? roundTo(sodium, 50) : null,
     mealCarbs: seconds >= 1.25 * HOUR ? perKg(2, 3) : perKg(1, 2),
