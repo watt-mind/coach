@@ -311,8 +311,13 @@ export async function runGenerateDailyCheckin(
       openWorkouts
     ] = await Promise.all([
       prisma.plannedWorkout.findFirst({
-        where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE },
-        orderBy: { createdAt: 'desc' }
+        where: {
+          userId,
+          date: today,
+          completionStatus: OPEN_PLANNED_WORKOUT_WHERE.completionStatus,
+          completedWorkouts: OPEN_PLANNED_WORKOUT_WHERE.completedWorkouts
+        },
+        orderBy: [{ completed: 'asc' }, { createdAt: 'desc' }]
       }),
 
       wellnessRepository.getByDate(userId, today),
@@ -557,7 +562,9 @@ ${formatAthleteIdentity(aiSettings)}
       prompt += `- No wellness metrics logged yet today.\n`
     }
 
-    if (plannedWorkout) {
+    if (plannedWorkout?.completed) {
+      prompt += `\nCOMPLETED TODAY (marked done without a recording): ${plannedWorkout.title}\n`
+    } else if (plannedWorkout) {
       prompt += `\nPLANNED WORKOUT FOR TODAY:\n`
       prompt += `- Title: ${plannedWorkout.title}\n`
       prompt += `- Type: ${plannedWorkout.type}\n`
@@ -597,7 +604,7 @@ ${formatAthleteIdentity(aiSettings)}
     prompt += `
 ${ATHLETE_AUTONOMY_PROMPT_BLOCK}
 
-${buildCalendarSourceOfTruthPrompt(plannedWorkout ? [plannedWorkout] : [])}
+${buildCalendarSourceOfTruthPrompt(plannedWorkout && !plannedWorkout.completed ? [plannedWorkout] : [])}
 
 Generate 3 to 5 YES/NO questions to assess athlete readiness.`
 
