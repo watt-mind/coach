@@ -86,6 +86,7 @@ describe('GET /api/profile/dashboard', () => {
       maxHr: 190,
       lthr: 170,
       nutritionTrackingEnabled: true,
+      uiLanguage: 'fr',
       language: 'en',
       profileLastUpdated: null
     } as any)
@@ -107,6 +108,12 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
   })
 
+  it('keeps the interface locale separate from the coaching language', async () => {
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+    const result: any = await (await getHandler())({} as any)
+    expect(result.profile.uiLanguage).toBe('fr')
+  })
   it('returns the unit preferences the app formats distances and temperatures with', async () => {
     vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)

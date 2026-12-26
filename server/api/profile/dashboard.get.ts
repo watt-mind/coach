@@ -522,6 +522,7 @@ export default defineEventHandler(async (event) => {
         profileLastUpdated: user.profileLastUpdated?.toISOString() ?? null,
         latestWorkoutDate: latestWorkout?.date.toISOString() ?? null,
         nutritionTrackingEnabled: user.nutritionTrackingEnabled,
+        uiLanguage: user.uiLanguage,
         language: user.language,
         sportSettings // Return for frontend context
       }
