@@ -80,15 +80,16 @@ export default defineEventHandler(async (event) => {
   let startIndex = body.startIndex
   let endIndex = body.endIndex
 
-  if (startIndex === undefined || endIndex === undefined) {
-    startIndex = findIndexAtOrAfter(time, body.startTime!)
-    endIndex = findIndexAtOrBefore(time, body.endTime!)
-  }
+  let window: { startTime: number; endTime: number } | undefined
 
-  const window =
-    body.startIndex === undefined || body.endIndex === undefined
-      ? { startTime: body.startTime!, endTime: body.endTime! }
-      : undefined
+  if (startIndex === undefined || endIndex === undefined) {
+    window = {
+      startTime: Math.min(body.startTime!, body.endTime!),
+      endTime: Math.max(body.startTime!, body.endTime!)
+    }
+    startIndex = findIndexAtOrAfter(time, window.startTime)
+    endIndex = findIndexAtOrBefore(time, window.endTime)
+  }
 
   if (startIndex > endIndex) {
     ;[startIndex, endIndex] = [endIndex, startIndex]

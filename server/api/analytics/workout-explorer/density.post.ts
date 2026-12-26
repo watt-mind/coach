@@ -7,6 +7,7 @@ import {
   type WorkoutStreamSeriesField
 } from '../../../utils/repositories/workoutStreamRepository'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { hasCrankTorque } from '../../../utils/analytics/virtual-streams'
 import { getCadenceStreamScale } from '../../../../shared/cadence'
 
 const schema = z.object({
@@ -104,7 +105,8 @@ export default defineEventHandler(async (event) => {
   const time = toNumberArray(workout.streams.time)
   const distance = toNumberArray(workout.streams.distance)
 
-  if (xRaw.length === 0 || yRaw.length === 0) {
+  const isUnsupported = analysis.yField === 'torque' && !hasCrankTorque(workoutRecord!.type)
+  if (isUnsupported || xRaw.length === 0 || yRaw.length === 0) {
     return { matrix: [], xLabels: [], yLabels: [], chartType: 'heatmap' }
   }
 

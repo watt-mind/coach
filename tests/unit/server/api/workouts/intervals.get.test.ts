@@ -658,6 +658,21 @@ describe('GET /api/workouts/[id]/intervals measurements', () => {
     expect(new Set((await load()).chartData.power)).toEqual(new Set([200]))
   })
 
+  it.each([
+    ['is empty', () => []],
+    ['holds only zeros', (time: number[]) => time.map(() => 0)]
+  ])('leaves the pace chart empty when the speed stream %s', async (_name, velocity) => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, heartrate: time.map(() => 140), velocity: velocity(time) }
+    })
+
+    const { chartData } = await load()
+    expect(chartData.pace).toEqual([])
+    expect(chartData.heartrate).toHaveLength(500)
+  })
+
   it('keeps an effort of a 12-hour ride at its time', async () => {
     const time = Array.from({ length: 43_200 }, (_, i) => i)
     const start = 20_000
