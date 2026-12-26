@@ -7,6 +7,8 @@ import Nested from '../../../../app/pages/training-plans/[sport]/[slug].vue'
 import Detail from '../../../../app/components/plans/PublicPlanDetailPage.vue'
 
 import { buildPublicPlanPath, buildTrainingPlansBrowsePath } from '../../../../shared/public-plans'
+
+import Catalog from '~/components/plans/PublicPlansCatalogPage.vue'
 const state = vi.hoisted(() => ({ route: null as any, url: null as any }))
 mockNuxtImport('useRoute', () => () => state.route)
 mockNuxtImport('useFetch', () => (url: any) => {
@@ -45,4 +47,15 @@ it('discards a running subtype when switching to cycling', () => {
   expect(buildTrainingPlansBrowsePath({ sport: 'CYCLING', subtype: 'Gravel' })).toBe(
     '/training-plans/cycling/gravel'
   )
+})
+it('keeps invalid durations out of public requests', async () => {
+  state.route = reactive({ params: {}, query: { lengthWeeks: '60', daysPerWeek: '2.5' } })
+  const wrapper = await mountSuspended(Catalog, { shallow: true })
+  const vm = wrapper.vm as any
+  expect(vm.apiQuery.lengthWeeks).toBeUndefined()
+  expect(vm.apiQuery.daysPerWeek).toBeUndefined()
+  vm.filters.lengthWeeks = 52
+  expect(vm.apiQuery.lengthWeeks).toBe(52)
+  vm.filters.lengthWeeks = 60
+  expect(vm.apiQuery.lengthWeeks).toBeUndefined()
 })
