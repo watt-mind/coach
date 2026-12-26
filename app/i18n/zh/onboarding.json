@@ -37,6 +37,7 @@
   "fallback_desc": "现在就可以创建训练计划或向教练提问。你可以随时连接应用。",
   "fallback_upload_fit": "上传 FIT 文件",
   "fallback_connect_later": "稍后连接",
+  "setup_status_load_failed": "无法加载设置进度。",
   "setup_progress_connect_title": "完成数据连接",
   "setup_progress_connect_desc": "连接训练应用，解锁个性化训练指导。",
   "setup_progress_importing_title": "正在导入",

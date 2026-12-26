@@ -2,7 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, nextTick, ref, type Component } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import NutritionFuelingCard from '../../../../app/components/dashboard/NutritionFuelingCard.vue'
@@ -103,7 +103,7 @@ const FuelingCard = defineComponent({
   render: () => null
 })
 
-async function mountPage() {
+async function mountPage(stubs: Record<string, Component | boolean> = {}) {
   const wrapper = await mountSuspended(DashboardPage, {
     shallow: true,
     global: {
@@ -118,7 +118,8 @@ async function mountPage() {
         },
         LazyDashboardMonthlyComparisonCard: true,
         DashboardNutritionFuelingCard: FuelingCard,
-        DashboardPerformanceScoresCard: PerformanceScoresCardStub
+        DashboardPerformanceScoresCard: PerformanceScoresCardStub,
+        ...stubs
       }
     }
   })
@@ -703,4 +704,80 @@ it('replaces day-specific widgets at athlete midnight and ignores late replies',
     vi.unstubAllGlobals()
     vi.useRealTimers()
   }
+})
+
+describe('Dashboard when setup status is unavailable', () => {
+  const setupUrl = '/api/user/onboarding-status'
+  const upcomingUrl = '/api/workouts/planned/upcoming'
+
+  beforeEach(() => {
+    useState('onboarding-status').value = null
+  })
+
+  afterEach(() => {
+    useState('onboarding-status').value = null
+    vi.unstubAllGlobals()
+  })
+
+  it('loads the grid and retries only setup without hiding the upcoming workout', async () => {
+    const retry = Promise.withResolvers<{ activationComplete: boolean }>()
+    const setup = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(retry.promise)
+    const fetch = vi.fn(async (url: string) => {
+      if (url === setupUrl) return setup()
+      if (url === upcomingUrl) {
+        return {
+          workouts: [{ id: 'later', title: 'Weekend ride', date: '2099-07-31', type: 'Ride' }]
+        }
+      }
+      if (url === '/api/profile/dashboard') return { profile: { timezone: 'UTC' } }
+      if (url === '/api/integrations/status') return { integrations: [] }
+      return []
+    })
+    vi.stubGlobal('$fetch', fetch)
+
+    const wrapper = await mountPage({
+      DashboardNextUpCard: false,
+      NuxtLink: { template: '<a><slot /></a>' },
+      UButton: { props: ['loading'], template: '<button :disabled="loading"><slot /></button>' }
+    })
+    expect(wrapper.text()).toContain('Weekend ride')
+    expect(wrapper.text()).not.toContain('upcoming_workouts_empty')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(
+      expect.arrayContaining([
+        '/api/workouts/planned/today',
+        '/api/recommendations/today',
+        '/api/checkin/today',
+        '/api/activity/recent',
+        '/api/events',
+        '/api/performance/pmc',
+        '/api/nutrition/active-feed'
+      ])
+    )
+    expect(wrapper.get('[role="alert"]').text()).toContain('setup_status_load_failed')
+    fetch.mockClear()
+    const button = wrapper.get('[role="alert"] + button')
+    await button.trigger('click')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('Weekend ride')
+
+    retry.resolve({ activationComplete: true })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('setup_status_load_failed')
+    expect(wrapper.text()).toContain('Weekend ride')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([setupUrl])
+  })
+
+  it('still holds back the grid for an athlete who needs the full setup view', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url === setupUrl) return { showFullSetupHub: true, activationComplete: false }
+      return []
+    })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountPage()
+    expect(wrapper.findComponent(FuelingCard).exists()).toBe(false)
+    expect(fetch.mock.calls.map(([url]) => url)).not.toContain(upcomingUrl)
+  })
 })

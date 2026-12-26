@@ -37,6 +37,7 @@
   "fallback_desc": "Создайте план тренировок или задайте вопрос тренеру прямо сейчас. Подключить приложение можно в любое время.",
   "fallback_upload_fit": "Загрузить FIT-файл",
   "fallback_connect_later": "Подключить позже",
+  "setup_status_load_failed": "Не удалось загрузить ход настройки.",
   "setup_progress_connect_title": "Завершите подключение данных",
   "setup_progress_connect_desc": "Подключите тренировочное приложение, чтобы получить персональные рекомендации.",
   "setup_progress_importing_title": "Идёт импорт",

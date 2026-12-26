@@ -77,10 +77,7 @@
             <DashboardTodaySkeleton :summary="scheduledWorkout" />
           </template>
 
-          <DashboardTodaySkeleton
-            v-if="isLoading || onboardingStatusLoading"
-            :summary="scheduledWorkout"
-          />
+          <DashboardTodaySkeleton v-if="isLoading" :summary="scheduledWorkout" />
 
           <!-- Onboarding View (New User) -->
           <div
@@ -113,9 +110,25 @@
 
               <DashboardSystemMessageCard />
 
-              <!-- Without data the cards below are empty, so finishing the setup comes first. -->
+              <div
+                v-if="!onboardingStatus"
+                class="flex items-center justify-between gap-3 rounded-xl border border-default bg-default px-4 py-3 sm:px-5"
+              >
+                <p class="text-sm text-muted" role="alert">
+                  {{ setupText('setup_status_load_failed') }}
+                </p>
+                <UButton
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :loading="onboardingStatusLoading"
+                  @click="refreshOnboardingStatus"
+                >
+                  {{ $t({ key: 'retry', ns: 'common' }) }}
+                </UButton>
+              </div>
               <DashboardSetupProgressCard
-                v-if="showCompactSetupCard && onboardingStatus"
+                v-else-if="showCompactSetupCard"
                 :status="onboardingStatus"
                 :is-starting="isStartingInsight"
                 @sync="handleSync"
@@ -540,8 +553,6 @@
       onboardingStatus.value?.hasUsableData ||
       false
   )
-  // Also without an app, because a plan made by hand belongs on Today too.
-  const showsToday = computed(() => Boolean(onboardingStatus.value) && !showFullSetupHub.value)
   const todayNutrition = ref<any>(null)
   const nutritionActiveFeed = ref<any>(null)
   const nutritionSettings = ref<any>(null)
@@ -592,7 +603,7 @@
   }
 
   async function loadDashboardWidgets(reuseToday = false) {
-    if (!showsToday.value || hasLoadedDashboardWidgets.value) {
+    if (showFullSetupHub.value || hasLoadedDashboardWidgets.value) {
       return
     }
 
@@ -793,10 +804,8 @@
     }
   })
 
-  watch(showsToday, async (enabled) => {
-    if (enabled) {
-      await loadDashboardWidgets()
-    }
+  watch(showFullSetupHub, (needsSetup) => {
+    if (!needsSetup && !isLoading.value) void loadDashboardWidgets()
   })
 
   watch(
