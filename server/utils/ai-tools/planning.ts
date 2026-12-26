@@ -1,3 +1,5 @@
+import { athleteTakeoverFields } from '../planned-workout-takeover'
+import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
@@ -71,6 +73,9 @@ import {
 
 const structureEditWorkoutSelect = {
   id: true,
+  externalId: true,
+  managedBy: true,
+  publishTargets: PUBLISHED_EVENT_TARGETS,
   title: true,
   description: true,
   syncStatus: true,
@@ -797,7 +802,6 @@ async function finishStructureEdit(
 ) {
   let updated = saved
   try {
-    await takeOverPlannedWorkout(userId, workout_id)
     await refreshFuelingTargets(userId, updated.date)
     let priorSyncStatus = existing.syncStatus
     if (replacesGeneration && priorSyncStatus === 'LOCAL_ONLY') {
@@ -1299,6 +1303,7 @@ export const planningTools = (
           fallbackOrder,
           workoutType: existing.type,
           preservePlannedDuration,
+          extra: { ...athleteTakeoverFields(existing), modifiedLocally: true },
           ...(structure_revision !== undefined && {
             expectedStructureRevision: structure_revision
           })
@@ -1402,6 +1407,7 @@ export const planningTools = (
           fallbackOrder,
           workoutType: existing.type,
           preservePlannedDuration,
+          extra: { ...athleteTakeoverFields(existing), modifiedLocally: true },
           expectedStructureRevision: existing.structureRevision
         })
         if (!write || write.stale) return await readStructureChangedResult(userId, workout_id)

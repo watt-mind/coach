@@ -19,7 +19,10 @@ import {
   buildPlannedWorkoutOperationalContext,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../../../../../server/utils/planned-workout-manual-structure-edit'
-import { updatePlannedWorkoutForUser } from '../../../../../server/utils/planned-workout-service'
+import {
+  updatePlannedWorkoutForUser,
+  takeOverPlannedWorkout
+} from '../../../../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../../../../server/utils/planned-workout-intervals-publish'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -1815,6 +1818,44 @@ describe('changes from the chat (CW-1411)', () => {
       vi.mocked(writeCanonicalPlannedWorkoutStructure).mockResolvedValue({ workout } as any)
     })
 
+    it.each(['patch_planned_workout_structure', 'set_planned_workout_structure'])(
+      '%s takes ownership together with the steps and preserves the published event',
+      async (name) => {
+        vi.mocked(plannedWorkoutRepository.getById).mockResolvedValueOnce({
+          ...workout,
+          externalId: 'local-1',
+          managedBy: 'COACH_WATTS',
+          publishTargets: [{ createdByCoachWatts: true, externalId: '1234' }]
+        } as any)
+        const result = await tools[name].execute(
+          { workout_id: 'pw-1', structure_revision: 4, operations, structured_workout: { steps } },
+          call
+        )
+        expect(result.success).toBe(true)
+        expect(plannedWorkoutRepository.getById).toHaveBeenCalledWith(
+          'pw-1',
+          userId,
+          expect.objectContaining({
+            select: expect.objectContaining({
+              managedBy: true,
+              externalId: true,
+              publishTargets: expect.anything()
+            })
+          })
+        )
+        expect(vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0]).toMatchObject({
+          expectedStructureRevision: 4,
+          extra: {
+            managedBy: 'USER',
+            modifiedLocally: true,
+            publishTargets: {
+              upsert: { create: { externalId: '1234', createdByCoachWatts: true } }
+            }
+          }
+        })
+        expect(takeOverPlannedWorkout).not.toHaveBeenCalled()
+      }
+    )
     it('returns the revision with the steps', async () => {
       const result = await tools.get_planned_workout_structure.execute({ workout_id: 'pw-1' }, call)
       expect(result.structure_revision).toBe(4)
