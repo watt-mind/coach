@@ -558,5 +558,6 @@
   "tool_call_cancelled": "Geannuleerd",
   "tool_call_response": "Antwoord",
   "tool_call_cancelled_refine_full": "Actie geannuleerd om aan te passen.",
-  "tool_call_ticket_failed": "Ticketactie mislukt."
+  "tool_call_ticket_failed": "Ticketactie mislukt.",
+  "room_created": "Chat aangemaakt"
 }

@@ -558,5 +558,6 @@
   "tool_call_cancelled": "Cancelled",
   "tool_call_response": "Response",
   "tool_call_cancelled_refine_full": "Action cancelled for refinement.",
-  "tool_call_ticket_failed": "Ticket action failed."
+  "tool_call_ticket_failed": "Ticket action failed.",
+  "room_created": "Chat created"
 }

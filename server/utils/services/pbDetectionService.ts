@@ -712,7 +712,8 @@ export const pbDetectionService = {
         results.push({
           type: target.type,
           category: 'RUN',
-          value: minTime, // We store time (s) for pace PBs
+          // Whole seconds, as they are shown: a fraction is no new record.
+          value: Math.round(minTime),
           unit: 's',
           label: `Fastest ${target.label}`
         })

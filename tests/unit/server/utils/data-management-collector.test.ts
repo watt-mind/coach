@@ -196,3 +196,30 @@ describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
     expect(bundle.ai.rooms[0].turns).toEqual(stored.chatTurn)
   })
 })
+
+describe('UserUniverseCollector.collectSystem support tickets', () => {
+  it("exports the athlete's own tickets and messages without staff notes", async () => {
+    const calls = new Map<string, unknown>()
+    const prisma = new Proxy(
+      {},
+      {
+        get: (_target, name: string) => ({
+          findMany: async (args: unknown) => {
+            calls.set(name, args)
+            return []
+          }
+        })
+      }
+    )
+
+    const system = await new UserUniverseCollector(prisma, 'user-1').collectSystem()
+
+    expect(system).toMatchObject({ bugReports: [], supportMessages: [] })
+    expect(calls.get('bugReport')).toMatchObject({
+      where: { userId: 'user-1' },
+      omit: { metadata: true },
+      include: { comments: { where: { type: 'MESSAGE' } } }
+    })
+    expect(calls.get('supportMessage')).toMatchObject({ where: { userId: 'user-1' } })
+  })
+})

@@ -400,6 +400,7 @@
 </template>
 
 <script setup lang="ts">
+  import { measurementSourceLabel, normalizeSourceKey } from '~/utils/measurement-source'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { cmToFtIn, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
@@ -688,26 +689,7 @@
     return entry.displayName || entry.metricKey.replace(/^custom:/, '').replace(/_/g, ' ')
   }
 
-  function normalizeSourceKey(source: string) {
-    if (source === 'profile_manual' || source === 'profile_locked') return 'profile'
-    if (source === 'manual_measurement' || source === 'manual' || source === 'manual_edit')
-      return 'manual'
-    if (source.startsWith('oauth:')) return 'oauth'
-    return source
-  }
-
-  function formatSource(source: string) {
-    const normalized = normalizeSourceKey(source)
-    if (normalized === 'profile') return t.value('measurements_source_profile')
-    if (normalized === 'manual') return t.value('measurements_source_manual')
-    if (normalized === 'oauth') return t.value('measurements_source_connected')
-
-    return source
-      .split(/[:_]/g)
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ')
-  }
+  const formatSource = (source: string) => measurementSourceLabel(source, t.value)
 
   function formatRecordedAt(entry: { recordedAt: string; sourceRefType?: string | null }) {
     // A wellness entry belongs to a calendar day, stored as UTC midnight.

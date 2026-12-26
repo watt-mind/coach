@@ -70,6 +70,7 @@ it('revalidates the open selection after refresh without blanking rows or accept
     visible.value = ['a', 'c']
     await nextTick()
     expect(fetch.mock.calls[2]![1].body.workoutIds).toEqual(['a', 'c'])
+    expect(streamsLoading.value).toBe(true)
     latest.resolve([{ workoutId: 'a', hr: [120] }, { workoutId: 'c' }])
     await nextTick()
     older.resolve([{ workoutId: 'a', hr: [110] }])

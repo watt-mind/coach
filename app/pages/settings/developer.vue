@@ -171,7 +171,9 @@
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
           <UButton
-            :label="$t({ key: 'common_cancel', ns: 'common' })"
+            :label="
+              generatedKey ? t('dev_button_done') : $t({ key: 'common_cancel', ns: 'common' })
+            "
             color="neutral"
             variant="outline"
             @click="

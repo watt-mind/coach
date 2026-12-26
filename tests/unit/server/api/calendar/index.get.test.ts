@@ -220,6 +220,23 @@ describe('GET /api/calendar threshold milestones', () => {
       '2026-01-02T00:00:00.000Z'
     )
   })
+  it('keeps an imported race visible once its plan is completed', async () => {
+    const date = new Date('2026-01-01')
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+      { id: 'plan', externalId: '42', date, title: 'Tour' }
+    ] as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { id: 'ride', date, title: 'Ride', plannedWorkoutId: 'plan' }
+    ] as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
+      { id: 'race', externalId: '42', date, title: 'Tour' }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-02' } } as any)
+    expect(result.activities.map((a: any) => a.id).sort()).toEqual(['race', 'ride'])
+  })
   it('includes overlapping standalone events on each visible date without duplicating goals', async () => {
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
     vi.mocked(prisma.event.findMany).mockResolvedValueOnce([

@@ -194,7 +194,7 @@
             mode="minimal"
           />
           <span v-else class="text-xs font-medium text-muted">{{
-            getWorkoutSourceLabel(workout)
+            getWorkoutSourceLabel(workout, t)
           }}</span>
         </div>
       </div>

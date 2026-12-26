@@ -13,10 +13,9 @@ export function useCalendarRecordings(
   const failed = ref(new Set<string>())
   const streamsError = computed(() => visible.value.some((id) => failed.value.has(id)))
   const fresh = new Set<string>()
-  const streamsLoading = computed(
-    () =>
-      visible.value.some((id) => pending.value.has(id)) &&
-      !visible.value.some((id) => cache.value[id])
+  // Totals of a part of the week would look complete. Known rows stay while they are refreshed.
+  const streamsLoading = computed(() =>
+    visible.value.some((id) => pending.value.has(id) && !cache.value[id])
   )
   const streamsMap = computed(() =>
     Object.fromEntries(

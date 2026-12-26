@@ -225,5 +225,5 @@ it('prevents an invalid weight save and explains the field error', async () => {
   vm.localProfile.weight = -10
   vm.saveProfile()
   expect(form.emitted('update:modelValue')).toBeUndefined()
-  expect(vm.weightError).toBeTruthy()
+  expect(vm.errors.weight).toBeTruthy()
 })

@@ -22,6 +22,7 @@
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('analytics')
+  const { t: tWorkout } = useTranslate('workout')
   const railTabs = computed(() => [
     { label: t.value('workout'), value: 'workout' },
     { label: t.value('library'), value: 'library' }
@@ -388,7 +389,7 @@
     return [
       { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
-        label: getWorkoutSourceLabel({ source }),
+        label: getWorkoutSourceLabel({ source }, tWorkout.value),
         value: source
       }))
     ]
@@ -1297,7 +1298,7 @@
                         <UIcon name="i-ph-database-bold" class="h-3.5 w-3.5" />
                         {{ t('source') }}
                         <span class="text-toned">
-                          {{ getWorkoutSourceLabel(selectedWorkout) || t('unknown') }}
+                          {{ getWorkoutSourceLabel(selectedWorkout, tWorkout) || t('unknown') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">

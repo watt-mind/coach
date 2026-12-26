@@ -65,11 +65,9 @@
   "athlete_action_items": "Actions à mener :",
   "basic_body_metrics_description": "Utilisé pour le calcul du BMR et les mesures de performance puissance/poids.",
   "basic_body_metrics_effective_weight": "Poids effectif actuel : {weight} d'après {source}, le {date}",
-  "basic_body_metrics_height_error": "Saisissez une taille comprise entre 1 et 300 cm ou videz le champ.",
   "basic_body_metrics_height": "Taille",
   "basic_body_metrics_title": "Données corporelles",
   "basic_body_metrics_units": "Unités",
-  "basic_body_metrics_weight_error": "Saisissez un poids supérieur à zéro et inférieur ou égal à {max} {unit}, ou videz le champ.",
   "basic_body_metrics_weight": "Poids",
   "basic_form_dob": "Date de naissance",
   "basic_form_email": "Adresse e-mail",
@@ -854,5 +852,7 @@
   "comm_retry": "Réessayer",
   "sports_sport_profile": "Profil sportif",
   "trophy_half_marathon": "Semi-marathon",
-  "trophy_marathon": "Marathon"
+  "trophy_marathon": "Marathon",
+  "basic_error_range": "Saisissez une valeur entre {min} et {max}.",
+  "basic_error_name": "Indiquez votre nom."
 }

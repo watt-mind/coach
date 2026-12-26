@@ -107,5 +107,8 @@
   "webhook_url": "Webhook-URL",
   "webhook_url_help": "Je unieke eindpunt om gegevens te versturen.",
   "client_id_label": "Client-ID",
-  "client_secret_label": "Client secret"
+  "client_secret_label": "Client secret",
+  "redirect_invalid": "Voer volledige webadressen in, één per regel, bijvoorbeeld https://example.com/callback",
+  "redirect_count": "Voer 1 tot 10 omleidingsadressen in",
+  "homepage_invalid": "Het adres van de startpagina moet beginnen met http, https of mailto"
 }

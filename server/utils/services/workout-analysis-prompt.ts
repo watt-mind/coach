@@ -7,6 +7,7 @@
  * from here. Historically each file carried its own copy of these builders, which
  * drifted apart (CW-392).
  */
+import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
@@ -56,6 +57,7 @@ export interface WorkoutAnalysisPromptUserProfile extends AthleteIdentity {
 export interface WorkoutAnalysisPromptRecentContext {
   symptoms?: Array<{
     timestamp: Date
+    eventType?: string | null
     category: JourneyEventCategory | string
     severity: number
     description?: string | null
@@ -1344,7 +1346,7 @@ ${
         .map((event) => {
           const details = [
             `${formatUserDate(event.timestamp, timezone, 'yyyy-MM-dd')}`,
-            `${String(event.category).toLowerCase()}`,
+            `${journeyEventKind(event).toLowerCase()}`,
             `severity ${event.severity}/10`
           ]
           if (event.description) details.push(event.description)

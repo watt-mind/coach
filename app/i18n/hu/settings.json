@@ -665,5 +665,6 @@
   "billing_store_plan_title": "Az alkalmazásáruházon keresztül kezelve",
   "billing_store_plan_desc_apple": "Az előfizetésed számlázása az App Store-on keresztül történik. Az Apple ID előfizetési beállításaiban kezelheted vagy mondhatod le.",
   "billing_store_plan_desc_google": "Az előfizetésed számlázása a Google Playen keresztül történik. A Google Play előfizetési beállításaiban kezelheted vagy mondhatod le.",
-  "billing_store_manage_button": "Előfizetés kezelése"
+  "billing_store_manage_button": "Előfizetés kezelése",
+  "dev_button_done": "Kész"
 }

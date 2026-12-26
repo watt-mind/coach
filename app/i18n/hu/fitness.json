@@ -388,7 +388,7 @@
   "today_hrv": "HRV {value} ms, szokásosan {usual}",
   "today_hrv_only": "HRV {value} ms",
   "today_range": "Szokásos tartomány {low}–{high} ms, {count} mérés alapján",
-  "today_not_enough": "Eddig {count} mérés. A szokásos tartományhoz legalább {min} kell.",
+  "today_not_enough": "Eddig {count, plural, other {# mérés}}. A szokásos tartományhoz legalább {min} kell.",
   "today_usual": "szokásosan {value}",
   "today_check_in": "Check-in",
   "today_empty": "Még nincs HRV-, nyugalmi pulzus- vagy alvásadat. Csatlakoztass egy alkalmazást, vagy tölts ki egy check-int, hogy követhető legyen a regenerációd.",
@@ -403,5 +403,8 @@
   "records_count": "{count} nap",
   "records_entries": "{count} bejegyzés",
   "recovery_timeline_title": "Regenerációs idővonal",
-  "summary_training_title": "Edzés"
+  "summary_training_title": "Edzés",
+  "wellness_edit_error_range": "Adj meg egy értéket {min} és {max} között.",
+  "wellness_edit_error_pressure": "A szisztolés értéknek nagyobbnak kell lennie a diasztolésnál.",
+  "detail_notes_title": "Jegyzetek"
 }

@@ -66,3 +66,23 @@ it('resolves watts, zone numbers and FTP fractions in the units of each step', (
   expect(totals(250)).toEqual([90, 45, 25, 0, 0, 0, 0, 0])
   expect(totals()).toEqual([70, 30, 0, 0, 0, 0, 0, 0])
 })
+
+it('reads the other spellings of percent and zone, and falls back to the value', () => {
+  const zones = [
+    { min: 0, max: 187 },
+    { min: 188, max: 225 },
+    { min: 226, max: 2000 }
+  ]
+  const zoneOf = (power: any) =>
+    plannedZoneSeconds(
+      [{ structuredWorkout: { steps: [{ duration: 60, power }] } }],
+      250,
+      (w) => plannedPowerZone(w, zones),
+      zones
+    ).indexOf(60)
+  for (const units of ['percent', 'pct', '% FTP', '% of FTP', 'relative', 'percent ftp']) {
+    expect(zoneOf({ value: 80, units })).toBe(1)
+  }
+  expect(zoneOf({ value: 2, units: 'Z2' })).toBe(1)
+  expect(zoneOf({ value: 200, range: { start: null, end: null }, units: 'w' })).toBe(1)
+})

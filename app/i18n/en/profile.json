@@ -65,11 +65,9 @@
   "athlete_action_items": "Action items:",
   "basic_body_metrics_description": "Used for BMR calculation and power/weight performance metrics.",
   "basic_body_metrics_effective_weight": "Current effective weight: {weight} from {source} on {date}",
-  "basic_body_metrics_height_error": "Enter a height between 1 and 300 cm, or clear the field.",
   "basic_body_metrics_height": "Height",
   "basic_body_metrics_title": "Body metrics",
   "basic_body_metrics_units": "Units",
-  "basic_body_metrics_weight_error": "Enter a weight above zero and up to {max} {unit}, or clear the field.",
   "basic_body_metrics_weight": "Weight",
   "basic_form_dob": "Date of birth",
   "basic_form_email": "Email address",
@@ -854,5 +852,7 @@
   "comm_retry": "Retry",
   "sports_sport_profile": "Sport Profile",
   "trophy_half_marathon": "Half marathon",
-  "trophy_marathon": "Marathon"
+  "trophy_marathon": "Marathon",
+  "basic_error_range": "Enter a value between {min} and {max}.",
+  "basic_error_name": "Enter your name."
 }

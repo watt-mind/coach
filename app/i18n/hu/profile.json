@@ -65,11 +65,9 @@
   "athlete_action_items": "Teendők:",
   "basic_body_metrics_description": "A BMR számításához és a testsúlyra vetített teljesítménymutatókhoz használjuk.",
   "basic_body_metrics_effective_weight": "Jelenleg figyelembe vett testsúly: {weight} ({source}, {date})",
-  "basic_body_metrics_height_error": "Adj meg 1 és 300 cm közötti magasságot, vagy töröld a mezőt.",
   "basic_body_metrics_height": "Magasság",
   "basic_body_metrics_title": "Testadatok",
   "basic_body_metrics_units": "Mértékegységek",
-  "basic_body_metrics_weight_error": "Adj meg nullánál nagyobb, legfeljebb {max} {unit} testsúlyt, vagy töröld a mezőt.",
   "basic_body_metrics_weight": "Testsúly",
   "basic_form_dob": "Születési dátum",
   "basic_form_email": "E-mail-cím",
@@ -854,5 +852,7 @@
   "comm_retry": "Újra",
   "sports_sport_profile": "Sportprofil",
   "trophy_half_marathon": "Félmaraton",
-  "trophy_marathon": "Maraton"
+  "trophy_marathon": "Maraton",
+  "basic_error_range": "Adj meg egy értéket {min} és {max} között.",
+  "basic_error_name": "Add meg a neved."
 }

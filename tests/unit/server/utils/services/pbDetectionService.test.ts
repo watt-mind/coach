@@ -449,6 +449,16 @@ describe('full-distance running records', () => {
       .findFastestDistanceSegments(times, distances)
       .find((c) => c.type === 'RUN_5K')?.value
 
+  it('stores whole seconds', () => {
+    const seconds = Array.from({ length: 1301 }, (_, i) => i)
+    expect(
+      best(
+        seconds,
+        seconds.map((s) => s * 4.007)
+      )
+    ).toBe(1248)
+  })
+
   it('uses the entire 5 km even if the last 10 m are slower', () => {
     const seconds = Array.from({ length: 1001 }, (_, i) => i)
     expect(

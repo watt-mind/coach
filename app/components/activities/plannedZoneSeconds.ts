@@ -17,18 +17,22 @@ type PowerZones = { min: number; max: number }[]
 function plannedWatts(power: any, ftp?: number, zones?: PowerZones) {
   if (!power || isUnresolvedTarget(power)) return null
   const units = String(power.units ?? power.unit ?? '')
-    .trim()
+    .replace(/\s+/g, '')
     .toLowerCase()
-  if (units.includes('zone')) {
+  if (units.includes('zone') || /^z\d/.test(units)) {
     const bounds = powerZoneTargetWatts(power, zones)
     return bounds ? (bounds.low + bounds.high) / 2 : null
   }
-  const target = power.range
-    ? (Number(power.range.start) + Number(power.range.end)) / 2
-    : Number(power.value)
+  const { start, end } = power.range ?? {}
+  const target =
+    start != null && end != null ? (Number(start) + Number(end)) / 2 : Number(power.value)
   if (!Number.isFinite(target) || target <= 0) return null
   if (units === 'w' || units === 'watt' || units === 'watts') return target
-  if (!ftp || !['', '%', 'ftp', '%ftp', 'percentftp'].includes(units)) return null
+  if (
+    !ftp ||
+    !['', '%', 'pct', 'percent', 'relative', 'ftp', '%ftp', '%offtp', 'percentftp'].includes(units)
+  )
+    return null
   return (target > 3 ? target / 100 : target) * ftp
 }
 

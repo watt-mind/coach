@@ -558,5 +558,6 @@
   "tool_call_cancelled": "Annulé",
   "tool_call_response": "Réponse",
   "tool_call_cancelled_refine_full": "Action annulée pour ajustement.",
-  "tool_call_ticket_failed": "L'action sur le ticket a échoué."
+  "tool_call_ticket_failed": "L'action sur le ticket a échoué.",
+  "room_created": "Discussion créée"
 }

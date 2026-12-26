@@ -1,13 +1,13 @@
-import de from '../../app/i18n/de/email-subjects.json'
-import en from '../../app/i18n/en/email-subjects.json'
-import es from '../../app/i18n/es/email-subjects.json'
-import fr from '../../app/i18n/fr/email-subjects.json'
-import hu from '../../app/i18n/hu/email-subjects.json'
-import it from '../../app/i18n/it/email-subjects.json'
-import ja from '../../app/i18n/ja/email-subjects.json'
-import nl from '../../app/i18n/nl/email-subjects.json'
-import ru from '../../app/i18n/ru/email-subjects.json'
-import zh from '../../app/i18n/zh/email-subjects.json'
+import de from '../../app/i18n/de/email-subjects.json' with { type: 'json' }
+import en from '../../app/i18n/en/email-subjects.json' with { type: 'json' }
+import es from '../../app/i18n/es/email-subjects.json' with { type: 'json' }
+import fr from '../../app/i18n/fr/email-subjects.json' with { type: 'json' }
+import hu from '../../app/i18n/hu/email-subjects.json' with { type: 'json' }
+import it from '../../app/i18n/it/email-subjects.json' with { type: 'json' }
+import ja from '../../app/i18n/ja/email-subjects.json' with { type: 'json' }
+import nl from '../../app/i18n/nl/email-subjects.json' with { type: 'json' }
+import ru from '../../app/i18n/ru/email-subjects.json' with { type: 'json' }
+import zh from '../../app/i18n/zh/email-subjects.json' with { type: 'json' }
 import { dailyCopy } from './daily-recommendation-i18n'
 
 const subjectsWithData: Record<string, typeof en> = { de, en, es, fr, hu, it, ja, nl, ru, zh }
