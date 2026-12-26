@@ -49,9 +49,10 @@ Production writes require both `--prod` and `--confirm-prod`. See [partner-campa
 
 Manage database operations, backups, and schema diagnostics.
 
-- `backup`: Create a database backup.
+- `backup [--format <format>] [--output <dir>]` creates a PostgreSQL dump. Choose `plain`, `custom` (default), `directory`, or `tar`.
+- `clean-fit [--dry-run] [--prod]` deletes orphaned FIT files. Use `--dry-run` to list them first.
 - `compare`: Check for schema drift between development and production.
-- `migrate-zones`: Migrate user heart rate/power zones.
+- `migrate-zones [--recompute-zones] [--dry-run]` migrates heart rate and power zones. Recomputing zones affects only default profiles.
 - `seed`: Seed the database with initial or test data.
 - `sql`: Execute raw SQL queries directly from the CLI.
 - `workout`: Database operations specifically for workout data maintenance.
@@ -68,7 +69,11 @@ Manage user accounts, statistics, and quotas.
 - `location`: Manage user countries based on last login IP.
 - `quota`: View or manage user AI/API usage quotas.
 - `reset-quota`: Reset usage quotas for specific users.
-- `data export|api-pull|import`: Export a user universe to a file and import it as a new user.
+- `analyze [--fix] [--prod]` reports automatic analysis settings. Use `--fix` to disable automatic analysis for accounts without effective access.
+- `trials backfill [--days <n>] [--apply] [--prod]` previews trial periods measured from account creation. Use `--apply` to save them.
+- `data export <identifier> [--output <file>] [--prod]` exports the account to a JSON file.
+- `data api-pull [--output <file>] [--host <url>] [--key <key>]` downloads the export using the `X-API-Key` header. Both export commands treat `--output` as a file path and create missing parent directories.
+- `data import <path>` imports an export as a new user.
 - `data transfer`: Selectively copy a user's data from one instance's database onto an existing user in another (prod → testing). See [Data Management](./data-management.md#developer-workflow-prod-to-testing-transfer).
 
 #### 2b. Subscriptions (`subscriptions`)
@@ -94,9 +99,16 @@ Monitor and manually trigger background tasks.
 A large collection of specialized scripts for fixing data issues, migrating schemas, and performing bulk updates.
 
 - `metrics`, `tss`, `kilojoules`: Recalculate training metrics.
-- `planned-workouts`, `workouts`: Fix or update workout records.
-- `intervals-parsing`, `max-watts`: Fix specific data parsing errors.
-- `profile`, `wellness-oura`, `plan-indices`: Sync or fix user profile/wellness/plan data.
+- `planned-workouts [--limit <n>] [--dry-run] [--prod]` fills missing Intervals.icu plan fields and corrects invalid intensity. It preserves existing workout structures.
+- `intervals-parsing [--id <id>] [--dry-run] [--prod]` reparses Intervals.icu events. Both plan repairs skip local edits and sync conflicts.
+- `max-watts [--user <email>] [--limit <n>] [--dry-run] [--prod]` fills missing peaks from recorded peaks only. The limit applies after excluding manual edits and unusable values.
+- `personal-bests [--user <email>] [--user-id <id>] [--apply] [--prod]` counts candidate efforts. Add `--apply` to save personal bests, including after restoring hidden workouts.
+- `body-measurements [--user <email>] [--user-id <id>] [--apply] [--prod]` counts source records. Add `--apply` to save measurements.
+- `thresholds [--dry-run] [--prod]` saves recommendations without sending notifications. A dry run also skips creating missing sport profiles.
+- `fit-extras-meta [--all] [--dry-run] [--prod]` updates FIT metadata on the usable stream. Use `--all` to replace existing metadata.
+- `wellness-scores [--user <email>] [--limit <n>] [--dry-run] [--prod]` recalculates Intervals.icu and Oura scores while preserving athlete edits.
+- `wellness-oura [--user <email>] [--dry-run] [--prod]` repairs stored Oura data. Use `--hard [--days <n>]` to fetch and save fresh data (default 90 days). Hard mode rejects `--dry-run`.
+- `workouts`, `profile`, `plan-indices` repair workout, profile and plan data.
 - `hidden-duplicates [--user <email_or_id>] [--batch-size <n>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Show workouts again that are hidden as duplicates without a visible copy. Lists the changes unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run. Read `--help` before running it on production.
 - `missing-loads [--user <email_or_id>] [--undo-file <path>] [--restore <path>] [--apply] [--prod]`: Calculate the training load of Garmin and Polar workouts that have none, then recalculate fitness and fatigue. Only counts them unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run.
 - `impossible-loads [--user <email_or_id>] [--intervals] [--min-load <n>] [--expect <n>] [--undo-file <path>] [--restore <path>] [--include-unfinished] [--apply] [--prod]`: Recalculate stored training loads that nobody can reach in that time, then fitness and fatigue. `--intervals` covers the loads that Intervals.icu sent, instead of all others. Only lists them unless `--apply` is given, which also saves an undo file; `--restore <file>` undoes that run.
@@ -109,6 +121,9 @@ A large collection of specialized scripts for fixing data issues, migrating sche
 
 Deep debugging and analysis of nutrition data and metabolic calculations.
 
+- `fix-dates [--user <email>] [--date YYYY-MM-DD] [--apply]` previews each meal, recorded time and proposed day in the account's current timezone. Check older meals for travel or timezone changes. Saving moves requires `--apply --user <exact-email>`. The date filters the source day.
+- `debug-metabolic [email] [--date YYYY-MM-DD] [--recalculate] [--prod]` reads existing data by default. Only `--recalculate` repairs the chain.
+- `replay-model [email] [--verbose] [--prod]` replays nutrition data without writes. Verbose output prints each user's daily rows once.
 - `day-log`: View nutrition logs for a specific day.
 - `metabolic`: Analyze BMR, TDEE, and carb targets.
 - `fueling-workout`: Analyze fueling plans for specific workouts.
@@ -116,6 +131,10 @@ Deep debugging and analysis of nutrition data and metabolic calculations.
 
 #### 6. Debugging & Health (`debug`, `check`, `monitor`)
 
+For both workout checks below, pass a workout ID or URL, or use `--id <id>`. A URL on `coachwatts.com` or its subdomains selects production automatically.
+
+- `debug pb-check [url] [--id <id>] [--prod] [--apply]` previews personal best candidates. Only `--apply` saves them.
+- `debug threshold-check [url] [--id <id>] [--prod] [--no-dry-run]` defaults to a read-only preview. Use `--no-dry-run` to allow recommendations and notifications.
 - `debug env`: Verify environment variables (masked).
 - `debug ping`: Test external URL connectivity.
 - `debug workout-facts --id <uuid> [--json] [--prod]`: Compute the shared workout analysis facts payload used for workout-detail debugging.
