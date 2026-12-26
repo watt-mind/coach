@@ -415,6 +415,31 @@ describe('what the job sends or starts', () => {
     )
   })
 
+  it('does not send old race advice after its renewal failed (CW-1451)', async () => {
+    const id = await athlete('failed', { user: { aiAutoAnalyzeReadiness: false } })
+    await prisma.event.create({ data: { userId: id, title: 'Race', date: new Date('2026-11-12') } })
+    const log = async (createdAt: string) => {
+      await logManualRecommendation(id, today)
+      const { id: entry } = await prisma.auditLog.findFirstOrThrow({
+        where: { userId: id },
+        orderBy: { createdAt: 'desc' }
+      })
+      await prisma.auditLog.update({
+        where: { id: entry },
+        data: { createdAt: new Date(createdAt) }
+      })
+    }
+    await log('2026-11-09T05:00:00Z')
+    await recommend(id, { createdAt: new Date('2026-11-09T05:05:00Z'), reasoning: 'Taper' })
+    await prisma.event.deleteMany({ where: { userId: id } })
+    // A run without the race started, but left no advice.
+    await log('2026-11-09T05:30:00Z')
+
+    await tick()
+
+    expect(names('send-email')).toEqual([])
+  })
+
   it('still sends advice after a race was added (CW-1451)', async () => {
     const id = await athlete('entered')
     await logManualRecommendation(id, today)

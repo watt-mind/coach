@@ -340,7 +340,8 @@ type RunMetadata = {
 
 /**
  * The last recommendation that was started today, whether it was made from the data that is still the
- * latest, whether a race it was made for is gone or changed, and how often a sync renewed the first one.
+ * latest, and how often a sync renewed the first one. `hasOldRace` tells whether a race is gone or
+ * changed that the last finished advice was made for, also when a newer run has not finished.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const { current, legacy } = await readInputs(userId, today)
@@ -367,9 +368,9 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
     return { current, lastRunId: null, isCurrent: false, hasOldRace: false, syncRenewals: 0 }
   }
 
-  const races = run.races ?? current.races
-  const hasOldRace = Object.entries(races).some(([id, race]) => current.races[id] !== race)
-  const hasNewRace = Object.keys(current.races).some((id) => !(id in races))
+  const isRaceChanged = ({ races = current.races }: RunMetadata) =>
+    Object.entries(races).some(([id, race]) => current.races[id] !== race)
+  const hasNewRace = Object.keys(current.races).some((id) => !(id in (run.races ?? current.races)))
 
   const syncRenewals = runs.slice(1).filter(({ source }) => source === SYNC_SOURCE).length
   const recommendations = await prisma.activityRecommendation.findMany({
@@ -393,10 +394,17 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   // Without a result the run failed or was lost, so a sync makes up for it.
   const isCurrent =
     hasSameData &&
-    !hasOldRace &&
+    !isRaceChanged(run) &&
     !hasNewRace &&
     recommendations.some(
       ({ status, createdAt }) => status === 'COMPLETED' && createdAt >= run.createdAt
     )
+  const finishedAt = Math.max(
+    ...recommendations
+      .filter(({ status }) => status === 'COMPLETED')
+      .map(({ createdAt }) => createdAt.getTime())
+  )
+  const finishedRun = runs.filter(({ createdAt }) => createdAt.getTime() <= finishedAt).at(-1)
+  const hasOldRace = isRaceChanged(finishedRun ?? run)
   return { current, lastRunId: run.id, isCurrent, hasOldRace, syncRenewals }
 }
