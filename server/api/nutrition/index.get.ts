@@ -1,7 +1,10 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { prisma } from '../../utils/db'
-import { applyCanonicalNutritionTargets } from '../../utils/nutrition/canonical-targets'
+import {
+  applyCanonicalNutritionTargets,
+  withLockedTargets
+} from '../../utils/nutrition/canonical-targets'
 import { withEstimatedTargets } from '../../utils/nutrition/missing-targets'
 
 defineRouteMeta({
@@ -114,6 +117,7 @@ export default defineEventHandler(async (event) => {
             carbsGoal: true,
             fatGoal: true,
             fuelingPlan: true,
+            isManualLock: true,
             overallScore: true,
             aiAnalysisStatus: true
           }
@@ -157,7 +161,10 @@ export default defineEventHandler(async (event) => {
 
     // Format dates to avoid timezone issues
     const formattedNutrition = (await withEstimatedTargets(userId, nutrition)).map((n) => ({
-      ...applyCanonicalNutritionTargets(n),
+      ...applyCanonicalNutritionTargets({
+        ...n,
+        fuelingPlan: withLockedTargets(n.fuelingPlan as any, n)
+      }),
       date: n.date.toISOString().split('T')[0] // YYYY-MM-DD format
     }))
 
@@ -165,7 +172,7 @@ export default defineEventHandler(async (event) => {
       return {
         success: true,
         count: formattedNutrition.length,
-        nutrition: formattedNutrition.map(({ fuelingPlan, ...day }) => day)
+        nutrition: formattedNutrition.map(({ fuelingPlan, isManualLock, ...day }) => day)
       }
 
     // Fetch LLM usage for these nutrition records

@@ -158,6 +158,13 @@ const passedTime = (value: string | undefined, day: Date, timezone: string) =>
     ? value
     : undefined
 
+const CURRENT_TITLE = z
+  .string()
+  .optional()
+  .describe(
+    'The exact title of that planned meal as last read. Always send it: when another meal has taken its place, nothing is changed.'
+  )
+
 const EMPTY_PORTION_MESSAGE =
   'An amount must be greater than zero. Nothing was saved. Ask the user for the amount, or use delete_nutrition_item to remove the food.'
 
@@ -1317,11 +1324,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       'Replace an existing planned meal with a new meal object while keeping the same window.',
     inputSchema: z.object({
       meal_id: z.string().describe('The NutritionPlanMeal id to replace'),
-      meal: z.any().describe('The replacement meal object')
+      meal: z.any().describe('The replacement meal object'),
+      current_title: CURRENT_TITLE,
+      current_status: z
+        .string()
+        .optional()
+        .describe('The status of that planned meal as last read, such as PLANNED or DONE.')
     }),
-    execute: async ({ meal_id, meal }) => {
+    execute: async ({ meal_id, meal, current_title, current_status }) => {
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, 'replace', {
-        meal
+        meal,
+        mealTitle: current_title,
+        mealStatus: current_status
       })
       return { success: true, result }
     }
@@ -1332,10 +1346,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       'Mark a planned meal as done, skipped, or unlocked when the plan needs explicit execution state updates.',
     inputSchema: z.object({
       meal_id: z.string().describe('The NutritionPlanMeal id to update'),
-      action: z.enum(['complete', 'skip', 'unlock']).describe('The state transition to apply')
+      action: z.enum(['complete', 'skip', 'unlock']).describe('The state transition to apply'),
+      current_title: CURRENT_TITLE
     }),
-    execute: async ({ meal_id, action }) => {
-      const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, action)
+    execute: async ({ meal_id, action, current_title }) => {
+      const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, action, {
+        mealTitle: current_title
+      })
       return { success: true, result }
     }
   }),

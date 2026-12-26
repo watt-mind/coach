@@ -90,6 +90,14 @@ describe('POST /api/nutrition meal bucketing', () => {
     expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it('refuses items that add up to more than a day can have', async () => {
+    const huge = (hhmm: string) => ({ ...item('Feast', hhmm), calories: 18000 })
+    await expect(
+      bucketsFor([], [huge('08:00'), huge('12:00'), huge('18:00')])
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   it('buckets by the times an English meal pattern configures', async () => {
     const buckets = await bucketsFor(
       [

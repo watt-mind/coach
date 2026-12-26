@@ -2350,6 +2350,27 @@ export const metabolicService = {
     }
   },
 
+  /** Stores the plan of a day with its targets, and the saved meals that belong to its windows. */
+  async saveFuelingPlan(userId: string, date: Date, plan: { windows: any[]; dailyTotals: any }) {
+    await this.keepSavedMeals(userId, formatDateUTC(date), plan)
+    const data = {
+      fuelingPlan: plan as any,
+      sourcePrecedence: 'AI',
+      caloriesGoal: plan.dailyTotals.calories,
+      carbsGoal: plan.dailyTotals.carbs,
+      proteinGoal: plan.dailyTotals.protein,
+      fatGoal: plan.dailyTotals.fat
+    }
+    await nutritionRepository.upsert(userId, date, { userId, date, ...data }, data)
+
+    // A meal can be locked or unlocked between the marking and the write.
+    try {
+      await nutritionPlanService.syncNutritionLocksForDate(userId, date)
+    } catch (err) {
+      console.warn('[metabolicService] Could not mark the saved meals again:', err)
+    }
+  },
+
   /**
    * Recalculates and saves the fueling plan of the user's local day that contains a completed
    * workout. `Workout.date` is an instant, while `calculateFuelingPlanForDate` takes a calendar day.
@@ -2473,29 +2494,7 @@ export const metabolicService = {
       : await loadCarbsAhead(targetDateStart, dayPlan)
 
     if (persist) {
-      await this.keepSavedMeals(userId, dateKey, finalPlan)
-      await nutritionRepository.upsert(
-        userId,
-        targetDateStart,
-        {
-          userId,
-          date: targetDateStart,
-          fuelingPlan: finalPlan as any,
-          sourcePrecedence: 'AI',
-          caloriesGoal: finalPlan.dailyTotals.calories,
-          carbsGoal: finalPlan.dailyTotals.carbs,
-          proteinGoal: finalPlan.dailyTotals.protein,
-          fatGoal: finalPlan.dailyTotals.fat
-        },
-        {
-          fuelingPlan: finalPlan as any,
-          sourcePrecedence: 'AI',
-          caloriesGoal: finalPlan.dailyTotals.calories,
-          carbsGoal: finalPlan.dailyTotals.carbs,
-          proteinGoal: finalPlan.dailyTotals.protein,
-          fatGoal: finalPlan.dailyTotals.fat
-        }
-      )
+      await this.saveFuelingPlan(userId, targetDateStart, finalPlan)
     }
 
     return {
@@ -2717,29 +2716,7 @@ export const metabolicService = {
         : await loadCarbsAhead(date, dayPlan)
 
       if (persist) {
-        await this.keepSavedMeals(userId, dateKey, finalPlan)
-        await nutritionRepository.upsert(
-          userId,
-          date,
-          {
-            userId,
-            date,
-            fuelingPlan: finalPlan as any,
-            sourcePrecedence: 'AI',
-            caloriesGoal: finalPlan.dailyTotals.calories,
-            carbsGoal: finalPlan.dailyTotals.carbs,
-            proteinGoal: finalPlan.dailyTotals.protein,
-            fatGoal: finalPlan.dailyTotals.fat
-          },
-          {
-            fuelingPlan: finalPlan as any,
-            sourcePrecedence: 'AI',
-            caloriesGoal: finalPlan.dailyTotals.calories,
-            carbsGoal: finalPlan.dailyTotals.carbs,
-            proteinGoal: finalPlan.dailyTotals.protein,
-            fatGoal: finalPlan.dailyTotals.fat
-          }
-        )
+        await this.saveFuelingPlan(userId, date, finalPlan)
       }
 
       results.set(dateKey, { success: true, skipped: false, plan: finalPlan })
@@ -2773,6 +2750,10 @@ export const metabolicService = {
     const endDate = new Date(today)
     endDate.setUTCDate(today.getUTCDate() + Math.max(0, daysAhead - 1))
 
+    // A window around midnight is planned with the day before or after the one it is eaten on.
+    const readStart = addDays(today, -1)
+    const readEnd = addDays(endDate, 1)
+
     const sharedPreloaded: PreloadedMetabolicRangeData = {
       timezone,
       settings,
@@ -2788,7 +2769,7 @@ export const metabolicService = {
         sharedPreloaded
       ),
       daysAhead > 0
-        ? this.calculateFuelingPlansForRange(userId, today, endDate, {
+        ? this.calculateFuelingPlansForRange(userId, readStart, readEnd, {
             persist: false,
             preloaded: sharedPreloaded
           })
@@ -2797,8 +2778,8 @@ export const metabolicService = {
         ? prisma.nutritionPlan.findMany({
             where: {
               userId,
-              startDate: { lte: endDate },
-              endDate: { gte: today }
+              startDate: { lte: readEnd },
+              endDate: { gte: readStart }
             },
             include: { meals: true }
           })
@@ -2810,9 +2791,7 @@ export const metabolicService = {
     let markMeal: Awaited<ReturnType<typeof loadMealMarker>> | undefined
 
     // Pass 1: Build daily entries from the batched range plans and nutrition plans
-    for (let i = 0; i < daysAhead; i++) {
-      const date = new Date(today)
-      date.setUTCDate(today.getUTCDate() + i)
+    for (let date = readStart; daysAhead > 0 && date <= readEnd; date = addDays(date, 1)) {
       const dateStr = formatDateUTC(date)
 
       const dayPlan = rangePlans.get(dateStr)
@@ -2847,7 +2826,7 @@ export const metabolicService = {
     }
 
     // Pass 2: Flatten, then apply hydration debt
-    const allWindowsSorted = days
+    const allWindows = days
       .flatMap((d) =>
         d.windows.map((w: any) => ({
           ...w,
@@ -2856,6 +2835,16 @@ export const metabolicService = {
         }))
       )
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+
+    // Yesterday is listed, with all its windows, only while one of them is still open.
+    const todayKey = formatDateUTC(today)
+    const yesterdayKey = formatDateUTC(readStart)
+    const isYesterdayOpen = allWindows.some((w) => w.eatingDateKey === yesterdayKey && !isOver(w))
+    const firstKey = isYesterdayOpen ? yesterdayKey : todayKey
+    const lastKey = formatDateUTC(endDate)
+    const allWindowsSorted = allWindows.filter(
+      (w) => w.eatingDateKey >= firstKey && w.eatingDateKey <= lastKey
+    )
 
     if (hydrationDebt > 0) {
       let remainingDebt = hydrationDebt

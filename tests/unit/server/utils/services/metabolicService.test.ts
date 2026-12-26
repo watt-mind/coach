@@ -13,7 +13,11 @@ import { nutritionRepository } from '../../../../../server/utils/repositories/nu
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { getUserNutritionSettings } from '../../../../../server/utils/nutrition/settings'
-import { formatDateUTC, formatUserTime } from '../../../../../server/utils/date'
+import {
+  formatDateUTC,
+  formatUserTime,
+  getTimestampDateKey
+} from '../../../../../server/utils/date'
 import { bodyMetricResolver } from '../../../../../server/utils/services/bodyMetricResolver'
 import { remediationService } from '../../../../../server/utils/services/remediationService'
 import {
@@ -705,6 +709,57 @@ describe('metabolicService smoke coverage', () => {
       const result = await metabolicService.getUpcomingFuelingWindows(userId, 2)
       expect(prisma.nutritionPlan.findMany).toHaveBeenCalledTimes(1)
       expect(result.map((w: any) => w.targetCarbs)).toEqual([60, 140])
+    })
+
+    it('keeps the recovery of a ride over midnight, and the meal before one after the range', async () => {
+      vi.setSystemTime(new Date('2026-02-13T00:10:00.000Z'))
+      const window = (type: string, startTime: string, endTime: string) => ({
+        type,
+        startTime,
+        endTime,
+        targetCarbs: 60
+      })
+      const plans: Record<string, any[]> = {
+        '2026-02-12': [
+          window('PRE_WORKOUT', '2026-02-12T21:30:00.000Z', '2026-02-12T23:30:00.000Z'),
+          window('INTRA_WORKOUT', '2026-02-12T23:30:00.000Z', '2026-02-13T01:00:00.000Z'),
+          window('POST_WORKOUT', '2026-02-13T01:00:00.000Z', '2026-02-13T02:00:00.000Z')
+        ],
+        '2026-02-15': [
+          window('PRE_WORKOUT', '2026-02-14T22:30:00.000Z', '2026-02-15T00:30:00.000Z'),
+          window('POST_WORKOUT', '2026-02-15T02:00:00.000Z', '2026-02-15T03:00:00.000Z')
+        ]
+      }
+      vi.mocked(getTimestampDateKey).mockImplementation((d: any) =>
+        new Date(d).toISOString().slice(0, 10)
+      )
+      const range = vi
+        .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+        .mockResolvedValue(
+          new Map(
+            Object.entries(plans).map(([key, windows]) => [key, { plan: { windows } }])
+          ) as any
+        )
+
+      const load = async () =>
+        (await metabolicService.getUpcomingFuelingWindows(userId, 2)).map(
+          (w: any) => `${w.type} ${w.eatingDateKey}`
+        )
+      // Yesterday comes with all its windows, so that its totals are complete
+      expect(await load()).toEqual([
+        'PRE_WORKOUT 2026-02-12',
+        'INTRA_WORKOUT 2026-02-12',
+        'POST_WORKOUT 2026-02-13',
+        'PRE_WORKOUT 2026-02-14'
+      ])
+      expect(range.mock.calls[0]!.slice(1, 3)).toEqual([
+        new Date('2026-02-12T00:00:00.000Z'),
+        new Date('2026-02-15T00:00:00.000Z')
+      ])
+
+      vi.setSystemTime(new Date('2026-02-13T01:10:00.000Z'))
+      expect(await load()).toEqual(['POST_WORKOUT 2026-02-13', 'PRE_WORKOUT 2026-02-14'])
+      vi.mocked(getTimestampDateKey).mockReturnValue('2026-02-13')
     })
 
     it('does not back-distribute when the day has no overflow', async () => {

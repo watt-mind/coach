@@ -1170,6 +1170,8 @@
       date: window.planDate || date,
       dateKey: window.planDate || date,
       planMealId: window.planMealId || null,
+      planMealStatus: window.planMealStatus || null,
+      mealTitle: window.mealTitle,
       dayTargetCarbs: day?.totalCarbs || 0,
       dayPlannedCarbs: day?.plannedCarbs || 0,
       currentAssignedCarbs: hasAssignedMeal(window) ? mealCarbs(window) : 0,

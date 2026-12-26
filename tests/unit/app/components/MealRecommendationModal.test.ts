@@ -348,6 +348,32 @@ describe('MealRecommendationModal saving', () => {
   })
 })
 
+it('sends the meal the athlete saw, and shows the current one when it has changed', async () => {
+  const fetch = vi.fn(async (..._args: any[]) => {
+    throw Object.assign(new Error('changed'), { statusCode: 409 })
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountModal({
+    planMealId: 'meal-1',
+    planMealTitle: 'Oats',
+    planMealStatus: 'PLANNED'
+  })
+  await wrapper.setProps({ open: true })
+  const vm = wrapper.vm as any
+  vm.selectedOption = { title: 'Eggs' }
+  await vm.confirmSelection()
+
+  expect(fetch.mock.calls.at(-1)![1].body).toMatchObject({
+    action: 'replace',
+    mealTitle: 'Oats',
+    mealStatus: 'PLANNED'
+  })
+  expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+  expect(wrapper.emitted('updated')).toHaveLength(1)
+  wrapper.unmount()
+  vi.unstubAllGlobals()
+})
+
 it('stays open for another window when an earlier save ends', async () => {
   let saved: (value: unknown) => void = () => {}
   vi.stubGlobal(
