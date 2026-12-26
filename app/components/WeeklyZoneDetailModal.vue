@@ -64,7 +64,8 @@
                 : t('week_zones_power_distribution')
             }}
           </h3>
-          <div class="space-y-3">
+          <USkeleton v-if="streamsLoading || loading" class="h-32 w-full" />
+          <div v-else class="space-y-3">
             <div v-for="(zone, index) in zoneBreakdown" :key="index" class="space-y-1">
               <div class="flex items-center justify-between text-xs">
                 <span class="font-medium w-8">{{ zone.name }}</span>
@@ -183,6 +184,7 @@
     userZones: any
     allSportSettings?: any[]
     streams?: any[]
+    streamsLoading?: boolean
     ftp?: number
   }>()
 
@@ -462,11 +464,20 @@
 
   // Fetch data when modal opens
   watch(
-    () => [props.modelValue, props.userZones, props.streams],
+    () => [
+      props.modelValue,
+      props.userZones,
+      props.streams,
+      props.weekData,
+      props.streamsLoading,
+      props.ftp,
+      props.allSportSettings
+    ],
     ([isOpen]) => {
-      if (isOpen && props.weekData && props.userZones) {
+      if (isOpen && !props.streamsLoading && props.weekData && props.userZones) {
         fetchZoneData()
       }
-    }
+    },
+    { immediate: true }
   )
 </script>

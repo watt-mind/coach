@@ -1,0 +1,45 @@
+// @vitest-environment nuxt
+
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { computed } from 'vue'
+import { it, expect, vi } from 'vitest'
+import WeeklyZoneDetailModal from '../../../../app/components/WeeklyZoneDetailModal.vue'
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))
+const openWeek = () =>
+  mountSuspended(WeeklyZoneDetailModal, {
+    props: {
+      modelValue: true,
+      streams: [],
+      streamsLoading: true,
+      weekData: {
+        weekNumber: 1,
+        completedWorkouts: 1,
+        totalDuration: 46800,
+        totalDistance: 0,
+        totalTSS: 0,
+        workoutIds: ['a'],
+        activities: [{ id: 'a', type: 'Ride' }]
+      },
+      userZones: { powerZones: [{ name: 'Easy', min: 0, max: 300 }], hrZones: [] }
+    },
+    global: {
+      stubs: {
+        UModal: { template: '<div><slot name="body" /></div>' },
+        UTooltip: true,
+        UiSportIcon: true
+      }
+    }
+  })
+it('waits for the open week and replaces the loading state with the delivered zone times', async () => {
+  const modal = await openWeek()
+  expect(modal.text()).not.toContain('Easy')
+  await modal.setProps({
+    streamsLoading: false,
+    streams: [{ workoutId: 'a', powerZoneTimes: [1200] }]
+  })
+  expect(modal.text()).toContain('Easy')
+  expect(modal.text()).toContain('20m')
+})

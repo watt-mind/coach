@@ -25,3 +25,11 @@ describe('adding a workout from the library in the day panel (CW-1332)', () => {
     expect(openLibrary).toContain('isWorkoutDrawerOpen.value = true')
   })
 })
+
+it('keeps the open week subscribed as recordings arrive', () => {
+  expect(page).toMatch(
+    /const selectedWeekStreams = computed\([\s\S]*?selectedWeekData.value\?\.workoutIds[\s\S]*?streamsMap.value\[id\]/
+  )
+  expect(page).toContain(':streams-loading="streamsLoading"')
+  expect(page).not.toContain('selectedWeekStreams.value =')
+})

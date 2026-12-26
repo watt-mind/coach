@@ -853,6 +853,7 @@
     :user-zones="userZones"
     :all-sport-settings="allSportSettings"
     :streams="selectedWeekStreams"
+    :streams-loading="streamsLoading"
     :ftp="userStore.currentFtp"
   />
 
@@ -1162,7 +1163,7 @@
   const selectedWellnessDate = ref<Date | null>(null)
   const showWeekZoneModal = ref(false)
   const selectedWeekData = ref<any>(null)
-  const selectedWeekStreams = ref<any[]>([])
+
   const showMergeModal = ref(false)
   const mergeSource = ref<CalendarActivity | null>(null)
   const mergeTarget = ref<CalendarActivity | null>(null)
@@ -2684,22 +2685,11 @@
     return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
   }
 
-  function getWeekWorkoutIds(week: any[]): string[] {
-    const ids: string[] = []
-    week.forEach((day) => {
-      day.activities.forEach((activity: CalendarActivity) => {
-        if (activity.source === 'completed') {
-          ids.push(activity.id)
-        }
-      })
-    })
-    return ids
-  }
-
-  function getWeekStreams(week: any[]): any[] {
-    const ids = getWeekWorkoutIds(week)
-    return ids.map((id) => streamsMap.value[id]).filter(Boolean)
-  }
+  const selectedWeekStreams = computed(() =>
+    (selectedWeekData.value?.workoutIds ?? [])
+      .map((id: string) => streamsMap.value[id])
+      .filter(Boolean)
+  )
 
   function openWeekZoneDetail(week: any[]) {
     const summary = getWeekSummary(week)
@@ -2715,8 +2705,6 @@
         }
       })
     })
-
-    const weekStreams = getWeekStreams(week)
 
     selectedWeekData.value = {
       weekNumber: week[0] ? getWeekNumber(week[0].date) : 0,
@@ -2735,7 +2723,7 @@
       activities: completedActivities,
       plannedActivities: allPlannedActivities
     }
-    selectedWeekStreams.value = weekStreams
+
     showWeekZoneModal.value = true
   }
 
