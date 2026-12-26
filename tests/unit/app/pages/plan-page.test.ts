@@ -96,6 +96,22 @@ describe('plan page with blocks that were not generated (CW-1428)', () => {
     expect(ids(vm)).toEqual([])
   })
 
+  it('retries around the same workouts after a reload', async () => {
+    const request = vi.fn().mockResolvedValue({ jobId: 'job-2' })
+    vi.stubGlobal('$fetch', request)
+    const first = await mount([block('b1', generated), block('b2')])
+    first.onPlanCreated(h.data.value.plan, { anchorWorkoutIds: ['anchor'] })
+    await flushPromises()
+
+    const reloaded = await mount([block('b1', generated), block('b2')])
+    await reloaded.retryBlocks()
+
+    expect(request).toHaveBeenLastCalledWith('/api/plans/generate-block', {
+      method: 'POST',
+      body: { blockId: 'b2', anchorWorkoutIds: ['anchor'] }
+    })
+  })
+
   it.each([
     ['page_first_workouts_ready', [block('b1', generated), block('b2')]],
     ['page_plan_populated', [block('b1', generated), block('b2', generated)]]

@@ -74,6 +74,21 @@ describe('repairMissingRecovery', () => {
   })
 
   it.each([
+    ['pace', { pace: { value: 3, units: 'm/s' } }, { pace: { value: 3.5, units: 'm/s' } }],
+    ['heart rate', { heartRate: { value: 0.7 } }, { heartRate: { value: 0.8 } }],
+    ['RPE', { rpe: 5 }, { rpe: 7 }]
+  ])('keeps a progression by %s continuous', (_name, first, second) => {
+    const run = (target: object) => ({ type: 'Active', durationSeconds: 600, ...target })
+    const steps: any[] = [{ ...warmup }, run(first), run(second), { ...cooldown }]
+    const before = structuredClone(steps)
+
+    expect(hasValidRepeatBlockRecovery(steps)).toEqual({ valid: true, reason: null })
+    expect(repairMissingRecovery(steps, { plannedDurationSec: 2400, workoutType: 'Run' })).toBe(0)
+    expect(steps).toEqual(before)
+    expect(hasValidRepeatBlockRecovery([run(first), run(first)]).valid).toBe(false)
+  })
+
+  it.each([
     ['send-off', { sendoffSeconds: 120 }],
     ['send-off and split', { sendoffSeconds: 120, targetSplit: '1:40/100m' }],
     ['wall rest', { restSeconds: 20 }]

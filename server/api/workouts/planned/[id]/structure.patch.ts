@@ -273,6 +273,7 @@ export default defineEventHandler(async (event) => {
   const persisted = await writeCanonicalPlannedWorkoutStructure({
     plannedWorkoutId: id,
     expectedStructureRevision: structureRevision ?? undefined,
+    ...(descriptionEdit ? { expectedDescription: workout.description } : {}),
     source: 'MANUAL_EDIT',
     structure,
     zoneProfileSnapshot: canonical.zoneProfileSnapshot,

@@ -31,6 +31,7 @@ import {
   getOwnedAnalysisStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { isAnalysisProcessing } from '../shared/analysis-status'
 import {
   formatCadenceWithUnit,
   isRunningCadenceFamily,
@@ -139,6 +140,61 @@ const PLAN_ADHERENCE_AI_TIMEOUT_MS = 180_000
 function prescriptionOf(plan: PlannedWorkout) {
   const { title, type, durationSec, tss, workIntensity, description, structuredWorkout } = plan
   return { title, type, durationSec, tss, workIntensity, description, structuredWorkout }
+}
+
+/**
+ * Takes the comparison record for a new run. The lock on the activity makes a relink or a second
+ * run wait, so a result of the plan it belongs to now is never removed.
+ */
+function claimComparison(
+  payload: { workoutId: string; plannedWorkoutId: string; requestedAt?: string },
+  isRetry: boolean
+) {
+  const { workoutId, plannedWorkoutId, requestedAt } = payload
+  return prisma.$transaction(async (tx) => {
+    const [link] = await tx.$queryRaw<Array<{ plannedWorkoutId: string | null }>>`
+      SELECT "plannedWorkoutId" FROM "Workout" WHERE "id" = ${workoutId} FOR NO KEY UPDATE`
+    if (link?.plannedWorkoutId !== plannedWorkoutId) return { done: SUPERSEDED_RUN_RESULT }
+
+    const current = await tx.planAdherence.findUnique({
+      where: { workoutId },
+      select: { plannedWorkoutId: true, analysisStatus: true, analyzedAt: true, updatedAt: true }
+    })
+    if (current?.plannedWorkoutId === plannedWorkoutId) {
+      // Asked for twice: the other run has answered this request, or is about to
+      if (
+        current.analysisStatus === 'COMPLETED' &&
+        requestedAt &&
+        current.analyzedAt &&
+        current.analyzedAt > new Date(requestedAt)
+      ) {
+        return { done: { success: true, workoutId } }
+      }
+      if (!isRetry && isAnalysisProcessing(current.analysisStatus, current.updatedAt)) {
+        return { done: SUPERSEDED_RUN_RESULT }
+      }
+    }
+
+    // Results for an earlier plan must not show up as this one's
+    await tx.planAdherence.deleteMany({
+      where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
+    })
+
+    // Create/Update initial adherence record
+    const record = await tx.planAdherence.upsert({
+      where: { workoutId },
+      create: {
+        workoutId,
+        plannedWorkoutId,
+        analysisStatus: 'PROCESSING'
+      },
+      update: {
+        analysisStatus: 'PROCESSING'
+      },
+      select: { id: true }
+    })
+    return { record }
+  })
 }
 
 function assertValidScores(analysis: AdherenceAnalysis) {
@@ -336,24 +392,12 @@ export const analyzePlanAdherenceTask = task({
         return SUPERSEDED_RUN_RESULT
       }
 
-      // Results for an earlier plan must not show up as this one's
-      await prisma.planAdherence.deleteMany({
-        where: { workoutId, plannedWorkoutId: { not: plannedWorkoutId } }
-      })
-
-      // Create/Update initial adherence record
-      record = await prisma.planAdherence.upsert({
-        where: { workoutId },
-        create: {
-          workoutId,
-          plannedWorkoutId,
-          analysisStatus: 'PROCESSING'
-        },
-        update: {
-          analysisStatus: 'PROCESSING'
-        },
-        select: { id: true }
-      })
+      const claim = await claimComparison(payload, isRetryAttempt(context))
+      if (!claim.record) {
+        logger.log('Plan adherence analysis is not needed anymore', { workoutId, plannedWorkoutId })
+        return claim.done
+      }
+      record = claim.record
     }
     // A correction of the activity or the plan deletes the record, and a later run creates another one. This run
     // only writes to its own, so it cannot bring back a result for the old values.

@@ -197,6 +197,8 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     it('saves the edited description and moves the messages with the steps', async () => {
       await patchText('Bring two bottles\n\n- 30m 60%')
       expect(written().extra.description).toBe('Bring two bottles')
+      // A description saved meanwhile moves no revision, so the write checks the text itself.
+      expect(written().expectedDescription).toBe('Bring water')
       expect(written().structure.messages).toEqual([{ timestamp: 1350, text: 'Push' }])
     })
 
@@ -209,6 +211,7 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     it('leaves the description alone for clients that do not send the opened text', async () => {
       await patchText('- 30m 60%', { openedText: undefined })
       expect(written().extra).not.toHaveProperty('description')
+      expect(written()).not.toHaveProperty('expectedDescription')
     })
   })
 
