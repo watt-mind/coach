@@ -51,12 +51,6 @@ vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', async
 }))
 vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
-const refreshStoredFuelingPlans = vi.hoisted(() => vi.fn())
-vi.mock(
-  '../../../../../../server/utils/nutrition/refresh-stored-fueling',
-  async (importOriginal) => ({ ...(await importOriginal<object>()), refreshStoredFuelingPlans })
-)
-
 type PlannedRow = {
   id: string
   userId: string

@@ -1158,7 +1158,10 @@ describe('workoutTools', () => {
   describe('create_manual_workout', () => {
     it('preserves the translated same-day error on a rejected link', async () => {
       const error = 'Workout and planned workout must be on the same day to link.'
-      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({ id: 'pw' } as any)
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
+        id: 'pw',
+        date: new Date('2026-03-12')
+      } as any)
       vi.mocked(workoutRepository.create).mockRejectedValueOnce({ statusCode: 400, message: error })
       const result = await tools.create_manual_workout.execute!(
         {

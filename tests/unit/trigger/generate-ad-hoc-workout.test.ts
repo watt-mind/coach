@@ -155,7 +155,11 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
 describe('ad-hoc workout retries (CW-849)', () => {
   const rows = new Map<string, any>()
   const payload = { userId: 'user-1', date: '2027-01-04T08:00:00Z' }
-  const attempt = (runId: string) => runGenerateAdHocWorkout(payload, { runId })
+  const attempt = async (runId: string) => {
+    const result = await runGenerateAdHocWorkout(payload, { runId })
+    if (!('plannedWorkoutId' in result)) throw new Error(result.reason)
+    return result
+  }
 
   beforeEach(() => {
     vi.clearAllMocks()

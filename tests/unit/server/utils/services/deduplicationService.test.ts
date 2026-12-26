@@ -2011,7 +2011,7 @@ describe('deduplicationService with a whole copy of a split FIT file (CW-1137)',
         const rows = [race({ tss: null }), ...all.filter((row) => row !== late)]
         expect((await runUntilStable(rows)).visible).toEqual(['parent'])
         // The whole does not take over the load of one part.
-        expect(rows[0]!.tss).toBeNull()
+        expect(rows[0]).toMatchObject({ tss: null })
 
         const { visible } = await runUntilStable([...rows, late])
         expect(visible).toEqual(['part-1', 'part-2', 'part-3'])

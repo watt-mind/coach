@@ -987,8 +987,10 @@ export async function updatePlannedWorkoutForUser(
   const changesRace =
     isIntervalsEventId(existing.externalId) && RACE_FIELDS.some((key) => key in changes)
   const inTransaction = checksSchedule || leftDate || changesRace
-  const conditions: [expected?: { description: string | null }] =
-    options.expectedDescription === undefined ? [] : [{ description: options.expectedDescription }]
+  const expected =
+    options.expectedDescription === undefined
+      ? undefined
+      : { description: options.expectedDescription }
   if (!inTransaction) await saveSteps()
   const updated: any = inTransaction
     ? await plannedWorkoutRepository.update(
@@ -1008,14 +1010,11 @@ export async function updatePlannedWorkoutForUser(
           await saveSteps(tx)
           if (changesRace) await updateRaceAlong(tx, userId, workoutId, changes)
         },
-        ...conditions
+        ...(expected ? [expected] : [])
       )
-    : await plannedWorkoutRepository.update(
-        workoutId,
-        userId,
-        changes,
-        ...(conditions.length ? ([undefined, ...conditions] as const) : [])
-      )
+    : expected
+      ? await plannedWorkoutRepository.update(workoutId, userId, changes, undefined, expected)
+      : await plannedWorkoutRepository.update(workoutId, userId, changes)
   await discardAdherenceIfReplanned(existing, workoutId, changes)
 
   try {
