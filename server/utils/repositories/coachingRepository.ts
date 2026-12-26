@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { readinessPercent, type ReadinessOrigin } from '../../../shared/readiness'
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
@@ -936,11 +937,11 @@ export const coachingRepository = {
     })
 
     if (!coach) {
-      throw new Error('Coach account not found')
+      throw createError({ statusCode: 404, message: 'Coach account not found' })
     }
 
     if (normalizedEmail && coach.email.toLowerCase() === normalizedEmail) {
-      throw new Error('You cannot invite your own email address')
+      throw createError({ statusCode: 400, message: 'You cannot invite your own email address' })
     }
 
     const existingRelationship = normalizedEmail
@@ -956,7 +957,7 @@ export const coachingRepository = {
       : null
 
     if (existingRelationship) {
-      throw new Error('This athlete is already connected to you')
+      throw createError({ statusCode: 409, message: 'This athlete is already connected to you' })
     }
 
     if (normalizedEmail) {

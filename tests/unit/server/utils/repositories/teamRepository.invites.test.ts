@@ -6,6 +6,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     teamInvite: {
+      updateMany: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn()
     },
@@ -189,5 +190,13 @@ describe('teamRepository.createTeamInvite (CW-1163)', () => {
     expect(prisma.teamInvite.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ teamId: 'team-1', invitedById: 'coach-1' })
     })
+  })
+})
+
+it('reports a withdrawn team invite as missing', async () => {
+  vi.mocked(prisma.teamInvite.updateMany).mockResolvedValue({ count: 0 })
+  await expect(teamRepository.revokeInvite('team', 'invite')).rejects.toMatchObject({
+    statusCode: 404,
+    message: 'Invite not found'
   })
 })

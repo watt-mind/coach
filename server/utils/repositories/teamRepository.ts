@@ -1,3 +1,4 @@
+import { createError } from 'h3'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import type { TeamRole } from '@prisma/client'
@@ -476,7 +477,7 @@ export const teamRepository = {
     })
 
     if (result.count === 0) {
-      throw new Error('Invite not found')
+      throw createError({ statusCode: 404, message: 'Invite not found' })
     }
 
     return result
