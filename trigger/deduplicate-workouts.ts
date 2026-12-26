@@ -1,7 +1,10 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { loadWorkoutsToDeduplicate } from '../server/utils/workouts-to-deduplicate'
+import {
+  compareAgainSince,
+  loadWorkoutsToDeduplicate
+} from '../server/utils/workouts-to-deduplicate'
 import { groupByRecording } from '../server/utils/repeated-uploads'
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
 import { userDeduplicationQueue } from './queues'
@@ -72,8 +75,9 @@ export const deduplicateWorkoutsTask = task({
           : null
       })
 
+      const since = compareAgainSince()
       const duplicateGroups = await groupByRecording(prisma, workouts, (all) =>
-        deduplicationService.findDuplicateGroups(all)
+        deduplicationService.findDuplicateGroups(all, { compareAgainSince: since })
       )
 
       logger.log(`Identified ${duplicateGroups.length} duplicate groups`)
