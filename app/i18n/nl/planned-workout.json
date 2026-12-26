@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "Het resultaat is niet opgeslagen, omdat het op een oudere versie van de workout was gebaseerd.",
   "detail_garmin_no_exercises": "Workouts met een lijst oefeningen kunnen niet naar Garmin worden gestuurd.",
   "modal_undo_done": "Markeren als niet gedaan",
-  "modal_undo_done_failed": "Workout kon niet als niet gedaan worden gemarkeerd"
+  "modal_undo_done_failed": "Workout kon niet als niet gedaan worden gemarkeerd",
+  "generated_objective": "Doel",
+  "generated_cues": "Uitvoeringstips",
+  "generated_reasoning": "Onderbouwing"
 }

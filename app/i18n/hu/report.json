@@ -163,5 +163,11 @@
   "store_failed_desc": "Nem sikerült elkészíteni a jelentést.",
   "store_started": "Készül a jelentés",
   "store_started_desc": "Készül a jelentésed. Ez eltarthat egy percig.",
-  "store_start_failed_desc": "Nem sikerült elindítani a jelentés készítését. Próbáld újra."
+  "store_start_failed_desc": "Nem sikerült elindítani a jelentés készítését. Próbáld újra.",
+  "total_calories": "Összes kalória",
+  "avg_protein": "Átl. fehérje",
+  "avg_carbs": "Átl. szénhidrát",
+  "avg_fat": "Átl. zsír",
+  "data_cutoff_note": "Az eddig beérkezett tevékenységeket tartalmazza: {time}. A későbbiek nincsenek benne ebben a jelentésben.",
+  "records_changed_note": "Az alábbi bejegyzések némelyike megváltozott a jelentés elkészülte óta. Előfordulhat, hogy az elemzés nem egyezik velük."
 }

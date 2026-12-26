@@ -163,5 +163,11 @@
   "store_failed_desc": "レポートを作成できませんでした。",
   "store_started": "レポートを作成中",
   "store_started_desc": "レポートを作成しています。1分ほどかかる場合があります。",
-  "store_start_failed_desc": "レポートの作成を開始できませんでした。もう一度お試しください。"
+  "store_start_failed_desc": "レポートの作成を開始できませんでした。もう一度お試しください。",
+  "total_calories": "総カロリー",
+  "avg_protein": "平均タンパク質",
+  "avg_carbs": "平均炭水化物",
+  "avg_fat": "平均脂質",
+  "data_cutoff_note": "{time}までに受信したアクティビティを含みます。それ以降のものはこのレポートに含まれていません。",
+  "records_changed_note": "以下の記録の一部は、このレポートの作成後に変更されました。分析内容と一致しない場合があります。"
 }

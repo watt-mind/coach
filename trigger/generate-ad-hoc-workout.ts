@@ -36,6 +36,7 @@ import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-sto
 import { isQuotaExceededError } from '../server/utils/quotas/engine'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import { findShownFtp, usesGeneralFtp } from '../server/utils/workout-ftp'
+import { generatedWorkoutLabels } from '../server/utils/generated-workout-labels'
 import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
 const adHocWorkoutSchema = {
@@ -167,6 +168,7 @@ export async function runGenerateAdHocWorkout(
           aiPersona: true,
           distanceUnits: true,
           temperatureUnits: true,
+          language: true,
           defaultWorkoutStartTime: true
         }
       }),
@@ -293,6 +295,7 @@ export async function runGenerateAdHocWorkout(
     - Use the athlete's defined zones/thresholds when setting intensity language.
     - Provide concise athlete-facing execution cues.
     - ${formatPromptDistanceUnitRule(user?.distanceUnits)}
+    - Write every text the athlete reads in ${user?.language || 'English'}. Keep type and intensity as the listed values.
     
     OUTPUT:
     JSON with title, description, type (${allowedTypes.join('/')}), durationMinutes, targetTss, intensity, objective, executionCues, and reasoning.`
@@ -323,6 +326,8 @@ export async function runGenerateAdHocWorkout(
   }
   const type = normalizeGeneratedWorkoutType(suggestion.type)
 
+  const labels = generatedWorkoutLabels(user?.language)
+
   // Create Planned Workout
   const workoutData = {
     id: workoutId,
@@ -336,11 +341,11 @@ export async function runGenerateAdHocWorkout(
       defaultStartTime: user?.defaultWorkoutStartTime
     }),
     title: suggestion.title,
-    description: `${suggestion.description}\n\nObjective: ${suggestion.objective}\n${
+    description: `${suggestion.description}\n\n${labels.objective}: ${suggestion.objective}\n${
       Array.isArray(suggestion.executionCues) && suggestion.executionCues.length > 0
-        ? `Execution Cues: ${suggestion.executionCues.join(' | ')}\n`
+        ? `${labels.cues}: ${suggestion.executionCues.join(' | ')}\n`
         : ''
-    }\nReasoning: ${suggestion.reasoningText}`,
+    }\n${labels.reasoning}: ${suggestion.reasoningText}`,
     type,
     durationSec: suggestion.durationMinutes * 60,
     tss: suggestion.targetTss,

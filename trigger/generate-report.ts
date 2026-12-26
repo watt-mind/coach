@@ -13,6 +13,7 @@ import {
 } from '../server/utils/report-engine'
 import { isReportContextEmpty } from '../server/utils/report-data'
 import { withCurrentDefinition } from '../server/utils/report-template'
+import { loadWeekPlan, withoutConsistencyScore } from '../server/utils/report-schedule'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import {
@@ -21,6 +22,8 @@ import {
   type TaskAttemptContext
 } from '../server/utils/task-retry'
 import { failReportAttempt, SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
+
+const WEEKLY_TEMPLATE_ID = '00000000-0000-0000-0000-000000000002'
 
 export async function runGenerateReport(
   payload: {
@@ -123,12 +126,21 @@ export async function runGenerateReport(
     }
 
     // 3. Render Prompt Template
-    // Templates are stored in the database, so the lines about the name are added here
+    // Templates are stored in the database, so what they lack is added here
+    const weekPlan =
+      template.isSystem && template.id === WEEKLY_TEMPLATE_ID
+        ? await loadWeekPlan(userId, context.timezone, report.dateRangeEnd ?? new Date())
+        : null
+    const hasNoPlan = weekPlan?.hasPlan === false
+
     const prompt = `${renderPrompt((template.outputConfig as any).promptTemplate, context)}
 
 ATHLETE:
-${formatAthleteIdentity(context.user)}`
-    const schema = (template.outputConfig as any).schema
+${formatAthleteIdentity(context.user)}
+${weekPlan ? `\n${weekPlan.text}${hasNoPlan ? '\nGive no consistency score.\n' : ''}` : ''}
+Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles, analysis, summaries, and recommendations MUST be written in this language)`
+    const storedSchema = (template.outputConfig as any).schema
+    const schema = hasNoPlan ? withoutConsistencyScore(storedSchema) : storedSchema
 
     const modelPreference = context.user?.aiModelPreference || 'flash'
 
@@ -146,6 +158,11 @@ ${formatAthleteIdentity(context.user)}`
         entityId: reportId
       }
     )
+
+    if (hasNoPlan && structuredAnalysis.scores) {
+      delete structuredAnalysis.scores.consistency
+      delete structuredAnalysis.scores.consistency_explanation
+    }
 
     // 5. Convert structured JSON to Markdown for backward compatibility/fallback
     const markdownAnalysis = convertStructuredToMarkdown(

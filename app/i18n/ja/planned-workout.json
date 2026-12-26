@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "結果はワークアウトの古い内容に基づいていたため、保存されませんでした。",
   "detail_garmin_no_exercises": "エクササイズのリストで構成されたワークアウトは Garmin に送信できません。",
   "modal_undo_done": "未完了に戻す",
-  "modal_undo_done_failed": "ワークアウトを未完了に戻せませんでした"
+  "modal_undo_done_failed": "ワークアウトを未完了に戻せませんでした",
+  "generated_objective": "目的",
+  "generated_cues": "実行のポイント",
+  "generated_reasoning": "理由"
 }

@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "结果基于训练的旧版本，因此未保存。",
   "detail_garmin_no_exercises": "包含动作列表的训练无法发送到 Garmin。",
   "modal_undo_done": "标记为未完成",
-  "modal_undo_done_failed": "无法将训练标记为未完成"
+  "modal_undo_done_failed": "无法将训练标记为未完成",
+  "generated_objective": "训练目标",
+  "generated_cues": "执行要点",
+  "generated_reasoning": "安排理由"
 }

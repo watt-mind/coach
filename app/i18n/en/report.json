@@ -163,5 +163,11 @@
   "store_failed_desc": "The report could not be created.",
   "store_started": "Creating report",
   "store_started_desc": "Your report is being created. This may take a minute.",
-  "store_start_failed_desc": "The report could not be started. Please try again."
+  "store_start_failed_desc": "The report could not be started. Please try again.",
+  "total_calories": "Total calories",
+  "avg_protein": "Avg protein",
+  "avg_carbs": "Avg carbs",
+  "avg_fat": "Avg fat",
+  "data_cutoff_note": "Includes activities received up to {time}. Later ones are not in this report.",
+  "records_changed_note": "Some of the records below were changed after this report was written. The analysis may not match them."
 }
