@@ -323,6 +323,32 @@ describe('GET /api/calendar threshold milestones', () => {
     ])
   })
 
+  it('shows every race of a goal under its own title', async () => {
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([
+      {
+        id: 'goal',
+        title: 'Spring races',
+        eventDate: new Date('2026-01-03'),
+        events: [
+          { title: 'Main race', date: new Date('2026-01-03'), endDate: null },
+          { title: 'Tune-up', date: new Date('2026-01-01'), endDate: null }
+        ]
+      }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-04' } } as any)
+    expect(
+      result.activities
+        .filter((a: any) => a.source === 'goal')
+        .map((a: any) => [a.date.slice(0, 10), a.title])
+        .sort()
+    ).toEqual([
+      ['2026-01-01', 'Tune-up'],
+      ['2026-01-03', 'Spring races']
+    ])
+  })
   it('shows a goal on each day of its event over several days (CW-1219)', async () => {
     const handler = await getHandler()
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([] as any)

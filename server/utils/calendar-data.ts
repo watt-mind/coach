@@ -19,7 +19,6 @@ import { applyCanonicalNutritionTargets } from './nutrition/canonical-targets'
 import { getUserNutritionSettings } from './nutrition/settings'
 import { metabolicService } from './services/metabolicService'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
-import { multiDayGoalEvents } from './event-schedule'
 import { eventDays } from '../../shared/event-dates'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import { getJsonObject } from './prisma-json'
@@ -261,12 +260,18 @@ export async function getCalendarDataForUser(
               { eventDate: goalWindow },
               {
                 events: {
-                  some: { userId, date: { lte: goalWindow.lte }, endDate: { gte: goalWindow.gte } }
+                  some: {
+                    userId,
+                    date: { lte: goalWindow.lte },
+                    OR: [{ date: { gte: goalWindow.gte } }, { endDate: { gte: goalWindow.gte } }]
+                  }
                 }
               }
             ]
           },
-          include: { events: multiDayGoalEvents(userId) },
+          include: {
+            events: { where: { userId }, select: { title: true, date: true, endDate: true } }
+          },
           orderBy: { targetDate: 'asc' }
         })
       : Promise.resolve([]),
@@ -484,16 +489,21 @@ export async function getCalendarDataForUser(
     const goalDate = g.eventDate || g.targetDate
     if (!goalDate) continue
     const goalDay = formatStoredDay(goalDate, timezone)
-    // A goal for an event over several days stands on each of its days
-    const days = new Set([goalDay, ...(g.events ?? []).flatMap(eventDays)])
-    for (const dateKey of days) {
+    // A goal stands on each day of its events; other events than the main one have their own title
+    const titles = new Map([[goalDay, g.title]])
+    for (const event of g.events ?? []) {
+      const days = eventDays(event)
+      const title = days.includes(goalDay) ? g.title : event.title
+      for (const day of days) if (!titles.has(day)) titles.set(day, title)
+    }
+    for (const [dateKey, title] of titles) {
       if (dateKey < firstDay || dateKey > lastDay) continue
       if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
       const existing = activitiesByDate.get(dateKey)!
       if (existing.some((a: any) => a.id === g.id && a.source === 'goal')) continue
       existing.push({
         id: g.id,
-        title: g.title,
+        title,
         date: `${dateKey}T00:00:00.000Z`,
         type: 'Goal',
         source: 'goal',

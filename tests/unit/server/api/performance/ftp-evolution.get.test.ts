@@ -187,13 +187,18 @@ describe('FTP stream storage compatibility', () => {
   const estimate = async (workouts: any[], streams: any[] = []) => {
     const updatedAt = new Date('2026-03-01T00:00:00Z')
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce(workouts)
-    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) =>
-      String(sql?.strings?.join('') ?? '').includes('WorkoutStreamV2')
+    vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: any) => {
+      const text = String(sql?.strings?.join('') ?? '')
+      if (text.includes('array_to_json'))
+        return streams.map((stream) => ({
+          ...stream,
+          watts: JSON.stringify(stream.watts),
+          updatedAt
+        }))
+      return text.includes('WorkoutStreamV2')
         ? streams.map(({ workoutId }) => ({ workoutId, updatedAt }))
-        : []) as any)
-    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValue(
-      streams.map((stream) => ({ ...stream, updatedAt })) as any
-    )
+        : []
+    }) as any)
     const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
       .default
     return (await handler({} as any)) as any
