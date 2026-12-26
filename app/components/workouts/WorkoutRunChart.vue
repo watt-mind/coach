@@ -344,6 +344,7 @@
 </template>
 
 <script setup lang="ts">
+  import { expandWallRests } from '#shared/planned-wall-rests'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -791,7 +792,13 @@
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
   )
-  const normalizedSteps = computed(() => flattenWorkoutSteps(workoutData.value?.steps || []))
+  const normalizedSteps = computed(() =>
+    flattenWorkoutSteps(
+      expandWallRests(workoutData.value?.steps, {
+        thresholdPace: props.sportSettings?.thresholdPace
+      })
+    )
+  )
 
   watch(selectedStepUid, (uid) => {
     if (!uid) return

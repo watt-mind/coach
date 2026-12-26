@@ -1,5 +1,6 @@
 import { prisma } from '../../../../utils/db'
 import { getServerSession } from '../../../../utils/session'
+import { hasRenderableStructure } from '../../../../utils/structured-workout-persistence'
 import { serializeCanonicalForIntervals } from '../../../../utils/canonical-workout-serializer'
 
 export default defineEventHandler(async (event) => {
@@ -30,7 +31,7 @@ export default defineEventHandler(async (event) => {
   if (workout.userId !== userId) {
     throw createError({ statusCode: 403, message: 'Access denied' })
   }
-  if (!workout.structuredWorkout) {
+  if (!hasRenderableStructure(workout.structuredWorkout)) {
     return {
       intervalsDescription: '',
       hasStructure: false,

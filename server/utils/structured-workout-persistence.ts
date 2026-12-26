@@ -4,6 +4,7 @@ import {
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
   RIDE_SPEED_MPS,
   estimateDistanceStepSeconds,
@@ -736,7 +737,9 @@ export function computeStructuredWorkoutMetrics(
     return { duration, tss, distance, distanceKnown }
   }
 
-  const totals = walk(structuredWorkout?.steps || [])
+  const totals = walk(
+    expandWallRests(structuredWorkout?.steps, { thresholdPace: context.refs.thresholdPace })
+  )
   const strengthMetrics = computeStrengthExerciseMetrics(
     collectStrengthExercises(structuredWorkout)
   )

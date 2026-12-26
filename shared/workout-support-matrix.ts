@@ -87,7 +87,14 @@ const RIDE_TARGETS: Record<TargetKind, MatrixCell> = {
 }
 
 const RUN_TARGETS: Record<TargetKind, MatrixCell> = {
-  power: RIDE_TARGETS.power,
+  // In a run file Zwift reads Power as a share of the pace, so a power target cannot go there.
+  power: {
+    ...RIDE_TARGETS.power,
+    rouvy: 'rejected',
+    zwo: 'rejected',
+    mrc: 'rejected',
+    erg: 'rejected'
+  },
   heartRate: {
     editor: 'canonical',
     chart: 'canonical',
@@ -217,7 +224,8 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
   run: RUN_TARGETS,
   swim: SWIM_TARGETS,
   strength: STRENGTH_TARGETS,
-  other: RUN_TARGETS
+  // A type that names no sport may well be a ride.
+  other: { ...RUN_TARGETS, power: RIDE_TARGETS.power }
 }
 
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
@@ -271,7 +279,25 @@ export type DestinationValidationIssue = {
   target: TargetKind
   level: SupportLevel
   message: string
+  /** A refusal that the export explains in its own words. */
+  reason?: 'ride_only' | 'garmin_strength' | 'open_step'
+  stepName?: string
 }
+
+/** Formats that hold bike workouts only. */
+const RIDE_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy', 'mrc', 'erg'])
+
+/** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
+export function isRideOnlyExportType(type?: string | null): boolean {
+  const sport = namedWorkoutSport(type)
+  return sport === null || sport === 'ride'
+}
+
+const hasStepLength = (step: any) =>
+  [step?.durationSeconds, step?.duration, step?.distance].some((value) => Number(value) > 0)
+
+/** Formats that need a power for every step. */
+const POWER_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['mrc', 'erg'])
 
 const INTERVAL_FILE_FORMATS = new Set<WorkoutDestination>(['zwo', 'fit', 'mrc', 'erg'])
 
@@ -307,6 +333,35 @@ export function validateCanonicalForDestination(
     ]
   }
 
+  if (RIDE_ONLY_DESTINATIONS.has(destination) && !isRideOnlyExportType(sportType)) {
+    return [
+      {
+        path: 'type',
+        target: 'freeform',
+        level: 'rejected',
+        reason: 'ride_only',
+        message: `${destination} takes rides only`
+      }
+    ]
+  }
+
+  // Garmin gets steps only, and the fields of its strength steps are not publicly documented.
+  if (
+    hasExercises &&
+    destination === 'garmin' &&
+    (sport === 'strength' || !structure.steps?.length)
+  ) {
+    return [
+      {
+        path: structure.exercises?.length ? 'exercises' : 'blocks',
+        target: 'freeform',
+        level: 'rejected',
+        reason: 'garmin_strength',
+        message: 'Strength exercises cannot be sent to Garmin'
+      }
+    ]
+  }
+
   // Strength exports are driven by native strength structures (`blocks` / `exercises`), not
   // interval-style `steps`. When blocks/exercises exist, step-level target validation can
   // falsely block exports (e.g. leftover steps from legacy normalization).
@@ -324,6 +379,20 @@ export function validateCanonicalForDestination(
         continue
       }
       const targets = detectStepTargetKinds(step)
+      // A step with a length and no target is an open step.
+      if (targets.length === 1 && targets[0] === 'freeform' && hasStepLength(step)) {
+        if (POWER_ONLY_DESTINATIONS.has(destination)) {
+          issues.push({
+            path: stepPath,
+            target: 'freeform',
+            level: 'rejected',
+            reason: 'open_step',
+            stepName: step.name || step.type || String(index + 1),
+            message: `An open step cannot be exported to ${destination}`
+          })
+        }
+        continue
+      }
       const hasSupportedTarget = targets.some((target) =>
         destinationAllowsExport(getSupportLevel(sport, target, destination))
       )
