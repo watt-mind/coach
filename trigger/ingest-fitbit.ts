@@ -10,6 +10,7 @@ import { shouldIngestNutrition, shouldIngestWellness } from '../server/utils/int
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
 import { nutritionPlanService } from '../server/utils/services/nutritionPlanService'
+import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { getUserTimezone, getUserLocalDate, toStoredDay } from '../server/utils/date'
 import {
@@ -420,13 +421,26 @@ export const ingestFitbitTask = task({
           }
 
           if (wellness) {
-            await wellnessRepository.upsert(
+            const { record } = await wellnessRepository.upsert(
               userId,
               wellness.date,
               wellness as any,
               wellness as any,
               'fitbit'
             )
+            if (wellness.weight != null || wellness.bodyFat != null) {
+              await bodyMeasurementService.recordWellnessMetrics(
+                userId,
+                {
+                  id: record.id,
+                  date: record.date,
+                  weight: wellness.weight,
+                  bodyFat: wellness.bodyFat,
+                  stored: record
+                },
+                'fitbit'
+              )
+            }
             wellnessUpsertedCount++
           }
 

@@ -45,7 +45,13 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { getByDate }
 }))
 vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
-  wellnessRepository: { getByDate }
+  wellnessRepository: {
+    getByDate,
+    upsert: vi.fn(async (_user: string, date: Date) => ({ record: { id: 'day', date } }))
+  }
+}))
+vi.mock('../../../server/utils/services/bodyMeasurementService', () => ({
+  bodyMeasurementService: { recordWellnessMetrics: vi.fn() }
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
@@ -70,7 +76,7 @@ vi.mock('../../../server/utils/fitbit', async (importOriginal) => {
     fetchFitbitBodyFatLog: vi.fn(),
     fetchFitbitSpO2Summary: vi.fn(),
     fetchFitbitBreathingRateSummary: vi.fn(),
-    normalizeFitbitWellness: () => null,
+    normalizeFitbitWellness: actual.normalizeFitbitWellness,
     normalizeFitbitNutrition: (...args: unknown[]) => ({ date: new Date(`${args[4]}T00:00:00Z`) }),
     mergeFitbitNutritionWithExisting: vi.fn(),
     hasStoredFitbitData
@@ -146,6 +152,32 @@ describe('Fitbit days to sync', () => {
     hasStoredFitbitData.mockReturnValue(true)
     await run()
     expect(saveDay).toHaveBeenCalledWith('u1', new Date('2026-07-21T00:00:00Z'), expect.anything())
+  })
+
+  it('records Fitbit body metrics against the saved wellness day', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    const { fetchFitbitWeightLog } = await import('../../../server/utils/fitbit')
+    const { bodyMeasurementService } =
+      await import('../../../server/utils/services/bodyMeasurementService')
+    shouldIngestNutrition.mockReturnValue(false)
+    vi.mocked(fetchFitbitWeightLog).mockResolvedValueOnce({ weight: [{ weight: 71.4, fat: 15 }] })
+    await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-21T12:00:00Z',
+      endDate: '2026-07-21T12:00:00Z'
+    })
+    const date = new Date('2026-07-21T00:00:00Z')
+    expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        id: 'day',
+        date,
+        weight: 71.4,
+        bodyFat: 15,
+        stored: { id: 'day', date }
+      }),
+      'fitbit'
+    )
   })
 
   it('still syncs Fitbit wellness when nutrition ingestion is disabled', async () => {
