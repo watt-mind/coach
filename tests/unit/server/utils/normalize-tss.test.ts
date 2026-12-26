@@ -349,6 +349,10 @@ describe('normalizeTSS power load', () => {
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(67)
     state.profile = { lthr: 150, maxHr: 180 }
     expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
+    state.profile = { lthr: 150, maxHr: 180, restingHr: 70 }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(73)
+    state.profile = { lthr: 150, maxHr: 180, restingHr: 70, isDefault: true }
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(77)
   })
 
   it.each([

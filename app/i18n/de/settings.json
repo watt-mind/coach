@@ -615,6 +615,7 @@
   "availability_force_indoor": "Nur drinnen (Laufband/Rollentrainer)",
   "availability_indoor_only": "Nur drinnen",
   "availability_save_week": "Wochenplan speichern",
+  "availability_invalid_session": "Jede Einheit braucht eine Startzeit und eine Dauer über 0 Minuten.",
   "availability_group_endurance": "Ausdauer",
   "availability_group_strength": "Kraft & Power",
   "availability_group_recovery": "Erholung & Mobilität",

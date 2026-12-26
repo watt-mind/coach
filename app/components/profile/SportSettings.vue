@@ -2064,7 +2064,23 @@
   }
 
   function handleThresholdChange(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
+    if (mode === 'edit' && restoreOpenedZones(type)) return
     recalculateZones(type, mode)
+  }
+
+  /** Puts the zones back as they were once the thresholds are the ones the form was opened with. */
+  function restoreOpenedZones(type: 'power' | 'hr' | 'pace') {
+    const [zones, thresholds] = {
+      power: ['powerZones', ['ftp']],
+      hr: ['hrZones', ['lthr', 'maxHr']],
+      pace: ['paceZones', ['thresholdPace']]
+    }[type] as [string, string[]]
+    const form = editForm.value
+    if (!openedForm[zones]?.length) return false
+    if (thresholds.some((key) => (form[key] || null) !== (openedForm[key] || null))) return false
+    form[zones] = JSON.parse(JSON.stringify(openedForm[zones]))
+    if (type === 'power' && form.ftp) generatedFtp.set(form, form.ftp)
+    return true
   }
 
   function copySettings(targetIndex: number, sourceProfile: any) {

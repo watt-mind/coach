@@ -199,7 +199,6 @@
       return
 
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       monthlyComparison: {
         ...currentCompSettings,
         metric: selectedMetric.value,
