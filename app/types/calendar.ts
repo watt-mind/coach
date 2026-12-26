@@ -56,6 +56,7 @@ export interface CalendarActivity {
   plannedTss?: number
   linkedPlannedWorkout?: {
     id: string
+    date?: string
     title: string
     duration?: number
     durationSec?: number
