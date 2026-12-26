@@ -1,9 +1,7 @@
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
-import { PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
 
 const userStatsCommand = new Command('user-stats')
 
@@ -12,24 +10,9 @@ userStatsCommand
   .requiredOption('--user-id <userId>', 'User UUID')
   .option('--prod', 'Use production database')
   .action(async (options) => {
-    const isProd = options.prod
     const userId = options.userId
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (isProd) {
-      if (!connectionString) {
-        console.error(chalk.red('DATABASE_URL_PROD is not defined.'))
-        process.exit(1)
-      }
-      console.log(chalk.yellow('Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
+    const { prisma, close } = openCliDatabase(options.prod)
 
     try {
       console.log(chalk.gray(`Fetching stats for user: ${userId}...`))
@@ -41,7 +24,8 @@ userStatsCommand
 
       if (!user) {
         console.error(chalk.red(`User not found: ${userId}`))
-        process.exit(1)
+        process.exitCode = 1
+        return
       }
 
       console.log(
@@ -146,7 +130,7 @@ Yearly Distribution: `)
     } catch (e: any) {
       console.error(chalk.red('Error:'), e)
     } finally {
-      await prisma.$disconnect()
+      await close()
     }
   })
 
