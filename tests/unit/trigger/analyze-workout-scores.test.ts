@@ -168,6 +168,12 @@ describe.each(entryPoints)('execution score against the interval hit rate: %s', 
     expect(stored().aiAnalysis).toContain(`Because of ${second}`)
   })
 
+  it('does no AI work after losing the pending claim', async () => {
+    mocks.workout = ride(9, 10)
+    mocks.save.mockResolvedValueOnce(false)
+    expect(await run()).toMatchObject({ reason: 'SUPERSEDED' })
+    expect(mocks.generate).not.toHaveBeenCalled()
+  })
   it('stores a score that fits without another request', async () => {
     mocks.workout = ride(9, 10)
     mocks.generate.mockResolvedValueOnce(answer(8))

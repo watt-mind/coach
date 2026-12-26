@@ -29,7 +29,7 @@ triggerWorkoutCommand
 
     try {
       const { dispatchTask } = await import('../../server/utils/task-dispatcher')
-      const handle = await dispatchTask('analyze-workout', { workoutId })
+      const handle = await dispatchTask('analyze-workout', { workoutId, direct: true })
 
       console.log(chalk.green('Successfully triggered analysis!'))
       console.log(chalk.bold('Run ID:'), handle.id)

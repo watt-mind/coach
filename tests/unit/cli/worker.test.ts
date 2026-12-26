@@ -41,7 +41,11 @@ import {
   IntegrationAuthError,
   IntegrationProviderError
 } from '../../../server/utils/integration-errors'
-import { registerTaskHandler } from '../../../server/utils/task-registry'
+import {
+  getTaskHandler,
+  registerCanonicalTaskHandler,
+  registerTaskHandler
+} from '../../../server/utils/task-registry'
 
 const {
   dispatchTask,
@@ -1135,6 +1139,22 @@ describe('Main task worker deadline', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('resumes a stalled workout without spending a failure retry', async () => {
+    const job = makeJob()
+    job.name = 'analyze-workout'
+    job.stalledCounter = 1
+    const previous = getTaskHandler(job.name)!
+    registerCanonicalTaskHandler(job.name, handler)
+    try {
+      await processMainTaskJob(job, runNow)
+    } finally {
+      registerCanonicalTaskHandler(job.name, previous)
+    }
+    expect(handler).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ attemptNumber: 2, maxAttempts: 3 })
+    )
+  })
   it('completes a task that ends in time and clears its timer', async () => {
     handler.mockResolvedValue('done')
 

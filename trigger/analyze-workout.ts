@@ -26,13 +26,13 @@ import {
   clampAnalysisScore
 } from '../server/utils/services/workout-analysis-prompt'
 import { generateWorkoutAnalysis } from '../server/utils/services/workout-analysis-generation'
-import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
   ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
-  getStartableAnalysisStatuses,
+  workoutStartStatuses,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -62,7 +62,10 @@ export const analyzeWorkoutTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userAnalysisQueue,
-  run: async (payload: { workoutId: string; source?: 'AUTOMATIC' | 'MANUAL' }, context) => {
+  run: async (
+    payload: { workoutId: string; source?: 'AUTOMATIC' | 'MANUAL'; direct?: boolean },
+    context
+  ) => {
     const { workoutId, source = 'MANUAL' } = payload
 
     logger.log('Starting workout analysis', { workoutId, source })
@@ -72,10 +75,12 @@ export const analyzeWorkoutTask = task({
       // OUTDATED, and no later write of this run replaces that.
       const claimed = await workoutRepository.updateAnalysis(
         workoutId,
-        isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+        workoutStartStatuses(context, payload.direct),
         { aiAnalysisStatus: 'PROCESSING' }
       )
-      if (!claimed && isRetryAttempt(context)) {
+      if (!claimed) {
+        if (!(await prisma.workout.findUnique({ where: { id: workoutId }, select: { id: true } })))
+          throw new AbortTaskRunError('Workout not found')
         logger.log('Workout analysis was taken over by a newer run', { workoutId })
         return SUPERSEDED_RUN_RESULT
       }
@@ -180,7 +185,7 @@ export const analyzeWorkoutTask = task({
         await prisma.workout.updateMany({
           where: {
             id: workoutId,
-            aiAnalysisStatus: claimed ? 'PROCESSING' : 'PENDING'
+            aiAnalysisStatus: 'PROCESSING'
           },
           data: { aiAnalysisStatus: 'NOT_STARTED' }
         })
@@ -235,10 +240,6 @@ export const analyzeWorkoutTask = task({
         date: workout.date,
         plannedWorkoutId: workout.plannedWorkoutId
       })
-
-      if (!claimed) {
-        await workoutRepository.updateStatus(workoutId, 'PROCESSING')
-      }
 
       const aiSettings = await getUserAiSettings(workout.userId)
       const userAge = calculateAge(user?.dob)
