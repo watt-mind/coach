@@ -10,6 +10,7 @@ import {
   multiDayEventGuidance
 } from '../server/utils/event-schedule'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { createStartTimePicker } from '../server/utils/start-time-slots'
 import { isRestWeek } from '../shared/rest-week'
@@ -391,6 +392,7 @@ export async function runGenerateWeeklyPlan(payload: {
         ftp: true,
         weight: true,
         weightUnits: true,
+        weightSourceMode: true,
         height: true,
         heightUnits: true,
         maxHr: true,
@@ -404,7 +406,7 @@ export async function runGenerateWeeklyPlan(payload: {
     }),
     availabilityRepository.getFullSchedule(userId),
     workoutRepository.getForUser(userId, {
-      startDate: getStartOfDaysAgoUTC(timezone, 14), // Last 14 days relative to today
+      startDate: getStartOfDaysAgoUTC(timezone, 13), // The last 14 days, today included
       endDate: getEndOfDayUTC(timezone, new Date()), // Also what was done in the running week
       limit: 20,
       orderBy: { date: 'desc' },
@@ -554,15 +556,11 @@ export async function runGenerateWeeklyPlan(payload: {
   const describeWorkout = (w: (typeof recentWorkouts)[number]) =>
     `${formatUserDate(w.date, timezone)}: ${w.title} (${formatStressScore(w) ?? 'TSS: N/A'}, ${Math.round(w.durationSec / 60)}min)`
 
-  const recoveryScores = recentWellness.flatMap((w) => w.recoveryScore ?? [])
-  const avgRecovery = recoveryScores.length
-    ? `${(recoveryScores.reduce((sum, score) => sum + score, 0) / recoveryScores.length).toFixed(0)}%`
-    : 'N/A (no data)'
   const latestHrv = recentWellness.find((w) => w.hrv != null)?.hrv
   const latestRestingHr = recentWellness.find((w) => w.restingHr != null)?.restingHr
 
   // Generate training context for load management
-  const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+  const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
   const trainingContext = await generateTrainingContext(
     userId,
     thirtyDaysAgo,
@@ -699,13 +697,18 @@ ${profile.recommendations_summary?.recurring_themes?.length ? `Themes: ${profile
 ${profile.recommendations_summary?.action_items?.length ? `Priority Actions:\n${profile.recommendations_summary.action_items.map((a: any) => `- [${a.priority}] ${a.action}`).join('\n')}` : ''}
 `
   } else {
+    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+      weight: user.weight,
+      weightSourceMode: user.weightSourceMode,
+      weightUnits: user.weightUnits
+    })
     athleteContext = `
 USER BASIC INFO:
 - Age: ${userAge || 'Unknown'}
 - Sex: ${user?.sex || 'Unknown'}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}
 - Global FTP: ${user?.ftp || 'Unknown'} watts
-- Weight: ${formatPromptWeight(user?.weight, user?.weightUnits)}
+- Weight: ${formatPromptWeight(effectiveWeight.value, user.weightUnits)}
 - Global Max HR: ${user?.maxHr || 'Unknown'} bpm
 Note: No structured athlete profile available yet. Consider generating one for better personalized planning.
 `
@@ -834,7 +837,7 @@ ${extraThisWeek.map((w) => `- ${describeWorkout(w)}`).join('\n')}
 ${earlierWorkouts.slice(0, 3).map(describeWorkout).join(', ') || 'No recent workouts'}
 
 RECENT RECOVERY (Last 7 days):
-- Average recovery score: ${avgRecovery}
+- Average recovery score: ${formatAverageRecovery(recentWellness)}
 - Latest HRV (rMSSD): ${latestHrv ?? 'N/A'} ms
 - Latest resting HR: ${latestRestingHr ?? 'N/A'} bpm
 

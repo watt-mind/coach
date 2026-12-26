@@ -41,6 +41,7 @@ vi.mock('../../../server/utils/db', () => ({
     },
 
     report: { findFirst: vi.fn() },
+    bodyMeasurementEntry: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
     trainingAvailability: { findMany: vi.fn(), findFirst: vi.fn() },
     workout: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -668,6 +669,22 @@ describe('generateWeeklyPlan task', () => {
 
       const none = await promptFor([{ recoveryScore: null }])
       expect(none).toContain('Average recovery score: N/A (no data)')
+    })
+
+    it('looks back 14 and 30 days with today included (CW-1413)', async () => {
+      vi.setSystemTime(new Date('2026-03-16T12:00:00Z'))
+      const { workoutRepository } =
+        await import('../../../server/utils/repositories/workoutRepository')
+      const { generateTrainingContext } = await import('../../../server/utils/training-metrics')
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...user, timezone: 'UTC' } as any)
+
+      await runGenerateWeeklyPlan({ userId: 'user-1', trainingWeekId: 'week-1' })
+
+      const firstDay = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate
+      expect(firstDay).toEqual(new Date('2026-03-03T00:00:00Z'))
+      expect(vi.mocked(generateTrainingContext).mock.calls[0]![1]).toEqual(
+        new Date('2026-02-15T00:00:00Z')
+      )
     })
 
     it('leaves one schedule when two runs for the same week overlap (CW-955)', async () => {

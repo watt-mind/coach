@@ -30,7 +30,7 @@
             {{ t('wizard_step_goal') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 2 ? '100%' : '0%' }"
@@ -52,7 +52,7 @@
             {{ t('wizard_step_strategy') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 3 ? '100%' : '0%' }"
@@ -74,7 +74,7 @@
             {{ t('wizard_step_phases') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 4 ? '100%' : '0%' }"
@@ -96,7 +96,7 @@
             {{ t('wizard_step_schedule') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 5 ? '100%' : '0%' }"
@@ -118,7 +118,7 @@
             {{ t('wizard_step_details') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 6 ? '100%' : '0%' }"
@@ -833,6 +833,22 @@
             <p class="text-sm text-muted">{{ t('wizard_checking_workouts') }}</p>
           </div>
 
+          <div v-else-if="workoutsFailed" role="alert" class="bg-muted p-4 rounded-lg space-y-3">
+            <p class="text-sm text-default">{{ t('wizard_workouts_failed') }}</p>
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-ph-arrow-clockwise-bold"
+              @click="
+                () => {
+                  void fetchIndependentWorkouts()
+                }
+              "
+            >
+              {{ t('public_try_again') }}
+            </UButton>
+          </div>
+
           <div v-else-if="independentWorkouts.length > 0" class="space-y-4">
             <div class="bg-elevated p-4 rounded-lg text-sm text-default">
               <p>
@@ -964,6 +980,7 @@
               v-model="customInstructions"
               :placeholder="t('wizard_instructions_placeholder')"
               :rows="6"
+              :maxlength="5000"
               class="w-full"
             />
           </UFormField>
@@ -1151,13 +1168,14 @@
           size="xl"
           color="primary"
           icon="i-ph-arrow-right-bold"
+          :disabled="loadingWorkouts"
           @click="
             () => {
               step = 5
             }
           "
         >
-          {{ t('wizard_next_details') }}
+          {{ t(workoutsFailed ? 'wizard_continue_without_workouts' : 'wizard_next_details') }}
         </UButton>
       </template>
 
@@ -1208,6 +1226,8 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
+  import { sportForRaceType } from '#shared/race-types'
+  import { namedWorkoutSport } from '#shared/workout-support-matrix'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
@@ -1313,6 +1333,7 @@
   )
 
   const selectedActivityTypes = ref<string[]>(['Ride'])
+  let hasChosenActivityTypes = false
   const availableActivityTypes = computed(() => [
     { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: getWorkoutIcon('Ride') },
     { value: 'Run', label: t.value('wizard_activity_running'), icon: getWorkoutIcon('Run') },
@@ -1342,8 +1363,19 @@
   const independentWorkouts = ref<any[]>([])
   const loadingWorkouts = ref(false)
 
+  const workoutsFailed = ref(false)
+  const excludedWorkoutIds = new Set<string>()
+  let workoutsRequest = 0
+
   async function fetchIndependentWorkouts() {
+    const request = ++workoutsRequest
+    // The list is loaded again on every visit of this step, so keep what was left out.
+    for (const { id } of independentWorkouts.value) {
+      if (anchorWorkoutIds.value.includes(id)) excludedWorkoutIds.delete(id)
+      else excludedWorkoutIds.add(id)
+    }
     loadingWorkouts.value = true
+    workoutsFailed.value = false
     try {
       // Use selected block start date or plan start date
       const startD = selectedBlock.value?.startDate || startDate.value
@@ -1367,12 +1399,17 @@
           limit: 100
         }
       })
+      if (request !== workoutsRequest) return
       independentWorkouts.value = workouts
-      anchorWorkoutIds.value = workouts.map((w) => w.id)
+      anchorWorkoutIds.value = workouts.map((w) => w.id).filter((id) => !excludedWorkoutIds.has(id))
     } catch (e) {
       console.error('Failed to fetch independent workouts', e)
+      if (request !== workoutsRequest) return
+      independentWorkouts.value = []
+      anchorWorkoutIds.value = []
+      workoutsFailed.value = true
     } finally {
-      loadingWorkouts.value = false
+      if (request === workoutsRequest) loadingWorkouts.value = false
     }
   }
 
@@ -1417,6 +1454,7 @@
 
   function selectGoal(goal: any) {
     selectedGoal.value = goal
+    if (!hasChosenActivityTypes) selectedActivityTypes.value = activityTypesForGoal(goal)
     const targetDate = goal.eventDate || goal.targetDate
     if (targetDate) {
       const day = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
@@ -1512,7 +1550,33 @@
       .join(' ')
   }
 
+  const PLAN_SPORTS: Record<string, string> = {
+    ride: 'Ride',
+    run: 'Run',
+    swim: 'Swim',
+    strength: 'Gym'
+  }
+
+  /** The sports the goal is about. A goal that names none gets cycling. */
+  function activityTypesForGoal(goal: any) {
+    const sports = [
+      ...(goal.events ?? []).map(
+        (event: any) =>
+          PLAN_SPORTS[namedWorkoutSport(event.type) ?? ''] ||
+          sportForRaceType(event.subType) ||
+          event.type
+      ),
+      sportForRaceType(goal.eventType),
+      /\bpace\b/i.test(goal.metric ?? '') ? 'Run' : undefined
+    ]
+    const types = availableActivityTypes.value
+      .map(({ value }) => value)
+      .filter((type) => sports.includes(type) || (type !== 'Gym' && sports.includes('Triathlon')))
+    return types.length > 0 ? types : ['Ride']
+  }
+
   function toggleActivityType(type: string) {
+    hasChosenActivityTypes = true
     if (selectedActivityTypes.value.includes(type)) {
       // Prevent deselecting the last one
       if (selectedActivityTypes.value.length > 1) {
@@ -1654,7 +1718,8 @@
         method: 'POST',
         body: {
           startDate: generatedPlan.value.startDate,
-          anchorWorkoutIds: anchorWorkoutIds.value
+          anchorWorkoutIds: anchorWorkoutIds.value,
+          customInstructions: customInstructions.value
         }
       })
 

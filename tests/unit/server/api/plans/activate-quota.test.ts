@@ -100,6 +100,20 @@ describe('plan activation generation quota', () => {
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 
+  it('saves the instructions of the last wizard step before the jobs start (CW-1413)', async () => {
+    const customInstructions = 'No training on Wednesdays'
+    await activate({ body: { customInstructions } })
+    expect(repo.activateDraft).toHaveBeenCalledWith('plan-1', 'user-1', { customInstructions })
+    expect(repo.activateDraft.mock.invocationCallOrder[0]).toBeLessThan(
+      dispatchTask.mock.invocationCallOrder[0]!
+    )
+  })
+
+  it('leaves stored instructions alone when none are sent (CW-1413)', async () => {
+    await activate({ body: {} })
+    expect(repo.activateDraft).toHaveBeenCalledWith('plan-1', 'user-1', {})
+  })
+
   it('names the job of every block, in their order', async () => {
     dispatchTask.mockResolvedValueOnce({ id: 'run-1' }).mockResolvedValueOnce({ id: 'run-2' })
 
