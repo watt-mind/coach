@@ -259,7 +259,8 @@ export function normalizeGarminActivityType(activityType: string | null | undefi
 
   const exactMap: Record<string, string> = {
     RUNNING: 'Run',
-    TRAIL_RUNNING: 'Run',
+    TRAIL_RUNNING: 'TrailRun',
+    VIRTUAL_RUN: 'VirtualRun',
     TREADMILL_RUNNING: 'Run',
     WALKING: 'Walk',
     HIKING: 'Hike',
