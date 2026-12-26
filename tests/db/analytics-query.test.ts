@@ -4,7 +4,7 @@ import {
   analyticsRepository,
   type AnalyticsQueryOptions
 } from '../../server/utils/repositories/analyticsRepository'
-import { getStressScore } from '../../shared/training-load'
+import { getTssLoad } from '../../shared/training-load'
 
 const west = 'analytics-west'
 const east = 'analytics-east'
@@ -92,11 +92,12 @@ describe('analytics query on Postgres (CW-1405)', () => {
       { field: 'workAboveFtp', aggregation: 'max' }
     ])
 
-    const inWeek = loads.slice(1).reduce((sum, load) => sum + getStressScore(load), 0)
+    const inWeek = loads.slice(1).reduce((sum, load) => sum + getTssLoad(load), 0)
     expect(chart.labels).toEqual(['2026-11-02', '2026-11-09', '2026-11-16'])
     expect(values(chart)).toEqual([
       [50, inWeek, 0],
-      [1, 4, 0],
+      // The load from TRIMP alone is no TSS
+      [1, 3, 0],
       [12.5, 0.5, 0],
       [12.5, 0.5, null]
     ])
