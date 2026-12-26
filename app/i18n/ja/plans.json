@@ -220,7 +220,6 @@
   "dashboard_nothing_generated_description": "プランが終了したか、この部分はすでに存在しません。",
   "dashboard_bullet_weekly_plans": "SupporterならAI週間プランが週2回",
   "dashboard_bullet_blocks": "高度なトレーニングブロック生成",
-  "dashboard_bullet_race": "レースの計画",
   "dashboard_bullet_analysis": "詳しいパフォーマンス分析",
   "dashboard_batch_started": "一括生成を開始しました",
   "dashboard_batch_designing": "{count, plural, other {#件のワークアウトを作成中です。1分ほどかかります...}}",

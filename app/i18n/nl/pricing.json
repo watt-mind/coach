@@ -64,10 +64,10 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Waarschuwingen en wedstrijdplannen",
+      "description": "Diepere analyses, hoogste limieten",
       "feature_1": "Tot 20 adviezen per dag",
       "feature_2": "Alles van Supporter",
-      "feature_3": "Waarschuwing als je te veel dreigt te doen",
+      "feature_3": "De meeste chat met je coach",
       "feature_4": "Uitgebreide trainingsanalyse"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "Tot 5 adviezen per dag",
       "feature_2": "Automatisch synchroniseren",
       "feature_3": "Analyse van elke training",
-      "feature_4": "Weekoverzichten"
+      "feature_4": "Meer chat met je coach"
     }
   },
   "upgrade_modal": {

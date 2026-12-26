@@ -220,7 +220,6 @@
   "dashboard_nothing_generated_description": "План завершён, или этой его части больше нет.",
   "dashboard_bullet_weekly_plans": "2 недельных ИИ-плана в неделю на Supporter",
   "dashboard_bullet_blocks": "Продвинутая генерация тренировочных блоков",
-  "dashboard_bullet_race": "Планирование стартов",
   "dashboard_bullet_analysis": "Подробный анализ результатов",
   "dashboard_batch_started": "Пакетная генерация запущена",
   "dashboard_batch_designing": "{count, plural, one {Составляем # тренировку. Это займёт около минуты...} few {Составляем # тренировки. Это займёт около минуты...} many {Составляем # тренировок. Это займёт около минуты...} other {Составляем # тренировки. Это займёт около минуты...}}",

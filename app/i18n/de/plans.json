@@ -220,7 +220,6 @@
   "dashboard_nothing_generated_description": "Der Plan ist beendet oder dieser Teil davon existiert nicht mehr.",
   "dashboard_bullet_weekly_plans": "2 KI-Wochenpläne pro Woche mit Supporter",
   "dashboard_bullet_blocks": "Erweiterte Erstellung von Trainingsblöcken",
-  "dashboard_bullet_race": "Wettkampfplanung",
   "dashboard_bullet_analysis": "Ausführliche Leistungsanalyse",
   "dashboard_batch_started": "Sammelerstellung gestartet",
   "dashboard_batch_designing": "{count, plural, one {# Workout wird erstellt. Das dauert etwa eine Minute...} other {# Workouts werden erstellt. Das dauert etwa eine Minute...}}",

@@ -64,10 +64,10 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Readiness alerts and race plans",
+      "description": "Deeper analysis, highest limits",
       "feature_1": "Up to 20 verdicts a day",
       "feature_2": "Everything in Supporter",
-      "feature_3": "Alerts when you risk doing too much",
+      "feature_3": "The most chat with your coach",
       "feature_4": "Detailed workout analysis"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "Up to 5 verdicts a day",
       "feature_2": "Automatic sync",
       "feature_3": "Every workout reviewed",
-      "feature_4": "Weekly summaries"
+      "feature_4": "More chat with your coach"
     }
   },
   "upgrade_modal": {

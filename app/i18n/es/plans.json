@@ -220,7 +220,6 @@
   "dashboard_nothing_generated_description": "El plan ha terminado o esta parte ya no existe.",
   "dashboard_bullet_weekly_plans": "2 planes semanales con IA por semana en Supporter",
   "dashboard_bullet_blocks": "Generación avanzada de bloques de entrenamiento",
-  "dashboard_bullet_race": "Planificación de carreras",
   "dashboard_bullet_analysis": "Análisis de rendimiento en profundidad",
   "dashboard_batch_started": "Generación por lotes iniciada",
   "dashboard_batch_designing": "{count, plural, one {Diseñando # entrenamiento. Tardará un minuto...} other {Diseñando # entrenamientos. Tardará un minuto...}}",
