@@ -111,6 +111,50 @@ export async function discardAdherenceIfReplanned(
   }
 }
 
+/** The recorded exercises and sets in their order, to see whether an import changed them. */
+export async function readRecordedSets(workoutId: string) {
+  const exercises = await prisma.workoutExercise.findMany({
+    where: { workoutId },
+    orderBy: { order: 'asc' },
+    select: {
+      exerciseId: true,
+      supersetId: true,
+      sets: {
+        orderBy: { order: 'asc' },
+        select: {
+          type: true,
+          reps: true,
+          weight: true,
+          weightUnit: true,
+          distanceMeters: true,
+          durationSec: true,
+          rpe: true
+        }
+      }
+    }
+  })
+  return exercises.map(({ exerciseId, supersetId, sets }) => ({
+    exerciseId,
+    supersetId,
+    // Earlier imports stored a weight of 0 as no weight
+    sets: sets.map((set) => ({
+      ...set,
+      weight: set.weight || null,
+      weightUnit: set.weight ? set.weightUnit : null
+    }))
+  }))
+}
+
+/** Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read. */
+export async function discardAdherenceIfSetsChanged(
+  before: Awaited<ReturnType<typeof readRecordedSets>> | null,
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId'>
+) {
+  if (!before || !workout.plannedWorkoutId) return
+  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id))) return
+  await discardPlanAdherence(workout.id)
+}
+
 /**
  * Discards the comparison with the plan when a provider changed what it is based on. Fields that
  * `before` does not have are not compared.

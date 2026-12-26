@@ -452,6 +452,7 @@
   "editor_no_more_title": "Geen meetwaarden meer",
   "editor_no_more_desc": "Deze oefening heeft al alle extra meetwaarden.",
   "editor_notes_placeholder": "Instructies, techniektips, alternatieven...",
+  "editor_block_name_required": "Een oefening in blok {number} ({block}) heeft geen naam. Geef een naam op of verwijder de oefening.",
   "editor_name_required": "Voer een naam voor de oefening in voordat je die in de bibliotheek opslaat",
   "editor_pick_or_create": "Kies een bestaande oefening of maak een nieuwe.",
   "editor_parameters": "Parameters",

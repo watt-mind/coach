@@ -126,3 +126,41 @@ describe('Liftosaur first workout import', () => {
     }
   })
 })
+
+describe('Liftosaur resync with a set that can not be read', () => {
+  it.each([
+    ['3x5 100kg', true],
+    ['not-a-set', false]
+  ])('replaces the stored sets for %s: %s', async (notation, replaces) => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+    vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+    vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+      { id: 1, text: `2026-03-01T10:00:00Z / exercises: {\nSquat / ${notation}\n}` }
+    ] as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ id: 'w' } as any)
+    ;(prisma as any).workoutExercise = {
+      findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }])
+    }
+    const tx = {
+      workout: { upsert: vi.fn(async (_args: any) => ({ id: 'w' })) },
+      workoutExercise: { deleteMany: vi.fn(), create: vi.fn(async () => ({ id: 'we' })) },
+      exercise: { upsert: vi.fn(async () => ({ id: 'squat' })) },
+      workoutSet: { createMany: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementationOnce((run: any) => run(tx))
+
+    await (ingestLiftosaurTask as any).run({
+      userId: 'user-1',
+      startDate: '2026-03-01',
+      endDate: '2026-03-03'
+    })
+
+    expect(tx.workoutExercise.deleteMany).toHaveBeenCalledTimes(replaces ? 1 : 0)
+    const { rawJson } = tx.workout.upsert.mock.calls[0]![0].update
+    expect(rawJson.liftosaur.warnings).toHaveLength(replaces ? 0 : 1)
+  })
+})

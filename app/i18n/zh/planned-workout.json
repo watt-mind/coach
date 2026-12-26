@@ -452,6 +452,7 @@
   "editor_no_more_title": "没有更多指标",
   "editor_no_more_desc": "此动作已包含所有可用的附加指标。",
   "editor_notes_placeholder": "动作说明、要领、替代动作...",
+  "editor_block_name_required": "训练块 {number}（{block}）中有动作未命名。请命名或将其删除。",
   "editor_name_required": "保存到训练库前需填写动作名称",
   "editor_pick_or_create": "选择现有动作或新建一个。",
   "editor_parameters": "参数",

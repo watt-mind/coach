@@ -2,7 +2,12 @@ import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
+import {
+  discardAdherenceIfRemeasured,
+  discardAdherenceIfSetsChanged,
+  MEASURED_SELECT,
+  readRecordedSets
+} from '../server/utils/outdated-adherence'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
@@ -169,6 +174,11 @@ export const ingestLiftosaurTask = task({
             select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
           })
 
+          const storedSets = existing ? await readRecordedSets(existing.id) : null
+          // A text that can't be read in full must not replace the sets an earlier one gave
+          const keepStoredSets =
+            parsed.hasUnreadSets && !!storedSets?.some((exercise) => exercise.sets.length > 0)
+
           const saved = await prisma.$transaction(async (tx) => {
             const workout = await tx.workout.upsert({
               where: {
@@ -217,6 +227,8 @@ export const ingestLiftosaurTask = task({
                 existing
               )
             })
+
+            if (keepStoredSets) return workout
 
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
 
@@ -269,6 +281,7 @@ export const ingestLiftosaurTask = task({
             return workout
           })
           await discardAdherenceIfRemeasured(existing, saved)
+          if (!keepStoredSets) await discardAdherenceIfSetsChanged(storedSets, saved)
 
           if (!existing) newWorkouts++
           if (parsed.warnings.length > 0) {

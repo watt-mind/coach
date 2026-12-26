@@ -8,6 +8,7 @@ export type StrengthHistorySet = {
   rpe?: number | null
   performedAt?: Date | string | null
   setOrder?: number | null
+  exerciseOrder?: number | null
   type?: string | null
 }
 
@@ -105,6 +106,7 @@ export function buildStrengthIntensityReferences(
       sampleCount: number
       latestRpe: number | null
       latestTimestamp: number
+      latestExerciseOrder: number
       latestSetOrder: number
     }
   >()
@@ -127,6 +129,7 @@ export function buildStrengthIntensityReferences(
     const validRpe = Number.isFinite(rpe) && rpe >= 1 && rpe <= 10 ? rpe : null
     const parsedSetOrder = Number(set.setOrder)
     const setOrder = Number.isFinite(parsedSetOrder) ? parsedSetOrder : -1
+    const exerciseOrder = Number(set.exerciseOrder ?? -1)
     const current = grouped.get(key)
 
     if (!current) {
@@ -137,6 +140,7 @@ export function buildStrengthIntensityReferences(
         sampleCount: 1,
         latestRpe: validRpe,
         latestTimestamp: timestamp,
+        latestExerciseOrder: exerciseOrder,
         latestSetOrder: setOrder
       })
       return
@@ -147,11 +151,16 @@ export function buildStrengthIntensityReferences(
       current.bestRange = range
       current.bestMidpoint = midpoint
     }
+    // The same exercise can come twice in a workout, and each time counts its sets from 0
+    const laterInWorkout =
+      exerciseOrder > current.latestExerciseOrder ||
+      (exerciseOrder === current.latestExerciseOrder && setOrder > current.latestSetOrder)
     if (
       timestamp > current.latestTimestamp ||
-      (timestamp === current.latestTimestamp && setOrder > current.latestSetOrder)
+      (timestamp === current.latestTimestamp && laterInWorkout)
     ) {
       current.latestTimestamp = timestamp
+      current.latestExerciseOrder = exerciseOrder
       current.latestSetOrder = setOrder
       current.latestRpe = validRpe
     }
@@ -187,12 +196,18 @@ export async function loadStrengthIntensityReferences(
       type: true,
       workoutExercise: {
         select: {
+          order: true,
           exercise: { select: { title: true } },
           workout: { select: { date: true } }
         }
       }
     },
-    orderBy: [{ workoutExercise: { workout: { date: 'desc' } } }, { order: 'desc' }, { id: 'asc' }],
+    orderBy: [
+      { workoutExercise: { workout: { date: 'desc' } } },
+      { workoutExercise: { order: 'desc' } },
+      { order: 'desc' },
+      { id: 'asc' }
+    ],
     take: 1000
   })
 
@@ -205,6 +220,7 @@ export async function loadStrengthIntensityReferences(
       rpe: set.rpe,
       performedAt: set.workoutExercise?.workout?.date,
       setOrder: set.order,
+      exerciseOrder: set.workoutExercise?.order,
       type: set.type
     }))
   )
