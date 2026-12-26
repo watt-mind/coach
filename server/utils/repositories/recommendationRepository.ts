@@ -74,6 +74,14 @@ export const recommendationRepository = {
     return Array.from(new Set(recs.map((r) => r.category).filter(Boolean))) as string[]
   },
 
+  async saveGuide(id: string, userId: string, generatedAt: Date, guide: Prisma.InputJsonValue) {
+    const { count } = await prisma.recommendation.updateMany({
+      where: { id, userId, generatedAt },
+      data: { implementationGuide: guide }
+    })
+    return count > 0
+  },
+
   async update(id: string, userId: string, data: Prisma.RecommendationUpdateInput) {
     return prisma.recommendation.update({
       where: { id, userId },

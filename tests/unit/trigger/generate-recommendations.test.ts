@@ -21,6 +21,7 @@ const { userFindUnique, trendFindMany, workoutFindMany, usageCount, usageFindFir
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    recommendation: { updateMany: vi.fn() },
     user: { findUnique: userFindUnique },
     llmUsage: { count: usageCount, findFirst: usageFindFirst },
     scoreTrendExplanation: { findMany: trendFindMany },
@@ -181,6 +182,22 @@ describe('runGenerateRecommendations — history column handling (CW-369)', () =
     vi.resetModules()
   })
 
+  it('removes the previous guide and rejects one written for the old version', async () => {
+    const data = await runUpdateWithHistory(null)
+    const { Prisma } = await import('@prisma/client')
+    expect(data.implementationGuide).toBe(Prisma.DbNull)
+    const { prisma } = await import('../../../server/utils/db')
+    const { recommendationRepository: repo } = await vi.importActual<
+      typeof import('../../../server/utils/repositories/recommendationRepository')
+    >('../../../server/utils/repositories/recommendationRepository')
+    vi.mocked(prisma.recommendation.updateMany).mockImplementation((async ({ where }: any) => ({
+      count: where.generatedAt && where.generatedAt.getTime() !== data.generatedAt.getTime() ? 0 : 1
+    })) as any)
+    expect(await repo.saveGuide(REC_ID, USER_ID, new Date(0), { key_actions: ['old'] })).toBe(false)
+    expect(await repo.saveGuide(REC_ID, USER_ID, data.generatedAt, { key_actions: ['new'] })).toBe(
+      true
+    )
+  })
   it('starts a fresh history when the stored value is null', async () => {
     const history = (await runUpdateWithHistory(null)).history
 
@@ -298,12 +315,10 @@ describe('runGenerateRecommendations — deduplication after the writes (CW-850)
   })
 
   it('leaves a detected FTP change for the athlete to apply', async () => {
-    generateStructuredAnalysis
-      .mockReset()
-      .mockResolvedValueOnce({
-        new_recommendations: [],
-        completed_recommendation_ids: [REC_ID, 'normal']
-      })
+    generateStructuredAnalysis.mockReset().mockResolvedValueOnce({
+      new_recommendations: [],
+      completed_recommendation_ids: [REC_ID, 'normal']
+    })
     getActive.mockResolvedValue([
       activeRecommendation({ oldValue: 250, newValue: 262 }),
       { ...activeRecommendation(null), id: 'normal' }

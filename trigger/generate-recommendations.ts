@@ -2,6 +2,7 @@ import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { Prisma } from '@prisma/client'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
 import { describeEventDates } from '../server/utils/event-schedule'
@@ -591,6 +592,11 @@ JSON object with 'new_recommendations', 'updated_recommendations', 'completed_re
       }
 
       await recommendationRepository.update(update.id, userId, {
+        ...(existing.title !== update.new_title ||
+        existing.description !== update.new_description ||
+        existing.priority !== update.new_priority
+          ? { implementationGuide: Prisma.DbNull }
+          : {}),
         title: update.new_title,
         description: update.new_description,
         priority: update.new_priority,
