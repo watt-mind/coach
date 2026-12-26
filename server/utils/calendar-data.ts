@@ -226,7 +226,8 @@ export async function getCalendarDataForUser(
         tss: true,
         workIntensity: true,
         fuelingStrategy: true,
-        structuredWorkout: true
+        structuredWorkout: true,
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     }),
     // Notes are stored on calendar days or with a time, so both kinds of bounds count.
@@ -675,7 +676,9 @@ export async function getCalendarDataForUser(
   for (const p of plannedWorkouts) {
     if (completedPlannedIds.has(p.id)) continue
     let status = 'planned'
-    if (p.completed) status = 'completed_plan'
+    // The workout that completed it can lie outside the days shown.
+    const isCompleted = p.completed || Boolean(p.completedWorkouts?.length)
+    if (isCompleted) status = 'completed_plan'
     const workoutDate = new Date(p.date)
     workoutDate.setUTCHours(0, 0, 0, 0)
     const planDate = new Date(p.date)
@@ -683,9 +686,9 @@ export async function getCalendarDataForUser(
     if (isPlannedNote(p)) {
       // Nothing to do or to miss.
       status = 'note'
-    } else if (!p.completed && p.completionStatus === 'SKIPPED') {
+    } else if (!isCompleted && p.completionStatus === 'SKIPPED') {
       status = 'skipped'
-    } else if (!p.completed && planDate < today) {
+    } else if (!isCompleted && planDate < today) {
       status = p.type === 'Rest' ? 'completed_plan' : 'missed'
     }
     const dateKey = p.date.toISOString().split('T')[0] ?? ''
