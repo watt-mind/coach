@@ -201,19 +201,28 @@ export async function findMatchingPlannedWorkoutForWorkout(
       const start = plan.startTime
         ? parseDateTimeInTimezone(plan.startTime, timezone, plannedDate)
         : null
-      const startDiff = start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : 0
+      const startDiff = start ? Math.abs(start.getTime() - workout.date.getTime()) / 1000 : null
       const durationDiff = Math.abs((plan.durationSec ?? 0) - workout.durationSec)
       return { plan, startDiff, durationDiff }
     })
     .filter(
       ({ plan, startDiff, durationDiff }) =>
         !checkFit ||
-        (plan.durationSec && durationDiff <= plan.durationSec * 0.3 && startDiff <= 3 * 3600)
+        (plan.durationSec &&
+          durationDiff <= plan.durationSec * 0.3 &&
+          (startDiff === null || startDiff <= 3 * 3600))
     )
-  return (
-    ranked.sort((a, b) => a.startDiff + a.durationDiff - b.startDiff - b.durationDiff)[0]?.plan ??
-    null
+  const compareStarts = ranked.every((match) => match.startDiff !== null)
+  const score = (match: (typeof ranked)[number]) =>
+    match.durationDiff + (compareStarts ? match.startDiff! : 0)
+  ranked.sort((a, b) => score(a) - score(b))
+  const best = ranked[0]
+  if (!best) return null
+  const tolerance = Math.min(300, workout.durationSec * 0.1)
+  const open = ranked.find(
+    (match) => !match.plan.completed && score(match) <= score(best) + tolerance
   )
+  return (open ?? best).plan
 }
 
 export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPlannedLink) {

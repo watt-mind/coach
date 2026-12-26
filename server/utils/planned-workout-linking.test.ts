@@ -166,6 +166,26 @@ describe('planned workout linking', () => {
     }
   )
 
+  it('uses duration alone when only one plan has a start time', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { ...evening, completed: false },
+      { ...evening, id: 'untimed', startTime: null, durationSec: 4200, completed: false }
+    ] as any)
+    expect(await findMatchingPlannedWorkoutForWorkout(rideAt(17, 3600))).toMatchObject({
+      id: 'evening'
+    })
+  })
+
+  it('prefers an open plan when the differences are only a minute apart', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      evening,
+      { ...evening, id: 'open', durationSec: 3660, completed: false, completionStatus: 'PENDING' }
+    ] as any)
+    expect(await findMatchingPlannedWorkoutForWorkout(rideAt(18, 3600))).toMatchObject({
+      id: 'open'
+    })
+  })
+
   it('leaves plans with visible recordings out of the match even if their status is pending', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
       where.completedWorkouts?.none?.isDuplicate === false
