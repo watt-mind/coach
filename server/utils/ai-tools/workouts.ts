@@ -50,11 +50,7 @@ import {
   getActualIntervalsSourceForAnalysis,
   resolveIntervalRefs
 } from '../workout-analysis-facts'
-import {
-  isRunningCadenceFamily,
-  resolveCadenceUnit,
-  toCanonicalCadence
-} from '../../../shared/cadence'
+import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
 import { sportSearchFilter } from '../../../shared/sport-family'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
@@ -163,8 +159,8 @@ function toPlannedDetails(planned: Record<string, any>) {
 function runningCadence(workout: Record<string, any>) {
   if (!isRunningCadenceFamily(workout.type)) return {}
   return {
-    averageCadence: toCanonicalCadence(workout.averageCadence, true, workout.source),
-    maxCadence: toCanonicalCadence(workout.maxCadence, true),
+    averageCadence: workoutCadence(workout, workout.averageCadence),
+    maxCadence: workoutCadence(workout, workout.maxCadence),
     cadenceUnit: resolveCadenceUnit(workout.type)
   }
 }

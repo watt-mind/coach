@@ -11,7 +11,7 @@ import {
 import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analytics/segment-summary'
 import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
-import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
+import { workoutCadence } from '../../../../shared/cadence'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { getStressScoreFields, type WorkoutLoad } from '../../../../shared/training-load'
@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
   // Zones and FTP are the workout owner's, not those of the coach viewing it.
   const owner = await prisma.workout.findUnique({
     where: { id: workoutId },
-    select: { userId: true, type: true }
+    select: { userId: true, type: true, source: true, averageCadence: true, maxCadence: true }
   })
   if (!owner) {
     throw createError({ statusCode: 404, statusMessage: 'Workout not found' })
@@ -550,11 +550,7 @@ export default defineEventHandler(async (event) => {
           field,
           // A segment comes with its cadence already converted
           field === 'averageCadence' && !range
-            ? toCanonicalCadence(
-                (workout as any)[field],
-                isRunningCadenceFamily(owner.type),
-                (workout as any).source
-              )
+            ? workoutCadence(owner, (workout as any)[field])
             : field === 'tss' && !range
               ? getStressScoreFields(workout as WorkoutLoad).tss
               : (workout as any)[field]

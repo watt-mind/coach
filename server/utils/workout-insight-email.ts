@@ -10,7 +10,7 @@ import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
 import { adaptiveSport } from '../../shared/adaptive-sports'
-import { isRunningCadenceFamily, toCanonicalCadence } from '../../shared/cadence'
+import { workoutCadence } from '../../shared/cadence'
 
 const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
@@ -708,6 +708,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       distanceMeters: true,
       elevationGain: true,
       averageCadence: true,
+      maxCadence: true,
       averageHr: true,
       maxHr: true,
       averageWatts: true,
@@ -889,12 +890,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     tss7d > 0 ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
-  const averageCadence =
-    toCanonicalCadence(
-      workout.averageCadence,
-      isRunningCadenceFamily(workout.type),
-      workout.source
-    ) || undefined
+  const averageCadence = workoutCadence(workout, workout.averageCadence) || undefined
   const { quickTakeLabel, quickTakeBody, efficiencyMessage, recoveryMessage, cadenceUnit } =
     buildQuickTake({
       sportCategory,

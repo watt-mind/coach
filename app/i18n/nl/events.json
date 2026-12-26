@@ -147,6 +147,7 @@
   "race_plan_basis_run": "Gebaseerd op {distance} in {time} op {date}:",
   "race_plan_basis_threshold": "Gebaseerd op je drempeltempo, omdat er in de laatste 12 weken geen loop van 5 km of meer is.",
   "race_plan_today": "Dit is de tijd voor je vorm van vandaag.",
+  "race_plan_no_long_run": "Zonder een recente lange duurloop is een tijd aan de langzamere kant van de schatting waarschijnlijker.",
   "race_plan_long_run": "Je langste recente loop was {distance}. Dat is kort voor deze afstand, dus de langzamere kant is waarschijnlijker.",
   "race_plan_none_distance_missing": "Voeg de afstand van de wedstrijd toe om een verwachte eindtijd te zien.",
   "race_plan_none_distance_range": "Een verwachte eindtijd is er voor wegwedstrijden van 5 km tot de marathon.",

@@ -25,4 +25,20 @@ describe('GET /api/workouts/sports', () => {
       orderBy: { _max: { date: 'desc' } }
     })
   })
+
+  it('offers the plain sport even when all recordings are variants', async () => {
+    groupBy.mockResolvedValueOnce(
+      ['GravelRide', 'Swim', 'TrailRun', 'VirtualRide'].map((type) => ({ type }))
+    )
+    const handler = (await import('../../../../../server/api/workouts/sports.get')).default as any
+
+    expect(await handler({})).toEqual([
+      'Ride',
+      'GravelRide',
+      'Swim',
+      'Run',
+      'TrailRun',
+      'VirtualRide'
+    ])
+  })
 })

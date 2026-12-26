@@ -41,6 +41,20 @@ describe('refreshStoredFuelingPlans', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('does not rebuild a day already calculated during the settings refresh', async () => {
+    const today = day('2026-07-21')
+    const tomorrow = day('2026-07-22')
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
+      { date: today },
+      { date: tomorrow }
+    ] as any)
+    await refreshStoredFuelingPlans('u', upcomingFuelingDays(today, 1), 'MetricsService', {
+      alreadyCalculated: today
+    })
+    expect(
+      vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls.map((call) => call[1])
+    ).toEqual([tomorrow])
+  })
   it('refreshes stored, unlocked days from today on, with those that load for them, and survives a failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(nutritionRepository.getForUser).mockResolvedValue([
@@ -177,4 +191,13 @@ describe('upcomingFuelingDays', () => {
     expect([days[0], days[13]]).toEqual([day('2026-07-21'), day('2026-08-03')])
     expect(upcomingFuelingDays(day('2026-07-21'), 1)).toEqual(days.slice(1))
   })
+})
+
+it('does not snapshot imports with nutrition off', async () => {
+  const { isNutritionTrackingEnabled } =
+    await import('../../../../../server/utils/nutrition/feature')
+  vi.mocked(isNutritionTrackingEnabled).mockResolvedValueOnce(false)
+  workoutFindMany.mockClear().mockResolvedValue([])
+  expect(await refreshFuelingAfterImport('u', 'import', async () => 42)).toBe(42)
+  expect(workoutFindMany).not.toHaveBeenCalled()
 })

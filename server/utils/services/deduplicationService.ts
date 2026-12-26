@@ -14,6 +14,7 @@ import { discardResultsOfOldLoad } from '../workout-analysis-result'
 import { refusedEffortFields } from '../power-metrics'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { sportFamily } from '../../../shared/sport-family'
+import { workoutCadence } from '../../../shared/cadence'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import {
   compareRepeatedUploads,
@@ -1724,9 +1725,13 @@ export const deduplicationService = {
             !(TOTAL_FIELDS.has(field) && cutShortIds.has(w.id))
         )
         if (donor) {
-          updates[field] = donor[field]
+          updates[field] =
+            bestWorkout.source === 'garmin' &&
+            (field === 'averageCadence' || field === 'maxCadence')
+              ? workoutCadence(donor, donor[field])
+              : donor[field]
           if (donor.isDuplicate && donor.duplicateOf === bestWorkout.id) {
-            measuredBefore[field] = donor[field]
+            measuredBefore[field] = updates[field]
           }
           if (field === 'tss' && isEstimatedTSS(donor)) updates.tssEstimate = donor.tssEstimate
           logger.log(

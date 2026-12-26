@@ -52,7 +52,10 @@
         <p class="mt-1 text-sm text-muted">
           {{ t(isMaybeFaster ? 'race_plan_today_easy' : 'race_plan_today') }}
         </p>
-        <p v-if="prediction.shortLongestRunM !== null" class="mt-1 text-sm text-muted">
+        <p v-if="prediction.shortLongestRunM === 0" class="mt-1 text-sm text-muted">
+          {{ t('race_plan_no_long_run') }}
+        </p>
+        <p v-else-if="prediction.shortLongestRunM !== null" class="mt-1 text-sm text-muted">
           {{ t('race_plan_long_run', { distance: distanceLabel(prediction.shortLongestRunM, 0) }) }}
         </p>
       </section>

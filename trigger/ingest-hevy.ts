@@ -1,14 +1,15 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import type { Prisma } from '@prisma/client'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
 import {
   discardAdherenceIfRemeasured,
   discardAdherenceIfSetsChanged,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
-import { scheduleLoadsAfterDateChange } from '../server/utils/calculate-workout-stress'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
@@ -95,6 +96,7 @@ export const ingestHevyTask = task({
       return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
     }
 
+    const loads = strengthImportLoads(userId)
     try {
       while (keepFetching) {
         console.log(`Fetching Hevy workouts page ${page}...`)
@@ -248,8 +250,11 @@ export const ingestHevyTask = task({
                 }
               },
               // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-              update: keepManualEdits(normalized, existingWorkout),
-              create: normalized
+              update: keepManualEdits(
+                { ...normalized, ...importedStrengthLoad(normalized.durationSec, existingWorkout) },
+                existingWorkout
+              ),
+              create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
             })
             await discardAdherenceIfRemeasured(existingWorkout, workout, tx)
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
@@ -259,7 +264,7 @@ export const ingestHevyTask = task({
             await discardAdherenceIfSetsChanged(storedSets, workout, tx)
             return workout
           }, USER_LOCK_TRANSACTION)
-          await scheduleLoadsAfterDateChange(userId, existingWorkout?.date, workout.date)
+          loads.record(existingWorkout, workout)
 
           if (!existingWorkout) newWorkouts++
         }
@@ -309,6 +314,8 @@ export const ingestHevyTask = task({
       }
 
       throw error
+    } finally {
+      await loads.refresh()
     }
   })
 })

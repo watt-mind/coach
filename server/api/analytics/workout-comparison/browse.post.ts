@@ -1,3 +1,8 @@
+import {
+  selectableSports,
+  selectedSportTypes,
+  sportTypeFilter
+} from '../../../../shared/sport-family'
 import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
 import type { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
@@ -83,7 +88,7 @@ export default defineEventHandler(async (event) => {
     prisma.workout.findMany({
       where: {
         ...where,
-        ...(filters.type ? { type: filters.type } : {}),
+        ...sportTypeFilter(filters.type),
         ...(filters.source ? { source: filters.source } : {})
       },
       orderBy: { date: 'desc' },
@@ -118,8 +123,9 @@ export default defineEventHandler(async (event) => {
     })
   ])
 
+  const chosenTypes = filters.type ? selectedSportTypes(filters.type) : []
   const matchesType = (group: (typeof groups)[number]) =>
-    !filters.type || group.type === filters.type
+    !filters.type || chosenTypes.includes(group.type ?? '')
   const matchesSource = (group: (typeof groups)[number]) =>
     !filters.source || group.source === filters.source
   const newestFirst = [...groups].sort(
@@ -135,7 +141,7 @@ export default defineEventHandler(async (event) => {
       .reduce((sum, group) => sum + group._count._all, 0),
     types: choices(
       filters.type,
-      newestFirst.filter(matchesSource).map((group) => group.type)
+      selectableSports(newestFirst.filter(matchesSource).flatMap((group) => group.type ?? []))
     ),
     sources: choices(
       filters.source,

@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../shared/sport-family'
 import { adaptiveSport } from '../../shared/adaptive-sports'
 import { recordedActivityTypes } from '../../shared/ski-types'
 
@@ -73,8 +74,8 @@ const FALLBACK_ICON = 'i-material-symbols-exercise-rounded'
 export type WorkoutTone = 'ride' | 'run' | 'water' | 'strength' | 'outdoor' | 'mind' | 'neutral'
 
 const WORKOUT_TONES: Record<Exclude<WorkoutTone, 'neutral'>, string[]> = {
-  ride: ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide'],
-  run: ['Run', 'VirtualRun', 'TrailRun', 'HIIT'],
+  ride: expandSportTypes(['Ride']),
+  run: expandSportTypes(['Run', 'HIIT']),
   water: [
     'Swim',
     'Rowing',
@@ -238,6 +239,11 @@ export function storedActivityTypes(type: string): string[] {
   // The FIT sport `e_biking` keeps its separator
   if (names.includes('EBikeRide')) aliases.push('E_biking')
   return [...new Set([...names, ...aliases])]
+}
+
+/** All that count for the given sports, a plain `Ride` or `Run` with its variants, in every stored spelling. */
+export function storedSportTypes(types: string[]): string[] {
+  return [...new Set(expandSportTypes(types).flatMap(storedActivityTypes))]
 }
 
 /** The stored types that a type chosen for a report covers: other runs have no choice of their own. */

@@ -740,6 +740,7 @@
   }
 
   function onPlanChanged() {
+    if (nutritionEnabled.value) void fetchTodayNutrition()
     void recommendationStore.fetchTodayWorkout()
     void fetchUpcomingWorkouts()
   }

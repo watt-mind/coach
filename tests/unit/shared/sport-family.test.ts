@@ -93,12 +93,20 @@ describe('sport family', () => {
   })
 })
 
+it('links old weight training imports to gym sessions', () => {
+  expect(workoutTypeMatchesPlan('weighttraining', 'gym')).toBe(true)
+  expect(workoutTypeMatchesPlan('gym', 'weighttraining')).toBe(true)
+})
+
 describe('sport selector', () => {
   it('offers rowing once and finds it under its former name too', () => {
     expect(selectableSports(['Rowing', 'Run', 'Row'])).toEqual(['Rowing', 'Run'])
     expect(selectableSports(['Row'])).toEqual(['Rowing'])
     expect(sportTypeFilter('Rowing')).toEqual({ type: { in: ['Rowing', 'Row'] } })
-    expect(sportTypeFilter('Run')).toEqual({ type: 'Run' })
+    expect(sportTypeFilter('Run')).toEqual({
+      type: { in: ['Run', 'TrailRun', 'VirtualRun'] }
+    })
+    expect(sportTypeFilter('VirtualRun')).toEqual({ type: 'VirtualRun' })
     expect(sportTypeFilter('all')).toBeUndefined()
   })
 })

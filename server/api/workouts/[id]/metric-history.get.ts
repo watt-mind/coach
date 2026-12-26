@@ -1,9 +1,11 @@
+import { workoutCadenceScale } from '../../../../shared/cadence'
+import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
 import { getStressScore, getStressScoreUnit } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { getCanonicalActivityType, storedActivityTypes } from '../../../../app/utils/activity-types'
+import { getCanonicalActivityType, storedSportTypes } from '../../../../app/utils/activity-types'
 
 const SESSION_SUMMARY_METRIC_KEYS = new Set([
   'elapsed time',
@@ -222,15 +224,17 @@ export default defineEventHandler(async (event) => {
     return { metricKey, activityType: null, points: [] }
   }
 
+  // History is implicit: older Strava recordings used the plain type.
+  const canonical = getCanonicalActivityType(workout.type)
+  const family = sportFamily(canonical)
+  const variants = family ? expandSportTypes([family]) : []
+  const sports = variants.includes(canonical) ? variants : [canonical]
+  // Its own spelling too, in case the lists of the sport do not hold it
+  const types = [...new Set([workout.type, ...storedSportTypes(sports)])]
   const where = {
     userId: workout.userId,
     isDuplicate: false,
-    // Its own spelling too, in case the lists of the sport do not hold it
-    type: {
-      in: [
-        ...new Set([workout.type, ...storedActivityTypes(getCanonicalActivityType(workout.type))])
-      ]
-    },
+    type: { in: types },
     id: { not: workout.id }
   }
   // The list shows a few activities, the averages need all of the period
@@ -262,29 +266,26 @@ export default defineEventHandler(async (event) => {
         )
       : new Map()
 
+  const isCadence = normalizeMetricKey(metricKey).includes('cadence')
   const toPoints = (records: typeof candidateRecords) =>
     records.flatMap((record) => {
       const extrasMeta = extrasMetaByWorkoutId.get(record.id)
-      const value = extractMetricValue(
-        { ...record, streams: extrasMeta == null ? null : { extrasMeta } },
-        metricKey
-      )
+      const item = { ...record, streams: extrasMeta == null ? null : { extrasMeta } }
+      const value = extractMetricValue(item, metricKey)
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return []
       return {
         workoutId: record.id,
         date: record.date,
         title: record.title,
-        source: record.source,
+        ...(isCadence && { cadenceScale: workoutCadenceScale(item, Number(value)) }),
         value: Number(value)
       }
     })
 
   const points = toPoints(latestRecords).slice(0, limit)
-  const periodPoints = toPoints(periodRecords).map(({ date, source, value }) => ({
-    date,
-    source,
-    value
-  }))
+  const periodPoints = toPoints(periodRecords).map(
+    ({ workoutId: _workoutId, title: _title, ...point }) => point
+  )
 
   return {
     metricKey,

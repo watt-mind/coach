@@ -147,6 +147,7 @@
   "race_plan_basis_run": "Alapja: {distance} {time} alatt, {date}:",
   "race_plan_basis_threshold": "Alapja a küszöbtempód, mert az elmúlt 12 hétben nem volt legalább 5 km-es futásod.",
   "race_plan_today": "Ez az idő a mai formádra érvényes.",
+  "race_plan_no_long_run": "Ha mostanában nem volt hosszú futásod, a becsült tartomány lassabb vége valószínűbb.",
   "race_plan_long_run": "A leghosszabb futásod mostanában {distance} volt. Ez kevés ehhez a távhoz, ezért a lassabb vége a valószínűbb.",
   "race_plan_none_distance_missing": "Add meg a verseny távját a várható célidőhöz.",
   "race_plan_none_distance_range": "Várható célidő 5 km és maraton közötti országúti futásokhoz érhető el.",

@@ -150,6 +150,24 @@ describe('GET /api/scores/athlete-profile', () => {
     expect(result.personalBestsPending).toBe(false)
   })
 
+  it('rechecks a running record after a legacy worker completed the last backfill', async () => {
+    const handler = await getHandler()
+    const stamp = new Date('2026-12-26T14:00Z')
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ id: 'run' } as any)
+    for (const [marker, expected] of [
+      [null, true],
+      [new Date(stamp.getTime() - 1), true],
+      [stamp, false]
+    ] as const) {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        id: 'user-1',
+        personalBestsBackfilledAt: stamp,
+        runningRecordsV1At: marker,
+        personalBests: [{ type: 'RUN_1K', category: 'RUN', value: 300 }]
+      } as any)
+      expect((await handler({} as any)).personalBestsPending).toBe(expected)
+    }
+  })
   it('shows an older running record under a cycling type as a running record', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       id: 'user-1',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
+  import { resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -517,9 +517,7 @@
       }
       const value = (workout as any)[field]
       return formatNumberWithUnit(
-        field === 'averageCadence'
-          ? toCanonicalCadence(value, isRunningCadenceFamily(workout.type), workout.source)
-          : value,
+        field === 'averageCadence' ? workoutCadence(workout, value) : value,
         unit
       )
     }
