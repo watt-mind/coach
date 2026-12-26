@@ -237,6 +237,16 @@ describe('usePlanArchitect saving new items', () => {
     await nextTick()
   }
 
+  it('saves structure without republishing a legacy public plan with private access', async () => {
+    Object.assign(server.plan, { visibility: 'PUBLIC', accessState: 'PRIVATE' })
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+    architect.draftPlan.value.name = 'New title'
+    await save()
+    expect(server.architectBodies[0].name).toBe('New title')
+    expect(server.publicationBodies).toHaveLength(0)
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
   it('reuses persisted IDs on a second save instead of recreating rows', async () => {
     architect.draftPlan.value.sampleWeekIds = ['week-1']
     insertWeekWithWorkout()

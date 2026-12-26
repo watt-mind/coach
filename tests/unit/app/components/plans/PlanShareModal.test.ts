@@ -41,6 +41,18 @@ describe('PlanShareModal team mapping', () => {
     })
   })
 
+  it('excludes Private from the public access choices without changing legacy access', () => {
+    const plan = { visibility: 'PUBLIC', accessState: 'PRIVATE' }
+    const wrapper = mount(PlanPublicationSettings, {
+      props: { plan, weekOptions: [] },
+      shallow: true
+    })
+    expect((wrapper.vm as any).accessStateOptions.map((option: any) => option.value)).toEqual([
+      'RESTRICTED',
+      'FREE'
+    ])
+    expect(plan.accessState).toBe('PRIVATE')
+  })
   it('offers team names in the architect and stores their IDs', async () => {
     const plan = { visibility: 'TEAM', teamId: null }
     const wrapper = mount(PlanPublicationSettings, {

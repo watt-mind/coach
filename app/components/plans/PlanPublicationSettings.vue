@@ -199,7 +199,14 @@
     values.map((value) => ({ label: label(group, value), value }))
 
   const visibilityOptions = computed(() => toOptions('option', PLAN_VISIBILITY_OPTIONS))
-  const accessStateOptions = computed(() => toOptions('option', PLAN_ACCESS_STATE_OPTIONS))
+  const accessStateOptions = computed(() =>
+    toOptions(
+      'option',
+      PLAN_ACCESS_STATE_OPTIONS.filter(
+        (option) => plan.value.visibility !== 'PUBLIC' || option !== 'PRIVATE'
+      )
+    )
+  )
   const languageOptions = computed(() => toOptions('language', PLAN_LANGUAGE_OPTIONS))
   const skillLevelOptions = computed(() => toOptions('option', PLAN_SKILL_LEVEL_OPTIONS))
   const volumeBandOptions = computed(() => toOptions('option', PLAN_VOLUME_BAND_OPTIONS))
