@@ -45,7 +45,8 @@ backfillWellnessScoresCommand
       console.log(chalk.gray('Fetching Wellness entries count...'))
 
       const where: any = {
-        rawJson: { not: Prisma.JsonNull }
+        lastSource: { in: ['intervals', 'oura'] },
+        rawJson: { not: Prisma.AnyNull }
       }
       if (options.id) {
         where.id = options.id
@@ -75,7 +76,14 @@ backfillWellnessScoresCommand
       while (processedCount < limit) {
         const wellnessEntries = await prisma.wellness.findMany({
           where,
-          take: batchSize,
+          take: Math.min(batchSize, limit - processedCount),
+          include: {
+            user: {
+              select: {
+                integrations: { where: { provider: 'intervals' }, select: { settings: true } }
+              }
+            }
+          },
           skip: cursor ? 1 : 0,
           cursor: cursor ? { id: cursor } : undefined,
           orderBy: { id: 'asc' }
@@ -97,11 +105,7 @@ backfillWellnessScoresCommand
 
           let normalized: any = null
 
-          // Detect Source
-          const isOuraFormat =
-            raw.dailyReadiness || raw.readiness_score || entry.lastSource === 'oura'
-
-          if (isOuraFormat && (raw.dailyReadiness || raw.dailySleep)) {
+          if (entry.lastSource === 'oura' && (raw.dailyReadiness || raw.dailySleep)) {
             normalized = normalizeOuraWellness(
               raw.dailySleep,
               raw.dailyActivity,
@@ -116,9 +120,38 @@ backfillWellnessScoresCommand
                 personalInfo: raw.personalInfo
               }
             )
-          } else {
-            // Default to Intervals normalization (also handles readiness -> recoveryScore)
-            normalized = normalizeIntervalsWellness(raw, entry.userId, entry.date)
+          } else if (entry.lastSource === 'intervals') {
+            const settings = entry.user.integrations[0]?.settings as {
+              readinessScale?: string
+              sleepScoreScale?: string
+            } | null
+            const scale = settings?.readinessScale
+            let historicalRawReadiness: number[] = []
+            if (
+              typeof raw.readiness === 'number' &&
+              (scale === 'HRV4TRAINING' ||
+                ((!scale || scale === 'STANDARD') && raw.readiness > 0 && raw.readiness <= 10))
+            ) {
+              // Match Intervals sync's 60 prior recorded days, even for a single --id.
+              const earlier = await prisma.wellness.findMany({
+                where: { userId: entry.userId, date: { lt: entry.date }, lastSource: 'intervals' },
+                orderBy: { date: 'desc' },
+                take: 60,
+                select: { rawJson: true }
+              })
+              historicalRawReadiness = earlier.reverse().flatMap(({ rawJson }) => {
+                const value = (rawJson as { readiness?: unknown } | null)?.readiness
+                return typeof value === 'number' ? [value] : []
+              })
+            }
+            normalized = normalizeIntervalsWellness(
+              raw,
+              entry.userId,
+              entry.date,
+              scale,
+              settings?.sleepScoreScale,
+              { historicalRawReadiness }
+            )
           }
 
           if (!normalized) {
@@ -142,11 +175,13 @@ backfillWellnessScoresCommand
           ]
 
           for (const field of fields) {
-            const newVal = (normalized as any)[field]
+            const value = normalized[field]
+            if (!Number.isFinite(value)) continue
+            const newVal = Math.round(value)
             const currentVal = (entry as any)[field]
 
             // If the field is non-null in normalized data and differs from current DB value
-            if (newVal !== null && newVal !== undefined && newVal !== currentVal) {
+            if (newVal !== currentVal) {
               updateData[field] = newVal
               needsUpdate = true
             }
