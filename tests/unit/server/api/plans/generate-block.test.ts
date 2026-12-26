@@ -16,6 +16,10 @@ const { getById, checkQuota, dispatchTask, listActiveTaskRuns, prisma } = vi.hoi
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
 }))
 
+vi.mock('../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone: vi.fn(async () => 'UTC')
+}))
 vi.mock('../../../../../server/utils/db', () => ({ prisma }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))

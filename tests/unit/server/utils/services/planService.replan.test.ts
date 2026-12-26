@@ -257,8 +257,18 @@ describe('planService.replanStructure', () => {
 
     await replan(['b', 1])
 
-    expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-1', ['a-w1', 'a-w2'])
-    expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(tx, 'user-1', ['b-w2'])
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(
+      tx,
+      'user-1',
+      ['a-w1', 'a-w2'],
+      expect.any(Date)
+    )
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledWith(
+      tx,
+      'user-1',
+      ['b-w2'],
+      expect.any(Date)
+    )
     expect(processQueuedRemovals).toHaveBeenCalledExactlyOnceWith(3)
   })
 

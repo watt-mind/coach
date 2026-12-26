@@ -7,6 +7,8 @@ import {
   getBlockAllowance
 } from '../../utils/plans/activation-allowance'
 import { hasPlanEnded } from '../../utils/plans/ended-plan'
+import { findFirstOpenBlockIndex } from '../../utils/plans/open-block'
+import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { checkQuota } from '../../utils/quotas/engine'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 import { dispatchTask } from '../../utils/task-dispatcher'
@@ -28,7 +30,10 @@ export default defineEventHandler(async (event) => {
         select: {
           userId: true,
           status: true,
-          blocks: { orderBy: { order: 'asc' }, take: 1, select: { id: true } }
+          blocks: {
+            orderBy: { order: 'asc' },
+            select: { id: true, startDate: true, durationWeeks: true }
+          }
         }
       },
       weeks: { select: { explanation: true } }
@@ -52,7 +57,12 @@ export default defineEventHandler(async (event) => {
   // The activation generates detailed intervals for the first week, so its retry does it too.
   const isActivationStart =
     (block.plan as any).status === 'ACTIVE' &&
-    (block.plan as any).blocks[0]?.id === blockId &&
+    (block.plan as any).blocks[
+      findFirstOpenBlockIndex(
+        (block.plan as any).blocks,
+        getUserLocalDate(await getUserTimezone(userId))
+      )
+    ]?.id === blockId &&
     !block.weeks.some((week) => week.explanation)
 
   // Check Quota

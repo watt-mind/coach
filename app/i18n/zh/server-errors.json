@@ -120,7 +120,7 @@
   "integration_not_connected": "未找到 {provider} 集成。请先连接你的账号。",
   "sync_in_progress": "已有同步正在进行。",
   "garmin_cooldown": "Garmin 会自动同步,手动同步仅用于补救。请再等待 {minutes} 分钟。",
-  "garmin_workout_permission": "需要 Garmin WORKOUT_IMPORT 权限。请重新连接 Garmin 并授权。",
+  "garmin_workout_permission": "Garmin 尚未允许 Coach Watts 向你的账户添加训练。请在 Garmin Connect 中允许，或在“设置”的“应用”中重新连接 Garmin。",
   "garmin_course_permission": "需要 Garmin COURSE_IMPORT 权限。请重新连接 Garmin 并授权。",
   "nutrition_changed_refresh": "该营养记录已在别处更改。请刷新后重试。",
   "nutrition_changed": "该营养记录已在别处更改。请刷新后重试。",

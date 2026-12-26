@@ -120,7 +120,7 @@
   "integration_not_connected": "{provider} is niet gekoppeld. Koppel eerst je account.",
   "sync_in_progress": "Er loopt al een synchronisatie.",
   "garmin_cooldown": "Garmin synchroniseert automatisch; handmatig synchroniseren is alleen voor herstel. Wacht nog {minutes} min.",
-  "garmin_workout_permission": "De Garmin-toestemming WORKOUT_IMPORT is nodig. Koppel Garmin opnieuw en geef toestemming.",
+  "garmin_workout_permission": "Garmin staat Coach Watts nog niet toe om trainingen aan je account toe te voegen. Sta het toe in Garmin Connect of koppel Garmin opnieuw bij Instellingen, Apps.",
   "garmin_course_permission": "De Garmin-toestemming COURSE_IMPORT is nodig. Koppel Garmin opnieuw en geef toestemming.",
   "nutrition_changed_refresh": "Deze voedingsregistratie is elders gewijzigd. Vernieuw en probeer het opnieuw.",
   "nutrition_changed": "Deze voedingsregistratie is elders gewijzigd. Vernieuw en probeer het opnieuw.",

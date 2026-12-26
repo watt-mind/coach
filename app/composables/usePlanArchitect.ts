@@ -423,8 +423,14 @@ export function usePlanArchitect(planId: string) {
     const week = block?.weeks.find((entry: any) => entry.id === editingWeekTarget.value?.weekId)
     if (!week) return
     week.focus = editingWeek.value.focus || null
-    week.volumeTargetMinutes = Number(editingWeek.value.volumeTargetMinutes) || 0
-    week.tssTarget = Number(editingWeek.value.tssTarget) || 0
+    const volumeTargetMinutes = Number(editingWeek.value.volumeTargetMinutes) || 0
+    const tssTarget = Number(editingWeek.value.tssTarget) || 0
+    // Hours lowered to 0 make a week off, which carries no load either. A week can also be planned
+    // by its load alone, so a TSS target entered along with 0 hours stays.
+    const isTurnedOff =
+      !volumeTargetMinutes && week.volumeTargetMinutes > 0 && tssTarget === week.tssTarget
+    week.volumeTargetMinutes = volumeTargetMinutes
+    week.tssTarget = isTurnedOff ? 0 : tssTarget
     isWeekEditorOpen.value = false
     editingWeek.value = null
     editingWeekTarget.value = null

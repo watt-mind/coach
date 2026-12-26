@@ -6,16 +6,18 @@ import { trainingBlockRepository } from '../../../utils/repositories/trainingBlo
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
-import {
-  getDefaultWorkoutStartTime,
-  resolveNewWorkoutStartTime
-} from '../../../utils/default-start-time'
+import { getDefaultWorkoutStartTime } from '../../../utils/default-start-time'
+import { createStartTimePicker, hasTimeSlots } from '../../../utils/start-time-slots'
+import { availabilityRepository } from '../../../utils/repositories/availabilityRepository'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
 import { checkQuota } from '../../../utils/quotas/engine'
 import { blockJobOptions } from '../../../utils/plans/activation-allowance'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
+import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
+import { calculateWeekTargets } from '../../../utils/plans/week-targets'
+import { isRestWeek } from '../../../../shared/rest-week'
 import {
   assertTemplateHasWorkouts,
   type TemplateContent
@@ -125,10 +127,13 @@ export default defineEventHandler(async (event) => {
     await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
     return activePlans.filter((p) => !p.isTemplate && p.id !== activePlanId).map((p) => p.id)
   }
+  const today = getUserLocalDate(timezone)
   const cleanupArchivedPlans = async (planIds: string[], tx: Prisma.TransactionClient) => {
+    // The new plan can start in the past. What the old one held before today stays.
+    const from = startDate > today ? startDate : today
     let queued = 0
     for (const id of planIds) {
-      queued += (await clearFuturePlanWorkouts(tx, userId, id, startDate)).queuedRemovals
+      queued += (await clearFuturePlanWorkouts(tx, userId, id, from)).queuedRemovals
     }
     return queued
   }
@@ -172,6 +177,41 @@ export default defineEventHandler(async (event) => {
     }
 
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
+    const availability = await availabilityRepository.getFullSchedule(userId)
+    // What is on the calendar without the replaced plan stays there.
+    const ownWorkouts = hasTimeSlots(availability)
+      ? await prisma.plannedWorkout.findMany({
+          where: {
+            userId,
+            date: { gte: startDate },
+            OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
+          },
+          select: { date: true, startTime: true, durationSec: true }
+        })
+      : []
+
+    // A coach can leave the targets of a week at 0. With workouts in it, that is no week off.
+    const templateWeekTargets = (week: any, block: any) => {
+      const { volumeTargetMinutes, tssTarget } = week
+      const sessions = week.workouts.filter((workout: any) => workout.type !== 'Rest')
+      if (!isRestWeek(week) || sessions.length === 0) return { volumeTargetMinutes, tssTarget }
+
+      const loads = sessions.map(templateLoadFields)
+      const sum = (field: string) =>
+        Math.round(loads.reduce((total: number, load: any) => total + (load[field] || 0), 0))
+      const targets = {
+        volumeTargetMinutes: Math.round(sum('durationSec') / 60),
+        tssTarget: sum('tss')
+      }
+      return isRestWeek(targets)
+        ? calculateWeekTargets({
+            blockType: block.type,
+            weekNumber: week.weekNumber,
+            blockDurationWeeks: block.durationWeeks,
+            isRecovery: Boolean(week.isRecovery)
+          })
+        : targets
+    }
 
     // Clone the template into a new ACTIVE plan
     const newPlanData: Prisma.TrainingPlanUncheckedCreateInput = {
@@ -209,12 +249,25 @@ export default defineEventHandler(async (event) => {
                 const weekEndDate = new Date(weekStartDate)
                 weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6)
 
+                // The template's own times are taken; the other workouts go around them.
+                const pickStartTime = createStartTimePicker({
+                  availability,
+                  defaultStartTime,
+                  booked: [
+                    ...ownWorkouts,
+                    ...week.workouts.map((workout: any) => ({
+                      date: templateWorkoutDate(weekStartDate, templateWeekday(workout)),
+                      startTime: workout.startTime,
+                      durationSec: workout.durationSec
+                    }))
+                  ]
+                })
+
                 return {
                   weekNumber: week.weekNumber,
                   startDate: weekStartDate,
                   endDate: weekEndDate,
-                  volumeTargetMinutes: week.volumeTargetMinutes,
-                  tssTarget: week.tssTarget,
+                  ...templateWeekTargets(week, block),
                   isRecovery: week.isRecovery,
                   focus: week.focus,
                   workouts: {
@@ -226,10 +279,11 @@ export default defineEventHandler(async (event) => {
                         userId,
                         externalId: `plan_${Math.random().toString(36).substr(2, 9)}`,
                         date: templateWorkoutDate(weekStartDate, weekday),
-                        startTime: resolveNewWorkoutStartTime(
-                          workout.startTime,
+                        startTime: pickStartTime(
+                          templateWorkoutDate(weekStartDate, weekday),
                           workout.type,
-                          defaultStartTime
+                          loadFields.durationSec,
+                          workout.startTime
                         ),
                         dayIndex: weekday,
                         weekIndex: workout.weekIndex,
@@ -282,6 +336,7 @@ export default defineEventHandler(async (event) => {
 
   // 4. Trigger generation only after final activation/confirmation.
   const requestedAt = new Date().toISOString()
+  const firstOpenBlock = findFirstOpenBlockIndex(plan.blocks, today)
   const dispatchBlock = (index: number) =>
     dispatchTask(
       'generate-training-block',
@@ -290,8 +345,8 @@ export default defineEventHandler(async (event) => {
         blockId: plan.blocks[index]!.id,
         // All of them are unlinked below; each block links those inside its own weeks.
         anchorWorkoutIds,
-        // Only generate detailed intervals for the first week of the first block.
-        triggerStructureForWeekNumber: index === 0 ? 1 : undefined,
+        // Only generate detailed intervals for the first week that still has days to train.
+        triggerStructureForWeekNumber: index === firstOpenBlock ? 1 : undefined,
         // One activation takes one unit of the allowance, however many blocks it has. Workers of
         // the previous release take it with the first block.
         countsTowardQuota: index === 0 && !isPrepaid,

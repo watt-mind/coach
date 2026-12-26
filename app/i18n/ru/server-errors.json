@@ -120,7 +120,7 @@
   "integration_not_connected": "{provider} не подключён. Сначала подключите аккаунт.",
   "sync_in_progress": "Синхронизация уже выполняется.",
   "garmin_cooldown": "Garmin синхронизируется автоматически; ручная синхронизация нужна только для восстановления. Подождите ещё {minutes} мин.",
-  "garmin_workout_permission": "Нужно разрешение Garmin WORKOUT_IMPORT. Переподключите Garmin и выдайте его.",
+  "garmin_workout_permission": "Garmin пока не разрешает Coach Watts добавлять тренировки в ваш аккаунт. Разрешите это в Garmin Connect или переподключите Garmin в разделе «Настройки», «Приложения».",
   "garmin_course_permission": "Нужно разрешение Garmin COURSE_IMPORT. Переподключите Garmin и выдайте его.",
   "nutrition_changed_refresh": "Эта запись о питании изменена в другом месте. Обновите и повторите.",
   "nutrition_changed": "Эта запись о питании изменена в другом месте. Обновите и повторите.",
