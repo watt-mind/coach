@@ -141,6 +141,7 @@
   "structure_generating": "Aún se está generando la estructura. Espera a que termine o regenérala antes de editar.",
   "structure_changed": "Este entrenamiento cambió después de que lo abrieras. Vuelve a cargarlo antes de guardar.",
   "structure_no_steps": "No se encontraron pasos en el texto. Empieza cada paso con \"-\", por ejemplo \"- 10m 60%\".",
+  "structure_unread_lines": "Estas líneas del texto parecen intervalos, pero no se han podido leer: {lines}. Escribe cada paso como \"- 10m 60%\".",
   "structure_empty_repeat": "Una repetición como 4x necesita sus pasos en las líneas de debajo, con una sangría de dos espacios.",
   "free_adjust_window": "Con el plan gratuito solo puedes ajustar entrenamientos estructurados con 4 semanas de antelación. Mejora a Pro para planificar más lejos.",
   "free_generate_window": "Con el plan gratuito solo puedes generar entrenamientos estructurados con 4 semanas de antelación. Mejora a Pro para planificar más lejos.",

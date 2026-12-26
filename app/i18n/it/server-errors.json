@@ -141,6 +141,7 @@
   "structure_generating": "La struttura di questo allenamento è ancora in generazione. Attendi o rigenerala prima di modificarla.",
   "structure_changed": "Questo allenamento è cambiato dopo che lo hai aperto. Ricaricalo prima di salvare.",
   "structure_no_steps": "Nessun passaggio trovato nel testo. Inizia ogni passaggio con \"-\", ad esempio \"- 10m 60%\".",
+  "structure_unread_lines": "Queste righe del testo sembrano intervalli ma non è stato possibile leggerle: {lines}. Scrivi ogni passaggio come \"- 10m 60%\".",
   "structure_empty_repeat": "Una ripetizione come 4x richiede i suoi passaggi nelle righe sotto, rientrati di due spazi.",
   "free_adjust_window": "Con il piano gratuito puoi adattare gli allenamenti strutturati fino a 4 settimane in anticipo. Passa a Pro per pianificare oltre.",
   "free_generate_window": "Con il piano gratuito puoi generare allenamenti strutturati fino a 4 settimane in anticipo. Passa a Pro per pianificare oltre.",

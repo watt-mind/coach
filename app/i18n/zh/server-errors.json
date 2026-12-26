@@ -141,6 +141,7 @@
   "structure_generating": "该训练的结构仍在生成。请等待完成或重新生成后再编辑。",
   "structure_changed": "该训练在你打开后已被更改。请重新加载后再保存。",
   "structure_no_steps": "文本中没有找到步骤。每个步骤请以“-”开头，例如“- 10m 60%”。",
+  "structure_unread_lines": "文本中的以下行看起来像间歇，但无法读取：{lines}。每个步骤请写成“- 10m 60%”这样的形式。",
   "structure_empty_repeat": "像 4x 这样的重复需要在下面各行写出步骤，并缩进两个空格。",
   "free_adjust_window": "免费用户最多只能提前 4 周调整结构化训练。升级到 Pro 可规划更远。",
   "free_generate_window": "免费用户最多只能提前 4 周生成结构化训练。升级到 Pro 可规划更远。",

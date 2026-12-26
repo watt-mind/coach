@@ -198,7 +198,59 @@ export function scaleStructureToDuration(
   const steps = structure.steps.map(scale)
   if (stepsTotal) settleRounding(steps, durationSec)
   // An import saves the length of the session next to its steps.
-  return { ...structure, ...(Number(structure.duration) > 0 && { duration: durationSec }), steps }
+  return moveMessagesWithSteps(structure, {
+    ...structure,
+    ...(Number(structure.duration) > 0 && { duration: durationSec }),
+    steps
+  })
+}
+
+/** Seconds of every step in the order in which they are done, or null when one is unknown. */
+function listStepSeconds(structure: any): number[] | null {
+  const walk = (steps: any[]): number[] =>
+    steps.flatMap((step) => {
+      const once = step?.steps?.length
+        ? walk(step.steps)
+        : [Number(step?.durationSeconds || step?.duration) || 0]
+      return Array.from({ length: plannedStepReps(step) }, () => once).flat()
+    })
+  const steps = expandWallRests(structure?.steps)
+  const seconds = Array.isArray(steps) ? walk(steps) : []
+  return seconds.length && seconds.every((value) => value > 0) ? seconds : null
+}
+
+/**
+ * Keeps each timed message at the same point of its step when steps get longer or shorter. After
+ * steps were added or removed it is not known which one a message belongs to, so it stays.
+ */
+export function moveMessagesWithSteps<T extends object>(previous: unknown, next: T): T {
+  const { messages } = next as any
+  if (!Array.isArray(messages) || !messages.length) return next
+  const before = listStepSeconds(previous)
+  const after = listStepSeconds(next)
+  if (!before || !after || before.length !== after.length) return next
+  if (before.every((seconds, index) => seconds === after[index])) return next
+
+  const move = (timestamp: number) => {
+    let start = 0
+    let newStart = 0
+    for (const [index, seconds] of before.entries()) {
+      if (timestamp < start + seconds) {
+        return Math.round(newStart + ((timestamp - start) * after[index]!) / seconds)
+      }
+      start += seconds
+      newStart += after[index]!
+    }
+    return Math.round(newStart + timestamp - start)
+  }
+  return {
+    ...next,
+    messages: messages.map((message: any) =>
+      Number.isFinite(message?.timestamp)
+        ? { ...message, timestamp: move(message.timestamp) }
+        : message
+    )
+  }
 }
 
 /** Removes a session's executable structure, as when it becomes a rest day. */

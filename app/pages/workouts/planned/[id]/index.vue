@@ -2598,6 +2598,9 @@
     }
   }
 
+  /** Tells the server which description lines the athlete changed above the steps. */
+  let openedStructureText = ''
+
   async function editStructure() {
     if (!workout.value) return
     const request = ++structureTextRequest
@@ -2612,6 +2615,7 @@
       )) as { intervalsDescription: string; structureRevision?: number }
       if (request !== structureTextRequest) return
       structureText.value = response?.intervalsDescription || ''
+      openedStructureText = structureText.value
       structureTextRevision.value = response?.structureRevision
       isLoadingStructureText.value = false
     } catch (error: any) {
@@ -2644,7 +2648,11 @@
         `/api/workouts/planned/${workout.value.id}/structure`,
         {
           method: 'PATCH',
-          body: { text: structureText.value, structureRevision: structureTextRevision.value }
+          body: {
+            text: structureText.value,
+            openedText: openedStructureText,
+            structureRevision: structureTextRevision.value
+          }
         }
       )
       showSaved(response, 'detail_toast_structure_updated', 'detail_toast_structure_updated_desc')

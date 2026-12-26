@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  estimateStrengthExerciseDurationSec,
   normalizeStructuredWorkoutForPersistence,
   computeStructuredWorkoutDurationSec,
   computeStructuredWorkoutMetrics,
@@ -638,5 +639,22 @@ describe('toIntensityFactorFromTarget without references', () => {
         'rpe'
       ])
     ).toBeCloseTo(0.75)
+  })
+})
+
+describe('strength rests and distances', () => {
+  const rows = (restOverride?: unknown) =>
+    Array.from({ length: 10 }, () => ({ value: '10', restOverride }))
+
+  it.each([
+    [{ prescriptionMode: 'reps', defaultRest: '0s', setRows: rows() }, 500],
+    [{ prescriptionMode: 'reps', defaultRest: '60s', setRows: rows('0s') }, 500],
+    [{ prescriptionMode: 'reps', defaultRest: '60s', setRows: rows(0) }, 500],
+    [{ prescriptionMode: 'reps', setRows: rows('') }, 1400],
+    [{ prescriptionMode: 'reps', defaultRest: 'as needed', setRows: rows() }, 1400],
+    [{ sets: 10, reps: '10', rest: '0s' }, 500],
+    [{ sets: 1, reps: '400', prescriptionType: 'distance_meters' }, 357]
+  ])('%#: takes %j seconds', (exercise, seconds) => {
+    expect(estimateStrengthExerciseDurationSec(exercise)).toBe(seconds)
   })
 })

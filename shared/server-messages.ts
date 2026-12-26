@@ -165,6 +165,8 @@ export const SERVER_MESSAGES = {
   structure_changed: 'This workout was changed after you opened it. Reload it before you save.',
   structure_no_steps:
     'No steps were found in the text. Start each step with "-", such as "- 10m 60%".',
+  structure_unread_lines:
+    'These lines of the text look like intervals but could not be read: {lines}. Write each step like "- 10m 60%".',
   structure_empty_repeat:
     'A repeat such as 4x needs its steps on the lines below it, indented by two spaces.',
   free_adjust_window:

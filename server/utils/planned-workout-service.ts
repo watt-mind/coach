@@ -45,7 +45,7 @@ import {
   buildCanonicalPlannedWorkoutWriteData,
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
-import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { resolveSportLoadTargeting } from './sport-load-targeting'
 import { isHandSetLoad } from './template-load'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
@@ -146,14 +146,7 @@ async function buildNewStructureWrite(userId: string, body: any) {
         structure: body.structuredWorkout,
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
-        refs: {
-          ftp: Number(structureSettings?.ftp || 0),
-          lthr: Number(structureSettings?.lthr || 0),
-          maxHr: Number(structureSettings?.maxHr || 0),
-          thresholdPace: Number(structureSettings?.thresholdPace || 0)
-        },
-        fallbackOrder: resolveWorkoutTargeting(structureSettings).targetPolicy
-          .fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+        ...resolveSportLoadTargeting(structureSettings),
         preservePlannedDuration: body.durationSec,
         workoutType: body.type || 'Ride',
         incrementRevision: false
@@ -682,13 +675,7 @@ export async function updatePlannedWorkoutForUser(
           body.type || existing.type || 'Ride'
         )
       : null
-  const { targetPolicy } = resolveWorkoutTargeting(structureSettings || {})
-  const refs = {
-    ftp: Number(structureSettings?.ftp || 0),
-    lthr: Number(structureSettings?.lthr || 0),
-    maxHr: Number(structureSettings?.maxHr || 0),
-    thresholdPace: Number(structureSettings?.thresholdPace || 0)
-  }
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(structureSettings)
 
   // Content edits (not date-only moves) re-tag AI-managed sessions as athlete-owned
   // so RECALCULATE_WEEK / plan cleanup preserve them instead of silently deleting.
@@ -754,14 +741,14 @@ export async function updatePlannedWorkoutForUser(
         createZoneProfileSnapshot(structureSettings),
       syncStatus: importPlannedWorkouts ? 'PENDING' : existing.syncStatus,
       refs,
-      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+      fallbackOrder,
       workoutType: body.type || existing.type,
       preservePlannedDuration: resolvePreservedPlannedDurationSec({
         canonical: body.structuredWorkout || {},
         existingDurationSec: existing.durationSec,
         providedDurationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec,
         refs,
-        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+        fallbackOrder,
         workoutType: body.type || existing.type
       })
     })

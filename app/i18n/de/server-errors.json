@@ -141,6 +141,7 @@
   "structure_generating": "Die Struktur dieses Workouts wird noch erstellt. Warte, bis sie fertig ist, oder erstelle sie neu, bevor du sie bearbeitest.",
   "structure_changed": "Dieses Workout wurde geändert, nachdem du es geöffnet hast. Lade es neu, bevor du speicherst.",
   "structure_no_steps": "Im Text wurden keine Schritte gefunden. Beginne jeden Schritt mit \"-\", zum Beispiel \"- 10m 60%\".",
+  "structure_unread_lines": "Diese Zeilen im Text sehen wie Intervalle aus, konnten aber nicht gelesen werden: {lines}. Schreibe jeden Schritt wie \"- 10m 60%\".",
   "structure_empty_repeat": "Eine Wiederholung wie 4x braucht ihre Schritte in den Zeilen darunter, um zwei Leerzeichen eingerückt.",
   "free_adjust_window": "Kostenlos kannst du strukturierte Workouts höchstens 4 Wochen im Voraus anpassen. Mit Pro planst du weiter.",
   "free_generate_window": "Kostenlos kannst du strukturierte Workouts höchstens 4 Wochen im Voraus erstellen. Mit Pro planst du weiter.",

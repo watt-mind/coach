@@ -341,7 +341,11 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       page.structureText = '- 20m 60%'
       await page.saveStructure()
 
-      expect(patches()[0]![1].body).toEqual({ text: '- 20m 60%', structureRevision: 5 })
+      expect(patches()[0]![1].body).toEqual({
+        text: '- 20m 60%',
+        openedText: '- 10m 60%',
+        structureRevision: 5
+      })
       expect(page.showStructureChangedModal).toBe(true)
       expect(page.showStructureModal).toBe(true)
       expect(page.structureText).toBe('- 20m 60%')
