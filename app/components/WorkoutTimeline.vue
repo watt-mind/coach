@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+  import { localizeStream } from '~/utils/display-units'
   import { sampleTimeline } from './workouts/detail/sampleTimeline'
   import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
   import { toStreamReadings } from '#shared/stream-readings'
@@ -164,6 +165,7 @@
     activityType?: string | null
     /** The unit of the workout's owner on a shared page. Otherwise the reader is the owner. */
     ownerUnits?: string | null
+    ownerTemperatureUnits?: string | null
     /** Leads with one large chart of this metric against the plan; the other streams are optional. */
     executionMetric?: ChartMetric
     plannedBlocks?: PlannedBlock[]
@@ -175,6 +177,7 @@
     publicToken: undefined,
     activityType: undefined,
     ownerUnits: undefined,
+    ownerTemperatureUnits: undefined,
     executionMetric: undefined,
     plannedBlocks: () => [],
     formatValue: (value: number) => formatNumber(value)
@@ -185,6 +188,15 @@
   const loading = ref(true)
   const error = ref<string | null>(null)
   const streamData = ref<any>(null)
+  const temperature = computed(() =>
+    localizeStream(
+      'temp',
+      streamData.value?.temp ?? [],
+      '°C',
+      distanceUnits.value,
+      props.publicToken ? props.ownerTemperatureUnits : userStore.profile?.temperatureUnits
+    )
+  )
   const selectedMetrics = ref<string[]>([])
   const hoverIndex = ref<number | null>(null)
   const chartRefs = ref<any[]>([])
@@ -288,7 +300,7 @@
         key: 'temp',
         label: t.value('timeline_temp'),
         color: chartColors.cyan,
-        unit: 'deg'
+        unit: temperature.value.unit
       })
     }
     if (streamData.value.respiration && streamData.value.respiration.length > 0) {
@@ -421,11 +433,13 @@
     const numeric = Number(value)
     if (Number.isNaN(numeric)) return '-'
     if (metricKey === 'distance') return formatNumber(numeric, 2)
+    if (metricKey === 'temp') return formatNumber(numeric, 1)
     return formatNumber(numeric)
   }
 
   function getMetricStreamValues(metricKey: string): any[] {
     if (!streamData.value) return []
+    if (metricKey === 'temp') return temperature.value.data
     if (metricKey === 'distance') {
       const rawDistance = streamData.value.distance || []
       const divisor = usesImperialDistance(distanceUnits.value) ? 1609.344 : 1000
@@ -581,7 +595,7 @@
               size: 12
             },
             callback: function (value: any) {
-              if (metricKey === 'distance') {
+              if (metricKey === 'distance' || metricKey === 'temp') {
                 return formatNumber(value, 1)
               }
               return formatNumber(value)

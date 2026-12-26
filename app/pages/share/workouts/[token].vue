@@ -224,6 +224,7 @@
             <UiFold :title="t('workout_timeline')" open="desktop">
               <WorkoutTimeline
                 :owner-units="units"
+                :owner-temperature-units="workout.user?.temperatureUnits"
                 :workout-id="workout.id"
                 :public-token="token"
                 :activity-type="workout.type"
