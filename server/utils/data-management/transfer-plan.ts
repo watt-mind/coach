@@ -620,6 +620,7 @@ export const EXCLUDED_TABLES: { name: string; reason: string }[] = [
   { name: 'GarminSentWorkout', reason: 'state of the connected Garmin account' },
   { name: 'AuditLog / WebhookLog / LlmUsage / QuotaDenial', reason: 'operational logs' },
   { name: 'ShareToken / UserNotification', reason: 'environment-specific artefacts' },
+  { name: 'PlanProposal', reason: 'only of use for a day' },
   { name: 'WorkoutStream (v1)', reason: 'superseded by WorkoutStreamV2' },
   { name: 'Event ↔ Goal links', reason: 'implicit many-to-many, not carried' }
 ]

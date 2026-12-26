@@ -895,5 +895,19 @@
   "today_also": "Ещё сегодня",
   "today_see_result": "Посмотреть результат",
   "today_skipped": "Пропущено",
-  "today_workout_load_failed": "Не удалось загрузить сегодняшнюю тренировку."
+  "today_workout_load_failed": "Не удалось загрузить сегодняшнюю тренировку.",
+  "proposal_title_missed": "Перенести пропущенную тренировку?",
+  "proposal_reason_missed": "Вы пропустили важную тренировку, и на этой неделе для неё ещё есть место без увеличения нагрузки.",
+  "proposal_title_unwell": "Снизить нагрузку, пока вы восстанавливаетесь?",
+  "proposal_reason_unwell": "Вы отметили болезнь или травму. Так у вас будет несколько свободных дней и более мягкое возвращение.",
+  "proposal_title_low_week": "Вернуться к плану постепенно?",
+  "proposal_reason_low_week": "На прошлой неделе вы тренировались намного меньше, чем планировалось. С более короткими тренировками следующие 7 дней не станут слишком резким скачком.",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}: пропустить",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "Изменить план",
+  "proposal_dismiss": "Оставить как есть",
+  "proposal_accepted_title": "Ваш план изменён",
+  "proposal_undo": "Отменить",
+  "proposal_failed": "Не удалось изменить план"
 }

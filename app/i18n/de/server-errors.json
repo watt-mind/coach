@@ -180,5 +180,6 @@
   "share_link_unknown": "Der Freigabelink wurde nicht gefunden.",
   "share_workout_invalid": "Workout nicht gefunden oder Link ungültig.",
   "share_chat_invalid": "Chat nicht gefunden oder Link ungültig.",
-  "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr."
+  "share_resource_gone": "Der geteilte Inhalt existiert nicht mehr.",
+  "plan_proposal_stale": "Dein Plan hat sich inzwischen geändert, daher passt dieser Vorschlag nicht mehr."
 }

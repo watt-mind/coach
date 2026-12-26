@@ -170,6 +170,7 @@ model User {
   mobilePushPreference               MobilePushPreference?
   syncQueue                          SyncQueue[]
   garminSentWorkouts                 GarminSentWorkout[]
+  planProposals                      PlanProposal[]
   trainingAvailability               TrainingAvailability[]
   trainingPlans                      TrainingPlan[]
   systemMessageDismissals            UserSystemMessageDismissal[]
@@ -1656,6 +1657,22 @@ model TrainingPlanPublicSampleWeek {
   @@unique([planId, weekId])
   @@index([planId])
   @@index([weekId])
+}
+
+/// A change of the plan that the athlete accepts or declines on Today
+model PlanProposal {
+  id         String    @id @default(uuid())
+  userId     String
+  kind       String // MISSED, UNWELL, LOW_WEEK
+  status     String    @default("OPEN") // OPEN, ACCEPTED, DISMISSED, UNDONE, EXPIRED
+  changes    Json // PlanChange[]
+  before     Json? // ShortenedSession[], for undoing an accepted proposal
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  answeredAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model TrainingAvailability {
