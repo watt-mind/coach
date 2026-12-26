@@ -24,6 +24,11 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
+// Loaded only when it opens, which can be after the test
+vi.mock('../../../../app/components/WellnessModal.vue', () => ({
+  default: { render: () => null }
+}))
+
 // Captures the callbacks that both `app/stores/integrations.ts` and
 // `app/pages/dashboard.vue` register via `onTaskCompleted`/`onTaskFailed`, so
 // tests can simulate a Trigger.dev run reaching a terminal state without
@@ -397,6 +402,51 @@ describe('Dashboard left open', () => {
       expect.arrayContaining(['/api/recommendations/today', '/api/workouts/planned/today'])
     )
     expect(store.todayRecommendation).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('tries again when the new day could not be loaded', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const wrapper = await mountPage()
+    let online = false
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!online) throw new Error('offline')
+      if (url === '/api/workouts/planned/today') return [{ id: 'ride', date: '2026-08-01' }]
+      return null
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    athlete.date = '2026-08-01'
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(useRecommendationStore().todayWorkouts).toEqual([])
+
+    online = true
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(useRecommendationStore().todayWorkouts).toHaveLength(1)
+
+    fetchMock.mockClear()
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(urls()).toEqual([])
+    vi.mocked(console.error).mockRestore()
+    wrapper.unmount()
+  })
+
+  it('reloads after the wellness dialog closes', async () => {
+    const wrapper = await mountPage()
+    const vm = wrapper.vm as any
+    vm.showWellnessModal = true
+    await flushPromises()
+    fetchMock.mockClear()
+    vi.useFakeTimers()
+
+    vm.showWellnessModal = false
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(2500)
+
+    expect(urls()).toContain('/api/profile/dashboard')
     wrapper.unmount()
   })
 

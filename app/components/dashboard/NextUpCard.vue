@@ -7,7 +7,7 @@
       </UButton>
     </div>
 
-    <div v-if="loading" class="mt-3 space-y-3">
+    <div v-if="loading && !workouts.length" class="mt-3 space-y-3">
       <USkeleton v-for="i in 3" :key="i" class="h-10 w-full" />
     </div>
 

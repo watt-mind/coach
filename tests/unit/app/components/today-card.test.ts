@@ -66,6 +66,25 @@ describe('Today card', () => {
     expect(wrapper.text()).toContain('training_recommendation_checkin_changed')
   })
 
+  it('keeps the advice to rest after the session was skipped, without an accept button', async () => {
+    const store = useRecommendationStore()
+    store.todayRecommendation = {
+      status: 'COMPLETED',
+      recommendation: 'rest',
+      reasoning: 'Your body needs a break',
+      analysisJson: { suggested_modifications: { description: 'Rest', new_type: 'Rest' } },
+      createdAt: '2026-03-08T07:00:00Z',
+      plannedWorkoutId: 'ride'
+    }
+    const wrapper = await mountCard()
+    expect(wrapper.text()).toContain('training_recommendation_accept_button')
+
+    store.todayWorkouts = [{ ...ride, completionStatus: 'SKIPPED' }]
+    await flushPromises()
+    expect(wrapper.text()).toContain('Your body needs a break')
+    expect(wrapper.text()).not.toContain('training_recommendation_accept_button')
+  })
+
   it('shows a check-in with open questions as partly answered', async () => {
     useCheckinStore().currentCheckin = {
       questions: [

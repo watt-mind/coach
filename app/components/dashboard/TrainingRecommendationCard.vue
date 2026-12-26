@@ -684,7 +684,7 @@
 
   const canAccept = computed(
     () =>
-      today.value.adviceApplies &&
+      today.value.canChangeSession &&
       Boolean(recommendation.value?.analysisJson?.suggested_modifications) &&
       !recommendation.value.userAccepted
   )

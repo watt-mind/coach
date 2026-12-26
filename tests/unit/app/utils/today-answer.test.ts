@@ -92,6 +92,23 @@ describe('todayAnswer with advice about one session', () => {
     expect(todayAnswer([doneRide, run], about('run'))).toMatchObject({ lead: 'decision' })
   })
 
+  it('keeps the advice to rest for whoever skipped or moved the session, without a change', () => {
+    const skipped = { ...ride, completionStatus: 'SKIPPED' }
+    const kept = { lead: 'decision', adviceApplies: true, canChangeSession: false }
+    expect(todayAnswer([skipped], about('ride', 'rest'))).toMatchObject(kept)
+    expect(todayAnswer([], about('ride', 'rest'))).toMatchObject(kept)
+    expect(todayAnswer([skipped, run], about('ride', 'rest'))).toMatchObject({
+      ...kept,
+      clearToTrain: false
+    })
+    expect(todayAnswer([ride], about('ride', 'rest')).canChangeSession).toBe(true)
+  })
+
+  it('shows advice against the later of two sessions above that session', () => {
+    expect(todayAnswer([run, ride], about('ride', 'reduce_intensity')).main).toBe(ride)
+    expect(todayAnswer([run, ride], about('ride', 'proceed')).main).toBe(run)
+  })
+
   it('keeps an accepted change to rest', () => {
     expect(todayAnswer([{ ...ride, type: 'Rest' }], about('ride', 'rest'))).toMatchObject({
       lead: 'decision',

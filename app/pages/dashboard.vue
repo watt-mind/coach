@@ -280,7 +280,6 @@
     v-if="hasWellnessModalOpened"
     v-model:open="showWellnessModal"
     :date="wellnessModalDate"
-    @saved="refreshActivityData"
   />
 
   <!-- Recommendation Modal -->
@@ -449,6 +448,8 @@
     todayNutrition.value = null
     nutritionActiveFeed.value = null
     await refreshDashboard()
+    // A computer that wakes up may have no network yet: the next check tries again
+    if (recommendationStore.workoutsFailed) loadedDay = ''
   }
 
   /** What new activities and workouts change. An import sends many events, so it waits for them. */
@@ -584,7 +585,7 @@
   }
 
   async function fetchDashboardPmc() {
-    loadingDashboardPmc.value = true
+    loadingDashboardPmc.value = !dashboardPmcData.value
     try {
       dashboardPmcData.value = await ($fetch as any)('/api/performance/pmc', {
         query: { days: 8, displayMode: trainingLoadDisplayMode.value }
@@ -761,6 +762,9 @@
   const showWellnessModal = ref(false)
   const hasWellnessModalOpened = useOpenedOnce(showWellnessModal)
   const wellnessModalDate = ref<Date | null>(null)
+  watch(showWellnessModal, (open) => {
+    if (!open) void refreshActivityData()
+  })
 
   // Score detail modal state
   const showScoreModal = ref(false)
