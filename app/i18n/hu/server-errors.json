@@ -150,6 +150,7 @@
   "step_pace_unresolved": "A(z) {step} lépés tempója nem számítható ki. Add meg újra, vagy add meg a küszöbtempódat a sportbeállításokban.",
   "step_out_of_range": "A(z) {step} lépés hossza vagy tempója a lehetséges tartományon kívül esik. Javítsd ki, majd mentsd el.",
   "link_same_day": "Az összekapcsoláshoz az edzésnek és a tervezett edzésnek azonos napon kell lennie.",
+  "workout_rescheduled": "Ezt az edzést időközben átütemezték. Ellenőrizd az új időpontot, majd próbáld újra.",
   "not_a_duplicate": "Ez az edzés nem másolat, ezért nem léptethető elő.",
   "segment_too_short": "A kijelölt szakasz túl rövid.",
   "no_gps": "Ehhez az edzéshez nincsenek GPS-koordináták.",

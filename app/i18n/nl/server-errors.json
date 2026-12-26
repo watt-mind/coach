@@ -150,6 +150,7 @@
   "step_pace_unresolved": "Het tempo van stap {step} kan niet worden berekend. Stel het opnieuw in of voeg je drempeltempo toe in de sportinstellingen.",
   "step_out_of_range": "Stap {step} heeft een lengte of tempo buiten het mogelijke bereik. Corrigeer dit en sla dan op.",
   "link_same_day": "Om te koppelen moeten de workout en de geplande workout op dezelfde dag vallen.",
+  "workout_rescheduled": "Deze training is intussen verplaatst. Controleer het nieuwe tijdstip en probeer het opnieuw.",
   "not_a_duplicate": "Deze workout is geen duplicaat en kan niet worden gepromoveerd.",
   "segment_too_short": "Het gekozen segment is te kort.",
   "no_gps": "Geen GPS-coördinaten gevonden voor deze workout.",

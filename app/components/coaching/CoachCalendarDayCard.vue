@@ -281,7 +281,8 @@
       JSON.stringify({
         type: 'planned-workout',
         athleteId: props.athleteId,
-        workoutId: activity.id
+        workoutId: activity.id,
+        date: activity.date
       })
     )
   }

@@ -220,6 +220,8 @@
   "detail_toast_deleted": "Séance supprimée",
   "detail_toast_deleted_desc": "La séance planifiée a été supprimée.",
   "toast_removal_pending_desc": "Supprimée de Coach Watts. Elle sera bientôt supprimée d’Intervals.icu.",
+  "toast_schedule_pending_desc": "Enregistré dans Coach Watts. La modification sera envoyée automatiquement à Intervals.icu.",
+  "toast_schedule_conflict_desc": "Enregistré dans Coach Watts. Résolvez le conflit de synchronisation pour envoyer la modification à Intervals.icu.",
   "detail_toast_delete_failed": "Échec de la suppression",
   "detail_toast_delete_failed_desc": "Impossible de supprimer la séance",
   "detail_toast_published": "Publiée",

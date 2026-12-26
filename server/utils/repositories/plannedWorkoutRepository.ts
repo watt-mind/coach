@@ -80,13 +80,27 @@ export const plannedWorkoutRepository = {
 
   /**
    * Update a planned workout
-   * Enforces userId check if provided
+   * Enforces userId check if provided. With `assertCurrent`, nothing is saved when it throws for
+   * the schedule as it is stored at that moment.
    */
-  async update(id: string, userId: string, data: Prisma.PlannedWorkoutUpdateInput) {
-    const updated = await prisma.plannedWorkout.update({
-      where: { id, userId },
-      data
-    })
+  async update(
+    id: string,
+    userId: string,
+    data: Prisma.PlannedWorkoutUpdateInput,
+    assertCurrent?: (current: { date: Date; startTime: string | null }) => void
+  ) {
+    const args = { where: { id, userId }, data }
+    const updated = assertCurrent
+      ? await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
+          const current = await tx.plannedWorkout.findFirst({
+            where: { id, userId },
+            select: { date: true, startTime: true }
+          })
+          if (current) assertCurrent(current)
+          return await tx.plannedWorkout.update(args)
+        })
+      : await prisma.plannedWorkout.update(args)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

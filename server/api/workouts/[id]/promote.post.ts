@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
+import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
@@ -94,7 +95,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const groupDates = await prisma.$transaction(async (tx) => {
       // 1. Update the new primary (the one being promoted)
       // If it doesn't have a planned workout link but the old one did, take it
       const plannedWorkoutId =
@@ -119,7 +120,10 @@ export default defineEventHandler(async (event) => {
         id,
         group.map((workout) => workout.id)
       )
+      return group.map((workout) => workout.date)
     })
+
+    await refreshCompletedDays(userId, groupDates, 'WorkoutPromote')
 
     await pbDetectionService.detectPBs(id).catch((error) => {
       console.error('[WorkoutPromote] Failed to check personal bests:', error)

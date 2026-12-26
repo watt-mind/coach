@@ -183,6 +183,8 @@ export const SERVER_MESSAGES = {
   step_out_of_range:
     'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
+  workout_rescheduled:
+    'This workout was rescheduled in the meantime. Check its new time and try again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',
   no_gps: 'No GPS coordinates found for this workout',

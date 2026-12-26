@@ -220,6 +220,8 @@
   "detail_toast_deleted": "Edzés törölve",
   "detail_toast_deleted_desc": "A tervezett edzés törlődött.",
   "toast_removal_pending_desc": "Eltávolítva a Coach Watts alkalmazásból. Hamarosan az Intervals.icu-ról is eltávolítjuk.",
+  "toast_schedule_pending_desc": "Elmentve a Coach Watts alkalmazásban. A módosítást automatikusan elküldjük az Intervals.icu-ra.",
+  "toast_schedule_conflict_desc": "Elmentve a Coach Watts alkalmazásban. Oldd fel a szinkronizálási ütközést, hogy a módosítás az Intervals.icu-ra is eljusson.",
   "detail_toast_delete_failed": "A törlés sikertelen",
   "detail_toast_delete_failed_desc": "Nem sikerült törölni az edzést",
   "detail_toast_published": "Közzétéve",
