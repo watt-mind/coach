@@ -117,6 +117,13 @@ describe('planned workout linking', () => {
         linked: true,
         plannedWorkoutId: expected
       })
+      if (expected === 'morning') {
+        expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ completedManually: true })
+          })
+        )
+      }
       expect(tx.workout.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: { plannedWorkoutId: expected } })
       )

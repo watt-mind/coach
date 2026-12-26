@@ -69,7 +69,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     }
   }
-  client.$queryRaw = vi.fn(async () => [])
+  client.$queryRaw = vi.fn(async () => [db.planned])
   client.$transaction = vi.fn(async (fn: any) => fn(client))
   return { prisma: client }
 })
@@ -164,6 +164,16 @@ describe('POST /api/workouts/[id]/unlink', () => {
       plannedWorkoutId: 'plan-1',
       manuallyEditedFields: ['title', 'plannedWorkoutId']
     })
+  })
+
+  it('keeps a session ticked off without a recording complete after linking and unlinking', async () => {
+    db.planned = { id: 'plan-1', completed: false, completionStatus: 'PENDING' }
+    db.workouts = [workout('a', null)]
+    await (completeHandler as any)({ context: { params: { id: 'plan-1' } }, body: {} })
+    await linkWorkoutToPairedPlannedWorkout('user-1', 'a', 'plan-1')
+    expect(db.workouts[0].plannedWorkoutId).toBe('plan-1')
+    await unlink('a')
+    expect(db.planned).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
   })
 
   it('reopens the plan after merging a linked duplicate and unlinking the primary', async () => {

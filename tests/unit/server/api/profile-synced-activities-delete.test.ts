@@ -52,6 +52,7 @@ describe('wiping synced activities', () => {
       where: {
         userId: 'user',
         id: { in: ['p1', 'p2'] },
+        OR: [{ completedManually: null }, { completedManually: false }],
         completedWorkouts: { none: { isDuplicate: false } }
       },
       data: { completed: false, completionStatus: 'PENDING' }

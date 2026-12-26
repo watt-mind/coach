@@ -123,6 +123,7 @@ export default defineEventHandler(async (event) => {
     } else {
       updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
         completed: true,
+        completedManually: true,
         completionStatus: 'COMPLETED'
       })
     }

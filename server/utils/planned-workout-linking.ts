@@ -268,6 +268,8 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       },
       data: {
         completed: true,
+        // A plan already complete without a recording may predate the manual flag.
+        ...(plannedWorkout.completed && { completedManually: true }),
         completionStatus: 'COMPLETED'
       }
     })
@@ -430,9 +432,9 @@ export async function resetPlanWithoutActivities(
 
   // Two activities of one plan can be deleted at once: the count below must see the other.
   const plans = await tx.$queryRaw<
-    { completionStatus: string | null }[]
-  >`SELECT "completionStatus" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
-  if (plans?.[0]?.completionStatus === 'SKIPPED') return
+    { completionStatus: string | null; completedManually: boolean | null }[]
+  >`SELECT "completionStatus", "completedManually" FROM "PlannedWorkout" WHERE "id" = ${plannedWorkoutId} FOR UPDATE`
+  if (plans?.[0]?.completionStatus === 'SKIPPED' || plans?.[0]?.completedManually) return
   const otherLinkedWorkouts = await tx.workout.count({
     // Merged-away duplicates keep their link but must not count as completions.
     where: { plannedWorkoutId, isDuplicate: false }
