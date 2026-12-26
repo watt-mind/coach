@@ -63,7 +63,7 @@ describe('DELETE /api/goals/:id plan protection', () => {
       await expect((await getHandler())(event)).resolves.toEqual({ success: true })
       expect(prisma.$transaction).toHaveBeenCalledOnce()
       expect(prisma.trainingPlan.updateMany).toHaveBeenCalledExactlyOnceWith({
-        where: { goalId: 'goal-1' },
+        where: { goalId: 'goal-1', OR: [{ isTemplate: true }, { status: { not: 'DRAFT' } }] },
         data: { goalId: null }
       })
       expect(prisma.goal.delete).toHaveBeenCalledExactlyOnceWith({ where: { id: 'goal-1' } })
@@ -75,6 +75,26 @@ describe('DELETE /api/goals/:id plan protection', () => {
     }
   )
 
+  it('keeps non-template drafts attached for cascade deletion', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      trainingPlans: [draft, { ...draft, isTemplate: true }]
+    } as any)
+    await (
+      await getHandler()
+    )(event)
+    expect(prisma.trainingPlan.updateMany).toHaveBeenCalledWith({
+      where: { goalId: 'goal-1', OR: [{ isTemplate: true }, { status: { not: 'DRAFT' } }] },
+      data: { goalId: null }
+    })
+    expect(prisma.goal.delete).toHaveBeenCalledOnce()
+  })
+  it('retries serialization conflicts and rechecks linked plans', async () => {
+    vi.mocked(prisma.goal.delete).mockRejectedValueOnce({ code: 'P2034' })
+    await expect((await getHandler())(event)).resolves.toEqual({ success: true })
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2)
+    expect(prisma.goal.findUnique).toHaveBeenCalledTimes(2)
+  })
   it.each(['ACTIVE'])('rejects a non-template %s plan without writes', async (status) => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({
       ...ownedGoal,

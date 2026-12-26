@@ -1,5 +1,5 @@
 import { getRouterParam } from 'h3'
-import { prisma } from '../../utils/db'
+import { runSerializable } from '../../utils/serializable-transaction'
 import { requireAuth } from '../../utils/auth-guard'
 
 defineRouteMeta({
@@ -49,39 +49,39 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await prisma.$transaction(
-      async (tx) => {
-        const goal = await tx.goal.findUnique({
-          where: { id },
-          include: { trainingPlans: { select: { status: true, isTemplate: true } } }
+    return await runSerializable(async (tx) => {
+      const goal = await tx.goal.findUnique({
+        where: { id },
+        include: { trainingPlans: { select: { status: true, isTemplate: true } } }
+      })
+
+      if (!goal || goal.userId !== user.id) {
+        throw createError({
+          statusCode: 404,
+          statusMessage: 'Goal not found'
         })
+      }
 
-        if (!goal || goal.userId !== user.id) {
-          throw createError({
-            statusCode: 404,
-            statusMessage: 'Goal not found'
-          })
-        }
-
-        if (goal.trainingPlans.some((plan) => plan.status === 'ACTIVE' && !plan.isTemplate)) {
-          throw createError({
-            statusCode: 400,
-            statusMessage:
-              'Only drafts or templates can be permanently deleted. Linked plans must be abandoned or archived before deleting this goal.'
-          })
-        }
-
-        await tx.trainingPlan.updateMany({ where: { goalId: id }, data: { goalId: null } })
-        await tx.goal.delete({
-          where: { id }
+      if (goal.trainingPlans.some((plan) => plan.status === 'ACTIVE' && !plan.isTemplate)) {
+        throw createError({
+          statusCode: 400,
+          statusMessage:
+            'Only drafts or templates can be permanently deleted. Linked plans must be abandoned or archived before deleting this goal.'
         })
+      }
 
-        return {
-          success: true
-        }
-      },
-      { isolationLevel: 'Serializable' }
-    )
+      await tx.trainingPlan.updateMany({
+        where: { goalId: id, OR: [{ isTemplate: true }, { status: { not: 'DRAFT' } }] },
+        data: { goalId: null }
+      })
+      await tx.goal.delete({
+        where: { id }
+      })
+
+      return {
+        success: true
+      }
+    })
   } catch (error: any) {
     if (error?.statusCode) throw error
     console.error('Error deleting goal:', error)
