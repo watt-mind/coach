@@ -1,3 +1,4 @@
+import { getCanonicalActivityType } from './activity-types'
 /**
  * Steps of a workout template as the editor shows them: minutes and whole percents of FTP.
  * Stored are seconds (`durationSeconds`) and a share of FTP (`power.value`).
@@ -55,6 +56,27 @@ export function setStepPercent(step: any, percent: number) {
     ...step.power,
     value: Math.min(MAX_PERCENT, Math.max(0, percent || 0)) / 100
   }
+}
+
+/** A type saved as "Gym" or "Cycling" is found under Weight Training or Ride. */
+export function matchesTemplateType(type: string | null | undefined, selected: string) {
+  return getCanonicalActivityType(type || '') === selected
+}
+
+/** `query` is in lower case. `label` is the name that the list shows for the type. */
+export function matchesTemplateSearch(
+  template: {
+    title?: string | null
+    type?: string | null
+    category?: string | null
+    tags?: string[] | null
+  },
+  query: string,
+  label?: string
+) {
+  return [template.title, template.type, template.category, label, ...(template.tags || [])].some(
+    (text) => text?.toLowerCase().includes(query)
+  )
 }
 
 export function matchesTemplateDuration(seconds: number | null, range: string) {

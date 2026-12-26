@@ -276,9 +276,13 @@
       })
     }
 
-    // Avoid duplicates by name + size (simple check)
+    // The same file picked twice. Devices reuse names, so the time of the file tells two apart;
+    // the server compares the contents.
     const newFiles = validFiles.filter(
-      (nf) => !selectedFiles.value.some((sf) => sf.name === nf.name && sf.size === nf.size)
+      (nf) =>
+        !selectedFiles.value.some(
+          (sf) => sf.name === nf.name && sf.size === nf.size && sf.lastModified === nf.lastModified
+        )
     )
 
     selectedFiles.value = [...selectedFiles.value, ...newFiles]

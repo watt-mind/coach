@@ -232,6 +232,30 @@
               </div>
             </div>
 
+            <UAlert
+              v-if="loadError"
+              color="error"
+              variant="soft"
+              icon="i-ph-warning-circle-bold"
+              :title="tl('workouts_load_failed')"
+            >
+              <template #actions>
+                <UButton
+                  color="error"
+                  variant="soft"
+                  size="xs"
+                  icon="i-ph-arrows-clockwise-bold"
+                  @click="
+                    () => {
+                      void refresh()
+                    }
+                  "
+                >
+                  {{ tl('workouts_retry') }}
+                </UButton>
+              </template>
+            </UAlert>
+
             <div
               v-if="loading && !templateItems.length"
               class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
@@ -245,6 +269,9 @@
                 </div>
               </UCard>
             </div>
+
+            <!-- A failed load is not an empty library. -->
+            <template v-else-if="loadError && !templateItems.length" />
 
             <UiEmptyState
               v-else-if="librarySource !== 'all' && filteredTemplates.length === 0"
@@ -807,7 +834,11 @@
 </template>
 
 <script setup lang="ts">
-  import { matchesTemplateDuration } from '~/utils/template-steps'
+  import {
+    matchesTemplateDuration,
+    matchesTemplateSearch,
+    matchesTemplateType
+  } from '~/utils/template-steps'
   import { useTranslate } from '@tolgee/vue'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -830,7 +861,8 @@
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
   const {
-    data: templates,
+    data: loadedTemplates,
+    error: loadError,
     refresh,
     status
   } = (await useAsyncData<any>(
@@ -845,6 +877,7 @@
       watch: [librarySource]
     }
   )) as any
+  const templates = useLastLoaded<any>(loadedTemplates, () => librarySource.value)
   const loading = computed(() => status.value === 'pending')
   const searchQuery = ref('')
   const selectedType = ref('all')
@@ -998,7 +1031,7 @@
     }
 
     if (selectedType.value !== 'all') {
-      result = result.filter((t) => t.type === selectedType.value)
+      result = result.filter((t) => matchesTemplateType(t.type, selectedType.value))
     }
 
     if (selectedDuration.value !== 'all') {
@@ -1007,12 +1040,7 @@
 
     const query = searchQuery.value.trim().toLowerCase()
     if (query) {
-      result = result.filter(
-        (t) =>
-          t.title.toLowerCase().includes(query) ||
-          t.category?.toLowerCase().includes(query) ||
-          t.type.toLowerCase().includes(query)
-      )
+      result = result.filter((t) => matchesTemplateSearch(t, query))
     }
 
     return [...result].sort((a, b) => {
@@ -1173,6 +1201,8 @@
       }
 
       await refreshFolders()
+      // The cards name their folder.
+      if (folderModalMode.value === 'rename') await refresh()
       isFolderModalOpen.value = false
     } catch (error: any) {
       toast.add({
