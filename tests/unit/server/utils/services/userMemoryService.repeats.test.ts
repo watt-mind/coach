@@ -3,6 +3,7 @@ import {
   buildMemoryCandidate,
   userMemoryService
 } from '../../../../../server/utils/services/userMemoryService'
+import { prisma } from '../../../../../server/utils/db'
 
 const { rows } = vi.hoisted(() => ({ rows: [] as any[] }))
 
@@ -48,6 +49,15 @@ const save = (content: string, extra: Partial<Parameters<typeof buildMemoryCandi
 
 beforeEach(() => {
   rows.length = 0
+})
+
+it('lists no global memories as those of a room when there is no room (CW-1411)', async () => {
+  await userMemoryService.listMemories({ userId: 'u1', scope: 'ROOM', visibleInRoom: null })
+
+  expect(vi.mocked(prisma.userMemory.findMany).mock.calls.at(-1)![0]!.where).toMatchObject({
+    scope: 'ROOM',
+    AND: [{ scope: 'GLOBAL' }]
+  })
 })
 
 describe('memories with the same first 120 characters (CW-1411)', () => {

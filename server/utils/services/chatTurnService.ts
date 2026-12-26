@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
-import { buildKeptChangesNote } from '../chat/kept-changes'
+import { buildKeptChangesNote, findKeptAdditions } from '../chat/kept-changes'
 import {
   dropRetriedAttempts,
   shouldExcludeAssistantMessageFromHistory
@@ -757,9 +757,15 @@ class ChatTurnService {
     const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit), client)
     const messages = [...stableMessages.slice(0, -limit), ...recentMessages]
     const history = expandStoredChatMessages(messages).map((expanded, index) => {
-      const note = expanded.role === 'user' && buildKeptChangesNote(messages[index]!.metadata)
+      const storedMetadata = messages[index]!.metadata
+      const note = expanded.role === 'user' && buildKeptChangesNote(storedMetadata)
       return note
-        ? { ...expanded, parts: [...(expanded.parts || []), { type: 'text', text: note }] }
+        ? {
+            ...expanded,
+            parts: [...(expanded.parts || []), { type: 'text', text: note }],
+            // The turn executor asks the athlete before these tools add another entry.
+            metadata: { ...expanded.metadata, keptAdditions: findKeptAdditions(storedMetadata) }
+          }
         : expanded
     })
     return truncateMessages(history, limit)

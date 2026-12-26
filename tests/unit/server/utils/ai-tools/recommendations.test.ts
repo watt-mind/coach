@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recommendationTools } from '../../../../../server/utils/ai-tools/recommendations'
 import { recommendationRepository } from '../../../../../server/utils/repositories/recommendationRepository'
 import { activityRecommendationRepository } from '../../../../../server/utils/repositories/activityRecommendationRepository'
+import { acceptActivityRecommendation } from '../../../../../server/utils/recommendation-actions'
 
 vi.mock('../../../../../server/utils/repositories/recommendationRepository', () => ({
   recommendationRepository: {
@@ -44,6 +45,25 @@ describe('recommendationTools', () => {
     )
 
     expect(completeProfile).toHaveBeenCalledWith(userId, 'rec-1', generatedAt)
+  })
+
+  it.each([
+    ['2020-01-01', 0],
+    ['2999-01-01', 1]
+  ])('accepts a workout recommendation for %s only while its day is not over', async (date, n) => {
+    vi.mocked(activityRecommendationRepository.findById).mockResolvedValueOnce({
+      date: new Date(`${date}T00:00:00Z`)
+    } as any)
+    vi.mocked(acceptActivityRecommendation).mockResolvedValueOnce({ success: true } as any)
+
+    const result: any = await tools.accept_recommendation.execute!({ recommendation_id: 'rec-1' }, {
+      toolCallId: 'tool-1',
+      messages: [],
+      context: {}
+    } as any)
+
+    expect(acceptActivityRecommendation).toHaveBeenCalledTimes(n)
+    expect(result.success).toBe(n === 1)
   })
 
   it('makes workout recommendations explicit that they are not scheduled or synced', async () => {

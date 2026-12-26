@@ -240,6 +240,7 @@ describe('PATCH /api/chat/messages/:id changes that are already saved (CW-1411)'
       execution('get_nutrition_log'),
       execution('log_hydration_intake'),
       execution('log_hydration_intake', { metadata: { cachedResult: true } }),
+      execution('create_chart'),
       execution('update_workout', { result: { success: false } }),
       execution('create_planned_workout', { status: 'STARTED', result: null })
     ])

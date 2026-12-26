@@ -24,8 +24,6 @@ export type MemoryCandidate = {
 }
 
 const ACTIVE_MEMORY_STATUS: UserMemoryStatus = 'ACTIVE'
-const FORGOTTEN_MEMORY_STATUSES: UserMemoryStatus[] = ['ARCHIVED', 'DELETED']
-const FORGOTTEN_MEMORY_LIMIT = 50
 const PROMPT_GLOBAL_LIMIT = 8
 const PROMPT_ROOM_LIMIT = 4
 /** Prohibitions may take more than the usual global slots, so that none is dropped (CW-609). */
@@ -239,24 +237,13 @@ class UserMemoryService {
             ? { roomId: params.roomId }
             : { roomId: null }
           : {}),
-        ...(params.visibleInRoom !== undefined ? visibleInRoom(params.visibleInRoom) : {}),
+        // Apart from `scope`, which it must not replace.
+        ...(params.visibleInRoom !== undefined
+          ? { AND: [visibleInRoom(params.visibleInRoom)] }
+          : {}),
         ...(params.includeDeleted ? {} : { status: ACTIVE_MEMORY_STATUS })
       },
       orderBy: [{ pinned: 'desc' }, { confidence: 'desc' }, { updatedAt: 'desc' }]
-    })
-  }
-
-  /** What the athlete removed, latest first: an automatic extraction must not bring it back. */
-  async listForgottenMemories(params: { userId: string; roomId?: string | null }) {
-    return await prisma.userMemory.findMany({
-      where: {
-        userId: params.userId,
-        status: { in: FORGOTTEN_MEMORY_STATUSES },
-        ...visibleInRoom(params.roomId)
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: FORGOTTEN_MEMORY_LIMIT,
-      select: { id: true, content: true }
     })
   }
 

@@ -33,10 +33,8 @@ describe('memory extraction length limits (CW-657)', () => {
 
     expect(generateObject.mock.calls[0]![0].schema.safeParse(object).success).toBe(true)
     expect(result.candidates).toHaveLength(6)
-    // Also a reworded copy of a removed memory must not come back.
-    expect(generateObject.mock.calls[0]![0].prompt).toContain(
-      'Removed by the user:\n- Hates the treadmill'
-    )
+    // What the athlete removed is not sent on.
+    expect(generateObject.mock.calls[0]![0].prompt).not.toContain('Hates the treadmill')
     expect(result.candidates[0]!.content.length).toBeLessThanOrEqual(800)
   })
 })

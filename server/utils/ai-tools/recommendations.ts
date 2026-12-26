@@ -327,6 +327,14 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       if (source === 'profile') {
         return completeProfileRecommendation(userId, recommendation_id, generated_at)
       }
+      // An approval can be given days later, and would then change a day that is over.
+      const rec = await activityRecommendationRepository.findById(recommendation_id, userId)
+      if (rec && rec.date < getUserLocalDate(timezone)) {
+        return {
+          success: false,
+          error: `This recommendation was for ${formatDateUTC(rec.date)}, which is over. Nothing was changed.`
+        }
+      }
       return acceptActivityRecommendation(userId, recommendation_id)
     }
   }),
