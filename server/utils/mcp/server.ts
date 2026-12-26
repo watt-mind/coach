@@ -72,8 +72,20 @@ export function createCoachWattsMcpServerFactory(config: RuntimeConfig) {
       mcpOnlyTools
     )
 
+    const mcpRuntimeContext = {
+      scopes: new Set(authContext.scopes),
+      enabledPhases
+    }
+
     const registryTools = {
-      ...getToolsWithContext(authContext.userId, user.timezone || 'UTC', aiSettings),
+      ...getToolsWithContext(
+        authContext.userId,
+        user.timezone || 'UTC',
+        aiSettings,
+        undefined,
+        undefined,
+        mcpRuntimeContext
+      ),
       ...mcpOnlyTools
     }
 

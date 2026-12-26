@@ -22,9 +22,15 @@
     throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
   }
 
+  watch([page, docPath], ([nextPage, nextPath]) => {
+    if (!nextPage && nextPath.startsWith('/documentation/')) {
+      showError({ statusCode: 404, statusMessage: 'Page not found' })
+    }
+  })
+
   useSeoMeta({
-    title: page.value?.title,
-    description: page.value?.description
+    title: () => page.value?.title,
+    description: () => page.value?.description
   })
 
   function scrollToTop() {

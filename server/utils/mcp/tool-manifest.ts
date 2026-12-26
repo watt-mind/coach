@@ -529,7 +529,7 @@ export const MCP_TOOL_MANIFEST: McpToolPolicy[] = [
     name: 'generate_report',
     phase: 'async',
     scopes: ['analysis:read', 'ai:generate'],
-    mutates: false,
+    mutates: true,
     quotaOperation: 'unified_report_generation',
     timeoutMs: 60_000
   },
@@ -541,7 +541,7 @@ export const MCP_TOOL_MANIFEST: McpToolPolicy[] = [
     quotaOperation: 'athlete_profile_generation',
     timeoutMs: 60_000
   },
-  { name: 'sync_data', phase: 'async', scopes: ['workout:read'], mutates: false, timeoutMs: 30_000 }
+  { name: 'sync_data', phase: 'async', scopes: ['workout:read'], mutates: true, timeoutMs: 30_000 }
 ]
 
 export const MCP_TOOL_POLICY_BY_NAME = new Map(

@@ -115,7 +115,11 @@
     const trends = stats.value.dailyTrends
     return {
       labels: trends.map((t: any) =>
-        new Date(t.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(t.date).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: [
         {

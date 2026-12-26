@@ -59,10 +59,17 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
-  const { data, pending } = await useFetch(`/api/public/plans/access/${token}`)
+  const { data, pending, error } = await useFetch(() => `/api/public/plans/access/${token.value}`, {
+    watch: [token]
+  })
   const plan = computed(() => (data.value as any)?.plan)
+
+  if (import.meta.server && !plan.value) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
+  }
 
   useSeoMeta({
     title: () => plan.value?.name || t.value('pp_access_unavailable'),

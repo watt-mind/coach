@@ -28,6 +28,6 @@ defineRouteMeta({
 })
 
 export default defineEventHandler(async (event) => {
-  await requireAuth(event)
+  await requireAuth(event, ['health:write'])
   return handleWellnessPatch(event)
 })

@@ -12,7 +12,11 @@
   }
 
   const { data: tickets, pending } = await useFetch<AdminTicket[], Error, string & {}>(
-    `/api/admin/users/${props.userId}/tickets`
+    () => `/api/admin/users/${props.userId}/tickets`,
+    {
+      key: () => `admin-user-tickets-${props.userId}`,
+      watch: [() => props.userId]
+    }
   )
 
   const otherIssues = computed(() => {

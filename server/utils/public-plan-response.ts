@@ -106,6 +106,7 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
 
   return {
     ...summary,
+    startDate: plan.startDate ?? null,
     description: plan.description,
     methodology: plan.methodology,
     whoItsFor: plan.whoItsFor,

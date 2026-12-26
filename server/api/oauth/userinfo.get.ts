@@ -26,8 +26,17 @@ defineRouteMeta({
                   type: 'string',
                   description: 'Requires the profile:read scope.'
                 },
-                image: { type: 'string' },
-                ftp: { type: 'integer' }
+                picture: { type: 'string', nullable: true },
+                ftp: {
+                  type: 'integer',
+                  nullable: true,
+                  description: 'Requires the profile:read scope.'
+                },
+                weight: {
+                  type: 'number',
+                  nullable: true,
+                  description: 'Requires the profile:read scope.'
+                }
               }
             }
           }

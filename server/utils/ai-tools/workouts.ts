@@ -15,6 +15,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
@@ -219,7 +220,12 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
   }
 }
 
-export const workoutTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
+export const workoutTools = (
+  userId: string,
+  timezone: string,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_recent_workouts: tool({
     description:
       'Get recent workouts with summary metrics (duration, TSS, intensity). Use this to see what the user has done recently. The list can be shorter than the period: "total" is the number of matching workouts, "count" the number listed. Never report "count" as the total.',
@@ -371,6 +377,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         })) as any
 
         if (!workoutRecord) {
+          const canReadPlanned = !mcpContext || mcpContext.scopes.has('planning:read')
+          if (!canReadPlanned) return { error: 'Workout not found' }
+
           const planned = await prisma.plannedWorkout.findFirst({
             where: { id: workout_id, userId },
             select: {
@@ -446,6 +455,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
             degraded: true
           }
         }
+
+        const canReadPlanned = !mcpContext || mcpContext.scopes.has('planning:read')
+        if (!canReadPlanned) return { error: 'Workout not found' }
 
         const planned = await prisma.plannedWorkout.findFirst({
           where: { id: workout_id, userId },
@@ -524,6 +536,30 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       const isInterrupted =
         (status === 'PENDING' || status === 'PROCESSING') &&
         !isAnalysisInProgress(status, updatedAt)
+      const canTriggerAsyncAi =
+        !mcpContext ||
+        (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
+
+      const needsQueue =
+        !status ||
+        status === 'NOT_STARTED' ||
+        status === 'FAILED' ||
+        quotaSkipped ||
+        wasDropped ||
+        isInterrupted
+
+      if (needsQueue && !canTriggerAsyncAi) {
+        return {
+          ...analysisResult,
+          ...(hasStructuredAnalysis ? {} : { aiAnalysis }),
+          date: formatUserDate(workout.date, timezone),
+          analysis_queued: false,
+          ...(isOutdated && !wasDropped ? { outdated: true } : {}),
+          message:
+            'Deep analysis is not available yet and was not started because AI generation is not enabled for this connection.'
+        }
+      }
+
       if (quotaSkipped) {
         const quota = await getQuotaStatus(userId, 'workout_analysis')
         if (quota && !quota.allowed) {
@@ -540,14 +576,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         }
       }
 
-      if (
-        !status ||
-        status === 'NOT_STARTED' ||
-        status === 'FAILED' ||
-        quotaSkipped ||
-        wasDropped ||
-        isInterrupted
-      ) {
+      if (needsQueue) {
         try {
           queueResult = await enqueueWorkoutAnalysis({
             workoutId: workout_id,
@@ -668,7 +697,10 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           }
         }
 
-        const plannedWorkout = await plannedWorkoutRepository.getById(workout_id, userId)
+        const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
+        const plannedWorkout = canWritePlanned
+          ? await plannedWorkoutRepository.getById(workout_id, userId)
+          : null
         if (plannedWorkout) {
           const existingNotes = (plannedWorkout.description || '').trim()
           const nextNotes =

@@ -19,6 +19,7 @@ import { integrationTools } from './ai-tools/integrations'
 import type { AiSettings } from './ai-user-settings'
 import type { ChatToolExecutionContext } from './chat/turns'
 import { wrapChatToolsForExecution } from './chat/tool-execution'
+import type { McpToolRuntimeContext } from './mcp/types'
 
 export const TEMPORARILY_DISABLED_CHAT_TOOLS = new Set([
   'report_bug',
@@ -45,15 +46,16 @@ export const getToolsWithContext = (
   timezone: string,
   settings: AiSettings,
   chatRoomId?: string,
-  executionContext?: Partial<ChatToolExecutionContext>
+  executionContext?: Partial<ChatToolExecutionContext>,
+  mcpContext?: McpToolRuntimeContext
 ) => {
   const conditionalNutritionTools = settings.nutritionTrackingEnabled
     ? nutritionTools(userId, timezone, settings)
     : {}
 
   const tools = {
-    ...workoutTools(userId, timezone, settings),
-    ...planningTools(userId, timezone, settings),
+    ...workoutTools(userId, timezone, settings, mcpContext),
+    ...planningTools(userId, timezone, settings, mcpContext),
     ...libraryTools(userId, settings, executionContext?.actorUserId || userId),
     ...recommendationTools(userId, timezone),
     ...analysisTools(userId, timezone, settings),
@@ -68,7 +70,7 @@ export const getToolsWithContext = (
     ...memoryTools(userId, chatRoomId),
     ...timeTools(userId, timezone),
     ...temporalTools(userId, timezone),
-    ...summaryTools(userId, timezone),
+    ...summaryTools(userId, timezone, mcpContext),
     ...integrationTools(userId)
   }
 
