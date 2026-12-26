@@ -71,6 +71,7 @@ import {
   getHydrationLabel,
   getInjuryLabel,
   evaluateFitbitRecoveryAlert,
+  hasFitbitHrv,
   getCanonicalWellnessStress
 } from '../server/utils/wellness'
 import {
@@ -520,12 +521,11 @@ export async function runRecommendTodayActivity(
       wellnessRepository.getForUser(userId, {
         startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
         endDate: today,
-        where: {
-          lastSource: 'fitbit'
-        },
         select: {
           date: true,
-          hrv: true
+          hrv: true,
+          lastSource: true,
+          history: true
         },
         orderBy: { date: 'desc' }
       }),
@@ -807,11 +807,13 @@ ${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map
     }
 
     const priorHrvValues = recentWellness
-      .filter((metric) => metric.date.getTime() < today.getTime())
+      .filter((metric) => metric.date.getTime() < today.getTime() && hasFitbitHrv(metric))
       .map((metric) => metric.hrv)
 
     const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
       lastSource: enrichedTodayMetric?.lastSource,
+      history: enrichedTodayMetric?.history,
+      rawJson: enrichedTodayMetric?.rawJson,
       hrv: enrichedTodayMetric?.hrv,
       sleepHours: enrichedTodayMetric?.sleepHours,
       sleepQuality: enrichedTodayMetric?.sleepQuality,

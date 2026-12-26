@@ -29,7 +29,7 @@ import {
   getDecisionLabel
 } from '../server/utils/daily-recommendation-email'
 import { getCurrentFitnessSummary } from '../server/utils/training-stress'
-import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
+import { evaluateFitbitRecoveryAlert, hasFitbitHrv } from '../server/utils/wellness'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -129,12 +129,11 @@ export const dailyCoachTask = task({
         // Stored by calendar day: the 14 days before today
         startDate: new Date(todayDateOnly.getTime() - 14 * 86400000),
         endDate: todayDateOnly,
-        where: {
-          lastSource: 'fitbit'
-        },
         select: {
           date: true,
-          hrv: true
+          hrv: true,
+          lastSource: true,
+          history: true
         },
         orderBy: { date: 'desc' }
       }),
@@ -198,11 +197,13 @@ export const dailyCoachTask = task({
       todayDateOnly
     )
     const priorHrvValues = recentWellness
-      .filter((metric) => metric.date.getTime() < todayDateOnly.getTime())
+      .filter((metric) => metric.date.getTime() < todayDateOnly.getTime() && hasFitbitHrv(metric))
       .map((metric) => metric.hrv)
 
     const fitbitRecoveryAlert = evaluateFitbitRecoveryAlert({
       lastSource: todayMetric?.lastSource,
+      history: todayMetric?.history,
+      rawJson: todayMetric?.rawJson,
       hrv: todayMetric?.hrv,
       sleepHours: todayMetric?.sleepHours,
       sleepQuality: todayMetric?.sleepQuality,

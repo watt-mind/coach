@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Trendlijn",
   "preset_regression-line_desc": "Voeg een best passende lijn toe om het algemene verband te tonen.",
   "preset_system-readiness-performance_name": "Paraatheid vs prestatie",
-  "preset_system-readiness-performance_desc": "Vergelijk de paraatheid van de dag met de geleverde prestatie of belasting.",
+  "preset_system-readiness-performance_desc": "Vergelijk de paraatheid van de dag met de geleverde prestatie.",
   "preset_system-sleep-recovery_name": "Slaap vs herstel",
   "preset_system-sleep-recovery_desc": "Zie of meer slaap echt leidt tot beter herstel.",
   "preset_system-wellness-load-correlation_name": "Welzijn vs belasting",

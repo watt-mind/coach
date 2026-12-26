@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Линия тренда",
   "preset_regression-line_desc": "Добавить линию наилучшего соответствия, показывающую общую связь.",
   "preset_system-readiness-performance_name": "Готовность и результат",
-  "preset_system-readiness-performance_desc": "Сравните готовность в этот день с показанным результатом или нагрузкой.",
+  "preset_system-readiness-performance_desc": "Сравните готовность в этот день с показанным результатом.",
   "preset_system-sleep-recovery_name": "Сон и восстановление",
   "preset_system-sleep-recovery_desc": "Приносит ли дополнительный сон лучшее восстановление.",
   "preset_system-wellness-load-correlation_name": "Самочувствие и нагрузка",

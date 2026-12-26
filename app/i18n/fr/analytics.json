@@ -478,7 +478,7 @@
   "preset_regression-line_name": "Courbe de tendance",
   "preset_regression-line_desc": "Ajouter une droite d'ajustement pour révéler la relation globale.",
   "preset_system-readiness-performance_name": "Disponibilité vs performance",
-  "preset_system-readiness-performance_desc": "Comparez la disponibilité du jour à la performance ou à la charge réalisée.",
+  "preset_system-readiness-performance_desc": "Comparez la disponibilité du jour à la performance réalisée.",
   "preset_system-sleep-recovery_name": "Sommeil vs récupération",
   "preset_system-sleep-recovery_desc": "Voyez si dormir plus améliore vraiment la récupération de cet athlète.",
   "preset_system-wellness-load-correlation_name": "Bien-être vs charge",

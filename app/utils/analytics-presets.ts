@@ -1001,7 +1001,7 @@ export const ANALYTICS_SYSTEM_PRESETS: AnalyticsSystemPreset[] = [
     id: 'system-readiness-performance',
     name: 'Readiness vs performance',
     description:
-      'Compare readiness on the day with the performance or load the athlete was able to express.',
+      'Compare readiness on the day with the performance the athlete was able to express.',
     category: 'correlation',
     audience: 'both',
     recommendedScope: 'self',

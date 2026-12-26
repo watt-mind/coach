@@ -220,6 +220,21 @@ describe('GET /api/profile/dashboard', () => {
     )
   })
 
+  it('shows the recovery score of a daily metric, not its sleep score', async () => {
+    const date = new Date('2026-07-21T00:00:00.000Z')
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue({
+      date,
+      sleepScore: 90,
+      recoveryScore: 20
+    } as any)
+    const handler = await getHandler()
+
+    expect(((await handler({} as any)) as any).profile.recentRecoveryScore).toBe(20)
+    const queries = vi.mocked(prisma.dailyMetric.findFirst).mock.calls.map(([q]) => q as any)
+    expect(queries.some((q) => q.select.recoveryScore)).toBe(true)
+  })
+
   it('names the scale of a readiness that was entered as a percentage', async () => {
     const date = new Date('2026-07-21T00:00:00.000Z')
     const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]

@@ -2,6 +2,7 @@ import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { prisma } from '../db'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { formatDateUTC } from '../date'
+import { isInjured } from '../proactive-alerts'
 
 export interface WellnessEventOverlay {
   id: string
@@ -19,6 +20,7 @@ type WellnessEntryInput = {
   date: Date
   tags?: string | null
   comments?: string | null
+  injury?: string | null
 }
 
 type CalendarNoteInput = {
@@ -111,6 +113,21 @@ function parseWellnessTags(tags: string | null | undefined) {
     .filter(Boolean)
 }
 
+/** The tags of a day, and the injury field unless a tag already says the same. */
+function wellnessEntryEvents(entry: WellnessEntryInput) {
+  const events = parseWellnessTags(entry.tags).map((tag) => ({
+    label: titleCaseTag(tag),
+    description: entry.comments || null
+  }))
+  const hasTag = events.some(({ label }) => normalizeEventKind(label) === 'injured')
+  if (!isInjured(entry.injury) || hasTag) return events
+
+  // A grade or a bare status says no more than the label.
+  const isStatus = /^\s*(\d+|injur\w*)\s*$/i.test(entry.injury!)
+  const description = (isStatus ? entry.comments : entry.injury!.trim()) || null
+  return [...events, { label: WELLNESS_CATEGORY_LABELS.INJURED!, description }]
+}
+
 function isWellnessCalendarNote(note: CalendarNoteInput) {
   const category = `${note.category || ''}`.toUpperCase()
   const text = `${note.title} ${note.description || ''}`.toLowerCase()
@@ -160,8 +177,7 @@ export function buildWellnessEventOverlays(input: {
   const overlayEvents: WellnessEventOverlay[] = []
 
   for (const entry of input.wellnessEntries || []) {
-    for (const rawTag of parseWellnessTags(entry.tags)) {
-      const label = titleCaseTag(rawTag)
+    for (const { label, description } of wellnessEntryEvents(entry)) {
       const id = `wellness:${entry.id}:${label.toLowerCase()}`
       const startDate = startOfUtcDay(entry.date)
 
@@ -173,7 +189,7 @@ export function buildWellnessEventOverlays(input: {
         startDate,
         endDate: startDate,
         color: eventColorForLabel(label),
-        description: entry.comments || null
+        description
       })
     }
   }
@@ -236,7 +252,8 @@ export async function getWellnessEventOverlaysForUser(
         id: true,
         date: true,
         tags: true,
-        comments: true
+        comments: true,
+        injury: true
       }
     }),
     prisma.calendarNote.findMany({

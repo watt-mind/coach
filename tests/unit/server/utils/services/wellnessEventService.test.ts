@@ -123,3 +123,31 @@ describe('getWellnessEventOverlaysForUser', () => {
     expect(await load('2026-02-16T00:00:00Z')).toEqual([])
   })
 })
+
+describe('the injury field of a day', () => {
+  const events = (injury: string | null, rest = {}) =>
+    buildWellnessEventOverlays({
+      wellnessEntries: [{ id: 'w', date: new Date('2026-02-20T00:00:00Z'), injury, ...rest }]
+    }).map(({ label, kind, description }) => ({ label, kind, description }))
+
+  it('is an event of its own', () => {
+    const injured = { label: 'Injured', kind: 'injured' }
+    expect(events('Injured')).toEqual([{ ...injured, description: null }])
+    expect(events('4', { comments: 'Fell' })).toEqual([{ ...injured, description: 'Fell' }])
+    expect(events('Sore achilles')).toEqual([{ ...injured, description: 'Sore achilles' }])
+  })
+
+  it('is no event without an injury, or when a tag says the same', () => {
+    for (const injury of [null, '', '1', '2', 'None']) expect(events(injury)).toEqual([])
+    expect(events('4', { tags: 'Injury' })).toHaveLength(1)
+  })
+
+  it('is read for the period', async () => {
+    await getWellnessEventOverlaysForUser('u', { startDate: new Date(), endDate: new Date() })
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    expect(vi.mocked(wellnessRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
+      injury: true
+    })
+  })
+})

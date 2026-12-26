@@ -20,6 +20,7 @@ import { getUserNutritionSettings } from './nutrition/settings'
 import { metabolicService } from './services/metabolicService'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
 import { eventDays } from '../../shared/event-dates'
+import { isSleepEfficiency } from '../../shared/sleep-quality'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import { getJsonObject } from './prisma-json'
 
@@ -472,10 +473,13 @@ export async function getCalendarDataForUser(
   for (const w of wellness) {
     const dateKey = w.date.toISOString().split('T')[0] ?? ''
     const existing = wellnessByDate.get(dateKey) || {}
+    // A rating out of 10 is not a score.
+    const sleepEfficiency =
+      w.sleepQuality && isSleepEfficiency(w.sleepQuality) ? w.sleepQuality : null
     wellnessByDate.set(dateKey, {
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      sleepScore: w.sleepQuality ?? w.sleepScore ?? existing.sleepScore,
+      sleepScore: w.sleepScore ?? sleepEfficiency ?? existing.sleepScore,
       hoursSlept: w.sleepHours ?? existing.hoursSlept,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       weight: w.weight ?? existing.weight
