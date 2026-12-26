@@ -202,10 +202,14 @@ describe('planned workout linking', () => {
     const result = await linkWorkoutToMatchingPlannedWorkout(workout as any)
 
     expect(result).toEqual({ linked: true, plannedWorkoutId: 'planned-1' })
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable'
+    })
     expect(tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'planned-1',
         userId: 'user-1',
+        date: new Date('2026-04-17T00:00:00Z'),
         completed: false,
         completedWorkouts: { none: { isDuplicate: false } },
         completionStatus: { not: 'SKIPPED' }
@@ -219,6 +223,7 @@ describe('planned workout linking', () => {
       where: {
         id: 'workout-1',
         userId: 'user-1',
+        date: workout.date,
         plannedWorkoutId: null,
         autoLinkDisabledAt: null,
         isDuplicate: false
@@ -455,6 +460,46 @@ describe('planned workout linking', () => {
     expect(result).toEqual({ linked: false, reason: 'no_match' })
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
+
+  it.each(['plan moved', 'activity moved', 'plan taken', 'activity linked'])(
+    'leaves both records alone if the match is stale inside the transaction (%s)',
+    async (change) => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([{ ...runPlan }] as any)
+      const tomorrow = new Date('2026-04-18T00:00:00Z')
+      const activity = {
+        ...workout,
+        date: change === 'activity moved' ? tomorrow : workout.date,
+        plannedWorkoutId: change === 'activity linked' ? 'chosen' : null
+      }
+      const planDate = change === 'plan moved' ? tomorrow : runPlan.date
+      const tx = {
+        workout: {
+          findFirst: vi.fn(async ({ where }: any) =>
+            where.date && where.date.getTime() !== activity.date.getTime() ? null : activity
+          ),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 })
+        },
+        plannedWorkout: {
+          updateMany: vi.fn(async ({ where }: any) => {
+            const moved = where.date && where.date.getTime() !== planDate.getTime()
+            const taken =
+              change === 'plan taken' && where.completedWorkouts?.none?.isDuplicate === false
+            return { count: moved || taken ? 0 : 1 }
+          })
+        },
+        planAdherence: { deleteMany: vi.fn() }
+      }
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+      const result = await linkWorkoutToMatchingPlannedWorkout({
+        ...workout,
+        autoLinkDisabledAt: null
+      })
+      expect(result).toMatchObject({ linked: false, reason: 'stale_match' })
+      expect(tx.workout.updateMany).not.toHaveBeenCalled()
+      expect(tx.planAdherence.deleteMany).not.toHaveBeenCalled()
+      expect(publishActivityEvent).not.toHaveBeenCalled()
+    }
+  )
 
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)

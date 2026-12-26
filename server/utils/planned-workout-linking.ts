@@ -2,6 +2,7 @@ import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
+import { runSerializable } from './serializable-transaction'
 import { formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
 import {
@@ -219,11 +220,14 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
     return { linked: false, reason: 'no_match' as const }
   }
 
-  const linked = await prisma.$transaction(async (tx) => {
+  // Two simultaneous imports can both see a completed plan without a recording.
+  // On a conflict, retry the availability checks with a fresh snapshot.
+  const linked = await runSerializable(async (tx) => {
     const currentWorkout = await tx.workout.findFirst({
       where: {
         id: workout.id,
-        userId: workout.userId
+        userId: workout.userId,
+        date: workout.date
       },
       select: {
         plannedWorkoutId: true,
@@ -247,6 +251,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       where: {
         id: plannedWorkout.id,
         userId: workout.userId,
+        date: plannedWorkout.date,
         completed: plannedWorkout.completed,
         completedWorkouts: { none: { isDuplicate: false } },
         ...NOT_SKIPPED
@@ -266,6 +271,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       where: {
         ...cleanup?.where,
         id: workout.id,
+        date: workout.date,
         userId: workout.userId,
         plannedWorkoutId: null,
         autoLinkDisabledAt: null,
