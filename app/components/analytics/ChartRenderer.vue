@@ -451,7 +451,8 @@
                 },
                 border: { display: false }
               },
-              ...(isCombo || splitAxes
+              // Without a line on it, the second axis would run from 0 to 1
+              ...(hasAxis('y1')
                 ? {
                     y1: {
                       position: 'left' as const,

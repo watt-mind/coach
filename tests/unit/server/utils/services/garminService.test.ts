@@ -1689,6 +1689,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         ),
         update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
       },
+      plannedWorkout: { updateMany: vi.fn() },
       fitFile: {
         findUnique: vi.fn(async () =>
           hasFile ? { id: 'file-1', fileData: Buffer.from('fit') } : null
@@ -1699,6 +1700,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
       }
     })
 
+    prismaMock.$transaction.mockImplementation(async (run: any) => run(prismaMock))
     const garmin = await import('../../../../../server/utils/garmin')
     vi.spyOn(garmin, 'fetchGarminActivityFileByCallbackUrl').mockResolvedValue(Buffer.from('fit'))
     const fitModule = await import('../../../../../server/utils/fit')
@@ -1842,10 +1844,14 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
 
     it('undoes a merge from before the summary only once', async () => {
       await steps.fit()
-      Object.assign(row!, { isDuplicate: true, duplicateOf: 'other' })
+      Object.assign(row!, { isDuplicate: true, duplicateOf: 'other', plannedWorkoutId: 'plan-1' })
       Object.assign(summary, { parentSummaryId: 900 })
       await steps.summary()
       expect(row).toMatchObject({ isDuplicate: false, duplicateOf: null })
+      expect((prismaMock as any).plannedWorkout.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: expect.objectContaining({ id: 'plan-1' }),
+        data: { completed: true, completionStatus: 'COMPLETED' }
+      })
 
       Object.assign(row!, { isDuplicate: true, duplicateOf: 'other' })
       await steps.summary()

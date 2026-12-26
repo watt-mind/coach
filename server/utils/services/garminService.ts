@@ -41,6 +41,7 @@ import {
   extractFitExtrasMeta,
   type FitData
 } from '../fit'
+import { completeLinkedPlan } from '../planned-workout-linking'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
@@ -1347,9 +1348,13 @@ export const GarminService = {
     })
     if (!file) return
 
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: { isDuplicate: false, duplicateOf: null }
+    await prisma.$transaction(async (tx) => {
+      const workout = await tx.workout.update({
+        where: { id: workoutId },
+        data: { isDuplicate: false, duplicateOf: null },
+        select: { plannedWorkoutId: true }
+      })
+      await completeLinkedPlan(tx, workout.plannedWorkoutId)
     })
     await this.ingestFitArtifactsForWorkout(
       userId,
