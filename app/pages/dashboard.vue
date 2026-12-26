@@ -321,9 +321,15 @@
 </template>
 
 <script setup lang="ts">
+  import {
+    canReuseDashboard,
+    dashboardDay,
+    dashboardRender,
+    type DashboardRender
+  } from '~/utils/dashboard-render'
   import { fetchDashboardToday, scheduledWorkoutSummary } from '~/utils/dashboard-today'
   import { useTranslate } from '@tolgee/vue'
-  import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+  import { useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
@@ -342,14 +348,6 @@
   const config = useRuntimeConfig()
   const route = useRoute()
   const { formatLocalizedDate } = useLocalizedDate()
-  const todayLabel = computed(() =>
-    formatLocalizedDate(getUserLocalDate(), {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC'
-    })
-  )
   const buildVersionDisplay = computed(
     () =>
       (config.public.buildVersion as string) ||
@@ -371,25 +369,46 @@
     startFirstInsight
   } = useOnboardingStatus()
   const userStore = useUserStore()
+  const todayLabel = computed(() => {
+    const zone = userStore.profile?.timezone
+    const day = zone && dashboardDay(zone)
+    return formatLocalizedDate(day || getUserLocalDate(), {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC'
+    })
+  })
   const { missingFields } = storeToRefs(userStore)
 
   const recommendationStore = useRecommendationStore()
 
   const isFirstPage = useNuxtApp().isHydrating
+  const render = useState<DashboardRender | null>('dashboard-render', () => null)
+  const { data: session } = useAuth()
+  const coaching = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
+    readonly: true
+  })
   if (import.meta.server) {
+    useResponseHeader('Cache-Control').value = 'private, no-store'
+    const profile = userStore.profile
+    const stamp = dashboardRender(session.value?.user?.id, profile?.id, profile?.timezone)
     const data = await fetchDashboardToday(useRequestFetch(), connectLater.value)
     if (data) {
+      render.value = stamp
       onboardingStatus.value = data.status
       recommendationStore.setTodayWorkouts(data.workouts)
       recommendationStore.todayRecommendation = data.recommendation
     }
   }
-  const hasInitialToday =
+  const hasInitialToday = ref(
     (import.meta.server || isFirstPage) &&
-    recommendationStore.workoutsLoaded &&
-    Boolean(onboardingStatus.value)
+      recommendationStore.workoutsLoaded &&
+      Boolean(onboardingStatus.value)
+  )
   const scheduledWorkout = computed(() =>
-    hasInitialToday && activationComplete.value && !showFullSetupHub.value
+    hasInitialToday.value && activationComplete.value && !showFullSetupHub.value
       ? scheduledWorkoutSummary(
           recommendationStore.todayWorkouts,
           recommendationStore.todayRecommendation
@@ -674,13 +693,41 @@
     }
   }
 
-  if (import.meta.client) useSetupProgress({ onImported: handleIngestTaskComplete })
+  // A back/forward cache restore resumes this instance without mounting it again.
+  if (import.meta.client) {
+    useEventListener(window, 'pagehide', (event) => {
+      if (event.persisted) {
+        hasInitialToday.value = false
+        isLoading.value = true
+      }
+    })
+    useEventListener(window, 'pageshow', (event) => {
+      if (event.persisted) window.location.reload()
+    })
+  }
 
   // Initial data fetch
   onMounted(async () => {
     try {
+      // Hydrate the original placeholder exactly, then validate it before showing the live cards.
+      const account = session.value?.user
+      const override = impersonation.value?.impersonatedUserId || coaching.actingAsUserId
+      const current = dashboardRender(
+        account?.id,
+        override || account?.id,
+        override ? userStore.profile?.timezone : account?.timezone
+      )
+      const stale = isFirstPage && !canReuseDashboard(render.value, current)
+      if (stale) {
+        hasInitialToday.value = false
+        onboardingStatus.value = null
+        recommendationStore.todayWorkouts = []
+        recommendationStore.todayRecommendation = null
+        recommendationStore.workoutsLoaded = false
+      }
+      useSetupProgress({ onImported: handleIngestTaskComplete })
       const skipFreshSsrRefresh =
-        isFirstPage && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
+        isFirstPage && !stale && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
       if (skipFreshSsrRefresh) {
         userStore.profileHydratedFromSsr = false
       }
@@ -689,9 +736,9 @@
         // A profile cached before this visit misses what was added or deleted since,
         // but a profile just hydrated by SSR for this visit does not need a second fetch.
         userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
-        !hasInitialToday && refreshOnboardingStatus()
+        !hasInitialToday.value && refreshOnboardingStatus()
       ])
-      void loadDashboardWidgets(hasInitialToday)
+      void loadDashboardWidgets(hasInitialToday.value)
     } finally {
       isLoading.value = false
     }

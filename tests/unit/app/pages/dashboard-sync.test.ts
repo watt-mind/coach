@@ -352,3 +352,68 @@ describe('Dashboard sync completion forces profile refresh (CW-852)', () => {
     expect(fetchMock.mock.calls.some((call) => call[0] === '/api/profile/dashboard')).toBe(true)
   })
 })
+
+it('discards expired server workouts even during the first hydration', async () => {
+  const app = useNuxtApp()
+  const hydrating = app.isHydrating
+  const stamp = useState('dashboard-render')
+  const status = useState('onboarding-status')
+  const store = useRecommendationStore()
+  const fetch = vi.fn(async (url: string) => {
+    if (url === '/api/user/onboarding-status') return { activationComplete: true }
+    if (url === '/api/workouts/planned/today') throw new Error('offline')
+    return {}
+  })
+  vi.stubGlobal('$fetch', fetch)
+  try {
+    app.isHydrating = true
+    stamp.value = {
+      renderedAt: Date.now() - 60000,
+      accountId: 'a',
+      athleteId: 'a',
+      day: new Date().toISOString().slice(0, 10)
+    }
+    status.value = { activationComplete: true }
+    store.setTodayWorkouts([{ title: 'Old ride' }])
+    store.todayRecommendation = { id: 'old' }
+    const wrapper = await mountPage()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(
+      expect.arrayContaining([
+        '/api/user/onboarding-status',
+        '/api/workouts/planned/today',
+        '/api/recommendations/today'
+      ])
+    )
+    expect(store.todayWorkouts).toEqual([])
+    expect(store.todayRecommendation).not.toEqual({ id: 'old' })
+    wrapper.unmount()
+  } finally {
+    app.isHydrating = hydrating
+    stamp.value = null
+    status.value = null
+    vi.unstubAllGlobals()
+  }
+})
+
+it('labels today in the coached athlete’s timezone after loading their profile', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-07-31T12:00:00Z'))
+  const coaching = useCoachingStore()
+  coaching.actingAsUserId = 'athlete'
+  vi.stubGlobal('$fetch', async (url: string) => {
+    if (url === '/api/user/onboarding-status') return { activationComplete: true }
+    if (url === '/api/profile/dashboard') {
+      return { profile: { id: 'athlete', timezone: 'Pacific/Kiritimati' } }
+    }
+    return []
+  })
+  try {
+    const wrapper = await mountPage()
+    expect(wrapper.text()).toContain('Saturday, August 1')
+    wrapper.unmount()
+  } finally {
+    coaching.actingAsUserId = null
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
