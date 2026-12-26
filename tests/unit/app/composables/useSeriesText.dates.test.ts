@@ -1,14 +1,19 @@
 // @vitest-environment nuxt
 import { computed } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { useSeriesText } from '../../../../app/composables/useSeriesText'
+import { loadDateLocale, setDateLanguageSource } from '../../../../app/utils/date-locale'
 
 vi.mock('@tolgee/vue', () => ({
-  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
-  useTolgee: () => ({ value: { getLanguage: () => 'ja' } })
+  useTranslate: () => ({ t: computed(() => (key: string) => key) })
 }))
 
 describe('the day inside a chart series name', () => {
+  beforeAll(async () => {
+    await loadDateLocale('ja')
+    setDateLanguageSource(() => 'ja')
+  })
+
   it('is written in the interface language', () => {
     const { seriesText } = useSeriesText()
 

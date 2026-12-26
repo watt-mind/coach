@@ -1,4 +1,5 @@
 import { useTranslate } from '@tolgee/vue'
+import { currentDateLocale } from '~/utils/date-locale'
 
 /**
  * Translation keys of the chart series and categories the analytics API names in English.
@@ -154,7 +155,6 @@ const FIELD_KEYS: Record<string, string> = {
 
 export function useSeriesText() {
   const { t } = useTranslate('analytics')
-  const { formatLocalizedDate } = useLocalizedDate()
 
   /** The API writes the day of a workout as `Mar 3`. */
   const day = (text: string) => {
@@ -162,11 +162,10 @@ export function useSeriesText() {
     const month = MONTHS.indexOf(name)
     if (month < 0) return text
     // A leap year, so that Feb 29 stays in February
-    return formatLocalizedDate(new Date(Date.UTC(2024, month, Number(dayOfMonth))), {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC'
-    })
+    return new Date(Date.UTC(2024, month, Number(dayOfMonth))).toLocaleDateString(
+      currentDateLocale().code,
+      { month: 'short', day: 'numeric', timeZone: 'UTC' }
+    )
   }
 
   const translate = (key: string, fallback: string, params?: Record<string, string>) => {

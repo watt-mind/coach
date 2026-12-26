@@ -91,9 +91,10 @@
 
   const theme = useTheme()
   const { units: distanceUnits } = useDistanceUnits()
-  const userStore = useUserStore()
-  const localize = (value: number, unit: string) =>
-    localizeChartValue(value, unit, distanceUnits.value, userStore.profile?.weightUnits)
+  const localize = (value: number, unit: string) => {
+    const weightUnits = unit === 'kg' ? useUserStore().profile?.weightUnits : undefined
+    return localizeChartValue(value, unit, distanceUnits.value, weightUnits)
+  }
   // Internal names of values without a unit; the legend already names what is shown.
   const UNITLESS = ['load', 'score', 'duration', 'sessions']
   const axisTitle = (unit = '') =>
