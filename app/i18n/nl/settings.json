@@ -675,5 +675,7 @@
   "quotas_other_limits": "Overige limieten",
   "quotas_none_used": "Nog niets gebruikt.",
   "quotas_row_limit": "{used} van {limit} {period}",
-  "dev_section_mcp_desc": "Verbind AI-assistenten met je Coach Watts-account."
+  "dev_section_mcp_desc": "Verbind AI-assistenten met je Coach Watts-account.",
+  "billing_coaching_mode_title": "Facturering hoort bij je eigen account",
+  "billing_coaching_mode_desc": "Sluit de coachmodus af om je abonnement en facturen te bekijken of te beheren."
 }

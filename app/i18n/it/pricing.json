@@ -105,5 +105,7 @@
     "generate_structured_workout": "Allenamenti generati a settimana",
     "weekly_plan_generation": "Piani settimanali generati a settimana",
     "nutrition_analysis": "Analisi nutrizionali a settimana"
-  }
+  },
+  "coaching_mode_title": "I piani appartengono al tuo account",
+  "coaching_mode_desc": "Esci dalla modalità allenatore per modificare il tuo abbonamento."
 }

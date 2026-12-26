@@ -675,5 +675,7 @@
   "quotas_other_limits": "Autres limites",
   "quotas_none_used": "Rien d’utilisé pour le moment.",
   "quotas_row_limit": "{used} sur {limit} {period}",
-  "dev_section_mcp_desc": "Connectez des assistants IA à votre compte Coach Watts."
+  "dev_section_mcp_desc": "Connectez des assistants IA à votre compte Coach Watts.",
+  "billing_coaching_mode_title": "La facturation appartient à votre propre compte",
+  "billing_coaching_mode_desc": "Quittez le mode coach pour consulter ou gérer votre abonnement et vos factures."
 }

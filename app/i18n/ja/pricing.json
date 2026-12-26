@@ -105,5 +105,7 @@
     "generate_structured_workout": "ワークアウト作成（1週間）",
     "weekly_plan_generation": "週間プラン作成（1週間）",
     "nutrition_analysis": "栄養分析（1週間）"
-  }
+  },
+  "coaching_mode_title": "プランはあなた自身のアカウントに紐づいています",
+  "coaching_mode_desc": "サブスクリプションを変更するには、コーチングモードを終了してください。"
 }

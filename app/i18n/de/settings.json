@@ -675,5 +675,7 @@
   "quotas_other_limits": "Weitere Limits",
   "quotas_none_used": "Noch nichts verbraucht.",
   "quotas_row_limit": "{used} von {limit} {period}",
-  "dev_section_mcp_desc": "Verbinde KI-Assistenten mit deinem Coach-Watts-Konto."
+  "dev_section_mcp_desc": "Verbinde KI-Assistenten mit deinem Coach-Watts-Konto.",
+  "billing_coaching_mode_title": "Die Abrechnung gehört zu deinem eigenen Konto",
+  "billing_coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement und deine Rechnungen anzusehen oder zu verwalten."
 }

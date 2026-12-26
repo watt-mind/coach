@@ -675,5 +675,7 @@
   "quotas_other_limits": "További keretek",
   "quotas_none_used": "Még semmit sem használtál fel.",
   "quotas_row_limit": "{used} / {limit} {period}",
-  "dev_section_mcp_desc": "Kapcsold össze AI-asszisztenseidet a Coach Watts-fiókoddal."
+  "dev_section_mcp_desc": "Kapcsold össze AI-asszisztenseidet a Coach Watts-fiókoddal.",
+  "billing_coaching_mode_title": "A számlázás a saját fiókodhoz tartozik",
+  "billing_coaching_mode_desc": "Lépj ki az edzői módból az előfizetésed és a számláid megtekintéséhez vagy kezeléséhez."
 }

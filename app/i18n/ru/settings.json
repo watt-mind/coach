@@ -675,5 +675,7 @@
   "quotas_other_limits": "Другие лимиты",
   "quotas_none_used": "Пока ничего не израсходовано.",
   "quotas_row_limit": "{used} из {limit} {period}",
-  "dev_section_mcp_desc": "Подключайте ИИ-ассистентов к своему аккаунту Coach Watts."
+  "dev_section_mcp_desc": "Подключайте ИИ-ассистентов к своему аккаунту Coach Watts.",
+  "billing_coaching_mode_title": "Оплата относится к вашему собственному аккаунту",
+  "billing_coaching_mode_desc": "Выйдите из режима тренера, чтобы просмотреть или изменить свою подписку и счета."
 }

@@ -105,5 +105,7 @@
     "generate_structured_workout": "Gemaakte trainingen per week",
     "weekly_plan_generation": "Gemaakte weekplannen per week",
     "nutrition_analysis": "Voedingsanalyses per week"
-  }
+  },
+  "coaching_mode_title": "Abonnementen horen bij je eigen account",
+  "coaching_mode_desc": "Sluit de coachmodus af om je abonnement te wijzigen."
 }

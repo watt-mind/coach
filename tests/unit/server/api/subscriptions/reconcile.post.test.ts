@@ -102,4 +102,22 @@ describe('POST /api/subscriptions/reconcile', () => {
 
     expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
   })
+
+  it('rejects reconcile and subscriptions/me while acting as an athlete and keeps normal /me shape', async () => {
+    const reconcileHandler = (
+      await import('../../../../../server/api/subscriptions/reconcile.post')
+    ).default
+    const meHandler = (await import('../../../../../server/api/subscriptions/me.get')).default
+    const coachingEvent = { context: { session: { user: { id: 'user_1', isCoaching: true } } } }
+
+    await expect(reconcileHandler(coachingEvent as any)).rejects.toMatchObject({ statusCode: 403 })
+    await expect(meHandler(coachingEvent as any)).rejects.toMatchObject({ statusCode: 403 })
+
+    await expect(meHandler({ context: {} } as any)).resolves.toMatchObject({
+      tier: 'SUPPORTER',
+      hasCollision: false,
+      acquisitionSuppressed: true,
+      subscriptions: expect.any(Array)
+    })
+  })
 })

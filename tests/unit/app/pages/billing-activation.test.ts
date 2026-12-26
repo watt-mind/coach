@@ -228,4 +228,26 @@ describe('Billing display for trials, plan changes, and manual sync (CW-1314)', 
     expect((wrapper.vm as any).showSuccessMessage).toBe(false)
     expect(trackPurchase).not.toHaveBeenCalled()
   })
+
+  it('shows a calm note and skips billing sync while acting as an athlete', async () => {
+    const coachingStore = useCoachingStore()
+    coachingStore.actingAsUserId = 'athlete_1'
+    try {
+      const wrapper = await mountSuspended(BillingPage, {
+        global: {
+          stubs: {
+            UAlert: {
+              props: ['title', 'description'],
+              template: '<div>{{ title }} {{ description }}</div>'
+            }
+          }
+        }
+      })
+
+      expect(wrapper.find('[data-testid="billing-coaching-mode-note"]').exists()).toBe(true)
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/stripe/sync', expect.anything())
+    } finally {
+      coachingStore.actingAsUserId = null
+    }
+  })
 })

@@ -1,5 +1,15 @@
 <template>
   <div class="space-y-8">
+    <UAlert
+      v-if="isCoachingMode"
+      data-testid="pricing-coaching-mode-note"
+      color="info"
+      variant="soft"
+      icon="i-ph-info-bold"
+      :title="t('coaching_mode_title')"
+      :description="t('coaching_mode_desc')"
+    />
+
     <div class="flex flex-wrap justify-center items-center gap-4">
       <div class="inline-flex items-center gap-1 bg-elevated rounded-xl border border-default p-1">
         <button
@@ -185,7 +195,9 @@
             class="min-h-11"
             :color="isPrimaryPlan(plan) ? 'primary' : 'neutral'"
             :variant="isPrimaryPlan(plan) ? 'solid' : 'outline'"
-            :disabled="isCurrentPlan(plan) || loading || isLifetime || isAccountUnknown"
+            :disabled="
+              isCurrentPlan(plan) || loading || isLifetime || isAccountUnknown || isCoachingMode
+            "
             @click.stop="handlePlanSelect(plan)"
           >
             {{ getButtonLabel(plan) }}
@@ -258,6 +270,8 @@
   const route = useRoute()
   const { status } = useAuth()
   const userStore = useUserStore()
+  const coachingStore = useCoachingStore()
+  const isCoachingMode = computed(() => coachingStore.isCoachingMode)
   const { createCheckoutSession, openCustomerPortal, previewPlanChange, changePlan } = useStripe()
   /** Lifetime access covers every plan, so there is nothing to buy or change. */
   const isLifetime = computed(() => userStore.user?.subscriptionStatus === 'CONTRIBUTOR')
@@ -273,13 +287,20 @@
     interval: 'monthly' | 'annual' | null
     currency?: string | null
     oldStripeAccount?: boolean
-  }>('current-stripe-subscription', () => ($fetch as any)('/api/stripe/subscription'), {
-    lazy: true,
-    // The request needs the session cookie of the browser.
-    server: false,
-    // Visitors see the same plans on /pricing.
-    immediate: status.value === 'authenticated'
-  })
+  }>(
+    'current-stripe-subscription',
+    () =>
+      coachingStore.isCoachingMode
+        ? Promise.resolve({ tier: null, priceId: null, interval: null })
+        : ($fetch as any)('/api/stripe/subscription'),
+    {
+      lazy: true,
+      // The request needs the session cookie of the browser.
+      server: false,
+      // Visitors see the same plans on /pricing.
+      immediate: status.value === 'authenticated' && !coachingStore.isCoachingMode
+    }
+  )
 
   /** Stripe can't change the currency of a running subscription, so its own counts, not the switch. */
   const subscriptionCurrency = computed<SupportedCurrency | null>(() => {
@@ -403,7 +424,10 @@
 
   /** Signed in, but which plan they have is not loaded: a button could offer the wrong change. */
   const isAccountUnknown = computed(
-    () => status.value === 'authenticated' && (!userStore.user || isSubscriptionLoading.value)
+    () =>
+      status.value === 'authenticated' &&
+      !isCoachingMode.value &&
+      (!userStore.user || isSubscriptionLoading.value)
   )
 
   function isCurrentTier(plan: PricingPlan): boolean {
@@ -516,6 +540,7 @@
   }
 
   async function handlePlanSelect(plan: PricingPlan) {
+    if (isCoachingMode.value) return
     // A plan from the old Stripe account can't be changed there: another one is a new purchase.
     const isNewPurchase = currentSubscription.value?.oldStripeAccount && plan.key !== 'free'
     if (!isNewPurchase && userStore.user?.stripeCustomerId && currentTier.value !== 'FREE') {

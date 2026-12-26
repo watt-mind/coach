@@ -105,5 +105,7 @@
     "generate_structured_workout": "Létrehozott edzések hetente",
     "weekly_plan_generation": "Létrehozott heti tervek hetente",
     "nutrition_analysis": "Étkezéselemzések hetente"
-  }
+  },
+  "coaching_mode_title": "A csomagok a saját fiókodhoz tartoznak",
+  "coaching_mode_desc": "Lépj ki az edzői módból az előfizetésed módosításához."
 }

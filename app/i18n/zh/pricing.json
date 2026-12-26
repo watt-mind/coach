@@ -105,5 +105,7 @@
     "generate_structured_workout": "生成训练（每周）",
     "weekly_plan_generation": "生成周计划（每周）",
     "nutrition_analysis": "营养分析（每周）"
-  }
+  },
+  "coaching_mode_title": "套餐归属于你自己的账号",
+  "coaching_mode_desc": "退出教练模式即可更改你的订阅。"
 }

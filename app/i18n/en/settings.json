@@ -675,5 +675,7 @@
   "quotas_other_limits": "Other limits",
   "quotas_none_used": "Nothing used yet.",
   "quotas_row_limit": "{used} of {limit} {period}",
-  "dev_section_mcp_desc": "Connect AI assistants to your Coach Watts account."
+  "dev_section_mcp_desc": "Connect AI assistants to your Coach Watts account.",
+  "billing_coaching_mode_title": "Billing belongs to your own account",
+  "billing_coaching_mode_desc": "Exit coaching mode to view or manage your subscription and invoices."
 }

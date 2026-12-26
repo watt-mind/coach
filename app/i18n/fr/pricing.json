@@ -105,5 +105,7 @@
     "generate_structured_workout": "Séances générées par semaine",
     "weekly_plan_generation": "Plans hebdomadaires générés par semaine",
     "nutrition_analysis": "Analyses nutritionnelles par semaine"
-  }
+  },
+  "coaching_mode_title": "Les formules appartiennent à votre propre compte",
+  "coaching_mode_desc": "Quittez le mode coach pour modifier votre abonnement."
 }

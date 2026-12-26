@@ -105,5 +105,7 @@
     "generate_structured_workout": "Erstellte Einheiten pro Woche",
     "weekly_plan_generation": "Erstellte Wochenpläne pro Woche",
     "nutrition_analysis": "Ernährungsanalysen pro Woche"
-  }
+  },
+  "coaching_mode_title": "Tarife gehören zu deinem eigenen Konto",
+  "coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement zu ändern."
 }
