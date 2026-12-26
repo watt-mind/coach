@@ -43,3 +43,16 @@ it('waits for the open week and replaces the loading state with the delivered zo
   expect(modal.text()).toContain('Easy')
   expect(modal.text()).toContain('20m')
 })
+
+it('counts sampled coverage over five minutes for power and heart rate', async () => {
+  const modal = await openWeek()
+  const data = { workoutId: 'a', time: [0, 600], sampleSeconds: [600, 600] }
+  await modal.setProps({ streamsLoading: false, streams: [{ ...data, watts: [200, 200] }] })
+  expect(modal.text()).toContain('20m')
+  await modal.setProps({
+    streams: [{ ...data, heartrate: [120, 120] }],
+    userZones: { hrZones: [{ name: 'Aerobic', min: 90, max: 150 }], powerZones: [] }
+  })
+  expect(modal.text()).toContain('Aerobic')
+  expect(modal.text()).toContain('20m')
+})

@@ -316,6 +316,15 @@
 
     return plannedPowerZones
   }
+  function sampleDuration(stream: any, index: number) {
+    const covered = stream.sampleSeconds?.[index]
+    if (covered != null) return covered
+    const time = stream.time
+    if (!Array.isArray(time) || index >= time.length || time.length < 2) return 1
+    const start = Math.min(index, time.length - 2)
+    const seconds = time[start + 1] - time[start]
+    return !Number.isFinite(seconds) || seconds > 300 ? 1 : Math.max(0, seconds)
+  }
 
   async function fetchZoneData() {
     if (import.meta.server) return
@@ -342,6 +351,7 @@
           body: {
             workoutIds: props.weekData.workoutIds,
             keys: ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'],
+            zonesOnly: true,
             points: 150
           }
         }).catch(() => [])
@@ -360,8 +370,6 @@
         const zones = getActivityZones(activity)
         if (!zones) return
 
-        const timeArray = stream.time
-
         if (
           stream.hrZoneTimes &&
           Array.isArray(stream.hrZoneTimes) &&
@@ -375,16 +383,7 @@
           hasHrData = true
           stream.heartrate.forEach((hr: number, index: number) => {
             if (hr === null || hr === undefined) return
-            let duration = 1
-            if (timeArray && Array.isArray(timeArray) && timeArray.length > index) {
-              if (index < timeArray.length - 1) {
-                duration = timeArray[index + 1] - timeArray[index]
-              } else if (index > 0) {
-                duration = timeArray[index] - timeArray[index - 1]
-              }
-            }
-            if (duration < 0) duration = 0
-            if (duration > 300) duration = 1
+            const duration = sampleDuration(stream, index)
             const zoneIndex = getZoneIndex(hr, zones.hrZones)
             if (zoneIndex >= 0 && zoneIndex < 8) hrZoneTimes[zoneIndex] += duration
           })
@@ -403,16 +402,7 @@
           hasPowerData = true
           stream.watts.forEach((watts: number, index: number) => {
             if (watts === null || watts === undefined) return
-            let duration = 1
-            if (timeArray && Array.isArray(timeArray) && timeArray.length > index) {
-              if (index < timeArray.length - 1) {
-                duration = timeArray[index + 1] - timeArray[index]
-              } else if (index > 0) {
-                duration = timeArray[index] - timeArray[index - 1]
-              }
-            }
-            if (duration < 0) duration = 0
-            if (duration > 300) duration = 1
+            const duration = sampleDuration(stream, index)
             const zoneIndex = getZoneIndex(watts, zones.powerZones)
             if (zoneIndex >= 0 && zoneIndex < 8) powerZoneTimes[zoneIndex] += duration
           })

@@ -67,6 +67,14 @@ describe('POST /api/workouts/streams limits', () => {
       { numericJson: true }
     )
   })
+  it('preserves thirteen hours of coverage without counting a recording pause', async () => {
+    const time = Array.from({ length: 46800 }, (_, i) => i + (i >= 22000 ? 1800 : 0))
+    mocks.streams.mockResolvedValue(new Map([['w-0', { workoutId: 'w-0', time }]]))
+    const [row] = await call({ workoutIds: ['w-0'], points: 150, zonesOnly: true })
+    expect(row.sampleSeconds).toHaveLength(150)
+    expect(row.sampleSeconds.reduce((a: number, b: number) => a + b, 0)).toBe(46800)
+    expect(row.sampleSeconds[1]).toBeGreaterThan(300)
+  })
   it('reads only the baseline when no optional series is asked for', async () => {
     await call({ workoutIds: ['w-0'], keys: ['hrZoneTimes', 'heartrate', 'watts', 'time'] })
 

@@ -1,3 +1,4 @@
+import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
@@ -72,7 +73,8 @@ defineRouteMeta({
                   heartrate: { type: 'array' },
                   cadence: { type: 'array' },
                   hrZoneTimes: { type: 'array' },
-                  powerZoneTimes: { type: 'array' }
+                  powerZoneTimes: { type: 'array' },
+                  sampleSeconds: { type: 'array', items: { type: 'number' } }
                 }
               }
             }
@@ -206,6 +208,15 @@ export default defineEventHandler(async (event) => {
     // The last point is the last sample, so the finish is never cut off
     const step = (stream.time.length - 1) / Math.max(1, TARGET_POINTS - 1)
 
+    if (body.zonesOnly === true) {
+      // Weight each displayed point by its original samples, excluding pauses.
+      const seconds = new Array(TARGET_POINTS).fill(0)
+      sampleCoverageSeconds(stream.time).forEach((duration, index) => {
+        const bucket = TARGET_POINTS === 1 ? 0 : Math.round(index / step)
+        seconds[bucket] += duration
+      })
+      processedStream.sampleSeconds = seconds
+    }
     keysToSample.forEach((key) => {
       // Only sample if key was requested
       if (!requestedKeys.includes(key)) return
