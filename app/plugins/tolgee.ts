@@ -130,6 +130,15 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     initialMessages = await loadLanguageBundle('en')
   }
 
+  // Nuxt resolves rendered modules through its client manifest, ignoring missing entries.
+  // Append this after the page dependencies so its download follows the entry and page code.
+  const context = nuxtApp.ssrContext
+  if (context) {
+    nuxtApp.hook('app:rendered', () => {
+      context.modules?.add(`locale-messages/${initialLanguage}.ts`)
+    })
+  }
+
   const tolgee = builder.init({
     language: initialLanguage,
     staticData: {
