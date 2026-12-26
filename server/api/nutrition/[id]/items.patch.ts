@@ -273,6 +273,9 @@ export default defineEventHandler(async (event) => {
       : item
     if (!edit) return rejectStaleEditor()
 
+    // Another food is stored whole, so it needs a portion of its own
+    if (replaced && item.amount !== undefined && !(item.amount > 0)) rejectAmount()
+
     if (
       edit.amount !== undefined &&
       !(edit.amount > 0) &&

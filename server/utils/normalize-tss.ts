@@ -21,6 +21,7 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { userRepository } from './repositories/userRepository'
 import { readIntervalsLoad } from './intervals-loads'
 import { isPlausibleHeartRate } from './stream-plausibility'
+import { averageOverTime } from './time-weighting'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
@@ -55,15 +56,15 @@ export interface TSSNormalizationResult {
  */
 async function calculateHRSSFromHRStream(
   hrArray: number[],
+  time: number[] | null,
   durationSeconds: number,
   maxHR: number,
   restingHR: number,
   lthr?: number
 ): Promise<number> {
   // Calculate average HR without gaps and sensor errors
-  const readings = hrArray.filter(isPlausibleHeartRate)
-  if (readings.length === 0 || maxHR <= restingHR) return 0
-  const avgHR = readings.reduce((a, b) => a + b, 0) / readings.length
+  const avgHR = averageOverTime(hrArray, time, isPlausibleHeartRate)
+  if (avgHR === null || maxHR <= restingHR) return 0
 
   // Use LTHR if provided, otherwise estimate as 90% of maxHR
   const thresholdHR = lthr || Math.round(maxHR * 0.9)
@@ -310,7 +311,14 @@ async function deriveTSS(
   const hrData = parseStreamData(workout.streams?.heartrate)
   const hrss =
     hrData?.length && maxHr && restingHr
-      ? await calculateHRSSFromHRStream(hrData, workout.durationSec, maxHr, restingHr, lthr)
+      ? await calculateHRSSFromHRStream(
+          hrData,
+          parseStreamData(workout.streams?.time),
+          workout.durationSec,
+          maxHr,
+          restingHr,
+          lthr
+        )
       : null
 
   let hrLoad = workout.hrLoad

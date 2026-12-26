@@ -48,7 +48,8 @@ describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
     { durationSec: 86401 },
     { durationSec: -1 },
     { durationSec: '3600' },
-    { duration_minutes: 1441 }
+    { duration_minutes: 1441 },
+    { tss: -10 }
   ])('refuses %o', async (body) => {
     await expect(send(body)).rejects.toMatchObject({ statusCode: 400 })
     expect(save).not.toHaveBeenCalled()

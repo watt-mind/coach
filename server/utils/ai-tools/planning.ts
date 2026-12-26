@@ -1363,7 +1363,7 @@ export const planningTools = (
         .positive()
         .max(1440)
         .describe('Planned duration in minutes'),
-      tss: z.number().optional().describe('Planned TSS'),
+      tss: z.number().min(0).optional().describe('Planned TSS'),
       intensity: z
         .string()
         .optional()
@@ -1604,7 +1604,7 @@ export const planningTools = (
       description: z.string().optional(),
       type: z.string().optional(),
       duration_minutes: z.number().int().positive().max(1440).optional(),
-      tss: z.number().optional(),
+      tss: z.number().min(0).optional(),
       generate_structure: z
         .boolean()
         .optional()

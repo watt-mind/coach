@@ -562,7 +562,10 @@
   }
 
   function openAiModal(window: { type: string; meals?: string[] }) {
-    aiModalContext.value = { mealType: mealTypeForWindow(window) }
+    aiModalContext.value = {
+      mealType: mealTypeForWindow(window),
+      mealChosen: Boolean(window.meals?.length)
+    }
     showAiModal.value = true
   }
 

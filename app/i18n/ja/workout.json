@@ -544,6 +544,7 @@
   "editor_error_title_required": "タイトルは必須です",
   "editor_error_type_required": "アクティビティの種類は必須です",
   "editor_error_date_required": "日付は必須です",
+  "editor_error_negative": "0以上の値を入力してください",
   "editor_estimate": "推定",
   "editor_estimate_basis": "{type}の時間から算出しました。",
   "editor_intervals_tags": "Intervalsのタグ",
