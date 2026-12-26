@@ -113,3 +113,10 @@ it('does not silently reinterpret an ambiguous typed amount on the next edit', (
     300
   )
 })
+
+it('does not scale from an ambiguous stored portion', () => {
+  expect(parseQuantity('1.500 g', 'stored')).toBeNull()
+  expect(
+    applyItemEdit({ quantity: '1.500 g', calories: 1100 }, { amount: 750, unit: 'g' }).calories
+  ).toBe(1100)
+})

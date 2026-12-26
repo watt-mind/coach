@@ -47,6 +47,10 @@
           </UFormField>
         </div>
 
+        <p v-if="nutrientsUnscaled" role="status" class="text-sm text-warning">
+          {{ t('food_nutrients_unscaled') }}
+        </p>
+
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <UFormField :label="t('history_table_calories')" name="calories">
             <UInput v-model="state.calories" type="number" class="w-full" />
@@ -148,6 +152,7 @@
     filledIn = {}
   }
 
+  const nutrientsUnscaled = ref(false)
   const PORTION_FIELDS = ['calories', 'carbs', 'protein', 'fat']
   // The food as it was opened or picked, and the nutrients the form filled in for its amount
   let portionBase: Record<string, any> = {}
@@ -159,6 +164,11 @@
       amount: Number(state.value.amount),
       unit: state.value.unit || ''
     })
+    nutrientsUnscaled.value =
+      (isEditing.value || replaced.value) &&
+      !factor &&
+      (Number(state.value.amount ?? 0) !== Number(portionBase.amount ?? 0) ||
+        (state.value.unit || '') !== (portionBase.unit || ''))
     const fields = replaced.value ? [...PORTION_FIELDS, 'fiber', 'sugar'] : PORTION_FIELDS
 
     for (const field of fields) {

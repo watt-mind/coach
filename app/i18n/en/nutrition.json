@@ -295,6 +295,7 @@
   "macro_pro": "Pro",
   "target_exceeds": "Target exceeds limit:",
   "target_capped": "This meal is capped at {carbs} g. Remaining {debt} g will be shifted to your post-workout window.",
+  "food_nutrients_unscaled": "Nutrients weren’t adjusted for this portion. Check the values before saving.",
   "food_edit_title": "Edit food entry",
   "food_add_title": "Add food entry",
   "food_modal_desc": "Correct or update nutritional information for this item.",

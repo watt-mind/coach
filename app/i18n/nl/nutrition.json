@@ -295,6 +295,7 @@
   "macro_pro": "Eiwit",
   "target_exceeds": "Doel overschrijdt de limiet:",
   "target_capped": "Deze maaltijd is beperkt tot {carbs} g. De resterende {debt} g gaan naar je venster na de training.",
+  "food_nutrients_unscaled": "De voedingswaarden zijn niet aangepast aan deze portie. Controleer ze voordat je opslaat.",
   "food_edit_title": "Voedingsitem bewerken",
   "food_add_title": "Voedingsitem toevoegen",
   "food_modal_desc": "Corrigeer of werk de voedingswaarden van dit item bij.",

@@ -295,6 +295,7 @@
   "macro_pro": "Prot.",
   "target_exceeds": "Ziel überschreitet das Limit:",
   "target_capped": "Diese Mahlzeit ist auf {carbs} g begrenzt. Die restlichen {debt} g werden in dein Zeitfenster nach dem Training verschoben.",
+  "food_nutrients_unscaled": "Die Nährwerte wurden nicht an diese Portion angepasst. Prüfe sie vor dem Speichern.",
   "food_edit_title": "Lebensmitteleintrag bearbeiten",
   "food_add_title": "Lebensmittel hinzufügen",
   "food_modal_desc": "Korrigiere oder aktualisiere die Nährwerte dieses Eintrags.",

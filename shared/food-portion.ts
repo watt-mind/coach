@@ -108,9 +108,12 @@ export function parseQuantity(
   // Generated quantity text uses a decimal point. A localized edit with one
   // separator and three trailing digits needs an explicit numeric amount.
   const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && SMALL_UNITS.test(unit!)
-  if (ambiguous && (source === 'edit' || (source === 'stored' && number!.includes(','))))
-    return null
-  const amount = ambiguous && source === 'stored' ? Number(number) : parseAmount(number!, unit)
+  // A single portion of 100 kg, 100 litres or 100,000 kcal is implausible.
+  // Milligrams can still be grouped at that size.
+  const storedDecimal =
+    source === 'stored' && number!.includes('.') && Number(number) >= 100 && !/^mg$/i.test(unit!)
+  if (ambiguous && source !== 'text' && !storedDecimal) return null
+  const amount = ambiguous && storedDecimal ? Number(number) : parseAmount(number!, unit)
   if (amount === null) return null
   // Without the digits a product of decimals can end in: 3 x 0.1
   const total = Number((amount * Number(count ?? times ?? 1)).toPrecision(12))
