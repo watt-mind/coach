@@ -58,7 +58,11 @@ export default defineEventHandler(async (event) => {
   try {
     const gpxContent = generateGPX(
       workout.title || 'Workout',
-      getGpxStartTime(workout.date, streams.extrasMeta?.recordsStart),
+      getGpxStartTime(
+        workout.date,
+        streams.extrasMeta?.recordsStart,
+        workout.manuallyEditedFields?.includes('date')
+      ),
       latlngs,
       time,
       streams.altitude,

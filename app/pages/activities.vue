@@ -1064,7 +1064,7 @@
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
   import { getStressScore } from '~~/shared/training-load'
-  import { getWeekSummary } from '~/composables/useWeekSummary'
+  import { getLinkedPlans, getWeekSummary } from '~/composables/useWeekSummary'
   import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
@@ -1409,6 +1409,9 @@
   REFRESH_TASKS.forEach((task) => {
     onTaskCompleted(task, () => safeRefresh())
   })
+
+  // The server says what is planned and what is missed, so a new day needs a new answer.
+  watch(localDay, () => safeRefresh())
 
   // Metabolic Wave Fetch (Consolidated to fix N+1)
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
@@ -2684,11 +2687,14 @@
     const completedActivities: CalendarActivity[] = []
     const allPlannedActivities: CalendarActivity[] = []
 
+    // A linked session is listed only as its activity, but its plan still counts.
+    const linkedPlans = getLinkedPlans(week, activities.value)
+
     week.forEach((day) => {
       day.activities.forEach((activity: CalendarActivity) => {
         if (activity.source === 'completed') {
           completedActivities.push(activity)
-        } else if (activity.source === 'planned') {
+        } else if (activity.source === 'planned' && !linkedPlans.has(activity.id)) {
           allPlannedActivities.push(activity)
         }
       })
@@ -2709,7 +2715,7 @@
       formHint: getFormStatusTooltip(summary.tsb),
       workoutIds: completedActivities.map((a) => a.id),
       activities: completedActivities,
-      plannedActivities: allPlannedActivities
+      plannedActivities: [...allPlannedActivities, ...linkedPlans.values()]
     }
   }
 

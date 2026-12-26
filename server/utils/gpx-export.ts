@@ -3,8 +3,13 @@
  */
 
 /** A recording can begin some time after its session; the streams count from its first point. */
-export function getGpxStartTime(workoutDate: Date, recordsStart?: string | null): Date {
-  const start = recordsStart ? new Date(recordsStart) : null
+export function getGpxStartTime(
+  workoutDate: Date,
+  recordsStart?: string | null,
+  isDateCorrected = false
+): Date {
+  // The athlete's own time wins over the recording's, however close the two are.
+  const start = recordsStart && !isDateCorrected ? new Date(recordsStart) : null
   // Far from the workout's time means that the athlete moved the workout.
   if (!start || !(Math.abs(start.getTime() - workoutDate.getTime()) <= 60 * 60 * 1000)) {
     return workoutDate

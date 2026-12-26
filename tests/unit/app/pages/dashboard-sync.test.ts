@@ -397,6 +397,30 @@ describe('Dashboard left open', () => {
     vi.unstubAllGlobals()
   })
 
+  it('does not show an earlier visit’s workouts as today’s when loading fails (CW-1441)', async () => {
+    // The page's own store, which outlives it
+    const store = useRecommendationStore(useNuxtApp().$pinia as any)
+    store.startDay('2026-07-30')
+    store.setTodayWorkouts([{ id: 'yesterday', date: '2026-07-30' }])
+    store.todayRecommendation = { id: 'yesterday' }
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/user/onboarding-status') return { activationComplete: true }
+      if (url === '/api/integrations/status') return { integrations: [] }
+      if (url === '/api/workouts/planned/today') throw new Error('offline')
+      if (url === '/api/recommendations/today') throw new Error('offline')
+      return null
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const wrapper = await mountPage()
+
+    expect(store.workoutsFailed).toBe(true)
+    expect(store.todayWorkouts).toEqual([])
+    expect(store.todayRecommendation).toBeNull()
+    vi.mocked(console.error).mockRestore()
+    wrapper.unmount()
+  })
+
   it('loads the new day when the tab comes back after midnight', async () => {
     const wrapper = await mountPage()
     const store = useRecommendationStore()
@@ -685,6 +709,7 @@ describe('Dashboard server data on hydration', () => {
     user.profile = { id: 'a', timezone: 'UTC' }
     user.profileHydratedFromSsr = true
     useState('onboarding-status').value = { activationComplete: true }
+    useRecommendationStore().startDay(new Date().toISOString().slice(0, 10))
     useRecommendationStore().setTodayWorkouts([{ title: 'Ride' }])
     useRecommendationStore().todayRecommendation = { id: 'advice' }
   })

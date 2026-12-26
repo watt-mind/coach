@@ -1,14 +1,11 @@
 import { getStressScore } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 
-export function getWeekSummary(
+/** The plans of the week's days that a loaded activity is linked to, each one once. */
+export function getLinkedPlans(
   weekDays: { date?: Date; activities: CalendarActivity[] }[],
-  loaded: CalendarActivity[] = weekDays.flatMap((day) => day.activities)
+  loaded: CalendarActivity[]
 ) {
-  let lastCTL: number | null = null
-  let lastATL: number | null = null
-  let lastTSB: number | null = null
-
   const linked = new Map<string, NonNullable<CalendarActivity['linkedPlannedWorkout']>>()
   const days = new Set(
     weekDays.flatMap((day) => (day.date ? [day.date.toISOString().slice(0, 10)] : []))
@@ -22,6 +19,18 @@ export function getWeekSummary(
         : weekDays.some((day) => day.activities.includes(activity))
     if (inWeek) linked.set(plan.id, plan)
   }
+  return linked
+}
+
+export function getWeekSummary(
+  weekDays: { date?: Date; activities: CalendarActivity[] }[],
+  loaded: CalendarActivity[] = weekDays.flatMap((day) => day.activities)
+) {
+  let lastCTL: number | null = null
+  let lastATL: number | null = null
+  let lastTSB: number | null = null
+
+  const linked = getLinkedPlans(weekDays, loaded)
 
   const summary = weekDays.reduce(
     (acc, day) => {
