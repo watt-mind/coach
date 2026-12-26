@@ -528,6 +528,7 @@
   "trigger_monitor_header": "Achtergrondtaken",
   "trigger_monitor_load_more": "Vorige uitvoeringen laden",
   "trigger_monitor_running": "{count} actief",
+  "trigger_monitor_stop_failed": "De taak kon niet worden gestopt. Mogelijk is deze al gestart of klaar.",
   "trigger_monitor_stop_task": "Taak stoppen",
   "trigger_monitor_unknown_error": "Onbekende fout",
   "next_up_header": "Hierna",

@@ -20,6 +20,8 @@ import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonic
 import { hasActiveStructureGenerationRun } from '../../../../utils/structure-generation-run'
 import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
+import { isIntervalsEventId } from '../../../../utils/intervals'
+import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import {
   resolvePreservedPlannedDurationSec,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
@@ -57,6 +59,7 @@ export default defineEventHandler(async (event) => {
     blocks: providedBlocks,
     durationSec: providedDurationSec,
     tss: providedTss,
+    tssEdited,
     structureRevision
   } = body
 
@@ -73,8 +76,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Empty means that the load is calculated.
-  const enteredTss = providedTss == null || providedTss === '' ? null : Number(providedTss)
-  if (enteredTss !== null && !(Number.isFinite(enteredTss) && enteredTss >= 0)) {
+  const sentTss = providedTss == null || providedTss === '' ? null : Number(providedTss)
+  if (sentTss !== null && !(Number.isFinite(sentTss) && sentTss >= 0)) {
     throw createError({ statusCode: 400, message: 'TSS must be zero or more' })
   }
 
@@ -223,6 +226,8 @@ export default defineEventHandler(async (event) => {
     workoutType: workout.type
   })
 
+  // A load the athlete did not touch can be out of date: it changes without a new revision.
+  const enteredTss = tssEdited === false ? workout.tss : sentTss
   // The editor always sends the load it shows. One that was calculated from the old exercises is
   // calculated again; any other is the athlete's own.
   const isCalculatedTss =
@@ -252,6 +257,7 @@ export default defineEventHandler(async (event) => {
   })
   if (persisted.stale) throw structureChangedError()
   const updatedWorkout = persisted.workout!
+  await refreshStoredFuelingPlans(userId, [updatedWorkout.date], 'PlannedWorkoutStructure')
 
   const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
     userId,
@@ -263,8 +269,15 @@ export default defineEventHandler(async (event) => {
     liveUserFtp: (workout.user as any)?.ftp
   })
 
+  // Without a published event or a connection there is nothing to wait for.
+  const isPending =
+    sync.sync_status === 'PENDING' &&
+    isIntervalsEventId(updatedWorkout.externalId) &&
+    (await prisma.integration.count({ where: { userId, provider: 'intervals' } })) > 0
+
   return {
     success: true,
+    syncStatus: sync.synced ? 'synced' : isPending ? 'pending' : 'local',
     workout: sync.synced
       ? await prisma.plannedWorkout.findUnique({ where: { id } })
       : updatedWorkout,

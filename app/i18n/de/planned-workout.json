@@ -538,5 +538,12 @@
   "steps_default_new": "Neuer Schritt",
   "steps_default_interval": "Intervall",
   "modal_note_title": "Notiz",
-  "modal_note_subtitle": "Eine Notiz im Trainingskalender"
+  "modal_note_subtitle": "Eine Notiz im Trainingskalender",
+  "detail_skipped": "Übersprungen",
+  "detail_conflict_changed": "Das Workout wurde geändert, seit du es geöffnet hast. Prüfe die aktuelle Version und wähle erneut.",
+  "detail_job_replaced": "Workout wurde inzwischen geändert",
+  "detail_job_replaced_desc": "Das Ergebnis wurde nicht gespeichert, weil es auf einer älteren Version des Workouts beruhte.",
+  "detail_garmin_no_exercises": "Workouts mit einer Übungsliste können nicht an Garmin gesendet werden.",
+  "modal_undo_done": "Als nicht erledigt markieren",
+  "modal_undo_done_failed": "Workout konnte nicht als nicht erledigt markiert werden"
 }

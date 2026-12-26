@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { withLapPaceUnits } from '../../utils/pacing'
+import { currentZoneTimes } from '../../utils/training-metrics'
+import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import {
   workoutStreamRepository,
   type WorkoutStreamOptionalField
@@ -119,6 +121,7 @@ export default defineEventHandler(async (event) => {
     },
     select: {
       id: true,
+      type: true,
       user: { select: { distanceUnits: true } }
     }
   })
@@ -171,7 +174,28 @@ export default defineEventHandler(async (event) => {
           // An empty `fields` list would only test for presence.
           optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
         )
-  const streams = Array.from(streamMap.values()).map((stream) => {
+  const wantsZoneTimes = ['hrZoneTimes', 'powerZoneTimes'].some((key) =>
+    requestedKeys.includes(key)
+  )
+  const sportSettings = wantsZoneTimes
+    ? await sportSettingsRepository.getByUserId((session.user as any).id)
+    : []
+  const typeById = new Map(workouts.map((w) => [w.id, w.type]))
+
+  const streams = Array.from(streamMap.values()).map((storedStream) => {
+    // Counted here, on every sample: the samples sent below are too few for exact times.
+    const stream = wantsZoneTimes
+      ? {
+          ...storedStream,
+          ...currentZoneTimes(
+            storedStream,
+            sportSettingsRepository.forActivityType(
+              sportSettings,
+              typeById.get(storedStream.workoutId) || ''
+            )
+          )
+        }
+      : storedStream
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {
       filtered[k] =

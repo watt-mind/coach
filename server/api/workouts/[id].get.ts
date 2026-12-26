@@ -10,6 +10,7 @@ import {
   buildWorkoutAnalysisFacts,
   buildWorkoutAnalysisFactsV2
 } from '../../utils/workout-analysis-facts'
+import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
   openAPI: {
@@ -210,7 +211,7 @@ export default defineEventHandler(async (event) => {
   ])
 
   const userProfile = {
-    weight: user.weight,
+    weight: (await bodyMetricResolver.resolveEffectiveWeight(user.id, user)).value,
     weightUnits: user.weightUnits,
     distanceUnits: user.distanceUnits,
     language: user.language

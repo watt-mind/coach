@@ -39,6 +39,10 @@ export interface OnboardingStatus {
   insightState: InsightState
   /** There is a finished athlete profile to open. */
   hasAthleteProfile: boolean
+  /** Where the first insight is to be read. Null when Today already shows it. */
+  insightPath: string | null
+  /** Services whose import failed, also when others have delivered data. */
+  failedProviders: string[]
   /** A service is importing right now, also when some of its data has arrived already. */
   isImporting: boolean
   activationComplete: boolean

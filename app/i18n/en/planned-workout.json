@@ -538,5 +538,12 @@
   "steps_default_new": "New Step",
   "steps_default_interval": "Interval",
   "modal_note_title": "Note",
-  "modal_note_subtitle": "A note in the training calendar"
+  "modal_note_subtitle": "A note in the training calendar",
+  "detail_skipped": "Skipped",
+  "detail_conflict_changed": "The workout has changed since you opened it. Check the current version and choose again.",
+  "detail_job_replaced": "Workout changed in the meantime",
+  "detail_job_replaced_desc": "The result was not saved because it was based on an older version of the workout.",
+  "detail_garmin_no_exercises": "Workouts with a list of exercises cannot be sent to Garmin.",
+  "modal_undo_done": "Mark as not done",
+  "modal_undo_done_failed": "Failed to mark the workout as not done"
 }

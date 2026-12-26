@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildWorkoutAnalysisFactsV2 } from '../../../server/utils/workout-analysis-facts'
 import { analyzeWorkoutTask, buildWorkoutAnalysisPrompt } from '../../../trigger/analyze-workout'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const { generateStructuredAnalysis } = vi.hoisted(() => ({
   generateStructuredAnalysis: vi.fn()
 }))

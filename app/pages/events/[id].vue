@@ -155,6 +155,8 @@
                     </div>
                   </div>
                 </UCard>
+
+                <RacePlanCard :event="event" @edit="openEditModal" />
               </div>
 
               <!-- Sidebar (1/3) -->
@@ -265,6 +267,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import EventForm from '~/components/events/EventForm.vue'
+  import RacePlanCard from '~/components/events/RacePlanCard.vue'
   import PublicEventLanding from '~/components/events/PublicEventLanding.vue'
   import { eventTypeLabel } from '~/utils/event-labels'
 

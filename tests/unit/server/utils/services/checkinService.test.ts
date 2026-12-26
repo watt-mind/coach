@@ -41,6 +41,10 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn().mockResolvedValue({ id: 'task_123' })
 }))
 
+vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: { resolveEffectiveWeight: async () => ({ value: 71.5 }) }
+}))
+
 describe('Daily Check-in Service', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -180,6 +184,7 @@ describe('check-in stream context', () => {
     })
 
     expect(result.success).toBe(true)
+    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('- Weight: 71.5')
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])

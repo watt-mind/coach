@@ -120,22 +120,34 @@ export async function runIngestIntervals(
     // Fetch planned workouts (import all categories)
     logger.log('Syncing planned workouts...')
     // Today is refreshed below; later days only where their planned workouts changed.
-    const futureStart = new Date(Math.max(start.getTime(), getUserLocalDate(timezone).getTime()))
+    const todayTime = getUserLocalDate(timezone).getTime()
+    const futureStart = new Date(Math.max(start.getTime(), todayTime))
     const before = await snapshotPlannedWorkouts(userId, futureStart, end)
+    let planSync
+    try {
+      planSync = await IntervalsService.syncPlannedWorkouts(userId, start, end)
+    } finally {
+      // Not at the end of the run: if a later step fails, the next attempt finds the plan as it is
+      // now and sees no change.
+      const after = await snapshotPlannedWorkouts(userId, futureStart, end)
+      const changedDates = [
+        ...[...before].filter(([id, row]) => after.get(id)?.key !== row.key),
+        ...[...after].filter(([id, row]) => before.get(id)?.key !== row.key)
+      ].map(([, row]) => row.date)
+      await refreshStoredFuelingPlans(
+        userId,
+        changedDates.filter((date) => date.getTime() !== todayTime),
+        'IngestIntervals'
+      )
+    }
     const {
       plannedWorkouts: plannedWorkoutsUpserted,
       events: eventsUpserted,
       notes: notesUpserted
-    } = await IntervalsService.syncPlannedWorkouts(userId, start, end)
+    } = planSync
     logger.log(
       `Upserted ${plannedWorkoutsUpserted} planned workouts, ${eventsUpserted} racing events, and ${notesUpserted} calendar notes`
     )
-
-    const after = await snapshotPlannedWorkouts(userId, futureStart, end)
-    const changedDates = [
-      ...[...before].filter(([id, row]) => after.get(id)?.key !== row.key),
-      ...[...after].filter(([id, row]) => before.get(id)?.key !== row.key)
-    ].map(([, row]) => row.date)
 
     await yieldTaskHeartbeat()
 
@@ -167,13 +179,6 @@ export async function runIngestIntervals(
     } catch (err) {
       logger.error('Failed to trigger fueling plan update', { err })
     }
-
-    const todayTime = getUserLocalDate(timezone).getTime()
-    await refreshStoredFuelingPlans(
-      userId,
-      changedDates.filter((date) => date.getTime() !== todayTime),
-      'IngestIntervals'
-    )
 
     result = {
       success: true,

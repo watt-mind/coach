@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+import { trackStartedRun } from '~/composables/useUserRuns'
 
 interface IntegrationStatus {
   provider: string
@@ -101,10 +102,11 @@ export const useIntegrationStore = defineStore('integration', () => {
     syncingData.value = true
 
     try {
-      await ($fetch as any)('/api/integrations/sync', {
+      const started = await ($fetch as any)('/api/integrations/sync', {
         method: 'POST',
         body: { provider: 'all' }
       })
+      trackStartedRun(started?.jobId, 'ingest-all')
 
       showDashboardProgressToast(
         toast,

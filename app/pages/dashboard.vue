@@ -40,7 +40,7 @@
               <span class="hidden xl:inline">{{ t('header_sync_data') }}</span>
             </UButton>
             <UButton
-              to="/chat"
+              to="/chat?new=1"
               icon="i-ph-chat-circle-dots-bold"
               color="primary"
               variant="solid"
@@ -693,9 +693,9 @@
   }
 
   async function handleViewInsight() {
-    const hasAthleteProfile = onboardingStatus.value?.hasAthleteProfile
+    const insightPath = onboardingStatus.value?.insightPath
     await handleCompleteSetup()
-    if (hasAthleteProfile) await navigateTo('/profile/athlete')
+    if (insightPath) await navigateTo(insightPath)
   }
 
   const isStartingInsight = ref(false)

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   processDelete: vi.fn(),
   structure: vi.fn(),
   prisma: {
+    bodyMeasurementEntry: { findFirst: vi.fn() },
     trainingBlock: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
     report: { findFirst: vi.fn() },
@@ -427,6 +428,76 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       { volumeTargetMinutes: 360, tssTarget: 310, isRecovery: false },
       { volumeTargetMinutes: 216, tssTarget: 180, isRecovery: true }
     ])
+  })
+
+  describe('edits of a week during the generation (CW-1413)', () => {
+    const run = async (edited: Record<string, unknown>) => {
+      const before = {
+        volumeTargetMinutes: 300,
+        tssTarget: 250,
+        isRecovery: false,
+        focusKey: 'TEMPO',
+        focusLabel: 'Tempo'
+      }
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+        ...block,
+        weeks: [1, 2].map((weekNumber) => ({ ...before, weekNumber }))
+      })
+      mocks.generate.mockResolvedValue({
+        weeks: [1, 2].map((weekNumber) => ({
+          weekNumber,
+          focus_key: 'THRESHOLD',
+          focus_label: 'Threshold week',
+          workouts: [workout(2, 'Tuesday'), workout(3, 'Wednesday'), workout(4, 'Thursday')]
+        }))
+      })
+      mocks.tx.trainingWeek.findMany.mockResolvedValue([
+        { ...before, id: 'old-week-1', weekNumber: 1, ...edited },
+        { ...before, id: 'old-week-2', weekNumber: 2 }
+      ])
+      await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+      const minutes = (week: string) =>
+        pending
+          .filter((row) => row.trainingWeekId === week)
+          .reduce((sum, row) => sum + row.durationSec! / 60, 0)
+      return {
+        weeks: mocks.tx.trainingWeek.create.mock.calls.map(([{ data }]) => data),
+        minutes: [minutes('new-week-1'), minutes('new-week-2')]
+      }
+    }
+
+    it('keeps the focus the athlete chose', async () => {
+      const { weeks } = await run({
+        focusKey: 'RECOVERY',
+        focusLabel: 'Recovery',
+        isRecovery: true
+      })
+      expect(weeks).toMatchObject([
+        { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Recovery', isRecovery: true },
+        { focusKey: 'THRESHOLD', focusLabel: 'Threshold week' }
+      ])
+    })
+
+    it('fits the sessions to a target that was reduced', async () => {
+      const { minutes } = await run({ volumeTargetMinutes: 90, tssTarget: 75 })
+      expect(minutes[0]).toBeLessThanOrEqual(90 * 1.2)
+      expect(minutes[1]).toBe(180)
+    })
+  })
+
+  it.each([
+    ['Pounds', 'Weight: 160.0 lbs'],
+    ['Kilograms', 'Weight: 72.6 kg']
+  ])('gives the newest weight in %s (CW-1413)', async (weightUnits, expected) => {
+    mocks.prisma.user.findUnique.mockResolvedValue({ weight: 80, weightUnits })
+    mocks.prisma.bodyMeasurementEntry.findFirst.mockResolvedValueOnce({
+      value: 72.57,
+      source: 'withings',
+      recordedAt: new Date('2026-10-10T07:00:00Z')
+    })
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    expect(mocks.generate.mock.calls[0]![0]).toContain(expected)
   })
 
   it('keeps a week target of zero', async () => {

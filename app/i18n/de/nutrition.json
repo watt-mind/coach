@@ -524,6 +524,9 @@
   "item_muscle_desc": "Standardempfehlung für Ausdauersportler zur Unterstützung der Reparatur.",
   "item_weight": "Gewicht des Athleten",
   "item_weight_desc": "Dein aktuelles Gewicht für die gewichtsbezogene Berechnung.",
+  "assumed_weight_note": "Dein Gewicht ist noch nicht bekannt, daher gehen diese Ziele von {weight} kg aus.",
+  "assumed_weight_link": "Gewicht im Profil eintragen",
+  "item_weight_assumed_desc": "Angenommenes Gewicht, bis du dein eigenes einträgst.",
   "item_recovery_alloc": "Anteil Workout-Erholung",
   "item_recovery_alloc_desc": "Protein, gezielt rund um die Trainingsfenster verteilt.",
   "item_meal_alloc": "Anteil Basismahlzeiten",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "Wenig reicht: ein kleiner Kohlenhydrat-Snack.",
   "prep_carbs": "{grams} g Kohlenhydrate",
   "prep_protein": "{grams} g Protein",
-  "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage."
+  "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage.",
+  "rule_volume": "{hours} h Ausdauertraining\n→ Energiestatus {state}",
+  "selected_rule_volume_desc": "Ein langer Tag braucht mehr Kohlenhydrate, auch wenn er nicht intensiv ist."
 }

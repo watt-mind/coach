@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import type { H3Event } from 'h3'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
-import { calculateZoneSeconds, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from './training-metrics'
+import { currentZoneTimes, DEFAULT_HR_ZONES, DEFAULT_POWER_ZONES } from './training-metrics'
 
 interface Recording {
   time?: unknown
@@ -16,25 +16,11 @@ type Settings = { hrZones?: unknown; powerZones?: unknown } | null | undefined
 function zoneTotals(stream: Recording, settings: Settings) {
   const hrZones = Array.isArray(settings?.hrZones) ? settings.hrZones : DEFAULT_HR_ZONES
   const powerZones = Array.isArray(settings?.powerZones) ? settings.powerZones : DEFAULT_POWER_ZONES
+  const current = currentZoneTimes(stream, { hrZones, powerZones })
   const updates: { hrZoneTimes?: number[]; powerZoneTimes?: number[] } = {}
-  // Heart rate follows the current profile. Keep existing provider power totals.
-  if (hrZones.length && Array.isArray(stream.heartrate) && stream.heartrate.length) {
-    const seconds = calculateZoneSeconds(
-      stream.time,
-      stream.heartrate,
-      hrZones,
-      (value) => Number.isFinite(value) && value > 0
-    )
-    if (JSON.stringify(seconds) !== JSON.stringify(stream.hrZoneTimes))
-      updates.hrZoneTimes = seconds
-  }
-  if (
-    powerZones.length &&
-    Array.isArray(stream.watts) &&
-    stream.watts.length &&
-    (!Array.isArray(stream.powerZoneTimes) || !stream.powerZoneTimes.length)
-  ) {
-    updates.powerZoneTimes = calculateZoneSeconds(stream.time, stream.watts, powerZones)
+  for (const key of ['hrZoneTimes', 'powerZoneTimes'] as const) {
+    if (JSON.stringify(current[key] ?? null) !== JSON.stringify(stream[key] ?? null))
+      updates[key] = current[key] as number[]
   }
   return { hrZones, powerZones, updates }
 }

@@ -8,11 +8,15 @@ export interface TriggerRun {
   error?: any
   isTest?: boolean
   tags?: string[]
+  /** When this tab learned that the run had ended, if that was later than the end itself. */
+  noticedAt?: number
 }
 
 export const ACTIVE_STATUSES = [
   'EXECUTING',
   'QUEUED',
+  'DEQUEUED',
+  'WAITING',
   'WAITING_FOR_DEPLOY',
   'REATTEMPTING',
   'FROZEN',
@@ -38,7 +42,8 @@ export function pruneRunsForCurrentUser(
       if (!runBelongsToUser(run, userId)) return false
       if (ACTIVE_STATUSES.includes(run.status)) return true
       if (!run.finishedAt) return false
-      return now - new Date(run.finishedAt).getTime() < COMPLETED_RUN_TTL_MS
+      const endedAt = Math.max(new Date(run.finishedAt).getTime(), run.noticedAt ?? 0)
+      return now - endedAt < COMPLETED_RUN_TTL_MS
     })
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
     .slice(0, 50)

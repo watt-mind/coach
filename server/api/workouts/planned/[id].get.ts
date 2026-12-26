@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
       },
       include: {
         completedWorkouts: {
+          where: { isDuplicate: false },
           select: {
             id: true,
             title: true,

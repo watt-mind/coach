@@ -2,6 +2,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../../../../server/utils/repositories/workoutStreamRepository'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const { prismaMock, workoutRepositoryMock } = vi.hoisted(() => {
   const prismaObj = {
     workout: {
@@ -37,6 +42,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({
     id: 'user-1',
     weight: 72,
+    dashboardSettings: null,
     weightUnits: 'Kilograms',
     distanceUnits: 'Kilometers',
     language: 'en'
@@ -70,7 +76,7 @@ describe('GET /api/workouts/[id]', () => {
     vi.clearAllMocks()
   })
 
-  it('updates current HR and missing power without blocking on persistence or writing on delegated reads', async () => {
+  it('counts both channels in the current zones without blocking on persistence or writing on delegated reads', async () => {
     const handler = (await import('../../../../../server/api/workouts/[id].get')).default as any
     workoutRepositoryMock.getById.mockResolvedValue({
       id: 'workout-1',
@@ -113,8 +119,10 @@ describe('GET /api/workouts/[id]', () => {
       hrZoneTimes: [1, 1],
       powerZoneTimes: [3, 0]
     } as any)
-    expect((await handler({})).streams.powerZoneTimes).toEqual([3, 0])
-    expect(write).toHaveBeenCalledTimes(2)
+    // The stored power times come from older zones.
+    expect((await handler({})).streams.powerZoneTimes).toEqual([1, 2])
+    expect(write).toHaveBeenLastCalledWith('workout-1', { powerZoneTimes: [1, 2] })
+    expect(write).toHaveBeenCalledTimes(3)
   })
   it('parallelizes post-workout lookups and reuses user profile fields from requireAuth', async () => {
     const workoutDate = new Date('2026-12-20T09:00:00.000Z')

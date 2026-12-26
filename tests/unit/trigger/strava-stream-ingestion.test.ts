@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useActivityRealtime } from '../../../app/composables/useActivityRealtime'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
 
-const { upsert, fetchStreams, sendToUser, subscribers } = vi.hoisted(() => ({
+const { upsert, exists, fetchStreams, sendToUser, subscribers } = vi.hoisted(() => ({
   upsert: vi.fn(),
+  exists: vi.fn(),
   fetchStreams: vi.fn(),
   sendToUser: vi.fn(),
   subscribers: new Set<(message: any) => void>()
@@ -28,7 +29,7 @@ vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: {} }))
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { upsert }
+  workoutStreamRepository: { upsert, existsByWorkoutId: exists }
 }))
 vi.mock('../../../server/utils/strava', () => ({ fetchStravaActivityStreams: fetchStreams }))
 vi.mock('../../../server/utils/ws-state', () => ({ sendToUser }))
@@ -106,6 +107,27 @@ describe('Strava stream ingestion refresh events', () => {
     await ingestStravaStreamsForWorkout(payload)
 
     expect(upsert.mock.calls[0]![1]).toMatchObject({ avgPacePerKm: 5 })
+  })
+
+  it.each([
+    ['a 404', () => fetchStreams.mockRejectedValue(new Error('Strava Streams API error: 404'))],
+    ['an empty answer', () => fetchStreams.mockResolvedValue({})]
+  ])('keeps a stored recording after %s', async (_name, answer) => {
+    answer()
+    exists.mockResolvedValue(true)
+
+    await ingestStravaStreamsForWorkout(payload)
+
+    expect(upsert).not.toHaveBeenCalled()
+  })
+
+  it('marks a workout that has no recording', async () => {
+    fetchStreams.mockRejectedValue(new Error('Strava Streams API error: 404'))
+    exists.mockResolvedValue(false)
+
+    await ingestStravaStreamsForWorkout(payload)
+
+    expect(upsert).toHaveBeenCalledWith('workout-1', expect.objectContaining({ time: [] }))
   })
 
   it('publishes nothing when storing the streams fails', async () => {

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => {
   vi.stubGlobal('defineRouteMeta', () => undefined)
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
-  return { findMany: vi.fn(), streams: vi.fn() }
+  return { findMany: vi.fn(), streams: vi.fn(), settings: vi.fn() }
 })
 
 vi.mock('../../../../../server/utils/session', () => ({
@@ -22,13 +22,21 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   }
 }))
 
+vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getByUserId: mocks.settings,
+    forActivityType: (all: any[], type: string) => all.find((s) => s.types.includes(type))
+  }
+}))
+
 const call = (body: Record<string, unknown>) => (handler as any)({ body })
 const ids = (count: number) => Array.from({ length: count }, (_, i) => `w-${i}`)
 
 describe('POST /api/workouts/streams limits', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.findMany.mockResolvedValue([{ id: 'w-0', user: {} }])
+    mocks.findMany.mockResolvedValue([{ id: 'w-0', type: 'Run', user: {} }])
+    mocks.settings.mockResolvedValue([])
     const time = Array.from({ length: 25000 }, (_, i) => i)
     mocks.streams.mockResolvedValue(new Map([['w-0', { id: 's', workoutId: 'w-0', time }]]))
   })
@@ -85,5 +93,62 @@ describe('POST /api/workouts/streams limits', () => {
     await call({ workoutIds: ['w-0'], keys: ['time', 'cadence', 'lapSplits', 'latlng'] })
 
     expect(mocks.streams).toHaveBeenCalledWith(['w-0'], { fields: ['cadence', 'lapSplits'] })
+  })
+
+  describe('times in zones', () => {
+    const split = (limit: number) => [
+      { name: 'Z1', min: 0, max: limit },
+      { name: 'Z2', min: limit + 1, max: 999 }
+    ]
+    const keys = ['hrZoneTimes', 'powerZoneTimes', 'time']
+
+    beforeEach(() => {
+      mocks.settings.mockResolvedValue([
+        { types: ['Ride'], hrZones: split(100), powerZones: split(100) },
+        { types: ['Run'], hrZones: split(150), powerZones: split(200) }
+      ])
+    })
+
+    it('counts every sample in the current zones of the sport, also of a day-long recording', async () => {
+      // 14 hours: 150 samples of it are more than five minutes apart
+      const time = Array.from({ length: 50400 }, (_, i) => i)
+      mocks.streams.mockResolvedValue(
+        new Map([
+          [
+            'w-0',
+            {
+              id: 's',
+              workoutId: 'w-0',
+              time,
+              heartrate: time.map((t) => (t < 100 ? 0 : t < 36000 ? 140 : 160)),
+              watts: time.map((t) => (t < 14400 ? 180 : 220)),
+              hrZoneTimes: [1, 2, 3, 4, 5],
+              powerZoneTimes: [1, 2, 3, 4, 5]
+            }
+          ]
+        ])
+      )
+
+      const [stream] = await call({ workoutIds: ['w-0'], keys, points: 150 })
+
+      expect(stream.time).toHaveLength(150)
+      expect(stream.hrZoneTimes[0]).toBeCloseTo(35900, -1)
+      expect(stream.hrZoneTimes[1]).toBeCloseTo(14400, -1)
+      expect(stream.powerZoneTimes[0]).toBeCloseTo(14400, -1)
+      expect(stream.powerZoneTimes[1]).toBeCloseTo(36000, -1)
+    })
+
+    it('keeps the stored times of a workout without readings', async () => {
+      const stored = { hrZoneTimes: [10, 20, 0, 0, 0], powerZoneTimes: null }
+      mocks.streams.mockResolvedValue(
+        new Map([
+          ['w-0', { id: 's', workoutId: 'w-0', time: [], heartrate: [], watts: [], ...stored }]
+        ])
+      )
+
+      const [stream] = await call({ workoutIds: ['w-0'], keys })
+
+      expect(stream).toMatchObject(stored)
+    })
   })
 })

@@ -21,6 +21,7 @@ import {
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 // Analysis schema for nutrition reports
 const nutritionAnalysisSchema = {
@@ -282,6 +283,8 @@ export const analyzeLast3NutritionTask = task({
           nickname: true
         }
       })
+
+      if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
 
       // Build the analysis prompt
       const prompt = buildAnalysisPrompt(nutritionDays, user, timezone)

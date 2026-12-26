@@ -130,6 +130,19 @@ describe('adapt-training-plan task', () => {
     expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
   })
 
+  it('reports a week set to 0 hours as recalculated, because its workouts are gone (CW-1413)', async () => {
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({
+      ok: true,
+      output: { success: true, planId: 'weekly-1', workoutCount: 0 }
+    })
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
+
+    await expect(runAdaptTrainingPlan(payload)).resolves.toMatchObject({
+      success: true,
+      workoutsCreated: 0
+    })
+  })
+
   it('does not generate on the last day of the week', async () => {
     vi.setSystemTime(new Date('2026-03-22T12:00:00Z'))
     await expect(runAdaptTrainingPlan(payload)).rejects.toThrow('no days left')

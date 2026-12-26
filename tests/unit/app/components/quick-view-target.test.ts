@@ -144,3 +144,15 @@ describe('confirmations of the planned workout modal (CW-1343)', () => {
     expect(modal.showTimeModal).toBe(true)
   })
 })
+
+describe('duration in the workout quick view', () => {
+  it('rounds to minutes as the lists do', async () => {
+    const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+      shallow: true,
+      props: { modelValue: true, workout: { id: 'a', durationSec: 3599 } }
+    })
+
+    const stats = (wrapper.vm as any).stats
+    expect(stats.find((stat: any) => stat.label === 'quick_duration').value).toBe('1h')
+  })
+})
