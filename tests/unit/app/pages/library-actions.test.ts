@@ -113,3 +113,19 @@ describe('library action strings (CW-1166)', () => {
     }
   })
 })
+
+it('pages after searching across both workout collections', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = {
+    coach: Array.from({ length: 50 }, (_, i) => ({ id: String(i), title: 'Ride ' + i })),
+    athlete: [{ id: 'last', title: 'Unique' }]
+  }
+  await flushPromises()
+  expect(vm.visibleGroups.flatMap((group: any) => group.items)).toHaveLength(24)
+  vm.templatePage = 3
+  expect(vm.visibleGroups.flatMap((group: any) => group.items)).toHaveLength(3)
+  vm.searchQuery = 'Unique'
+  await flushPromises()
+  expect(vm.templatePage).toBe(1)
+  expect(vm.visibleGroups[0].items[0].id).toBe('last')
+})
