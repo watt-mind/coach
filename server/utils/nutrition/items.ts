@@ -89,10 +89,26 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
   return scaled
 }
 
-/** An amount without a unit counts in the unit of food that has only a quantity text. */
+const unitName = (unit: string) =>
+  unit
+    .trim()
+    .toLowerCase()
+    .replace(/s$/, '')
+    .replace(/^(gr|gram)$/, 'g')
+    .replace(/^millilit(er|re)$/, 'ml')
+
+/**
+ * The unit of an amount that came without one: the one the quantity text beside it names, else the
+ * one of food that has only a quantity text.
+ */
 function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) {
-  if (edit.amount === undefined || edit.unit !== undefined || edit.quantity !== undefined) {
-    return edit
+  if (edit.amount === undefined || edit.unit !== undefined) return edit
+  if (edit.quantity !== undefined) {
+    const named = parseQuantity(edit.quantity)
+    if (named?.amount !== Number(edit.amount)) return edit
+    // The stored spelling of the same unit, so that the values scale
+    const known = portionOf(stored)?.unit
+    return { ...edit, unit: known && unitName(known) === unitName(named.unit) ? known : named.unit }
   }
   if (Number(stored.amount) > 0) return edit
   const portion = parseQuantity(stored.quantity)

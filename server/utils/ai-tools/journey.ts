@@ -1,7 +1,11 @@
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
+import {
+  journeyService,
+  reexplainedFields,
+  refreshFuelingAfterSymptom
+} from '../services/journeyService'
 import { prisma } from '../db'
 import { journeyEventKind } from '../../../shared/journey-events'
 import {
@@ -178,6 +182,12 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       if (!eventTime) return invalidEventTime(timestamp!)
       if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
 
+      const explained = await reexplainedFields(userId, existing, {
+        timestamp: eventTime,
+        category: category ?? existing.category,
+        eventType: event_type ?? existing.eventType
+      })
+
       const updated = await prisma.athleteJourneyEvent.update({
         where: { id },
         data: {
@@ -185,7 +195,8 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           eventType: event_type ?? undefined,
           severity: severity ?? undefined,
           description: description ?? undefined,
-          timestamp: eventTime
+          timestamp: eventTime,
+          ...explained?.data
         }
       })
       await refreshFuelingAfterSymptom(userId, [existing, updated])
@@ -197,7 +208,8 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           category: updated.category,
           severity: updated.severity,
           timestamp: updated.timestamp
-        }
+        },
+        ...(explained && { analysis: explained.analysis, remediation: explained.remediation })
       }
     }
   }),

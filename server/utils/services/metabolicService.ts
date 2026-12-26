@@ -1265,6 +1265,7 @@ export const metabolicService = {
       orderBy: { timestamp: 'desc' },
       select: {
         category: true,
+        eventType: true,
         severity: true,
         timestamp: true
       }

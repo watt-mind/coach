@@ -3,7 +3,12 @@ import { isHydrationLikeItem } from '../nutrition/totals'
 import { createError } from 'h3'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
-import { getTimestampDateKey, getUserTimezone, parseDateTimeInTimezone } from '../date'
+import {
+  getTimestampDateKey,
+  getUserTimezone,
+  parseDateTimeInTimezone,
+  getUserLocalDate
+} from '../date'
 import { eatingDateKey } from '../nutrition/eating-day'
 import { creditedWindow, slotOfLoggedItem } from '../nutrition/logged-window'
 import { mealShare, parseQuantity } from '../../../shared/meal-share'
@@ -827,6 +832,14 @@ export const nutritionPlanService = {
           message: `Name the meal slot, for example DAILY_BASE:lunch.${
             slots.length ? ` This day has ${slots.join(', ')}.` : ''
           }`
+        })
+      }
+
+      // The sessions changed since the window was offered. A past day is only recorded.
+      if (!window && dayWindows.length > 0 && dayStartUtc >= getUserLocalDate(timezone)) {
+        throw createError({
+          statusCode: 409,
+          message: `This day has no ${key} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: ${dayWindows.map((other) => resolveWindowKey(other)).join(', ')}.`
         })
       }
 

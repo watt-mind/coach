@@ -170,3 +170,25 @@ describe('applyItemEdit with another food in place of a drink', () => {
     expect(banana.fluidMl || 0).toBe(0)
   })
 })
+
+describe('applyItemEdit with an amount and a quantity text but no unit', () => {
+  const oats = { id: 'o', name: 'Oats', quantity: '80 g', calories: 300, carbs: 50 }
+
+  it.each(['40 g', '40 grams'])('takes the unit from "%s" and scales', (quantity) => {
+    expect(applyItemEdit(oats, { quantity, amount: 40 })).toMatchObject({
+      amount: 40,
+      unit: 'g',
+      calories: 150,
+      carbs: 25
+    })
+  })
+
+  it('does not count an amount in grams in the stored cups', () => {
+    const milk = { id: 'm', name: 'Muesli', amount: 1, unit: 'cup', calories: 300 }
+
+    expect(applyItemEdit(milk, { quantity: '200 g', amount: 200 })).toMatchObject({
+      unit: 'g',
+      calories: 300
+    })
+  })
+})
