@@ -289,20 +289,35 @@ export function stripAssistantToolOutputsWhenCanonicalToolMessagesExist(messages
 }
 
 /**
- * An answer to another approval from the same message stands between the call and its result, so
- * the normalizer drops both. They are put back at the end, where the model has to react to them.
+ * The answer to another approval of the same message, or to an earlier attempt of this one, stands
+ * between the call and its result, so the normalizer drops the new result. The call and its result
+ * are put back at the end, where the model has to react to them.
  */
-export function ensureApprovedToolResult(
+export function ensureAnsweredToolResult(
   messages: any[],
-  approved: { call: any; result: any } | null
+  answered: { call: any; result?: any; deniedReason?: string } | null
 ) {
-  if (!approved) return messages
-  const { toolCallId, toolName, input, providerOptions } = approved.call
-  const isAnswered = messages.some(
-    ({ role, content }) =>
-      role === 'tool' && content.some((part: any) => part.toolCallId === toolCallId)
-  )
-  if (isAnswered) return messages
+  if (!answered) return messages
+  const { toolCallId, toolName, input, providerOptions } = answered.call
+  const output =
+    answered.deniedReason === undefined
+      ? { type: 'json', value: JSON.parse(JSON.stringify(answered.result ?? null)) }
+      : { type: 'execution-denied', reason: answered.deniedReason }
+  const isCurrent = (part: any) =>
+    part.toolCallId === toolCallId &&
+    (output.type === 'json'
+      ? JSON.stringify(part.output?.value) === JSON.stringify(output.value)
+      : part.output?.type === output.type)
+  const lastMessage = messages.at(-1)
+  if (lastMessage?.role === 'tool' && lastMessage.content.some(isCurrent)) return messages
+
+  // One call can have one result only, so an earlier attempt makes room for this one.
+  const others = messages.flatMap((message) => {
+    if (!Array.isArray(message.content)) return [message]
+    const content = message.content.filter((part: any) => part.toolCallId !== toolCallId)
+    if (content.length === message.content.length) return [message]
+    return content.length > 0 ? [{ ...message, content }] : []
+  })
 
   const call = {
     type: 'tool-call',
@@ -311,7 +326,7 @@ export function ensureApprovedToolResult(
     input,
     ...(providerOptions ? { providerOptions } : {})
   }
-  const last = messages.at(-1)
+  const last = others.at(-1)
   const before =
     last?.role !== 'assistant'
       ? []
@@ -319,7 +334,7 @@ export function ensureApprovedToolResult(
         ? [{ type: 'text', text: last.content }]
         : last.content
   return [
-    ...(last?.role === 'assistant' ? messages.slice(0, -1) : messages),
+    ...(last?.role === 'assistant' ? others.slice(0, -1) : others),
     { role: 'assistant', content: [...before, call] },
     {
       role: 'tool',
@@ -328,14 +343,19 @@ export function ensureApprovedToolResult(
           type: 'tool-result',
           toolCallId,
           toolName,
-          output: { type: 'json', value: JSON.parse(JSON.stringify(approved.result ?? null)) }
+          output
         }
       ]
     }
   ]
 }
 
+/** The prepared action that the latest message approves. */
 export function findApprovedToolContinuation(messages: any[]) {
+  return findAnsweredToolCall(messages, true)
+}
+
+function findAnsweredToolCall(messages: any[], approved: boolean) {
   const latestMessage = messages[messages.length - 1]
   if (latestMessage?.role !== 'tool') {
     return null
@@ -348,7 +368,7 @@ export function findApprovedToolContinuation(messages: any[]) {
       : []
 
   const approvalPart = latestParts.find(
-    (part: any) => part?.type === 'tool-approval-response' && part?.approved
+    (part: any) => part?.type === 'tool-approval-response' && !!part.approved === approved
   )
 
   if (!approvalPart) {
@@ -1543,14 +1563,27 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         await transformHistoryToCoreMessages(historyMessages)
       )
       ensureTurnNotAborted()
-      const normalizedMessages = ensureApprovedToolResult(
+      const declinedCall = approvedContinuation
+        ? null
+        : findAnsweredToolCall(historyMessages, false)
+      const normalizedMessages = ensureAnsweredToolResult(
         normalizeCoreMessagesForGemini(coreMessages),
         approvedContinuation && allToolResults[0]
           ? {
               call: historyToolCalls.get(approvedContinuation.toolCallId),
               result: allToolResults[0].result
             }
-          : null
+          : declinedCall && {
+              call: {
+                toolCallId: declinedCall.toolCallId,
+                toolName: declinedCall.toolName,
+                input: declinedCall.args,
+                providerOptions:
+                  declinedCall.rawToolCall?.providerOptions ??
+                  declinedCall.rawToolCall?.providerMetadata
+              },
+              deniedReason: 'User denied action.'
+            }
       )
 
       async function broadcastAssistantMessage(

@@ -97,6 +97,12 @@ const unitName = (unit: string) =>
     .replace(/^(gr|gram)$/, 'g')
     .replace(/^millilit(er|re)$/, 'ml')
 
+/** A weight or a volume, which cannot be a number of pieces. */
+const isMeasure = (unit: string) =>
+  volumeOfUnit(unit.split(' ')[0]!) !== null ||
+  volumeOfUnit(unit) !== null ||
+  /^(m?g|gr|grams?|dkg|dag|kg|kilos?|kilograms?|lbs?|pounds?|cups?|tbsp|tsp)(?!\p{L})/iu.test(unit)
+
 /**
  * The unit of an amount that came without one: the one the quantity text beside it names, else the
  * one of food that has only a quantity text.
@@ -106,9 +112,14 @@ function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) 
   if (edit.quantity !== undefined) {
     const named = parseQuantity(edit.quantity)
     if (named?.amount !== Number(edit.amount)) return edit
-    // The stored spelling of the same unit, so that the values scale
     const known = portionOf(stored)?.unit
-    return { ...edit, unit: known && unitName(known) === unitName(named.unit) ? known : named.unit }
+    // Pieces without a unit: "3 eggs" for a stored 2
+    if (known === '' && !isMeasure(named.unit)) return edit
+    // The stored spelling of the same unit, so that the values scale: "3 slices of bread"
+    const isKnown = [named.unit, named.unit.split(' ')[0]!].some(
+      (unit) => known && unitName(known) === unitName(unit)
+    )
+    return { ...edit, unit: isKnown ? known : named.unit }
   }
   if (Number(stored.amount) > 0) return edit
   const portion = parseQuantity(stored.quantity)

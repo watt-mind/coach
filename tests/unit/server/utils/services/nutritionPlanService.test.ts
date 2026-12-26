@@ -1,3 +1,4 @@
+import { findServerMessage } from '../../../../../shared/server-messages'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
@@ -396,10 +397,13 @@ describe('nutritionPlanService', () => {
       vi.setSystemTime(new Date('2026-02-15T08:00:00Z'))
       storedDay('2026-02-16')
 
-      await expect(lockSecondSession('2026-02-16')).rejects.toMatchObject({
+      const error = await lockSecondSession('2026-02-16').catch((reason) => reason)
+      expect(error).toMatchObject({
         statusCode: 409,
         message: expect.stringContaining('no PRE_WORKOUT#2 window')
       })
+      // The web app shows it in the athlete's language.
+      expect(findServerMessage(error.message)?.code).toBe('meal_window_gone')
       expect(prisma.nutritionPlanMeal.upsert).not.toHaveBeenCalled()
       vi.mocked(nutritionPlanService.getLivePlan).mockRestore()
     })

@@ -191,4 +191,25 @@ describe('applyItemEdit with an amount and a quantity text but no unit', () => {
       calories: 300
     })
   })
+
+  it.each([
+    [{ amount: 2 }, '3 eggs'],
+    [{ amount: 2, unit: 'slice' }, '3 slices of bread']
+  ])('scales %o to "%s"', (portion, quantity) => {
+    const food: Record<string, any> = { id: 'e', name: 'Food', ...portion, calories: 140 }
+
+    const edited = applyItemEdit(food, { quantity, amount: 3 })
+
+    expect(edited).toMatchObject({ amount: 3, calories: 210 })
+    expect(edited.unit).toBe(food.unit)
+  })
+
+  it('does not scale pieces without a unit to grams', () => {
+    const eggs = { id: 'e', name: 'Eggs', amount: 2, calories: 140 }
+
+    expect(applyItemEdit(eggs, { quantity: '200 g', amount: 200 })).toMatchObject({
+      unit: 'g',
+      calories: 140
+    })
+  })
 })

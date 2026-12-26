@@ -623,6 +623,24 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
   })
 })
 
+describe('lock_meal_to_plan for a window that is gone', () => {
+  it('returns the reason instead of ending the turn', async () => {
+    const message = 'This day has no PRE_WORKOUT#2 window any more.'
+    vi.mocked(nutritionPlanService.lockMeal).mockRejectedValueOnce(
+      Object.assign(new Error(message), { statusCode: 409 })
+    )
+    const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any)
+
+    const result = await tools.lock_meal_to_plan.execute!(
+      { date: '2026-02-16', window_type: 'PRE_WORKOUT#2', meal: {} },
+      {} as any
+    )
+
+    expect(result).toEqual({ error: message })
+    expect(isWriteRefusal(result)).toBe(true)
+  })
+})
+
 describe('log_hydration_intake approval', () => {
   it.each([
     ['SET', true, true],

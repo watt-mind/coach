@@ -246,5 +246,6 @@
   "lthr_above_max_hr": "La frecuencia cardíaca umbral no puede ser mayor que la frecuencia cardíaca máxima.",
   "threshold_pace_impossible": "Este ritmo umbral no puede ser correcto para este deporte. Revisa el ritmo y su unidad.",
   "goal_weekly_workouts_too_high": "Una semana puede tener como máximo 50 entrenamientos.",
-  "weekly_load_range": "La carga de entrenamiento semanal debe estar entre 0 y 10 000."
+  "weekly_load_range": "La carga de entrenamiento semanal debe estar entre 0 y 10 000.",
+  "meal_window_gone": "Esta ventana de comida ya no existe en este día porque tus entrenamientos han cambiado. No se ha guardado nada. Pide nuevas recomendaciones de comida."
 }

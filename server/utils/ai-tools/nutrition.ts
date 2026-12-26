@@ -1285,8 +1285,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
 
-      const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
-      return { success: true, planMeal: result }
+      try {
+        const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
+        return { success: true, planMeal: result }
+      } catch (error: any) {
+        // A thrown error would end an approved turn without the reason.
+        if (error?.statusCode !== 400 && error?.statusCode !== 409) throw error
+        return refuseWrite({ error: error.message })
+      }
     }
   }),
 

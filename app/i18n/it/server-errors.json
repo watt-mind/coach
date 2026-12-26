@@ -246,5 +246,6 @@
   "lthr_above_max_hr": "La frequenza cardiaca di soglia non può essere superiore alla frequenza cardiaca massima.",
   "threshold_pace_impossible": "Questo ritmo di soglia non può essere corretto per questo sport. Controlla il ritmo e l'unità.",
   "goal_weekly_workouts_too_high": "Una settimana può avere al massimo 50 allenamenti.",
-  "weekly_load_range": "Il carico di allenamento settimanale deve essere compreso tra 0 e 10.000."
+  "weekly_load_range": "Il carico di allenamento settimanale deve essere compreso tra 0 e 10.000.",
+  "meal_window_gone": "Questa finestra per il pasto non esiste più in questo giorno, perché i tuoi allenamenti sono cambiati. Non è stato salvato nulla. Chiedi nuovi suggerimenti per i pasti."
 }
