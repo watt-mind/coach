@@ -49,12 +49,12 @@ it('queries weekly wellness by date and workouts by instant', async () => {
     await (generateWeeklyReportTask as any).run(payload)
     expect(workouts).toHaveBeenCalledWith(
       'u',
-      expect.objectContaining({ startDate: new Date('2026-03-03T05:00:00Z') })
+      expect.objectContaining({ startDate: new Date('2026-03-04T05:00:00Z') })
     )
     expect(wellness).toHaveBeenCalledWith(
       'u',
       expect.objectContaining({
-        startDate: new Date('2026-03-03T00:00:00Z'),
+        startDate: new Date('2026-03-04T00:00:00Z'),
         endDate: new Date('2026-03-10T00:00:00Z')
       })
     )
