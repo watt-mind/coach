@@ -2838,3 +2838,36 @@ it('protects two date-only logs even if one completes a plan during sync', () =>
     )
   ).toEqual([])
 })
+
+describe('manual saves and review', () => {
+  const first = {
+    source: 'manual',
+    id: 'a',
+    title: 'Lunch ride',
+    type: 'Ride',
+    date: new Date('2026-01-02T12:00Z'),
+    durationSec: 3600,
+    distanceMeters: 20000,
+    createdAt: new Date('2026-01-02T16:00Z')
+  }
+  const next = { ...first, id: 'b', createdAt: new Date('2026-01-02T16:02Z') }
+  const match = (a: any, b: any, automatic = true) =>
+    deduplicationService.findDuplicateGroups([a, b], { automatic })
+  it('matches a repeated save or the same plan during sync', () => {
+    expect(match(first, next)).toHaveLength(1)
+    expect(
+      match({ ...first, plannedWorkoutId: 'p' }, { ...next, title: 'Other', plannedWorkoutId: 'p' })
+    ).toHaveLength(1)
+    expect(DEDUPLICATE_WORKOUT_SELECT).toHaveProperty('createdAt', true)
+  })
+  it.each([
+    { title: 'Evening ride' },
+    { distanceMeters: 25000 },
+    { durationSec: 3000 },
+    { createdAt: new Date('2026-01-02T16:30Z') }
+  ])('only offers a different manual log for review %o', (change) => {
+    const other = { ...next, ...change }
+    expect(match(first, other)).toHaveLength(0)
+    expect(match(first, other, false)).toHaveLength(1)
+  })
+})

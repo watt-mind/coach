@@ -388,6 +388,7 @@ export const DEDUPLICATE_WORKOUT_SELECT = {
   userId: true,
   source: true,
   externalId: true,
+  createdAt: true,
   date: true,
   title: true,
   type: true,
@@ -507,9 +508,20 @@ export async function findStoredPrimary(tx: any, workoutId: string): Promise<str
 
 type SeparationCheck = (w1: any, w2: any) => boolean
 
-// Legacy manual logs carry no time precision. During automatic matching, even identical
-// clocks can be two synthetic noon starts. Keep both roots apart through imported copies.
-function separateManualLogs(workouts: any[], automatic = false): Array<[any, any]> {
+// A date-only entry has a synthetic noon start. Only a quick repeat of the same
+// draft is strong evidence that the athlete saved it twice.
+function repeatedManualSave(a: any, b: any) {
+  return (
+    a.title === b.title &&
+    a.type === b.type &&
+    +new Date(a.date) === +new Date(b.date) &&
+    a.durationSec === b.durationSec &&
+    a.distanceMeters === b.distanceMeters &&
+    Math.abs(+new Date(a.createdAt) - +new Date(b.createdAt)) <= 5 * 60_000
+  )
+}
+
+function separateManualLogs(workouts: any[], automatic?: boolean): Array<[any, any]> {
   const logs = workouts
     .filter((w) => w.source === 'manual')
     .sort((a, b) => +new Date(a.date) - +new Date(b.date))
@@ -522,11 +534,13 @@ function separateManualLogs(workouts: any[], automatic = false): Array<[any, any
         first.plannedWorkoutId &&
         second.plannedWorkoutId &&
         first.plannedWorkoutId !== second.plannedWorkoutId
-      if (
-        (automatic || distinctPlans || (!first.plannedWorkoutId && !second.plannedWorkoutId)) &&
-        deduplicationService.areDuplicates(first, second)
-      )
-        pairs.push([first, second])
+      if (first.plannedWorkoutId && first.plannedWorkoutId === second.plannedWorkoutId) continue
+      if (repeatedManualSave(first, second)) continue
+      // The review screen can still offer ambiguous entries to the athlete.
+      const unplanned = !first.plannedWorkoutId && !second.plannedWorkoutId
+      const protect = automatic ?? unplanned
+      if (!distinctPlans && !protect) continue
+      if (deduplicationService.areDuplicates(first, second)) pairs.push([first, second])
     }
   }
   return pairs
