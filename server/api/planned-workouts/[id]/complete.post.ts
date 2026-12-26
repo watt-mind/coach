@@ -4,6 +4,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
   assertSameDayAsPlan,
+  findVisibleWorkout,
   linkWorkoutToPlannedWorkout,
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
@@ -102,16 +103,17 @@ export default defineEventHandler(async (event) => {
     if (body.workoutId) {
       const timezone = await getUserTimezone(userId)
       const linked = await runSerializable(async (tx) => {
-        const [workout, currentPlan] = await Promise.all([
+        const [selected, currentPlan] = await Promise.all([
           tx.workout.findFirst({ where: { id: body.workoutId, userId } }),
           tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })
         ])
-        if (!workout || !currentPlan) {
+        if (!selected || !currentPlan) {
           throw createError({
             statusCode: 404,
-            message: workout ? 'Planned workout not found' : 'Workout not found'
+            message: selected ? 'Planned workout not found' : 'Workout not found'
           })
         }
+        const workout = await findVisibleWorkout(tx, selected)
         assertSameDayAsPlan(workout, currentPlan, timezone)
         return {
           previousPlannedWorkoutId: workout.plannedWorkoutId,
@@ -134,12 +136,13 @@ export default defineEventHandler(async (event) => {
         })
       }
     } else {
-      assertNotOnFutureDay(plannedWorkout, await getUserTimezone(userId))
-      updatedPlannedWorkout = await plannedWorkoutRepository.update(plannedWorkoutId, userId, {
-        completed: true,
-        completedManually: true,
-        completionStatus: 'COMPLETED'
-      })
+      const timezone = await getUserTimezone(userId)
+      updatedPlannedWorkout = await plannedWorkoutRepository.update(
+        plannedWorkoutId,
+        userId,
+        { completed: true, completedManually: true, completionStatus: 'COMPLETED' },
+        (current) => assertNotOnFutureDay(current, timezone)
+      )
     }
 
     try {
@@ -147,7 +150,7 @@ export default defineEventHandler(async (event) => {
         if (updatedWorkout) {
           await metabolicService.refreshFuelingPlanForWorkout(userId, updatedWorkout.date)
         } else {
-          await metabolicService.calculateFuelingPlanForDate(userId, plannedWorkout.date, {
+          await metabolicService.calculateFuelingPlanForDate(userId, updatedPlannedWorkout.date, {
             persist: true
           })
         }

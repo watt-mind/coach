@@ -77,4 +77,30 @@ describe('imports of one activity from two sources (CW-1392)', () => {
     })
     expect(await userRepository.findFtpForDate(userId, date, 'TrailRun')).toBe(340)
   })
+
+  it('completes a planned triathlon once, with its three recorded legs', async () => {
+    await prisma.plannedWorkout.create({
+      data: {
+        id: 'race',
+        userId,
+        externalId: 'race',
+        date: new Date('2026-11-22T00:00:00Z'),
+        title: 'City race',
+        type: 'Triathlon',
+        tss: 180
+      }
+    })
+    const leg = (type: string, time: string, minutes: number) => ({
+      type,
+      date: new Date(`2026-11-22T${time}:00Z`),
+      durationSec: minutes * 60
+    })
+    expect(await importWorkout('leg-3', leg('Running', '10:07', 50))).toBeNull()
+    expect(await importWorkout('leg-2', leg('Cycling', '08:34', 90))).toBeNull()
+    expect(await importWorkout('leg-1', leg('Swimming', '08:00', 30))).toBe('race')
+    const linked = await prisma.workout.count({ where: { userId, plannedWorkoutId: 'race' } })
+    expect(linked).toBe(3)
+    const race = await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: 'race' } })
+    expect(race).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
+  })
 })

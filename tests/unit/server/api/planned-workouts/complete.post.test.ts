@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 
-const { tx, publish } = vi.hoisted(() => ({
+const { tx, publish, stored } = vi.hoisted(() => ({
+  stored: { date: new Date('2026-12-10') },
   tx: {
     $queryRaw: vi.fn(),
-    workout: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
+    workout: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      count: vi.fn()
+    },
     planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: { findFirst: vi.fn(), update: vi.fn() }
   },
@@ -33,7 +40,10 @@ vi.mock('../../../../../server/utils/services/metabolicService', () => ({ metabo
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: {
     getById: vi.fn(async () => ({ id: 'new', date: new Date('2026-12-10') })),
-    update: vi.fn(async () => ({ id: 'new', completed: true }))
+    update: vi.fn(async (_id: string, _userId: string, _data: object, check?: any) => {
+      await check?.({ date: stored.date, startTime: null })
+      return { id: 'new', completed: true, date: stored.date }
+    })
   }
 }))
 
@@ -88,6 +98,15 @@ describe('POST /api/planned-workouts/:id/complete', () => {
       else await expect(result).rejects.toMatchObject({ statusCode: 400 })
     })
 
+    it('refuses a plan that was moved to tomorrow after the request read it', async () => {
+      stored.date = new Date('2026-12-11')
+      try {
+        await expect(markDone('2026-12-10T12:00:00Z')).rejects.toMatchObject({ statusCode: 400 })
+      } finally {
+        stored.date = new Date('2026-12-10')
+      }
+    })
+
     it('accepts today', async () => {
       await expect(markDone('2026-12-10T12:00:00Z')).resolves.toMatchObject({ success: true })
     })
@@ -101,6 +120,31 @@ describe('POST /api/planned-workouts/:id/complete', () => {
       message: 'Workout and planned workout must be on the same day to link.'
     })
     expect(tx.workout.update).not.toHaveBeenCalled()
+  })
+
+  it('links the visible workout when the chosen one was merged into it meanwhile', async () => {
+    const rows: Record<string, any> = {
+      activity: { id: 'activity', isDuplicate: true, duplicateOf: 'primary' },
+      primary: { id: 'primary', isDuplicate: false, duplicateOf: null }
+    }
+    const find = async ({ where }: any) => ({ userId: 'user-1', date: evening, ...rows[where.id] })
+    tx.workout.findFirst.mockImplementation(find)
+    tx.workout.findUnique.mockImplementation(find)
+
+    await complete()
+
+    expect(tx.workout.update).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ where: { id: 'primary' } })
+    )
+  })
+
+  it('completes nothing when no visible workout stands for a merged one', async () => {
+    const hidden = { id: 'activity', userId: 'user-1', date: evening, isDuplicate: true }
+    tx.workout.findFirst.mockResolvedValue({ ...hidden, duplicateOf: null })
+    tx.workout.findUnique.mockResolvedValue({ ...hidden, duplicateOf: null })
+
+    await expect(complete()).rejects.toMatchObject({ statusCode: 409 })
+    expect(tx.plannedWorkout.update).not.toHaveBeenCalled()
   })
 
   it.each([
