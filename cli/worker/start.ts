@@ -1226,26 +1226,26 @@ export async function processMainTaskJob(
           throw new DelayedError()
         }
       : undefined
-    const runTask = async () => {
-      console.log(
-        chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
-      )
-      await publishRunning()
-      return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
-        withTaskSlot(
-          'redis',
-          taskId,
-          () =>
+    const runTask = () =>
+      withTaskSlot(
+        'redis',
+        taskId,
+        async () => {
+          console.log(
+            chalk.cyan(`[TaskJob ${job.id}]`) + ` Processing background task ${chalk.bold(taskId)}`
+          )
+          await publishRunning()
+          return runWithDeadline(taskId, Number(options.maxDuration), (signal) =>
             executeRegisteredTask(taskId, payload, {
               runId,
               signal,
               attemptNumber: job.attemptsMade + 1,
               maxAttempts: typeof job.opts.attempts === 'number' ? job.opts.attempts : 1
-            }),
-          { signal, onFull: deferJob }
-        )
+            })
+          )
+        },
+        { onFull: deferJob }
       )
-    }
     const isLongImport =
       taskId.startsWith('ingest-') && Number(options.maxDuration) > LONG_IMPORT_SEC
     const limitsImport = importLimit > 0 && deferJob && isLongImport

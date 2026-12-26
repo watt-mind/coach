@@ -935,3 +935,48 @@ it.each(['redis', 'inline'])(
     }
   }
 )
+
+describe('Withings child slot wait', () => {
+  let parent: AbortController
+  const set = vi.fn()
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    parent = new AbortController()
+    vi.useFakeTimers()
+    vi.stubEnv('TASK_QUEUE_DRIVER', 'redis')
+    vi.mocked(hasTaskHandler).mockReturnValue(true)
+    vi.mocked(getCurrentTaskExecution).mockReturnValue({
+      taskId: 'ingest-all',
+      signal: parent.signal
+    })
+    vi.mocked(getRedisConnection).mockReturnValue({ set, eval: async () => 1 } as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('starts the child deadline after waiting longer than 15 minutes for a slot', async () => {
+    set.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue('OK')
+    vi.mocked(executeRegisteredTask).mockImplementation(async (_id, _payload, context) => {
+      context!.signal!.throwIfAborted()
+      return 'done'
+    })
+    const result = dispatchTaskAndWait('ingest-withings', {})
+    await vi.advanceTimersByTimeAsync(901_000)
+    await expect(result).resolves.toEqual({ ok: true, output: 'done' })
+    expect(set).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops waiting when the parent aborts without another attempt', async () => {
+    set.mockResolvedValue(null)
+    const result = dispatchTaskAndWait('ingest-withings', {}, { retry: { maxAttempts: 3 } })
+    await vi.advanceTimersByTimeAsync(0)
+    parent.abort()
+    await expect(result).resolves.toMatchObject({ ok: false, error: { name: 'AbortError' } })
+    expect(set).toHaveBeenCalledTimes(2)
+    expect(executeRegisteredTask).not.toHaveBeenCalled()
+  })
+})

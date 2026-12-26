@@ -564,25 +564,25 @@ export async function dispatchTaskAndWait<T = unknown>(
     for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
       let attemptSignal: AbortSignal | undefined
       try {
-        const output = await runWithDeadline(
+        const output = await withTaskSlot(
+          driver,
           taskIdentifier,
-          definition?.maxDuration ?? 0,
-          (signal) => {
-            attemptSignal = signal
-            return withTaskSlot(
-              driver,
+          () =>
+            runWithDeadline(
               taskIdentifier,
-              () =>
-                executeRegisteredTask(taskIdentifier, payload, {
+              definition?.maxDuration ?? 0,
+              (signal) => {
+                attemptSignal = signal
+                return executeRegisteredTask(taskIdentifier, payload, {
                   runId: formatTaskRunId(driver, randomUUID()),
                   signal,
                   attemptNumber,
                   maxAttempts
-                }),
-              { signal }
-            )
-          },
-          parentExecution?.signal
+                })
+              },
+              parentExecution?.signal
+            ),
+          { signal: parentExecution?.signal }
         )
         return { ok: true, output: output as T }
       } catch (error) {
@@ -590,6 +590,7 @@ export async function dispatchTaskAndWait<T = unknown>(
           attemptNumber === maxAttempts ||
           // Out of time, its own or the parent's. Most tasks save their work even then, and another
           // attempt would do all of it again while the parent keeps its slot.
+          parentExecution?.signal?.aborted ||
           attemptSignal?.aborted ||
           isAbortTaskError(error)
         ) {

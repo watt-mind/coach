@@ -103,6 +103,27 @@ describe('Withings ingestion concurrency', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('starts the queued deadline after acquiring the shared slot', async () => {
+    vi.useFakeTimers()
+    try {
+      registerCanonicalTaskHandler('ingest-withings', async () => 'done')
+      set.mockImplementationOnce(async () => {
+        await vi.advanceTimersByTimeAsync(901_000)
+        return 'OK'
+      })
+      const job = {
+        id: 'slow-lock',
+        name: 'ingest-withings',
+        data: { payload: {}, options: { maxDuration: 900 } },
+        opts: {},
+        attemptsMade: 0
+      } as Job
+      await expect(processMainTaskJob(job, createKeyedLimiter(), 'token')).resolves.toBe('done')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('puts a job over the shared limit back to delayed instead of holding a worker slot', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     let finish = () => {}
