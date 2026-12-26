@@ -69,7 +69,7 @@
 
   ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
-  interface WeeklyZonesResponse {
+  export interface WeeklyZonesResponse {
     weeks: Array<{
       weekStart: string
       powerZones: number[]
@@ -83,6 +83,7 @@
   }
 
   const props = defineProps<{
+    source?: { data: WeeklyZonesResponse | null | undefined; pending: boolean }
     weeks?: number | string
     sport?: string
     tags?: string[]
@@ -100,23 +101,15 @@
   // Shared with a parent that sums up the shown measurement; null until the athlete picks one.
   const chosenType = defineModel<'power' | 'hr' | null>('type', { default: null })
 
-  const { data, pending, refresh } = await useFetch<WeeklyZonesResponse, Error, string & {}>(
-    '/api/analytics/weekly-zones',
-    {
-      query: computed(() => ({
-        weeks: props.weeks || 12,
-        sport: props.sport,
-        tags: props.tags?.join(',')
-      }))
-    }
-  )
-
-  watch(
-    () => [props.weeks, props.sport, props.tags?.join(',')],
-    () => {
-      refresh()
-    }
-  )
+  const { data, pending } = props.source
+    ? { data: computed(() => props.source?.data), pending: computed(() => props.source?.pending) }
+    : await useFetch<WeeklyZonesResponse, Error, string & {}>('/api/analytics/weekly-zones', {
+        query: computed(() => ({
+          weeks: props.weeks || 12,
+          sport: props.sport,
+          tags: props.tags?.join(',')
+        }))
+      })
 
   // Every week of the period is returned, with zeros where nothing was recorded.
   const hasData = computed(() => ({

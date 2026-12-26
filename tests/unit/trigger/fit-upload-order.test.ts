@@ -77,6 +77,9 @@ vi.mock('../../../server/utils/db', () => {
     }
   }
 })
+vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: { getForActivityType: async () => null }
+}))
 vi.mock('../../../server/utils/shared-lock', () => ({
   waitForSharedLock: async () => async () => {}
 }))

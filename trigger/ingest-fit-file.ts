@@ -1,5 +1,5 @@
 import './init'
-import { Prisma } from '@prisma/client'
+import { importedZoneTimes } from '../server/utils/recording-zones'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userIngestionQueue } from './queues'
@@ -475,8 +475,7 @@ export async function runIngestFitFile(payload: {
         avgPacePerKm,
         pacingStrategy,
         surges,
-        // Counted from the replaced streams. They are worked out again when they are needed.
-        ...(storedWorkout ? { hrZoneTimes: Prisma.DbNull, powerZoneTimes: Prisma.DbNull } : {})
+        ...(await importedZoneTimes(userId, upsertedWorkout.type, { ...streams, extrasMeta }))
       })
 
       // Calculate stress metrics

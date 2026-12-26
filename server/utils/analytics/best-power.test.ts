@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { calculateBestPowers } from './best-power'
+import { findBestWindows } from '../interval-detection'
+import { replaceImplausiblePower } from '../stream-plausibility'
+import { calculateBestPowers, regularBestPowers } from './best-power'
 
 const samples = (count: number, watts: number) => Array.from({ length: count }, () => watts)
 const clock = (count: number, step = 1, start = 0) =>
@@ -73,4 +75,32 @@ describe('calculateBestPowers', () => {
       )
     ).toEqual([300, 200])
   })
+})
+
+it('only uses integer sums for regular seconds and agrees with weighted windows', () => {
+  const durations = [1, 2, 3, 5, 20]
+  for (const [watts, time, regular] of [
+    [[1, 2, 9, 0, 4], [8, 9, 10, 11, 12], true],
+    [[2, 8, 7], [0, 2, 3], false],
+    [[3, 5, 7], [0, 1, 80], false],
+    [[3, 4], null, false],
+    [[null, 2], [0, 1], false],
+    [[1, 2], [0, null], false],
+    [[1, 2], [1, 1], false],
+    [[3, 4], [1], false],
+    [[1.5, 2], [0, 1], false],
+    [[3, Infinity], [0, 1], false],
+    [[NaN, 2], [0, 1], false],
+    [[1, 2], [0, -Infinity], false],
+    [[5, '2'], [0, 1], false]
+  ] as unknown as [number[], number[] | null, boolean][]) {
+    const windowsOf = (values: number[]) =>
+      findBestWindows(time, values, durations, { pauses: 'zero' }).map((w) =>
+        Math.round(w?.average ?? 0)
+      )
+    expect(regularBestPowers(watts, time, durations)).toEqual(regular ? windowsOf(watts) : null)
+    expect(calculateBestPowers(watts, time, durations)).toEqual(
+      windowsOf(replaceImplausiblePower(watts))
+    )
+  }
 })

@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+  import { sampleTimeline } from './workouts/detail/sampleTimeline'
   import { resolveCadenceUnit, toCanonicalCadenceStream } from '#shared/cadence'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
@@ -156,6 +157,7 @@
 
   interface Props {
     workoutId: string
+    recording?: Record<string, unknown> | null
     publicToken?: string
     /** Sport of the workout, which decides how its cadence reads. */
     activityType?: string | null
@@ -168,6 +170,7 @@
   }
 
   const props = withDefaults(defineProps<Props>(), {
+    recording: undefined,
     publicToken: undefined,
     activityType: undefined,
     ownerUnits: undefined,
@@ -337,8 +340,9 @@
     return availableMetrics.value.filter(({ key }) => !drawn.includes(key))
   })
 
-  // Fetch stream data
+  let latestRequest = 0
   async function fetchStreamData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
 
@@ -347,7 +351,11 @@
         ? `/api/share/workouts/${props.publicToken}/streams`
         : `/api/workouts/${props.workoutId}/streams`
 
-      const data = await $fetch<any, string & {}>(endpoint)
+      const data =
+        !props.publicToken && props.recording !== undefined
+          ? sampleTimeline(props.recording)
+          : await $fetch<any, string & {}>(endpoint)
+      if (request !== latestRequest) return
       streamData.value = data
 
       // Auto-select appropriate metrics:
@@ -365,10 +373,11 @@
         }
       }
     } catch (e: any) {
+      if (request !== latestRequest) return
       console.error('Error fetching stream data:', e)
       error.value = serverError(e) || t.value('timeline_load_failed')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
@@ -592,6 +601,8 @@
 
   // Load data on mount
   onMounted(() => {
-    fetchStreamData()
+    watch(() => [props.workoutId, props.publicToken, props.recording], fetchStreamData, {
+      immediate: true
+    })
   })
 </script>

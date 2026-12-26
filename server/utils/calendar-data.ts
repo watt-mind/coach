@@ -19,7 +19,6 @@ import { applyCanonicalNutritionTargets } from './nutrition/canonical-targets'
 import { getUserNutritionSettings } from './nutrition/settings'
 import { metabolicService } from './services/metabolicService'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
-import { multiDayGoalEvents } from './event-schedule'
 import { eventDays } from '../../shared/event-dates'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import { getJsonObject } from './prisma-json'
@@ -82,6 +81,7 @@ export async function getCalendarDataForUser(
     plannedWorkouts,
     calendarNotes,
     goals,
+    standaloneEvents,
     metricHistory,
     personalBests,
     nutritionSettings,
@@ -212,6 +212,7 @@ export async function getCalendarDataForUser(
       orderBy: { date: 'asc' },
       select: {
         id: true,
+        externalId: true,
         title: true,
         date: true,
         startTime: true,
@@ -224,7 +225,8 @@ export async function getCalendarDataForUser(
         tss: true,
         workIntensity: true,
         fuelingStrategy: true,
-        structuredWorkout: true
+        structuredWorkout: true,
+        completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     }),
     // Notes are stored on calendar days or with a time, so both kinds of bounds count.
@@ -239,6 +241,7 @@ export async function getCalendarDataForUser(
         source: true,
         startDate: true,
         endDate: true,
+        rawJson: true,
         isWeeklyNote: true,
         title: true,
         description: true,
@@ -257,13 +260,38 @@ export async function getCalendarDataForUser(
               { eventDate: goalWindow },
               {
                 events: {
-                  some: { userId, date: { lte: goalWindow.lte }, endDate: { gte: goalWindow.gte } }
+                  some: {
+                    userId,
+                    date: { lte: goalWindow.lte },
+                    OR: [{ date: { gte: goalWindow.gte } }, { endDate: { gte: goalWindow.gte } }]
+                  }
                 }
               }
             ]
           },
-          include: { events: multiDayGoalEvents(userId) },
+          include: {
+            events: { where: { userId }, select: { title: true, date: true, endDate: true } }
+          },
           orderBy: { targetDate: 'asc' }
+        })
+      : Promise.resolve([]),
+    includeGoals
+      ? prisma.event.findMany({
+          where: {
+            userId,
+            goals: { none: {} },
+            date: { lte: goalWindow.lte },
+            OR: [{ date: { gte: calendarStart } }, { endDate: { gte: calendarStart } }]
+          },
+          select: {
+            id: true,
+            externalId: true,
+            title: true,
+            date: true,
+            endDate: true,
+            description: true,
+            priority: true
+          }
         })
       : Promise.resolve([]),
     includeThresholds
@@ -433,20 +461,49 @@ export async function getCalendarDataForUser(
   const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
   const activitiesByDate = new Map<string, any[]>()
 
+  // Intervals.icu imports a race as both a plan and an event. Once it is done, the plan is hidden
+  // behind the workout, and the event stays.
+  const plannedEntries = new Set(
+    plannedWorkouts
+      .filter((p) => p.externalId && !completedPlannedIds.has(p.id))
+      .map((p) => p.date.toISOString().slice(0, 10) + '/' + p.externalId)
+  )
+  for (const event of standaloneEvents) {
+    for (const dateKey of eventDays(event)) {
+      if (dateKey < firstDay || dateKey > lastDay) continue
+      if (event.externalId && plannedEntries.has(dateKey + '/' + event.externalId)) continue
+      if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
+      activitiesByDate.get(dateKey)!.push({
+        id: event.id,
+        type: 'Event',
+        source: 'event',
+        title: event.title,
+        description: event.description,
+        priority: event.priority,
+        date: `${dateKey}T00:00:00.000Z`,
+        status: 'active'
+      })
+    }
+  }
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
     if (!goalDate) continue
     const goalDay = formatStoredDay(goalDate, timezone)
-    // A goal for an event over several days stands on each of its days
-    const days = new Set([goalDay, ...(g.events ?? []).flatMap(eventDays)])
-    for (const dateKey of days) {
+    // A goal stands on each day of its events; other events than the main one have their own title
+    const titles = new Map([[goalDay, g.title]])
+    for (const event of g.events ?? []) {
+      const days = eventDays(event)
+      const title = days.includes(goalDay) ? g.title : event.title
+      for (const day of days) if (!titles.has(day)) titles.set(day, title)
+    }
+    for (const [dateKey, title] of titles) {
       if (dateKey < firstDay || dateKey > lastDay) continue
       if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
       const existing = activitiesByDate.get(dateKey)!
       if (existing.some((a: any) => a.id === g.id && a.source === 'goal')) continue
       existing.push({
         id: g.id,
-        title: g.title,
+        title,
         date: `${dateKey}T00:00:00.000Z`,
         type: 'Goal',
         source: 'goal',
@@ -553,8 +610,9 @@ export async function getCalendarDataForUser(
 
     let displayValue = `${pb.value}${pb.unit}`
     if (pb.type.startsWith('RUN_') && pb.unit.toLowerCase() === 's') {
-      const min = Math.floor(pb.value / 60)
-      const sec = Math.round(pb.value % 60)
+      const total = Math.floor(pb.value)
+      const min = Math.floor(total / 60)
+      const sec = total % 60
       displayValue = `${min}:${sec.toString().padStart(2, '0')}`
     }
 
@@ -628,7 +686,9 @@ export async function getCalendarDataForUser(
   for (const p of plannedWorkouts) {
     if (completedPlannedIds.has(p.id)) continue
     let status = 'planned'
-    if (p.completed) status = 'completed_plan'
+    // The workout that completed it can lie outside the days shown.
+    const isCompleted = p.completed || Boolean(p.completedWorkouts?.length)
+    if (isCompleted) status = 'completed_plan'
     const workoutDate = new Date(p.date)
     workoutDate.setUTCHours(0, 0, 0, 0)
     const planDate = new Date(p.date)
@@ -636,9 +696,9 @@ export async function getCalendarDataForUser(
     if (isPlannedNote(p)) {
       // Nothing to do or to miss.
       status = 'note'
-    } else if (!p.completed && p.completionStatus === 'SKIPPED') {
+    } else if (!isCompleted && p.completionStatus === 'SKIPPED') {
       status = 'skipped'
-    } else if (!p.completed && planDate < today) {
+    } else if (!isCompleted && planDate < today) {
       status = p.type === 'Rest' ? 'completed_plan' : 'missed'
     }
     const dateKey = p.date.toISOString().split('T')[0] ?? ''

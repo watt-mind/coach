@@ -752,7 +752,7 @@
     try {
       // Page through the whole history so All Time totals are complete
       const workouts = await fetchAllPages<any>((offset, limit) =>
-        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags } })
+        $fetch<any, string & {}>('/api/workouts', { query: { limit, offset, tags, compact: true } })
       )
       // A tag change while paging starts a newer fetch; drop this stale result
       if (fetchId !== latestFetch) return

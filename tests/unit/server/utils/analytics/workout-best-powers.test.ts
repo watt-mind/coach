@@ -52,7 +52,7 @@ describe('getBestPowersByWorkout', () => {
       b: 300
     })
 
-    expect(findWattsByWorkoutIds.mock.calls).toEqual([[['a', 'b']]])
+    expect(findWattsByWorkoutIds.mock.calls).toEqual([[['a', 'b'], { numericJson: true }]])
   })
 
   it('works out only the workout whose streams were written again', async () => {
@@ -60,7 +60,7 @@ describe('getBestPowersByWorkout', () => {
     rides.b = { version: '2', watts: 250 }
 
     expect(best5s(await getBestPowersByWorkout('u', ['a', 'b']))).toEqual({ a: 200, b: 250 })
-    expect(findWattsByWorkoutIds).toHaveBeenLastCalledWith(['b'])
+    expect(findWattsByWorkoutIds).toHaveBeenLastCalledWith(['b'], { numericJson: true })
   })
 
   it('does not work out the same workouts twice for requests at the same time', async () => {
